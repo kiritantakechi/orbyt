@@ -212,6 +212,7 @@ UPSTREAM = (
                     ),
                     *(f"{address}/24" for _, address in internet.SERVERS),
                     f"{internet.CLOUDFLARE_NS}/24",
+                    *(f"{address}/24" for _, address in internet.CLOUDFLARE_EDGE),
                 ),
             ),
         ),
@@ -262,6 +263,17 @@ UPSTREAM = (
                     # The Cloudflare stand-in's zone is its name
                     # server's to answer.
                     f"--server=/{internet.CLOUDFLARE_ZONE}/{internet.CLOUDFLARE_NS}",
+                    # Cloudflare's edge, as a tunnel's connector looks
+                    # for it.
+                    *(
+                        f"--srv-host={internet.CLOUDFLARE_EDGE_SERVICE},{name},"
+                        f"{internet.CLOUDFLARE_EDGE_PORT}"
+                        for name, _ in internet.CLOUDFLARE_EDGE
+                    ),
+                    *(
+                        f"--host-record={name},{address}"
+                        for name, address in internet.CLOUDFLARE_EDGE
+                    ),
                 ),
                 listening=_udp(DNS_PORT, isp.RESOLVER[0]),
             ),
@@ -323,6 +335,26 @@ UPSTREAM = (
                     *("--address", internet.CLOUDFLARE_NS),
                 ),
                 listening=_udp(DNS_PORT, internet.CLOUDFLARE_NS),
+            ),
+            Daemon(
+                (
+                    *(
+                        sys.executable,
+                        "-m",
+                        "orbyt_tests.sandbox.cloudflare_edge",
+                        "{workdir}/cloudflare-edge",
+                    ),
+                    *(
+                        argument
+                        for _, address in internet.CLOUDFLARE_EDGE
+                        for argument in ("--address", address)
+                    ),
+                    *("--port", str(internet.CLOUDFLARE_EDGE_PORT)),
+                ),
+                # The last socket it binds.
+                listening=_tcp(
+                    internet.CLOUDFLARE_EDGE_PORT, internet.CLOUDFLARE_EDGE[-1][1]
+                ),
             ),
             Daemon(
                 (

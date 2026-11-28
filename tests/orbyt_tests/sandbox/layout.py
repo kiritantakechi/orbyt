@@ -53,3 +53,8 @@ class Layout:
     def cloudflare(self) -> Path:
         """The account the stand-in for Cloudflare's API serves."""
         return self.inet / "cloudflare"
+
+    @property
+    def cloudflare_edge(self) -> Path:
+        """The contacts the stand-in for Cloudflare's edge got."""
+        return self.inet / "cloudflare-edge"

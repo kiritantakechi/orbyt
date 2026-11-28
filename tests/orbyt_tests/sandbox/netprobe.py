@@ -77,7 +77,10 @@ TCP_OPTION_HEAD = 2
 # Room for the packet information of a received datagram.
 ANCILLARY = socket.CMSG_SPACE(64)
 DNS_HEADER = struct.Struct("!HHHHHH")
-DNS_TYPES = {"A": 1, "AAAA": 28, "TXT": 16}
+DNS_TYPES = {"A": 1, "AAAA": 28, "TXT": 16, "SRV": 33}
+DNS_OFFSET = 0x3FFF
+# An SRV record's priority, weight and port, before its target.
+DNS_SRV = struct.Struct("!HHH")
 DNS_POINTER = 0xC0
 RESOLVE_ATTEMPTS = 3
 RESOLVE_WAIT = 2.0
@@ -493,14 +496,36 @@ def _exchange(sock: socket.socket, query: bytes, address: tuple[str, int]) -> by
     return sock.recv(65535)
 
 
-def _record_data(kind: str, data: bytes) -> str:
-    """Return a record's data as text: an address, or TXT strings."""
+def _name(message: bytes, offset: int) -> str:
+    """Return the DNS name at ``offset``, its pointers followed."""
+    labels: list[str] = []
+    at = offset
+    while length := message[at]:
+        if length >= DNS_POINTER:
+            at = int.from_bytes(message[at : at + 2]) & DNS_OFFSET
+            continue
+        labels.append(message[at + 1 : at + 1 + length].decode())
+        at += 1 + length
+    return ".".join(labels)
+
+
+def _record_data(kind: str, message: bytes, offset: int, length: int) -> str:
+    """Return a record's data as text.
+
+    An address, TXT strings joined, or an SRV record's target and port
+    as ``target:port``.
+    """
+    data = message[offset : offset + length]
+    if kind == "SRV":
+        _, _, port = cast("tuple[int, int, int]", DNS_SRV.unpack_from(data))
+        return f"{_name(message, offset + DNS_SRV.size)}:{port}"
     if kind == "TXT":
-        strings, offset = [], 0
-        while offset < len(data):
-            length = data[offset]
-            strings.append(data[offset + 1 : offset + 1 + length])
-            offset += 1 + length
+        strings: list[bytes] = []
+        at = 0
+        while at < len(data):
+            size = data[at]
+            strings.append(data[at + 1 : at + 1 + size])
+            at += 1 + size
         return b"".join(strings).decode()
     family = socket.AF_INET6 if kind == "AAAA" else socket.AF_INET
     return socket.inet_ntop(family, data)
@@ -530,7 +555,7 @@ def resolve(name: str, server: str, kind: str, *, port: int = 53) -> Seen:
         kind_code, _, _, length = struct.unpack_from("!HHIH", message, offset)
         offset += 10
         if kind_code == DNS_TYPES[kind]:
-            answers.append(_record_data(kind, message[offset : offset + length]))
+            answers.append(_record_data(kind, message, offset, length))
         offset += length
     return {"rcode": flags & 0x0F, "answers": answers}
 

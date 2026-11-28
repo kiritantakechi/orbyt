@@ -7,11 +7,12 @@ control server (headscale, with its embedded DERP relay), an ACME
 certificate authority (Pebble) and stand-ins for GitHub's Releases API
 (orbyt_tests.sandbox.releases_api) and for Cloudflare's
 (orbyt_tests.sandbox.cloudflare_api), all over TLS with a certificate
-of the sandbox's test CA, and Cloudflare's DNS for the stand-in's zone
-(orbyt_tests.sandbox.cloudflare_dns). ``configure`` writes their
-configuration, the CA, and the sandbox's own hosts file, which names
-them for the processes of the sandbox (the router resolves them over
-DNS like any other name).
+of the sandbox's test CA, Cloudflare's DNS for the stand-in's zone
+(orbyt_tests.sandbox.cloudflare_dns), and Cloudflare's edge as far as a
+tunnel's dial (orbyt_tests.sandbox.cloudflare_edge). ``configure``
+writes their configuration, the CA, and the sandbox's own hosts file,
+which names them for the processes of the sandbox (the router resolves
+them over DNS like any other name).
 """
 
 import json
@@ -35,6 +36,15 @@ CLOUDFLARE = ("api.cloudflare.com", "203.0.113.80")
 # zone there.
 CLOUDFLARE_ZONE = "example.com"
 CLOUDFLARE_NS = "203.0.113.81"
+# Cloudflare's edge as its DNS names it to a tunnel's connector: the
+# SRV records the connector asks for, their two targets and the port
+# (orbyt_tests.sandbox.cloudflare_edge).
+CLOUDFLARE_EDGE_SERVICE = "_v2-origintunneld._tcp.argotunnel.com"
+CLOUDFLARE_EDGE = (
+    ("region1.v2.argotunnel.com", "203.0.113.100"),
+    ("region2.v2.argotunnel.com", "203.0.113.101"),
+)
+CLOUDFLARE_EDGE_PORT = 7844
 # Pebble: its ACME directory, and the management interface that gives
 # the root it issues under. Its certificates last six days, as Let's
 # Encrypt's short-lived ones do: one is due for renewal, by the renewal
