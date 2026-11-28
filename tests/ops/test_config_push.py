@@ -15,12 +15,12 @@ import shlex
 import subprocess
 from contextlib import contextmanager
 from dataclasses import dataclass
-from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
 import pytest
 
 from orbyt_tests import spec
+from orbyt_tests.device.arguments import recorded
 from orbyt_tests.device.paths import scratch
 from orbyt_tests.device.trust import trust_ca
 from orbyt_tests.model import git
@@ -145,34 +145,6 @@ def _secrets(
         "tailscale": {"auth_key": auth_key, "login_server": HEADSCALE_URL},
         "smb": {"users": list(share_users)},
     }
-
-
-@contextmanager
-def _recorded(router: Router, program: str, arguments: str) -> Generator[None]:
-    """Have every run of ``program`` record its arguments meanwhile.
-
-    The arguments go to ``arguments``.
-
-    ``program`` is a link to a binary that acts by the name it runs
-    under: a wrapper in its place records the arguments, then runs the
-    binary under that name with the same standard input.
-    """
-    name = PurePosixPath(program).name
-    real = scratch(f"orbyt-test-{name}")
-    target = router.run(f"readlink {program}")
-    router.run(
-        f"mkdir -p {real} && ln -sf $(readlink -f {program}) {real}/{name}"
-        f" && cat >{real}/wrapper <<'EOF'\n"
-        "#!/bin/sh\n"
-        f'printf "%s\\n" "$*" >>{arguments}\n'
-        f'exec {real}/{name} "$@"\n'
-        "EOF\n"
-        f"chmod 755 {real}/wrapper && ln -sf {real}/wrapper {program}"
-    )
-    try:
-        yield
-    finally:
-        router.run(f"ln -sf {target} {program}")
 
 
 def _pwddb_entry(router: Router, database: str, user: str) -> str:
@@ -439,8 +411,8 @@ def test_secrets_on_the_device_are_root_s(pushed: Pushed) -> None:
     router.detach(WATCH)
     try:
         with (
-            _recorded(router, TAILSCALE, TAILSCALE_ARGUMENTS),
-            _recorded(router, ADDUSER, ADDUSER_ARGUMENTS),
+            recorded(router, TAILSCALE, TAILSCALE_ARGUMENTS),
+            recorded(router, ADDUSER, ADDUSER_ARGUMENTS),
         ):
             result = pushed.push()
     finally:
