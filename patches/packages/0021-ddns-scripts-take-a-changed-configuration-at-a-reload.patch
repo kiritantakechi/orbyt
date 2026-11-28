@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Sat, 28 Nov 2026 10:20:00 +0800
+Subject: [PATCH] ddns-scripts: take a changed configuration at a reload
+
+An updater reads its section's options once, as it starts, and procd
+restarts an instance on a reload only when its definition changed: the
+command line, which names the section alone. A password, a domain or an
+interval changed in /etc/config/ddns, saved and applied in LuCI or by
+reload_config, therefore changed nothing until the service was
+restarted: the updater went on with the options it had started with.
+
+Name /etc/config/ddns as each instance's file, so that procd restarts
+the instances on a reload once the file changed, as other services of
+the feed do.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ net/ddns-scripts/Makefile              | 2 +-
+ net/ddns-scripts/files/etc/init.d/ddns | 3 +++
+ 2 files changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/net/ddns-scripts/Makefile b/net/ddns-scripts/Makefile
+--- a/net/ddns-scripts/Makefile
++++ b/net/ddns-scripts/Makefile
+@@ -8,7 +8,7 @@
+ 
+ PKG_NAME:=ddns-scripts
+ PKG_VERSION:=2.8.5
+-PKG_RELEASE:=7
++PKG_RELEASE:=8
+ 
+ PKG_LICENSE:=GPL-2.0
+ 
+diff --git a/net/ddns-scripts/files/etc/init.d/ddns b/net/ddns-scripts/files/etc/init.d/ddns
+--- a/net/ddns-scripts/files/etc/init.d/ddns
++++ b/net/ddns-scripts/files/etc/init.d/ddns
+@@ -17,6 +17,9 @@
+ 	procd_open_instance "$cfg"
+ 	procd_set_param command $PROG
+ 	procd_append_param command -S "$cfg"
++	# an updater reads its section once, as it starts: restart it on a
++	# reload when the configuration changed
++	procd_set_param file /etc/config/ddns
+ 	procd_set_param respawn
+ 	procd_close_instance
+ }

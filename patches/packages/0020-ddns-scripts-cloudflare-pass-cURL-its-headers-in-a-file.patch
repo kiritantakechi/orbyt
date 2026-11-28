@@ -1,0 +1,96 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Sat, 28 Nov 2026 10:10:00 +0800
+Subject: [PATCH] ddns-scripts: cloudflare: pass cURL its headers in a file
+
+The provider put the API token, or the account's e-mail address and
+global key, on cURL's command line as --header arguments, where every
+local user can read them in /proc while the request runs, although
+/etc/config/ddns itself is root's alone.
+
+Write the headers to a file in the run directory, readable by root
+alone, before each request, have cURL read them from it (--header
+@file, cURL 7.55), and remove it after the request. The command line
+the provider logs names the file.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ net/ddns-scripts/Makefile                                       | 2 +-
+ net/ddns-scripts/files/usr/lib/ddns/update_cloudflare_com_v4.sh | 35 +++++++++++++++++++++++++++--------
+ 2 files changed, 28 insertions(+), 9 deletions(-)
+
+diff --git a/net/ddns-scripts/Makefile b/net/ddns-scripts/Makefile
+--- a/net/ddns-scripts/Makefile
++++ b/net/ddns-scripts/Makefile
+@@ -8,7 +8,7 @@
+ 
+ PKG_NAME:=ddns-scripts
+ PKG_VERSION:=2.8.5
+-PKG_RELEASE:=6
++PKG_RELEASE:=7
+ 
+ PKG_LICENSE:=GPL-2.0
+ 
+diff --git a/net/ddns-scripts/files/usr/lib/ddns/update_cloudflare_com_v4.sh b/net/ddns-scripts/files/usr/lib/ddns/update_cloudflare_com_v4.sh
+--- a/net/ddns-scripts/files/usr/lib/ddns/update_cloudflare_com_v4.sh
++++ b/net/ddns-scripts/files/usr/lib/ddns/update_cloudflare_com_v4.sh
+@@ -65,7 +65,7 @@
+ fi
+ 
+ # used variables
+-local __HOST __DOMAIN __TYPE __URLBASE __PRGBASE __RUNPROG __DATA __IPV6 __ZONEID __RECID
++local __HOST __DOMAIN __TYPE __URLBASE __PRGBASE __RUNPROG __DATA __IPV6 __ZONEID __RECID __HDRFILE
+ local __URLBASE="https://api.cloudflare.com/client/v4"
+ 
+ if echo "$domain" | grep -Fq '@'; then
+@@ -103,8 +103,10 @@
+ 	local __ERR
+ 	while : ; do
+ 		write_log 7 "#> $__RUNPROG"
++		cloudflare_headers
+ 		eval "$__RUNPROG"
+ 		__ERR=$?			# save communication error
++		rm -f "$__HDRFILE"
+ 		[ $__ERR -eq 0 ] && break	# no error break while
+ 
+ 		write_log 3 "cURL Error: '$__ERR'"
+@@ -169,14 +171,31 @@
+ 	write_log 13 "cURL: libcurl compiled without Proxy support"
+ fi
+ # set headers
++# The headers hold the credentials, and a command line is readable by every
++# local process: cURL reads them from a file that only root reads, written
++# for each request and removed after it (cloudflare_transfer).
++__HDRFILE="$ddns_rundir/$SECTION_ID.hdr"
++cloudflare_headers() {
++	(
++		umask 077
++		if [ "$username" = "Bearer" ]; then
++			cat > "$__HDRFILE" << EOF
++Authorization: Bearer $password
++Content-Type: application/json
++EOF
++		else
++			cat > "$__HDRFILE" << EOF
++X-Auth-Email: $username
++X-Auth-Key: $password
++Content-Type: application/json
++EOF
++		fi
++	)
++}
+ if [ "$username" = "Bearer" ]; then
+-  write_log 7 "Found Username 'Bearer' using Password as Bearer Authorization Token"
+-  __PRGBASE="$__PRGBASE --header 'Authorization: Bearer $password' "
+-else
+-  __PRGBASE="$__PRGBASE --header 'X-Auth-Email: $username' "
+-  __PRGBASE="$__PRGBASE --header 'X-Auth-Key: $password' "
+-fi
+-__PRGBASE="$__PRGBASE --header 'Content-Type: application/json' "
++	write_log 7 "Found Username 'Bearer' using Password as Bearer Authorization Token"
++fi
++__PRGBASE="$__PRGBASE --header @$__HDRFILE"
+ 
+ # read zone id for registered domain.TLD
+ __RUNPROG="$__PRGBASE --request GET '$__URLBASE/zones?name=$__DOMAIN'"

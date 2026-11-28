@@ -733,6 +733,42 @@ What the patch does: `rust-values.mk` passes the sanitizer options of `TARGET_CF
 
 Verification log: 2026-11-22, on the VM: the R4S's whole `ubsan` build stopped at honk-core's link, with undefined `__ubsan_handle_*` referenced thousands of times from SQLite and aws-lc. 2026-11-23, at f8c6710, with the patch: the whole build passed, honk-core among it, with no call into a runtime in the root filesystem (the build's own check); the dev profile's Rust packages are the ones before the patch.
 
+### ddns-scripts: the password off awk's and sed's command lines
+
+Patch: `patches/packages/0019-ddns-scripts-keep-the-password-off-awk-s-and-sed-s-comm.patch`, for openwrt/packages.
+
+Problem: the updater's functions put a service's password among a process's arguments, which every local user can read in `/proc`, although `/etc/config/ddns` is root's alone. `urlencode` hands awk its string as `-v str=...`: the password at every start, and every line the log file takes, the dump of the section's options with the password among them. `write_log` then masks the password in that line with `sed`, the encoded password as its pattern. Both run for every provider, many times a minute while a service logs.
+
+Why it matters here: the Cloudflare API token that updates the WAN's records may edit the zone's DNS, and services/dynamic-dns requires that it appear in no process's arguments (dynamic-dns D4).
+
+What the patch does: `urlencode` gives awk the string in its environment (`ENVIRON`), which only root can read, and the same awk masks the password in a log line, replacing it as it is written. A password with a backslash is thereby encoded as it is, where `-v` interpreted escapes, and one with a character special to `sed` is masked. `PKG_RELEASE` goes to 6.
+
+Verification log: 2026-11-28, on the emulated R4S, awk and sed recording their arguments through an update (`tests/services/test_dynamic_dns.py`, "No process's arguments"): before the patch awk's arguments held the token, as `-v str=<token>`.
+
+### ddns-scripts: Cloudflare's headers in a file
+
+Patch: `patches/packages/0020-ddns-scripts-cloudflare-pass-cURL-its-headers-in-a-file.patch`, for openwrt/packages.
+
+Problem: the Cloudflare provider puts the API token, or the account's e-mail address and global key, on cURL's command line as `--header` arguments, where every local user can read them in `/proc` for as long as the request runs.
+
+Why it matters here: as for patch 0019: the token must be in no process's arguments (dynamic-dns D5).
+
+What the patch does: before each request the provider writes the headers to `<run directory>/<section>.hdr`, readable by root alone, cURL reads them from it (`--header @file`, cURL 7.55), and the provider removes the file after the request. The command line it logs names the file. An updater killed during a request leaves the file, root's alone on the run directory's tmpfs, until its next request writes it anew. `PKG_RELEASE` goes to 7.
+
+Verification log: 2026-11-28, on the emulated R4S, the stand-in for Cloudflare's API holding its answer (the same test): before the patch cURL's command line held the token while the request waited.
+
+### ddns-scripts: a changed configuration taken at a reload
+
+Patch: `patches/packages/0021-ddns-scripts-take-a-changed-configuration-at-a-reload.patch`, for openwrt/packages.
+
+Problem: an updater reads its section's options once, as it starts, and procd restarts an instance on a reload only when its definition changed: the command line, which names the section alone. A password, a domain or an interval changed in `/etc/config/ddns` and applied by a reload, as LuCI's Save & Apply and `reload_config` apply it, changes nothing until the service is restarted.
+
+Why it matters here: the config push and LuCI both apply the configuration by a reload, and services/dynamic-dns requires that a changed configuration take effect (dynamic-dns D6).
+
+What the patch does: the init script names `/etc/config/ddns` as each instance's file, so procd restarts the instances on a reload once the file changed. `PKG_RELEASE` goes to 8.
+
+Verification log: 2026-11-28, on the emulated R4S: before the patch both updaters ran on with their process ids twenty seconds after a token's change and `reload_config`, and "A new token" saw no request with the new token within a minute.
+
 ## The luci series
 
 ### luci-base: the host tools built in the host build directory
