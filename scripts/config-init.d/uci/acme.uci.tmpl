@@ -1,0 +1,15 @@
+# A certificate for a name of the router from Let's Encrypt, by the DNS-01
+# challenge at Cloudflare with the API token of the secrets, the one dynamic DNS
+# uses. It is off: give the account's address and the certificate's name, in a
+# zone the token may edit, and set enabled to 1. docs/services.md has the
+# templates that serve LuCI with it. The certificate is made anew at each push:
+# its lists hold what this file gives, and nothing a push before left.
+set acme.@acme[0].account_email='you@example.com'
+set acme.router=cert
+delete acme.router
+set acme.router=cert
+set acme.router.enabled='0'
+add_list acme.router.domains='router.example.com'
+set acme.router.validation_method='dns'
+set acme.router.dns='dns_cf'
+add_list acme.router.credentials='CF_Token="@cloudflare.api_token@"'

@@ -16,7 +16,7 @@ export ORBYT_CONFIG_DIR=~/orbyt-config
 | `.sops.yaml` | the age recipient every file is encrypted for |
 | `secrets/secrets.enc.yaml` | the credentials, encrypted: `pppoe.username`, `pppoe.password`, `wireguard.private_key`, `tailscale.auth_key`, `tailscale.login_server`, `smb.users` (a list of `name` and `password`), `cloudflare.api_token` |
 | `honk/*.dae.enc` | honk's configuration, encrypted, since its nodes, subscriptions and native API token are secrets: `config.dae.enc`, and any file it includes. Never `lan_interface`, `wan_interface` or `data_dir`: the firmware sets them, and its values win. The native API only in token mode, and never writing the configuration (below) |
-| `uci/<config>.uci.tmpl` | uci batches; `@path@` is the secret at that path, e.g. `set network.wan.password='@pppoe.password@'`. `network.uci.tmpl` holds the PPPoE account and WireGuard's key, `ddns.uci.tmpl` the two dynamic DNS services, off until their records are named (`docs/services.md`) |
+| `uci/<config>.uci.tmpl` | uci batches; `@path@` is the secret at that path, e.g. `set network.wan.password='@pppoe.password@'`. `network.uci.tmpl` holds the PPPoE account and WireGuard's key, `ddns.uci.tmpl` the two dynamic DNS services, off until their records are named, `acme.uci.tmpl` the router's certificate, off until it is named (`docs/services.md`) |
 | `pods/*.yaml` | Pod declarations, and a `<pod>.options` beside one where it needs them |
 
 Edit an encrypted file with sops, which decrypts it into a temporary file for the editor and encrypts it again, and commit as usual:

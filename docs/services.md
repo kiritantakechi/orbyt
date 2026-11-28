@@ -163,6 +163,33 @@ The WAN's addresses change with every PPPoE session, so the router keeps records
 
 A service updates its record when the WAN comes up and when its address changes, and checks every ten minutes besides. It reads the address the record holds from Cloudflare's API, so a proxied record works too, and writes nothing while the record is current. The token is in `/etc/config/ddns`, which root alone reads, and in no command line or log (patches to ddns-scripts, `docs/patches.md`); each service's log is `/var/log/ddns/<service>.log`.
 
+## Certificates
+
+The router can hold a publicly trusted certificate for a name of its own and serve LuCI over HTTPS with it: acme.sh under OpenWrt's ACME wrapper, under Services → ACME certificates in LuCI. It proves the name by the DNS-01 challenge at Cloudflare, a TXT record it creates and removes with the API token dynamic DNS uses, so nothing listens to the internet for it. The image starts with no certificate; the private repository's template (`uci/acme.uci.tmpl`, `docs/ops.md`) holds one, `router`, off. To turn it on:
+
+1. The token must be allowed to edit the DNS of the name's zone (`cloudflare.api_token`, the "Edit zone DNS" template; Dynamic DNS above).
+2. In the template, give the account's address (`account_email`, where Let's Encrypt writes about the account) and the certificate's name (`domains`, e.g. `router.example.com`), set `enabled` to `1`, and push. The name needs no record of its own at Cloudflare.
+3. To serve LuCI with it, add two templates beside it. `uci/uhttpd.uci.tmpl` points the web server at the certificate:
+
+   ```
+   set uhttpd.main.cert='/etc/ssl/acme/router.example.com.fullchain.crt'
+   set uhttpd.main.key='/etc/ssl/acme/router.example.com.key'
+   ```
+
+   and `uci/dhcp.uci.tmpl` answers the name on the LAN with the router's address, so that a browser reaches the router by the name the certificate holds:
+
+   ```
+   set dhcp.router=domain
+   set dhcp.router.name='router.example.com'
+   set dhcp.router.ip='10.0.0.1'
+   ```
+
+   All three may come in one push: the web server takes the certificate up when it is issued, about a minute later, and LuCI is at `https://router.example.com` from then on. `set uhttpd.main.redirect_https='1'` then sends HTTP there too.
+
+The router checks the certificate every night and renews it when Let's Encrypt's renewal information says it is due, about two thirds into its ninety days; the web server takes the renewed one up by itself. A failed issuance is tried again at the next nightly check, or at once with `/etc/init.d/acme renew`; `logread -e acme` shows why it failed. To change a certificate's names, remove its state first (`/etc/acme/<name>_ecc`), as the wrapper renews what it has.
+
+Before a certificate is there, and whenever a browser comes by another name or by the address, LuCI answers over HTTPS with a certificate the router signed itself at its first boot, as stock OpenWrt does, and over HTTP as before. The token is in `/etc/config/acme` and in acme.sh's own account file, which root alone reads, and in no command line or log (a patch to acme.sh, `docs/patches.md`).
+
 ## Metrics
 
 The node exporter (prometheus-node-exporter-ucode) answers on the LAN only, at `http://10.0.0.1:9101/metrics`: CPU, memory, network interfaces, filesystems (the boot disk's, and the data disk's while mounted) and temperatures (the SoC's, through `rockchip-thermal` and hwmon). It needs no data disk.
