@@ -52,8 +52,10 @@ def test_wireguard_reaches_the_lan(remote: Online, wireguard: WireGuard) -> None
         assert wireguard.peer.probe("connect", ROUTER_ADDRESS, "--port", str(port)) == {
             "connection": "refused"
         }
-    # The image (/rom) holds no key: the test wrote the one wg0 has.
-    assert remote.router.returncode("grep -rqs private_key /rom/etc") != 0
+    # The image (/rom) configures no key: the test wrote the one wg0
+    # has. (OpenSSL's own configuration names a CA's key file, an
+    # option of the same name.)
+    assert remote.router.returncode("grep -rqs private_key /rom/etc/config") != 0
 
 
 @spec(
