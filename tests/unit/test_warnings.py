@@ -219,6 +219,40 @@ ncurses/./base/lib_getch.c:477:5: warning: 'buf' may be used uninitialized \
     ]
 
 
+def test_a_file_named_through_another_build_directory_reads_alike(
+    tmp_path: Path,
+) -> None:
+    # Under LTO an object names its files from the directory it was
+    # compiled in, and the compiler cache hands a build the object
+    # another made: the link's diagnostics then climb out of the build
+    # directory and come down through the other's, a build variant's or
+    # another board's. A climb inside the source stays as it is.
+    variant = "../../../iproute2-tctiny/iproute2-7.3.0/lib/libnetlink.c"
+    board = (
+        "../../../../target-aarch64_generic_musl_r4s/linux-rockchip_armv8"
+        "/iproute2-iptiny/iproute2-7.3.0/lib/libnetlink.c"
+    )
+    own = f"{BUILD}/linux-rockchip_armv8/iproute2-iptiny/iproute2-7.3.0/ip/ipaddress.c"
+    log = f"""\
+{variant}: In function 'iproute_flush':
+{variant}:1416:3: warning: writing 4 bytes into a region of size 0 \
+[-Wstringop-overflow=]
+{board}: In function 'ipaddr_modify':
+{board}:1416:3: warning: writing 16 bytes into a region of size 12 \
+[-Wstringop-overflow=]
+../lib/libnetlink.c: In function 'mdb_get':
+../lib/libnetlink.c:1416:17: warning: writing 28 bytes into a region of size 12 \
+[-Wstringop-overflow=]
+{own}:2451:33: warning: 'n' may be used uninitialized [-Wmaybe-uninitialized]
+"""
+    assert _warnings(tmp_path, log) == [
+        ("-Wmaybe-uninitialized", "ip/ipaddress.c", "", "2451"),
+        ("-Wstringop-overflow", "lib/libnetlink.c", "ipaddr_modify", "1416"),
+        ("-Wstringop-overflow", "lib/libnetlink.c", "iproute_flush", "1416"),
+        ("-Wstringop-overflow", "lib/libnetlink.c", "mdb_get", "1416"),
+    ]
+
+
 PACKAGEINFO = """\
 Source-Makefile: package/network/services/ppp/Makefile
 

@@ -16,8 +16,10 @@ strict-aliasing address-of-packed-member'
 # level" or another compilation). Inlined code is placed where GCC says it was
 # inlined last: the outermost function and its call, named as in the source,
 # without the suffixes of GCC's clones. Paths lose the build's directories (a
-# build variant's also the versioned one inside) and their ./ parts, so the
-# warnings of every board, checkout, version and optimization read alike.
+# build variant's also the versioned one inside) and their ./ parts, a file named
+# through another build directory of its source also that one (the compiler
+# cache's object, compiled there), so the warnings of every board, checkout,
+# version, optimization and state of the cache read alike.
 ub_warnings() (
 	LC_ALL=C UB_WARNINGS="${UB_WARNINGS}" awk -f "${REPO_DIR}/scripts/lib/ub-warnings.awk" "$1"
 )

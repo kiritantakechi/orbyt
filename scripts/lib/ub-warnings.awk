@@ -3,11 +3,35 @@
 # The options are the words of ENVIRON["UB_WARNINGS"], without their -W. Run it
 # in the C locale: GCC quotes in UTF-8 in a UTF-8 locale.
 
-function strip(path) {
-	if (sub(/^.*\/build_dir\/[^\/]+\/[^\/]+\//, "", path))
-		sub(/^[^\/]*-[0-9][^\/]*\//, "", path)
+# below_source(path): the path below its first directory named as a package's
+# source is, <name>-<version>; the path itself when it has none.
+function below_source(path,    rest, dir) {
+	rest = path
+	while (match(rest, /^[^\/]*\//)) {
+		dir = substr(rest, 1, RLENGTH - 1)
+		rest = substr(rest, RLENGTH + 1)
+		if (dir ~ /-[0-9]/) return rest
+	}
+	return path
+}
+
+# strip(path): the file as its source names it. A build directory goes with the
+# package's own below it (its build variant's and the kernel's with the versioned
+# one inside them), and so do the staging directory and ./ parts. A path that
+# climbs may come back down through another build directory of the same source:
+# under LTO an object names its files from the directory it was compiled in, and
+# the compiler cache hands one build the object another made (a build variant's,
+# another board's), so the link's diagnostics name the file there.
+function strip(path,    inside, climbed) {
+	if (sub(/^.*\/build_dir\/[^\/]+\//, "", path)) {
+		inside = below_source(path)
+		if (inside == path) sub(/^[^\/]+\//, "", path)
+		else path = inside
+	}
 	sub(/^.*\/staging_dir\/[^\/]+\//, "", path)
+	climbed = path ~ /^(\.\/)*\.\.\//
 	while (sub(/^\.\.?\//, "", path)) {}
+	if (climbed) path = below_source(path)
 	while (sub(/\/\.\//, "/", path)) {}
 	return path
 }
