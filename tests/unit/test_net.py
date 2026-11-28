@@ -6,10 +6,13 @@ The addresses and routes are those of r4s-ebpf-datapath D11,
 written out here rather than read back from ``TOPOLOGY``.
 """
 
-from typing import TYPE_CHECKING
+from http import HTTPStatus
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
+from orbyt_tests.sandbox import acme
+from orbyt_tests.sandbox.internet import REGISTRY
 from orbyt_tests.sandbox.isp import RESOLVER
 from orbyt_tests.sandbox.net import ip
 
@@ -109,3 +112,21 @@ def test_servers_answer_over_tls_of_the_test_ca(
     )
     answer = network["proxy"].probe("resolve", server, "--server", RESOLVER[0])
     assert answer["answers"]
+
+
+def test_the_tls_probe_verifies_against_a_root_and_a_name(network: Network) -> None:
+    # The registry's certificate is the sandbox CA's: verified against
+    # that root for its name, not for another name, and not against the
+    # root the ACME authority issues under.
+    name, address = REGISTRY
+    client, ca = network["proxy"], str(network.layout.pki.ca)
+    seen = client.probe("tls", address, "--name", name, "--root", ca, "--path", "/v2/")
+    assert seen["verified"] is True
+    assert seen["status"] == HTTPStatus.OK
+    assert name in cast("list[str]", seen["names"])
+    assert seen["serial"]
+    other = client.probe("tls", address, "--name", "other.example.net", "--root", ca)
+    assert other["verified"] is False
+    foreign = str(acme.root(network))
+    unknown = client.probe("tls", address, "--name", name, "--root", foreign)
+    assert unknown["verified"] is False

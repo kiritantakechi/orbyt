@@ -1,6 +1,8 @@
-"""Unit tests of orbyt_tests.sandbox.cloudflare and cloudflare_api.
+"""Unit tests of the emulated internet's stand-in for Cloudflare.
 
-They are the emulated internet's Cloudflare API stand-in and its store.
+Its store (orbyt_tests.sandbox.cloudflare), its API (cloudflare_api)
+and its DNS (cloudflare_dns), and with them the ACME certificate
+authority that validates against that DNS (Pebble).
 """
 
 import json
@@ -12,7 +14,16 @@ import pytest
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox import cloudflare
 from orbyt_tests.sandbox.cloudflare import Account, Record, Zone
-from orbyt_tests.sandbox.internet import CLOUDFLARE
+from orbyt_tests.sandbox.cloudflare_dns import answer
+from orbyt_tests.sandbox.internet import (
+    ACME,
+    ACME_DIRECTORY,
+    ACME_MANAGEMENT_PORT,
+    CLOUDFLARE,
+    CLOUDFLARE_NS,
+    CLOUDFLARE_ZONE,
+)
+from orbyt_tests.sandbox.isp import RESOLVER
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -22,9 +33,11 @@ if TYPE_CHECKING:
 
 API = f"https://{CLOUDFLARE[0]}/client/v4"
 TOKEN = "unit-test-token"
+CHALLENGE = "_acme-challenge.host.example.com"
+REFUSED, NAME_ERROR = 5, 3
 ZONE = Zone(
     id="zone1",
-    name="example.com",
+    name=CLOUDFLARE_ZONE,
     records=(
         Record(id="record4", type="A", name="host.example.com", content="192.0.2.1"),
         Record(
@@ -140,3 +153,114 @@ def test_a_held_request_is_logged_and_answered_after(
             raise
     answer, _ = asking.communicate(timeout=30)
     assert json.loads(answer)["success"] is True
+
+
+def _resolved(network: Network, name: str, kind: str, server: str) -> dict[str, object]:
+    """Ask ``server`` from the emulated internet, as Pebble does."""
+    return network["inet"].probe("resolve", name, "--server", server, "--type", kind)
+
+
+def test_dns_cf_s_calls_are_answered_as_cloudflare_s(
+    network: Network, account: Path
+) -> None:
+    # The zone, looked for by each suffix of the challenge's name: only
+    # the zone's own name finds it, in the form dns_cf's patterns read.
+    for name in (CHALLENGE, "host.example.com"):
+        assert json.loads(_curl(network, f"/zones?name={name}").stdout)["result"] == []
+    zone = _curl(network, f"/zones?name={CLOUDFLARE_ZONE}").stdout
+    assert f'"name":"{CLOUDFLARE_ZONE}"' in zone
+    assert '[{"id":"zone1"' in zone
+    # No TXT record yet, counted as dns_cf reads it.
+    records = "/zones/zone1/dns_records"
+    assert '"count":0' in _curl(network, f"{records}?type=TXT&name={CHALLENGE}").stdout
+    record = json.dumps(
+        {"type": "TXT", "name": CHALLENGE, "content": "tok", "ttl": 120}
+    )
+    created = _curl(network, records, *("--request", "POST", "--data", record))
+    assert json.loads(created.stdout)["result"]["content"] == "tok"
+    again = _curl(network, records, *("--request", "POST", "--data", record))
+    assert json.loads(again.stdout)["errors"][0]["code"] == 81058
+    # What the API wrote is what DNS shows, through the ISP's resolver.
+    assert _resolved(network, CHALLENGE, "TXT", RESOLVER[0]) == {
+        "rcode": 0,
+        "answers": ["tok"],
+    }
+    # Found by name and content, and removed by its id.
+    found = json.loads(
+        _curl(network, f"{records}?type=TXT&name={CHALLENGE}&content=tok").stdout
+    )
+    assert found["result_info"]["count"] == 1
+    other = _curl(network, f"{records}?type=TXT&name={CHALLENGE}&content=other")
+    assert json.loads(other.stdout)["result"] == []
+    identifier = found["result"][0]["id"]
+    gone = _curl(network, f"{records}/{identifier}", "--request", "DELETE")
+    assert json.loads(gone.stdout)["result"] == {"id": identifier}
+    assert cloudflare.records(cloudflare.account(account), CHALLENGE, "TXT") == ()
+    assert _resolved(network, CHALLENGE, "TXT", RESOLVER[0]) == {
+        "rcode": NAME_ERROR,
+        "answers": [],
+    }
+    assert [request.method for request in cloudflare.requests(account)][-1] == "DELETE"
+
+
+def test_the_zone_s_records_resolve(network: Network, account: Path) -> None:
+    del account  # requested for its records
+    for kind, address in (("A", "192.0.2.1"), ("AAAA", "2001:db8::1")):
+        for server in (CLOUDFLARE_NS, RESOLVER[0]):
+            assert _resolved(network, "host.example.com", kind, server) == {
+                "rcode": 0,
+                "answers": [address],
+            }
+    # A name of the zone without a record of the type, a name the zone
+    # does not hold, and a name under no zone of the account.
+    assert _resolved(network, "host.example.com", "TXT", CLOUDFLARE_NS) == {
+        "rcode": 0,
+        "answers": [],
+    }
+    missing = _resolved(network, "missing.example.com", "A", CLOUDFLARE_NS)
+    assert missing["rcode"] == NAME_ERROR
+    assert _resolved(network, "example.org", "A", CLOUDFLARE_NS)["rcode"] == REFUSED
+
+
+def test_a_long_txt_record_is_sent_in_strings() -> None:
+    text = "x" * 300
+    state = Account(
+        token=TOKEN,
+        zones=(
+            Zone(
+                id="zone1",
+                name="example.com",
+                records=(
+                    Record(id="t", type="TXT", name="t.example.com", content=text),
+                ),
+            ),
+        ),
+    )
+    query = (
+        (7).to_bytes(2)
+        + b"\x01\x00"
+        + (1).to_bytes(2)
+        + bytes(6)
+        + b"\x01T\x07example\x03com\x00"
+        + (16).to_bytes(2)
+        + (1).to_bytes(2)
+    )
+    reply = answer(state, query)
+    # The query's identifier and question come back, one answer after.
+    assert reply[:2] == query[:2]
+    assert reply[12 : len(query)] == query[12:]
+    data = reply[len(query) + 12 :]
+    assert data == bytes([255]) + b"x" * 255 + bytes([45]) + b"x" * 45
+
+
+def test_the_certificate_authority_answers(network: Network) -> None:
+    inet, ca = network["inet"], str(network.layout.pki.ca)
+    directory = json.loads(inet.run("curl", "--silent", "--cacert", ca, ACME_DIRECTORY))
+    assert directory["newOrder"].startswith(f"https://{ACME[0]}/")
+    root = inet.run(
+        "curl",
+        "--silent",
+        *("--cacert", ca),
+        f"https://{ACME[0]}:{ACME_MANAGEMENT_PORT}/roots/0",
+    )
+    assert root.startswith("-----BEGIN CERTIFICATE-----")

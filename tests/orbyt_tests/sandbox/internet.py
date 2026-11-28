@@ -3,13 +3,15 @@
 (r4s-services D10, r4s-release-pipeline D7)
 
 inet also serves a container registry (distribution), a tailnet's
-control server (headscale, with its embedded DERP relay) and stand-ins
-for GitHub's Releases API (orbyt_tests.sandbox.releases_api) and for
-Cloudflare's (orbyt_tests.sandbox.cloudflare_api), all over TLS with a
-certificate of the sandbox's test CA. ``configure`` writes
-their configuration, the CA, and the sandbox's own hosts file, which
-names them for the processes of the sandbox (the router resolves them
-over DNS like any other name).
+control server (headscale, with its embedded DERP relay), an ACME
+certificate authority (Pebble) and stand-ins for GitHub's Releases API
+(orbyt_tests.sandbox.releases_api) and for Cloudflare's
+(orbyt_tests.sandbox.cloudflare_api), all over TLS with a certificate
+of the sandbox's test CA, and Cloudflare's DNS for the stand-in's zone
+(orbyt_tests.sandbox.cloudflare_dns). ``configure`` writes their
+configuration, the CA, and the sandbox's own hosts file, which names
+them for the processes of the sandbox (the router resolves them over
+DNS like any other name).
 """
 
 import json
@@ -27,7 +29,17 @@ TAILNET = ("100.64.0.0/10", "fd7a:115c:a1e0::/48")
 WG_PEER = ("203.0.113.60", "2001:db8:ffff::60")
 TS_PEER = ("203.0.113.70", "2001:db8:ffff::70")
 CLOUDFLARE = ("api.cloudflare.com", "203.0.113.80")
-SERVERS = (REGISTRY, HEADSCALE, RELEASES, CLOUDFLARE)
+# The zone of the stand-in's account, and the name server that answers
+# for it from the account's records: the ISP's resolver forwards the
+# zone there.
+CLOUDFLARE_ZONE = "example.com"
+CLOUDFLARE_NS = "203.0.113.81"
+# Pebble: its ACME directory, and the management interface that gives
+# the root it issues under.
+ACME = ("acme.example.net", "203.0.113.90")
+ACME_DIRECTORY = f"https://{ACME[0]}/dir"
+ACME_MANAGEMENT_PORT = 15000
+SERVERS = (REGISTRY, HEADSCALE, RELEASES, CLOUDFLARE, ACME)
 
 
 def configure(layout: Layout) -> pki.Pki:
@@ -97,4 +109,20 @@ def configure(layout: Layout) -> pki.Pki:
         "unix_socket_permission": "0770",
     }
     (inet / "headscale.yaml").write_text(json.dumps(headscale, indent=1))
+    # Pebble serves ACME on the HTTPS port; the ports it would validate
+    # HTTP-01 and TLS-ALPN-01 on are the standard ones, which no test
+    # uses.
+    pebble = {
+        "pebble": {
+            "listenAddress": f"{ACME[1]}:443",
+            "managementListenAddress": f"{ACME[1]}:{ACME_MANAGEMENT_PORT}",
+            "certificate": str(certificates.certificate),
+            "privateKey": str(certificates.key),
+            "httpPort": 80,
+            "tlsPort": 443,
+            "ocspResponderURL": "",
+            "externalAccountBindingRequired": False,
+        }
+    }
+    (inet / "pebble.json").write_text(json.dumps(pebble, indent=1))
     return certificates

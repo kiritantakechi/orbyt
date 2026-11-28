@@ -1,11 +1,12 @@
-"""The account the stand-in for Cloudflare's API serves.
+"""The account the stand-in for Cloudflare serves.
 
 One account under ``<root>``: the API token it accepts and its zones
-with their address records, in ``account.json``. The API
-(``cloudflare_api``) changes a record's content when asked to, appends
-every request it gets to ``requests.jsonl`` before it answers, and
-answers none while ``hold`` exists: a test then sees a request under
-way. The tests write the account and read the rest.
+with their records, in ``account.json``. The API (``cloudflare_api``)
+changes a record's content, adds a record and takes one away when asked
+to, appends every request it gets to ``requests.jsonl`` before it
+answers, and answers none while ``hold`` exists: a test then sees a
+request under way. The DNS (``cloudflare_dns``) answers from the same
+records. The tests write the account and read the rest.
 """
 
 import contextlib
@@ -17,18 +18,18 @@ from pydantic import BaseModel, ConfigDict
 from orbyt_tests.model.data import read_json, write_json
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Callable, Generator, Iterable
     from pathlib import Path
 
 ACCOUNT = "account.json"
 REQUESTS = "requests.jsonl"
 HOLD = "hold"
 
-type RecordType = Literal["A", "AAAA"]
+type RecordType = Literal["A", "AAAA", "TXT"]
 
 
 class Record(BaseModel):
-    """An address record of a zone."""
+    """A record of a zone."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -89,14 +90,23 @@ def set_token(root: Path, token: str) -> None:
     write(root, account(root).model_copy(update={"token": token}))
 
 
+def records(state: Account, name: str, kind: RecordType) -> tuple[Record, ...]:
+    """Return the account's records ``name`` of type ``kind``."""
+    return tuple(
+        record
+        for zone in state.zones
+        for record in zone.records
+        if (record.name, record.type) == (name, kind)
+    )
+
+
 def find(state: Account, name: str, kind: RecordType) -> Record:
-    """Return the account's record ``name`` of type ``kind``."""
-    for zone in state.zones:
-        for record in zone.records:
-            if (record.name, record.type) == (name, kind):
-                return record
-    msg = f"the account has no {kind} record {name}"
-    raise LookupError(msg)
+    """Return the account's one record ``name`` of type ``kind``."""
+    found = records(state, name, kind)
+    if len(found) != 1:
+        msg = f"the account has {len(found)} {kind} records {name}"
+        raise LookupError(msg)
+    return found[0]
 
 
 def content(root: Path, name: str, kind: RecordType) -> str:
@@ -104,24 +114,55 @@ def content(root: Path, name: str, kind: RecordType) -> str:
     return find(account(root), name, kind).content
 
 
-def set_content(root: Path, name: str, kind: RecordType, value: str) -> None:
-    """Have the record ``name`` of type ``kind`` hold ``value``."""
+def _rewrite(
+    root: Path, zone_id: str | None, change: Callable[[Record], Iterable[Record]]
+) -> None:
+    """Replace each record by ``change``'s, in one zone or in all."""
     state = account(root)
-    target = find(state, name, kind)
     zones = tuple(
         zone.model_copy(
             update={
                 "records": tuple(
-                    record.model_copy(update={"content": value})
-                    if record == target
-                    else record
-                    for record in zone.records
+                    changed for record in zone.records for changed in change(record)
                 )
             }
         )
+        if zone_id in {None, zone.id}
+        else zone
         for zone in state.zones
     )
     write(root, state.model_copy(update={"zones": zones}))
+
+
+def set_content(root: Path, name: str, kind: RecordType, value: str) -> None:
+    """Have the record ``name`` of type ``kind`` hold ``value``."""
+    target = find(account(root), name, kind)
+    _rewrite(
+        root,
+        None,
+        lambda record: (
+            [record.model_copy(update={"content": value})]
+            if record == target
+            else [record]
+        ),
+    )
+
+
+def add(root: Path, zone_id: str, record: Record) -> None:
+    """Add ``record`` to the zone ``zone_id``."""
+    state = account(root)
+    zones = tuple(
+        zone.model_copy(update={"records": (*zone.records, record)})
+        if zone.id == zone_id
+        else zone
+        for zone in state.zones
+    )
+    write(root, state.model_copy(update={"zones": zones}))
+
+
+def remove(root: Path, zone_id: str, record_id: str) -> None:
+    """Take the record ``record_id`` out of the zone ``zone_id``."""
+    _rewrite(root, zone_id, lambda record: [] if record.id == record_id else [record])
 
 
 def requests(root: Path) -> list[Request]:

@@ -211,6 +211,7 @@ UPSTREAM = (
                         for address, length in zip(addresses, (24, 64), strict=True)
                     ),
                     *(f"{address}/24" for _, address in internet.SERVERS),
+                    f"{internet.CLOUDFLARE_NS}/24",
                 ),
             ),
         ),
@@ -258,6 +259,9 @@ UPSTREAM = (
                         f"--host-record={name},{address}"
                         for name, address in internet.SERVERS
                     ),
+                    # The Cloudflare stand-in's zone is its name
+                    # server's to answer.
+                    f"--server=/{internet.CLOUDFLARE_ZONE}/{internet.CLOUDFLARE_NS}",
                 ),
                 listening=_udp(DNS_PORT, isp.RESOLVER[0]),
             ),
@@ -307,6 +311,29 @@ UPSTREAM = (
                     "--key={pki.key}",
                 ),
                 listening=_tcp(HTTPS_PORT, internet.CLOUDFLARE[1]),
+            ),
+            Daemon(
+                (
+                    *(
+                        sys.executable,
+                        "-m",
+                        "orbyt_tests.sandbox.cloudflare_dns",
+                        "{workdir}/cloudflare",
+                    ),
+                    *("--address", internet.CLOUDFLARE_NS),
+                ),
+                listening=_udp(DNS_PORT, internet.CLOUDFLARE_NS),
+            ),
+            Daemon(
+                (
+                    # Every order validated anew, at once, and no
+                    # nonce refused for the client to retry.
+                    *("env", "PEBBLE_VA_NOSLEEP=1", "PEBBLE_WFE_NONCEREJECT=0"),
+                    "PEBBLE_AUTHZREUSE=0",
+                    *("pebble", "-config", "{workdir}/pebble.json"),
+                    *("-dnsserver", f"{isp.RESOLVER[0]}:{DNS_PORT}"),
+                ),
+                listening=_tcp(HTTPS_PORT, internet.ACME[1]),
             ),
         ),
     ),

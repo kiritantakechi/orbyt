@@ -1,11 +1,14 @@
 """A stand-in for Cloudflare's API on the emulated internet.
 
-It answers what ddns-scripts' Cloudflare provider asks, over HTTPS with
-the test CA's certificate, under ``/client/v4`` as Cloudflare does: a
-zone by its name (``/zones?name=``), a zone's records by name and type
-(``/zones/<zone>/dns_records?name=&type=``), one record
-(``/zones/<zone>/dns_records/<record>``), and a ``PATCH`` of that
-record's ``content``, for the account of
+It answers what ddns-scripts' Cloudflare provider and acme.sh's
+``dns_cf`` ask, over HTTPS with the test CA's certificate, under
+``/client/v4`` as Cloudflare does: a zone by its name
+(``/zones?name=``, none for a name that is no zone), a zone's records
+by name, type and content
+(``/zones/<zone>/dns_records?name=&type=&content=``), one record
+(``/zones/<zone>/dns_records/<record>``), a ``PATCH`` of that record's
+``content``, a record's creation (``POST`` to the zone's records) and
+its removal (``DELETE``), for the account of
 ``orbyt_tests.sandbox.cloudflare``. A request without the account's
 token gets Cloudflare's authentication error. It runs as a daemon of the
 sandbox's inet namespace (``python -m``).
@@ -17,11 +20,14 @@ import json
 import ssl
 import threading
 import time
+import uuid
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import TYPE_CHECKING, override
 from urllib.parse import parse_qs, urlsplit
+
+from pydantic import ValidationError
 
 from orbyt_tests.sandbox import cloudflare
 from orbyt_tests.sandbox.cloudflare import Record, Request, Zone
@@ -88,10 +94,16 @@ class _Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _result(self, result: object) -> None:
-        self._answer(
-            HTTPStatus.OK,
-            {"success": True, "errors": [], "messages": [], "result": result},
-        )
+        document = {"success": True, "errors": [], "messages": [], "result": result}
+        if isinstance(result, list):
+            # A list comes with its count, which dns_cf reads.
+            document["result_info"] = {
+                "page": 1,
+                "per_page": 100,
+                "count": len(result),
+                "total_count": len(result),
+            }
+        self._answer(HTTPStatus.OK, document)
 
     def _error(self, status: HTTPStatus, code: int, message: str) -> None:
         self._answer(
@@ -157,6 +169,10 @@ class _Handler(BaseHTTPRequestHandler):
                 )
             case ["GET", "zones", zone_id, "dns_records"]:
                 self._records(zone_id, query)
+            case ["POST", "zones", zone_id, "dns_records"]:
+                self._create(zone_id, request.body or {})
+            case ["DELETE", "zones", zone_id, "dns_records", record_id]:
+                self._delete(zone_id, record_id)
             case ["GET", "zones", zone_id, "dns_records", record_id]:
                 self._record(zone_id, record_id, None)
             case ["PATCH", "zones", zone_id, "dns_records", record_id]:
@@ -178,8 +194,50 @@ class _Handler(BaseHTTPRequestHandler):
                 for record in zone.records
                 if query.get("name") in {None, record.name}
                 and query.get("type") in {None, record.type}
+                and query.get("content") in {None, record.content}
             ]
         )
+
+    def _create(self, zone_id: str, sent: dict[str, object]) -> None:
+        """Add the record ``sent`` describes, and answer with it."""
+        with _WRITING:
+            zone = self._zone(zone_id)
+            if zone is None:
+                self._error(HTTPStatus.NOT_FOUND, 7003, "Could not route the request")
+                return
+            try:
+                record = Record.model_validate(
+                    {
+                        "id": uuid.uuid4().hex,
+                        **{key: sent.get(key) for key in ("type", "name", "content")},
+                    }
+                )
+            except ValidationError:
+                self._error(HTTPStatus.BAD_REQUEST, 9005, "Invalid record")
+                return
+            if any(
+                (r.type, r.name, r.content)
+                == (record.type, record.name, record.content)
+                for r in zone.records
+            ):
+                self._error(
+                    HTTPStatus.BAD_REQUEST,
+                    81058,
+                    "An identical record already exists.",
+                )
+                return
+            cloudflare.add(self.root, zone.id, record)
+        self._result(_shown(zone, record))
+
+    def _delete(self, zone_id: str, record_id: str) -> None:
+        """Take the record away, and answer with its id."""
+        with _WRITING:
+            zone = self._zone(zone_id)
+            if zone is None or all(r.id != record_id for r in zone.records):
+                self._error(HTTPStatus.NOT_FOUND, 81044, "Record does not exist.")
+                return
+            cloudflare.remove(self.root, zone.id, record_id)
+        self._result({"id": record_id})
 
     def _record(
         self, zone_id: str, record_id: str, change: dict[str, object] | None
@@ -206,6 +264,14 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_PATCH(self) -> None:
         """Answer a record's change."""
+        self._serve()
+
+    def do_POST(self) -> None:
+        """Answer a record's creation."""
+        self._serve()
+
+    def do_DELETE(self) -> None:
+        """Answer a record's removal."""
         self._serve()
 
 

@@ -23,6 +23,8 @@ Every other command is a client and prints one JSON object: ``tcp``,
 ``udp`` and ``esp`` what the server saw; ``connect`` whether any TCP
 server accepted a connection, refused it or never answered; ``greeting``
 the first line a TCP server that speaks first sends (SSH's banner);
+``tls`` whether a TLS server's certificate verifies against a root for
+a name, with the certificate's serial and the status of a ``GET``;
 ``listen`` the first datagram it receives; ``send`` the port it sent
 from; ``resolve`` the answers of a DNS server; ``solicit-prefix`` what a
 DHCPv6 server offers for prefix delegation; ``solicit-router`` that it
@@ -41,6 +43,7 @@ import ipaddress
 import json
 import os
 import socket
+import ssl
 import struct
 import sys
 import time
@@ -74,7 +77,7 @@ TCP_OPTION_HEAD = 2
 # Room for the packet information of a received datagram.
 ANCILLARY = socket.CMSG_SPACE(64)
 DNS_HEADER = struct.Struct("!HHHHHH")
-DNS_TYPES = {"A": 1, "AAAA": 28}
+DNS_TYPES = {"A": 1, "AAAA": 28, "TXT": 16}
 DNS_POINTER = 0xC0
 RESOLVE_ATTEMPTS = 3
 RESOLVE_WAIT = 2.0
@@ -316,6 +319,34 @@ def greeting(host: str, port: int) -> Seen:
         return {"greeting": line.rstrip("\r\n")}
 
 
+def tls(host: str, port: int, *, name: str, root: str, path: str = "/") -> Seen:
+    """Reach an HTTPS server at ``host`` by ``name``, as a browser does.
+
+    The certificate is verified against the roots of the file ``root``
+    alone, and for ``name``. Return whether it verified, and if so its
+    serial, the names it holds and the status of a ``GET`` of ``path``.
+    """
+    context = ssl.create_default_context(cafile=root)
+    with socket.create_connection((host, port), timeout=TIMEOUT) as connection:
+        try:
+            secured = context.wrap_socket(connection, server_hostname=name)
+        except ssl.SSLCertVerificationError as error:
+            return {"verified": False, "reason": error.verify_message}
+        with secured:
+            certificate = secured.getpeercert() or {}
+            secured.sendall(f"GET {path} HTTP/1.0\r\nHost: {name}\r\n\r\n".encode())
+            status = secured.makefile("rb").readline().split()
+    names = [
+        value for kind, value in certificate.get("subjectAltName", ()) if kind == "DNS"
+    ]
+    return {
+        "verified": True,
+        "serial": certificate.get("serialNumber"),
+        "names": names,
+        "status": int(status[1]),
+    }
+
+
 def udp(host: str, port: int, *, source_port: int = 0, big: bool = False) -> Seen:
     """Return what the server saw of a datagram from ``source_port``.
 
@@ -457,6 +488,19 @@ def _exchange(sock: socket.socket, query: bytes, address: tuple[str, int]) -> by
     return sock.recv(65535)
 
 
+def _record_data(kind: str, data: bytes) -> str:
+    """Return a record's data as text: an address, or TXT strings."""
+    if kind == "TXT":
+        strings, offset = [], 0
+        while offset < len(data):
+            length = data[offset]
+            strings.append(data[offset + 1 : offset + 1 + length])
+            offset += 1 + length
+        return b"".join(strings).decode()
+    family = socket.AF_INET6 if kind == "AAAA" else socket.AF_INET
+    return socket.inet_ntop(family, data)
+
+
 def resolve(name: str, server: str, kind: str, *, port: int = 53) -> Seen:
     """Ask ``server`` for the ``kind`` records of ``name``.
 
@@ -481,8 +525,7 @@ def resolve(name: str, server: str, kind: str, *, port: int = 53) -> Seen:
         kind_code, _, _, length = struct.unpack_from("!HHIH", message, offset)
         offset += 10
         if kind_code == DNS_TYPES[kind]:
-            family = socket.AF_INET6 if kind == "AAAA" else socket.AF_INET
-            answers.append(socket.inet_ntop(family, message[offset : offset + length]))
+            answers.append(_record_data(kind, message[offset : offset + length]))
         offset += length
     return {"rcode": flags & 0x0F, "answers": answers}
 
@@ -578,6 +621,15 @@ def main() -> None:
         lambda a: greeting(a.host, a.port),
         host,
         ("--port", {"type": int, "required": True}),
+    )
+    command(
+        "tls",
+        lambda a: tls(a.host, a.port, name=a.name, root=a.root, path=a.path),
+        host,
+        ("--port", {"type": int, "default": 443}),
+        ("--name", {"required": True}),
+        ("--root", {"required": True}),
+        ("--path", {"default": "/"}),
     )
     command(
         "udp",

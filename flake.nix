@@ -215,6 +215,9 @@
           tailscale
           wireguard-tools
           samba
+          # an ACME certificate authority (acme-certificates D8): Let's Encrypt's
+          # test server
+          pebble
           # the release pipeline (r4s-release-pipeline D7): the signing tools the
           # sign job uses, the tests signing with keys of their own; the private
           # configuration's tools, and a secret scanner for its history
