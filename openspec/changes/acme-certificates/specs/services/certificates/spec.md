@@ -13,18 +13,18 @@ For each enabled certificate, the router SHALL obtain a certificate for the conf
 - **THEN** the router holds a certificate for the name with its key and chain, issued by the authority, and the zone holds no challenge record afterwards
 
 ### Requirement: The web interface over HTTPS
-With the web server configured for a certificate, the web interface SHALL be served over HTTPS with that certificate as soon as it is issued, without a restart by hand, to a client that reaches the router by the certificate's name. Until then the web interface SHALL stay reachable over HTTP.
+With the web server configured for a certificate, the web interface SHALL be served over HTTPS with that certificate as soon as it is issued, without a restart by hand, to a client that reaches the router by the certificate's name, whatever the web server served over HTTPS before. Until then the web interface SHALL stay reachable over HTTP, and over HTTPS it answers with a certificate the router signed itself.
 
 #### Scenario: Before the certificate is issued
 - **WHEN** the web server is configured for a certificate that is not issued yet
-- **THEN** the web interface answers over HTTP on the LAN
+- **THEN** the web interface answers over HTTP on the LAN, and what answers over HTTPS holds no certificate of the authority's
 
 #### Scenario: Served once issued
 - **WHEN** the certificate is issued while the web server is configured for it
 - **THEN** a LAN client that connects to the router by the certificate's name over HTTPS verifies the certificate against the authority's root and gets the web interface's page
 
 ### Requirement: Renewed when due
-The router SHALL check each certificate nightly and renew one that is due, and the web server SHALL serve the renewed certificate without a restart by hand. It SHALL ask the authority for nothing while no certificate is due.
+The router SHALL check each certificate nightly and renew one that is due by the authority's renewal information, and the web server SHALL serve the renewed certificate without a restart by hand. While no certificate is due it SHALL order none and ask Cloudflare for nothing.
 
 #### Scenario: A certificate due for renewal
 - **WHEN** the nightly check runs with a certificate due for renewal
@@ -32,7 +32,7 @@ The router SHALL check each certificate nightly and renew one that is due, and t
 
 #### Scenario: A certificate not yet due
 - **WHEN** the nightly check runs with no certificate due
-- **THEN** the authority is asked for nothing and the certificate stays as it is
+- **THEN** Cloudflare is asked for nothing and the certificate stays as it is
 
 ### Requirement: No certificate until configured
 The image SHALL start with no certificate configured, on a fresh install and after an upgrade that brings certificates: the examples its package ships SHALL be gone, a certificate the operator configured SHALL stay, and the router SHALL ask no certificate authority for anything until one is configured.
@@ -63,6 +63,6 @@ The image SHALL carry no Cloudflare API token. On the router every file that hol
 ### Requirement: Certificates in the web interface
 The web interface SHALL offer the certificates' configuration under Services, to an administrator.
 
-#### Scenario: The certificates' page
-- **WHEN** an administrator's menu is read
-- **THEN** it holds the certificates' page under Services, and the page's backend may read the certificates' configuration
+#### Scenario: The issued certificates
+- **WHEN** the page's backend lists the certificates
+- **THEN** the issued certificate is among them, and the page is in the administrator's menu under Services
