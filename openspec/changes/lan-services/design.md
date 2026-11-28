@@ -40,6 +40,8 @@ The image's configuration names `lan` alone as nlbwmon's local network, in place
 
 Premise (task 2.2): on the emulated R4S, with the package's configuration, what a LAN client's download of known size is counted as, over IPv4 and IPv6, offloaded, and through the proxy; and which entries the router's own traffic makes. A path whose bytes are not counted, or counted twice, is brought back with what was seen before a fix is chosen: the requirement is that each path counts. Premise (task 2.4): after a redial that brings another IPv6 prefix, whether the daemon's subnets are the new prefix's; if they stay the old one's, the cause gets its own decision.
 
+Seen (task 2.2): downloads and an upload over IPv4 and IPv6 are counted for the device, the payload and some 2 % of headers, offloaded or not. A connection the proxy takes is counted nowhere: honk's LAN programs redirect it into honk's own namespace before netfilter sees a packet of it, and that namespace tracks no connections. nlbwmon counts from the connection table and cannot see it. The requirement that every path counts does not hold with nlbwmon as it is; the decision is the maintainer's (open question below), and D2, D3, D9 and the accounting's tasks wait for it. Task 2.4's premise holds: the daemon restarts with the LAN's new subnets.
+
 ### D3: The database on the writable layer, committed hourly
 
 `database_directory` is `/etc/nlbwmon` and `commit_interval` `1h`, and `/lib/upgrade/keep.d` lists the directory. Accounting belongs to routing and must not wait for the data disk; what it writes is small (task 2.3 measures a commit), far from the workloads the data disk is for, and an hour bounds what a power cut loses.
@@ -54,36 +56,52 @@ nlbwmon's and ttyd's init scripts ask procd for a respawn, with procd's defaults
 
 Premise (task 2.5): each daemon killed stays down. If procd starts either again as it is, its patch goes.
 
+Seen (task 2.5): each daemon killed stays down. Both patches stay; nlbwmon's waits with D2.
+
 ### D5: The terminal on the LAN, behind the system's login
 
 The package's instance stays as it is: `/bin/login` on the LAN's device. Its gate is SSH's: root's password once one is set, none before. The firewall's `wan` zone rejects the port as it rejects every other, and the instance listens on the LAN's addresses alone.
 
 Premise (task 2.6): on a fresh image the instance listens after the boot, on which addresses, and again after the LAN's interface was restarted; the WAN's side is refused; a session reaches root's shell. An instance that is not there after a boot or after the LAN's restart gets its own decision with the cause seen.
 
-### D6: Two instances, and the page follows its scheme
+Seen (task 2.6): the instance listens on the LAN's IPv4 address alone, the WAN's side is refused, and a session reaches root's shell behind BusyBox's login, with root's password once one is set. After the LAN's interface was restarted the instance was still there and refused every connection (D6).
 
-A second instance, `ttyd.tls`, serves TLS on port 7682 with the web server's pair, `/etc/uhttpd.crt` and `/etc/uhttpd.key` on a fresh configuration. luci-app-ttyd's terminal page shows, among the enabled instances, the first whose `ssl` matches the page's own scheme, and falls back to the first as today (`patches/luci/`, `Upstream-Status: Pending`): the instances are already a list in the app's configuration page, and only the terminal page knows one alone.
+### D6: An instance follows the interface it is bound to
 
-A web interface opened over HTTP then shows the plain instance, as the stock page does. One opened over HTTPS shows the TLS instance, whose certificate is the one the browser already accepted for the page's host. An operator who points uhttpd at an ACME certificate gives the terminal the same two paths in the same template (`docs/services.md`).
+netifd makes the LAN's bridge anew when the interface goes down and up. ttyd binds its socket to the device it was started with, and a socket bound to a device that is gone accepts nothing: the terminal is deaf from then on, though its process runs and its port is listed (task 2.6). And an instance whose `@interface` has no device when the script runs is started with no `-i` at all, on every address.
 
-Premise (task 2.7), in a browser on the emulated router: the stock page in a web interface opened over HTTPS shows no terminal (a frame over plain HTTP is mixed content), and a frame over TLS on another port with the same certificate is shown once the page's own certificate was accepted. If the stock page works under HTTPS, the second instance and the patch go.
+ttyd's init script names the device of an `@interface` instance as the instance's `netdev` and reloads when that interface comes up: procd restarts an instance whose device has another index. An instance whose interface has no device is not started until it has one (`patches/packages/`, `Upstream-Status: Pending`).
 
-Alternatives considered: one instance that an operator switches to TLS with the ACME certificate (the fresh image's HTTPS, and afterwards the web interface by address over HTTP, would show no terminal); one port for both schemes (libwebsockets can accept plain HTTP on a TLS port, but ttyd has no option for it, and it would take a change to the program).
+### D7: The page follows its scheme, and says what it cannot show
 
-### D7: The terminal restarts on a changed certificate
+luci-app-ttyd's terminal page shows, among the enabled instances, the first whose `ssl` matches the scheme the page itself was opened with. Where none does, a page opened over HTTP shows a TLS instance, which a frame may load, and a page opened over HTTPS says that a terminal served over plain HTTP cannot be shown in it and links to that terminal in a tab of its own (`patches/luci/`, `Upstream-Status: Pending`, with the two strings in the template and the Simplified Chinese catalogue). The instances are already a list in the app's configuration page; only the terminal page knows the first alone.
+
+The image keeps the package's one instance, over plain HTTP. A TLS instance is the operator's, with the certificate the web server got: the lines are in `docs/services.md`, beside the web server's own. The first plan, a TLS instance from the first boot with the pair the web server signs itself, fell with its premise (task 2.7): that pair's certificate is DER, which ttyd does not read, and a converted copy would be a second certificate to keep in step.
+
+Seen (task 2.7): over HTTP the stock page shows the terminal. That a frame over plain HTTP is blocked in a page loaded over HTTPS is the web platform's rule (Mixed Content), which the browser at hand could not be made to show: it opens no page whose certificate the Mac does not trust, and exempts the loopback address the emulated router is reached by.
+
+Alternatives considered: one port for both schemes (libwebsockets can accept plain HTTP on a TLS port, but ttyd has no option for it, and it would take a change to the program); uhttpd signing its own pair as PEM (the pairs of installed routers stay DER through upgrades).
+
+### D8: The terminal restarts on a changed certificate
 
 ttyd's init script names an instance's certificate and key as the instance's files and reloads on `acme.issue` and `acme.renew`, as uhttpd's does: procd restarts the instance whose pair changed (`patches/packages/`, `Upstream-Status: Pending`).
 
 Premise (task 2.8): a TLS instance goes on serving the certificate it started with after the files were replaced and the event sent. If ttyd or the script takes the new pair up as it is, the patch goes.
 
-### D8: First-boot defaults behind their own marker
+Seen (task 2.8): after the pair's files were replaced and `acme.renew` sent, the web server served the new certificate and the terminal the old one. The patch stays.
 
-`files/etc/uci-defaults/95-orbyt-lan-services` sets D2's, D3's and D6's configuration on a fresh configuration, behind the marker `/etc/orbyt-lan-services`, which keep.d carries through upgrades with the database's directory: an operator's later changes, a removed instance among them, stay. It is its own batch, as dynamic DNS's and the certificates' are: an upgrade that brings the packages carries the earlier batches' markers over.
+### D9: First-boot defaults behind their own marker
 
-### D9: Tests
+The accounting's configuration (D2, D3) is set on a fresh configuration by `files/etc/uci-defaults/95-orbyt-lan-services`, behind the marker `/etc/orbyt-lan-services`, which keep.d carries through upgrades with the database's directory: an operator's later changes stay. It is its own batch, as dynamic DNS's and the certificates' are: an upgrade that brings the packages carries the earlier batches' markers over. The terminal needs none: the package's instance is the image's (D7). This decision waits with D2.
+
+### D10: Tests
 
 `tests/services/test_traffic_accounting.py`: a LAN client's download and upload of known size against the emulated internet's web server, over IPv4, over IPv6 and through a connection the proxy takes, each read from the daemon's counts once it has refreshed them; the counts after a restart of the router, and on the upgrade's list; the daemon killed; the pages and `nlbwmon-action`'s data.
 
-`tests/services/test_web_terminal.py`: the terminal's page and a session from a LAN client, refused from the internet's side; root's shell after the login, and no shell after a wrong password once root has one (set and removed by the test); the TLS port's certificate against the web interface's; the page's choice of instance (the view's source on the image, and in a browser on the emulated router); a replaced pair served after the event; the server killed; the LAN's interface restarted. A session is a WebSocket: the sandbox's probe gets a small client for it, from the standard library.
+`tests/services/test_web_terminal.py`: the terminal's page and a session from a LAN client, refused from the internet's side; root's shell after the login, and no shell after a wrong password once root has one (set and removed by the test); a TLS instance given the web server's pair, a PEM pair the test makes, its certificate against the web interface's, and the replaced pair served after the event; the page's choice of instance (the view's source on the image, and in a browser on the emulated router); the server killed; the LAN's interface restarted. A session is a WebSocket: the sandbox's probe gets a small client for it, from the standard library.
 
 Both modules restore what they change, as the services' other modules do. The R4S runs the services and ops suites; the R6S the two modules and the register's tests.
+
+## Open Questions
+
+- The proxy's path (D2, task 2.2): nlbwmon cannot count a connection honk takes. Ship it with that limit stated, leave the accounting out of this change, or count at the LAN's edge with a component of our own in a later change: the maintainer's decision, asked 2026-11-29.

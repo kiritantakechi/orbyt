@@ -32,19 +32,23 @@ A session of the terminal SHALL begin at the system's login, as a session over S
 - **THEN** the session gets no shell
 
 ### Requirement: Served as the web interface is
-The terminal SHALL be served over plain HTTP and over TLS with the web server's certificate, and the web interface's page SHALL show the terminal over the scheme the page itself was opened with. A certificate issued or renewed for the web server SHALL be served by the terminal without a restart by hand.
+The terminal SHALL be served over plain HTTP, and over TLS by an instance that is given a certificate. The web interface's page SHALL show the terminal that is served over the scheme the page itself was opened with; where a page opened over HTTPS has none, it SHALL say so and offer the plain terminal in a tab of its own, not a frame the browser leaves empty. A certificate issued or renewed for an instance's files SHALL be served by the terminal without a restart by hand.
 
 #### Scenario: Over TLS with the web server's certificate
-- **WHEN** a LAN host opens the terminal's TLS port
+- **WHEN** an instance is configured with the web server's certificate and key, and a LAN host opens its port
 - **THEN** the certificate served is the one the web interface serves
 
 #### Scenario: The page follows its scheme
-- **WHEN** a logged-in administrator opens the terminal's page in a web interface opened over HTTPS, and in one opened over HTTP
-- **THEN** the page shows the terminal over TLS in the first and over plain HTTP in the second
+- **WHEN** a logged-in administrator opens the terminal's page while a plain instance and a TLS instance run, in a web interface opened over HTTPS and in one opened over HTTP
+- **THEN** the page shows the TLS instance's terminal in the first and the plain instance's in the second
+
+#### Scenario: No terminal over the page's scheme
+- **WHEN** the terminal's page is opened in a web interface opened over HTTPS while only a plain instance runs
+- **THEN** the page says that it cannot show that terminal, and links to it
 
 #### Scenario: A new certificate
-- **WHEN** the web server's certificate is replaced and the certificate's issuance announced
-- **THEN** the terminal's TLS port serves the new certificate
+- **WHEN** the certificate of a TLS instance is replaced and the certificate's issuance announced
+- **THEN** the instance's port serves the new certificate
 
 ### Requirement: The terminal restarted when it ends
 The router SHALL start the terminal's server again when it ends unexpectedly, without a restart by hand.
