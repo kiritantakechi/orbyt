@@ -1,0 +1,71 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Sat, 28 Nov 2026 16:00:00 +0800
+Subject: [PATCH] socat: keep the TUN address within the interface request
+
+socat's TUN address prepares the interface's address in a struct
+ifreq with socket_init() for the address family its pf option names,
+through a cast to its union of all socket addresses: with pf=ip6,
+pf=unix or a family it does not know, the address it writes is larger
+than what is left of the struct, and the write runs past it on the
+stack. GCC 15 warns of it (-Warray-bounds).
+
+Add a patch to socat that initializes the address as the IPv4 address
+the lines after it set and the ioctls take. The patch is meant for
+socat upstream.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ net/socat/Makefile                                 |  2 +-
+ ...-the-interface-address-as-an-IPv4-address.patch | 31 ++++++++++++++++++++++
+ 2 files changed, 32 insertions(+), 1 deletion(-)
+
+diff --git a/net/socat/Makefile b/net/socat/Makefile
+--- a/net/socat/Makefile
++++ b/net/socat/Makefile
+@@ -7,7 +7,7 @@
+ 
+ PKG_NAME:=socat
+ PKG_VERSION:=1.8.1.3
+-PKG_RELEASE:=1
++PKG_RELEASE:=2
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.bz2
+ PKG_SOURCE_URL:=http://www.dest-unreach.org/socat/download
+diff --git a/net/socat/patches/100-tun-initialize-the-interface-address-as-an-IPv4-address.patch b/net/socat/patches/100-tun-initialize-the-interface-address-as-an-IPv4-address.patch
+new file mode 100644
+--- /dev/null
++++ b/net/socat/patches/100-tun-initialize-the-interface-address-as-an-IPv4-address.patch
+@@ -0,0 +1,31 @@
++From: kiritantakechi <kiritantakechi@gmail.com>
++Subject: [PATCH] TUN: initialize the interface address as an IPv4 address
++
++xioopen_tun() prepared the interface's address with socket_init(pf, ...)
++on ifr.ifr_addr, cast to a union sockaddr_union. The member has room for
++a struct sockaddr, 16 bytes, with 8 more to the end of the struct ifreq
++on a 64-bit system; socket_init() writes the address of pf's family: a
++struct sockaddr_in6 with pf=ip6, 28 bytes, a struct sockaddr_un with
++pf=unix, and the whole union for a family it does not know, each past
++the end of ifr on the stack. GCC 15 says so (-Warray-bounds).
++
++The lines that follow set an IPv4 address and netmask with SIOCSIFADDR
++and SIOCSIFNETMASK whatever pf is, so initialize the address as the
++struct sockaddr_in they take it for.
++
++Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++---
++--- a/xio-tun.c
+++++ b/xio-tun.c
++@@ -157,7 +157,10 @@
++           /*! recover */
++           return result;
++        }
++-       socket_init(pf, (union sockaddr_union *)&ifr.ifr_addr);
+++       /* The address set here is an IPv4 one, whatever pf says: ifr_addr has
+++	  room for a struct sockaddr, and socket_init() writes the address of
+++	  pf's family, or a whole union sockaddr_union, past the end of ifr */
+++       socket_in_init((struct sockaddr_in *)&ifr.ifr_addr);
++        ((struct sockaddr_in *)&ifr.ifr_addr)->sin_addr =
++           network.netaddr.ip4.sin_addr;
++        if (Ioctl(sockfd, SIOCSIFADDR, &ifr) < 0) {

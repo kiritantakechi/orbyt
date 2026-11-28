@@ -805,6 +805,18 @@ What the patch does: the hook makes each link with `ln -sf`. The directory is th
 
 Verification log: 2026-11-28, on the emulated R4S, before the patch: uhttpd, reloaded with `cert` and `key` at the links, left a self-signed pair there as regular files; the issuance that followed made the hook's three other links and left those two, and uhttpd served the self-signed pair on. With the patch, in the same order, the links replace the pair, and services/certificates' "Served once issued" passes.
 
+### socat: the TUN address within the interface request
+
+Patch: `patches/packages/0024-socat-keep-the-TUN-address-within-the-interface-request.patch`, for openwrt/packages; the patch it adds to socat, `net/socat/patches/100-tun-initialize-the-interface-address-as-an-IPv4-address.patch`, is meant for socat upstream.
+
+Problem: socat's TUN address prepares the interface's address in a `struct ifreq` with `socket_init()` for the address family its `pf` option names, through a cast of `ifr_addr` to socat's union of all socket addresses. The member has room for a `struct sockaddr`, with 8 bytes more to the end of the struct on a 64-bit system; with `pf=ip6` the function writes a `struct sockaddr_in6`, 28 bytes, with `pf=unix` a `struct sockaddr_un`, and for a family it does not know the whole union, each past the end of the struct on the stack.
+
+Why it matters here: the ACME wrapper brings socat into the image, and GCC warns of the write (`-Warray-bounds`, `xioopen_tun`): undefined behavior is fixed, not reviewed (quality/undefined-behavior, acme-certificates 3.6).
+
+What the patch does: the address is initialized as the `struct sockaddr_in` that the lines after it set and `SIOCSIFADDR` and `SIOCSIFNETMASK` take, whatever `pf` is. `PKG_RELEASE` goes to 2.
+
+Verification log: 2026-11-28, on the VM: the R4S's build reported the warning in socat 1.8.1.3 before the patch. With it the build reports none in socat, and the image's 49 warnings are the register's.
+
 ## The luci series
 
 ### luci-base: the host tools built in the host build directory
