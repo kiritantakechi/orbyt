@@ -28,7 +28,7 @@
 
 ### D1. The packages
 
-`config/services.seed` selects `ddns-scripts`, `ddns-scripts-cloudflare` (which brings curl) and `luci-app-ddns`; LuCI's language setting brings the page's Simplified Chinese strings. The image keeps the package's defaults otherwise.
+`config/services.seed` selects `ddns-scripts`, `ddns-scripts-cloudflare` (which brings curl) and `luci-app-ddns`; LuCI's language setting brings the page's Simplified Chinese strings. The image keeps the package's defaults otherwise. ddns-scripts depends on `ip`, which iproute2's `ip-tiny` provides: from here on the image's `ip` is iproute2's, BusyBox's applet behind it (seen in the image of 2026-11-28: `/sbin/ip` links to `/usr/libexec/ip-tiny`).
 
 ### D2. Two services, off until the operator names them
 
@@ -77,7 +77,7 @@ The router resolves the name through the ISP's resolver; dnsmasq's rebind protec
 
 ### D8. Tests and their evidence
 
-`tests/services/test_dynamic_dns.py`, the services suite, configures the two services with a uci batch as the push writes them (the push itself is ops/config-push's test) and the test CA as their `cacert`, in a module fixture; each test leaves the services as it found them (testing/harness):
+`tests/services/test_dynamic_dns.py`, the services suite, configures the two services with a uci batch as the push writes them, the skeleton's own template with its records named and its services on (`orbyt_tests.services.ddns.named`; the push itself is ops/config-push's test), and the test CA as their `cacert`, in a module fixture; each test leaves the services as it found them (testing/harness):
 - No service until configured: a fresh router's `/etc/config/ddns` holds no service; with the package's own file put back from `/rom` and the defaults script run again, as after an upgrade that brings the package, it holds none either, and a service an operator made of an example is kept.
 - Records after dialing in: both records hold the WAN's addresses (`ubus` network status), and both updaters run.
 - A new address after a redial: the A record holds the new address within a minute, and the AAAA service's updater still runs.
@@ -88,7 +88,7 @@ The router resolves the name through the ISP's resolver; dnsmasq's rebind protec
 - A new token: the token is changed, `reload_config` run, and the next requests carry the new one.
 - The services' state: `ubus call luci.ddns get_services_status` lists both services, the enabled one with its record's address.
 
-`tests/ops/test_config_push.py`'s "Secrets on the device" pushes a DDNS service too: the token is in no sampled command line, and `/etc/config/ddns` is root's alone.
+`tests/ops/test_config_push.py`'s "Secrets on the device" pushes the same template, filled in the same way, with the stand-in's token as the repository's secret: the token is in no sampled command line, and `/etc/config/ddns` is root's alone.
 
 ## Risks / Trade-offs
 

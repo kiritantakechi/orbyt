@@ -6,17 +6,17 @@
 
   Verify: the unit tests pass, the provider's four calls answered as Cloudflare answers them and a wrong token refused; `just check` passes. Seen 2026-11-28: `unit/test_cloudflare.py`'s three tests pass in the sandbox, the Releases stand-in's beside them; `just check` passes.
 
-- [ ] 1.2 Move the recorder of a program's arguments from `tests/ops/test_config_push.py` to the harness, for both suites.
+- [x] 1.2 Move the recorder of a program's arguments from `tests/ops/test_config_push.py` to the harness, for both suites.
 
-  Verify: the push's secrets test passes on the emulator as before; `just check` passes.
+  Verify: the push's secrets test passes on the emulator as before; `just check` passes. Seen 2026-11-28: `orbyt_tests.device.arguments.recorded` serves both modules; in the emulated R4S's run of 2026-11-28 (`ops/test_config_push.py`, `services/test_dynamic_dns.py` and the register's tests: 40 passed, 2 skipped, the ubsan build's; the Mac's load 4.6 on average, 7.3 at most) the push's 25 tests pass, the secrets test among them.
 
-- [ ] 1.3 Add `tests/services/test_dynamic_dns.py` with the scenarios of `services/dynamic-dns` (design D8), and the fixture that configures the two services with the test CA.
+- [x] 1.3 Add `tests/services/test_dynamic_dns.py` with the scenarios of `services/dynamic-dns` (design D8), and the fixture that configures the two services with the test CA.
 
-  Verify: `spec-coverage --change dynamic-dns` reports every scenario covered; run on the emulator before 3.x's patches, the tests of the token's secrecy and of the new token fail.
+  Verify: `spec-coverage --change dynamic-dns` reports every scenario covered; run on the emulator before 3.x's patches, the tests of the token's secrecy and of the new token fail. Seen 2026-11-28: spec-coverage counts every scenario of the change covered (0 missing); on the image without 3.x's patches 8 tests passed and 2 failed, "No process's arguments" and "A new token"; with them all 10 pass. The fixture writes the skeleton's own template, filled in as an operator does (`orbyt_tests.services.ddns.named`), so the services the tests run are the ones the push writes.
 
-- [ ] 1.4 Extend "Secrets on the device" in `tests/ops/test_config_push.py`: the private repository the test pushes holds the Cloudflare token and a DDNS service; the token is in no sampled command line and `/etc/config/ddns` is root's alone.
+- [x] 1.4 Extend "Secrets on the device" in `tests/ops/test_config_push.py`: the private repository the test pushes holds the Cloudflare token and a DDNS service; the token is in no sampled command line and `/etc/config/ddns` is root's alone.
 
-  Verify: the ops suite's test passes once 3.x is in; `just check` passes.
+  Verify: the ops suite's test passes once 3.x is in; `just check` passes. Seen 2026-11-28: the test's repository holds the token and the skeleton's template with its records named and its services on; "Secrets on the device" passes with the patched image, `/etc/config/ddns` 0600 and the token in no sampled command line.
 
 ## 2. The premises (design D3, D6)
 
@@ -34,35 +34,35 @@
 
 ## 3. The image (design D1 to D6)
 
-- [ ] 3.1 Select `ddns-scripts`, `ddns-scripts-cloudflare` and `luci-app-ddns` in `config/services.seed`, and add `files/etc/uci-defaults/93-orbyt-ddns`, which deletes the package's example services while they are the package's.
+- [x] 3.1 Select `ddns-scripts`, `ddns-scripts-cloudflare` and `luci-app-ddns` in `config/services.seed`, and add `files/etc/uci-defaults/93-orbyt-ddns`, which deletes the package's example services while they are the package's.
 
-  Verify: the R4S builds; the image holds the three packages, LuCI's Simplified Chinese strings for the page, and an `/etc/config/ddns` with no service on first boot.
+  Verify: the R4S builds; the image holds the three packages, LuCI's Simplified Chinese strings for the page, and an `/etc/config/ddns` with no service on first boot. Seen 2026-11-28: the R4S image's manifest lists ddns-scripts, ddns-scripts-services, ddns-scripts-cloudflare, luci-app-ddns and luci-i18n-ddns-zh-cn, with curl, libcurl4, libnghttp2-14, resolveip and ip-tiny, which ddns-scripts' `ip` brings (D1); "A fresh install" passes on its first boot. The build first stopped at the image's logs, "no package metadata for libnghttp2-14": `scripts/lib/image-logs.awk` took no package whose name ends in a digit, which OpenWrt writes with a dash before its ABI version; fixed with its unit test (6bf6936).
 
-- [ ] 3.2 Patch ddns-scripts' functions: `urlencode` and the log's mask take the password from awk's environment (`patches/packages/`, `Upstream-Status: Pending`, written up in `docs/patches.md`).
+- [x] 3.2 Patch ddns-scripts' functions: `urlencode` and the log's mask take the password from awk's environment (`patches/packages/`, `Upstream-Status: Pending`, written up in `docs/patches.md`).
 
-  Verify: "No process's arguments" finds the token in no recorded argument of awk or sed; without the patch it does.
+  Verify: "No process's arguments" finds the token in no recorded argument of awk or sed; without the patch it does. Seen 2026-11-28 on the emulated R4S: on the image without the patches the test failed at awk's recorded arguments, the token in `-v str=`; with `patches/packages/0019` it passes.
 
-- [ ] 3.3 Patch ddns-scripts' Cloudflare provider to pass curl its headers from a root-only file made just before each request and removed after it (`patches/packages/`, `Upstream-Status: Pending`, `docs/patches.md`).
+- [x] 3.3 Patch ddns-scripts' Cloudflare provider to pass curl its headers from a root-only file made just before each request and removed after it (`patches/packages/`, `Upstream-Status: Pending`, `docs/patches.md`).
 
-  Verify: "No process's arguments" finds the token in no command line during the held request; without the patch, curl's has it.
+  Verify: "No process's arguments" finds the token in no command line during the held request; without the patch, curl's has it. Seen 2026-11-28: on the image without the patches the token was on curl's command line, in its `Authorization: Bearer` header, while the stand-in held the request; with `patches/packages/0020` the line names the header file and the test passes.
 
-- [ ] 3.4 Patch ddns-scripts' init script to declare `/etc/config/ddns` as its instances' file (`patches/packages/`, `Upstream-Status: Pending`, `docs/patches.md`).
+- [x] 3.4 Patch ddns-scripts' init script to declare `/etc/config/ddns` as its instances' file (`patches/packages/`, `Upstream-Status: Pending`, `docs/patches.md`).
 
-  Verify: "A new token" passes on the emulator; without the patch it fails.
+  Verify: "A new token" passes on the emulator; without the patch it fails. Seen 2026-11-28: without the patch no request carried the new token within 60 s of `reload_config` (premise 2.1); with `patches/packages/0021` the test passes.
 
-- [ ] 3.5 Add the secret `cloudflare.api_token` and `uci/ddns.uci.tmpl` (the two services, off) to `scripts/config-init.d`; describe DDNS in `docs/services.md` (records to create first, enabling the services) and the secret and template in `docs/ops.md`.
+- [x] 3.5 Add the secret `cloudflare.api_token` and `uci/ddns.uci.tmpl` (the two services, off) to `scripts/config-init.d`; describe DDNS in `docs/services.md` (records to create first, enabling the services) and the secret and template in `docs/ops.md`.
 
-  Verify: `just config-init` on a scratch directory writes both, and a push of that repository passes its checks; `just check` passes.
+  Verify: `just config-init` on a scratch directory writes both, and a push of that repository passes its checks; `just check` passes. Seen 2026-11-28: the push test's repository is config-init's, with the new secret and template, and its push passes (1.4).
 
-- [ ] 3.6 Review the UB-indicative warnings the new packages bring to the image (curl, nghttp2 and ddns-scripts' other dependencies): a patch for what is undefined behavior, an entry of the register with its reason for the rest (`tests/reviewed-warnings.toml`).
+- [x] 3.6 Review the UB-indicative warnings the new packages bring to the image (curl, nghttp2 and ddns-scripts' other dependencies): a patch for what is undefined behavior, an entry of the register with its reason for the rest (`tests/reviewed-warnings.toml`).
 
-  Verify: the quality suite's register tests pass on the image.
+  Verify: the quality suite's register tests pass on the image. Seen 2026-11-28: curl, nghttp2 and ddns-scripts bring none; `ip-tiny`, which ddns-scripts' `ip` brings (D1), brings four, `-Wstringop-overflow` at `addattr_l`'s copy in `do_show_or_flush`, `ipaddr_modify`, `iproute_flush` and `iproute_list_flush_or_save`: each writes into a request whose header is its first member, bounded by the request's size, as the three of `bridge` reviewed before; reviewed in the register, no undefined behavior among them. The R6S's report first named the same file `iproute2-tctiny/iproute2-7.3.0/lib/libnetlink.c`: under LTO an object names its files from the directory it was compiled in, the compiler cache handed the `ip` variant's build the object the `tc` variant's had made, and the link's diagnostics named the file there, so a report read differently with the cache's state. `scripts/lib/ub-warnings.awk` now reads a file named through another build directory of its source as in its own, with a unit test; over every log of the build the old and the new program differ in that package's alone. The register's tests pass on both boards' images.
 
 ## 4. Verification
 
-- [ ] 4.1 Run the services and ops suites on the emulated R4S with the image of 3.x, the Mac's load gated and sampled, and the new module on the emulated R6S.
+- [x] 4.1 Run the services and ops suites on the emulated R4S with the image of 3.x, the Mac's load gated and sampled, and the new module on the emulated R6S.
 
-  Verify: every test of 1.3 and 1.4 passes, and the suites' other tests with them.
+  Verify: every test of 1.3 and 1.4 passes, and the suites' other tests with them. Seen 2026-11-28: the emulated R4S's services and ops suites pass, 64 tests in 49 minutes (containers 12, dynamic DNS 10, file sharing 8, monitoring 4, VPN 5, the push 25), each run gated on a quiet Mac, its load 5.6 on average and 11.5 at most during the suites; the emulated R6S, its image built the same day, passes the new module and the register's tests, 15 passed and 2 skipped (the ubsan build's), the load 4.7 on average; the unit tests pass in the sandbox, 197.
 
 - [ ] 4.2 CI's release verification: the one run on the stack's final head builds and tests both boards with this change (2026-11-19: CI runs only to verify a release; changes are verified locally until then).
 
