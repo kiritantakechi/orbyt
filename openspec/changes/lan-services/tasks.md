@@ -2,17 +2,17 @@
 
 ## 1. The tests (design D10)
 
-- [ ] 1.1 Add a WebSocket client to the sandbox's probes (the handshake, masked frames, text and binary messages, from the standard library), with unit tests in `tests/unit/` against a local server.
+- [x] 1.1 Add a WebSocket client to the sandbox's probes (the handshake, masked frames, text and binary messages, from the standard library), with unit tests in `tests/unit/` against a local server.
 
-  Verify: the unit tests pass; `just check` passes.
+  Verify: the unit tests pass; `just check` passes. Seen 2026-11-29: the probe's `terminal` holds a ttyd session over its WebSocket: the handshake, the opening message with the page's token, masked frames, pings answered, output read across fragments, each line typed once the text before it showed. `unit/test_terminal_probe.py`'s three tests pass against a stand-in on a socket pair (a session reached, one the server closes, a refused upgrade), with the probe's other 21; `just check` passes.
 
 - [ ] 1.2 Add `tests/services/test_traffic_accounting.py` with the scenarios of `services/traffic-accounting`.
 
   Verify: spec-coverage reports every scenario of the capability covered; the tests pass on the image of 3.x.
 
-- [ ] 1.3 Add `tests/services/test_web_terminal.py` with the scenarios of `services/web-terminal`.
+- [x] 1.3 Add `tests/services/test_web_terminal.py` with the scenarios of `services/web-terminal`.
 
-  Verify: spec-coverage reports every scenario of the capability covered; the tests pass on the image of 3.x.
+  Verify: spec-coverage reports every scenario of the capability covered; the tests pass on the image of 3.x. Seen 2026-11-29: the module's eleven tests pass on the emulated R4S with 3.x's image, at the first run; spec-coverage counts the capability's eleven scenarios covered (the eight still missing are the accounting's). The two scenarios of the page's choice are covered by the view's source and the catalogue on the image; what the page shows is 3.6's browser check.
 
 ## 2. The premises (design D1 to D8)
 
@@ -50,9 +50,9 @@
 
 ## 3. The image (design D1 to D9)
 
-- [ ] 3.1 Select `nlbwmon`, `luci-app-nlbwmon`, `ttyd` and `luci-app-ttyd` in `config/services.seed`.
+- [x] 3.1 Select `nlbwmon`, `luci-app-nlbwmon`, `ttyd` and `luci-app-ttyd` in `config/services.seed`.
 
-  Verify: the R4S builds; the image holds the four packages and LuCI's Simplified Chinese strings for their pages.
+  Verify: the R4S builds; the image holds the four packages and LuCI's Simplified Chinese strings for their pages. Seen 2026-11-29: the R4S builds (2.1), and again with the patches; the image holds the four packages and both catalogues (`nlbwmon.zh-cn.lmo`, `ttyd.zh-cn.lmo`). Whether nlbwmon stays selected waits for the decision on the proxy's path.
 
 - [ ] 3.2 Add `files/etc/uci-defaults/95-orbyt-lan-services` (the counted network, the database's directory and commit interval, behind its marker) and `files/lib/upgrade/keep.d/orbyt-lan-services` (the marker, the database's directory). Waits for the decision on the proxy's path (design D2).
 
@@ -62,21 +62,21 @@
 
   Verify: "The daemon killed" passes; without the patch the daemon stays down (2.5).
 
-- [ ] 3.4 Patch ttyd's init script to respawn the server (`patches/packages/`, `Upstream-Status: Pending`, `docs/patches.md`).
+- [x] 3.4 Patch ttyd's init script to respawn the server (`patches/packages/`, `Upstream-Status: Pending`, `docs/patches.md`).
 
-  Verify: "The server killed" passes; without the patch the server stays down (2.5).
+  Verify: "The server killed" passes; without the patch the server stays down (2.5). Seen 2026-11-29: `patches/packages/0028`, written up as "ttyd: the server respawned"; the test passes on the image (4.1).
 
-- [ ] 3.5 Patch ttyd's init script to restart an instance whose certificate changed (`patches/packages/`, `Upstream-Status: Pending`, `docs/patches.md`).
+- [x] 3.5 Patch ttyd's init script to restart an instance whose certificate changed (`patches/packages/`, `Upstream-Status: Pending`, `docs/patches.md`).
 
-  Verify: "A new certificate" passes; without the patch the old certificate is served (2.8).
+  Verify: "A new certificate" passes; without the patch the old certificate is served (2.8). Seen 2026-11-29: `patches/packages/0030`, "ttyd: restarted on a changed certificate"; the test passes on the image (4.1): the TLS instance serves the new pair after `acme.renew`, the plain instance untouched.
 
-- [ ] 3.6 Patch luci-app-ttyd's terminal page to show the instance of the page's scheme, and to say what a page opened over HTTPS cannot show, with a link to it (`patches/luci/`, `Upstream-Status: Pending`, `docs/patches.md`; design D7).
+- [x] 3.6 Patch luci-app-ttyd's terminal page to show the instance of the page's scheme, and to say what a page opened over HTTPS cannot show, with a link to it (`patches/luci/`, `Upstream-Status: Pending`, `docs/patches.md`; design D7).
 
-  Verify: "The page follows its scheme" and "No terminal over the page's scheme" pass; in a browser on the emulated router the page shows the terminal in a web interface opened over HTTP, and the page's choice for a page opened over HTTPS is seen there as far as the browser at hand allows (2.7).
+  Verify: "The page follows its scheme" and "No terminal over the page's scheme" pass; in a browser on the emulated router the page shows the terminal in a web interface opened over HTTP, and the page's choice for a page opened over HTTPS is seen there as far as the browser at hand allows (2.7). Seen 2026-11-29: `patches/luci/0005`, "luci-app-ttyd: the terminal page follows its scheme"; both tests pass on the image. In the browser against the emulated R4S over HTTP the page shows the terminal in its frame; the image's view, asked there for a page opened over HTTPS, chooses the TLS instance where there is one and the notice where there is none, and the notice's markup put in the page shows both strings in Simplified Chinese with the link. A page actually opened over HTTPS was not seen: the browser at hand opens none with the router's certificate (2.7).
 
-- [ ] 3.7 Patch ttyd's init script to name an `@interface` instance's device as the instance's and reload when the interface comes up, and to start no such instance while its interface has no device (`patches/packages/`, `Upstream-Status: Pending`, `docs/patches.md`; design D6).
+- [x] 3.7 Patch ttyd's init script to name an `@interface` instance's device as the instance's and reload when the interface comes up, and to start no such instance while its interface has no device (`patches/packages/`, `Upstream-Status: Pending`, `docs/patches.md`; design D6).
 
-  Verify: "After the LAN was set up anew" passes; without the patch the instance refuses every connection after the LAN's restart (2.6).
+  Verify: "After the LAN was set up anew" passes; without the patch the instance refuses every connection after the LAN's restart (2.6). Seen 2026-11-29: `patches/packages/0029`, "ttyd: an instance follows its interface's device"; the test passes on the image (4.1): after the LAN's down and up the server is another process on the LAN's address and a LAN client holds a session.
 
 - [ ] 3.8 Describe the two services in `docs/services.md`: what is counted, where the counts are kept and how to count another network; the terminal, its login, and the template lines that give it a TLS instance with the ACME certificate.
 
