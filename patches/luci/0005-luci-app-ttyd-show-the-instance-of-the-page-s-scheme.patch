@@ -1,0 +1,159 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Sun, 29 Nov 2026 08:30:00 +0800
+Subject: [PATCH] luci-app-ttyd: show the instance of the page's scheme
+
+The terminal page frames the first ttyd instance, over HTTPS if that
+instance has `ssl` set and over plain HTTP otherwise, whatever the page
+itself was opened over. A browser loads no plain HTTP frame into a page
+opened over HTTPS: with the default instance, the terminal page of a
+web interface opened over HTTPS is an empty frame, with nothing said
+about why. The configuration page already keeps a list of instances;
+only the terminal page knows the first alone.
+
+Show, among the enabled instances, the first that is served over the
+scheme the page was opened with: an administrator who gives a second
+instance a certificate gets the terminal under both. Where there is
+none for the page's scheme, a page opened over HTTP frames an HTTPS
+instance, as before, and a page opened over HTTPS says what it cannot
+show and links to the terminal in a tab of its own. An instance on a
+UNIX socket or a random port is passed over unless it has a URL of its
+own (`url_override`).
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ .../htdocs/luci-static/resources/view/ttyd/term.js | 56 ++++++++++++++++++++--
+ applications/luci-app-ttyd/po/templates/ttyd.pot   | 10 ++++
+ applications/luci-app-ttyd/po/zh_Hans/ttyd.po      | 10 ++++
+ 3 files changed, 71 insertions(+), 5 deletions(-)
+
+diff --git a/applications/luci-app-ttyd/htdocs/luci-static/resources/view/ttyd/term.js b/applications/luci-app-ttyd/htdocs/luci-static/resources/view/ttyd/term.js
+--- a/applications/luci-app-ttyd/htdocs/luci-static/resources/view/ttyd/term.js
++++ b/applications/luci-app-ttyd/htdocs/luci-static/resources/view/ttyd/term.js
+@@ -1,20 +1,66 @@
+ 'use strict';
+ 'require view';
+ 'require uci';
++
++/* What a browser on this page's host reaches an instance at, or null for
++ * an instance it cannot reach: one on a UNIX socket or a random port, with
++ * no URL of its own. */
++function address(instance) {
++	if (instance.url_override)
++		return instance.url_override;
++
++	if (instance.unix_sock === '1' || instance.port === '0')
++		return null;
++
++	return (instance.ssl === '1' ? 'https' : 'http') + '://' +
++		window.location.hostname + ':' + (instance.port || '7681');
++}
+ 
+ return view.extend({
+ 	load: function() {
+ 		return uci.load('ttyd');
+ 	},
++
++	/* The terminal a page opened over `scheme` shows: the first enabled
++	 * instance that is served over that scheme. Failing that the first of
++	 * any, which a page opened over HTTPS cannot frame (`framed` false):
++	 * a browser loads no plain HTTP frame into such a page. */
++	choose: function(instances, scheme) {
++		var enabled = instances.filter(function(instance) {
++			return instance.enable !== '0';
++		});
++		var urls = (enabled.length ? enabled : instances).map(address).filter(function(url) {
++			return url != null;
++		});
++		var same = urls.filter(function(url) {
++			return /^https:/i.test(url) === (scheme === 'https:');
++		});
++
++		if (same.length)
++			return { url: same[0], framed: true };
++
++		if (urls.length)
++			return { url: urls[0], framed: scheme !== 'https:' };
++
++		return null;
++	},
++
+ 	render: function() {
+-		var port = uci.get_first('ttyd', 'ttyd', 'port') || '7681',
+-			ssl = uci.get_first('ttyd', 'ttyd', 'ssl') || '0',
+-			url = uci.get_first('ttyd', 'ttyd', 'url_override');
+-		if (port === '0')
++		var chosen = this.choose(uci.sections('ttyd', 'ttyd'), window.location.protocol);
++
++		if (chosen == null)
+ 			return E('div', { class: 'alert-message warning' },
+ 					_('Random ttyd port (port=0) is not supported.<br />Change to a fixed port and try again.'));
++
++		if (!chosen.framed)
++			return E('div', { class: 'alert-message warning' }, [
++				E('p', {}, _('This page was opened over HTTPS, and a browser shows no terminal served over plain HTTP inside it.')),
++				E('p', {}, E('a', { href: chosen.url, target: '_blank', rel: 'noopener' },
++					_('Open the terminal in a new tab')))
++			]);
++
+ 		return E('iframe', {
+-			src: url || ((ssl === '1' ? 'https' : 'http') + '://' + window.location.hostname + ':' + port),
++			src: chosen.url,
+ 			style: 'width: 100%; min-height: 500px; border: none; border-radius: 3px; resize: vertical;'
+ 		});
+ 	},
+diff --git a/applications/luci-app-ttyd/po/templates/ttyd.pot b/applications/luci-app-ttyd/po/templates/ttyd.pot
+--- a/applications/luci-app-ttyd/po/templates/ttyd.pot
++++ b/applications/luci-app-ttyd/po/templates/ttyd.pot
+@@ -131,6 +131,10 @@
+ 
+ #: applications/luci-app-ttyd/htdocs/luci-static/resources/view/ttyd/config.js:65
+ msgid "Once"
++msgstr ""
++
++#: applications/luci-app-ttyd/htdocs/luci-static/resources/view/ttyd/term.js:59
++msgid "Open the terminal in a new tab"
+ msgstr ""
+ 
+ #: applications/luci-app-ttyd/htdocs/luci-static/resources/view/ttyd/config.js:92
+@@ -199,6 +203,12 @@
+ msgid "Signal to send to the command when exit it (default: 1, SIGHUP)"
+ msgstr ""
+ 
++#: applications/luci-app-ttyd/htdocs/luci-static/resources/view/ttyd/term.js:57
++msgid ""
++"This page was opened over HTTPS, and a browser shows no terminal served over "
++"plain HTTP inside it."
++msgstr ""
++
+ #: applications/luci-app-ttyd/root/usr/share/luci/menu.d/luci-app-ttyd.json:3
+ #: applications/luci-app-ttyd/root/usr/share/luci/menu.d/luci-app-ttyd.json:14
+ msgid "Terminal"
+diff --git a/applications/luci-app-ttyd/po/zh_Hans/ttyd.po b/applications/luci-app-ttyd/po/zh_Hans/ttyd.po
+--- a/applications/luci-app-ttyd/po/zh_Hans/ttyd.po
++++ b/applications/luci-app-ttyd/po/zh_Hans/ttyd.po
+@@ -143,6 +143,10 @@
+ msgid "Once"
+ msgstr "一次"
+ 
++#: applications/luci-app-ttyd/htdocs/luci-static/resources/view/ttyd/term.js:59
++msgid "Open the terminal in a new tab"
++msgstr "在新标签页中打开终端"
++
+ #: applications/luci-app-ttyd/htdocs/luci-static/resources/view/ttyd/config.js:92
+ msgid "Override URL in Terminal tab. For use with reverse proxy."
+ msgstr "在“终端”标签页中绕过 URL。用于反向代理。"
+@@ -208,6 +212,12 @@
+ #: applications/luci-app-ttyd/htdocs/luci-static/resources/view/ttyd/config.js:46
+ msgid "Signal to send to the command when exit it (default: 1, SIGHUP)"
+ msgstr "退出时要发送给命令的信号 (默认：1, SIGHUP)"
++
++#: applications/luci-app-ttyd/htdocs/luci-static/resources/view/ttyd/term.js:57
++msgid ""
++"This page was opened over HTTPS, and a browser shows no terminal served over "
++"plain HTTP inside it."
++msgstr "此页面经 HTTPS 打开，浏览器不会在其中显示经明文 HTTP 提供的终端。"
+ 
+ #: applications/luci-app-ttyd/root/usr/share/luci/menu.d/luci-app-ttyd.json:3
+ #: applications/luci-app-ttyd/root/usr/share/luci/menu.d/luci-app-ttyd.json:14

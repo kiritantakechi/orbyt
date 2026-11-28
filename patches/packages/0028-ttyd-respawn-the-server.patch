@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Sun, 29 Nov 2026 08:00:00 +0800
+Subject: [PATCH] ttyd: respawn the server
+
+The init script asks procd for no respawn: a ttyd that ends, killed
+or crashed, stays down until the service is started by hand or the
+system restarts, and a terminal in the browser is what one reaches for
+when something else is already wrong.
+
+ttyd does not end by design while it is configured (an instance with
+`once` aside, which ends with its one client). Respawn it, with procd's
+defaults.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ utils/ttyd/Makefile        | 2 +-
+ utils/ttyd/files/ttyd.init | 1 +
+ 2 files changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/utils/ttyd/Makefile b/utils/ttyd/Makefile
+--- a/utils/ttyd/Makefile
++++ b/utils/ttyd/Makefile
+@@ -9,7 +9,7 @@
+ 
+ PKG_NAME:=ttyd
+ PKG_VERSION:=1.7.7
+-PKG_RELEASE:=1
++PKG_RELEASE:=2
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+ PKG_SOURCE_URL:=https://codeload.github.com/tsl0922/ttyd/tar.gz/$(PKG_VERSION)?
+diff --git a/utils/ttyd/files/ttyd.init b/utils/ttyd/files/ttyd.init
+--- a/utils/ttyd/files/ttyd.init
++++ b/utils/ttyd/files/ttyd.init
+@@ -84,6 +84,7 @@
+ 	procd_append_param command $command
+ 	procd_set_param stdout 1
+ 	procd_set_param stderr 1
++	procd_set_param respawn
+ 	procd_close_instance
+ }
+ 

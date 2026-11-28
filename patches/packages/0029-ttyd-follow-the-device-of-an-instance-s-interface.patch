@@ -1,0 +1,88 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Sun, 29 Nov 2026 08:10:00 +0800
+Subject: [PATCH] ttyd: follow the device of an instance's interface
+
+An instance on a logical interface (`@lan`, the default
+configuration's) is started with that interface's device, and ttyd
+binds its listening socket to the device. When netifd sets the
+interface up anew it may make the device anew, a bridge always: the
+socket stays bound to the device that is gone, the port is still
+listed as listening, and every connection to it is refused until ttyd
+is restarted. And an instance whose interface has no device when the
+script runs is started with no -i at all, listening on every address
+of the system.
+
+Name the device as the instance's netdev and reload on the interface's
+events: procd restarts an instance whose device has another index.
+Start no such instance while its interface has no device; the
+interface's trigger starts it once there is one.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ utils/ttyd/Makefile        |  2 +-
+ utils/ttyd/files/ttyd.init | 19 +++++++++++++++++++
+ 2 files changed, 20 insertions(+), 1 deletion(-)
+
+diff --git a/utils/ttyd/Makefile b/utils/ttyd/Makefile
+--- a/utils/ttyd/Makefile
++++ b/utils/ttyd/Makefile
+@@ -9,7 +9,7 @@
+ 
+ PKG_NAME:=ttyd
+ PKG_VERSION:=1.7.7
+-PKG_RELEASE:=2
++PKG_RELEASE:=3
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+ PKG_SOURCE_URL:=https://codeload.github.com/tsl0922/ttyd/tar.gz/$(PKG_VERSION)?
+diff --git a/utils/ttyd/files/ttyd.init b/utils/ttyd/files/ttyd.init
+--- a/utils/ttyd/files/ttyd.init
++++ b/utils/ttyd/files/ttyd.init
+@@ -44,12 +44,17 @@
+ 	[ "$enable" = 0 ] && return 1
+ 	[ -z "$command" ] && return 1
+ 
++	local netdev=""
+ 	[ "${interface::1}" = @ ] && {
+ 		interface=$(
+ 			. /lib/functions/network.sh
+ 			network_get_device device "${interface:1}"
+ 			echo -n "$device"
+ 		)
++		# No device yet: the interface's trigger starts the instance
++		# once there is one. Without -i it would listen everywhere.
++		[ -n "$interface" ] || return 1
++		netdev="$interface"
+ 	}
+ 
+ 	[ "$url_arg" = 0 ] && url_arg=""
+@@ -85,6 +90,8 @@
+ 	procd_set_param stdout 1
+ 	procd_set_param stderr 1
+ 	procd_set_param respawn
++	# ttyd binds to the device: restarted when the device is another.
++	[ -n "$netdev" ] && procd_set_param netdev "$netdev"
+ 	procd_close_instance
+ }
+ 
+@@ -98,6 +105,18 @@
+ 	killall "$NAME"
+ }
+ 
++ttyd_interface_trigger()
++{
++	local interface
++
++	config_get interface "$1" interface
++	[ "${interface::1}" = @ ] &&
++		procd_add_reload_interface_trigger "${interface:1}"
++}
++
+ service_triggers() {
+ 	procd_add_reload_trigger "$NAME"
++
++	config_load "$NAME"
++	config_foreach ttyd_interface_trigger ttyd
+ }

@@ -853,6 +853,42 @@ What the patch does: the instance is respawned without a limit, five seconds aft
 
 Verification log: 2026-11-28, on the emulated R4S, before the patch, the edge's addresses held back by the resolver: the connector ended with "Couldn't resolve SRV record" 30 s after each start, procd started it again five times, logged "Instance cloudflared::cloudflared s in a crash loop 6 crashes" three and a half minutes after the first start, and no connector ran from then on. With the patch, on the image: the connector was started more than six times while the names did not resolve, and dialed the edge once they did ("Dialed after its names could not be resolved").
 
+### ttyd: the server respawned
+
+Patch: `patches/packages/0028-ttyd-respawn-the-server.patch`, for openwrt/packages.
+
+Problem: the init script asks procd for no respawn. A ttyd that ends, killed or crashed, stays down until the service is started by hand or the router restarts.
+
+Why it matters here: services/web-terminal requires the terminal back after its server ends (lan-services D4): it is what an administrator reaches for when something else is already wrong.
+
+What the patch does: the instance is respawned, with procd's defaults. `PKG_RELEASE` goes to 2.
+
+Verification log: 2026-11-29, on the emulated R4S, before the patch: `kill -9` of ttyd; ten seconds later procd's service list showed the instance not running, exit code 137, and it stayed so until the init script was started by hand. With the patch, on the image: a killed server is another process within seconds and a LAN client holds a session again ("The server killed").
+
+### ttyd: an instance follows its interface's device
+
+Patch: `patches/packages/0029-ttyd-follow-the-device-of-an-instance-s-interface.patch`, for openwrt/packages.
+
+Problem: an instance on a logical interface (`@lan`, the default configuration's) is started with that interface's device, and ttyd binds its listening socket to the device. netifd makes a bridge anew when its interface goes down and up; the socket stays bound to the device that is gone: the port is still listed as listening and every connection to it is refused, until ttyd is restarted. And an instance whose interface has no device when the script runs is started with no `-i` at all, on every address of the system.
+
+Why it matters here: services/web-terminal requires the terminal on the LAN after the LAN's interface was set up anew, and on the LAN alone (lan-services D6).
+
+What the patch does: the script names the device as the instance's `netdev` and reloads on the interface's events, so that procd restarts an instance whose device has another index; it starts no such instance while its interface has no device, and the interface's trigger starts it once there is one. `PKG_RELEASE` goes to 3.
+
+Verification log: 2026-11-29, on the emulated R4S, before the patch: after `ubus call network.interface.lan down` and `up`, br-lan's index had gone from 5 to 27; the same ttyd process was listed as listening on 10.0.0.1:7681 and refused connections from a LAN client and from the router itself, while ports 22 and 80 answered; a restart of ttyd brought the terminal back. With the patch, on the image: after the same down and up the server is another process, listening on the LAN's address, and a LAN client holds a session ("After the LAN was set up anew").
+
+### ttyd: restarted on a changed certificate
+
+Patch: `patches/packages/0030-ttyd-restart-an-instance-whose-certificate-changed.patch`, for openwrt/packages.
+
+Problem: ttyd reads an instance's certificate and key when it starts. A pair issued anew or renewed afterwards is not served: the instance goes on with the certificate it started with until that expires in the browser.
+
+Why it matters here: an operator gives the terminal the web server's ACME certificate, which is renewed every few weeks, and services/web-terminal requires the renewed one served without a restart by hand (lan-services D8).
+
+What the patch does: the script names the pair as the instance's files and reloads on the ACME wrapper's `acme.issue` and `acme.renew` events, as uhttpd's does (`patches/openwrt/0057`): procd restarts the instance whose files changed. `PKG_RELEASE` goes to 4.
+
+Verification log: 2026-11-29, on the emulated R4S, before the patch, uhttpd and a TLS instance of ttyd on one PEM pair: after the pair's files were replaced and `acme.renew` sent, port 443 served the new certificate and ttyd's port the old one, ttyd's processes unchanged. With the patch, on the image: the TLS instance serves the new pair's certificate after the event, and the plain instance is the process it was ("A new certificate").
+
 ## The luci series
 
 ### luci-base: the host tools built in the host build directory
@@ -902,6 +938,18 @@ Why it matters here: the image's tunnel is a remotely managed one (cloudflare-tu
 What the patch does: a failed listing is rendered in the page: the pointer to Cloudflare's dashboard, where such a tunnel is listed, in the string the configuration page already has and its translations, and the command's error below it.
 
 Verification log: 2026-11-28, in a browser on the emulated R4S with the connector running on a token: before the patch the page showed the error dialog over "Loading view"; with the patched view in its place it showed its heading, the pointer with its link, in Simplified Chinese, and cloudflared's "Error locating origin cert" below, no dialog.
+
+### luci-app-ttyd: the terminal page follows its scheme
+
+Patch: `patches/luci/0005-luci-app-ttyd-show-the-instance-of-the-page-s-scheme.patch`, for openwrt/luci.
+
+Problem: the terminal page frames the first ttyd instance, over HTTPS if that instance has `ssl` set and over plain HTTP otherwise, whatever the page itself was opened over. A browser loads no plain HTTP frame into a page opened over HTTPS (Mixed Content): with the default instance, the terminal page of a web interface opened over HTTPS is an empty frame, with nothing said about why. The configuration page keeps a list of instances; the terminal page knows the first alone.
+
+Why it matters here: the web interface is served over HTTPS as well as HTTP, with a publicly trusted certificate once the operator has one (services/certificates), and services/web-terminal requires the terminal's page to show the terminal of the page's scheme or say what it cannot show (lan-services D7).
+
+What the patch does: the page shows, among the enabled instances, the first that is served over the scheme the page was opened with. Where there is none, a page opened over HTTP frames an HTTPS instance, as before, and a page opened over HTTPS says that it cannot show a terminal served over plain HTTP and links to it in a tab of its own. An instance on a UNIX socket or a random port is passed over unless it has a URL of its own. The two new strings are in the template and the Simplified Chinese catalogue.
+
+Verification log: 2026-11-29, in a browser against the emulated R4S, before the patch: over HTTP the page shows the terminal, a frame at `http://<host>:7681/`. The HTTPS half could not be seen in that browser, which opens no page whose certificate the Mac does not trust and reaches the router by a loopback address, which the rule exempts. The patched view's choice, run under node over the cases (a plain instance, a TLS one, both, a disabled one, a UNIX socket, a random port, a URL of its own, each under both schemes), is the one described above. With the patch, in the browser against the emulated R4S over HTTP: the page shows the terminal in its frame, and the image's own view, asked there for a page opened over HTTPS, chooses the TLS instance where there is one and otherwise the notice; the notice's markup, put in the page by hand, shows the two strings in Simplified Chinese with the link.
 
 ## The daeuniverse series
 

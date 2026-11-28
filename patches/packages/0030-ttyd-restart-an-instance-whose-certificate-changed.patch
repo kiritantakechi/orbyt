@@ -1,0 +1,53 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Sun, 29 Nov 2026 08:20:00 +0800
+Subject: [PATCH] ttyd: restart an instance whose certificate changed
+
+ttyd reads an instance's certificate and key when it starts. A pair
+that is issued anew or renewed afterwards, as an ACME client does every
+few weeks, is not served: the instance goes on with the certificate it
+started with until that expires in the browser.
+
+Name the pair as the instance's files and reload on the ACME wrapper's
+acme.issue and acme.renew events, as uhttpd's init script does: procd
+restarts the instance whose files changed, and no other.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ utils/ttyd/Makefile        | 2 +-
+ utils/ttyd/files/ttyd.init | 5 +++++
+ 2 files changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/utils/ttyd/Makefile b/utils/ttyd/Makefile
+--- a/utils/ttyd/Makefile
++++ b/utils/ttyd/Makefile
+@@ -9,7 +9,7 @@
+ 
+ PKG_NAME:=ttyd
+ PKG_VERSION:=1.7.7
+-PKG_RELEASE:=3
++PKG_RELEASE:=4
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+ PKG_SOURCE_URL:=https://codeload.github.com/tsl0922/ttyd/tar.gz/$(PKG_VERSION)?
+diff --git a/utils/ttyd/files/ttyd.init b/utils/ttyd/files/ttyd.init
+--- a/utils/ttyd/files/ttyd.init
++++ b/utils/ttyd/files/ttyd.init
+@@ -92,6 +92,8 @@
+ 	procd_set_param respawn
+ 	# ttyd binds to the device: restarted when the device is another.
+ 	[ -n "$netdev" ] && procd_set_param netdev "$netdev"
++	# ttyd reads its certificate once: restarted when the pair changed.
++	[ -n "$ssl" ] && procd_set_param file $ssl_cert $ssl_key
+ 	procd_close_instance
+ }
+ 
+@@ -119,4 +121,7 @@
+ 
+ 	config_load "$NAME"
+ 	config_foreach ttyd_interface_trigger ttyd
++
++	procd_add_raw_trigger acme.issue 5000 /etc/init.d/ttyd reload
++	procd_add_raw_trigger acme.renew 5000 /etc/init.d/ttyd reload
+ }
