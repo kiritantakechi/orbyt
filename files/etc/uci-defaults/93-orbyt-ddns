@@ -1,0 +1,14 @@
+#!/bin/sh
+# No dynamic DNS service until one is configured (dynamic-dns D2): ddns-scripts
+# ships two examples, which go while they are the package's, known by their
+# placeholder user name; a service an operator made of one stays. Not among the
+# services' first-boot batch (92-orbyt-services): an upgrade that brings the
+# package carries that batch's marker over, and would keep the examples.
+[ -f /etc/config/ddns ] || exit 0
+for example in myddns_ipv4 myddns_ipv6; do
+	username=$(uci -q get "ddns.${example}.username") || continue
+	[ "${username}" = your_username ] || continue
+	uci delete "ddns.${example}"
+done
+uci commit ddns
+exit 0
