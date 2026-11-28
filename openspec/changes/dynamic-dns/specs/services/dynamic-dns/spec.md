@@ -1,7 +1,7 @@
 # Spec Delta
 
 ## Purpose
-Defines how the router keeps its WAN addresses in DNS at Cloudflare: the records it updates and when, the secrecy of the API token it updates them with, a changed configuration taking effect, and the service in the web interface.
+Defines how the router keeps its WAN addresses in DNS at Cloudflare: the records it updates and when, the secrecy of the API token it updates them with, a changed configuration taking effect, the image starting with no service, and the service in the web interface.
 
 ## ADDED Requirements
 
@@ -10,14 +10,25 @@ For each enabled dynamic DNS service, the router SHALL keep the service's record
 
 #### Scenario: Records after dialing in
 - **WHEN** the router dials in with an IPv4 and an IPv6 service enabled
-- **THEN** the A record holds the WAN's IPv4 address and the AAAA record its global IPv6 address
+- **THEN** the A record holds the WAN's IPv4 address and the AAAA record its global IPv6 address, and both services keep running
+
+### Requirement: No service until configured
+The image SHALL start with no dynamic DNS service, on a fresh install and after an upgrade that brings dynamic DNS: the examples its package ships SHALL be gone, and a service the operator configured SHALL stay.
+
+#### Scenario: A fresh install
+- **WHEN** a freshly installed router has booted
+- **THEN** its dynamic DNS configuration holds no service
+
+#### Scenario: An upgrade that brings dynamic DNS
+- **WHEN** a router upgrades to the first image with dynamic DNS, or to a later one with a service of its own configured under an example's name
+- **THEN** the package's examples are gone, and the configured service is kept
 
 ### Requirement: Updates when the address changes
 The router SHALL update a service's record when the WAN interface comes up and when its address changes, without waiting for the service's check interval. It SHALL read the address the record holds from Cloudflare's API rather than from DNS, and SHALL NOT write a record that already holds the current address.
 
 #### Scenario: A new address after a redial
 - **WHEN** the session ends and the router dials in anew with another IPv4 address
-- **THEN** the A record holds the new address within a minute of the WAN coming up
+- **THEN** the A record holds the new address within a minute of the WAN coming up, and the IPv6 service still runs
 
 #### Scenario: A record already current
 - **WHEN** the service starts again while its record holds the WAN's address
@@ -31,8 +42,8 @@ The image SHALL carry no Cloudflare API token. On the router the token SHALL be 
 - **THEN** the file holding the token is root's and readable by root alone
 
 #### Scenario: No process's arguments
-- **WHEN** an update is under way, its request to Cloudflare not yet answered
-- **THEN** no process on the router has the token among its arguments, and the request carries it
+- **WHEN** a service updates its record, logging as it does
+- **THEN** no process the update starts has the token among its arguments, none has it while the request to Cloudflare waits for its answer, and the request carries it
 
 #### Scenario: Not in the logs
 - **WHEN** a service has updated its record with its log at the most detailed level

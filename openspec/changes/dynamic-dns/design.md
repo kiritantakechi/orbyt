@@ -2,13 +2,15 @@
 
 ## Context
 
-- ddns-scripts 2.8.5 (the packages feed) runs one updater per enabled `service` section of `/etc/config/ddns` under procd (`dynamic_dns_updater.sh -S <section>`, with a reload trigger on `ddns`). Its Cloudflare provider, `update_cloudflare_com_v4.sh`, is sourced by the updater and builds curl's command line as a string: with an API token (`username` set to `Bearer`), the header `Authorization: Bearer <token>` is an argument of curl, readable in `/proc/<pid>/cmdline` by every local process while the request runs. At log level 7 the provider writes each command line to the service's log; `write_log` masks the password in the log file and sends level 7 to no syslog.
+- ddns-scripts 2.8.5 (the packages feed) runs one updater per enabled `service` section of `/etc/config/ddns` under procd (`dynamic_dns_updater.sh -S <section>`, with a reload trigger on `ddns`). Its Cloudflare provider, `update_cloudflare_com_v4.sh`, is sourced by the updater and builds curl's command line as a string: with an API token (`username` set to `Bearer`), the header `Authorization: Bearer <token>` is an argument of curl, readable in `/proc/<pid>/cmdline` by every local process while the request runs.
+- The updater's own functions put the password on command lines as well, for every provider: `urlencode` hands its string to awk as `-v str=...`, once for the password at each start and once for every line it logs to the service's log, the dump of the section's options with the password among them; and `write_log` masks the password in the log file with `sed -e "s/<password>/***PW***/g"`, on every line it writes. The log file is on by default.
 - The provider only updates records that exist: it looks up the zone by name and the record by name and type, then patches its `content`. With `use_api_check` set it reads the address a record holds from the API, which shows the record's own address where DNS shows Cloudflare's proxy.
-- The package's hotplug script starts a service again on `ifup` of its interface and on `ifupdate` with new addresses; its check interval is at least five minutes.
+- The package's hotplug script starts a service on `ifup` of its interface and stops and starts it on `ifupdate` with new addresses, by `/etc/init.d/ddns start <section>`; its check interval is at least five minutes. Under procd a start that names one section defines the service with that instance alone, which may take the other sections' instances away (to be shown on the emulator first, task 2.2).
 - `/etc/config/ddns` is installed with mode 0600, and the package ships two example services, disabled, with placeholder credentials.
 - A procd reload restarts an instance only when its definition changed; the updater's definition is its command line, which names the section alone, so a changed token or record leaves running updaters on their old configuration (to be shown on the emulator first, task 2.1).
-- The config push writes a uci configuration from `uci/<config>.uci.tmpl` in the private repository, `@path@` filled from the encrypted secrets, and reloads with `reload_config` unless the service needs more (`scripts/config-push.d/device.uc`). Its secrets test samples every command line on the router during a push (`tests/ops/test_config_push.py`).
-- The emulated internet serves its services over HTTPS with the sandbox's test CA, named in a hosts file the ISP's resolver answers from; the Releases stand-in (`wrt_tests.sandbox.releases`) is the pattern. A redial hands the router the ISP pool's next IPv4 address; its IPv6 address comes from SLAAC on a fixed prefix and stays.
+- The config push writes a uci configuration from `uci/<config>.uci.tmpl` in the private repository, `@path@` filled from the encrypted secrets, and reloads with `reload_config` unless the service needs more (`scripts/config-push.d/device.uc`). Its secrets test samples every command line on the router during a push and records the arguments of the programs that take a secret (`tests/ops/test_config_push.py`).
+- The emulated internet serves its services over HTTPS with the sandbox's test CA, named by the ISP's resolver; the Releases stand-in is the pattern, a store the tests write (`orbyt_tests.sandbox.releases`) and a daemon that serves it (`orbyt_tests.sandbox.releases_api`). A redial hands the router the ISP pool's next IPv4 address; its IPv6 address comes from SLAAC on a fixed prefix and stays.
+- CI runs once, on the final head of a stack, as its release verification; a change is verified locally until then (2026-11-19).
 
 ## Goals / Non-Goals
 
@@ -18,7 +20,7 @@
 - Changes from LuCI or the push effective on reload.
 
 **Non-Goals:**
-- Providers other than Cloudflare, and records of hosts on the LAN.
+- Providers other than Cloudflare, and records of hosts on the LAN. Other providers' own scripts keep the command lines they build.
 - Creating records or zones: the operator creates the records once, at any address.
 - The token outside uci (a file of its own, as Tailscale's key): LuCI's page edits the uci option, and the file is root's already.
 
@@ -30,46 +32,62 @@
 
 ### D2. Two services, off until the operator names them
 
-The private repository's skeleton (`scripts/config-init.d`) gains the secret `cloudflare.api_token` and `uci/ddns.uci.tmpl`: a service `wan4` (A, `interface` and `ip_network` `wan`) and a service `wan6` (AAAA, `use_ipv6` 1, `interface` and `ip_network` `wan6`), each `service_name` `cloudflare.com-v4`, `username` `Bearer`, `password` `@cloudflare.api_token@`, `use_api_check` 1, `domain` a placeholder `host@example.com` and `enabled` 0: the operator sets the domain and enables them. On a fresh configuration, `92-wrt-services` deletes the package's two example services, so that LuCI's page lists only what was pushed or entered.
+The private repository's skeleton (`scripts/config-init.d`) gains the secret `cloudflare.api_token` and `uci/ddns.uci.tmpl`: a service `wan4` (A, `interface` and `ip_network` `wan`) and a service `wan6` (AAAA, `use_ipv6` 1, `interface` and `ip_network` `wan6`), each `service_name` `cloudflare.com-v4`, `username` `Bearer`, `password` `@cloudflare.api_token@`, `use_api_check` 1, `domain` a placeholder `host@example.com` with its `lookup_host` `host.example.com`, and `enabled` 0: the operator sets the two names and enables them.
+
+The image starts with no service. A defaults script of its own, `files/etc/uci-defaults/93-orbyt-ddns`, deletes the package's two example services while they are still the package's (their placeholder user name), on a fresh install and on the first boot after an upgrade that brings the package alike: an upgraded router keeps `/etc/orbyt-services`, so the services' first-boot defaults (`92-orbyt-services`) would leave them. A service an operator made of an example stays.
 
 Alternatives considered:
 - One service per record type found by the address: ddns-scripts takes one record type per service.
 - Example services kept: their placeholder credentials and a provider the image does not ship confuse the page.
+- The image's own `/etc/config/ddns` without them (`files/`): the build installs files as the repository has them, readable by all, and uci keeps a file's mode when it commits, so the token would be readable by all.
 
 ### D3. The token in `/etc/config/ddns`, root's alone
 
-The token stays a uci option, where LuCI's page and the push both write it. The package installs the file 0600, and uci's commit writes a new file the same way, so it stays root's alone; a test holds that after a push-like batch and a commit.
+The token stays a uci option, where LuCI's page and the push both write it. The package installs the file 0600, and uci's commit keeps the mode, so it stays root's alone; a test holds that after a push-like batch and a commit.
 
-### D4. curl's headers from a file (ddns-scripts patch)
+### D4. The password off the updater's command lines (ddns-scripts patch)
 
-The provider writes its request headers (the token's `Authorization` or the global key's `X-Auth-Email` and `X-Auth-Key`, and `Content-Type`) to `<ddns_rundir>/<section>.hdr` with umask 077 just before each request, passes `--header @<file>` (curl reads headers from a file since 7.55), and removes it after: the file exists while curl runs, root's alone, on the run directory's tmpfs. The command line the provider logs names the file. The patch is in `patches/packages/`, `Upstream-Status: Pending`, written up in `docs/patches.md`.
+`urlencode` takes its string from awk's environment (`ENVIRON`), not from `-v`, and `write_log` masks the encoded password with the same awk, which reads it from its environment and replaces it literally, not with `sed` and the password as its pattern: an environment is root's alone to read, as the configuration is. The password of every provider's service thus stays off the command lines of the functions every service runs. The patch is in `patches/packages/`, `Upstream-Status: Pending`, written up in `docs/patches.md`.
+
+Alternatives considered:
+- The string on awk's standard input: awk reads records, and a password with a line break would be two.
+- Shell pattern replacement for the mask (`${message//password/mask}`): the password is a pattern there, and one with `*` or `?` would mask what it does not hold.
+
+### D5. curl's headers from a file (ddns-scripts patch)
+
+The provider writes its request headers (the token's `Authorization` or the global key's `X-Auth-Email` and `X-Auth-Key`, and `Content-Type`) to `<ddns_rundir>/<section>.hdr` with umask 077 just before each request, passes `--header @<file>` (curl reads headers from a file since 7.55), and removes it after: the file exists while curl runs, root's alone, on the run directory's tmpfs. The command line the provider logs names the file. A patch of its own, as the provider is a package of its own: `patches/packages/`, `Upstream-Status: Pending`, `docs/patches.md`.
 
 Alternatives considered:
 - `--config` with a curl configuration file: the same effect with a second file format; `--header @file` is the one curl documents for headers.
-- The token in the environment: readable in `/proc/<pid>/environ` by root only, but curl takes no header from its environment.
+- The token in curl's environment: curl takes no header from its environment.
 
-### D5. The updaters depend on their configuration (ddns-scripts patch)
+### D6. The updaters depend on their configuration (ddns-scripts patch)
 
-The init script sets `procd_set_param file /etc/config/ddns` on each instance, so procd compares the file's checksum at a reload and restarts the instances when it changed: a token or a record saved in LuCI or pushed takes effect, and the push's default reload needs no case of its own. Every updater restarts on any change; a restart reads the record and writes nothing when it is current (D2's `use_api_check`).
+The init script sets `procd_set_param file /etc/config/ddns` on each instance, so procd compares the file's checksum at a reload and restarts the instances when it changed: a token or a record saved in LuCI or pushed takes effect, and the push's default reload needs no case of its own. Every updater restarts on any change; a restart reads the record and writes nothing when it is current (D2's `use_api_check`). Only if task 2.1 shows the premise.
 
 Alternatives considered:
 - A restart for ddns in `device.uc`: the push alone would be fixed, not LuCI's Save & Apply.
 - A checksum of the section's own options per instance (`procd_set_param data`): restarts only the changed section, at the cost of serializing the section in shell; the whole file is the idiom of the packages feed.
 
-### D6. A stand-in for Cloudflare's API
+### D7. An interface's event leaves the other services running (ddns-scripts patch, if 2.2 shows it)
 
-`wrt_tests.sandbox.cloudflare` serves `https://api.cloudflare.com/client/v4` on the emulated internet (a new server among `wrt_tests.sandbox.internet.SERVERS`, its certificate from the sandbox's CA): zones by name, records by name and type, a record by id, and `PATCH` of a record's `content`, as the provider calls them. A JSON state file holds the token it accepts, the zones and the records; a request with another token gets Cloudflare's error with `"success": false`. Every request is appended to a log (method, path, whether the token matched, body). A hold file, while it exists, keeps each response waiting, so that a test sees a request under way.
+If a start that names a section takes the other sections' updaters away, the A and the AAAA service, on `wan` and `wan6`, would stop each other at every dial-in. The fix is then where the fault lies: the init script defines every enabled section's instance at each start, and a named section asks for that instance's restart, so that procd keeps what did not change. The decision is taken on what the emulator shows, and recorded here.
+
+### D8. A stand-in for Cloudflare's API
+
+On the emulated internet, as GitHub's Releases: `orbyt_tests.sandbox.cloudflare` is the store the tests write and read (the token it accepts, the zones and their records, the request log, the hold), under the sandbox's layout, and `orbyt_tests.sandbox.cloudflare_api` the daemon of the inet namespace that serves it as `https://api.cloudflare.com/client/v4` with a certificate of the sandbox's CA (`internet.CLOUDFLARE` among `internet.SERVERS`): zones by name, records by name and type, a record by id, and `PATCH` of a record's `content`, as the provider calls them. A request with another token gets Cloudflare's error with `"success": false`. Every request is appended to the log (method, path, the token it carried, body). A hold, while it is set, keeps each response waiting, so that a test sees a request under way.
 
 The router resolves the name through the ISP's resolver; dnsmasq's rebind protection holds back its documentation-range address as private, so the tests' fixture lets `cloudflare.com` through, as `internet_zone` lets `example.net` through, and trusts the test CA (`trusted_ca`).
 
-### D7. Tests and their evidence
+### D9. Tests and their evidence
 
-`tests/services/test_dynamic_dns.py`, the services suite, configures the two services with a uci batch as the push writes them (the push itself is ops/config-push's test):
-- Records after dialing in: both records hold the WAN's addresses (`ubus` network status).
-- A new address after a redial: the A record holds the new address within a minute.
+`tests/services/test_dynamic_dns.py`, the services suite, configures the two services with a uci batch as the push writes them (the push itself is ops/config-push's test), in a module fixture; each test leaves the services as it found them (testing/harness):
+- No service until configured: a fresh router's `/etc/config/ddns` holds no service; with the package's own file put back from `/rom` and the defaults script run again, as after an upgrade that brings the package, it holds none either, and a service an operator made of an example is kept.
+- Records after dialing in: both records hold the WAN's addresses (`ubus` network status), and both updaters run.
+- A new address after a redial: the A record holds the new address within a minute, and the AAAA service's updater still runs.
 - A record already current: a restart reads the record and sends no `PATCH`.
 - Readable by root alone: `/etc/config/ddns` is root's, mode 0600, after the batch's commit.
-- No process's arguments: with the stand-in holding its response, no `/proc/*/cmdline` holds the token, and the held request carried it.
+- No process's arguments: an update runs with every run of awk and sed recording its arguments (the recorder of the push's secrets test, moved to the harness for both) and the stand-in holding its response: neither a recorded argument nor any `/proc/*/cmdline` during the hold has the token, and the held request carried it.
 - Not in the logs: with the service's log at its most detailed (`use_logfile` 1, updates logged at level 7), neither `logread` nor the log file holds the token.
 - A new token: the token is changed, `reload_config` run, and the next requests carry the new one.
 - The services' state: `ubus call luci.ddns get_services_status` lists both services, the enabled one with its record's address.
@@ -80,6 +98,6 @@ The router resolves the name through the ISP's resolver; dnsmasq's rebind protec
 
 - [The record does not exist at Cloudflare] → The provider logs that it found no record and the service retries; `docs/services.md` says to create the records first.
 - [Cloudflare changes its API] → The stand-in follows today's v4 API; the provider is upstream's, and a bump brings its changes.
-- [A patch that upstream changes under it] → Both patches are small and stated in `docs/patches.md`; the series stops at a patch that does not apply, named.
+- [A patch that upstream changes under it] → The patches are small and stated in `docs/patches.md`; the series stops at a patch that does not apply, named.
 - [Every updater restarts on any change of the file] → Each restart costs one API read per service.
-- [The seed's packages move the toolchain key] → The branch's first run and main's first run after the merge build the host stage anew, about two hours each.
+- [The seed's packages move the toolchain key] → CI's host stage builds anew at the stack's release verification, about two to three hours.
