@@ -32,13 +32,16 @@ asked the routers on a link for an advertisement, as a host does when it
 attaches; ``inject`` the size of the Ethernet frame it put on a segment,
 bypassing routing (a spoofed packet); ``flows`` how many new UDP flows
 it started, one datagram each, at a steady rate, from fresh source ports
-or from a pool of them in turn.
+or from a pool of them in turn; ``terminal`` what a session of a web
+terminal (ttyd) printed, each line typed once the text before it showed.
 """
 
 import argparse
 import asyncio
+import base64
 import contextlib
 import functools
+import http.client
 import ipaddress
 import json
 import os
@@ -50,7 +53,8 @@ import time
 from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import Awaitable, Callable, Iterator, Sequence
+    from typing import BinaryIO
 
 PORT = 8007
 HTTP_PORT = 80
@@ -92,6 +96,20 @@ DHCP6_OPTION = struct.Struct("!HH")
 # them.
 SOLICIT, ADVERTISE = 1, 2
 CLIENT_ID, ORO, ELAPSED_TIME, DNS_SERVERS, IA_PD, IA_PREFIX = 1, 6, 8, 23, 25, 26
+# A WebSocket's frames (RFC 6455): the opcodes, the final-fragment and
+# mask bits, and the two lengths that announce a longer length field.
+WS_CONTINUATION, WS_TEXT, WS_BINARY, WS_CLOSE, WS_PING, WS_PONG = 0, 1, 2, 8, 9, 10
+WS_FIN = WS_MASKED = 0x80
+WS_OPCODE, WS_LENGTH = 0x0F, 0x7F
+WS_LENGTH_16, WS_LENGTH_64 = 126, 127
+WS_SWITCHING = 101
+# ttyd's protocol on its WebSocket: the subprotocol's name, and the
+# first byte of a message, which says what the rest is. The server's
+# "0" is the terminal's output, the client's "0" its input.
+TTYD_PROTOCOL = "tty"
+TTYD_DATA = b"0"
+TERMINAL_PORT = 7681
+TERMINAL_TIMEOUT = 60.0
 
 type Seen = dict[str, object]
 # A command line argument: its name or flag, and the keywords of
@@ -619,6 +637,158 @@ def solicit_router(interface: str) -> Seen:
     return {"sent": ROUTERS}
 
 
+def _ws_frame(opcode: int, payload: bytes) -> bytes:
+    """Return a client's frame: one fragment, masked."""
+    mask = os.urandom(4)
+    size = len(payload)
+    if size < WS_LENGTH_16:
+        length = bytes([WS_MASKED | size])
+    elif size < 1 << 16:
+        length = bytes([WS_MASKED | WS_LENGTH_16]) + size.to_bytes(2)
+    else:
+        length = bytes([WS_MASKED | WS_LENGTH_64]) + size.to_bytes(8)
+    masked = bytes(byte ^ mask[index % 4] for index, byte in enumerate(payload))
+    return bytes([WS_FIN | opcode]) + length + mask + masked
+
+
+def _ws_read(stream: BinaryIO) -> tuple[int, bool, bytes]:
+    """Read a server's frame: its opcode, whether final, its data."""
+    head = stream.read(2)
+    if len(head) < len(b"12"):
+        raise EOFError
+    size = head[1] & WS_LENGTH
+    if size == WS_LENGTH_16:
+        size = int.from_bytes(stream.read(2))
+    elif size == WS_LENGTH_64:
+        size = int.from_bytes(stream.read(8))
+    return head[0] & WS_OPCODE, bool(head[0] & WS_FIN), stream.read(size)
+
+
+def _ws_open(sock: socket.socket, token: str) -> BinaryIO | str:
+    """Upgrade a connection to ttyd's WebSocket and open the session.
+
+    Return the stream to read frames from, or the status of a server
+    that refused the upgrade.
+    """
+    peer = sock.getpeername()
+    host = f"{peer[0]}:{peer[1]}" if isinstance(peer, tuple) else "localhost"
+    key = base64.b64encode(os.urandom(16)).decode()
+    sock.sendall(
+        (
+            f"GET /ws HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\n"
+            f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\n"
+            f"Sec-WebSocket-Version: 13\r\n"
+            f"Sec-WebSocket-Protocol: {TTYD_PROTOCOL}\r\n\r\n"
+        ).encode()
+    )
+    stream = sock.makefile("rb")
+    status = stream.readline().split()
+    while stream.readline().strip():  # the response's headers
+        pass
+    if len(status) < len(b"12") or int(status[1]) != WS_SWITCHING:
+        return status[1].decode() if len(status) > 1 else ""
+    opening = {"AuthToken": token, "columns": 80, "rows": 24}
+    sock.sendall(_ws_frame(WS_BINARY, json.dumps(opening).encode()))
+    return stream
+
+
+def _ws_output(sock: socket.socket, stream: BinaryIO) -> Iterator[bytes]:
+    """Yield what a ttyd session prints, until the server closes it.
+
+    Each frame read yields its output, empty for a frame that carries
+    none. Pings are answered, as a browser answers them: ttyd closes a
+    session that does not.
+    """
+    output = False  # whether the message being read is output
+    while True:
+        try:
+            opcode, final, data = _ws_read(stream)
+        except EOFError, ConnectionError:
+            return
+        if opcode == WS_CLOSE:
+            return
+        printed = b""
+        if opcode == WS_PING:
+            sock.sendall(_ws_frame(WS_PONG, data))
+        elif opcode in {WS_TEXT, WS_BINARY}:
+            output = data[:1] == TTYD_DATA
+            printed = data[1:] if output else b""
+            output = output and not final
+        elif opcode == WS_CONTINUATION and output:
+            printed, output = data, not final
+        yield printed
+
+
+def terminal_session(
+    sock: socket.socket,
+    script: Sequence[tuple[str, str]],
+    until: str,
+    *,
+    token: str = "",
+    timeout: float = TERMINAL_TIMEOUT,
+) -> Seen:
+    """Hold a ttyd session on a connected socket.
+
+    ``script`` is what to type: each line goes, with a carriage return,
+    once the text before it has shown in what the terminal printed since
+    the line before. The session ends when ``until`` has shown
+    ("reached"), when the server closes it ("closed"), or after
+    ``timeout`` ("timed out").
+    """
+    deadline = time.monotonic() + timeout
+    sock.settimeout(timeout)
+    stream = _ws_open(sock, token)
+    if isinstance(stream, str):
+        return {"session": "refused", "status": stream}
+    steps = list(script)
+    printed = b""
+    since = 0  # where in ``printed`` the line last typed left it
+    session = "closed"
+    try:
+        for more in _ws_output(sock, stream):
+            printed += more
+            if until.encode() in printed:
+                session = "reached"
+                break
+            while steps and steps[0][0].encode() in printed[since:]:
+                typed = TTYD_DATA + steps.pop(0)[1].encode() + b"\r"
+                sock.sendall(_ws_frame(WS_BINARY, typed))
+                since = len(printed)
+            sock.settimeout(max(deadline - time.monotonic(), 0.001))
+    except TimeoutError:
+        session = "timed out"
+    return {"session": session, "printed": printed.decode(errors="replace")}
+
+
+def terminal(
+    host: str,
+    port: int,
+    script: Sequence[tuple[str, str]],
+    until: str,
+    *,
+    timeout: float = TERMINAL_TIMEOUT,
+) -> Seen:
+    """Open a session of the web terminal at ``host``; type ``script``.
+
+    A browser does the same: it loads the page, whose script asks
+    ``/token`` for the session's token and opens the WebSocket. The
+    page's status is returned with the session.
+    """
+    answers = []
+    for path in ("/", "/token"):
+        asked = http.client.HTTPConnection(host, port, timeout=TIMEOUT)
+        try:
+            asked.request("GET", path)
+            answer = asked.getresponse()
+            answers.append((answer.status, answer.read()))
+        finally:
+            asked.close()
+    token = json.loads(answers[1][1])["token"]
+    with socket.create_connection((host, port), timeout=TIMEOUT) as sock:
+        session = terminal_session(sock, script, until, token=token, timeout=timeout)
+    return {"page": answers[0][0], **session}
+
+
 def main() -> None:
     """Command line: ``serve``, or one client probe printing JSON."""
     parser = argparse.ArgumentParser(
@@ -720,6 +890,15 @@ def main() -> None:
         ("--source", {"required": True}),
         ("--destination", {"required": True}),
         ("--port", {"type": int, "required": True}),
+    )
+    command(
+        "terminal",
+        lambda a: terminal(a.host, a.port, a.type or (), a.until, timeout=a.timeout),
+        host,
+        ("--port", {"type": int, "default": TERMINAL_PORT}),
+        ("--type", {"nargs": 2, "action": "append", "metavar": ("AFTER", "LINE")}),
+        ("--until", {"required": True}),
+        ("--timeout", {"type": float, "default": TERMINAL_TIMEOUT}),
     )
     args = parser.parse_args()
     if (result := args.run(args)) is not None:
