@@ -362,3 +362,20 @@ function = "histremovedups"
 reason = "histremovedups frees only ring entries flagged HIST_DUP; curline's flags are never written (static zero) and it is never hashed into histtab, the only place HIST_DUP is set."
 reviewed = 2026-10-05
 
+
+# wget 1.25.0, its gnulib
+[[warning]]
+package = "wget"
+option = "-Wmaybe-uninitialized"
+file = "lib/fnmatch_loop.c"
+function = "internal_fnwmatch"
+reason = "str holds the class name's c1 characters, stored by the loop, and the terminator after them before is_char_class is called, which reads str up to that terminator and no further."
+reviewed = 2026-11-28
+
+[[warning]]
+package = "wget"
+option = "-Wmaybe-uninitialized"
+file = "lib/quotearg.c"
+function = "quotearg_buffer_restyled"
+reason = "w is read only where mbrtoc32 returned a character's length, having stored the character; its returns that store none, 0, (size_t) -1 and (size_t) -2, leave the loop before."
+reviewed = 2026-11-28
