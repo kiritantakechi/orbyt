@@ -1,0 +1,69 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Sat, 28 Nov 2026 15:10:00 +0800
+Subject: [PATCH] acme-acmesh: link a certificate whatever stands in the link's place
+
+The hook links an issued certificate, its key and its chains into
+/etc/ssl/acme, each link only if nothing exists at its place. A web
+server configured for those paths before the first issuance may have
+filled them: uhttpd's init script generates a self-signed pair where its
+cert and key options point when it finds none there. The issued
+certificate was then never linked, and the server went on with the
+self-signed pair for good; a link left dangling, which does not exist
+for the test either, made ln fail instead.
+
+Make each link with ln -sf: the directory is the hook's, and what an
+issuance puts there is the certificate.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ net/acme-acmesh/Makefile      |  2 +-
+ net/acme-acmesh/files/hook.sh | 23 ++++++++--------------
+ 2 files changed, 9 insertions(+), 16 deletions(-)
+
+diff --git a/net/acme-acmesh/Makefile b/net/acme-acmesh/Makefile
+--- a/net/acme-acmesh/Makefile
++++ b/net/acme-acmesh/Makefile
+@@ -9,7 +9,7 @@
+ 
+ PKG_NAME:=acme-acmesh
+ PKG_VERSION:=3.1.4
+-PKG_RELEASE:=3
++PKG_RELEASE:=4
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+ PKG_SOURCE_URL:=https://codeload.github.com/acmesh-official/acme.sh/tar.gz/$(PKG_VERSION)?
+diff --git a/net/acme-acmesh/files/hook.sh b/net/acme-acmesh/files/hook.sh
+--- a/net/acme-acmesh/files/hook.sh
++++ b/net/acme-acmesh/files/hook.sh
+@@ -22,21 +22,14 @@
+ 		cat "$domain_dir/fullchain.cer" "$domain_dir/$main_domain.key" >"$domain_dir/combined.cer"
+ 	)
+ 
+-	if [ ! -e "$CERT_DIR/$main_domain.crt" ]; then
+-		ln -s "$domain_dir/$main_domain.cer" "$CERT_DIR/$main_domain.crt"
+-	fi
+-	if [ ! -e "$CERT_DIR/$main_domain.key" ]; then
+-		ln -s "$domain_dir/$main_domain.key" "$CERT_DIR/$main_domain.key"
+-	fi
+-	if [ ! -e "$CERT_DIR/$main_domain.fullchain.crt" ]; then
+-		ln -s "$domain_dir/fullchain.cer" "$CERT_DIR/$main_domain.fullchain.crt"
+-	fi
+-	if [ ! -e "$CERT_DIR/$main_domain.combined.crt" ]; then
+-		ln -s "$domain_dir/combined.cer" "$CERT_DIR/$main_domain.combined.crt"
+-	fi
+-	if [ ! -e "$CERT_DIR/$main_domain.chain.crt" ]; then
+-		ln -s "$domain_dir/ca.cer" "$CERT_DIR/$main_domain.chain.crt"
+-	fi
++	# Whatever stands at a link's place goes: a web server that was
++	# configured for the certificate before it was issued may have put
++	# a self-signed pair there (uhttpd does), and a link may dangle.
++	ln -sf "$domain_dir/$main_domain.cer" "$CERT_DIR/$main_domain.crt"
++	ln -sf "$domain_dir/$main_domain.key" "$CERT_DIR/$main_domain.key"
++	ln -sf "$domain_dir/fullchain.cer" "$CERT_DIR/$main_domain.fullchain.crt"
++	ln -sf "$domain_dir/combined.cer" "$CERT_DIR/$main_domain.combined.crt"
++	ln -sf "$domain_dir/ca.cer" "$CERT_DIR/$main_domain.chain.crt"
+ }
+ 
+ handle_signal() {

@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Sat, 28 Nov 2026 15:20:00 +0800
+Subject: [PATCH] uhttpd: reload when a certificate is issued
+
+The init script reloads uhttpd on the ACME wrapper's acme.renew event,
+which restarts the instance when its certificate or key changed, and
+not on acme.issue. A server configured for a certificate that was then
+issued for the first time, or issued anew after its state was removed,
+went on without it, or with the pair it had, until someone reloaded it.
+
+Reload on acme.issue as on acme.renew.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ package/network/services/uhttpd/Makefile          | 2 +-
+ package/network/services/uhttpd/files/uhttpd.init | 1 +
+ 2 files changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/package/network/services/uhttpd/Makefile b/package/network/services/uhttpd/Makefile
+--- a/package/network/services/uhttpd/Makefile
++++ b/package/network/services/uhttpd/Makefile
+@@ -5,7 +5,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=uhttpd
+-PKG_RELEASE:=1
++PKG_RELEASE:=2
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/uhttpd.git
+diff --git a/package/network/services/uhttpd/files/uhttpd.init b/package/network/services/uhttpd/files/uhttpd.init
+--- a/package/network/services/uhttpd/files/uhttpd.init
++++ b/package/network/services/uhttpd/files/uhttpd.init
+@@ -293,6 +293,7 @@
+ 	local iface ifaces all=0
+ 
+ 	procd_add_reload_trigger "uhttpd"
++	procd_add_raw_trigger acme.issue 5000 /etc/init.d/uhttpd reload
+ 	procd_add_raw_trigger acme.renew 5000 /etc/init.d/uhttpd reload
+ 
+ 	config_load uhttpd

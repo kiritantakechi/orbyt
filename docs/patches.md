@@ -567,6 +567,18 @@ What the patch does: binutils' `ltmain.sh` passes every option that starts with 
 
 Verification log: 2026-11-22, on the VM, in the R4S's `ubsan` tree: binutils built, its `libbfd`, `libctf`, `libctf-nobfd`, `libdep`, `libopcodes` and `libsframe` with no call into a runtime.
 
+### uhttpd: a reload when a certificate is issued
+
+Patch: `patches/openwrt/0057-uhttpd-reload-when-a-certificate-is-issued.patch`, for openwrt/openwrt.
+
+Problem: uhttpd's init script reloads the server on the ACME wrapper's `acme.renew` event, which restarts the instance when its certificate or key changed, and not on `acme.issue`. A server configured for a certificate that is then issued for the first time, or issued anew after its state was removed, goes on without it, or with the pair it had loaded, until someone reloads it.
+
+Why it matters here: services/certificates requires that LuCI be served with the certificate as soon as it is issued, without a restart by hand (acme-certificates D7).
+
+What the patch does: the init script reloads on `acme.issue` as on `acme.renew`. `PKG_RELEASE` goes to 2.
+
+Verification log: 2026-11-28, on the emulated R4S, before the patch: with `cert` and `key` at the links and nothing in their place, an issuance made the links, and uhttpd, its process unchanged, served the pair it had loaded until `/etc/init.d/uhttpd reload`, after which it served the issued certificate. With the patch a LAN client is served the issued certificate within a minute of the issuance, no reload between ("Served once issued"), and the renewed one after a renewal.
+
 ## The packages series
 
 ### ksmbd-tools: shares on a disk that is not mounted
@@ -768,6 +780,30 @@ Why it matters here: the config push and LuCI both apply the configuration by a 
 What the patch does: the init script names `/etc/config/ddns` as each instance's file, so procd restarts the instances on a reload once the file changed. `PKG_RELEASE` goes to 8.
 
 Verification log: 2026-11-28, on the emulated R4S: before the patch both updaters ran on with their process ids twenty seconds after a token's change and `reload_config`, and "A new token" saw no request with the new token within a minute.
+
+### acme-acmesh: the request headers off curl's command line
+
+Patch: `patches/packages/0022-acme-acmesh-keep-the-request-headers-off-curl-s-command.patch`, for openwrt/packages; the patch it adds to acme.sh, `net/acme-acmesh/patches/100-curl-take-the-request-headers-from-a-file.patch`, is meant for acme.sh upstream.
+
+Problem: acme.sh gives curl each request's headers as arguments, `-H` for each of its `_H1` to `_H5`. A DNS API sets its credential among them: with `dns_cf`, every request to Cloudflare runs as `curl ... -H "Authorization: Bearer <token>"`, which every local user can read in `/proc` for as long as the request runs, although `/etc/config/acme` and acme.sh's own `account.conf` are root's alone.
+
+Why it matters here: the Cloudflare API token that proves the router's name may edit the zone's DNS, and services/certificates requires that it appear in no process's arguments (acme-certificates D5).
+
+What the patch does: before each request acme.sh writes the headers to a temporary file that only its user reads, curl reads them from it (`-H @file`, curl 7.55), and acme.sh removes the file after the request, in `_post` and `_get` alike. Every DNS API is covered, as all set their headers through `_H1` to `_H5`. wget's requests are unchanged: wget takes a header on its command line or from a startup file, and one given to it replaces the user's own; acme.sh uses curl where there is one, which the image has. `PKG_RELEASE` goes to 3.
+
+Verification log: 2026-11-28, on the emulated R4S, the stand-in for Cloudflare's API holding its answer during an issuance: before the patch curl ran as `curl --silent ... -H Content-Type: application/json -H Authorization: Bearer <token> ... https://api.cloudflare.com/client/v4/zones?name=...`. With the patch its line named the header file, `-H @<file>`, and no process's arguments held the token; services/certificates' "No process's arguments" passes.
+
+### acme-acmesh: a certificate linked whatever stands in the link's place
+
+Patch: `patches/packages/0023-acme-acmesh-link-a-certificate-whatever-stands-in-the-l.patch`, for openwrt/packages.
+
+Problem: the wrapper's hook links an issued certificate, its key and its chains into `/etc/ssl/acme`, each link only if nothing exists at its place. A web server configured for those paths before the first issuance may have filled them: uhttpd's init script generates a self-signed pair where its `cert` and `key` options point when it finds none there and has openssl or px5g. The issued certificate is then never linked, and the server goes on with the self-signed pair for good. A link left dangling does not exist for the test either, and `ln` fails on it.
+
+Why it matters here: a push brings the certificate and the web server's configuration for it together, and the issuance takes a minute: the web server is always configured first (acme-certificates D6).
+
+What the patch does: the hook makes each link with `ln -sf`. The directory is the hook's, and what an issuance puts there is the certificate. `PKG_RELEASE` goes to 4.
+
+Verification log: 2026-11-28, on the emulated R4S, before the patch: uhttpd, reloaded with `cert` and `key` at the links, left a self-signed pair there as regular files; the issuance that followed made the hook's three other links and left those two, and uhttpd served the self-signed pair on. With the patch, in the same order, the links replace the pair, and services/certificates' "Served once issued" passes.
 
 ## The luci series
 
