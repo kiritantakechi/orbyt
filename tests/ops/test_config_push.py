@@ -27,7 +27,7 @@ from orbyt_tests.model import git
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox import cloudflare
 from orbyt_tests.sandbox.isp import LOGIN
-from orbyt_tests.services import ddns
+from orbyt_tests.services import certs, ddns
 from orbyt_tests.services.config import ConfigRepository
 from orbyt_tests.services.datapath import (
     NATIVE_API,
@@ -138,16 +138,27 @@ def _secrets(
     pushed: Pushed,
     auth_key: str,
     share_users: tuple[dict[str, str], ...] = (SHARE_USER,),
+    token: str = ddns.TOKEN,
 ) -> dict[str, object]:
-    """Return the secrets for ``auth_key`` and ``share_users``."""
+    """Return the secrets, these three among them."""
     user, password = LOGIN
     return {
         "pppoe": {"username": user, "password": password},
         "wireguard": {"private_key": pushed.wireguard_key},
         "tailscale": {"auth_key": auth_key, "login_server": HEADSCALE_URL},
         "smb": {"users": list(share_users)},
-        "cloudflare": {"api_token": ddns.TOKEN},
+        "cloudflare": {"api_token": token},
     }
+
+
+def _wait_issued(router: Router) -> None:
+    """Wait until the pushed certificate is issued and linked."""
+    until(
+        lambda: certs.issued(router),
+        timeout=certs.ISSUE_TIMEOUT,
+        what="pushed certificate issued",
+        notes=lambda: [router.run("logread -e acme | tail -n 20")],
+    )
 
 
 def _pwddb_entry(router: Router, database: str, user: str) -> str:
@@ -216,16 +227,20 @@ def pushed(
             "cloudflare": {"api_token": ddns.TOKEN},
         }
     )
-    # The skeleton's dynamic DNS services, named and on, for the
-    # stand-in's account.
+    # The skeleton's dynamic DNS services and certificate, named and on,
+    # for the stand-in's account.
     cloudflare.write(network.layout.cloudflare, ddns.account())
-    template = repository.template("ddns")
-    template.write_text(ddns.named(template.read_text(encoding="utf-8")))
+    for config, named in (("ddns", ddns.named), ("acme", certs.named)):
+        template = repository.template(config)
+        template.write_text(named(template.read_text(encoding="utf-8")))
     repository.write_proxy("config", PROXY_CONFIG)
     repository.commit("the router's configuration")
     result = Pushed(online, repository, harness_key, private)
     first = result.push()
     assert first.returncode == 0, first.stderr
+    # The push does not wait for the certificate; the tests start once
+    # its issuance is over.
+    _wait_issued(online.router)
     yield result
     clear(network)
 
@@ -413,10 +428,18 @@ def test_a_service_that_fails_is_put_back(pushed: Pushed) -> None:
 def test_secrets_on_the_device_are_root_s(pushed: Pushed) -> None:
     router = pushed.router
     auth_key = preauth_key(pushed.online.network)
-    # Another share user too: the push writes the SMB users again.
+    account = pushed.online.network.layout.cloudflare
+    # Another share user too: the push writes the SMB users again. And
+    # another Cloudflare token, with the certificate's state gone: the
+    # push starts the dynamic DNS services anew and the certificate's
+    # issuance from nothing, both with the token.
+    token = ddns.OTHER_TOKEN
     pushed.repository.write_secrets(
-        _secrets(pushed, auth_key, (SHARE_USER, ADDED_SHARE_USER))
+        _secrets(pushed, auth_key, (SHARE_USER, ADDED_SHARE_USER), token)
     )
+    cloudflare.set_token(account, token)
+    cloudflare.forget(account)
+    router.run(f"rm -rf {certs.STATE}")
     router.detach(WATCH)
     try:
         with (
@@ -424,6 +447,8 @@ def test_secrets_on_the_device_are_root_s(pushed: Pushed) -> None:
             recorded(router, ADDUSER, ADDUSER_ARGUMENTS),
         ):
             result = pushed.push()
+            # The issuance outlasts the push, sampled to its end.
+            _wait_issued(router)
     finally:
         router.run(f"pkill -f '{MODES}' || true; pkill -f '{COMMANDS}' || true")
         pushed.repository.commit("another tailnet key and share user")
@@ -444,11 +469,18 @@ def test_secrets_on_the_device_are_root_s(pushed: Pushed) -> None:
     # holds it.
     assert "--auth-key=file:" in router.run(f"cat {TAILSCALE_ARGUMENTS}")
     assert auth_key not in router.run(f"cat {TAILSCALE_ARGUMENTS} {COMMANDS}")
-    # The Cloudflare token is in the ddns configuration, root's alone,
-    # and on no command line sampled.
-    assert router.run(f"ls -ln {ddns.CONFIG}").split()[0] == ROOT_ONLY[0]
-    assert ddns.TOKEN in router.run(f"cat {ddns.CONFIG}")
-    assert ddns.TOKEN not in router.run(f"cat {COMMANDS}")
+    # The Cloudflare token is in the dynamic DNS services' and the
+    # certificate's configuration, root's alone, and on no command line
+    # sampled, while the services updated their records and the
+    # certificate was issued with it.
+    for config in (ddns.CONFIG, certs.CONFIG):
+        assert router.run(f"ls -ln {config}").split()[0] == ROOT_ONLY[0]
+        assert token in router.run(f"cat {config}")
+    asked = cloudflare.requests(account)
+    # The challenge's record was made with the new token: the issuance
+    # ran while the command lines were sampled.
+    assert ("POST", token) in {(request.method, request.token) for request in asked}
+    assert token not in router.run(f"cat {COMMANDS}")
     # A share user's password reaches ksmbd.adduser on its standard
     # input, never on a command line, and is the one it stores when
     # given it as -p's argument.
