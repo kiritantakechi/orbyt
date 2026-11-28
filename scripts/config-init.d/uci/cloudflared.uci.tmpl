@@ -1,0 +1,5 @@
+# The router's connector to a Cloudflare Tunnel, off: make the tunnel in
+# Cloudflare's dashboard first (docs/services.md), store its token in the
+# secrets as cloudflare.tunnel_token, then set enabled to 1.
+set cloudflared.config.enabled='0'
+set cloudflared.config.token='@cloudflare.tunnel_token@'

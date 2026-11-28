@@ -190,6 +190,18 @@ The router checks the certificate every night and renews it when Let's Encrypt's
 
 Before a certificate is there, and whenever a browser comes by another name or by the address, LuCI answers over HTTPS with a certificate the router signed itself at its first boot, as stock OpenWrt does, and over HTTP as before. The token is in `/etc/config/acme` and in acme.sh's own account file, which root alone reads, and in no command line or log (a patch to acme.sh, `docs/patches.md`).
 
+## Cloudflare Tunnel
+
+A Cloudflare Tunnel publishes a service of the router or the LAN under a name of your zone without opening a port: the router runs Cloudflare's connector, cloudflared, which dials Cloudflare's edge outward, and Cloudflare sends the requests for the tunnel's hostnames back through it. Which hostname goes to which service, and who may ask, is kept in Cloudflare's dashboard (a remotely managed tunnel); the router holds only the tunnel's token. It is under VPN → Cloudflare Zero Trust Tunnel in LuCI. The image starts with no tunnel; the private repository's template (`uci/cloudflared.uci.tmpl`, `docs/ops.md`) holds one, off. To turn it on:
+
+1. In Cloudflare's Zero Trust dashboard, create a tunnel with the cloudflared connector. The dashboard shows an install command that ends in the tunnel's token, a long string that starts with `eyJ`: store that string as `cloudflare.tunnel_token` in the secrets (`sops secrets/secrets.enc.yaml`). The command itself is not run anywhere.
+2. In the template, set `enabled` to `1`, and push. Within a minute the dashboard shows the tunnel healthy, with the router as its connector.
+3. In the dashboard, give the tunnel its public hostnames, each with the service it goes to as the router reaches it: `http://localhost:80` for LuCI, `http://10.0.0.20:8080` for a host of the LAN. Put an Access policy before every hostname that is not meant for everyone, LuCI's above all: a hostname is on the internet the moment it is saved, and LuCI's login is then all that guards the router.
+
+The connector starts with the router, dials again after each redial, and keeps four connections to two of Cloudflare's data centers; it takes a changed token or option at the next push. It logs to the system log (`logread -e cloudflared`, or the page's Log tab); the Tunnels tab lists the tunnels of a locally managed account, which this setup has none of. The token is in `/etc/config/cloudflared`, which root alone reads, and in the connector's environment, never on a command line or in a log (patches to the package, `docs/patches.md`).
+
+The tests show the router's part against a stand-in that records the dial and answers nothing: the connector off until configured, started, dialing the edge its DNS names, restarted by a redial and a new token, its token kept. That a hostname reaches its service is Cloudflare's part, seen in the dashboard and with a request to the hostname.
+
 ## Metrics
 
 The node exporter (prometheus-node-exporter-ucode) answers on the LAN only, at `http://10.0.0.1:9101/metrics`: CPU, memory, network interfaces, filesystems (the boot disk's, and the data disk's while mounted) and temperatures (the SoC's, through `rockchip-thermal` and hwmon). It needs no data disk.
