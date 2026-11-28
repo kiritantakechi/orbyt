@@ -11,7 +11,7 @@ The router's NAT is full cone: once a LAN host has sent from a port, anyone may 
 - **A host maps for itself alone, from the LAN alone**: the package's secure mode stays on, the daemon listens on the LAN, and the internet reaches none of its ports.
 - **Mappings that outlast a firewall reload and a redial** (premise to be seen first: that a reload of the firewall, as every dial brings one, empties the daemon's chains while the daemon goes on believing in its mappings): a mapping a host was given carries traffic for as long as its lease says, on the WAN's new address after a redial.
 - **The daemon restarted when it ends** (premise to be seen first).
-- **IPv6 pinholes by PCP, if the premise holds** (to be seen first: that a LAN host's PCP request opens the firewall for its own global address): otherwise stated as out of scope.
+- **IPv6 pinholes by PCP** (seen on the emulator): a LAN host's PCP request opens the firewall for a port of its own global address.
 - **Tests**: a LAN client that asks as a console and a file-sharing client do (UPnP IGD over SSDP and SOAP, NAT-PMP and PCP, from the standard library among the sandbox's probes), and the emulated internet dialing the mapped port.
 
 ## Capabilities

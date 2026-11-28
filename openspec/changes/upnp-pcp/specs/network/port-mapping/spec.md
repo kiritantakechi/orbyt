@@ -35,6 +35,13 @@ With port mapping enabled, a LAN host SHALL be able to ask for a public port to 
 - **WHEN** a LAN host asks by UPnP for a public port to a port of another LAN host's address
 - **THEN** the request is refused, and no mapping is added
 
+### Requirement: An IPv6 host opens a port of its own
+With port mapping enabled, a LAN host SHALL be able to ask by PCP for a port of its own global IPv6 address to be reached from the internet: a new connection to that address and port SHALL then be let through, untranslated, and a connection to any other port of it refused as before.
+
+#### Scenario: A pinhole by PCP
+- **WHEN** a LAN host asks the router by PCP over IPv6 for a TCP port of its own global address, and a host on the internet connects to that address and port, and to another port of it
+- **THEN** the first connection reaches the LAN host, which was refused before the request, and the second is refused
+
 ### Requirement: Mapped ports stay clear of the NAT's own
 A host SHALL NOT be given a public port within the range einat translates into, nor a port below 1024: such a request SHALL be refused or answered with a port outside both.
 
