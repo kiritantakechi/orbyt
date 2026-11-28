@@ -249,16 +249,24 @@ Package: curl
 Package: libcurl
 ABI-Version: 4
 @@
+
+Source-Makefile: package/feeds/packages/nghttp2/Makefile
+
+Package: libnghttp2
+ABI-Version: 14
+@@
 """
 
 
 def test_image_packages_map_to_their_build_logs(tmp_path: Path) -> None:
-    # A library is installed under its ABI version; a package of no
-    # build variant is built in the variant builds of the image's other
-    # packages from its source; the kernel is the target's.
+    # A library is installed under its ABI version, after a dash where
+    # its name ends in a digit; a package of no build variant is built
+    # in the variant builds of the image's other packages from its
+    # source; the kernel is the target's.
     (tmp_path / "manifest").write_text(
         "curl - 8.16.0-r1\nkernel - 6.18.52~96aa-r1\nlibbpf1 - 1.6.2-r1\n"
-        "libcurl4 - 8.16.0-r1\nppp - 2.5.3-r2\nppp-mod-pppoe - 2.5.3-r2\n"
+        "libcurl4 - 8.16.0-r1\nlibnghttp2-14 - 1.70.0-r1\n"
+        "ppp - 2.5.3-r2\nppp-mod-pppoe - 2.5.3-r2\n"
     )
     (tmp_path / "packageinfo").write_text(PACKAGEINFO)
     result = awk_program("image-logs.awk", "manifest", "packageinfo", cwd=tmp_path)
@@ -266,6 +274,7 @@ def test_image_packages_map_to_their_build_logs(tmp_path: Path) -> None:
     assert result.stdout.splitlines() == [
         "curl\tpackage/feeds/packages/curl",
         "libbpf\tpackage/libs/libbpf",
+        "nghttp2\tpackage/feeds/packages/nghttp2",
         "ppp\tpackage/network/services/ppp/default",
     ]
 

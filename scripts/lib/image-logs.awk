@@ -5,10 +5,19 @@
 
 FNR == NR { if ($2 == "-" && $1 != "kernel") wanted[$1] = 1; next }
 
-function found() {
-	if ((name abi) in wanted) {
-		shipped[name abi] = dir
-		if (variant != "") { variants[dir] = variants[dir] " " variant; of[name abi] = variant }
+# installed(): the name the package is installed under, its ABI version after
+# it, as OpenWrt names it (FormatABISuffix): a dash between them when the name
+# ends in a digit, and never a version for a kernel module.
+function installed() {
+	if (abi == "" || name ~ /^kmod-/) return name
+	return name (name ~ /[0-9]$/ ? "-" : "") abi
+}
+
+function found(    package) {
+	package = installed()
+	if (package in wanted) {
+		shipped[package] = dir
+		if (variant != "") { variants[dir] = variants[dir] " " variant; of[package] = variant }
 	}
 	name = ""
 }
