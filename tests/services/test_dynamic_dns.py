@@ -1,0 +1,235 @@
+"""services/dynamic-dns: the WAN's addresses in DNS at Cloudflare.
+
+The module's router runs the two services the config push's template
+holds, written as the push writes them, against the stand-in for
+Cloudflare's API on the emulated internet. Each test leaves both records
+on the WAN's addresses and the services on the module's token.
+"""
+
+from typing import TYPE_CHECKING
+
+import pytest
+
+from orbyt_tests import spec
+from orbyt_tests.device.arguments import recorded
+from orbyt_tests.device.paths import scratch
+from orbyt_tests.model.poll import until
+from orbyt_tests.sandbox import cloudflare
+from orbyt_tests.services import ddns
+from orbyt_tests.services.ddns import Ddns
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+    from orbyt_tests.device.router import Router
+    from orbyt_tests.services.datapath import Online
+
+CAPABILITY = "services/dynamic-dns"
+# The package's own configuration and the image's defaults for it, as
+# the first boot finds them.
+PACKAGED = f"/rom{ddns.CONFIG}"
+DEFAULTS = "/rom/etc/uci-defaults/93-orbyt-ddns"
+SERVICES = "uci -q show ddns | sed -n 's/^ddns\\.\\([^.=]*\\)=service$/\\1/p'"
+# BusyBox's awk and sed, which the updater's functions run.
+AWK = "/usr/bin/awk"
+SED = "/bin/sed"
+AWK_ARGUMENTS = scratch("ddns-awk-arguments")
+SED_ARGUMENTS = scratch("ddns-sed-arguments")
+# Every process's command line, one a line.
+COMMANDS = (
+    "for cmdline in /proc/[0-9]*/cmdline; do tr '\\0' ' ' <$cmdline; echo; done"
+    " 2>/dev/null"
+)
+
+
+@pytest.fixture(scope="module")
+def services(trusted_ca: Online) -> Iterator[Ddns]:
+    """Run the two services against the stand-in's account.
+
+    Both records then hold the WAN's addresses.
+    """
+    router = trusted_ca.router
+    root = trusted_ca.network.layout.cloudflare
+    preset = tuple(router.run(SERVICES).split())
+    cloudflare.write(root, ddns.account())
+    cloudflare.forget(root)
+    ddns.commit(router, ddns.batch(ddns.TOKEN))
+    router.run("reload_config")
+    running = Ddns(trusted_ca, root, preset)
+    running.wait_current()
+    yield running
+    cloudflare.forget(root)
+
+
+@spec(CAPABILITY, "No service until configured", "A fresh install")
+def test_a_fresh_install_has_no_service(services: Ddns) -> None:
+    assert services.preset == ()
+
+
+@spec(CAPABILITY, "No service until configured", "An upgrade that brings dynamic DNS")
+def test_an_upgrade_leaves_no_example(services: Ddns) -> None:
+    router = services.router
+    saved = scratch("ddns-saved")
+    router.run(f"cp -p {ddns.CONFIG} {saved}")
+    try:
+        # The first image with dynamic DNS: the package's file as it
+        # ships it, examples and all, and the defaults run over it.
+        router.run(f"cp -p {PACKAGED} {ddns.CONFIG}")
+        assert router.run(SERVICES).split() == ["myddns_ipv4", "myddns_ipv6"]
+        router.run(f"sh {DEFAULTS}")
+        assert router.run(SERVICES).split() == []
+        # A service the operator made of an example is theirs.
+        router.run(
+            f"cp -p {PACKAGED} {ddns.CONFIG}"
+            " && uci set ddns.myddns_ipv4.username=operator && uci commit ddns"
+            f" && sh {DEFAULTS}"
+        )
+        assert router.run(SERVICES).split() == ["myddns_ipv4"]
+    finally:
+        router.run(f"cp -p {saved} {ddns.CONFIG}")
+
+
+@spec(CAPABILITY, "The WAN's addresses in DNS", "Records after dialing in")
+def test_both_records_hold_the_wan_s_addresses(services: Ddns) -> None:
+    assert services.current()
+    assert set(ddns.updaters(services.router)) == set(ddns.SERVICES)
+
+
+@spec(CAPABILITY, "Updates when the address changes", "A new address after a redial")
+def test_a_redial_s_address_reaches_the_record(services: Ddns) -> None:
+    before = services.online.wan_address
+    services.online.redial()
+    after = services.online.wan_address
+    assert after != before
+    until(
+        lambda: cloudflare.content(services.root, ddns.HOST, "A") == after,
+        timeout=60,
+        what=f"A record on the new address {after}",
+    )
+    services.wait_current()
+    assert "wan6" in ddns.updaters(services.router)
+
+
+@spec(CAPABILITY, "Updates when the address changes", "A record already current")
+def test_a_current_record_is_read_and_not_written(services: Ddns) -> None:
+    services.restart()
+    services.wait_settled()
+    asked = cloudflare.requests(services.root)
+    assert {request.method for request in asked} == {"GET"}, asked
+    # Each service read its own record.
+    for kind, _ in ddns.SERVICES.values():
+        assert any(f"type={kind}" in request.path for request in asked), kind
+
+
+@spec(CAPABILITY, "The API token kept secret", "Readable by root alone")
+def test_the_token_s_file_is_root_s_alone(services: Ddns) -> None:
+    mode, _, owner, group = services.router.run(f"ls -ln {ddns.CONFIG}").split()[:4]
+    assert (mode, owner, group) == ("-rw-------", "0", "0")
+    assert ddns.TOKEN in services.router.run(f"cat {ddns.CONFIG}")
+
+
+@spec(CAPABILITY, "The API token kept secret", "No process's arguments")
+def test_the_token_is_in_no_process_s_arguments(services: Ddns) -> None:
+    router, root = services.router, services.root
+    router.run(f"rm -f {AWK_ARGUMENTS} {SED_ARGUMENTS}")
+    # An update is due: the A record holds another address.
+    cloudflare.set_content(root, ddns.HOST, "A", ddns.STALE["A"])
+    try:
+        with recorded(router, AWK, AWK_ARGUMENTS), recorded(router, SED, SED_ARGUMENTS):
+            with cloudflare.held(root):
+                services.restart()
+                until(
+                    lambda: cloudflare.requests(root),
+                    timeout=ddns.UPDATE_TIMEOUT,
+                    what="held request at the stand-in",
+                )
+                # The request waits for its answer: curl runs.
+                commands = router.run(COMMANDS)
+            services.wait_current()
+            services.wait_settled()
+    finally:
+        services.wait_current()
+    asked = cloudflare.requests(root)
+    assert {request.token for request in asked} == {ddns.TOKEN}
+    assert "PATCH" in {request.method for request in asked}
+    # The updater's functions ran awk and sed all the while, for the
+    # password's encoding and for each line of the log.
+    awk, sed = (router.run(f"cat {file}") for file in (AWK_ARGUMENTS, SED_ARGUMENTS))
+    assert awk
+    assert ddns.TOKEN not in awk
+    assert ddns.TOKEN not in sed
+    # While the request waited, curl ran, the token not on its line.
+    assert "curl" in commands
+    assert ddns.TOKEN not in commands
+
+
+@spec(CAPABILITY, "The API token kept secret", "Not in the logs")
+def test_the_token_is_in_no_log(services: Ddns) -> None:
+    router, root = services.router, services.root
+    # An update at the log's most detailed: the file takes every level,
+    # the section's options and each command among them.
+    cloudflare.set_content(root, ddns.HOST, "AAAA", ddns.STALE["AAAA"])
+    try:
+        services.restart()
+    finally:
+        services.wait_current()
+    services.wait_settled()
+    logs = router.run(f"cat {ddns.LOGS}/wan4.log {ddns.LOGS}/wan6.log")
+    # The options were logged, the password masked among them.
+    assert "password=" in logs
+    assert ddns.TOKEN not in logs
+    assert ddns.TOKEN not in router.run("logread")
+
+
+@spec(CAPABILITY, "A changed configuration takes effect", "A new token")
+def test_a_new_token_is_used_after_a_reload(services: Ddns) -> None:
+    router, root = services.router, services.root
+
+    def write(token: str) -> None:
+        """Make ``token`` the account's and the services'."""
+        cloudflare.set_token(root, token)
+        ddns.commit(
+            router,
+            "\n".join(f"set ddns.{name}.password='{token}'" for name in ddns.SERVICES),
+        )
+
+    try:
+        write(ddns.OTHER_TOKEN)
+        cloudflare.forget(root)
+        router.run("reload_config")
+        until(
+            lambda: (
+                {request.token for request in cloudflare.requests(root)}
+                == {ddns.OTHER_TOKEN}
+            ),
+            timeout=60,
+            what="request with the new token",
+            notes=lambda: [f"asked: {cloudflare.requests(root)}"],
+        )
+    finally:
+        # Back on the module's token, whatever the reload did.
+        write(ddns.TOKEN)
+        services.restart()
+        services.wait_current()
+        services.wait_settled()
+
+
+@spec(CAPABILITY, "Dynamic DNS in the web interface", "The services' state")
+def test_the_page_s_backend_lists_the_services(services: Ddns) -> None:
+    router: Router = services.router
+    addresses = ddns.wan_addresses(services.online)
+
+    def listed() -> bool:
+        state = ddns.status(router)
+        return set(state) == set(ddns.SERVICES) and all(
+            isinstance(state[name].get("pid"), int)
+            and ddns.same(str(state[name].get("ip")), addresses[kind])
+            for name, (kind, _) in ddns.SERVICES.items()
+        )
+
+    until(
+        listed,
+        timeout=ddns.UPDATE_TIMEOUT,
+        what="services listed with their records' addresses",
+        notes=lambda: [f"status: {ddns.status(router)}"],
+    )

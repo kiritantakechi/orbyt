@@ -132,7 +132,7 @@ def test_a_held_request_is_logged_and_answered_after(
                 lambda: cloudflare.requests(account),
                 timeout=30,
                 every=0.1,
-                what="the held request in the log",
+                what="held request in the log",
             )
             assert asking.poll() is None
         except BaseException:
