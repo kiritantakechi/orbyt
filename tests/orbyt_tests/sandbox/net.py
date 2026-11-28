@@ -294,6 +294,20 @@ UPSTREAM = (
                 ),
                 listening=_tcp(HTTPS_PORT, internet.RELEASES[1]),
             ),
+            Daemon(
+                (
+                    *(
+                        sys.executable,
+                        "-m",
+                        "orbyt_tests.sandbox.cloudflare_api",
+                        "{workdir}/cloudflare",
+                    ),
+                    *("--address", internet.CLOUDFLARE[1]),
+                    "--certificate={pki.certificate}",
+                    "--key={pki.key}",
+                ),
+                listening=_tcp(HTTPS_PORT, internet.CLOUDFLARE[1]),
+            ),
         ),
     ),
     Namespace(

@@ -15,6 +15,7 @@ import pytest
 
 from orbyt_tests.device.trust import trust_ca
 from orbyt_tests.model.poll import until
+from orbyt_tests.sandbox.internet import SERVERS
 from orbyt_tests.sandbox.net import DIRECT_NAME, DIRECT_TARGET
 from orbyt_tests.services import app
 from orbyt_tests.services.datapath import Online, proxy_start, proxy_stop
@@ -77,15 +78,20 @@ def internet_zone(online: Online) -> Online:
 
     Its addresses are documentation ranges, which the protection counts
     as private; an operator lets a local domain through the same way.
+    The domains are those of its servers' names (internet.SERVERS).
     dnsmasq restarts to take it after the reload has returned, the old
     instance listening meanwhile, so the fixture waits for the router to
     answer a LAN query with an address the protection held back (DNS to
     a private address passes honk natively).
     """
     router = online.router
+    domains = sorted({name.split(".", 1)[1] for name, _ in SERVERS})
     router.run(
-        "uci add_list dhcp.@dnsmasq[0].rebind_domain=example.net && uci commit dhcp"
-        " && /etc/init.d/dnsmasq reload"
+        " && ".join(
+            f"uci add_list dhcp.@dnsmasq[0].rebind_domain={domain}"
+            for domain in domains
+        )
+        + " && uci commit dhcp && /etc/init.d/dnsmasq reload"
     )
     until(
         lambda: _resolved(online, DIRECT_NAME) == [DIRECT_TARGET[0]],

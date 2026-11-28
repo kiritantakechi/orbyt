@@ -2,9 +2,9 @@
 
 ## 1. The stand-in and the tests (design D8, D9)
 
-- [ ] 1.1 Add the stand-in for Cloudflare's API: its store, `tests/orbyt_tests/sandbox/cloudflare.py` (the token, zones and records, the request log, the hold), and its daemon, `tests/orbyt_tests/sandbox/cloudflare_api.py` (zones, records, `PATCH` of a record's content, the token check); serve it as `api.cloudflare.com` among `orbyt_tests.sandbox.internet.SERVERS`, a daemon of the inet namespace (`orbyt_tests.sandbox.net`); unit tests in `tests/unit/` against a local instance.
+- [x] 1.1 Add the stand-in for Cloudflare's API: its store, `tests/orbyt_tests/sandbox/cloudflare.py` (the token, zones and records, the request log, the hold), and its daemon, `tests/orbyt_tests/sandbox/cloudflare_api.py` (zones, records, `PATCH` of a record's content, the token check); serve it as `api.cloudflare.com` among `orbyt_tests.sandbox.internet.SERVERS`, a daemon of the inet namespace (`orbyt_tests.sandbox.net`); unit tests in `tests/unit/` against a local instance.
 
-  Verify: the unit tests pass, the provider's four calls answered as Cloudflare answers them and a wrong token refused; `just check` passes.
+  Verify: the unit tests pass, the provider's four calls answered as Cloudflare answers them and a wrong token refused; `just check` passes. Seen 2026-11-28: `unit/test_cloudflare.py`'s three tests pass in the sandbox, the Releases stand-in's beside them; `just check` passes.
 
 - [ ] 1.2 Move the recorder of a program's arguments from `tests/ops/test_config_push.py` to the harness, for both suites.
 

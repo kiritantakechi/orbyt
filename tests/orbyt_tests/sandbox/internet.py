@@ -3,9 +3,10 @@
 (r4s-services D10, r4s-release-pipeline D7)
 
 inet also serves a container registry (distribution), a tailnet's
-control server (headscale, with its embedded DERP relay) and a stand-in
-for GitHub's Releases API (orbyt_tests.sandbox.releases_api), all over
-TLS with a certificate of the sandbox's test CA. ``configure`` writes
+control server (headscale, with its embedded DERP relay) and stand-ins
+for GitHub's Releases API (orbyt_tests.sandbox.releases_api) and for
+Cloudflare's (orbyt_tests.sandbox.cloudflare_api), all over TLS with a
+certificate of the sandbox's test CA. ``configure`` writes
 their configuration, the CA, and the sandbox's own hosts file, which
 names them for the processes of the sandbox (the router resolves them
 over DNS like any other name).
@@ -25,7 +26,8 @@ RELEASES = ("releases.example.net", "203.0.113.50")
 TAILNET = ("100.64.0.0/10", "fd7a:115c:a1e0::/48")
 WG_PEER = ("203.0.113.60", "2001:db8:ffff::60")
 TS_PEER = ("203.0.113.70", "2001:db8:ffff::70")
-SERVERS = (REGISTRY, HEADSCALE, RELEASES)
+CLOUDFLARE = ("api.cloudflare.com", "203.0.113.80")
+SERVERS = (REGISTRY, HEADSCALE, RELEASES, CLOUDFLARE)
 
 
 def configure(layout: Layout) -> pki.Pki:

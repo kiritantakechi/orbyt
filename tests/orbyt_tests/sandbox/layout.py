@@ -48,3 +48,8 @@ class Layout:
     def releases(self) -> Path:
         """Where the stand-in for GitHub's Releases serves from."""
         return self.inet / "releases"
+
+    @property
+    def cloudflare(self) -> Path:
+        """The account the stand-in for Cloudflare's API serves."""
+        return self.inet / "cloudflare"
