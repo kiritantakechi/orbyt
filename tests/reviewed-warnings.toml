@@ -230,6 +230,38 @@ reviewed = 2026-10-05
 package = "iproute2"
 option = "-Wstringop-overflow"
 file = "lib/libnetlink.c"
+function = "do_show_or_flush"
+reason = "rtnl_neighdump_req passes ipneigh_dump_filter &req.nlh, req's first member, so it is &req, with reqlen == sizeof (req); addattr_l bounds every write by maxlen, and the filter's two attributes of 8 bytes fit req's 256 spare bytes."
+reviewed = 2026-11-28
+
+[[warning]]
+package = "iproute2"
+option = "-Wstringop-overflow"
+file = "lib/libnetlink.c"
+function = "ipaddr_modify"
+reason = "n is req's first member, so &req.n is &req, and addattr_l bounds every write by maxlen == sizeof (req); nothing else moves nlmsg_len."
+reviewed = 2026-11-28
+
+[[warning]]
+package = "iproute2"
+option = "-Wstringop-overflow"
+file = "lib/libnetlink.c"
+function = "iproute_flush"
+reason = "rtnl_routedump_req passes iproute_dump_filter &req.nlh, req's first member, so it is &req, with reqlen == sizeof (req); addattr_l bounds every write by maxlen, and the filter's two attributes of 8 bytes fit req's 128 spare bytes."
+reviewed = 2026-11-28
+
+[[warning]]
+package = "iproute2"
+option = "-Wstringop-overflow"
+file = "lib/libnetlink.c"
+function = "iproute_list_flush_or_save"
+reason = "rtnl_routedump_req passes iproute_dump_filter &req.nlh, req's first member, so it is &req, with reqlen == sizeof (req); addattr_l bounds every write by maxlen, and the filter's two attributes of 8 bytes fit req's 128 spare bytes."
+reviewed = 2026-11-28
+
+[[warning]]
+package = "iproute2"
+option = "-Wstringop-overflow"
+file = "lib/libnetlink.c"
 function = "mdb_flush"
 reason = "n is req's first member, so &req.n is &req, and addattr_l bounds every write by maxlen == sizeof (req); bridge, the only program with mdb_*, is not in the image."
 reviewed = 2026-10-05
