@@ -23,16 +23,19 @@ def recorded(router: Router, program: str, arguments: str) -> Generator[None]:
 
     The arguments go to ``arguments``, a line for each run.
 
-    ``program`` is a link to a binary that acts by the name it runs
-    under, as BusyBox's applets are: a wrapper in its place records the
-    arguments, then runs the binary under that name with the same
-    standard input.
+    A wrapper in the program's place records the arguments, then runs
+    the program with the same standard input: a binary of its own
+    (curl) moved aside meanwhile, or the binary a link leads to, run
+    under the link's name, which a binary that acts by its name needs
+    (BusyBox's applets).
     """
     name = PurePosixPath(program).name
     real = scratch(f"orbyt-test-{name}")
-    target = router.run(f"readlink {program}")
     router.run(
-        f"mkdir -p {real} && ln -sf $(readlink -f {program}) {real}/{name}"
+        f"mkdir -p {real}"
+        f" && if [ -L {program} ]; then readlink {program} >{real}/link"
+        f" && ln -sf $(readlink -f {program}) {real}/{name};"
+        f" else mv {program} {real}/{name}; fi"
         f" && cat >{real}/wrapper <<'EOF'\n"
         "#!/bin/sh\n"
         f'printf "%s\\n" "$*" >>{arguments}\n'
@@ -43,4 +46,7 @@ def recorded(router: Router, program: str, arguments: str) -> Generator[None]:
     try:
         yield
     finally:
-        router.run(f"ln -sf {target} {program}")
+        router.run(
+            f"if [ -f {real}/link ]; then ln -sf $(cat {real}/link) {program}"
+            f" && rm -f {real}/link; else mv -f {real}/{name} {program}; fi"
+        )

@@ -3,8 +3,8 @@
 The sandbox's CA (``orbyt_tests.sandbox.pki``) certifies the emulated
 internet's servers, and the session's release keys
 (``orbyt_tests.model.keys``) sign its build. The router trusts both for
-the session only: the CA beside the system's certificates, and the keys
-in place of the image's own trust anchors.
+the session only: the CA beside the system's certificates and in their
+bundle, and the keys in place of the image's own trust anchors.
 """
 
 from typing import TYPE_CHECKING
@@ -16,14 +16,23 @@ if TYPE_CHECKING:
     from orbyt_tests.model.keys import Keys
     from orbyt_tests.sandbox.pki import Pki
 
-# Where the router trusts the CA, and its Go programs (podman,
-# tailscale) find it.
+# Where the router trusts the CA: the file its Go programs (podman,
+# tailscale) find among the system's certificates, and the bundle, which
+# is all that curl, wget and acme.sh read.
 CA_ON_ROUTER = "/etc/ssl/certs/orbyt-test-ca.crt"
+BUNDLE = "/etc/ssl/certs/ca-certificates.crt"
 
 
 def trust_ca(router: Router, pki: Pki) -> None:
-    """Have ``router`` trust the sandbox's test CA, of ``pki``."""
+    """Have ``router`` trust the sandbox's test CA, of ``pki``.
+
+    The bundle takes the CA once, however often this is asked.
+    """
     router.put(pki.ca, CA_ON_ROUTER)
+    router.run(
+        f'grep -qxF "$(sed -n 2p {CA_ON_ROUTER})" {BUNDLE}'
+        f" || cat {CA_ON_ROUTER} >>{BUNDLE}"
+    )
 
 
 def trust_keys(router: Router, keys: Keys) -> None:

@@ -15,6 +15,7 @@ DNS like any other name).
 """
 
 import json
+from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from orbyt_tests.sandbox import pki
@@ -35,10 +36,13 @@ CLOUDFLARE = ("api.cloudflare.com", "203.0.113.80")
 CLOUDFLARE_ZONE = "example.com"
 CLOUDFLARE_NS = "203.0.113.81"
 # Pebble: its ACME directory, and the management interface that gives
-# the root it issues under.
+# the root it issues under. Its certificates last six days, as Let's
+# Encrypt's short-lived ones do: one is due for renewal, by the renewal
+# information Pebble gives, well within the sandbox CA's own validity.
 ACME = ("acme.example.net", "203.0.113.90")
 ACME_DIRECTORY = f"https://{ACME[0]}/dir"
 ACME_MANAGEMENT_PORT = 15000
+ACME_VALIDITY = timedelta(days=6)
 SERVERS = (REGISTRY, HEADSCALE, RELEASES, CLOUDFLARE, ACME)
 
 
@@ -122,6 +126,7 @@ def configure(layout: Layout) -> pki.Pki:
             "tlsPort": 443,
             "ocspResponderURL": "",
             "externalAccountBindingRequired": False,
+            "certificateValidityPeriod": int(ACME_VALIDITY.total_seconds()),
         }
     }
     (inet / "pebble.json").write_text(json.dumps(pebble, indent=1))

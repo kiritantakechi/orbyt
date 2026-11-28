@@ -324,18 +324,23 @@ def tls(host: str, port: int, *, name: str, root: str, path: str = "/") -> Seen:
 
     The certificate is verified against the roots of the file ``root``
     alone, and for ``name``. Return whether it verified, and if so its
-    serial, the names it holds and the status of a ``GET`` of ``path``.
+    serial, the names it holds and the status of a ``GET`` of ``path``;
+    if not, or if no server answered, why.
     """
     context = ssl.create_default_context(cafile=root)
-    with socket.create_connection((host, port), timeout=TIMEOUT) as connection:
-        try:
-            secured = context.wrap_socket(connection, server_hostname=name)
-        except ssl.SSLCertVerificationError as error:
-            return {"verified": False, "reason": error.verify_message}
-        with secured:
+    try:
+        with (
+            socket.create_connection((host, port), timeout=TIMEOUT) as connection,
+            context.wrap_socket(connection, server_hostname=name) as secured,
+        ):
             certificate = secured.getpeercert() or {}
-            secured.sendall(f"GET {path} HTTP/1.0\r\nHost: {name}\r\n\r\n".encode())
+            request = f"GET {path} HTTP/1.0\r\nHost: {name}\r\n\r\n"
+            secured.sendall(request.encode())
             status = secured.makefile("rb").readline().split()
+    except OSError as error:
+        # A certificate that does not verify, or no server to ask.
+        reason = getattr(error, "verify_message", "") or str(error)
+        return {"verified": False, "reason": reason}
     names = [
         value for kind, value in certificate.get("subjectAltName", ()) if kind == "DNS"
     ]

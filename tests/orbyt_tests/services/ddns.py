@@ -3,8 +3,8 @@
 The image presets no service: the tests write the two the config push's
 template holds, an A record from the WAN's IPv4 address and an AAAA
 record from its IPv6 address, for one name in a zone of the stand-in's
-account (``orbyt_tests.sandbox.cloudflare``). curl trusts the system's
-certificate bundle alone, so each service names the sandbox's CA.
+account (``orbyt_tests.sandbox.cloudflare``), on a router that trusts
+the sandbox's CA.
 """
 
 import ipaddress
@@ -12,11 +12,11 @@ import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
-from orbyt_tests.device.trust import CA_ON_ROUTER
 from orbyt_tests.model.poll import until
 from orbyt_tests.model.repository import REPO_DIR
 from orbyt_tests.sandbox import cloudflare
 from orbyt_tests.sandbox.cloudflare import Account, Record, Zone
+from orbyt_tests.sandbox.internet import CLOUDFLARE_ZONE
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 # account names.
 TOKEN = "q3Zx_dynamic-dns-test-token-0123456789AB"  # noqa: S105 # the stand-in's
 OTHER_TOKEN = "r7Yw_dynamic-dns-other-token-9876543210C"  # noqa: S105
-ZONE = "example.com"
+ZONE = CLOUDFLARE_ZONE
 HOST = f"home.{ZONE}"
 DOMAIN = f"home@{ZONE}"
 # The template's services, each with its record's type.
@@ -58,8 +58,7 @@ def account(token: str = TOKEN) -> Account:
 def named(template: str) -> str:
     """Return the push's template as an operator fills it in.
 
-    The records are named, the services on, and each names the
-    sandbox's CA.
+    The records are named and the services on.
     """
     filled = (
         template.replace("host@example.com", DOMAIN)
@@ -69,9 +68,7 @@ def named(template: str) -> str:
     if filled.count("enabled='1'") != len(SERVICES):
         msg = f"the template holds other services than {sorted(SERVICES)}"
         raise LookupError(msg)
-    return filled + "".join(
-        f"set ddns.{name}.cacert='{CA_ON_ROUTER}'\n" for name in SERVICES
-    )
+    return filled
 
 
 def batch(token: str) -> str:
