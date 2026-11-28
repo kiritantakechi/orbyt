@@ -1,0 +1,15 @@
+#!/bin/sh
+# No certificate until one is configured (acme-certificates D2): the ACME wrapper
+# ships two examples, which go while they are the package's, known by their
+# placeholder first name; a certificate an operator made of one stays. The acme
+# section stays: the wrapper wants its address before it reads the certificates,
+# and registers no account while there is none. Not among the services'
+# first-boot batch (92-orbyt-services), as dynamic DNS's (93-orbyt-ddns).
+[ -f /etc/config/acme ] || exit 0
+for example in example_wildcard=example.org example_subdomain=example.net; do
+	names=$(uci -q get "acme.${example%%=*}.domains") || continue
+	[ "${names%% *}" = "${example#*=}" ] || continue
+	uci delete "acme.${example%%=*}"
+done
+uci commit acme
+exit 0
