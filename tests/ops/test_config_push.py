@@ -25,9 +25,9 @@ from orbyt_tests.device.paths import scratch
 from orbyt_tests.device.trust import trust_ca
 from orbyt_tests.model import git
 from orbyt_tests.model.poll import until
-from orbyt_tests.sandbox import cloudflare
+from orbyt_tests.sandbox import cloudflare, cloudflare_edge
 from orbyt_tests.sandbox.isp import LOGIN
-from orbyt_tests.services import certs, ddns
+from orbyt_tests.services import certs, ddns, tunnel
 from orbyt_tests.services.config import ConfigRepository
 from orbyt_tests.services.datapath import (
     NATIVE_API,
@@ -139,15 +139,16 @@ def _secrets(
     auth_key: str,
     share_users: tuple[dict[str, str], ...] = (SHARE_USER,),
     token: str = ddns.TOKEN,
+    tunnel_token: str = tunnel.TOKEN,
 ) -> dict[str, object]:
-    """Return the secrets, these three among them."""
+    """Return the secrets, these four among them."""
     user, password = LOGIN
     return {
         "pppoe": {"username": user, "password": password},
         "wireguard": {"private_key": pushed.wireguard_key},
         "tailscale": {"auth_key": auth_key, "login_server": HEADSCALE_URL},
         "smb": {"users": list(share_users)},
-        "cloudflare": {"api_token": token},
+        "cloudflare": {"api_token": token, "tunnel_token": tunnel_token},
     }
 
 
@@ -224,13 +225,20 @@ def pushed(
                 "login_server": HEADSCALE_URL,
             },
             "smb": {"users": [SHARE_USER]},
-            "cloudflare": {"api_token": ddns.TOKEN},
+            "cloudflare": {
+                "api_token": ddns.TOKEN,
+                "tunnel_token": tunnel.TOKEN,
+            },
         }
     )
     # The skeleton's dynamic DNS services and certificate, named and on,
-    # for the stand-in's account.
+    # for the stand-in's account, and its tunnel, on.
     cloudflare.write(network.layout.cloudflare, ddns.account())
-    for config, named in (("ddns", ddns.named), ("acme", certs.named)):
+    for config, named in (
+        ("ddns", ddns.named),
+        ("acme", certs.named),
+        (tunnel.SERVICE, tunnel.named),
+    ):
         template = repository.template(config)
         template.write_text(named(template.read_text(encoding="utf-8")))
     repository.write_proxy("config", PROXY_CONFIG)
@@ -243,6 +251,7 @@ def pushed(
     _wait_issued(online.router)
     yield result
     clear(network)
+    cloudflare_edge.forget(network.layout.cloudflare_edge)
 
 
 @spec(CAPABILITY, "Secrets stored encrypted", "Scan the private repository")
@@ -432,10 +441,18 @@ def test_secrets_on_the_device_are_root_s(pushed: Pushed) -> None:
     # Another share user too: the push writes the SMB users again. And
     # another Cloudflare token, with the certificate's state gone: the
     # push starts the dynamic DNS services anew and the certificate's
-    # issuance from nothing, both with the token.
+    # issuance from nothing, both with the token. And another tunnel
+    # token, which the push replaces the connector for.
     token = ddns.OTHER_TOKEN
+    connector = tunnel.connector(router)
     pushed.repository.write_secrets(
-        _secrets(pushed, auth_key, (SHARE_USER, ADDED_SHARE_USER), token)
+        _secrets(
+            pushed,
+            auth_key,
+            (SHARE_USER, ADDED_SHARE_USER),
+            token,
+            tunnel.OTHER_TOKEN,
+        )
     )
     cloudflare.set_token(account, token)
     cloudflare.forget(account)
@@ -449,6 +466,7 @@ def test_secrets_on_the_device_are_root_s(pushed: Pushed) -> None:
             result = pushed.push()
             # The issuance outlasts the push, sampled to its end.
             _wait_issued(router)
+            replaced = tunnel.replaced(router, connector)
     finally:
         router.run(f"pkill -f '{MODES}' || true; pkill -f '{COMMANDS}' || true")
         pushed.repository.commit("another tailnet key and share user")
@@ -481,6 +499,13 @@ def test_secrets_on_the_device_are_root_s(pushed: Pushed) -> None:
     # ran while the command lines were sampled.
     assert ("POST", token) in {(request.method, request.token) for request in asked}
     assert token not in router.run(f"cat {COMMANDS}")
+    # The tunnel's token is in its configuration, root's alone, and in
+    # the environment of the connector the push started, on no command
+    # line sampled.
+    assert router.run(f"ls -ln {tunnel.CONFIG}").split()[0] == ROOT_ONLY[0]
+    held = tunnel.environment(router, replaced)[tunnel.TOKEN_VARIABLE]
+    assert held == tunnel.OTHER_TOKEN
+    assert tunnel.OTHER_TOKEN not in router.run(f"cat {COMMANDS}")
     # A share user's password reaches ksmbd.adduser on its standard
     # input, never on a command line, and is the one it stores when
     # given it as -p's argument.
