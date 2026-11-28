@@ -889,7 +889,19 @@ Why it matters here: the image's connector writes no log file (`patches/packages
 
 What the patch does: the page is LuCI's own view of a service's lines in the system log (`tools.views.LogreadBox`), as luci-app-acme's log page is, with that view's filters in place of the page's own; the ACL reads the log in place of the file.
 
-Verification log: 2026-11-28, on the emulated R4S: `ubus call file read` of a 200 kB file gave its content, of a 300 kB file "Operation not supported".
+Verification log: 2026-11-28, on the emulated R4S: `ubus call file read` of a 200 kB file gave its content, of a 300 kB file "Operation not supported". With the patch, in a browser on the emulated R4S, the Log tab showed the connector's 66 lines of the system log, each of its tag, with LuCI's filters above them.
+
+### luci-app-cloudflared: the tunnels page says why it lists none
+
+Patch: `patches/luci/0004-luci-app-cloudflared-say-why-no-tunnel-is-listed.patch`, for openwrt/luci.
+
+Problem: the tunnels page runs `cloudflared tunnel list` and throws when the command fails. It always fails without the account's certificate, which a remotely managed tunnel, run with a token as Cloudflare recommends, does not have: the page opens LuCI's error dialog with the command's raw output and shows "Loading view" for good.
+
+Why it matters here: the image's tunnel is a remotely managed one (cloudflare-tunnel D7), so the page would never show anything else.
+
+What the patch does: a failed listing is rendered in the page: the pointer to Cloudflare's dashboard, where such a tunnel is listed, in the string the configuration page already has and its translations, and the command's error below it.
+
+Verification log: 2026-11-28, in a browser on the emulated R4S with the connector running on a token: before the patch the page showed the error dialog over "Loading view"; with the patched view in its place it showed its heading, the pointer with its link, in Simplified Chinese, and cloudflared's "Error locating origin cert" below, no dialog.
 
 ## The daeuniverse series
 

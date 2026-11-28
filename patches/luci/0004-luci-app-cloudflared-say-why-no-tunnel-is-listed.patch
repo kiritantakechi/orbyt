@@ -1,0 +1,55 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Sat, 28 Nov 2026 19:30:00 +0800
+Subject: [PATCH] luci-app-cloudflared: say why no tunnel is listed
+
+The tunnels page runs cloudflared tunnel list and throws when the
+command fails. It always fails without the account's certificate, which
+a remotely managed tunnel, run with a token as Cloudflare recommends,
+does not have: the page then opens LuCI's error dialog with the
+command's raw output and shows "Loading view" for good.
+
+Render the failure in the page instead: the pointer to the dashboard,
+where such a tunnel is listed, with the string the configuration page
+already has, and the command's error below it.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ ...ci-static/resources/view/cloudflared/tunnels.js | 17 ++++++++++++++++-
+ 1 file changed, 16 insertions(+), 1 deletion(-)
+
+diff --git a/applications/luci-app-cloudflared/htdocs/luci-static/resources/view/cloudflared/tunnels.js b/applications/luci-app-cloudflared/htdocs/luci-static/resources/view/cloudflared/tunnels.js
+--- a/applications/luci-app-cloudflared/htdocs/luci-static/resources/view/cloudflared/tunnels.js
++++ b/applications/luci-app-cloudflared/htdocs/luci-static/resources/view/cloudflared/tunnels.js
+@@ -14,7 +14,8 @@
+ 		if (res.code === 0) {
+ 			return JSON.parse(res.stdout);
+ 		} else {
+-			throw new Error(res.stdout + ' ' + res.stderr);
++			// Not an exception: the page says why it has no list.
++			return { error: (res.stderr || res.stdout || '').trim() };
+ 		}
+ 	});
+ }
+@@ -32,6 +33,20 @@
+ 
+ 	render: function (data) {
+ 		var tunnels = data[0];
++
++		// Without the account's certificate cloudflared lists nothing, as
++		// when it runs a remotely managed tunnel with a token: those are
++		// the dashboard's to list.
++		if (!Array.isArray(tunnels)) {
++			return E([], [
++				E('h2', { 'class': 'section-title' }, _('Tunnels')),
++				E('div', { 'class': 'cbi-section' }, [
++					E('p', {}, _('Create and manage your network on the <a %s>Cloudflare Zero Trust</a> dashboard.')
++						.format('href="https://one.dash.cloudflare.com" target="_blank"')),
++					E('pre', { 'style': 'white-space: pre-wrap' }, [ tunnels.error ])
++				])
++			]);
++		}
+ 
+ 		var tunnelRows = tunnels.map(function (tunnel, index) {
+ 			var rowClass = index % 2 === 0 ? 'cbi-rowstyle-1' : 'cbi-rowstyle-2';
