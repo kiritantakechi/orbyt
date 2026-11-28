@@ -202,6 +202,26 @@ The connector starts with the router, dials again after each redial, and keeps f
 
 The tests show the router's part against a stand-in that records the dial and answers nothing: the connector off until configured, started, dialing the edge its DNS names, restarted by a redial and a new token, its token kept. That a hostname reaches its service is Cloudflare's part, seen in the dashboard and with a request to the hostname.
 
+## The terminal
+
+The router's shell is in the web interface, under Services → Terminal: ttyd, on port 7681 of the LAN's address alone, and refused from the internet as every other port is. A session begins at the system's login, as one over SSH does: `root` and root's password, and until a password is set, `root` alone. Set one before anyone else is on the LAN (System → Administration).
+
+The terminal is served over plain HTTP, and its page shows it when the web interface itself was opened over HTTP. A browser loads nothing served over plain HTTP into a page opened over HTTPS: there the page says so and links to the terminal in a tab of its own. To have the terminal inside a web interface served over HTTPS, give it a second instance with the certificate the web server has (Certificates above), in a template beside the web server's, `uci/ttyd.uci.tmpl`:
+
+```
+set ttyd.tls=ttyd
+set ttyd.tls.interface='@lan'
+set ttyd.tls.command='/bin/login'
+set ttyd.tls.port='7682'
+set ttyd.tls.ssl='1'
+set ttyd.tls.ssl_cert='/etc/ssl/acme/router.example.com.fullchain.crt'
+set ttyd.tls.ssl_key='/etc/ssl/acme/router.example.com.key'
+```
+
+The page then shows the instance of the scheme it was opened with, and the terminal takes a renewed certificate up as the web server does. The certificate the router signs itself for the web interface is not one ttyd reads.
+
+The terminal's server is restarted when it ends, and follows the LAN's interface when that is set up anew (patches to the package's init script, `docs/patches.md`).
+
 ## Metrics
 
 The node exporter (prometheus-node-exporter-ucode) answers on the LAN only, at `http://10.0.0.1:9101/metrics`: CPU, memory, network interfaces, filesystems (the boot disk's, and the data disk's while mounted) and temperatures (the SoC's, through `rockchip-thermal` and hwmon). It needs no data disk.
