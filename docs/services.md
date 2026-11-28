@@ -153,6 +153,16 @@ tailscale up --advertise-routes=10.0.0.0/24 --advertise-exit-node --accept-dns=f
 
 Tailscale marks its packets with bits of `0x00ff0000`, which `config/marks.tsv` reserves for it.
 
+## Dynamic DNS
+
+The WAN's addresses change with every PPPoE session, so the router keeps records at Cloudflare on them itself: ddns-scripts with its Cloudflare provider, under Services → Dynamic DNS in LuCI. The image starts with no service; the private repository's template (`uci/ddns.uci.tmpl`, `docs/ops.md`) holds two, off: `wan4`, an A record from the WAN's IPv4 address, and `wan6`, an AAAA record from its IPv6 address.
+
+1. Create an API token at Cloudflare that may edit the zone's DNS (the "Edit zone DNS" template, for that zone alone), and put it in the secrets as `cloudflare.api_token`.
+2. Create the records at Cloudflare, at any address: the router updates records, and creates none.
+3. In the template, name each record (`domain` as `host@zone`, e.g. `home@example.com`, and `lookup_host` as its full name, `home.example.com`), set `enabled` to `1`, and push.
+
+A service updates its record when the WAN comes up and when its address changes, and checks every ten minutes besides. It reads the address the record holds from Cloudflare's API, so a proxied record works too, and writes nothing while the record is current. The token is in `/etc/config/ddns`, which root alone reads, and in no command line or log (patches to ddns-scripts, `docs/patches.md`); each service's log is `/var/log/ddns/<service>.log`.
+
 ## Metrics
 
 The node exporter (prometheus-node-exporter-ucode) answers on the LAN only, at `http://10.0.0.1:9101/metrics`: CPU, memory, network interfaces, filesystems (the boot disk's, and the data disk's while mounted) and temperatures (the SoC's, through `rockchip-thermal` and hwmon). It needs no data disk.

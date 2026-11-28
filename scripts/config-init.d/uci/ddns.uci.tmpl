@@ -1,0 +1,28 @@
+# Dynamic DNS at Cloudflare: an A record from the WAN's IPv4 address and an AAAA
+# record from its IPv6 address, updated with the API token of the secrets. Both
+# are off: create the records at Cloudflare first, at any address, then name them
+# here, domain as host@zone and lookup_host as the record's full name, and set
+# enabled to 1.
+set ddns.wan4=service
+set ddns.wan4.service_name='cloudflare.com-v4'
+set ddns.wan4.domain='host@example.com'
+set ddns.wan4.lookup_host='host.example.com'
+set ddns.wan4.username='Bearer'
+set ddns.wan4.password='@cloudflare.api_token@'
+set ddns.wan4.use_api_check='1'
+set ddns.wan4.interface='wan'
+set ddns.wan4.ip_source='network'
+set ddns.wan4.ip_network='wan'
+set ddns.wan4.enabled='0'
+set ddns.wan6=service
+set ddns.wan6.service_name='cloudflare.com-v4'
+set ddns.wan6.domain='host@example.com'
+set ddns.wan6.lookup_host='host.example.com'
+set ddns.wan6.username='Bearer'
+set ddns.wan6.password='@cloudflare.api_token@'
+set ddns.wan6.use_api_check='1'
+set ddns.wan6.use_ipv6='1'
+set ddns.wan6.interface='wan6'
+set ddns.wan6.ip_source='network'
+set ddns.wan6.ip_network='wan6'
+set ddns.wan6.enabled='0'
