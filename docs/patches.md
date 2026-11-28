@@ -817,6 +817,42 @@ What the patch does: the address is initialized as the `struct sockaddr_in` that
 
 Verification log: 2026-11-28, on the VM: the R4S's build reported the warning in socat 1.8.1.3 before the patch. With it the build reports none in socat, and the image's 49 warnings are the register's.
 
+### cloudflared: the tunnel token in the environment
+
+Patch: `patches/packages/0025-cloudflared-give-the-tunnel-token-in-the-environment.patch`, for openwrt/packages.
+
+Problem: the init script starts a remotely managed tunnel's connector with `--token <token>` on its command line, which every local process can read in `/proc/<pid>/cmdline` for as long as the connector runs, although `/etc/config/cloudflared`, which holds the token, is root's alone.
+
+Why it matters here: the token is all it takes to run a connector of the tunnel, which Cloudflare then sends the tunnel's requests to, and services/cloudflare-tunnel requires that it appear in no process's arguments (cloudflare-tunnel D3).
+
+What the patch does: the init script gives the token to the instance as `TUNNEL_TOKEN` in its environment, which cloudflared reads as it reads the flag and masks in its log. A process's environment is its user's alone to read; procd replaces the instance on a changed environment as on a changed command. `PKG_RELEASE` goes to 2.
+
+Verification log: 2026-11-28, on the emulated R4S, before the patch: the connector ran as `cloudflared tunnel --no-autoupdate ... run --token <token>`. With the script changed by hand as the patch changes it, the command line ended at `run`, `/proc/<pid>/environ` (0400, root's) held the token, and another token with `reload_config` gave another process with the new one.
+
+### cloudflared: no log file by default
+
+Patch: `patches/packages/0026-cloudflared-log-to-the-system-log-alone-by-default.patch`, for openwrt/packages.
+
+Problem: the default configuration names a log file, `/var/log/cloudflared.log`. cloudflared appends to a `logfile` for as long as it runs and never rotates it (only its `log-directory` rotates), and `/var/log` is in memory. The file grows until the router restarts, fastest while the edge is out of reach: each start writes its connectivity checks, a table of some 9 kB, and each failed dial three lines.
+
+Why it matters here: services/cloudflare-tunnel requires that nothing the connector writes grow without bound in the router's memory (cloudflare-tunnel D5). The instance's stderr already goes to the system log, a ring of fixed size, with the same lines.
+
+What the patch does: the default configuration holds the option commented, as it holds the other optional ones; a configuration that names a file still gets one. `PKG_RELEASE` goes to 3.
+
+Verification log: 2026-11-28, on the emulated R4S, before the patch: with the edge not answering, the file held 37 kB ten minutes after the connector's start, 0644; with the edge's names not resolved and procd starting the connector again each half minute, 53 kB after four minutes.
+
+### cloudflared: respawned without a limit
+
+Patch: `patches/packages/0027-cloudflared-respawn-the-connector-without-a-limit.patch`, for openwrt/packages.
+
+Problem: cloudflared ends when it cannot resolve the names of Cloudflare's edge, about half a minute after its start, and leaves its restart to the service manager; its own systemd unit restarts it after every failure. The init script asks procd for a respawn with procd's defaults, which give up on an instance that ended six times within an hour of each start: some three and a half minutes into an outage of the resolver or the upstream, procd logs a crash loop, and the connector stays down until the WAN comes up anew or the configuration is reloaded, however long ago the outage ended.
+
+Why it matters here: the tunnel is how the router is reached from outside, by an operator who is not there to restart it (cloudflare-tunnel D6).
+
+What the patch does: the instance is respawned without a limit, five seconds after each end as before (`respawn 3600 5 0`). `PKG_RELEASE` goes to 4.
+
+Verification log: 2026-11-28, on the emulated R4S, before the patch, the edge's addresses held back by the resolver: the connector ended with "Couldn't resolve SRV record" 30 s after each start, procd started it again five times, logged "Instance cloudflared::cloudflared s in a crash loop 6 crashes" three and a half minutes after the first start, and no connector ran from then on.
+
 ## The luci series
 
 ### luci-base: the host tools built in the host build directory
@@ -842,6 +878,18 @@ Why it matters here: the `ubsan` profile's third run trapped here translating a 
 What the patch does: the value is shifted as `uint32_t`. That keeps every hash as GCC computed it, so the catalogs that `po2lmo` made still match.
 
 Verification log: see the `ubsan` run in `docs/undefined-behavior.md`.
+
+### luci-app-cloudflared: the log page from the system log
+
+Patch: `patches/luci/0003-luci-app-cloudflared-show-the-system-log-s-lines.patch`, for openwrt/luci.
+
+Problem: the log page reads `/var/log/cloudflared.log` whole through rpcd's file read at each poll and parses each line as JSON. rpcd reads no file beyond 256 KiB, and cloudflared never rotates the file: once it has grown past that, the page shows only its error, and with no `logfile` configured it never shows anything.
+
+Why it matters here: the image's connector writes no log file (`patches/packages/0026`), and services/cloudflare-tunnel requires the connector's log in the web interface (cloudflare-tunnel D5).
+
+What the patch does: the page is LuCI's own view of a service's lines in the system log (`tools.views.LogreadBox`), as luci-app-acme's log page is, with that view's filters in place of the page's own; the ACL reads the log in place of the file.
+
+Verification log: 2026-11-28, on the emulated R4S: `ubus call file read` of a 200 kB file gave its content, of a 300 kB file "Operation not supported".
 
 ## The daeuniverse series
 

@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Sat, 28 Nov 2026 19:00:00 +0800
+Subject: [PATCH] cloudflared: give the tunnel token in the environment
+
+The init script starts a remotely managed tunnel's connector with
+--token <token> on its command line, which every local process can read
+in /proc for as long as the connector runs, although the configuration
+that holds the token is root's alone.
+
+cloudflared reads the token from TUNNEL_TOKEN as it reads the flag, and
+masks it in its log of the environment. Give it there: a process's
+environment is its user's alone to read. procd restarts the instance on
+a changed environment as on a changed command, so a new token still
+takes effect at a reload.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ net/cloudflared/Makefile               | 2 +-
+ net/cloudflared/files/cloudflared.init | 6 ++++--
+ 2 files changed, 5 insertions(+), 3 deletions(-)
+
+diff --git a/net/cloudflared/Makefile b/net/cloudflared/Makefile
+--- a/net/cloudflared/Makefile
++++ b/net/cloudflared/Makefile
+@@ -6,7 +6,7 @@
+ 
+ PKG_NAME:=cloudflared
+ PKG_VERSION:=2026.10.7
+-PKG_RELEASE:=1
++PKG_RELEASE:=2
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+ PKG_SOURCE_URL:=https://codeload.github.com/cloudflare/cloudflared/tar.gz/$(PKG_VERSION)?
+diff --git a/net/cloudflared/files/cloudflared.init b/net/cloudflared/files/cloudflared.init
+--- a/net/cloudflared/files/cloudflared.init
++++ b/net/cloudflared/files/cloudflared.init
+@@ -48,8 +48,10 @@
+ 	procd_append_param command "run"
+ 
+ 	if [ -n "$token" ]; then
+-		# Remotely-managed tunnel (recommended by Cloudflare)
+-		procd_append_param command "--token" "$token"
++		# Remotely-managed tunnel (recommended by Cloudflare). The token
++		# goes in the environment, which the service's user alone reads:
++		# a command line is readable by every local process.
++		procd_set_param env TUNNEL_TOKEN="$token"
+ 	fi
+ 
+ 	procd_set_param respawn

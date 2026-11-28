@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Sat, 28 Nov 2026 19:10:00 +0800
+Subject: [PATCH] cloudflared: log to the system log alone by default
+
+The default configuration names a log file, /var/log/cloudflared.log.
+cloudflared appends to a logfile for as long as it runs and never
+rotates it (only its log-directory rotates), and /var/log is in memory:
+the file grows until the router restarts, fastest while the edge is out
+of reach and each failed dial is logged.
+
+The instance's stderr already goes to the system log, a ring of fixed
+size, with the same lines. Leave the option out of the default
+configuration, commented as the other optional ones are, for who wants
+a file.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ net/cloudflared/Makefile                 | 2 +-
+ net/cloudflared/files/cloudflared.config | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/net/cloudflared/Makefile b/net/cloudflared/Makefile
+--- a/net/cloudflared/Makefile
++++ b/net/cloudflared/Makefile
+@@ -6,7 +6,7 @@
+ 
+ PKG_NAME:=cloudflared
+ PKG_VERSION:=2026.10.7
+-PKG_RELEASE:=2
++PKG_RELEASE:=3
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+ PKG_SOURCE_URL:=https://codeload.github.com/cloudflare/cloudflared/tar.gz/$(PKG_VERSION)?
+diff --git a/net/cloudflared/files/cloudflared.config b/net/cloudflared/files/cloudflared.config
+--- a/net/cloudflared/files/cloudflared.config
++++ b/net/cloudflared/files/cloudflared.config
+@@ -14,5 +14,5 @@
+ 	option tag ''
+ 	option metrics ''
+ 	option loglevel 'info'
+-	option logfile '/var/log/cloudflared.log'
++#	option logfile '/var/log/cloudflared.log'
+ 

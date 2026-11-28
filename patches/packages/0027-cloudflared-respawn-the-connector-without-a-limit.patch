@@ -1,0 +1,52 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Sat, 28 Nov 2026 19:15:00 +0800
+Subject: [PATCH] cloudflared: respawn the connector without a limit
+
+cloudflared ends when it cannot resolve the names of Cloudflare's edge,
+about half a minute after its start, and leaves its restart to the
+service manager; its own systemd unit restarts it after every failure,
+five seconds later. The init
+script asks procd for a respawn with procd's defaults, which give up on
+an instance that ended six times within an hour of each start: after
+some three and a half minutes without the resolver or the upstream,
+procd logs a crash loop and the connector stays down until the WAN
+comes up anew or the configuration is reloaded, however long ago the
+outage ended. A tunnel is how its router is reached from outside.
+
+Respawn without a limit, five seconds after each end as before.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ net/cloudflared/Makefile               | 2 +-
+ net/cloudflared/files/cloudflared.init | 5 ++++-
+ 2 files changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/net/cloudflared/Makefile b/net/cloudflared/Makefile
+--- a/net/cloudflared/Makefile
++++ b/net/cloudflared/Makefile
+@@ -6,7 +6,7 @@
+ 
+ PKG_NAME:=cloudflared
+ PKG_VERSION:=2026.10.7
+-PKG_RELEASE:=3
++PKG_RELEASE:=4
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+ PKG_SOURCE_URL:=https://codeload.github.com/cloudflare/cloudflared/tar.gz/$(PKG_VERSION)?
+diff --git a/net/cloudflared/files/cloudflared.init b/net/cloudflared/files/cloudflared.init
+--- a/net/cloudflared/files/cloudflared.init
++++ b/net/cloudflared/files/cloudflared.init
+@@ -54,7 +54,10 @@
+ 		procd_set_param env TUNNEL_TOKEN="$token"
+ 	fi
+ 
+-	procd_set_param respawn
++	# cloudflared ends when it cannot find Cloudflare's edge, and leaves
++	# its restart to the service manager: without a limit, or an outage
++	# of a few minutes leaves the tunnel down for good.
++	procd_set_param respawn 3600 5 0
+ 	procd_set_param stderr 1
+ 
+ 	procd_close_instance
