@@ -77,6 +77,10 @@ class ConfigRepository:
         """Replace a file of honk's configuration."""
         self._encrypt(f"honk/{name}.dae.enc", text.encode())
 
+    def template(self, config: str) -> Path:
+        """Return the uci template of ``config``, a plain file."""
+        return self.directory / "uci" / f"{config}.uci.tmpl"
+
     def commit(self, message: str) -> None:
         """Commit everything, as an administrator does after editing."""
         git.commit(self.directory, message)

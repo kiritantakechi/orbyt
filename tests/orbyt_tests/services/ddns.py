@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from orbyt_tests.device.trust import CA_ON_ROUTER
 from orbyt_tests.model.poll import until
+from orbyt_tests.model.repository import REPO_DIR
 from orbyt_tests.sandbox import cloudflare
 from orbyt_tests.sandbox.cloudflare import Account, Record, Zone
 
@@ -32,14 +33,13 @@ OTHER_TOKEN = "r7Yw_dynamic-dns-other-token-9876543210C"  # noqa: S105
 ZONE = "example.com"
 HOST = f"home.{ZONE}"
 DOMAIN = f"home@{ZONE}"
-# The services, each with its record's type and its interface.
-SERVICES: dict[str, tuple[RecordType, str]] = {
-    "wan4": ("A", "wan"),
-    "wan6": ("AAAA", "wan6"),
-}
+# The template's services, each with its record's type.
+SERVICES: dict[str, RecordType] = {"wan4": "A", "wan6": "AAAA"}
 # Addresses no WAN has: what the records hold before a service's first
 # update, and what makes one due.
 STALE: dict[RecordType, str] = {"A": "198.51.100.1", "AAAA": "2001:db8:dead::1"}
+# The services as the private repository's skeleton holds them, off.
+TEMPLATE = REPO_DIR / "scripts" / "config-init.d" / "uci" / "ddns.uci.tmpl"
 CONFIG = "/etc/config/ddns"
 LOGS = "/var/log/ddns"
 RUN = "/var/run/ddns"
@@ -50,35 +50,42 @@ def account(token: str = TOKEN) -> Account:
     """Return the stand-in's account: a zone, two stale records."""
     records = tuple(
         Record(id=f"record-{kind}", type=kind, name=HOST, content=STALE[kind])
-        for kind, _ in SERVICES.values()
+        for kind in SERVICES.values()
     )
     return Account(token=token, zones=(Zone(id="zone-1", name=ZONE, records=records),))
+
+
+def named(template: str) -> str:
+    """Return the push's template as an operator fills it in.
+
+    The records are named, the services on, and each names the
+    sandbox's CA.
+    """
+    filled = (
+        template.replace("host@example.com", DOMAIN)
+        .replace("host.example.com", HOST)
+        .replace("enabled='0'", "enabled='1'")
+    )
+    if filled.count("enabled='1'") != len(SERVICES):
+        msg = f"the template holds other services than {sorted(SERVICES)}"
+        raise LookupError(msg)
+    return filled + "".join(
+        f"set ddns.{name}.cacert='{CA_ON_ROUTER}'\n" for name in SERVICES
+    )
 
 
 def batch(token: str) -> str:
     """Return the uci batch of the two services, as the push writes it.
 
-    They are on, with ``token`` and the sandbox's CA.
+    It is the skeleton's template, filled in (``named``) with ``token``
+    as the secret, its comments gone.
     """
-    lines = []
-    for name, (kind, interface) in SERVICES.items():
-        options = {
-            "service_name": "cloudflare.com-v4",
-            "domain": DOMAIN,
-            "lookup_host": HOST,
-            "username": "Bearer",
-            "password": token,
-            "use_api_check": "1",
-            "use_ipv6": "1" if kind == "AAAA" else "0",
-            "interface": interface,
-            "ip_source": "network",
-            "ip_network": interface,
-            "cacert": CA_ON_ROUTER,
-            "enabled": "1",
-        }
-        lines.append(f"set ddns.{name}=service")
-        lines += [f"set ddns.{name}.{o}='{value}'" for o, value in options.items()]
-    return "\n".join(lines)
+    lines = named(TEMPLATE.read_text(encoding="utf-8")).splitlines()
+    return "\n".join(
+        line.replace("@cloudflare.api_token@", token)
+        for line in lines
+        if line and not line.startswith("#")
+    )
 
 
 def commit(router: Router, lines: str) -> None:

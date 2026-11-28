@@ -25,7 +25,9 @@ from orbyt_tests.device.paths import scratch
 from orbyt_tests.device.trust import trust_ca
 from orbyt_tests.model import git
 from orbyt_tests.model.poll import until
+from orbyt_tests.sandbox import cloudflare
 from orbyt_tests.sandbox.isp import LOGIN
+from orbyt_tests.services import ddns
 from orbyt_tests.services.config import ConfigRepository
 from orbyt_tests.services.datapath import (
     NATIVE_API,
@@ -144,6 +146,7 @@ def _secrets(
         "wireguard": {"private_key": pushed.wireguard_key},
         "tailscale": {"auth_key": auth_key, "login_server": HEADSCALE_URL},
         "smb": {"users": list(share_users)},
+        "cloudflare": {"api_token": ddns.TOKEN},
     }
 
 
@@ -210,8 +213,14 @@ def pushed(
                 "login_server": HEADSCALE_URL,
             },
             "smb": {"users": [SHARE_USER]},
+            "cloudflare": {"api_token": ddns.TOKEN},
         }
     )
+    # The skeleton's dynamic DNS services, named and on, for the
+    # stand-in's account.
+    cloudflare.write(network.layout.cloudflare, ddns.account())
+    template = repository.template("ddns")
+    template.write_text(ddns.named(template.read_text(encoding="utf-8")))
     repository.write_proxy("config", PROXY_CONFIG)
     repository.commit("the router's configuration")
     result = Pushed(online, repository, harness_key, private)
@@ -435,6 +444,11 @@ def test_secrets_on_the_device_are_root_s(pushed: Pushed) -> None:
     # holds it.
     assert "--auth-key=file:" in router.run(f"cat {TAILSCALE_ARGUMENTS}")
     assert auth_key not in router.run(f"cat {TAILSCALE_ARGUMENTS} {COMMANDS}")
+    # The Cloudflare token is in the ddns configuration, root's alone,
+    # and on no command line sampled.
+    assert router.run(f"ls -ln {ddns.CONFIG}").split()[0] == ROOT_ONLY[0]
+    assert ddns.TOKEN in router.run(f"cat {ddns.CONFIG}")
+    assert ddns.TOKEN not in router.run(f"cat {COMMANDS}")
     # A share user's password reaches ksmbd.adduser on its standard
     # input, never on a command line, and is the one it stores when
     # given it as -p's argument.

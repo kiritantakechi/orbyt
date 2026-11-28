@@ -117,7 +117,7 @@ def test_a_current_record_is_read_and_not_written(services: Ddns) -> None:
     asked = cloudflare.requests(services.root)
     assert {request.method for request in asked} == {"GET"}, asked
     # Each service read its own record.
-    for kind, _ in ddns.SERVICES.values():
+    for kind in ddns.SERVICES.values():
         assert any(f"type={kind}" in request.path for request in asked), kind
 
 
@@ -224,7 +224,7 @@ def test_the_page_s_backend_lists_the_services(services: Ddns) -> None:
         return set(state) == set(ddns.SERVICES) and all(
             isinstance(state[name].get("pid"), int)
             and ddns.same(str(state[name].get("ip")), addresses[kind])
-            for name, (kind, _) in ddns.SERVICES.items()
+            for name, kind in ddns.SERVICES.items()
         )
 
     until(
