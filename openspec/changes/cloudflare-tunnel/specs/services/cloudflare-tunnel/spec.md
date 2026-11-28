@@ -1,7 +1,7 @@
 # Spec Delta
 
 ## Purpose
-Defines the router's connector to a Cloudflare Tunnel: its dial out to Cloudflare's edge once a tunnel is configured and after the WAN dials in anew, the image starting with no tunnel, the secrecy of the tunnel's token, a changed configuration taking effect, the connector's log, and the tunnel in the web interface.
+Defines the router's connector to a Cloudflare Tunnel: its dial out to Cloudflare's edge once a tunnel is configured and after the WAN dials in anew, its restart through an outage, the image starting with no tunnel, the secrecy of the tunnel's token, a changed configuration taking effect, the connector's log, and the tunnel in the web interface.
 
 ## ADDED Requirements
 
@@ -19,6 +19,13 @@ With a tunnel's token configured and the tunnel enabled, the router SHALL run Cl
 #### Scenario: Disabled again
 - **WHEN** the tunnel is disabled and the configuration reloaded
 - **THEN** the connector no longer runs
+
+### Requirement: The connector kept started through an outage
+While the tunnel is enabled and the names of Cloudflare's edge cannot be resolved, for however long, the router SHALL keep starting the connector, so that the edge is dialed once they can be again, without a restart by hand.
+
+#### Scenario: Dialed after its names could not be resolved
+- **WHEN** the names of Cloudflare's edge cannot be resolved for longer than a service that keeps ending is restarted by default, and then can be again
+- **THEN** Cloudflare's edge is dialed, with no restart by hand
 
 ### Requirement: No tunnel until configured
 The image SHALL start with no tunnel, on a fresh install and after an upgrade that brings the connector: the connector SHALL NOT run and the router SHALL ask Cloudflare's edge for nothing until a tunnel is configured and enabled.

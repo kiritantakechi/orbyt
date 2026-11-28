@@ -4,7 +4,8 @@
 
 - cloudflared 2026.10.7 is in the packages feed, a Go program. Its init script reads `/etc/config/cloudflared`, one section `config`: with `enabled` it starts one procd instance, `cloudflared tunnel --no-autoupdate <options> run`, respawned, its stderr in the system log. With a `token` it runs a remotely managed tunnel, whose hostnames and origins Cloudflare's dashboard holds, and appends `--token <token>` to the command: the token is readable in `/proc/<pid>/cmdline` by every local process for as long as the connector runs. Without one it runs a locally managed tunnel from `/etc/cloudflared/config.yml` and a certificate of the account. The script reloads on a change of the configuration and restarts when one of its `interfaces` (`wan`) comes up.
 - cloudflared takes the token from `--token`, from the environment (`TUNNEL_TOKEN`), or from a file (`--token-file`, `TUNNEL_TOKEN_FILE`), in that order. It logs its settings and its `TUNNEL_` environment at start with the token's value masked. A token is the base64 of a JSON object with the account, the tunnel's id and its secret; one that does not parse ends the connector at once.
-- The connector finds Cloudflare's edge by the SRV records of `_v2-origintunneld._tcp.argotunnel.com`, asked of the system's resolver (and of 1.1.1.1 over DNS-over-TLS when that fails), and dials the addresses and port they name: QUIC first under the default `protocol` `auto` (UDP, TLS server name `quic.cftunnel.com`), HTTP/2 over TCP as the fallback (`h2.cftunnel.com`). It holds four connections and dials again with a backoff while the edge does not answer. Everything after the handshake, the tunnel's registration with the token's secret and the requests Cloudflare then sends through it, is Cloudflare's own protocol.
+- The connector finds Cloudflare's edge by the SRV records of `_v2-origintunneld._tcp.argotunnel.com`, asked of the system's resolver (and of 1.1.1.1 over DNS-over-TLS when that fails), and dials the addresses and port they name: QUIC first under the default `protocol` `auto` (UDP, TLS server name `quic.cftunnel.com`), HTTP/2 over TCP as the fallback (`h2.cftunnel.com`). Before its first dial it runs connectivity checks and logs their table; it holds four connections where the edge has the addresses for them, and dials again with a backoff of up to 32 s while the edge does not answer (task 2.4). Everything after the handshake, the tunnel's registration with the token's secret and the requests Cloudflare then sends through it, is Cloudflare's own protocol.
+- A connector that cannot resolve the edge's names ends, about half a minute after its start, and leaves its restart to the service manager: its own systemd unit restarts it after every failure, five seconds later. The init script asks procd to respawn it with procd's defaults, which give up on an instance that ended six times within an hour of each start: after some three and a half minutes without the names, the connector stays down until the WAN comes up anew or the configuration is reloaded (task 2.5).
 - The package's configuration is off, with no token, and names a log file, `/var/log/cloudflared.log`. cloudflared appends to a `logfile` as JSON lines, mode 0644, with no rotation (only its `log-directory` rotates); `/var/log` is in memory. luci-app-cloudflared's log page reads that file whole through rpcd's file read at each poll and parses each line.
 - luci-app-cloudflared has three pages under VPN: the configuration, the tunnels of a locally managed account (`cloudflared tunnel list`, which needs the account's certificate), and the log. LuCI's base has a view for a service's lines of the system log, `tools.views.LogreadBox`, which luci-app-acme's log page is.
 - The config push writes a uci configuration from `uci/<config>.uci.tmpl` in the private repository, `@path@` filled from the encrypted secrets, and reloads; it judges a respawned daemon after the reload. The private repository holds Cloudflare's API token as `cloudflare.api_token` (dynamic-dns, acme-certificates).
@@ -56,17 +57,24 @@ If 2.3 shows the file bounded or the page reading it at any size, the two patche
 
 *Alternative: a default in `files/etc/uci-defaults`.* No router has the package's configuration before this image, so the package's own default is the one place to state it, and upstream's users have the same file.
 
-### D6. The tunnel in the skeleton, off
+### D6. The connector started for as long as the tunnel is on (init script patch)
+
+The init script asks procd to respawn the instance without a limit (`respawn 3600 5 0`): the connector ends by design when it cannot find the edge, and the tunnel is how the router is reached from outside, so an outage of the resolver or the upstream must not leave it down once it is over. A connector that ends at once, on a token that does not parse, is then started every five seconds; its line in the system log says why, and the push judges it (D7).
+
+*Alternative: a restart from a hotplug or a watchdog.* procd already watches the instance; the limit is the one thing between it and the right behavior.
+
+### D7. The tunnel in the skeleton, off
 
 `scripts/config-init.d` gains the secret `cloudflare.tunnel_token` and `uci/cloudflared.uci.tmpl`: the section's `enabled` 0 and its `token` from the secret. The operator makes the tunnel in Cloudflare's dashboard, stores its token with sops, and sets `enabled` to 1. A push reloads the configuration, the init script's trigger starts or replaces the connector, and the push judges the respawned instance: a token that does not parse ends the connector at each start, and the push fails on it.
 
-### D7. Cloudflare's edge in the sandbox, as far as a dial
+### D8. Cloudflare's edge in the sandbox, as far as a dial
 
 - The ISP's resolver answers `_v2-origintunneld._tcp.argotunnel.com` with two SRV records, as Cloudflare's DNS does, for two names of the stand-in's addresses on the emulated internet, port 7844.
 - `orbyt_tests.sandbox.cloudflare_edge`, a daemon of the inet namespace, listens on those addresses for UDP and TCP at that port and records each contact in its store: the peer's address, the transport, and what the first packet shows of the protocol (a QUIC Initial's version, a TLS ClientHello's server name). It answers nothing: the connector's dial ends in its own timeout, and it dials again.
 - The tests read the store as they read the API stand-in's requests.
+- The router's dnsmasq holds back answers in the documentation ranges the sandbox's addresses are from (its rebind protection); the suite's fixture that lets the emulated internet's domains through lets the edge's through with them.
 
-### D8. Tests and their evidence
+### D9. Tests and their evidence
 
 `tests/services/test_cloudflare_tunnel.py`, on the online router of the services suite:
 
@@ -75,6 +83,7 @@ If 2.3 shows the file bounded or the page reading it at any size, the two patche
 | A fresh install | before anything is configured: `enabled` 0, no token, no instance, the stand-in's store empty |
 | Dialed once configured | the token and `enabled` written as the push's template writes them, `reload_config`: the instance runs, the store holds a contact from the WAN's address, and the WAN probe's ports are refused as before |
 | Dialed again after a redial | a redial with another address: a contact from the new address |
+| Dialed after its names could not be resolved | the router's dnsmasq told to answer the edge's domain itself, with nothing: the instance respawned more often than procd's default allows, then the domain forwarded again: a contact, no restart between |
 | Readable by root alone | `grep -rl` of the token under `/etc`: each file 0600 and root's |
 | No process's arguments | every `/proc/<pid>/cmdline`: none holds the token; the instance's `/proc/<pid>/environ` does |
 | Not in the logs | `loglevel` debug, a restart: neither `logread` nor a file under `/var/log` holds the token |
@@ -83,7 +92,7 @@ If 2.3 shows the file bounded or the page reading it at any size, the two patche
 | The page and its log | LuCI's menu entry and the three views in the image; the ACL reads the log; `ubus call log read` gives the connector's lines |
 | Disabled again | `enabled` 0, `reload_config`: no instance (last, the module's teardown state) |
 
-The token's secrecy and the new token's restart fail on the image without D3's patch (the token on the command line; shown in 2.2), the log's scenarios without D5's.
+The token's secrecy and the new token's restart fail on the image without D3's patch (the token on the command line; shown in 2.2), the log's scenarios without D5's, the outage's without D6's (2.5).
 
 `tests/ops/test_config_push.py`: the repository the push test fills in holds the tunnel's token and its template, on; "Secrets on the device" finds the token on no sampled command line while the connector runs.
 
