@@ -827,7 +827,7 @@ Why it matters here: the token is all it takes to run a connector of the tunnel,
 
 What the patch does: the init script gives the token to the instance as `TUNNEL_TOKEN` in its environment, which cloudflared reads as it reads the flag and masks in its log. A process's environment is its user's alone to read; procd replaces the instance on a changed environment as on a changed command. `PKG_RELEASE` goes to 2.
 
-Verification log: 2026-11-28, on the emulated R4S, before the patch: the connector ran as `cloudflared tunnel --no-autoupdate ... run --token <token>`. With the script changed by hand as the patch changes it, the command line ended at `run`, `/proc/<pid>/environ` (0400, root's) held the token, and another token with `reload_config` gave another process with the new one.
+Verification log: 2026-11-28, on the emulated R4S, before the patch: the connector ran as `cloudflared tunnel --no-autoupdate ... run --token <token>`. With the script changed by hand as the patch changes it, the command line ended at `run`, `/proc/<pid>/environ` (0400, root's) held the token, and another token with `reload_config` gave another process with the new one. With the patch, on the image: `services/test_cloudflare_tunnel.py`'s "No process's arguments" samples no command line with the token while the connector starts and runs, its "A new token" finds another process with the new token in its environment, and the push's "Secrets on the device" the same after a pushed token.
 
 ### cloudflared: no log file by default
 
@@ -839,7 +839,7 @@ Why it matters here: services/cloudflare-tunnel requires that nothing the connec
 
 What the patch does: the default configuration holds the option commented, as it holds the other optional ones; a configuration that names a file still gets one. `PKG_RELEASE` goes to 3.
 
-Verification log: 2026-11-28, on the emulated R4S, before the patch: with the edge not answering, the file held 37 kB ten minutes after the connector's start, 0644; with the edge's names not resolved and procd starting the connector again each half minute, 53 kB after four minutes.
+Verification log: 2026-11-28, on the emulated R4S, before the patch: with the edge not answering, the file held 37 kB ten minutes after the connector's start, 0644; with the edge's names not resolved and procd starting the connector again each half minute, 53 kB after four minutes. With the patch, on the image: the connector's "Starting tunnel" is in the system log, its configuration names no log file, and `/var/log` holds none of its ("Logged to the system log").
 
 ### cloudflared: respawned without a limit
 
@@ -851,7 +851,7 @@ Why it matters here: the tunnel is how the router is reached from outside, by an
 
 What the patch does: the instance is respawned without a limit, five seconds after each end as before (`respawn 3600 5 0`). `PKG_RELEASE` goes to 4.
 
-Verification log: 2026-11-28, on the emulated R4S, before the patch, the edge's addresses held back by the resolver: the connector ended with "Couldn't resolve SRV record" 30 s after each start, procd started it again five times, logged "Instance cloudflared::cloudflared s in a crash loop 6 crashes" three and a half minutes after the first start, and no connector ran from then on.
+Verification log: 2026-11-28, on the emulated R4S, before the patch, the edge's addresses held back by the resolver: the connector ended with "Couldn't resolve SRV record" 30 s after each start, procd started it again five times, logged "Instance cloudflared::cloudflared s in a crash loop 6 crashes" three and a half minutes after the first start, and no connector ran from then on. With the patch, on the image: the connector was started more than six times while the names did not resolve, and dialed the edge once they did ("Dialed after its names could not be resolved").
 
 ## The luci series
 

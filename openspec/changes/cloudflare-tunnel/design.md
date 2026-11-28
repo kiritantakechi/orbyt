@@ -21,7 +21,7 @@
 
 **Non-Goals:**
 - A stand-in for Cloudflare's edge that registers a tunnel and sends requests through it. The edge's side of the protocol is Cloudflare's alone, known here only from the connector's source; a stand-in written from that would test itself. The tests end where the router's part ends, at the dial; that a hostname of the tunnel reaches its origin is seen with the maintainer's account (`docs/services.md` says how).
-- Locally managed tunnels (`config.yml`, the account's certificate) and LuCI's page of an account's tunnels, which needs that certificate and shows an error without it. The package still runs one when no token is set.
+- Locally managed tunnels (`config.yml`, the account's certificate), and a list of the tunnel's connections in LuCI: the page of an account's tunnels needs that certificate (D10). The package still runs a locally managed tunnel when no token is set.
 - Hostnames, origins and Access policies: they are the dashboard's, not the router's.
 - WARP routing of private networks through the tunnel, and the connector's ICMP proxy.
 - The connector under a user of its own: the package runs it as root, as it runs Tailscale's.
@@ -95,6 +95,12 @@ The init script asks procd to respawn the instance without a limit (`respawn 360
 The token's secrecy and the new token's restart fail on the image without D3's patch (the token on the command line; shown in 2.2), the log's scenarios without D5's, the outage's without D6's (2.5).
 
 `tests/ops/test_config_push.py`: the repository the push test fills in holds the tunnel's token and its template, on; "Secrets on the device" finds the token on no sampled command line while the connector runs.
+
+### D10. The tunnels page says why it lists none (LuCI patch)
+
+LuCI's tunnels page runs `cloudflared tunnel list`, which needs the account's certificate, and throws when it fails: with a tunnel run on a token it opened LuCI's error dialog with the command's raw output over a view that never finished loading (seen in a browser on the emulated R4S, task 3.4). The image's tunnel is always such a one, so the page renders a failed listing instead: the pointer to the dashboard, in the string the configuration page has and its translations, and the command's error below.
+
+*Alternative: hide the page.* The package still runs a locally managed tunnel for who configures one, and the page is that tunnel's.
 
 ## Risks / Trade-offs
 

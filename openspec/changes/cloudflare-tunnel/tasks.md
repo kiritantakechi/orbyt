@@ -2,17 +2,17 @@
 
 ## 1. The sandbox and the tests (design D8, D9)
 
-- [ ] 1.1 Add the stand-in for Cloudflare's edge: its store and daemon, `tests/orbyt_tests/sandbox/cloudflare_edge.py` (UDP and TCP at the edge's port on its addresses, each contact recorded with the peer's address, the transport and the first packet's protocol), among the inet namespace's daemons (`orbyt_tests.sandbox.net`), and the edge's SRV and address records in the ISP's resolver; unit tests in `tests/unit/` against a local instance.
+- [x] 1.1 Add the stand-in for Cloudflare's edge: its store and daemon, `tests/orbyt_tests/sandbox/cloudflare_edge.py` (UDP and TCP at the edge's port on its addresses, each contact recorded with the peer's address, the transport and the first packet's protocol), among the inet namespace's daemons (`orbyt_tests.sandbox.net`), and the edge's SRV and address records in the ISP's resolver; unit tests in `tests/unit/` against a local instance.
 
-  Verify: the unit tests pass: the SRV records resolve through the resolver, and a QUIC Initial and a TLS ClientHello sent to the stand-in are recorded with their peer; `just check` passes.
+  Verify: the unit tests pass: the SRV records resolve through the resolver, and a QUIC Initial and a TLS ClientHello sent to the stand-in are recorded with their peer; `just check` passes. Seen 2026-11-28: `unit/test_cloudflare_edge.py`'s four tests pass in the sandbox: a ClientHello's server name and a QUIC long header's version read from their bytes, the SRV records and the two names resolved through the ISP's resolver (the probe's `resolve` now reads SRV records), and a datagram and a TLS client's ClientHello recorded with their peer and the address dialed; 45 tests with the probe's, the network's and the API stand-in's beside them; `just check` passes.
 
-- [ ] 1.2 Add `tests/services/test_cloudflare_tunnel.py` with the scenarios of `services/cloudflare-tunnel` (design D9), and the fixture that configures the tunnel as the push's template does.
+- [x] 1.2 Add `tests/services/test_cloudflare_tunnel.py` with the scenarios of `services/cloudflare-tunnel` (design D9), and the fixture that configures the tunnel as the push's template does.
 
-  Verify: `spec-coverage --change cloudflare-tunnel` reports every scenario covered; the tests pass on the image with 3.x's patches, whose absence section 2 showed on the image without them.
+  Verify: `spec-coverage --change cloudflare-tunnel` reports every scenario covered; the tests pass on the image with 3.x's patches, whose absence section 2 showed on the image without them. Seen 2026-11-28: the module's eleven tests pass on the emulated R4S with 3.x's image; `just check`'s spec-coverage counts 401 scenarios covered and none missing, this change's eleven among them. The first run on the patched image failed two tests by the tests' own faults, since corrected: `grep -r` over `/var` ends with an error at its sockets and dangling links (the test reads `/etc` and `/tmp`, where `/var` points), and `ubus call log read` gives nothing for `"lines": 0` (the test asks for 1000 lines, as LuCI's view does).
 
-- [ ] 1.3 Extend "Secrets on the device" in `tests/ops/test_config_push.py`: the private repository the test pushes holds the tunnel's token and template, on; the token is on no sampled command line.
+- [x] 1.3 Extend "Secrets on the device" in `tests/ops/test_config_push.py`: the private repository the test pushes holds the tunnel's token and template, on; the token is on no sampled command line.
 
-  Verify: the ops suite's test passes once 3.x is in; `just check` passes.
+  Verify: the ops suite's test passes once 3.x is in; `just check` passes. Seen 2026-11-28: the push's repository holds the token and the tunnel's template, on; a pushed second token gives a connector other than the first push's, with that token in its environment, the configuration root's alone, and the token on no command line sampled through the push. The ops suite's 25 tests pass on the emulated R4S (4.1); `just check` passes.
 
 ## 2. The premises (design D1, D3 to D6)
 
@@ -36,41 +36,45 @@
 
   Verify: the outcome recorded here; D6 follows it, or goes with its patch if the connector stays up or procd keeps starting it. Seen 2026-11-28 on the emulated R4S, the edge's addresses held back by the resolver: the connector logged its checks' failure, went on, and ended 30 s after its start with "Couldn't resolve SRV record ... no such host"; procd started it again after 5 s, five times, then logged "Instance cloudflared::cloudflared s in a crash loop 6 crashes, 27 seconds since last crash", three and a half minutes after the first start, and no connector ran from then on. The premise holds, and D6's patch stays.
 
-## 3. The image (design D1 to D7)
+## 3. The image (design D1 to D7, D10)
 
-- [ ] 3.1 Select `cloudflared` and `luci-app-cloudflared` in `config/services.seed`.
+- [x] 3.1 Select `cloudflared` and `luci-app-cloudflared` in `config/services.seed`.
 
-  Verify: the R4S builds; the image holds the two packages and LuCI's Simplified Chinese strings for the page, and "A fresh install" passes on its first boot.
+  Verify: the R4S builds; the image holds the two packages and LuCI's Simplified Chinese strings for the page, and "A fresh install" passes on its first boot. Seen 2026-11-28: the R4S builds (2.1) and, with the patches, again; "A fresh install" passes, and "The page and its log" finds the page's menu entries, its three views and its Simplified Chinese catalogue (`cloudflared.zh-cn.lmo`) on the image.
 
-- [ ] 3.2 Patch cloudflared's init script to give the token in the instance's environment (`patches/packages/`, `Upstream-Status: Pending`, written up in `docs/patches.md`).
+- [x] 3.2 Patch cloudflared's init script to give the token in the instance's environment (`patches/packages/`, `Upstream-Status: Pending`, written up in `docs/patches.md`).
 
-  Verify: "No process's arguments" and "A new token" pass; without the patch the token is on the command line (2.2).
+  Verify: "No process's arguments" and "A new token" pass; without the patch the token is on the command line (2.2). Seen 2026-11-28: `patches/packages/0025`, written up as "cloudflared: the tunnel token in the environment"; both tests pass on the image (4.1), the connector's command line ending at `run`.
 
-- [ ] 3.3 Patch cloudflared's configuration to name no log file (`patches/packages/`, `Upstream-Status: Pending`, `docs/patches.md`).
+- [x] 3.3 Patch cloudflared's configuration to name no log file (`patches/packages/`, `Upstream-Status: Pending`, `docs/patches.md`).
 
-  Verify: "Logged to the system log" passes; without the patch the file grows (2.3).
+  Verify: "Logged to the system log" passes; without the patch the file grows (2.3). Seen 2026-11-28: `patches/packages/0026`, "cloudflared: no log file by default"; the test passes on the image (4.1): the connector's lines are in the system log, the configuration names no file, `/var/log` holds none.
 
-- [ ] 3.4 Patch luci-app-cloudflared's log page to show the system log's lines of the connector, its ACL reading the log (`patches/luci/`, `Upstream-Status: Pending`, `docs/patches.md`).
+- [x] 3.4 Patch luci-app-cloudflared's log page to show the system log's lines of the connector, its ACL reading the log (`patches/luci/`, `Upstream-Status: Pending`, `docs/patches.md`).
 
-  Verify: "The page and its log" passes, and the page shows the connector's lines in a browser on the emulated router.
+  Verify: "The page and its log" passes, and the page shows the connector's lines in a browser on the emulated router. Seen 2026-11-28: `patches/luci/0003`, "luci-app-cloudflared: the log page from the system log"; the test passes on the image (4.1), and in a browser on the emulated R4S the Log tab showed the connector's 66 lines of the system log under LuCI's filters.
 
-- [ ] 3.5 Patch cloudflared's init script to respawn the connector without a limit (`patches/packages/`, `Upstream-Status: Pending`, `docs/patches.md`).
+- [x] 3.5 Patch cloudflared's init script to respawn the connector without a limit (`patches/packages/`, `Upstream-Status: Pending`, `docs/patches.md`).
 
-  Verify: "Dialed after its names could not be resolved" passes; without the patch procd gives the connector up (2.5).
+  Verify: "Dialed after its names could not be resolved" passes; without the patch procd gives the connector up (2.5). Seen 2026-11-28: `patches/packages/0027`, "cloudflared: respawned without a limit"; the test passes on the image (4.1): with the edge's names held back the connector was started more than six times, and dialed the stand-in once they resolved again.
 
-- [ ] 3.6 Add the secret `cloudflare.tunnel_token` and `uci/cloudflared.uci.tmpl` (the tunnel, off) to `scripts/config-init.d`; describe the tunnel in `docs/services.md` (making it in the dashboard, its hostnames and Access, the token, what the router runs, checking it) and the secret and template in `docs/ops.md`.
+- [x] 3.6 Add the secret `cloudflare.tunnel_token` and `uci/cloudflared.uci.tmpl` (the tunnel, off) to `scripts/config-init.d`; describe the tunnel in `docs/services.md` (making it in the dashboard, its hostnames and Access, the token, what the router runs, checking it) and the secret and template in `docs/ops.md`.
 
-  Verify: `just config-init` on a scratch directory writes both, and a push of that repository passes its checks; `just check` passes.
+  Verify: `just config-init` on a scratch directory writes both, and a push of that repository passes its checks; `just check` passes. Seen 2026-11-28: `just config-init` on a scratch directory wrote `uci/cloudflared.uci.tmpl` and, in the encrypted secrets, `cloudflare.tunnel_token`, empty; the push test's repository is config-init's with the token filled in and the tunnel on, and its push passes (1.3); `just check` passes.
 
-- [ ] 3.7 Review the UB-indicative warnings the new packages bring to the image: a patch for what is undefined behavior, an entry of the register with its reason for the rest (`tests/reviewed-warnings.toml`).
+- [x] 3.7 Review the UB-indicative warnings the new packages bring to the image: a patch for what is undefined behavior, an entry of the register with its reason for the rest (`tests/reviewed-warnings.toml`).
 
-  Verify: the quality suite's register tests pass on both boards' images.
+  Verify: the quality suite's register tests pass on both boards' images. Seen 2026-11-28: both boards' builds report 49 UB-indicative warnings, as before the change: cloudflared is a Go program and the page is JavaScript, and neither brings a warning; the register stays as it is, and its tests pass on the emulated R4S and R6S (4.1).
+
+- [x] 3.8 Patch luci-app-cloudflared's tunnels page to render a listing that failed (`patches/luci/`, `Upstream-Status: Pending`, `docs/patches.md`; design D10).
+
+  Verify: in a browser on the emulated router, the connector running on a token, the page shows the pointer to the dashboard and the command's error, with no error dialog. Seen 2026-11-28: `patches/luci/0004`, "luci-app-cloudflared: the tunnels page says why it lists none". Before the patch the page showed LuCI's error dialog over "Loading view". With the patched view written onto the running emulated R4S, the connector on a token, it showed its heading, the pointer with its link, in Simplified Chinese, and cloudflared's "Error locating origin cert" below, with no dialog. The image built afterwards holds the patched view ("The page and its log" reads it there); the browser was not opened again on that image.
 
 ## 4. Verification
 
-- [ ] 4.1 Run the services and ops suites on the emulated R4S with the image of 3.x, the Mac's load gated and sampled, and the new module with the register's tests on the emulated R6S.
+- [x] 4.1 Run the services and ops suites on the emulated R4S with the image of 3.x, the Mac's load gated and sampled, and the new module with the register's tests on the emulated R6S.
 
-  Verify: every test of 1.2 and 1.3 passes, and the suites' other tests with them.
+  Verify: every test of 1.2 and 1.3 passes, and the suites' other tests with them. Seen 2026-11-28: on the emulated R4S, the services and ops suites with the register's tests, the patch series' and the unit tests: 302 passed, 2 skipped (the two that only a UBSan build's traps make sense of), in 74 minutes, the Mac's load mean 5.2, at most 16.7, over 75 samples. On the emulated R6S, the new module and the register's tests: 16 passed, 2 skipped, the load mean 2.9, at most 4.4.
 
 - [ ] 4.2 CI's release verification: the one run on the stack's final head builds and tests both boards with this change (2026-11-19: CI runs only to verify a release; changes are verified locally until then).
 
