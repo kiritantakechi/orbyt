@@ -21,7 +21,7 @@ The router SHALL count, for each device of the LAN's subnets, the bytes it sends
 - **THEN** the device's sent bytes have grown by that size and by no more than its packets' headers add
 
 ### Requirement: What the proxy takes counted for no one
-A connection the transparent proxy takes is not counted: the accounting reads the kernel's connection table, and the proxy takes a connection before that table sees it. While the proxy runs, a device's counts are therefore a lower bound of its traffic. This is a mitigation, not the capability's last word: it stands until the router counts at the LAN's edge, ahead of the proxy, which is a change of its own. Meanwhile the bytes of such a connection SHALL NOT be counted as another device's or as the router's own: the LAN's subnets alone SHALL be counted as devices, so that the address the proxy's own connections leave from is none.
+A connection the transparent proxy takes is not counted, which makes a device's counts a lower bound of its traffic while the proxy runs. This is a mitigation: it stands until the router counts at the LAN's edge, ahead of the proxy, in a change of its own. Meanwhile the bytes of such a connection SHALL NOT be counted as another device's or as the router's own: the LAN's subnets alone SHALL be counted as devices.
 
 #### Scenario: A download through the proxy
 - **WHEN** a LAN device downloads a file of known size through a connection the transparent proxy takes, and the counts are read once the accounting has refreshed them
