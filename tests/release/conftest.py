@@ -45,6 +45,9 @@ def drill_configuration(
             "pppoe": {"username": user, "password": password},
             "wireguard": {"private_key": private},
             "smb": {"users": [SHARE_USER]},
+            # As the skeleton holds them, for its templates of services
+            # that are off: a secret a template names must be there.
+            "cloudflare": {"api_token": "", "tunnel_token": ""},
         }
     )
     repository.write_proxy("config", PROXY_CONFIG)
