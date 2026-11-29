@@ -1,0 +1,251 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Sun, 29 Nov 2026 16:24:43 +0800
+Subject: [PATCH] pool: a ready entry its peer has closed is dead, whatever is
+ unread
+
+The pool checks a ready entry before it hands it to a client, and its
+janitor every ten seconds, by peeking one byte from the entry's socket:
+0, the peer's FIN, means dead, and a byte means alive. A peer that
+wrote and then closed leaves bytes and a FIN pending, and the peek
+returns the bytes: it never reaches the FIN behind them. So a target
+that answers a connection at once and closes it, as a server at its
+connection limit does, or one that serves a single client at a time,
+had its answer to the ready dial handed to the next client, which read
+a refusal made before it connected. On an emulated NanoPi R4S, an
+iperf3 client read "the server is busy running a test" 20 ms after it
+started, 140 ms before any connection of its own reached the server:
+the server had refused the ready dial while the test before ran.
+
+Ask the kernel for the peer's close instead: a zero-timeout poll for
+POLLRDHUP, which Linux reports once the FIN is received, whatever is
+unread before it, with POLLHUP and POLLERR for a reset or a socket not
+connected. An entry whose peer has closed is dropped, and the client's
+connection is dialed anew. An entry whose peer wrote and keeps the
+connection open is handed out with its bytes, as before: a target that
+speaks first (SSH, SMTP) has greeted the client that takes the entry.
+
+Two tests beside the pool's own: bytes, then a FIN, which fails with
+the peek (it never observes the FIN); and bytes from a peer that
+waits, handed out and read. The outbound design, in both languages,
+says what makes a ready entry stale.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ crates/honk-core/src/pool.rs          | 124 ++++++++++++++++++++------
+ crates/honk-outbound/src/proxy/mod.rs |   4 +-
+ doc/en/design/outbound.md             |   6 +-
+ doc/zh/design/outbound.md             |   3 +
+ 4 files changed, 108 insertions(+), 29 deletions(-)
+
+diff --git a/crates/honk-core/src/pool.rs b/crates/honk-core/src/pool.rs
+index 80599bc..3e8c137 100644
+--- a/crates/honk-core/src/pool.rs
++++ b/crates/honk-core/src/pool.rs
+@@ -635,46 +635,57 @@ impl ConnectionPool {
+         }
+     }
+ 
+-    /// Liveness probe for Ready streams: `MSG_PEEK | MSG_DONTWAIT` on the
+-    /// underlying fd.
++    /// Liveness probe for Ready streams: a zero-timeout `poll` of the
++    /// underlying fd for the peer's close.
+     ///
+-    /// - returns 0: the peer performed an orderly shutdown (FIN) — the
+-    ///   tunnel is dead; drop it and fall back to a normal dial.
+-    /// - returns >0: bytes are pending in the kernel receive buffer —
+-    ///   alive. For TLS streams this is ciphertext (a `close_notify` alert
+-    ///   counts as alive here — a false positive, but the first real read
+-    ///   then surfaces EOF, bounding the waste to one checkout).
+-    /// - `EAGAIN`/`EWOULDBLOCK`: nothing pending, connection open — alive.
+-    /// - `ECONNRESET`/`ENOTCONN`: dead.
+-    /// - any other error, or no extractable fd (non-TCP stream such as a
++    /// - `POLLRDHUP`: the peer performed an orderly shutdown (FIN) — the
++    ///   tunnel is dead; drop it and fall back to a normal dial. The
++    ///   kernel reports the FIN whether or not the bytes sent before it
++    ///   have been read. A target that answers its connection and closes
++    ///   it at once (a server at its connection limit, one that serves a
++    ///   single client at a time) leaves both pending, and its answer was
++    ///   made before the next client connected: that client must not be
++    ///   handed it. A `MSG_PEEK` would return those bytes and never the
++    ///   FIN behind them.
++    /// - `POLLHUP`/`POLLERR`/`POLLNVAL`: reset, not connected, or no
++    ///   socket at all — dead.
++    /// - no event: the connection is open — alive, with or without bytes
++    ///   pending in the kernel receive buffer. Pending bytes on an open
++    ///   connection are a target that speaks first (SSH, SMTP), and belong
++    ///   to the client that takes the stream. For TLS streams they are
++    ///   ciphertext (a `close_notify` alert with no FIN behind it counts
++    ///   as alive here — a false positive, but the first real read then
++    ///   surfaces EOF, bounding the waste to one checkout).
++    /// - `poll` failing, or no extractable fd (non-TCP stream such as a
+     ///   duplex bridge): conservatively treated as alive.
+     ///
+-    /// Limitation: this peeks the SOCKET, not any userspace TLS buffer.
++    /// Limitation: this polls the SOCKET, not any userspace TLS buffer.
+     /// rustls buffers decrypted plaintext once reads start, so bytes
+     /// already pulled into rustls would be invisible here — and a peer FIN
+     /// arriving after them would look like a dead connection even though
+     /// buffered data remains. Pooled Ready streams are deposited straight
+     /// out of `dial()` before any application read, so their rustls read
+-    /// buffer is empty by construction and fd-level peek is accurate.
++    /// buffer is empty by construction and the fd-level probe is accurate.
+     /// Never deposit a stream that has already been read from.
+     fn is_ready_stream_alive(stream: &ProxyStream) -> bool {
++        const CLOSED: libc::c_short =
++            libc::POLLRDHUP | libc::POLLHUP | libc::POLLERR | libc::POLLNVAL;
+         let Some(fd) = stream.raw_fd() else {
+             // No probe possible (not a plain TCP/TLS stream) — conservatively alive.
+             return true;
+         };
+-        let mut buf = [0u8; 1];
+-        match nix::sys::socket::recv(
++        let mut probe = libc::pollfd {
+             fd,
+-            &mut buf,
+-            nix::sys::socket::MsgFlags::MSG_PEEK | nix::sys::socket::MsgFlags::MSG_DONTWAIT,
+-        ) {
+-            Ok(0) => false,
+-            Ok(_) => true,
+-            Err(nix::errno::Errno::ECONNRESET | nix::errno::Errno::ENOTCONN) => false,
+-            // EAGAIN/EWOULDBLOCK (nothing to read) and anything unexpected:
+-            // conservatively alive.
+-            Err(_) => true,
+-        }
++            events: libc::POLLRDHUP,
++            revents: 0,
++        };
++        // SAFETY: `probe` is one valid pollfd for the duration of the call,
++        // and a zero timeout never blocks; the fd stays open while `stream`
++        // is borrowed.
++        let ready = unsafe { libc::poll(&mut probe, 1, 0) };
++        // A failed poll (EINTR, ENOMEM) says nothing about the peer:
++        // conservatively alive.
++        ready <= 0 || probe.revents & CLOSED == 0
+     }
+     #[cfg(test)]
+     pub(crate) fn check_invariants(&self) {
+@@ -1232,7 +1243,7 @@ mod tests {
+             }
+             tokio::time::sleep(Duration::from_millis(10)).await;
+         }
+-        assert!(saw_fin, "MSG_PEEK never observed the peer FIN");
++        assert!(saw_fin, "the probe never observed the peer FIN");
+ 
+         // A dead ready entry must not be handed out.
+         let key = ConnectionPool::ready_key(1, Uuid::from_u128(1), target, None);
+@@ -1240,6 +1251,67 @@ mod tests {
+         assert!(pool.acquire_ready(&key).await.is_none());
+     }
+ 
++    #[tokio::test]
++    async fn test_pool_ready_fin_behind_bytes_evicted() {
++        const REFUSAL: &[u8] = b"busy\n";
++        let pool = ConnectionPool::new();
++        // The peer answers its connection and closes it at once, as a
++        // server at its connection limit does: bytes, then FIN.
++        let (tcp, mut peer) = tcp_pair().await;
++        peer.write_all(REFUSAL).await.unwrap();
++        drop(peer);
++
++        let target: SocketAddr = "93.184.216.34:443".parse().unwrap();
++        let stream = make_ready_stream(tcp, target);
++        let fd = stream.raw_fd().expect("a TCP stream has an fd");
++        wait_for_queued_byte(fd).await;
++
++        // Wait until the FIN reaches the client kernel and the probe sees
++        // it, behind bytes nobody reads.
++        let mut saw_fin = false;
++        for _ in 0..100 {
++            if !ConnectionPool::is_ready_stream_alive(&stream) {
++                saw_fin = true;
++                break;
++            }
++            tokio::time::sleep(Duration::from_millis(10)).await;
++        }
++        assert!(
++            saw_fin,
++            "the probe never observed the peer FIN behind its bytes"
++        );
++        wait_for_queued_byte(fd).await;
++
++        // An answer made before any client connected must not be handed
++        // to one.
++        let key = ConnectionPool::ready_key(1, Uuid::from_u128(1), target, None);
++        pool.deposit_ready(1, &key, stream).await;
++        assert!(pool.acquire_ready(&key).await.is_none());
++    }
++
++    #[tokio::test]
++    async fn test_pool_ready_bytes_of_an_open_peer_stay_usable() {
++        const GREETING: &[u8] = b"220 ready\r\n";
++        let pool = ConnectionPool::new();
++        // The peer speaks first and waits, as an SMTP or SSH server does.
++        let (tcp, mut peer) = tcp_pair().await;
++        peer.write_all(GREETING).await.unwrap();
++
++        let target: SocketAddr = "93.184.216.34:25".parse().unwrap();
++        let stream = make_ready_stream(tcp, target);
++        wait_for_queued_byte(stream.raw_fd().expect("a TCP stream has an fd")).await;
++
++        // The greeting is the client's to read: the entry is handed out
++        // with it.
++        let key = ConnectionPool::ready_key(1, Uuid::from_u128(1), target, None);
++        pool.deposit_ready(1, &key, stream).await;
++        let mut ready = pool.acquire_ready(&key).await.expect("ready entry");
++        let mut greeting = [0u8; GREETING.len()];
++        ready.stream.read_exact(&mut greeting).await.unwrap();
++        assert_eq!(greeting, GREETING);
++        drop(peer);
++    }
++
+     #[tokio::test]
+     async fn bare_pool_rejects_unsolicited_bytes_at_admission_checkout_and_warm_gauge() {
+         const TLS_FATAL_ALERT: &[u8] = &[0x15, 0x03, 0x03, 0x00, 0x02, 0x02, 0x50];
+diff --git a/crates/honk-outbound/src/proxy/mod.rs b/crates/honk-outbound/src/proxy/mod.rs
+index f2f4479..ed9c1bf 100644
+--- a/crates/honk-outbound/src/proxy/mod.rs
++++ b/crates/honk-outbound/src/proxy/mod.rs
+@@ -196,8 +196,8 @@ impl ProxyStream {
+ 
+     /// Raw file descriptor of the underlying TCP socket, if reachable.
+     ///
+-    /// Used by the connection pool's `MSG_PEEK` liveness probe for pooled
+-    /// ready streams. Returns `None` when no socket is directly reachable
++    /// Used by the connection pool's liveness probe for pooled ready
++    /// streams. Returns `None` when no socket is directly reachable
+     /// (e.g. a WebSocket duplex bridge); callers must treat `None` as
+     /// "cannot probe" and decide conservatively.
+     pub fn raw_fd(&self) -> Option<std::os::unix::io::RawFd> {
+diff --git a/doc/en/design/outbound.md b/doc/en/design/outbound.md
+index 9d03d04..1b6ec62 100644
+--- a/doc/en/design/outbound.md
++++ b/doc/en/design/outbound.md
+@@ -143,7 +143,11 @@ the pool rejects any queued inbound byte, including a fatal TLS alert, because
+ protocol/TLS setup has not started and no server byte can be valid yet. There is
+ no SNI/alert special case and no handshake retry on that socket. A Ready entry
+ has completed its target-bound protocol handshake, so already buffered target
+-data remains valid and does not make it stale.
++data remains valid and does not make it stale. A Ready entry whose target has
++closed its side is stale whatever is buffered: the pool polls the socket for
++the peer's FIN (`POLLRDHUP`), which the kernel reports behind unread bytes, so
++a target's answer to a connection it closed before any client connected is
++never handed to one.
+ 
+ Registry assembly checks that descriptor capabilities, populated slots, and runtime kinds agree.
+ Node-dependent entries may carry a packet slot even when the default node lacks
+diff --git a/doc/zh/design/outbound.md b/doc/zh/design/outbound.md
+index e39a8a1..4cef628 100644
+--- a/doc/zh/design/outbound.md
++++ b/doc/zh/design/outbound.md
+@@ -137,6 +137,9 @@ Bare entry 只完成了到代理服务器的 TCP connect。复用前，pool 会
+ 已经排队的入站字节，包括 fatal TLS alert；此时协议/TLS 建立尚未开始，任何
+ 服务端字节都不可能有效。该 socket 不做 SNI/alert 特判，也不重试握手。Ready
+ entry 已完成绑定目标的协议握手，因此已缓冲的目标数据仍然有效，不构成 stale。
++目标已关闭其一侧的 Ready entry 则无论缓冲了什么都是 stale：pool 对 socket
++探测对端 FIN（`POLLRDHUP`），内核在未读字节之后也会报告它，因此目标在任何
++客户端连接之前就已应答并关闭的连接不会交给客户端。
+ 
+ Registry 组装会检查 descriptor capability 与填充的槽是否一致。
+ 依赖节点的 entry 即使默认节点没有 UDP，也可以携带 packet 槽。`block`
