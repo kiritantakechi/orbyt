@@ -13,8 +13,8 @@ Secrets in the private config repository (PPPoE credentials, honk's subscription
 - **THEN** no plaintext secrets are found
 
 #### Scenario: Secrets on the device
-- **WHEN** a push with a honk configuration, a Tailscale login, SMB users and a dynamic DNS service has ended, successfully or not
-- **THEN** the push's temporary files were readable by root alone while they were there and are gone, honk's files and Tailscale's auth key are readable by root alone, no process was started with the Tailscale auth key, an SMB user's password or the Cloudflare API token among its arguments, and each SMB user logs in with the password pushed
+- **WHEN** a push with a honk configuration, a Tailscale login, SMB users, a dynamic DNS service and a certificate has ended, successfully or not
+- **THEN** the push's temporary files were readable by root alone while they were there and are gone, honk's files and Tailscale's auth key are readable by root alone, no process was started with the Tailscale auth key, an SMB user's password or the Cloudflare API token among its arguments, the certificate's issuance included, and each SMB user logs in with the password pushed
 
 ### Requirement: Repeatable push results
 Pushing the same configuration repeatedly SHALL produce the same result, and MUST NOT restart services whose configuration has not changed.
