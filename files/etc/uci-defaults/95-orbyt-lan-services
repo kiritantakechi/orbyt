@@ -1,0 +1,26 @@
+#!/bin/sh
+# The traffic accounting's defaults (lan-services D2, D3), for a fresh
+# configuration only: /etc/orbyt-lan-services marks it, and keep.d carries the
+# marker through upgrades, with the database.
+#  - the LAN's own subnets are what is counted. nlbwmon's package counts the
+#    private IPv4 ranges with them, wherever such an address is: behind an
+#    upstream router the WAN's address would be a device, and the transparent
+#    proxy's connections, which leave from it, that device's traffic;
+#  - the database is kept on the writable layer and written every hour, where
+#    the package keeps it in memory and writes it once a day: a restart and an
+#    upgrade keep the counts, and a power cut loses an hour of them at most.
+# Its own batch, as dynamic DNS's (93-orbyt-ddns): an upgrade that brings the
+# package carries the earlier batches' markers over. The terminal needs no
+# defaults: the package's instance is the image's.
+[ -e /etc/orbyt-lan-services ] && exit 0
+[ -f /etc/config/nlbwmon ] || exit 0
+
+uci -q batch <<-EOF
+	set nlbwmon.@nlbwmon[0].database_directory='/etc/nlbwmon'
+	set nlbwmon.@nlbwmon[0].commit_interval='1h'
+	delete nlbwmon.@nlbwmon[0].local_network
+	add_list nlbwmon.@nlbwmon[0].local_network='lan'
+EOF
+uci -q commit nlbwmon
+touch /etc/orbyt-lan-services
+exit 0

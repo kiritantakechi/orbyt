@@ -889,6 +889,18 @@ What the patch does: the script names the pair as the instance's files and reloa
 
 Verification log: 2026-11-29, on the emulated R4S, before the patch, uhttpd and a TLS instance of ttyd on one PEM pair: after the pair's files were replaced and `acme.renew` sent, port 443 served the new certificate and ttyd's port the old one, ttyd's processes unchanged. With the patch, on the image: the TLS instance serves the new pair's certificate after the event, and the plain instance is the process it was ("A new certificate").
 
+### nlbwmon: the daemon respawned
+
+Patch: `patches/packages/0031-nlbwmon-respawn-the-daemon.patch`, for openwrt/packages.
+
+Problem: the init script asks procd for no respawn. An nlbwmon that ends, killed or crashed, stays down until the service is started by hand or the router restarts; nothing is counted meanwhile, and LuCI's pages show no data, with no word of why.
+
+Why it matters here: services/traffic-accounting requires the accounting back after its daemon ends (lan-services D4).
+
+What the patch does: the instance is respawned, with procd's defaults. `PKG_RELEASE` goes to 3.
+
+Verification log: 2026-11-29, on the emulated R4S, before the patch: `kill -9` of nlbwmon; ten seconds later procd's service list showed the instance not running, exit code 137, and it stayed so until the init script was started by hand.
+
 ## The luci series
 
 ### luci-base: the host tools built in the host build directory

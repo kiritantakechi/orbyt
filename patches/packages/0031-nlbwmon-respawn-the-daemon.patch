@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Sun, 29 Nov 2026 20:00:00 +0800
+Subject: [PATCH] nlbwmon: respawn the daemon
+
+The init script asks procd for no respawn: an nlbwmon that ends,
+killed or crashed, stays down until the service is started by hand or
+the system restarts, and nothing is counted meanwhile, with nothing
+said about it: the LuCI pages then show no data at all.
+
+nlbwmon does not end by design while it is enabled. Respawn it, with
+procd's defaults. A daemon started again takes up the counts of the
+last refresh, which it keeps in its temporary directory.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ net/nlbwmon/Makefile           | 2 +-
+ net/nlbwmon/files/nlbwmon.init | 1 +
+ 2 files changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/net/nlbwmon/Makefile b/net/nlbwmon/Makefile
+--- a/net/nlbwmon/Makefile
++++ b/net/nlbwmon/Makefile
+@@ -1,7 +1,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=nlbwmon
+-PKG_RELEASE:=2
++PKG_RELEASE:=3
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL:=https://github.com/jow-/nlbwmon.git
+diff --git a/net/nlbwmon/files/nlbwmon.init b/net/nlbwmon/files/nlbwmon.init
+--- a/net/nlbwmon/files/nlbwmon.init
++++ b/net/nlbwmon/files/nlbwmon.init
+@@ -83,6 +83,7 @@
+ 	procd_set_param stderr 1
+ 	procd_set_param command "$PROG"
+ 	procd_set_param nice "$NICEPRIO"
++	procd_set_param respawn
+ 
+ 	config_load nlbwmon
+ 	config_foreach parse_config nlbwmon
