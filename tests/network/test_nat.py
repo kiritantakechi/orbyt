@@ -25,6 +25,7 @@ from orbyt_tests.sandbox.net import (
     WAN_DEVICE,
 )
 from orbyt_tests.sandbox.netprobe import HTTP_PORT
+from orbyt_tests.services import mapping
 from orbyt_tests.services.datapath import (
     EINAT,
     EINAT_PORTS,
@@ -282,6 +283,30 @@ def test_inbound_to_a_mapped_port_is_accepted(
         assert not listener.receives(_unasked(online, public))
     finally:
         online.router.run("uci revert einat")
+
+
+@spec(
+    CAPABILITY,
+    "Accept only einat-translated inbound connections",
+    "Inbound packet to a port a host asked for",
+)
+def test_inbound_to_a_port_a_host_asked_for_is_accepted(online: Online) -> None:
+    router, host = online.router, online.client()
+    mapping.enable(router)
+    try:
+        # A datagram to a port nobody mapped stays out.
+        assert not Listener(host, 41010, timeout=5).receives(_unasked(online, 40010))
+        given = mapping.ask(
+            host,
+            *("natpmp-map", router.address, "--protocol", "udp"),
+            *("--internal", "41010", "--external", "40010"),
+        )
+        assert (given["result"], given["external"]) == (0, 40010), given
+        assert Listener(host, 41010).receives(_unasked(online, 40010))
+        # And the mapping lets in no other port with it.
+        assert not Listener(host, 41011, timeout=5).receives(_unasked(online, 40011))
+    finally:
+        mapping.disable(router)
 
 
 @spec(CAPABILITY, "Other protocols still use masquerade", "IPsec ESP traffic")
