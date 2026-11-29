@@ -1,20 +1,20 @@
 # Tasks
 
-## 1. The tests (design D8)
+## 1. The tests (design D9)
 
-- [ ] 1.1 Add the three clients to the sandbox's probe: `igd`, `natpmp` and `pcp`, with unit tests in `tests/unit/` against local stand-ins.
+- [x] 1.1 Add the three clients to the sandbox's probe: `igd`, `natpmp` and `pcp`, with unit tests in `tests/unit/` against local stand-ins.
 
-  Verify: the unit tests pass; `just check` passes.
+  Verify: the unit tests pass; `just check` passes. Seen 2026-11-29: `orbyt_tests.sandbox.portmap`, a module beside the probe: NAT-PMP's external address and mapping, PCP's mapping over either family, and UPnP IGD by an SSDP search, the gateway's description and its WAN connection service's SOAP actions. The stand-ins are the protocols' own bytes: `unit/test_portmap.py`'s seven tests hold each request and answer against messages written out from RFC 6886, RFC 6887 and an IGD's description; the exchanges themselves ran against miniupnpd on the emulator (2.2). `just check` passes.
 
-- [ ] 1.2 Add `tests/network/test_port_mapping.py` with the scenarios of `network/port-mapping` and the new scenario of `network/nat`.
+- [x] 1.2 Add `tests/network/test_port_mapping.py` with the scenarios of `network/port-mapping` and the new scenario of `network/nat`.
 
-  Verify: spec-coverage reports every scenario covered; the tests pass on the image of 3.x.
+  Verify: spec-coverage reports every scenario covered; the tests pass on the image of 3.x. Seen 2026-11-29: the module's thirteen tests and the NAT module's eleven, the new scenario's among them (it lives there: a module tests one capability), pass on the emulated R4S with 3.x's image; spec-coverage counts every scenario of the two capabilities covered. The first run failed the page's test, which found that LuCI's backend lists no mapping (3.4).
 
 ## 2. The premises (design D1 to D7)
 
 - [x] 2.1 Build the R4S with the two packages selected and no patch: record what they add to the image and what the build's warnings report brings.
 
-  Verify: the outcome recorded here; D1 and task 3.5 follow it. Seen 2026-11-29: the R4S builds with the two packages; `miniupnpd` is 226 kB in the root filesystem, the sysupgrade archive grows from 70.57 to 70.66 MB and the factory image from 143.80 to 143.99 MB; the image holds LuCI's Simplified Chinese catalogue for the page. The build's report stays at 49 warnings, none in the new packages (3.5). On the fresh image the configuration is off, no daemon runs, and the package's three chains are in fw4's table, empty.
+  Verify: the outcome recorded here; D1 and task 3.6 follow it. Seen 2026-11-29: the R4S builds with the two packages; `miniupnpd` is 226 kB in the root filesystem, the sysupgrade archive grows from 70.57 to 70.66 MB and the factory image from 143.80 to 143.99 MB; the image holds LuCI's Simplified Chinese catalogue for the page. The build's report stays at 49 warnings, none in the new packages (3.6). On the fresh image the configuration is off, no daemon runs, and the package's three chains are in fw4's table, empty.
 
 - [x] 2.2 On the emulator, port mapping enabled: show what the daemon answers on the emulated WAN with and without `ext_allow_private_ipv4`; that a UPnP mapping and a NAT-PMP mapping to a LAN host's port outside einat's range carry a TCP connection and a UDP exchange from the internet, with the addresses and ports each side sees and the flow's state; and what a mapping inside einat's range does.
 
@@ -36,25 +36,29 @@
 
   Verify: the outcome recorded here; D7 follows it: a requirement and a test, or a Non-Goal. Seen 2026-11-29: a TCP connection from the emulated internet to the client's global IPv6 address and port 8007 was refused; the client's PCP request over IPv6 to the router's LAN address, for that port of its own address, was answered with result 0 and that address; the connection was then accepted, an accept rule for the address and port in `upnp_forward` and the lease in the IPv6 lease file, both there again after a restart of the daemon. The premise holds: the capability gets its requirement and test (D7).
 
-## 3. The image (design D1 to D7)
+## 3. The image (design D1 to D8)
 
-- [ ] 3.1 Select `miniupnpd-nftables` and `luci-app-upnp` in `config/services.seed`.
+- [x] 3.1 Select `miniupnpd-nftables` and `luci-app-upnp` in `config/services.seed`.
 
-  Verify: the R4S builds; the image holds the two packages and LuCI's Simplified Chinese strings for the page, and "A fresh install" passes.
+  Verify: the R4S builds; the image holds the two packages and LuCI's Simplified Chinese strings for the page, and "A fresh install" passes. Seen 2026-11-29: the R4S builds (2.1) and, with the patches, again; the image holds the two packages and `upnp.zh-cn.lmo`; "A fresh install" passes: port mapping off, no daemon, no IGD found and no NAT-PMP answer.
 
-- [ ] 3.2 Add the port-mapping defaults to `files/etc/uci-defaults` (the permission rules around einat's range, behind their marker) and the marker to `files/lib/upgrade/keep.d`.
+- [x] 3.2 Add the port-mapping defaults to `files/etc/uci-defaults` (the permission rules around einat's range, behind their marker) and the marker to `files/lib/upgrade/keep.d`.
 
-  Verify: "A port of the NAT's range" passes; on a fresh image the rules are the defaults'.
+  Verify: "A port of the NAT's range" passes; on a fresh image the rules are the defaults'. Seen 2026-11-29: `96-orbyt-port-mapping` and its marker's keep.d entry; on the fresh image the rules allow public ports 1024-19999 and 30000-65535 and deny the rest, and a request for port 25000, of einat's range, is refused (error 606) while einat translates as before. The test passes.
 
-- [ ] 3.3 Patch miniupnpd's package: a respawn in its init script, and for its nftables build a script fw4 runs after each reload, which restarts a running daemon, registered at first boot (`patches/packages/`, `Upstream-Status: Pending`, each written up in `docs/patches.md`).
+- [x] 3.3 Patch miniupnpd's package: a respawn in its init script, and for its nftables build a script fw4 runs after each reload, which restarts a running daemon, registered at first boot (`patches/packages/`, `Upstream-Status: Pending`, each written up in `docs/patches.md`).
 
-  Verify: "After a firewall reload", "After a redial" and "The daemon killed" pass; without each patch its premise's fault shows.
+  Verify: "After a firewall reload", "After a redial" and "The daemon killed" pass; without each patch its premise's fault shows. Seen 2026-11-29: `patches/packages/0033`, written up as "miniupnpd: the daemon respawned", and `0034`, "miniupnpd: the mappings written again after a firewall reload"; the three tests pass on the image: a mapped port carries again after `fw4 reload` and at the WAN's new address after a redial, and a killed daemon is back with its mapping.
 
-- [ ] 3.4 Describe port mapping in `docs/services.md`: turning it on, what a host may ask for and why einat's range is not among it, how it sits beside the full-cone NAT, and what 2.6 showed for IPv6.
+- [x] 3.4 Patch luci-app-upnp's backend to read a mapping's rule with its counter (`patches/luci/`, `Upstream-Status: Pending`, `docs/patches.md`; design D8).
 
-  Verify: `just check` passes.
+  Verify: "The page and its mappings" passes; without the patch the backend lists no mapping. Seen 2026-11-29: `patches/luci/0006`, "luci-app-upnp: mappings listed whose rules count packets"; on the image before it the test failed, `get_status` listing no rule for a mapping in force; with it the test passes.
 
-- [ ] 3.5 Review the UB-indicative warnings the new packages bring to the image: a patch for what is undefined behavior, an entry of the register with its reason for the rest (`tests/reviewed-warnings.toml`).
+- [x] 3.5 Describe port mapping in `docs/services.md`: turning it on, what a host may ask for and why einat's range is not among it, how it sits beside the full-cone NAT, and what 2.6 showed for IPv6.
+
+  Verify: `just check` passes. Seen 2026-11-29: `docs/services.md`, "Port mapping"; `just check` passes.
+
+- [ ] 3.6 Review the UB-indicative warnings the new packages bring to the image: a patch for what is undefined behavior, an entry of the register with its reason for the rest (`tests/reviewed-warnings.toml`).
 
   Verify: the quality suite's register tests pass on both boards' images.
 

@@ -238,6 +238,19 @@ add_list nlbwmon.@nlbwmon[0].local_network='guest'
 
 The daemon is restarted when it ends (a patch to the package's init script, `docs/patches.md`) and goes on from the counts it wrote down at its last refresh, half a minute before at most. It is stopped at a shutdown while its directory can still be written (a second patch): without that a reboot would lose what was counted since the last hourly write.
 
+## Port mapping
+
+A LAN host can ask the router for a public port: a game console that wants an open NAT, a file-sharing client that announces the port it listens on. miniupnpd answers by UPnP IGD, NAT-PMP and PCP, under Services → UPnP IGD & PCP in LuCI. It is off until you turn it on there (or with `set upnpd.config.enabled='1'` in a template of the private repository, `uci/upnpd.uci.tmpl`): once on, every host of the LAN can open ports to itself, which is what the protocols are for, so turn it on for a LAN whose hosts you trust with that.
+
+The NAT itself is full cone without it: a host that has sent from a port is reached at the public port einat gave it by anyone. Port mapping adds the port a host names before it has sent anything.
+
+- A host maps to its own address alone, to its ports from 1024 up, and gets a public port from 1024 up outside einat's range (20000 to 29999, `einat.config.ports`): inside that range a packet from the internet meets einat first, which knows nothing of the mapping. The rules are written at the first boot from einat's range as it is then; change them with the range (the page's ACL section).
+- A host of the LAN's IPv6 prefix asks by PCP for a port of its own address to be let in through the firewall; nothing is translated.
+- A mapping lasts as long as its lease, through firewall reloads and at the WAN's new address after a redial, and is gone with a restart of the router; hosts renew.
+- The router must have a public WAN address: with a private one, behind another router's NAT, the daemon gives no mapping, and one would open nothing upstream.
+
+The daemon is restarted when it ends and after every firewall reload, which empties its chains (patches to the package, `docs/patches.md`).
+
 ## Metrics
 
 The node exporter (prometheus-node-exporter-ucode) answers on the LAN only, at `http://10.0.0.1:9101/metrics`: CPU, memory, network interfaces, filesystems (the boot disk's, and the data disk's while mounted) and temperatures (the SoC's, through `rockchip-thermal` and hwmon). It needs no data disk.

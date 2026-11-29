@@ -26,7 +26,7 @@ The router's NAT is full cone: once a LAN host has sent from a port, anyone may 
 
 - `config/services.seed`: miniupnpd-nftables, luci-app-upnp (its Simplified Chinese strings follow LuCI's language setting).
 - `files/etc/uci-defaults/`: the port-mapping defaults (the ports a host may ask for, around einat's range).
-- `patches/packages/`: what the premises call for in miniupnpd's init script and hooks (its mappings after a firewall reload, a respawn), each written up in `docs/patches.md`. The register of reviewed warnings for what the new packages bring.
+- `patches/packages/`: what the premises call for in miniupnpd's init script and hooks (its mappings after a firewall reload, a respawn), each written up in `docs/patches.md`; `patches/luci/`: the page's backend reading the rules the daemon writes. The register of reviewed warnings for what the new packages bring.
 - Tests: `tests/network/test_port_mapping.py`; an IGD client and a NAT-PMP/PCP client among the sandbox's probes, with unit tests; `tests/network/test_nat.py` where the modified requirement is tested.
 - `docs/services.md`: turning port mapping on, what a host may ask for, how it sits beside the full-cone NAT.
 - CI: the seed's new packages move the host-toolchain key again, within the stack's one release verification; the change itself is verified locally.

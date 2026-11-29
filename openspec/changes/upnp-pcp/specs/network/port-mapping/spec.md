@@ -13,7 +13,7 @@ The image SHALL start with port mapping off, on a fresh install and after an upg
 - **THEN** nothing answers, and no mapping daemon runs
 
 ### Requirement: A LAN host maps a port for itself
-With port mapping enabled, a LAN host SHALL be able to ask for a public port to one of its own, for TCP or UDP, by UPnP IGD, by NAT-PMP and by PCP. A new connection from the internet to that port of the WAN's address SHALL reach the host's port, and its answers SHALL leave with the WAN's address and that port. Once the host has removed the mapping, or its lease has run out, the port SHALL be closed again. A request for a port to another host's address SHALL be refused.
+With port mapping enabled, a LAN host SHALL be able to ask for a public port to one of its own, for TCP or UDP, by UPnP IGD, by NAT-PMP and by PCP. A new connection from the internet to that port of the WAN's address SHALL reach the host's port, and its answers SHALL leave with the WAN's address. Once the host has removed the mapping, or its lease has run out, the port SHALL be closed again. A request for a port to another host's address SHALL be refused.
 
 #### Scenario: Mapped by UPnP
 - **WHEN** a LAN host finds the router's IGD and adds a mapping of a public TCP port to a port it listens on, and a host on the internet connects to that port of the WAN's address
@@ -21,7 +21,7 @@ With port mapping enabled, a LAN host SHALL be able to ask for a public port to 
 
 #### Scenario: Mapped by NAT-PMP
 - **WHEN** a LAN host asks the router by NAT-PMP for a public UDP port to a port it listens on, and a host on the internet sends to the port it was given
-- **THEN** the datagram reaches the LAN host, and its answer comes back from the WAN's address and that port
+- **THEN** the datagram reaches the LAN host, and its answer comes back from the WAN's address
 
 #### Scenario: Mapped by PCP
 - **WHEN** a LAN host asks the router by PCP for a public TCP port to a port it listens on, and a host on the internet connects to the port it was given

@@ -77,7 +77,11 @@ Seen (task 2.2): it gives none, by any of the three protocols.
 
 A LAN host's PCP request for a port of its own global address opens the firewall for that address and port, for the lease's time. Seen (task 2.6): a connection from the internet that was refused before the request is accepted after it, and the pinhole is there again after a restart of the daemon. Nothing is translated: einat does no NAT66, and the rule is an accept in the daemon's forward chain. The capability gets a requirement and a test for it.
 
-### D8: Tests
+### D8: LuCI's page reads the rules the daemon writes
+
+Found by the module's page test: luci-app-upnp's backend lists the mappings from `nft list chain inet fw4 upnp_prerouting` and expects `dnat` right after a rule's port, while miniupnpd 2.3 writes a counter between them. The page lists nothing. The backend's pattern takes a rule with or without its counter (`patches/luci/`, `Upstream-Status: Pending`).
+
+### D9: Tests
 
 The sandbox's probe gets the three clients, from the standard library: `igd` (the SSDP search, the description, and the SOAP actions for a mapping, its removal and the external address), `natpmp` and `pcp` (a map request and its answer), with unit tests against local stand-ins. `tests/network/test_port_mapping.py` enables port mapping for its module, as an administrator does, and turns it off again; a LAN client runs the probe's server on the mapped port and the emulated internet dials the WAN's address. `tests/network/test_nat.py` keeps its tests of einat's side, which the module's own tests stand beside.
 
