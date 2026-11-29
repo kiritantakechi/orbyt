@@ -16,7 +16,7 @@ import pytest
 
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox.net import Netns, ip
-from orbyt_tests.sandbox.netprobe import BIG, PORT
+from orbyt_tests.sandbox.netprobe import BIG, BULK_BLOCK, BULK_PORT, PORT
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -102,6 +102,22 @@ def test_tcp_reports_the_peer_and_mss(client: Netns, family: int) -> None:
     # The SYN's MSS on the pair's link of 1500 bytes: less IPv4's or
     # IPv6's header and TCP's.
     assert seen["mss"] == (1460, 1440)[family]
+
+
+@pytest.mark.parametrize("family", [0, 1], ids=["ipv4", "ipv6"])
+def test_download_brings_the_bytes_asked_for(client: Netns, family: int) -> None:
+    # Some blocks and a part of one, from the client's address.
+    size = 3 * BULK_BLOCK + 1
+    seen = client.probe(
+        "download", SERVER[family], "--bytes", str(size), "--bind", CLIENT[family]
+    )
+    assert seen == {"bytes": size}
+    # A connection that asks for nothing holds up no one: the next
+    # download is whole.
+    assert client.probe("connect", SERVER[family], "--port", str(BULK_PORT)) == {
+        "connection": "accepted"
+    }
+    assert client.probe("download", SERVER[family], "--bytes", "1") == {"bytes": 1}
 
 
 @pytest.mark.parametrize("family", [0, 1], ids=["ipv4", "ipv6"])

@@ -8,7 +8,8 @@ flow, on port PORT of every address, IPv4 and IPv6:
 - TCP: one JSON line with the peer's address and port and the MSS option
   of its SYN as it arrived, then it closes; on HTTP_PORT the same as the
   body of an HTTP response, for clients that speak only HTTP (the
-  router's uclient-fetch);
+  router's uclient-fetch); on BULK_PORT as many bytes as the client's
+  first line asks for, to any number of clients at once;
 - UDP: a JSON datagram with the peer's address and port; a datagram
   ``big`` gets the same answer padded to BIG bytes, which the way back
   has to fragment;
@@ -20,7 +21,8 @@ UDP and ESP answer from the address they were sent to, as a reply must
 to get back through a stateful NAT.
 
 Every other command is a client and prints one JSON object: ``tcp``,
-``udp`` and ``esp`` what the server saw; ``connect`` whether any TCP
+``udp`` and ``esp`` what the server saw; ``download`` how many bytes
+came of those it asked the server for; ``connect`` whether any TCP
 server accepted a connection, refused it or never answered; ``greeting``
 the first line a TCP server that speaks first sends (SSH's banner);
 ``tls`` whether a TLS server's certificate verifies against a root for
@@ -58,8 +60,13 @@ if TYPE_CHECKING:
 
 PORT = 8007
 HTTP_PORT = 80
+BULK_PORT = 8008
 BIG = 3000
 TIMEOUT = 5.0
+# A download's block, and how long one may take: megabytes through an
+# emulated router.
+BULK_BLOCK = 65536
+BULK_TIMEOUT = 120.0
 # The first source port of a pool of them (``flows --sources``), below
 # the kernel's ephemeral ports (32768-60999).
 FLOW_SOURCE_BASE = 20000
@@ -173,16 +180,17 @@ def _peer(writer: asyncio.StreamWriter) -> bytes:
 
 async def _bounded(
     respond: Callable[[asyncio.StreamReader, asyncio.StreamWriter], Awaitable[None]],
+    limit: float,
     reader: asyncio.StreamReader,
     writer: asyncio.StreamWriter,
 ) -> None:
-    """Answer a connection with ``respond`` in TIMEOUT, then close it.
+    """Answer a connection with ``respond`` in ``limit``, then close it.
 
     A client that sends or reads nothing holds its handler no longer;
     the timeout reaches the server's log (python-style D4).
     """
     try:
-        async with asyncio.timeout(TIMEOUT):
+        async with asyncio.timeout(limit):
             await respond(reader, writer)
             writer.close()
             await writer.wait_closed()
@@ -210,6 +218,21 @@ async def _http(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> N
     # reads the GET's.
     writer.write(head.encode() + (b"" if method == b"HEAD" else body))
     await writer.drain()
+
+
+async def _bulk(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+    """Send as many bytes as the client's first line asks for.
+
+    A connection that asks for nothing gets nothing: a proxy's spare
+    one, made ahead of the client it is kept for.
+    """
+    asked = (await reader.readline()).strip()
+    left = int(asked) if asked.isdigit() else 0
+    block = bytes(BULK_BLOCK)
+    while left > 0:
+        writer.write(block[:left])
+        await writer.drain()
+        left -= BULK_BLOCK
 
 
 def _local(ancillary: list[tuple[int, int, bytes]]) -> str:
@@ -297,9 +320,14 @@ async def serve(port: int) -> None:
     families = (socket.AF_INET, socket.AF_INET6)
     servers = [
         await asyncio.start_server(
-            functools.partial(_bounded, respond), sock=_listening(family, listen_port)
+            functools.partial(_bounded, respond, limit),
+            sock=_listening(family, listen_port),
         )
-        for respond, listen_port in ((_tcp, port), (_http, HTTP_PORT))
+        for respond, listen_port, limit in (
+            (_tcp, port, TIMEOUT),
+            (_http, HTTP_PORT, TIMEOUT),
+            (_bulk, BULK_PORT, BULK_TIMEOUT),
+        )
         for family in families
     ]
     for family in families:
@@ -317,6 +345,24 @@ def tcp(host: str, port: int) -> Seen:
     """Connect and return what the server saw."""
     with socket.create_connection((host, port), timeout=TIMEOUT) as sock:
         return _decode(sock.makefile().readline())
+
+
+def download(host: str, size: int, *, bind: str = "") -> Seen:
+    """Ask the server for ``size`` bytes; return how many came.
+
+    One connection carries them, from the address ``bind`` where one is
+    given.
+    """
+    source = (bind, 0) if bind else None
+    with socket.create_connection(
+        (host, BULK_PORT), timeout=TIMEOUT, source_address=source
+    ) as sock:
+        sock.settimeout(BULK_TIMEOUT)
+        sock.sendall(f"{size}\n".encode())
+        received = 0
+        while block := sock.recv(BULK_BLOCK):
+            received += len(block)
+    return {"bytes": received}
 
 
 def connect(host: str, port: int) -> Seen:
@@ -810,6 +856,13 @@ def main() -> None:
     port: Argument = ("--port", {"type": int, "default": PORT})
     command("serve", lambda a: asyncio.run(serve(a.port)), port)
     command("tcp", lambda a: tcp(a.host, a.port), host, port)
+    command(
+        "download",
+        lambda a: download(a.host, a.bytes, bind=a.bind),
+        host,
+        ("--bytes", {"type": int, "required": True}),
+        ("--bind", {"default": ""}),
+    )
     command(
         "connect",
         lambda a: connect(a.host, a.port),

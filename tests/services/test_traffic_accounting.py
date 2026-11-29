@@ -110,7 +110,8 @@ def test_a_proxied_download_is_counted_for_no_one(counted: Online) -> None:
     over_ipv4 = {net for net in accounting.subnets(command) if ":" not in net}
     assert over_ipv4 == {LAN_PREFIX}
     before = accounting.counts(router)
-    size = accounting.transfer(client, PROXIED_TARGET[0], address, download=True)
+    size = accounting.download(client, PROXIED_TARGET[0], address)
+    assert size == accounting.SIZE
     ended = time.monotonic()
     # A direct transfer after it, and a refresh: the counts are then
     # current for everything the daemon sees.

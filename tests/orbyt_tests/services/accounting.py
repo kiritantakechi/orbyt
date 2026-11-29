@@ -1,12 +1,12 @@
 """The traffic accounting, nlbwmon, on the router.
 
 What it has counted for each address, read the way LuCI's page reads
-it, the daemon as procd runs it, and a LAN client's transfer of a set
-size against the emulated internet's iperf3 servers.
+it, the daemon as procd runs it, and a LAN client's transfers of a set
+size against the emulated internet: iperf3's for what the router
+forwards, netprobe's download for what the transparent proxy takes.
 """
 
 import json
-import subprocess
 import time
 from dataclasses import dataclass
 from ipaddress import ip_interface
@@ -38,10 +38,6 @@ REFRESH = 30
 COUNTED_TIMEOUT = 4 * REFRESH
 RUNNING_TIMEOUT = 60
 TRANSFER_TIMEOUT = 120
-# What iperf3 says of a server that is still in a test, and how long
-# that test's end may take.
-BUSY = "the server is busy"
-BUSY_TIMEOUT = 60
 # The sizes of the tests' transfers.
 SIZE = 8 * 1024 * 1024
 # What the packets of a transfer may add to its payload: 72 bytes of
@@ -120,26 +116,36 @@ def transfer(
 
     The client's end is its address ``source``. Return the bytes iperf3
     counted as received, which is a little more than was asked for: it
-    sends whole blocks. The server runs one test at a time, and may
-    still be ending the one before: a client it turns away for that
-    asks again.
+    sends whole blocks.
+
+    Not for a target the proxy takes. honk keeps a tunnel ready to a
+    destination that two connections went to, as an iperf3 test's two
+    do; iperf3's server, which serves one client at a time, waits on
+    that silent connection for its next client's first words, and resets
+    whoever queued behind it when the tunnel closes.
     """
+    done = client.run(
+        *("iperf3", "--client", target, "--port", str(IPERF_PORTS[0])),
+        *("--bind", source, "--bytes", str(size), "--json"),
+        *(("--reverse",) if download else ()),
+        timeout=TRANSFER_TIMEOUT,
+    )
+    return cast("int", json.loads(done)["end"]["sum_received"]["bytes"])
 
-    def moved() -> int | None:
-        try:
-            done = client.run(
-                *("iperf3", "--client", target, "--port", str(IPERF_PORTS[0])),
-                *("--bind", source, "--bytes", str(size), "--json"),
-                *(("--reverse",) if download else ()),
-                timeout=TRANSFER_TIMEOUT,
-            )
-        except subprocess.CalledProcessError as error:
-            if BUSY in f"{error.stdout}{error.stderr}":
-                return None
-            raise
-        return cast("int", json.loads(done)["end"]["sum_received"]["bytes"])
 
-    return until(moved, timeout=BUSY_TIMEOUT, every=2, what="iperf3's server free")
+def download(client: Netns, target: str, source: str, *, size: int = SIZE) -> int:
+    """Bring ``size`` bytes from ``target`` to ``client``.
+
+    One connection carries them, its client's end the address
+    ``source``. Return the bytes that came. The server takes any number
+    of connections at once, a proxy's spare ones among them: the
+    transfer for a target the proxy takes.
+    """
+    seen = client.probe(
+        *("download", target, "--bytes", str(size), "--bind", source),
+        timeout=TRANSFER_TIMEOUT,
+    )
+    return cast("int", seen["bytes"])
 
 
 def wait_counted(
