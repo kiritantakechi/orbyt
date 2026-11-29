@@ -2,9 +2,11 @@
 
 ## 1. The mechanism, pinned (design D2, D3)
 
-- [ ] 1.1 honk-core's tests of a ready entry whose peer wrote and closed, and of one whose peer wrote and waits, beside the pool's own.
+- [x] 1.1 honk-core's tests of a ready entry whose peer wrote and closed, and of one whose peer wrote and waits, beside the pool's own.
 
   Verify: on the series without 008, the first fails (the check never sees the FIN behind the bytes) and the second passes.
+
+  Seen 2026-11-29, on the VM (aarch64 Linux, the tree's host Rust, `--no-default-features --features native-api`), the series' seven patches and the two tests: `test_pool_ready_fin_behind_bytes_evicted` failed ("the probe never observed the peer FIN behind its bytes", a hundred checks over a second), and the pool's five other tests of ready entries passed, the greeting's among them.
 
 - [ ] 1.2 The sandbox's TCP server reports when it answered a connection (`answered`), with its unit test.
 
@@ -16,9 +18,11 @@
 
 ## 2. The patch (design D1)
 
-- [ ] 2.1 `feed/net/honk/patches/008`: the pool's check polls for the peer's close.
+- [x] 2.1 `feed/net/honk/patches/008`: the pool's check polls for the peer's close.
 
   Verify: honk-core's pool tests pass with the series, both of 1.1 among them; the feed's patches equal the series' commits; rustfmt has nothing to change.
+
+  Seen 2026-11-29, as 1.1's with 008: the 99 tests whose names hold `pool::tests` pass, the pool's own 37 among them. The feed's eight patches equal `git format-patch --zero-commit --no-signature -N` of the eight commits on honk 0.1.0-beta.6's archive (sha256 as the Makefile's). rustfmt 1.95 (edition 2024) changes nothing in the two Rust files. The patch also amends honk's outbound design in both languages, which said buffered target data never makes a ready entry stale.
 
 - [ ] 2.2 The write-up in `docs/patches.md`; `docs/supply-chain/honk.md` where it describes the series.
 
