@@ -6,9 +6,9 @@
 
   Verify: the unit tests pass; `just check` passes. Seen 2026-11-29: the probe's `terminal` holds a ttyd session over its WebSocket: the handshake, the opening message with the page's token, masked frames, pings answered, output read across fragments, each line typed once the text before it showed. `unit/test_terminal_probe.py`'s three tests pass against a stand-in on a socket pair (a session reached, one the server closes, a refused upgrade), with the probe's other 21; `just check` passes.
 
-- [ ] 1.2 Add `tests/services/test_traffic_accounting.py` with the scenarios of `services/traffic-accounting`.
+- [x] 1.2 Add `tests/services/test_traffic_accounting.py` with the scenarios of `services/traffic-accounting`.
 
-  Verify: spec-coverage reports every scenario of the capability covered; the tests pass on the image of 3.x.
+  Verify: spec-coverage reports every scenario of the capability covered; the tests pass on the image of 3.x. Seen 2026-11-29: the module's eight tests pass on the emulated R4S with 3.x's image (4.1), and spec-coverage counts the capability's eight scenarios covered. Two things on the way. The first run lost a restart of the router's counts (3.10). And the download through the proxy, first an iperf3 test, left the direct transfer after it reset: honk keeps a tunnel ready to a destination that two connections went to within a minute (its ready pool), as an iperf3 test's two do, and that tunnel reaches iperf3's server as a connection that says nothing. The server serves one client at a time: it took the tunnel for its next client and waited for its first words, and when the tunnel closed it reported "unable to receive cookie" and closed its listening socket, with the transfer queued behind it ("Connection reset by peer"; both messages reproduced on loopback with a connection that closes without a word, and the tunnel seen in a capture on the emulated internet, 0.3 s after the test's two connections). A spare tunnel that the server turned away while busy was handed by honk to the next client with the refusal still in it: that client read "the server is busy" before any connection of its own reached the server. The proxied download is therefore one connection of the sandbox's own probe (`netprobe download`, from a server that takes any number of connections; a unit test with the probe's others), and iperf3 stays for what the router forwards.
 
 - [x] 1.3 Add `tests/services/test_web_terminal.py` with the scenarios of `services/web-terminal`.
 
@@ -52,15 +52,15 @@
 
 - [x] 3.1 Select `nlbwmon`, `luci-app-nlbwmon`, `ttyd` and `luci-app-ttyd` in `config/services.seed`.
 
-  Verify: the R4S builds; the image holds the four packages and LuCI's Simplified Chinese strings for their pages. Seen 2026-11-29: the R4S builds (2.1), and again with the patches; the image holds the four packages and both catalogues (`nlbwmon.zh-cn.lmo`, `ttyd.zh-cn.lmo`). Whether nlbwmon stays selected waits for the decision on the proxy's path.
+  Verify: the R4S builds; the image holds the four packages and LuCI's Simplified Chinese strings for their pages. Seen 2026-11-29: the R4S builds (2.1), and again with the patches; the image holds the four packages and both catalogues (`nlbwmon.zh-cn.lmo`, `ttyd.zh-cn.lmo`). nlbwmon stays selected: the maintainer's decision of 2026-11-29, the counts a mitigation (design D2).
 
-- [ ] 3.2 Add `files/etc/uci-defaults/95-orbyt-lan-services` (the counted network, the database's directory and commit interval, behind its marker) and `files/lib/upgrade/keep.d/orbyt-lan-services` (the marker, the database's directory). Waits for the decision on the proxy's path (design D2).
+- [x] 3.2 Add `files/etc/uci-defaults/95-orbyt-lan-services` (the counted network, the database's directory and commit interval, behind its marker) and `files/lib/upgrade/keep.d/orbyt-lan-services` (the marker, the database's directory).
 
-  Verify: on a fresh image the configuration is the defaults'; "On the upgrade's list" passes.
+  Verify: on a fresh image the configuration is the defaults'; "On the upgrade's list" passes. Seen 2026-11-29 on the emulated R4S, a fresh image: the daemon runs with `-o /etc/nlbwmon` and `-i 1h`, and its `-s` arguments are the LAN's subnets alone, 10.0.0.0/24 over IPv4 (the init script gives each as the router's address with its prefix length); "On the upgrade's list" passes, the period's file and the marker on `sysupgrade -l` after a commit.
 
-- [ ] 3.3 Patch nlbwmon's init script to respawn the daemon (`patches/packages/`, `Upstream-Status: Pending`, written up in `docs/patches.md`). Waits for the decision on the proxy's path (design D2).
+- [x] 3.3 Patch nlbwmon's init script to respawn the daemon (`patches/packages/`, `Upstream-Status: Pending`, written up in `docs/patches.md`).
 
-  Verify: "The daemon killed" passes; without the patch the daemon stays down (2.5).
+  Verify: "The daemon killed" passes; without the patch the daemon stays down (2.5). Seen 2026-11-29: `patches/packages/0031`, written up as "nlbwmon: the daemon respawned"; the test passes on the image (4.1): the killed daemon is another process, has what it had counted at its last refresh (it reads the copy it keeps in `/tmp`), and counts a download after it.
 
 - [x] 3.4 Patch ttyd's init script to respawn the server (`patches/packages/`, `Upstream-Status: Pending`, `docs/patches.md`).
 
@@ -78,19 +78,23 @@
 
   Verify: "After the LAN was set up anew" passes; without the patch the instance refuses every connection after the LAN's restart (2.6). Seen 2026-11-29: `patches/packages/0029`, "ttyd: an instance follows its interface's device"; the test passes on the image (4.1): after the LAN's down and up the server is another process on the LAN's address and a LAN client holds a session.
 
-- [ ] 3.8 Describe the two services in `docs/services.md`: what is counted, where the counts are kept and how to count another network; the terminal, its login, and the template lines that give it a TLS instance with the ACME certificate.
+- [x] 3.8 Describe the two services in `docs/services.md`: what is counted, where the counts are kept and how to count another network; the terminal, its login, and the template lines that give it a TLS instance with the ACME certificate.
 
-  Verify: `just check` passes.
+  Verify: `just check` passes. Seen 2026-11-29: "Traffic by device" and "Web terminal" in `docs/services.md`; the first says in bold what the proxy takes is not counted, that a device's counts are a lower bound while the proxy runs, and that the counts are a mitigation until counting at the LAN's edge is built. `just check` passes.
 
-- [ ] 3.9 Review the UB-indicative warnings the new packages bring to the image: a patch for what is undefined behavior, an entry of the register with its reason for the rest (`tests/reviewed-warnings.toml`).
+- [x] 3.9 Review the UB-indicative warnings the new packages bring to the image: a patch for what is undefined behavior, an entry of the register with its reason for the rest (`tests/reviewed-warnings.toml`).
 
-  Verify: the quality suite's register tests pass on both boards' images.
+  Verify: the quality suite's register tests pass on both boards' images. Seen 2026-11-29: both boards' builds report the 49 warnings they reported before the change, none in nlbwmon, ttyd, libwebsockets, libuv or libcap: there is nothing to patch and nothing to add to the register. `quality/test_undefined_behavior.py` passes on both images (five tests; the two of a trap are skipped on an image built without the sanitizer, as they are for every such image).
+
+- [x] 3.10 Patch nlbwmon's init script to stop the daemon while its database can be written (`patches/packages/`, `Upstream-Status: Pending`, `docs/patches.md`; design D3). Added 2026-11-29, when 2.3's premise fell for a restart of the router.
+
+  Verify: "After a restart of the router" passes; without the patch the counts since the last commit are gone after a reboot. Seen 2026-11-29: on the image with 3.2's defaults the test failed at its first run, the device's count back at the last commit's (42 749 454 bytes received before the reboot, 34 216 420 after). 2.3 had seen a restart of the service, which does write; at a shutdown nothing stops the daemon, whose init script has no `STOP`, and procd's SIGTERM reaches it after the filesystems are read-only (a procd service made for the purpose, writing to `/etc` at SIGTERM, reported "Read-only file system" on the console). `patches/packages/0032`, "nlbwmon: stopped while its database can be written", gives the script `STOP=40`; with it by hand a download's 8 579 113 bytes were there after the reboot to the byte, and the test passes on the image (4.1).
 
 ## 4. Verification
 
-- [ ] 4.1 Run the services and ops suites on the emulated R4S with the image of 3.x, the Mac's load gated and sampled, and the two new modules with the register's tests on the emulated R6S.
+- [x] 4.1 Run the services and ops suites on the emulated R4S with the image of 3.x, the Mac's load gated and sampled, and the two new modules with the register's tests on the emulated R6S.
 
-  Verify: every test of 1.2 and 1.3 passes, and the suites' other tests with them.
+  Verify: every test of 1.2 and 1.3 passes, and the suites' other tests with them. Seen 2026-11-29, both boards' images built from the change with its five package patches and the LuCI one. The R4S: the services and ops suites, 105 tests in 85 minutes with the load at a mean of 4.3 (9.5 at most), 104 passed; the one that failed was "A download through the proxy", by the test's own instrument (1.2), and with the proxied download on the probe's connection the module's eight tests and the probe's 23 unit tests passed (11 minutes, load 3.1, 5.5 at most). The R6S: the accounting's eight tests, the terminal's eleven and the register's five passed, two skipped (3.9), in 11 minutes, load 3.7 (5.6 at most).
 
 - [ ] 4.2 CI's release verification: the one run on the stack's final head builds and tests both boards with this change (2026-11-19: CI runs only to verify a release; changes are verified locally until then).
 
@@ -98,4 +102,6 @@
 
 ## Workflow follow-up
 
+- Counting at the LAN's edge, ahead of the proxy, ends the accounting's mitigation (design D2): a change of its own, not proposed yet.
+- honk's ready pool hands a client a spare tunnel that the destination has already answered and closed (1.2: a refusal from before the client connected). honk's own matter, seen here with a server that serves one client at a time; not this change's.
 - The stack (dynamic-dns, acme-certificates, cloudflare-tunnel, lan-services, upnp-pcp) is verified locally change by change, each on a branch from the one before; on its final head the changes are archived in that order, main fast-forwards to it and is pushed, Codeberg first, then GitHub, whose run on main is the release verification.
