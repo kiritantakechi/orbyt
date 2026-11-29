@@ -236,7 +236,7 @@ To count another network of the router's (a guest network, a VPN's), add its log
 add_list nlbwmon.@nlbwmon[0].local_network='guest'
 ```
 
-The daemon is restarted when it ends (a patch to the package's init script, `docs/patches.md`), and goes on from the counts of its last refresh, half a minute before at most.
+The daemon is restarted when it ends (a patch to the package's init script, `docs/patches.md`) and goes on from the counts it wrote down at its last refresh, half a minute before at most. It is stopped at a shutdown while its directory can still be written (a second patch): without that a reboot would lose what was counted since the last hourly write.
 
 ## Metrics
 

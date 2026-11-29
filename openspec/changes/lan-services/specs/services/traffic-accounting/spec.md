@@ -43,7 +43,7 @@ The router SHALL start the accounting again when its daemon ends unexpectedly, w
 
 #### Scenario: The daemon killed
 - **WHEN** the accounting's daemon is killed
-- **THEN** a daemon runs again, and a device's traffic after that is counted
+- **THEN** a daemon runs again, with what it had counted at its last refresh, and a device's traffic after that is counted
 
 ### Requirement: The counts in the web interface
 The web interface SHALL offer a page of the counts by device, in Simplified Chinese when that is the interface's language.

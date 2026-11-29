@@ -55,6 +55,8 @@ Alternatives considered: leaving the accounting out until that component exists 
 
 Premise (task 2.3): that the daemon commits when procd stops it, so that a restart of the router loses nothing; the size of a period's file; and that the upgrade's list holds the directory's files.
 
+Seen (task 2.3): a restart of the service writes the database, and the upgrade's list holds a kept directory's files. Seen later, by the capability's own test (2026-11-29): a restart of the router does not. The init script has no `STOP`; at a shutdown the daemon runs on until procd's SIGTERM to every process, which comes after the shutdown scripts have remounted the filesystems read-only, and its last write fails ("Read-only file system", from a probe service at that point). The counts since the last commit were gone after a reboot. The premise had been taken from the service's restart alone; it falls for the router's, and the script gets a `STOP` ahead of the unmount (`patches/packages/`, `Upstream-Status: Pending`).
+
 Alternative considered: the data disk's `logs` subvolume. The counts would then start late, stop with the disk, and need the mount's trigger, for a file of some kilobytes.
 
 ### D4: Both daemons respawned
@@ -63,7 +65,7 @@ nlbwmon's and ttyd's init scripts ask procd for a respawn, with procd's defaults
 
 Premise (task 2.5): each daemon killed stays down. If procd starts either again as it is, its patch goes.
 
-Seen (task 2.5): each daemon killed stays down. Both patches stay. A respawned nlbwmon takes up the counts of its last refresh: it writes them to `/tmp` every `refresh_interval` and reads them from there when it starts.
+Seen (task 2.5): each daemon killed stays down. Both patches stay. A respawned nlbwmon goes on from the counts of its last refresh: by its source it writes them to `/tmp` every `refresh_interval` and reads them from there when it starts, and the capability's test holds it to that.
 
 ### D5: The terminal on the LAN, behind the system's login
 
