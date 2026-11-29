@@ -32,9 +32,11 @@
 
 ## 3. Verification (design D4)
 
-- [ ] 3.1 The R4S image with 008: the test of 1.3 and the network suite on the emulator, the Mac's load gated and sampled.
+- [x] 3.1 The R4S image with 008: the test of 1.3 and the network suite on the emulator, the Mac's load gated and sampled.
 
   Verify: every test passes; the build's warnings of the register's kinds are unchanged.
+
+  Seen 2026-11-29, on the emulated R4S with the image of this change's head (the Mac's load mean 4.9, max 16.2 over 145 samples): 243 passed and 2 skipped in 2:24:39, the test of 1.3 among the transparent-proxy module's 27. The run held the network and services suites, the upstream-bump drill and device sync, the data disk's module, the register's tests (the two skipped are its tests of a trap, which only a ubsan build makes) and netprobe's unit tests. The build reported 49 UB-indicative warnings, as the image of e4930ea did.
 
 - [ ] 3.2 The R6S image with 008: the transparent-proxy module and the register's tests on the emulator.
 
