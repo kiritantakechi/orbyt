@@ -86,6 +86,17 @@ PINNED_RESTARTS = 20
 # been decided: honk drops a flow it cannot decide in time, and a client
 # retries.
 DRAIN_TIMEOUT = 15
+# Connections to a target that answers each at once and closes it, and
+# the seconds between two of them. After two, honk keeps a connection
+# to the target ready for the next client; the target answers and
+# closes that one as it is made, and honk gave it to the next client
+# all the same, who read an answer made the pause before (honk 008).
+ANSWERED_CONNECTIONS = 6
+ANSWERED_PAUSE = 3
+# How much older than its connection an answer may be: a connection
+# honk made ready as the client connects is the client's to take, the
+# target's close still on its way.
+ANSWERED_SLACK = 1.0
 # A request of the native API that needs a credential.
 NATIVE_API_REQUEST = "/api/v1/dns/cache?name=example.net"
 # honk's programs on the cgroup2 root, by attach type: its sock_ops
@@ -222,6 +233,23 @@ def test_proxied_target_goes_through_the_node(proxy: Online) -> None:
 @spec(CAPABILITY, "Cover both IPv4 and IPv6", "Access a proxied target over IPv6")
 def test_proxied_target_over_ipv6(proxy: Online) -> None:
     assert proxy.client().probe("tcp", PROXIED_TARGET[1])["address"] == PROXY[1]
+
+
+@spec(
+    CAPABILITY,
+    "A client never gets a connection its target has closed",
+    "Connect repeatedly to a target that answers and closes",
+)
+def test_no_answer_is_older_than_its_connection(proxy: Online) -> None:
+    client = proxy.client()
+    ages = []
+    for _ in range(ANSWERED_CONNECTIONS):
+        time.sleep(ANSWERED_PAUSE)
+        connecting = time.time_ns()
+        seen = client.probe("tcp", PROXIED_TARGET[0])
+        assert seen["address"] == PROXY[0]
+        ages.append((connecting - cast("int", seen["answered"])) / 1e9)
+    assert max(ages) < ANSWERED_SLACK, ages
 
 
 @spec(

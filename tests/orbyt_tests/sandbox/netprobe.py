@@ -5,11 +5,12 @@
 ``serve`` runs on the emulated internet and reports what it sees of a
 flow, on port PORT of every address, IPv4 and IPv6:
 
-- TCP: one JSON line with the peer's address and port and the MSS option
-  of its SYN as it arrived, then it closes; on HTTP_PORT the same as the
-  body of an HTTP response, for clients that speak only HTTP (the
-  router's uclient-fetch); on BULK_PORT as many bytes as the client's
-  first line asks for, to any number of clients at once;
+- TCP: one JSON line with the peer's address and port, the MSS option of
+  its SYN as it arrived and the time of the answer, then it closes; on
+  HTTP_PORT the same as the body of an HTTP response, for clients that
+  speak only HTTP (the router's uclient-fetch); on BULK_PORT as many
+  bytes as the client's first line asks for, to any number of clients
+  at once;
 - UDP: a JSON datagram with the peer's address and port; a datagram
   ``big`` gets the same answer padded to BIG bytes, which the way back
   has to fragment;
@@ -172,10 +173,16 @@ def _syn_mss(headers: bytes) -> int:
 
 
 def _peer(writer: asyncio.StreamWriter) -> bytes:
+    """Return the answer to a TCP connection: its peer, now.
+
+    The time, in nanoseconds of the clock the sandbox's namespaces
+    share with the tests, tells the answer to a client's connection
+    from one made before it, to a connection a proxy kept ready.
+    """
     host, port = writer.get_extra_info("peername")[:2]
     sock = cast("socket.socket", writer.get_extra_info("socket"))
     syn = sock.getsockopt(socket.IPPROTO_TCP, TCP_SAVED_SYN, SAVED_SYN_SIZE)
-    return _seen(host, port, mss=_syn_mss(syn))
+    return _seen(host, port, mss=_syn_mss(syn), answered=time.time_ns())
 
 
 async def _bounded(

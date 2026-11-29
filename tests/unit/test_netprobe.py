@@ -97,11 +97,14 @@ def client(pair: Pair) -> Netns:
 
 @pytest.mark.parametrize("family", [0, 1], ids=["ipv4", "ipv6"])
 def test_tcp_reports_the_peer_and_mss(client: Netns, family: int) -> None:
+    before = time.time_ns()
     seen = client.probe("tcp", SERVER[family])
     assert seen["address"] == CLIENT[family]
     # The SYN's MSS on the pair's link of 1500 bytes: less IPv4's or
     # IPv6's header and TCP's.
     assert seen["mss"] == (1460, 1440)[family]
+    # The answer was made while the probe ran, by the tests' clock.
+    assert before <= cast("int", seen["answered"]) <= time.time_ns()
 
 
 @pytest.mark.parametrize("family", [0, 1], ids=["ipv4", "ipv6"])
