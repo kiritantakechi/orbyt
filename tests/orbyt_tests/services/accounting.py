@@ -6,8 +6,10 @@ size against the emulated internet's iperf3 servers.
 """
 
 import json
+import subprocess
 import time
 from dataclasses import dataclass
+from ipaddress import ip_interface
 from itertools import pairwise
 from typing import TYPE_CHECKING, cast
 
@@ -36,6 +38,10 @@ REFRESH = 30
 COUNTED_TIMEOUT = 4 * REFRESH
 RUNNING_TIMEOUT = 60
 TRANSFER_TIMEOUT = 120
+# What iperf3 says of a server that is still in a test, and how long
+# that test's end may take.
+BUSY = "the server is busy"
+BUSY_TIMEOUT = 60
 # The sizes of the tests' transfers.
 SIZE = 8 * 1024 * 1024
 # What the packets of a transfer may add to its payload: 72 bytes of
@@ -96,8 +102,15 @@ def wait_running(router: Router, *, old: int = 0) -> tuple[int, list[str]]:
 
 
 def subnets(command: list[str]) -> set[str]:
-    """Return the subnets a daemon's command has it count."""
-    return {value for flag, value in pairwise(command) if flag == "-s"}
+    """Return the subnets a daemon's command has it count.
+
+    The init script names one by an address in it and its length.
+    """
+    return {
+        str(ip_interface(value).network)
+        for flag, value in pairwise(command)
+        if flag == "-s"
+    }
 
 
 def transfer(
@@ -107,15 +120,26 @@ def transfer(
 
     The client's end is its address ``source``. Return the bytes iperf3
     counted as received, which is a little more than was asked for: it
-    sends whole blocks.
+    sends whole blocks. The server runs one test at a time, and may
+    still be ending the one before: a client it turns away for that
+    asks again.
     """
-    done = client.run(
-        *("iperf3", "--client", target, "--port", str(IPERF_PORTS[0])),
-        *("--bind", source, "--bytes", str(size), "--json"),
-        *(("--reverse",) if download else ()),
-        timeout=TRANSFER_TIMEOUT,
-    )
-    return cast("int", json.loads(done)["end"]["sum_received"]["bytes"])
+
+    def moved() -> int | None:
+        try:
+            done = client.run(
+                *("iperf3", "--client", target, "--port", str(IPERF_PORTS[0])),
+                *("--bind", source, "--bytes", str(size), "--json"),
+                *(("--reverse",) if download else ()),
+                timeout=TRANSFER_TIMEOUT,
+            )
+        except subprocess.CalledProcessError as error:
+            if BUSY in f"{error.stdout}{error.stderr}":
+                return None
+            raise
+        return cast("int", json.loads(done)["end"]["sum_received"]["bytes"])
+
+    return until(moved, timeout=BUSY_TIMEOUT, every=2, what="iperf3's server free")
 
 
 def wait_counted(

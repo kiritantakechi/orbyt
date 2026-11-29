@@ -107,9 +107,8 @@ def test_a_proxied_download_is_counted_for_no_one(counted: Online) -> None:
     # on the WAN, which the proxy's connections leave from, is no
     # device wherever the ISP puts it.
     _, command = accounting.wait_running(router)
-    counted_subnets = accounting.subnets(command)
-    assert LAN_PREFIX in counted_subnets
-    assert not counted_subnets & {"192.168.0.0/16", "172.16.0.0/12", "10.0.0.0/8"}
+    over_ipv4 = {net for net in accounting.subnets(command) if ":" not in net}
+    assert over_ipv4 == {LAN_PREFIX}
     before = accounting.counts(router)
     size = accounting.transfer(client, PROXIED_TARGET[0], address, download=True)
     ended = time.monotonic()
@@ -135,9 +134,16 @@ def test_a_proxied_download_is_counted_for_no_one(counted: Online) -> None:
 @spec(CAPABILITY, "Accounting resumes after its daemon ends", "The daemon killed")
 def test_a_killed_daemon_is_back_and_counts(counted: Online) -> None:
     router = counted.router
+    address = counted.addresses()[0]
+    start = accounting.counts(router).get(address, Count())
+    kept, _ = _download(counted, 0)
+    # The daemon writes its counts down when it refreshes them.
+    accounting.wait_refreshed(time.monotonic())
     old, _ = accounting.wait_running(router)
     router.run(f"kill -9 {old}")
     accounting.wait_running(router, old=old)
+    back = accounting.counts(router).get(address, Count())
+    assert back.since(start).received >= kept, (start, back)
     size, more = _download(counted, 0)
     assert _within(more.received, size), (size, more)
 
