@@ -8,13 +8,17 @@
 
   Seen 2026-11-29, on the VM (aarch64 Linux, the tree's host Rust, `--no-default-features --features native-api`), the series' seven patches and the two tests: `test_pool_ready_fin_behind_bytes_evicted` failed ("the probe never observed the peer FIN behind its bytes", a hundred checks over a second), and the pool's five other tests of ready entries passed, the greeting's among them.
 
-- [ ] 1.2 The sandbox's TCP server reports when it answered a connection (`answered`), with its unit test.
+- [x] 1.2 The sandbox's TCP server reports when it answered a connection (`answered`), with its unit test.
 
   Verify: netprobe's unit tests pass; the time lies between the test's times around its probe.
 
-- [ ] 1.3 The scenario's test in `tests/network/test_transparent_proxy.py`.
+  Seen 2026-11-29: netprobe's 23 unit tests pass on the VM.
+
+- [x] 1.3 The scenario's test in `tests/network/test_transparent_proxy.py`.
 
   Verify: on the stack's image, without 008, it fails with answers older than their connections by the pause between two of them.
+
+  Seen 2026-11-29, on the emulated R4S with the image of e4930ea (the Mac's load mean 5.1, max 9.9): the test failed. The answers to the first two connections were made 0.27 s and 0.23 s after the test took its time, their own; the answers to the next four were 2.97 s, 2.98 s, 2.97 s and 2.97 s older than their connections, the pause of 3 s: each was made for the connection honk kept ready after the connection before.
 
 ## 2. The patch (design D1)
 
