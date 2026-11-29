@@ -913,6 +913,30 @@ What the patch does: the script gets `STOP=40`, ahead of the unmount: the daemon
 
 Verification log: 2026-11-29, on the emulated R4S, before the patch, the database in `/etc/nlbwmon`: `/etc/rc.d` held `S60nlbwmon` and no stop link; a device's 8 MiB download was counted, the router rebooted, and afterwards the counts were empty and the period's file the 36 bytes it had been. A procd service with no `STOP` that writes to `/etc` at SIGTERM reported "Read-only file system" on the console at that reboot. With `STOP=40` set by hand and the service enabled again (`K40nlbwmon`): the same download, 8 579 113 bytes received, was there after the reboot to the byte. With the patch, on the image: "After a restart of the router".
 
+### miniupnpd: the daemon respawned
+
+Patch: `patches/packages/0033-miniupnpd-respawn-the-daemon.patch`, for openwrt/packages.
+
+Problem: the init script asks procd for no respawn. A miniupnpd that ends, killed or crashed, stays down until the service is started by hand or the router restarts; its rules stay in the firewall meanwhile, with nobody to expire them or to answer the hosts that would renew them.
+
+Why it matters here: network/port-mapping requires the daemon back after it ends, with the mappings it had given (upnp-pcp D5).
+
+What the patch does: the instance is respawned, with procd's defaults; the daemon reads its mappings back from its lease file. `PKG_RELEASE` goes to 2.
+
+Verification log: 2026-11-29, on the emulated R4S, before the patch: `kill -9` of the daemon; ten seconds later procd's service list showed the instance not running, exit code 137, and it stayed so until the init script was started by hand. With the patch, on the image: a killed daemon is another process within seconds, and the internet still reaches the LAN host at the port mapped before ("The daemon killed").
+
+### miniupnpd: the mappings written again after a firewall reload
+
+Patch: `patches/packages/0034-miniupnpd-write-the-mappings-again-after-a-firewall-.patch`, for openwrt/packages.
+
+Problem: with fw4, miniupnpd's rules are in chains of fw4's own table, which fw4 makes anew at every reload: the chains come back empty, miniupnpd is told nothing, and it goes on answering for mappings that carry no packet. A reload comes with every interface that goes up, a dial of the WAN above all, and with every service that brings firewall rules.
+
+Why it matters here: the router dials in by PPPoE and its firewall is reloaded three times at each dial; network/port-mapping requires a mapping to carry connections through a firewall reload and at the WAN's new address after a redial (upnp-pcp D4).
+
+What the patch does: the nftables build gets what the iptables build has for fw3, a script the firewall runs after each reload, which a first-boot script of the package registers in the firewall's configuration (`firewall.miniupnpd`). miniupnpd has no signal that writes its rules again, so the script restarts it if it runs: it reads its mappings back from its lease file. `PKG_RELEASE` goes to 3.
+
+Verification log: 2026-11-29, on the emulated R4S, before the patch, five mappings in force: after `fw4 reload` the daemon's chains held no rule, the daemon was the same process with its five leases, and the mapped TCP ports were refused from the internet; after a redial, with its three reloads, the same. A restart of the daemon wrote the five rules again, and the ports carried. With the patch, on the image: the firewall's configuration holds the script's include from the first boot; a mapped port carries again after `fw4 reload`, and after a redial at the WAN's new address, which the gateway then reports ("After a firewall reload", "After a redial").
+
 ## The luci series
 
 ### luci-base: the host tools built in the host build directory
@@ -974,6 +998,18 @@ Why it matters here: the web interface is served over HTTPS as well as HTTP, wit
 What the patch does: the page shows, among the enabled instances, the first that is served over the scheme the page was opened with. Where there is none, a page opened over HTTP frames an HTTPS instance, as before, and a page opened over HTTPS says that it cannot show a terminal served over plain HTTP and links to it in a tab of its own. An instance on a UNIX socket or a random port is passed over unless it has a URL of its own. The two new strings are in the template and the Simplified Chinese catalogue.
 
 Verification log: 2026-11-29, in a browser against the emulated R4S, before the patch: over HTTP the page shows the terminal, a frame at `http://<host>:7681/`. The HTTPS half could not be seen in that browser, which opens no page whose certificate the Mac does not trust and reaches the router by a loopback address, which the rule exempts. The patched view's choice, run under node over the cases (a plain instance, a TLS one, both, a disabled one, a UNIX socket, a random port, a URL of its own, each under both schemes), is the one described above. With the patch, in the browser against the emulated R4S over HTTP: the page shows the terminal in its frame, and the image's own view, asked there for a page opened over HTTPS, chooses the TLS instance where there is one and otherwise the notice; the notice's markup, put in the page by hand, shows the two strings in Simplified Chinese with the link.
+
+### luci-app-upnp: mappings listed whose rules count packets
+
+Patch: `patches/luci/0006-luci-app-upnp-list-the-mappings-of-rules-that-count-.patch`, for openwrt/luci.
+
+Problem: the page's backend reads the active mappings from miniupnpd's nftables chain, a line of `nft list` at a time, and expects `dnat` right after the port. miniupnpd 2.3 writes its rules with a counter between the two (`th dport 40000 counter packets 0 bytes 0 dnat ip to ...`): no line matches, and the page lists no mapping, however many are in force.
+
+Why it matters here: network/port-mapping requires the mappings in force in the web interface (upnp-pcp D8), and the list is where an administrator sees what the LAN's hosts opened, and removes it.
+
+What the patch does: the backend reads a rule with or without its counter.
+
+Verification log: 2026-11-29, on the emulated R4S, before the patch: with a mapping of TCP port 40008 in force, its rule in `upnp_prerouting` with a counter, `ubus call luci.upnp get_status` listed no rule for it (the module's page test failed on that). The patched pattern, run under ucode on a rule with a counter and on one without, reads the protocol, both ports and the address of each. With the patch, on the image: `get_status` lists the mapping with its ports and the host's address ("The page and its mappings").
 
 ## The daeuniverse series
 

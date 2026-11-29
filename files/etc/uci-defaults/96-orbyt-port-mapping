@@ -1,0 +1,41 @@
+#!/bin/sh
+# The ports a LAN host may ask the port mapper for (upnp-pcp D2), for a fresh
+# configuration only: /etc/orbyt-port-mapping marks it, and keep.d carries the
+# marker through upgrades. miniupnpd's package allows every public port from
+# 1024 up; einat's range among them is einat's alone, which meets a packet from
+# the internet before the firewall does and knows nothing of a mapping there: a
+# host would be given a port that nothing arrives at. The rules allow the ports
+# below and above einat's range, as it is configured now, and deny the rest.
+# Port mapping itself stays off, as the package has it. Its own batch, as
+# dynamic DNS's (93-orbyt-ddns): an upgrade that brings the package carries the
+# earlier batches' markers over.
+[ -e /etc/orbyt-port-mapping ] && exit 0
+[ -f /etc/config/upnpd ] || exit 0
+range=$(uci -q get einat.config.ports) || exit 0
+first=${range%-*}
+last=${range#*-}
+
+while uci -q delete 'upnpd.@perm_rule[0]'; do :; done
+uci -q batch <<-EOF
+	add upnpd perm_rule
+	set upnpd.@perm_rule[-1].action='allow'
+	set upnpd.@perm_rule[-1].ext_ports='1024-$((first - 1))'
+	set upnpd.@perm_rule[-1].int_addr='0.0.0.0/0'
+	set upnpd.@perm_rule[-1].int_ports='1024-65535'
+	set upnpd.@perm_rule[-1].comment='Allow high ports below the NAT range'
+	add upnpd perm_rule
+	set upnpd.@perm_rule[-1].action='allow'
+	set upnpd.@perm_rule[-1].ext_ports='$((last + 1))-65535'
+	set upnpd.@perm_rule[-1].int_addr='0.0.0.0/0'
+	set upnpd.@perm_rule[-1].int_ports='1024-65535'
+	set upnpd.@perm_rule[-1].comment='Allow high ports above the NAT range'
+	add upnpd perm_rule
+	set upnpd.@perm_rule[-1].action='deny'
+	set upnpd.@perm_rule[-1].ext_ports='0-65535'
+	set upnpd.@perm_rule[-1].int_addr='0.0.0.0/0'
+	set upnpd.@perm_rule[-1].int_ports='0-65535'
+	set upnpd.@perm_rule[-1].comment='Default deny'
+EOF
+uci -q commit upnpd
+touch /etc/orbyt-port-mapping
+exit 0

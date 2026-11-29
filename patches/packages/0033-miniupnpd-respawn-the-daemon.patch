@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Sun, 29 Nov 2026 09:00:00 +0800
+Subject: [PATCH] miniupnpd: respawn the daemon
+
+The init script asks procd for no respawn: a miniupnpd that ends,
+killed or crashed, stays down until the service is started by hand or
+the system restarts. Its rules stay in the firewall meanwhile, with
+nobody to expire them or to answer the hosts that would renew them.
+
+The daemon does not end by design while it is enabled. Respawn it, with
+procd's defaults: it reads its mappings back from its lease file.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ net/miniupnpd/Makefile             | 2 +-
+ net/miniupnpd/files/miniupnpd.init | 1 +
+ 2 files changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/net/miniupnpd/Makefile b/net/miniupnpd/Makefile
+--- a/net/miniupnpd/Makefile
++++ b/net/miniupnpd/Makefile
+@@ -9,7 +9,7 @@
+ 
+ PKG_NAME:=miniupnpd
+ PKG_VERSION:=2.3.11
+-PKG_RELEASE:=1
++PKG_RELEASE:=2
+ 
+ PKG_SOURCE_URL:=https://github.com/miniupnp/miniupnp/releases/download/miniupnpd_$(subst .,_,$(PKG_VERSION))
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+diff --git a/net/miniupnpd/files/miniupnpd.init b/net/miniupnpd/files/miniupnpd.init
+--- a/net/miniupnpd/files/miniupnpd.init
++++ b/net/miniupnpd/files/miniupnpd.init
+@@ -199,6 +199,7 @@
+ 	procd_set_param command "$PROG"
+ 	procd_append_param command -f "$conf"
+ 	[ "$log_output" = "1" ] && procd_append_param command -d
++	procd_set_param respawn
+ 	procd_close_instance
+ }
+ 

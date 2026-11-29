@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Sun, 29 Nov 2026 09:40:00 +0800
+Subject: [PATCH] luci-app-upnp: list the mappings of rules that count packets
+
+The backend reads the active mappings from miniupnpd's nftables
+chain, a line of `nft list` at a time, and expects `dnat` right after
+the port. miniupnpd 2.3 writes its rules with a counter:
+
+  iif "wan" @nh,72,8 0x6 th dport 40000 counter packets 0 bytes 0 \
+  dnat ip to 192.168.1.20:8007
+
+No line matches, and the page lists no mapping, however many are in
+force.
+
+Read a rule with or without its counter.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ ...ci-app-upnp/root/usr/share/rpcd/ucode/luci.upnp | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/applications/luci-app-upnp/root/usr/share/rpcd/ucode/luci.upnp b/applications/luci-app-upnp/root/usr/share/rpcd/ucode/luci.upnp
+--- a/applications/luci-app-upnp/root/usr/share/rpcd/ucode/luci.upnp
++++ b/applications/luci-app-upnp/root/usr/share/rpcd/ucode/luci.upnp
+@@ -67,15 +67,15 @@
+ 
+ 			if (nft) {
+ 				for (let line = nft.read('line'), num = 1; length(line); line = nft.read('line')) {
+-					let m = match(line, /^\t\tiif ".+" @nh,72,8 (0x6|0x11) th dport ([0-9]+) dnat ip to ([0-9.]+):([0-9]+)/);
++					let m = match(line, /^\t\tiif ".+" @nh,72,8 (0x6|0x11) th dport ([0-9]+) (counter packets [0-9]+ bytes [0-9]+ )?dnat ip to ([0-9.]+):([0-9]+)/);
+ 
+ 					if (m) {
+ 						push(rules, {
+ 							num: `${num}`,
+ 							proto: (m[1] == '0x6') ? 'TCP' : 'UDP',
+ 							extport: +m[2],
+-							intaddr: arrtoip(iptoarr(m[3])),
+-							intport: +m[4],
++							intaddr: arrtoip(iptoarr(m[4])),
++							intport: +m[5],
+ 							descr: ''
+ 						});
+ 

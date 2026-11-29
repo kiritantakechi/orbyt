@@ -1,0 +1,84 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Sun, 29 Nov 2026 09:10:00 +0800
+Subject: [PATCH] miniupnpd: write the mappings again after a firewall reload (fw4)
+
+With fw4, miniupnpd's rules are in chains of fw4's own table, which
+fw4 makes anew at every reload: the chains come back empty, miniupnpd
+is told nothing, and it goes on answering for mappings that no longer
+carry a packet. A reload comes with every interface that goes up, a
+dial of the WAN above all, and with every service that brings firewall
+rules: on a router that dials in, no mapping outlives the next dial,
+and the hosts that hold one learn of it only when its lease runs out.
+
+Give the nftables build what the iptables build has for fw3: a script
+the firewall runs after each reload, registered in its configuration
+at first boot. miniupnpd has no signal that writes its rules again, so
+the script restarts it if it runs: it reads its mappings back from its
+lease file, and its new epoch tells NAT-PMP and PCP clients to renew,
+as the protocols expect of a gateway that lost its state.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ net/miniupnpd/Makefile                          |  6 +++++-
+ net/miniupnpd/files/firewall4.include           | 10 ++++++++++
+ net/miniupnpd/files/miniupnpd.defaults.nftables | 12 ++++++++++++
+ 3 files changed, 27 insertions(+), 1 deletion(-)
+
+diff --git a/net/miniupnpd/Makefile b/net/miniupnpd/Makefile
+--- a/net/miniupnpd/Makefile
++++ b/net/miniupnpd/Makefile
+@@ -9,7 +9,7 @@
+ 
+ PKG_NAME:=miniupnpd
+ PKG_VERSION:=2.3.11
+-PKG_RELEASE:=2
++PKG_RELEASE:=3
+ 
+ PKG_SOURCE_URL:=https://github.com/miniupnp/miniupnp/releases/download/miniupnpd_$(subst .,_,$(PKG_VERSION))
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+@@ -114,7 +114,11 @@
+ 
+ define Package/miniupnpd-nftables/install
+ 	$(call Package/miniupnpd/install/Default,$1)
++	$(INSTALL_DIR) $(1)/etc/uci-defaults
++	$(INSTALL_DIR) $(1)/usr/share/miniupnpd
+ 	$(INSTALL_DIR) $(1)/usr/share/nftables.d
++	$(INSTALL_BIN) ./files/miniupnpd.defaults.nftables $(1)/etc/uci-defaults/99-miniupnpd
++	$(INSTALL_DATA) ./files/firewall4.include $(1)/usr/share/miniupnpd/firewall.include
+ 	$(CP) ./files/nftables.d/* $(1)/usr/share/nftables.d/
+ endef
+ 
+diff --git a/net/miniupnpd/files/firewall4.include b/net/miniupnpd/files/firewall4.include
+new file mode 100644
+--- /dev/null
++++ b/net/miniupnpd/files/firewall4.include
+@@ -0,0 +1,10 @@
++#!/bin/sh
++# miniupnpd integration for firewall4
++#
++# fw4 makes its table anew at every reload, miniupnpd's chains empty
++# among it, and miniupnpd is told nothing. A restart writes its rules
++# again from its lease file.
++
++/etc/init.d/miniupnpd running && /etc/init.d/miniupnpd restart
++
++exit 0
+diff --git a/net/miniupnpd/files/miniupnpd.defaults.nftables b/net/miniupnpd/files/miniupnpd.defaults.nftables
+new file mode 100644
+--- /dev/null
++++ b/net/miniupnpd/files/miniupnpd.defaults.nftables
+@@ -0,0 +1,12 @@
++#!/bin/sh
++
++uci -q batch <<-EOT
++	delete firewall.miniupnpd
++	set firewall.miniupnpd=include
++	set firewall.miniupnpd.type=script
++	set firewall.miniupnpd.path=/usr/share/miniupnpd/firewall.include
++	set firewall.miniupnpd.fw4_compatible=1
++	commit firewall
++EOT
++
++exit 0
