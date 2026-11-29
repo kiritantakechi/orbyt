@@ -899,7 +899,19 @@ Why it matters here: services/traffic-accounting requires the accounting back af
 
 What the patch does: the instance is respawned, with procd's defaults. `PKG_RELEASE` goes to 3.
 
-Verification log: 2026-11-29, on the emulated R4S, before the patch: `kill -9` of nlbwmon; ten seconds later procd's service list showed the instance not running, exit code 137, and it stayed so until the init script was started by hand.
+Verification log: 2026-11-29, on the emulated R4S, before the patch: `kill -9` of nlbwmon; ten seconds later procd's service list showed the instance not running, exit code 137, and it stayed so until the init script was started by hand. With the patch, on the image: a killed daemon is another process within seconds, holds the counts of before, and counts a download after it ("The daemon killed").
+
+### nlbwmon: stopped while its database can be written
+
+Patch: `patches/packages/0032-nlbwmon-stop-the-daemon-while-its-database-can-be-wr.patch`, for openwrt/packages.
+
+Problem: nlbwmon writes its database to its directory every `commit_interval` and when it is stopped. Its init script has no `STOP`, so nothing stops the daemon at a shutdown: it runs on until procd sends every process SIGTERM, after the shutdown scripts have remounted the filesystems read-only (`umount`, K90). The last write fails, and a reboot loses what was counted since the last commit, a day of it with the package's interval.
+
+Why it matters here: services/traffic-accounting requires a restart of the router to keep what was counted before it (lan-services D3), and the image keeps the database on the writable layer.
+
+What the patch does: the script gets `STOP=40`, ahead of the unmount: the daemon is stopped while its directory can be written. `PKG_RELEASE` goes to 4.
+
+Verification log: 2026-11-29, on the emulated R4S, before the patch, the database in `/etc/nlbwmon`: `/etc/rc.d` held `S60nlbwmon` and no stop link; a device's 8 MiB download was counted, the router rebooted, and afterwards the counts were empty and the period's file the 36 bytes it had been. A procd service with no `STOP` that writes to `/etc` at SIGTERM reported "Read-only file system" on the console at that reboot. With `STOP=40` set by hand and the service enabled again (`K40nlbwmon`): the same download, 8 579 113 bytes received, was there after the reboot to the byte. With the patch, on the image: "After a restart of the router".
 
 ## The luci series
 

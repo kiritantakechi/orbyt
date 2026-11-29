@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Sun, 29 Nov 2026 20:30:00 +0800
+Subject: [PATCH] nlbwmon: stop the daemon while its database can be written
+
+nlbwmon writes its database to `database_directory` every
+`commit_interval`, a day by default, and when it is stopped. The init
+script has no STOP, so nothing stops the daemon when the system shuts
+down: it runs on until procd sends every process SIGTERM, which is
+after the shutdown scripts have remounted the filesystems read-only
+(`umount`, K90). The daemon's last write then fails, and a reboot
+loses everything counted since the last commit, up to a day of it,
+for anyone who keeps the database where a reboot would keep it.
+
+Give the script a STOP ahead of the unmount: the daemon is stopped
+while the directory is still writable, and writes what it has.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ net/nlbwmon/Makefile           | 2 +-
+ net/nlbwmon/files/nlbwmon.init | 1 +
+ 2 files changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/net/nlbwmon/Makefile b/net/nlbwmon/Makefile
+--- a/net/nlbwmon/Makefile
++++ b/net/nlbwmon/Makefile
+@@ -1,7 +1,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=nlbwmon
+-PKG_RELEASE:=3
++PKG_RELEASE:=4
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL:=https://github.com/jow-/nlbwmon.git
+diff --git a/net/nlbwmon/files/nlbwmon.init b/net/nlbwmon/files/nlbwmon.init
+--- a/net/nlbwmon/files/nlbwmon.init
++++ b/net/nlbwmon/files/nlbwmon.init
+@@ -1,6 +1,7 @@
+ #!/bin/sh /etc/rc.common
+ 
+ START=60
++STOP=40
+ 
+ USE_PROCD=1
+ NAME=nlbwmon

@@ -9,8 +9,8 @@ the system restarts, and nothing is counted meanwhile, with nothing
 said about it: the LuCI pages then show no data at all.
 
 nlbwmon does not end by design while it is enabled. Respawn it, with
-procd's defaults. A daemon started again takes up the counts of the
-last refresh, which it keeps in its temporary directory.
+procd's defaults. A daemon started again reads the counts it wrote
+down at its last refresh.
 
 Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
 Upstream-Status: Pending
