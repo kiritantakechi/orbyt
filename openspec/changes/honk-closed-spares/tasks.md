@@ -38,11 +38,15 @@
 
   Seen 2026-11-29, on the emulated R4S with the image of this change's head (the Mac's load mean 4.9, max 16.2 over 145 samples): 243 passed and 2 skipped in 2:24:39, the test of 1.3 among the transparent-proxy module's 27. The run held the network and services suites, the upstream-bump drill and device sync, the data disk's module, the register's tests (the two skipped are its tests of a trap, which only a ubsan build makes) and netprobe's unit tests. The build reported 49 UB-indicative warnings, as the image of e4930ea did.
 
-- [ ] 3.2 The R6S image with 008: the transparent-proxy module and the register's tests on the emulator.
+- [x] 3.2 The R6S image with 008: the transparent-proxy module and the register's tests on the emulator.
 
   Verify: every test passes.
 
-- [ ] 3.3 `just check`.
+  Seen 2026-11-30, on the emulated R6S with the image of this change's head, the whole suite (the Mac's load mean 6.1, max 15.9 over 281 samples): 715 passed and 3 skipped in 4:40:34, the transparent-proxy module and the register's tests among them. The three skipped are the two tests of a trap, which only a ubsan build makes, and the test of the release keys, which only the release build carries. The build reported 49 UB-indicative warnings, as the R4S's did. (A first run ended at a tenth of the suite when the VM was restarted, 2026-11-29 21:52; this is the run started after it.)
+
+- [x] 3.3 `just check`.
+
+  Seen 2026-11-30: it passes on this change's head (spec coverage: 437 covered, 38 elsewhere, none missing).
 
 - [ ] 3.4 CI's release verification: the run that verifies the release this change lands in builds and tests both boards with it (2026-11-19: CI runs only to verify a release; changes are verified locally until then).
 

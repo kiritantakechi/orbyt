@@ -58,15 +58,17 @@
 
   Verify: `just check` passes. Seen 2026-11-29: `docs/services.md`, "Port mapping"; `just check` passes.
 
-- [ ] 3.6 Review the UB-indicative warnings the new packages bring to the image: a patch for what is undefined behavior, an entry of the register with its reason for the rest (`tests/reviewed-warnings.toml`).
+- [x] 3.6 Review the UB-indicative warnings the new packages bring to the image: a patch for what is undefined behavior, an entry of the register with its reason for the rest (`tests/reviewed-warnings.toml`).
 
-  Verify: the quality suite's register tests pass on both boards' images.
+  Verify: the quality suite's register tests pass on both boards' images. Seen 2026-11-30: both boards' builds report the 49 warnings they reported before the change, in the same twelve packages, none in miniupnpd: there is nothing to patch and nothing to add to the register. `quality/test_undefined_behavior.py` passes on both images (five tests; the two of a trap are skipped on an image built without the sanitizer).
 
 ## 4. Verification
 
-- [ ] 4.1 Run the network and services suites on the emulated R4S with the image of 3.x, the Mac's load gated and sampled, and the new module with the register's tests on the emulated R6S.
+- [x] 4.1 Run the network and services suites on the emulated R4S with the image of 3.x, the Mac's load gated and sampled, and the new module with the register's tests on the emulated R6S.
 
   Verify: every test of 1.2 passes, and the suites' other tests with them.
+
+  Seen 2026-11-29, on the emulated R4S with the image of e4930ea, the whole suite (the Mac's load mean 4.2, max 19.1 over 291 samples): 711 passed, 4 skipped and 2 errors in 4:50:09, the network and services suites without a failure. The two errors were the upstream-bump drill's: its fixture's secrets lacked `cloudflare`, which the skeleton's templates have named since dynamic-dns ("no secret cloudflare.api_token"), a defect of the fixture and none of this change; db89acc gives the fixture what the skeleton holds, and both of the drill's tests pass on the R4S image of the stack's head (243 passed and 2 skipped with the network and services suites, honk-closed-spares 3.1). Seen 2026-11-30, on the emulated R6S with the image of the stack's head, the whole suite (load mean 6.1, max 15.9 over 281 samples): 715 passed and 3 skipped in 4:40:34, `network/test_port_mapping.py` and the register's tests among them.
 
 - [ ] 4.2 CI's release verification: the one run on the stack's final head builds and tests both boards with this change (2026-11-19: CI runs only to verify a release; changes are verified locally until then).
 
@@ -75,4 +77,5 @@
 ## Workflow follow-up
 
 - The stack (dynamic-dns, acme-certificates, cloudflare-tunnel, lan-services, upnp-pcp) is verified locally change by change, each on a branch from the one before; on its final head the changes are archived in that order, main fast-forwards to it and is pushed, Codeberg first, then GitHub, whose run on main is the release verification.
-- This change was proposed from lan-services' head while that change waited for a decision on its accounting; it is rebased onto lan-services' final head before its own verification.
+- This change was proposed from lan-services' head while that change waited for a decision on its accounting; it was rebased onto lan-services' final head (62613b4) before its own verification.
+- 2026-11-29: the stack has a sixth change, honk-closed-spares, by the maintainer's decision; its head is the stack's final head, and what the list above says of the final head holds of it.

@@ -1149,6 +1149,8 @@ What the patch does: the check asks the kernel whether the peer has closed its s
 
 Verification log: 2026-11-29, honk-core's unit tests on the VM (aarch64 Linux, the tree's host Rust, `--no-default-features --features native-api`): without the patch, the test of a peer that writes and closes failed ("the probe never observed the peer FIN behind its bytes", a hundred checks over a second) and the pool's five other tests of ready connections passed; with it, the pool's 37 tests pass.
 
+2026-11-29, on the emulated R4S: a LAN client connected six times, three seconds apart, to a proxied target that answers each connection with the time and closes it (`tests/network/test_transparent_proxy.py`, `test_no_answer_is_older_than_its_connection`). With the image built without the patch, the answers to the third to sixth connections were 2.97 s to 2.98 s older than the connections that read them, the pause between two: each was made for the connection honk kept ready after the one before. With the patch the test passed, no answer as much as a second older than its connection, and the network and services suites passed with it (243 passed, 2 skipped). 2026-11-30, on the emulated R6S with the patch: the whole suite passed (715 passed, 3 skipped).
+
 ## Prepared for upstream, not carried
 
 ### EROFS compression algorithm
