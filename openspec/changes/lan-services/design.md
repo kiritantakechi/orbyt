@@ -17,11 +17,12 @@
 ## Goals / Non-Goals
 
 **Goals:**
-- A LAN device's counts right on each path this image forwards by, kept through restarts and upgrades, with or without the data disk.
+- A LAN device's counts right for every connection the router forwards itself, kept through restarts and upgrades, with or without the data disk; what the accounting cannot see said plainly, and counted for no one else.
 - A terminal that works in the web interface however that was opened, behind the gate SSH has, on the LAN alone.
 - Both daemons there for as long as the router runs.
 
 **Non-Goals:**
+- Counts of the connections the transparent proxy takes: nlbwmon cannot see them (D2). Counting at the LAN's edge, ahead of the proxy, is a component of our own and a later change; what ships here is a mitigation until then.
 - Counts for VPN peers and containers: the counted networks are a list in nlbwmon's configuration, which an operator extends.
 - Limits or shaping by device (network/qos), and the counts among the exported metrics (services/monitoring).
 - The terminal from outside the LAN: a tunnel's hostname with Access in front of it is the operator's to set up (services/cloudflare-tunnel).
@@ -40,7 +41,13 @@ The image's configuration names `lan` alone as nlbwmon's local network, in place
 
 Premise (task 2.2): on the emulated R4S, with the package's configuration, what a LAN client's download of known size is counted as, over IPv4 and IPv6, offloaded, and through the proxy; and which entries the router's own traffic makes. A path whose bytes are not counted, or counted twice, is brought back with what was seen before a fix is chosen: the requirement is that each path counts. Premise (task 2.4): after a redial that brings another IPv6 prefix, whether the daemon's subnets are the new prefix's; if they stay the old one's, the cause gets its own decision.
 
-Seen (task 2.2): downloads and an upload over IPv4 and IPv6 are counted for the device, the payload and some 2 % of headers, offloaded or not. A connection the proxy takes is counted nowhere: honk's LAN programs redirect it into honk's own namespace before netfilter sees a packet of it, and that namespace tracks no connections. nlbwmon counts from the connection table and cannot see it. The requirement that every path counts does not hold with nlbwmon as it is; the decision is the maintainer's (open question below), and D2, D3, D9 and the accounting's tasks wait for it. Task 2.4's premise holds: the daemon restarts with the LAN's new subnets.
+Seen (task 2.2): downloads and an upload over IPv4 and IPv6 are counted for the device, the payload and some 2 % of headers, offloaded or not. A connection the proxy takes is counted nowhere: honk's LAN programs redirect it into honk's own namespace before netfilter sees a packet of it, and that namespace tracks no connections. nlbwmon counts from the connection table and cannot see it. The requirement that every path counts does not hold with nlbwmon as it is. Task 2.4's premise holds: the daemon restarts with the LAN's new subnets.
+
+Decided (the maintainer, 2026-11-29): nlbwmon ships, and what it does is a mitigation. The capability requires the connections the router forwards itself counted right, with the proxy running, and states the rest as a limit: a connection the proxy takes is counted for no one, the device's counts are a lower bound while the proxy runs, and the documentation says so where it describes the counts. Naming `lan` alone is what keeps the limit an omission and not an error: with the package's private ranges, a WAN address in one of them would be a device whose traffic is the proxy's connections, every proxied device's bytes under one wrong name. LuCI's page cannot say any of this; a note there would be a patch about this image's proxy, which upstream has no use for.
+
+What ends the mitigation is counting at the LAN's edge, where a device's packets pass before the proxy's programs take them: a component of our own (the proxy's own programs already see every such packet), accurate on every path, and a change of its own. It is not proposed here.
+
+Alternatives considered: leaving the accounting out until that component exists (no counts at all meanwhile, for a limit that touches only the proxied share); reading the proxy's API for the rest (it lists live connections alone, with no totals by device, and two sources would have to be merged in a page of ours).
 
 ### D3: The database on the writable layer, committed hourly
 
@@ -56,7 +63,7 @@ nlbwmon's and ttyd's init scripts ask procd for a respawn, with procd's defaults
 
 Premise (task 2.5): each daemon killed stays down. If procd starts either again as it is, its patch goes.
 
-Seen (task 2.5): each daemon killed stays down. Both patches stay; nlbwmon's waits with D2.
+Seen (task 2.5): each daemon killed stays down. Both patches stay. A respawned nlbwmon takes up the counts of its last refresh: it writes them to `/tmp` every `refresh_interval` and reads them from there when it starts.
 
 ### D5: The terminal on the LAN, behind the system's login
 
@@ -92,11 +99,11 @@ Seen (task 2.8): after the pair's files were replaced and `acme.renew` sent, the
 
 ### D9: First-boot defaults behind their own marker
 
-The accounting's configuration (D2, D3) is set on a fresh configuration by `files/etc/uci-defaults/95-orbyt-lan-services`, behind the marker `/etc/orbyt-lan-services`, which keep.d carries through upgrades with the database's directory: an operator's later changes stay. It is its own batch, as dynamic DNS's and the certificates' are: an upgrade that brings the packages carries the earlier batches' markers over. The terminal needs none: the package's instance is the image's (D7). This decision waits with D2.
+The accounting's configuration (D2, D3) is set on a fresh configuration by `files/etc/uci-defaults/95-orbyt-lan-services`, behind the marker `/etc/orbyt-lan-services`, which keep.d carries through upgrades with the database's directory: an operator's later changes stay. It is its own batch, as dynamic DNS's and the certificates' are: an upgrade that brings the packages carries the earlier batches' markers over. The terminal needs none: the package's instance is the image's (D7).
 
 ### D10: Tests
 
-`tests/services/test_traffic_accounting.py`: a LAN client's download and upload of known size against the emulated internet's web server, over IPv4, over IPv6 and through a connection the proxy takes, each read from the daemon's counts once it has refreshed them; the counts after a restart of the router, and on the upgrade's list; the daemon killed; the pages and `nlbwmon-action`'s data.
+`tests/services/test_traffic_accounting.py`, with the proxy running throughout: a LAN client's download and upload of a set size against the emulated internet's iperf3 server, over IPv4 and IPv6, each read from the counts LuCI's page reads (`nlbwmon-action`) once the daemon has them; a download through a connection the proxy takes, after which no entry has grown by its size and the counted subnets are the LAN's alone (the stated limit, held to what the documentation says: a count that holds the transfer fails the test, and ends the mitigation's wording with it); the counts after a restart of the router, and on the upgrade's list; the daemon killed; the pages and their data.
 
 `tests/services/test_web_terminal.py`: the terminal's page and a session from a LAN client, refused from the internet's side; root's shell after the login, and no shell after a wrong password once root has one (set and removed by the test); a TLS instance given the web server's pair, a PEM pair the test makes, its certificate against the web interface's, and the replaced pair served after the event; the page's choice of instance (the view's source on the image, and in a browser on the emulated router); the server killed; the LAN's interface restarted. A session is a WebSocket: the sandbox's probe gets a small client for it, from the standard library.
 
@@ -104,4 +111,4 @@ Both modules restore what they change, as the services' other modules do. The R4
 
 ## Open Questions
 
-- The proxy's path (D2, task 2.2): nlbwmon cannot count a connection honk takes. Ship it with that limit stated, leave the accounting out of this change, or count at the LAN's edge with a component of our own in a later change: the maintainer's decision, asked 2026-11-29.
+None. The proxy's path (D2, task 2.2) was the maintainer's decision, asked and answered 2026-11-29: nlbwmon ships with the limit stated, as a mitigation.
