@@ -24,7 +24,7 @@
 
   Seen 2026-11-29, as 1.1's with 008: the 99 tests whose names hold `pool::tests` pass, the pool's own 37 among them. The feed's eight patches equal `git format-patch --zero-commit --no-signature -N` of the eight commits on honk 0.1.0-beta.6's archive (sha256 as the Makefile's). rustfmt 1.95 (edition 2024) changes nothing in the two Rust files. The patch also amends honk's outbound design in both languages, which said buffered target data never makes a ready entry stale.
 
-- [ ] 2.2 The write-up in `docs/patches.md`; `docs/supply-chain/honk.md` where it describes the series.
+- [x] 2.2 The write-up in `docs/patches.md`, its verification log completed with 3.1 and 3.2. (`docs/supply-chain/honk.md` says of the series only that it touches no dependency, which holds.)
 
 ## 3. Verification (design D4)
 
@@ -44,5 +44,5 @@
 
 ## Workflow follow-up
 
-- The change branches from the stack's final head (dynamic-dns, acme-certificates, cloudflare-tunnel, lan-services, upnp-pcp) and is not one of the stack: it lands with the stack's release verification or after it, as the maintainer decides.
+- The change branches from upnp-pcp's head and is the sixth of the stack (dynamic-dns, acme-certificates, cloudflare-tunnel, lan-services, upnp-pcp, honk-closed-spares), by the maintainer's decision of 2026-11-29: its head is the stack's final head, it is archived last, and the stack's one run on main is its release verification too.
 - Nothing is submitted to daeuniverse/honk without the maintainer's consent; the patch is `Upstream-Status: Pending`.

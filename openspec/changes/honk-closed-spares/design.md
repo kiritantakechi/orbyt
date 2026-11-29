@@ -51,7 +51,7 @@ The comparison allows an answer up to a second older than its connection: a spar
 
 ### D4: Where the change sits
 
-The change branches from the stack's final head (upnp-pcp) and touches nothing the stack touches but `docs/patches.md`. It is verified locally on images built from its branch; whether it lands with the stack's release verification or after it is the maintainer's decision.
+The change branches from upnp-pcp's head and touches nothing the stack before it touches but `docs/patches.md`. It lands with that stack, as its sixth change (the maintainer's decision, 2026-11-29): its head is the stack's final head, verified locally on images built from it, and the stack's one release verification covers it.
 
 ## Risks / Trade-offs
 

@@ -31,7 +31,7 @@ None.
 
 ## Impact
 
-- `feed/net/honk/patches/008`: honk-core's pool (`crates/honk-core/src/pool.rs`), with two unit tests beside the pool's own; `docs/patches.md` and `docs/supply-chain/honk.md` where they describe the series.
+- `feed/net/honk/patches/008`: honk-core's pool (`crates/honk-core/src/pool.rs`), with two unit tests beside the pool's own, and honk's outbound design in both languages; its write-up in `docs/patches.md`.
 - Tests: `tests/network/test_transparent_proxy.py` (the new scenario); `tests/orbyt_tests/sandbox/netprobe.py` (the time of the answer, in the TCP and HTTP answers) and its unit test.
 - The image: honk-core is rebuilt on both boards; nothing else changes.
-- CI: none of its own. The change is verified locally and rides the next release verification (2026-11-19: CI runs only to verify a release).
+- CI: none of its own. The change is verified locally and lands with the stack before it, whose one release verification covers it (2026-11-19: CI runs only to verify a release).
