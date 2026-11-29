@@ -222,6 +222,22 @@ The page then shows the instance of the scheme it was opened with, and the termi
 
 The terminal's server is restarted when it ends, and follows the LAN's interface when that is set up anew (patches to the package's init script, `docs/patches.md`).
 
+## Traffic by device
+
+The web interface shows what each LAN device has sent and received, under Services → Bandwidth Monitor: nlbwmon, which reads the kernel's connection table and counts each connection for the LAN device at its end, by address and MAC, IPv4 and IPv6, offloaded flows included.
+
+**What the transparent proxy takes is not counted.** honk takes a connection its rules name before the connection table sees it, so nlbwmon never does: while the proxy runs, a device's counts are a lower bound of its traffic, right for what the router forwards itself and blind to the proxied share. The counts are a mitigation, shipped for what they do show; counting at the LAN's edge, ahead of the proxy, will replace them and is not built yet. The bytes of a proxied connection are not counted under another name either: the LAN's own subnets are the only devices (nlbwmon's package also counts every private IPv4 range, which would make a device of a WAN address in one, with the proxy's connections as its traffic).
+
+The counts are kept in `/etc/nlbwmon`, on the boot disk's writable layer, one small compressed file for each accounting period (a month, from the 1st; the last ten are kept): written every hour and when the service stops, and carried through upgrades. A restart keeps them, a power cut loses an hour at most, and a factory reset clears them. The data disk is not needed.
+
+To count another network of the router's (a guest network, a VPN's), add its logical interface or its subnet to the list, in a template of the private repository, `uci/nlbwmon.uci.tmpl` (`docs/ops.md`):
+
+```
+add_list nlbwmon.@nlbwmon[0].local_network='guest'
+```
+
+The daemon is restarted when it ends (a patch to the package's init script, `docs/patches.md`), and goes on from the counts of its last refresh, half a minute before at most.
+
 ## Metrics
 
 The node exporter (prometheus-node-exporter-ucode) answers on the LAN only, at `http://10.0.0.1:9101/metrics`: CPU, memory, network interfaces, filesystems (the boot disk's, and the data disk's while mounted) and temperatures (the SoC's, through `rockchip-thermal` and hwmon). It needs no data disk.
