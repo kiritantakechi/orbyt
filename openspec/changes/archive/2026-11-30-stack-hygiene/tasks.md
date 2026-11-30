@@ -12,6 +12,10 @@
 
   Verify: `just check`; `tests/unit/test_push_templates.py` holds each service's batch to its template, named and switched on, with the secret in its placeholder's place. Seen 2026-11-30: each of the three batches is, line for line, the one the code before this change made for the same token.
 
+- [x] 2.2 From the pull request's review: `Router.uci` fails on a batch uci says anything of and reverts its packages, where `uci -q batch` had passed over every line uci refused in silence; `services.config.batch` drops indented comments and lines of spaces, quotes a secret for uci and fails on a placeholder with no secret, as the push does.
+
+  Verify: `tests/unit/test_router.py` and `tests/unit/test_push_templates.py`. Seen 2026-11-30: for the three templates, and for one with an indented comment, a line of spaces and secrets with a quote and a `#`, the batch is byte for byte what the push's jq program makes of it.
+
 ## 3. Modes, arguments, scratch files (D3)
 
 - [x] 3.1 `Router.listed` and `ROOT_ALONE`, `command_lines` and `COMMAND_LINES`, the three scratch files through `device.paths.scratch`.

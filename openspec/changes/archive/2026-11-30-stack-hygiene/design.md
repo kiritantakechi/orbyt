@@ -28,7 +28,7 @@
 
 ### D2. One batch of settings
 
-`Router.uci(batch, *packages)` runs a batch through `uci -q batch` and commits the packages named, and reloads nothing: what takes the settings up is the caller's to say. `services.config.batch(template, secrets, *more)` is a push's template as a test applies it: its comments dropped, its `@path@` placeholders replaced by the test's secrets, and the caller's lines appended. `services.config.skeleton(config)` reads a template by its configuration's name. `ddns.batch`, `certs.batch` and `tunnel.batch` keep their signatures and are these with the service's names; a unit test holds each to its template.
+`Router.uci(batch, *packages)` runs a batch through `uci batch` and commits the packages named, and reloads nothing: what takes the settings up is the caller's to say. uci's batch ends well whatever line it refuses and says why on its standard error, so a batch it says anything of fails, as the push's dry run takes it, and the packages are reverted instead. `services.config.batch(template, secrets, *more)` is a push's template as a test applies it, made as scripts/config-push.sh makes it: its comments and blank lines dropped, its `@path@` placeholders replaced by the test's secrets quoted for uci, a placeholder with no secret an error, and the caller's lines appended. `services.config.skeleton(config)` reads a template by its configuration's name. `ddns.batch`, `certs.batch` and `tunnel.batch` keep their signatures and are these with the service's names; a unit test holds each to its template.
 
 ### D3. A file's mode, the processes' arguments, the scratch directory
 

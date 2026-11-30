@@ -469,13 +469,23 @@ class Router:
         )
 
     def uci(self, batch: str, *packages: str) -> None:
-        """Apply a uci batch and commit ``packages``; reload nothing."""
-        commits = " && ".join(f"uci commit {package}" for package in packages)
-        self.run(f"uci -q batch <<'EOF'\n{batch}\nEOF\n{commits}")
+        """Apply a uci batch and commit ``packages``; reload nothing.
+
+        uci's batch ends well whatever line it refuses, and says why on
+        its standard error: a batch it says anything of fails, as the
+        push's dry run takes it, and ``packages`` are reverted instead.
+        """
+        refused = self.run(f"uci batch 2>&1 >/dev/null <<'EOF'\n{batch}\nEOF")
+        verb = "revert" if refused else "commit"
+        if packages:
+            self.run(" && ".join(f"uci {verb} {package}" for package in packages))
+        if refused:
+            msg = f"uci refused the batch: {refused}\n{batch}"
+            raise AssertionError(msg)
 
     def listed(self, path: str) -> tuple[str, str, str]:
         """Return a file's mode, owner and group, as ``ls -ln`` does."""
-        mode, _, owner, group = self.run(f"ls -ln {path}").split()[:4]
+        mode, _, owner, group = self.run(f"ls -ln {shlex.quote(path)}").split()[:4]
         return mode, owner, group
 
     def instances(self, service: str) -> dict[str, Instance]:

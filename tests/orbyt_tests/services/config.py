@@ -13,6 +13,7 @@ configuration without a push.
 
 import json
 import os
+import re
 import subprocess
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Self
@@ -27,6 +28,10 @@ if TYPE_CHECKING:
 SCRIPTS = REPO_DIR / "scripts"
 # The uci templates of the private repository's skeleton.
 TEMPLATES = SCRIPTS / "config-init.d" / "uci"
+# What the push takes of a template, as scripts/config-push.sh reads it:
+# a line it drops (a comment, or blank), and a secret's placeholder.
+DROPPED = re.compile(r"\s*(#|$)")
+PLACEHOLDER = re.compile(r"@(?P<path>[a-z0-9_.]+)@")
 PUSH_TIMEOUT = 900
 
 
@@ -39,14 +44,22 @@ def batch(template: str, secrets: Mapping[str, str], *more: str) -> str:
     """Return the uci batch the push makes of ``template``.
 
     As scripts/config-push.sh does: comments and blank lines go, and
-    each ``@path@`` is the secret at ``path``, here of ``secrets``.
-    ``more`` lines follow the template's, treated alike.
+    each ``@path@`` is the secret at ``path``, here of ``secrets``,
+    quoted for uci; a placeholder with no secret fails. ``more`` lines
+    follow the template's, treated alike.
     """
-    filled = "\n".join((*template.splitlines(), *more))
-    for path, secret in secrets.items():
-        filled = filled.replace(f"@{path}@", secret)
+
+    def secret(placeholder: re.Match[str]) -> str:
+        path = placeholder["path"]
+        if path not in secrets:
+            msg = f"no secret {path}"
+            raise LookupError(msg)
+        return secrets[path].replace("'", "'\\''")
+
     return "\n".join(
-        line for line in filled.splitlines() if line and not line.startswith("#")
+        PLACEHOLDER.sub(secret, line)
+        for line in (*template.splitlines(), *more)
+        if not DROPPED.match(line)
     )
 
 

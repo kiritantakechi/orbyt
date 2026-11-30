@@ -34,9 +34,25 @@ def test_secrets_are_filled_in_and_comments_go() -> None:
     ]
 
 
+def test_indented_comments_and_lines_of_spaces_go() -> None:
+    template = "  # an indented comment\n   \nset example.one.enabled='0'\n"
+    assert config.batch(template, {}) == "set example.one.enabled='0'"
+
+
+def test_a_secret_is_quoted_for_uci() -> None:
+    made = config.batch(TEMPLATE, {"account.user": "it's", "account.password": "p"})
+    assert made.splitlines()[0] == "set example.one.user='it'\\''s'"
+
+
+def test_a_placeholder_with_no_secret_fails() -> None:
+    with pytest.raises(LookupError, match=r"no secret account\.password"):
+        config.batch(TEMPLATE, {"account.user": "operator"})
+
+
 def test_more_lines_follow_the_template_s_treated_alike() -> None:
     more = ("# a note", "set example.two.password='@account.password@'")
-    made = config.batch(TEMPLATE, {"account.password": "s3cret"}, *more)
+    secrets = {"account.user": "operator", "account.password": "s3cret"}
+    made = config.batch(TEMPLATE, secrets, *more)
     assert made.splitlines()[-2:] == [
         "set example.one.enabled='0'",
         "set example.two.password='s3cret'",
