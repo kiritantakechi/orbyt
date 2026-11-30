@@ -17,23 +17,23 @@ Upstream-Status: Pending
  2 files changed, 17 insertions(+), 4 deletions(-)
 
 diff --git a/package/system/procd/Makefile b/package/system/procd/Makefile
-index efebcad..3c9191f 100644
+index 3c9191f..e3f6bc6 100644
 --- a/package/system/procd/Makefile
 +++ b/package/system/procd/Makefile
 @@ -8,7 +8,7 @@
  include $(TOPDIR)/rules.mk
  
  PKG_NAME:=procd
--PKG_RELEASE:=9
-+PKG_RELEASE:=10
+-PKG_RELEASE:=10
++PKG_RELEASE:=11
  
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/procd.git
 diff --git a/package/system/procd/files/procd.sh b/package/system/procd/files/procd.sh
-index 8093a9d..7ac2a24 100644
+index 29d934d..d9b31f0 100644
 --- a/package/system/procd/files/procd.sh
 +++ b/package/system/procd/files/procd.sh
-@@ -475,9 +475,13 @@ procd_get_mountpoints() {
+@@ -476,9 +476,13 @@ procd_get_mountpoints() {
  }
  
  procd_mountpoints_ready() {
@@ -48,7 +48,7 @@ index 8093a9d..7ac2a24 100644
  		case "$mountpoint" in
  		/tmp/run/uvol/*)
  			[ -L "$mountpoint" ] || return 1
-@@ -486,8 +490,17 @@ procd_mountpoints_ready() {
+@@ -487,8 +491,17 @@ procd_mountpoints_ready() {
  			[ "$ready" = "true" ] || return 1
  			;;
  		*)

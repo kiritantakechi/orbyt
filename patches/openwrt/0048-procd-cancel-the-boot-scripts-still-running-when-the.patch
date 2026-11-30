@@ -27,15 +27,15 @@ Upstream-Status: Pending
  create mode 100644 package/system/procd/patches/103-rcS-cancel-the-boot-scripts-still-running-when-the-shutdown-starts.patch
 
 diff --git a/package/system/procd/Makefile b/package/system/procd/Makefile
-index 9a66dd5..4bc324f 100644
+index 4bc324f..ffe0ece 100644
 --- a/package/system/procd/Makefile
 +++ b/package/system/procd/Makefile
 @@ -8,7 +8,7 @@
  include $(TOPDIR)/rules.mk
  
  PKG_NAME:=procd
--PKG_RELEASE:=6
-+PKG_RELEASE:=7
+-PKG_RELEASE:=7
++PKG_RELEASE:=8
  
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/procd.git

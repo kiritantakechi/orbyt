@@ -24,21 +24,21 @@ Upstream-Status: Pending
  create mode 100644 package/system/procd/patches/102-instance-keep-the-cgroup-of-an-instance-that-runs-again.patch
 
 diff --git a/package/system/procd/Makefile b/package/system/procd/Makefile
-index 8e383114..9a66dd56 100644
+index 9a66dd5..4bc324f 100644
 --- a/package/system/procd/Makefile
 +++ b/package/system/procd/Makefile
 @@ -8,7 +8,7 @@
  include $(TOPDIR)/rules.mk
  
  PKG_NAME:=procd
--PKG_RELEASE:=5
-+PKG_RELEASE:=6
+-PKG_RELEASE:=6
++PKG_RELEASE:=7
  
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/procd.git
 diff --git a/package/system/procd/patches/102-instance-keep-the-cgroup-of-an-instance-that-runs-again.patch b/package/system/procd/patches/102-instance-keep-the-cgroup-of-an-instance-that-runs-again.patch
 new file mode 100644
-index 00000000..3862c8b3
+index 0000000..3862c8b
 --- /dev/null
 +++ b/package/system/procd/patches/102-instance-keep-the-cgroup-of-an-instance-that-runs-again.patch
 @@ -0,0 +1,35 @@

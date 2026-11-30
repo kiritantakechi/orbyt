@@ -21,23 +21,23 @@ Upstream-Status: Pending
  2 files changed, 28 insertions(+), 5 deletions(-)
 
 diff --git a/package/system/procd/Makefile b/package/system/procd/Makefile
-index 1a6754b..53a2a59 100644
+index 53a2a59..1e5898a 100644
 --- a/package/system/procd/Makefile
 +++ b/package/system/procd/Makefile
 @@ -8,7 +8,7 @@
  include $(TOPDIR)/rules.mk
  
  PKG_NAME:=procd
--PKG_RELEASE:=2
-+PKG_RELEASE:=3
+-PKG_RELEASE:=3
++PKG_RELEASE:=4
  
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/procd.git
 diff --git a/package/system/procd/files/procd.sh b/package/system/procd/files/procd.sh
-index 9dc6828..192984b 100644
+index 59c841d..0e6d62a 100644
 --- a/package/system/procd/files/procd.sh
 +++ b/package/system/procd/files/procd.sh
-@@ -398,19 +398,31 @@ _procd_add_mount_trigger() {
+@@ -399,19 +399,31 @@ _procd_add_mount_trigger() {
  	json_close_array
  }
  
@@ -73,7 +73,7 @@ index 9dc6828..192984b 100644
  # uvol registers its volumes with blockd, at /tmp/run/uvol/<name>
  _procd_get_uvol_mountpoint() {
  	local path="${1%%/}/"
-@@ -483,6 +495,14 @@ _procd_add_reload_mount_trigger() {
+@@ -484,6 +496,14 @@ _procd_add_reload_mount_trigger() {
  	_procd_add_action_mount_trigger reload "$@"
  }
  
@@ -88,7 +88,7 @@ index 9dc6828..192984b 100644
  _procd_add_raw_trigger() {
  	json_add_array
  	_procd_add_array_data "$1"
-@@ -746,6 +766,9 @@ _procd_wrapper \
+@@ -747,6 +767,9 @@ _procd_wrapper \
  	procd_add_action_mount_trigger \
  	procd_add_reload_mount_trigger \
  	procd_add_restart_mount_trigger \

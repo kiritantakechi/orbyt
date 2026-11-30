@@ -17,23 +17,23 @@ Upstream-Status: Pending
  2 files changed, 3 insertions(+), 4 deletions(-)
 
 diff --git a/package/system/procd/Makefile b/package/system/procd/Makefile
-index 4bc324f..ffe0ece 100644
+index ffe0ece..efebcad 100644
 --- a/package/system/procd/Makefile
 +++ b/package/system/procd/Makefile
 @@ -8,7 +8,7 @@
  include $(TOPDIR)/rules.mk
  
  PKG_NAME:=procd
--PKG_RELEASE:=7
-+PKG_RELEASE:=8
+-PKG_RELEASE:=8
++PKG_RELEASE:=9
  
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/procd.git
 diff --git a/package/system/procd/files/procd.sh b/package/system/procd/files/procd.sh
-index 192984b..8a4e3f6 100644
+index 0e6d62a..fbeaef2 100644
 --- a/package/system/procd/files/procd.sh
 +++ b/package/system/procd/files/procd.sh
-@@ -369,6 +369,7 @@ _procd_add_mount_trigger() {
+@@ -370,6 +370,7 @@ _procd_add_mount_trigger() {
  	_procd_add_array_data "$1"
  	local action="$2"
  	local multi=0
@@ -41,7 +41,7 @@ index 192984b..8a4e3f6 100644
  	shift ; shift
  
  	json_add_array
-@@ -390,7 +391,7 @@ _procd_add_mount_trigger() {
+@@ -391,7 +392,7 @@ _procd_add_mount_trigger() {
  	[ $multi = 1 ] && json_close_array
  
  	json_add_array
@@ -50,7 +50,7 @@ index 192984b..8a4e3f6 100644
  	json_close_array
  
  	json_close_array
-@@ -407,8 +408,6 @@ _procd_add_mount_event_trigger() {
+@@ -408,8 +409,6 @@ _procd_add_mount_event_trigger() {
  	shift ; shift
  	local mountpoints="$(procd_get_mountpoints "$@")"
  	[ "${mountpoints//[[:space:]]}" ] || return 0
