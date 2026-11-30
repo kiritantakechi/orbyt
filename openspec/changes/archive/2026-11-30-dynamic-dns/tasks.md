@@ -64,9 +64,9 @@
 
   Verify: every test of 1.3 and 1.4 passes, and the suites' other tests with them. Seen 2026-11-28: the emulated R4S's services and ops suites pass, 64 tests in 49 minutes (containers 12, dynamic DNS 10, file sharing 8, monitoring 4, VPN 5, the push 25), each run gated on a quiet Mac, its load 5.6 on average and 11.5 at most during the suites; the emulated R6S, its image built the same day, passes the new module and the register's tests, 15 passed and 2 skipped (the ubsan build's), the load 4.7 on average; the unit tests pass in the sandbox, 197.
 
-- [ ] 4.2 CI's release verification: the one run on the stack's final head builds and tests both boards with this change (2026-11-19: CI runs only to verify a release; changes are verified locally until then).
+- [x] 4.2 CI's release verification: the one run on the stack's final head builds and tests both boards with this change (2026-11-19: CI runs only to verify a release; changes are verified locally until then).
 
-  Verify: every job passes; the run is recorded in `docs/ci.md` for this change.
+  Verify: every job passes; the run is recorded in `docs/ci.md` for this change. Seen: the stack's run on main at 811edcf (build 46311665624, 2026-11-30) failed the R4S's `services` job alone, in dynamic DNS's test of a redial, of a cause in ddns-scripts (dynamic-dns-ifup); main's run at 38456a2 with that change (build 46363563789, check 46363563812, 2026-11-30) is the release verification: every job passed on both boards, the upgrade drill included (`docs/ci.md`).
 
 ## Workflow follow-up
 

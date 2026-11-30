@@ -48,9 +48,11 @@
 
   Seen 2026-11-30: checks passed; spec coverage 432 covered, 38 elsewhere, 0 missing.
 
-- [ ] 3.4 CI's release verification: main's run after this change builds and tests both boards with it and with the six changes of the stack before it.
+- [x] 3.4 CI's release verification: main's run after this change builds and tests both boards with it and with the six changes of the stack before it.
 
   Verify: every job passes; the run is recorded in `docs/ci.md` for this change and in the CI task of each of the six.
+
+  Seen 2026-11-30: main's run at 38456a2 (build 46363563789, check 46363563812): every job passed on both boards in the first attempt, the upgrade drill included; the R4S's `services` job, which failed in run 46311665624, passed 95 tests, the dynamic DNS module's eleven among them, and the R6S's the same 95 (`docs/ci.md`). Recorded in the CI task of each of the six.
 
 ## Workflow follow-up
 

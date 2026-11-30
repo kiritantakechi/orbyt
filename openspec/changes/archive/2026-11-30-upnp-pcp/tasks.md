@@ -70,9 +70,9 @@
 
   Seen 2026-11-29, on the emulated R4S with the image of e4930ea, the whole suite (the Mac's load mean 4.2, max 19.1 over 291 samples): 711 passed, 4 skipped and 2 errors in 4:50:09, the network and services suites without a failure. The two errors were the upstream-bump drill's: its fixture's secrets lacked `cloudflare`, which the skeleton's templates have named since dynamic-dns ("no secret cloudflare.api_token"), a defect of the fixture and none of this change; db89acc gives the fixture what the skeleton holds, and both of the drill's tests pass on the R4S image of the stack's head (243 passed and 2 skipped with the network and services suites, honk-closed-spares 3.1). Seen 2026-11-30, on the emulated R6S with the image of the stack's head, the whole suite (load mean 6.1, max 15.9 over 281 samples): 715 passed and 3 skipped in 4:40:34, `network/test_port_mapping.py` and the register's tests among them.
 
-- [ ] 4.2 CI's release verification: the one run on the stack's final head builds and tests both boards with this change (2026-11-19: CI runs only to verify a release; changes are verified locally until then).
+- [x] 4.2 CI's release verification: the one run on the stack's final head builds and tests both boards with this change (2026-11-19: CI runs only to verify a release; changes are verified locally until then).
 
-  Verify: every job passes; the run is recorded in `docs/ci.md` for this change.
+  Verify: every job passes; the run is recorded in `docs/ci.md` for this change. Seen: the stack's run on main at 811edcf (build 46311665624, 2026-11-30) failed the R4S's `services` job alone, in dynamic DNS's test of a redial, of a cause in ddns-scripts (dynamic-dns-ifup); main's run at 38456a2 with that change (build 46363563789, check 46363563812, 2026-11-30) is the release verification: every job passed on both boards, the upgrade drill included (`docs/ci.md`).
 
 ## Workflow follow-up
 

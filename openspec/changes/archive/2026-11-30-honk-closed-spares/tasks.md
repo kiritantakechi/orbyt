@@ -48,9 +48,9 @@
 
   Seen 2026-11-30: it passes on this change's head (spec coverage: 437 covered, 38 elsewhere, none missing).
 
-- [ ] 3.4 CI's release verification: the run that verifies the release this change lands in builds and tests both boards with it (2026-11-19: CI runs only to verify a release; changes are verified locally until then).
+- [x] 3.4 CI's release verification: the run that verifies the release this change lands in builds and tests both boards with it (2026-11-19: CI runs only to verify a release; changes are verified locally until then).
 
-  Verify: every job passes; the run is recorded in `docs/ci.md` for this change.
+  Verify: every job passes; the run is recorded in `docs/ci.md` for this change. Seen: the stack's run on main at 811edcf (build 46311665624, 2026-11-30) failed the R4S's `services` job alone, in dynamic DNS's test of a redial, of a cause in ddns-scripts (dynamic-dns-ifup); main's run at 38456a2 with that change (build 46363563789, check 46363563812, 2026-11-30) is the release verification: every job passed on both boards, the upgrade drill included (`docs/ci.md`).
 
 ## Workflow follow-up
 

@@ -96,9 +96,9 @@
 
   Verify: every test of 1.2 and 1.3 passes, and the suites' other tests with them. Seen 2026-11-29, both boards' images built from the change with its five package patches and the LuCI one. The R4S: the services and ops suites, 105 tests in 85 minutes with the load at a mean of 4.3 (9.5 at most), 104 passed; the one that failed was "A download through the proxy", by the test's own instrument (1.2), and with the proxied download on the probe's connection the module's eight tests and the probe's 23 unit tests passed (11 minutes, load 3.1, 5.5 at most). The R6S: the accounting's eight tests, the terminal's eleven and the register's five passed, two skipped (3.9), in 11 minutes, load 3.7 (5.6 at most).
 
-- [ ] 4.2 CI's release verification: the one run on the stack's final head builds and tests both boards with this change (2026-11-19: CI runs only to verify a release; changes are verified locally until then).
+- [x] 4.2 CI's release verification: the one run on the stack's final head builds and tests both boards with this change (2026-11-19: CI runs only to verify a release; changes are verified locally until then).
 
-  Verify: every job passes; the run is recorded in `docs/ci.md` for this change.
+  Verify: every job passes; the run is recorded in `docs/ci.md` for this change. Seen: the stack's run on main at 811edcf (build 46311665624, 2026-11-30) failed the R4S's `services` job alone, in dynamic DNS's test of a redial, of a cause in ddns-scripts (dynamic-dns-ifup); main's run at 38456a2 with that change (build 46363563789, check 46363563812, 2026-11-30) is the release verification: every job passed on both boards, the upgrade drill included (`docs/ci.md`).
 
 ## Workflow follow-up
 

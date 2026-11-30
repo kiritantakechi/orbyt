@@ -84,9 +84,9 @@
 
   Verify: every test of 1.5 and 1.6 passes, and the suites' other tests with them. Seen 2026-11-28: the emulated R4S's services and ops suites, the register's tests, the patch series' and the unit tests ran in one, 289 tests in 65 minutes: 286 passed, 2 skipped (the ubsan build's) and 1 failed, services/vpn's "Remote device connects", whose search of the image's `/etc` for `private_key` found the option of that name in OpenSSL's own configuration, new in the image; the test now reads `/etc/config`, where a key would be, and the module's 5 tests pass on both boards. Certificates 11, containers 12, dynamic DNS 10, file sharing 8, monitoring 4, the push 25; each run gated on a quiet Mac, its load 6.1 on average and 11.9 at most during the suites. The emulated R6S, its image built the same day, passes the new module, services/vpn and the register's tests, 21 passed and 2 skipped (the ubsan build's), the load 5.4 on average and 7.2 at most.
 
-- [ ] 4.2 CI's release verification: the one run on the stack's final head builds and tests both boards with this change (2026-11-19: CI runs only to verify a release; changes are verified locally until then).
+- [x] 4.2 CI's release verification: the one run on the stack's final head builds and tests both boards with this change (2026-11-19: CI runs only to verify a release; changes are verified locally until then).
 
-  Verify: every job passes; the run is recorded in `docs/ci.md` for this change.
+  Verify: every job passes; the run is recorded in `docs/ci.md` for this change. Seen: the stack's run on main at 811edcf (build 46311665624, 2026-11-30) failed the R4S's `services` job alone, in dynamic DNS's test of a redial, of a cause in ddns-scripts (dynamic-dns-ifup); main's run at 38456a2 with that change (build 46363563789, check 46363563812, 2026-11-30) is the release verification: every job passed on both boards, the upgrade drill included (`docs/ci.md`).
 
 ## Workflow follow-up
 

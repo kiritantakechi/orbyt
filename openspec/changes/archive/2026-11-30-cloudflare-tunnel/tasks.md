@@ -76,9 +76,9 @@
 
   Verify: every test of 1.2 and 1.3 passes, and the suites' other tests with them. Seen 2026-11-28: on the emulated R4S, the services and ops suites with the register's tests, the patch series' and the unit tests: 302 passed, 2 skipped (the two that only a UBSan build's traps make sense of), in 74 minutes, the Mac's load mean 5.2, at most 16.7, over 75 samples. On the emulated R6S, the new module and the register's tests: 16 passed, 2 skipped, the load mean 2.9, at most 4.4.
 
-- [ ] 4.2 CI's release verification: the one run on the stack's final head builds and tests both boards with this change (2026-11-19: CI runs only to verify a release; changes are verified locally until then).
+- [x] 4.2 CI's release verification: the one run on the stack's final head builds and tests both boards with this change (2026-11-19: CI runs only to verify a release; changes are verified locally until then).
 
-  Verify: every job passes; the run is recorded in `docs/ci.md` for this change.
+  Verify: every job passes; the run is recorded in `docs/ci.md` for this change. Seen: the stack's run on main at 811edcf (build 46311665624, 2026-11-30) failed the R4S's `services` job alone, in dynamic DNS's test of a redial, of a cause in ddns-scripts (dynamic-dns-ifup); main's run at 38456a2 with that change (build 46363563789, check 46363563812, 2026-11-30) is the release verification: every job passed on both boards, the upgrade drill included (`docs/ci.md`).
 
 ## Workflow follow-up
 
