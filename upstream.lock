@@ -2,7 +2,7 @@
 #   <name> <git-url> <commit-sha> <commit-epoch>
 # The openwrt commit epoch is the build's SOURCE_DATE_EPOCH.
 # Update only through the weekly bump (see docs/upstream-lock.md).
-openwrt     https://github.com/openwrt/openwrt.git               058da17df29908b0b77099fb522823723c385a5e 1794826830
-packages    https://github.com/openwrt/packages.git              c837db774dd0473b655e272a0829f341a44f2ba7 1794811453
-luci        https://github.com/openwrt/luci.git                  85c7f60405d8f6dab5b2805151d9b334731ba0a3 1794655538
-daeuniverse https://github.com/daeuniverse/openwrt-packages.git  bb039381d2ae9a84dd0c40607c00ccf9fd9fdabf 1794610022
+openwrt     https://github.com/openwrt/openwrt.git               20ce29310bc9354c93caab8e72dfffcb6fcdc2e8 1796043084
+packages    https://github.com/openwrt/packages.git              ea3e1b65c2999cf748b1af4a8be72a8beb418c7b 1796040761
+luci        https://github.com/openwrt/luci.git                  50e4585f1064f27edb054f7469d6751e3b5fef1b 1796040168
+daeuniverse https://github.com/daeuniverse/openwrt-packages.git  2feceaca37f9f54754a95a574a86220f508854ac 1795615763
