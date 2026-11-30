@@ -29,8 +29,8 @@ Each of these is named after the board's OpenWrt device. One checksum file SHALL
 - **WHEN** the publishing flow lacks the signed build of a board
 - **THEN** publishing fails and no Release is created
 
-### Requirement: Candidates and stable releases
-Builds from bump PRs SHALL be published as prereleases (candidates); builds made after merging into the main branch SHALL be published as stable releases. A Release SHALL be published only from a commit that is current for its branch when publishing starts: the commit the branch holds, or one the branch has moved past by commits that change only files the build workflow does not run for, such as documentation. Its tag SHALL point at the commit that was built. A run of a commit its branch has moved past by a change to a file the build workflow runs for, a re-run among them, MUST NOT publish.
+### Requirement: Candidates from bump PRs, stable releases from main
+Builds from bump PRs SHALL be published as prereleases (candidates); builds made after merging into the main branch SHALL be published as stable releases.
 
 #### Scenario: PR build
 - **WHEN** the build of a bump PR finishes signing
@@ -39,6 +39,9 @@ Builds from bump PRs SHALL be published as prereleases (candidates); builds made
 #### Scenario: Post-merge build
 - **WHEN** the main-branch build after the PR is merged finishes signing
 - **THEN** it is published as a stable release and becomes the latest stable release
+
+### Requirement: A Release from a current commit alone
+A Release SHALL be published only from a commit that is current for its branch when publishing starts: the commit the branch holds, or one the branch has moved past by commits that change only files the build workflow does not run for, such as documentation. Its tag SHALL point at the commit that was built. A run of a commit its branch has moved past by a change to a file the build workflow runs for, a re-run among them, MUST NOT publish.
 
 #### Scenario: A run its branch has moved past
 - **WHEN** a run's publishing starts after its branch has moved to a newer commit that changes a file the build workflow runs for

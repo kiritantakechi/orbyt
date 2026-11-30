@@ -23,8 +23,8 @@ Each signing SHALL require explicit approval from a repository maintainer. Witho
 - **WHEN** the build completes and the maintainer does not approve signing
 - **THEN** the signing job stays in the waiting state and produces no signed artifacts
 
-### Requirement: Signing targets
-For every board's build, the signing job SHALL sign all package indexes with the release apk key, and the factory image and the upgrade image with the release firmware key. Before signing, it MUST verify that every file its board's build manifest lists, these artifacts among them, matches the checksum recorded there. It SHALL take each build as the build of the board its artifact is named after, refuse a manifest that names another board, a malformed checksum line or a file that is no plain path inside the build, and pass on only the files the manifest lists.
+### Requirement: Indexes and images signed once verified
+For every board's build, the signing job SHALL sign all package indexes with the release apk key, and the factory image and the upgrade image with the release firmware key. Before signing, it MUST verify that every file its board's build manifest lists, these artifacts among them, matches the checksum recorded there.
 
 #### Scenario: Artifact does not match the manifest
 - **WHEN** the checksum of an artifact to be signed differs from the record in the build manifest
@@ -33,6 +33,9 @@ For every board's build, the signing job SHALL sign all package indexes with the
 #### Scenario: Signed package index
 - **WHEN** a device with only the release public key installed reads the signed package index
 - **THEN** the index signature verifies
+
+### Requirement: Only its board's listed files signed
+The signing job SHALL take each build as the build of the board its artifact is named after, refuse a manifest that names another board, a malformed checksum line or a file that is no plain path inside the build, and pass on only the files the manifest lists.
 
 #### Scenario: A build of another board
 - **WHEN** a build's artifact is named after no board, or its manifest names another board than its artifact does
