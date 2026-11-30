@@ -677,11 +677,11 @@ Verification log: without the patch, on the R4S, aardvark-dns ran in `/services/
 
 Patch: `patches/packages/0010-libpfring-build-against-Linux-6.18.57-and-later.patch` (adds the package patch `902-pf_ring-bind-with-the-address-type-of-the-kernel.patch`), for ntop/PF_RING, carried by openwrt/packages until then.
 
-Problem: `proto_ops.bind` takes a `struct sockaddr_unsized *` in mainline since 6.19 (0e50474fa514), and 6.18.57 took that change as a dependency of a Bluetooth fix (946dc5835c8f). PF_RING 9.2.0's `ring_bind` still takes a `struct sockaddr *`, and GCC rejects the initializer of `ring_ops.bind` as an incompatible pointer type. PF_RING's development branch has the new type from 6.19.0 on, which leaves out the stable releases that took it.
+Problem: `proto_ops.bind` takes a `struct sockaddr_unsized *` in mainline since 6.19 (0e50474fa514), and 6.18.57 took that change as a dependency of a Bluetooth fix (946dc5835c8f). PF_RING 9.4.0 declares `ring_bind` with the new type from 6.19.0 on, which leaves out the stable releases that took it: there its `ring_bind` still takes a `struct sockaddr *`, and GCC rejects the initializer of `ring_ops.bind` as an incompatible pointer type.
 
 Why it matters here: the `ci` profile sets `CONFIG_ALL_KMODS`, so this one module stopped the firmware build on kernel 6.18.60.
 
-What the patch does: `ring_bind` is declared with the new type from 6.18.57 on, in the version check `pf_ring.c` uses throughout; it already has one on a stable release, 6.5.3 for `sendpage`. The body reads the same in both types. `PKG_RELEASE` goes to 2.
+What the patch does: `ring_bind` is declared with the new type from 6.18.57 on, its version check starting there instead of at 6.19.0; `pf_ring.c` already has one on a stable release, 6.5.3 for `sendpage`. The body reads the same in both types. `PKG_RELEASE` goes to 2. Until the bump of 2026-11-30, on PF_RING 9.2.0, which had no check, the patch added it.
 
 Verification log: the module is built by both boards' `ci` builds on 6.18.60.
 
