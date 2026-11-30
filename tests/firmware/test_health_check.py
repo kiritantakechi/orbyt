@@ -99,7 +99,9 @@ def test_slow_registered_check(router: Router) -> None:
 
 
 @spec(
-    CAPABILITY, "Result handling by trial boot state", "Check passes during trial boot"
+    CAPABILITY,
+    "A result handled by the trial boot state",
+    "Check passes during trial boot",
 )
 def test_pass_confirms_the_slot(router: Router) -> None:
     running = slot(router)
@@ -114,7 +116,9 @@ def test_pass_confirms_the_slot(router: Router) -> None:
 
 
 @spec(
-    CAPABILITY, "Result handling by trial boot state", "Check fails during trial boot"
+    CAPABILITY,
+    "A result handled by the trial boot state",
+    "Check fails during trial boot",
 )
 def test_trial_failure_reboots(router: Router) -> None:
     running = slot(router)
@@ -172,9 +176,7 @@ def test_a_service_up_after_the_check_began_passes(router: Router) -> None:
     assert getenv(router, "upgrade_available") == "0"
 
 
-@spec(
-    CAPABILITY, "Result handling by trial boot state", "Clock set during a trial boot"
-)
+@spec(CAPABILITY, "Time limits on a steady clock", "Clock set during a trial boot")
 def test_a_clock_set_forward_does_not_end_a_trial(router: Router) -> None:
     running = slot(router)
     setenv(router, boot_slot=running, upgrade_available=1, bootcount=0)
@@ -210,7 +212,7 @@ def test_a_clock_set_forward_does_not_end_a_trial(router: Router) -> None:
 
 @spec(
     CAPABILITY,
-    "Result handling by trial boot state",
+    "Only the slot the checks began on confirmed",
     "A switch written during the checks",
 )
 def test_a_switch_written_during_the_checks_stays(router: Router) -> None:
@@ -247,7 +249,7 @@ def test_a_switch_written_during_the_checks_stays(router: Router) -> None:
 
 @spec(
     CAPABILITY,
-    "Result handling by trial boot state",
+    "A result handled by the trial boot state",
     "Check fails on a confirmed system",
 )
 def test_confirmed_failure_only_records(router: Router) -> None:
@@ -260,7 +262,9 @@ def test_confirmed_failure_only_records(router: Router) -> None:
 
 
 @spec(
-    CAPABILITY, "Result handling by trial boot state", "Environment that cannot be read"
+    CAPABILITY,
+    "No reboot for an environment out of reach",
+    "Environment that cannot be read",
 )
 def test_an_environment_that_cannot_be_read_is_a_failure(router: Router) -> None:
     running = slot(router)
@@ -277,7 +281,7 @@ def test_an_environment_that_cannot_be_read_is_a_failure(router: Router) -> None
 
 @spec(
     CAPABILITY,
-    "Result handling by trial boot state",
+    "No reboot for an environment out of reach",
     "Confirmation that cannot be written",
 )
 def test_a_confirmation_that_cannot_be_written_is_a_failure(router: Router) -> None:

@@ -109,7 +109,7 @@ def _image_field(router: Router, image: str, field: str) -> str:
     return router.run(f"podman image inspect --format '{{{{{field}}}}}' {image}")
 
 
-@spec(CAPABILITY, "Container storage on the data disk", "Pull an image")
+@spec(CAPABILITY, "Containers stored on the data disk", "Pull an image")
 def test_pull_goes_to_the_data_disk(storage: Online, fresh_image: str) -> None:
     router = storage.router
     mark = scratch(f"pull-{time.time_ns()}")
@@ -229,7 +229,9 @@ def test_honk_restarts_beside_the_pods(pod: Online) -> None:
 
 
 @spec(
-    CAPABILITY, "Declarative definition and autostart on boot", "Declaration unchanged"
+    CAPABILITY,
+    "Containers declared on the data disk and started on boot",
+    "Declaration unchanged",
 )
 def test_unchanged_declaration_is_not_rebuilt(pod: Online) -> None:
     router = pod.router
@@ -250,7 +252,7 @@ def test_unchanged_declaration_is_not_rebuilt(pod: Online) -> None:
 
 @spec(
     CAPABILITY,
-    "Declarative definition and autostart on boot",
+    "Containers declared on the data disk and started on boot",
     "A declaration that cannot start",
 )
 def test_a_declaration_that_cannot_start_keeps_no_other_down(pod: Online) -> None:
@@ -278,7 +280,7 @@ def test_a_declaration_that_cannot_start_keeps_no_other_down(pod: Online) -> Non
 
 @spec(
     CAPABILITY,
-    "Declarative definition and autostart on boot",
+    "A container restarted after a service's container ended",
     "A service's container ended",
 )
 def test_the_network_s_dns_outlives_a_service_s_container(pod: Online) -> None:
@@ -302,7 +304,11 @@ def test_the_network_s_dns_outlives_a_service_s_container(pod: Online) -> None:
     assert app.ADDRESS in answer, answer
 
 
-@spec(CAPABILITY, "Declarative definition and autostart on boot", "Start on boot")
+@spec(
+    CAPABILITY,
+    "Containers declared on the data disk and started on boot",
+    "Start on boot",
+)
 def test_pod_starts_on_boot(pod: Online) -> None:
     before = app.wait_running(pod.router)
     pod.reboot()
@@ -321,7 +327,7 @@ def test_no_native_apps(pod: Online) -> None:
 
 @spec(
     CAPABILITY,
-    "Container storage on the data disk",
+    "Runtime commands that start at the same time",
     "Runtime commands at the same time",
 )
 def test_runtime_commands_at_the_same_time(online: Online, data_disk: Disk) -> None:

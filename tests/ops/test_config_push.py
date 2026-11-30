@@ -253,7 +253,7 @@ def pushed(
     cloudflare_edge.forget(network.layout.cloudflare_edge)
 
 
-@spec(CAPABILITY, "Secrets stored encrypted", "Scan the private repository")
+@spec(CAPABILITY, "Secrets committed encrypted", "Scan the private repository")
 def test_no_secret_in_the_history(pushed: Pushed, tmp_path: Path) -> None:
     def leaks(directory: Path) -> str | None:
         """Return gitleaks' findings in ``directory``, or None.
@@ -402,7 +402,7 @@ def test_an_uncommitted_change_to_another_package_stays(pushed: Pushed) -> None:
         router.run("uci revert system")
 
 
-@spec(CAPABILITY, "Roll back on service failure", "Service reload fails")
+@spec(CAPABILITY, "A failed service's configuration restored", "Service reload fails")
 def test_a_service_that_fails_is_put_back(pushed: Pushed) -> None:
     router = pushed.router
     before = (
@@ -432,7 +432,7 @@ def test_a_service_that_fails_is_put_back(pushed: Pushed) -> None:
     )
 
 
-@spec(CAPABILITY, "Secrets stored encrypted", "Secrets on the device")
+@spec(CAPABILITY, "Secrets on the device for root alone", "Secrets on the device")
 def test_secrets_on_the_device_are_root_s(pushed: Pushed) -> None:
     router = pushed.router
     auth_key = preauth_key(pushed.online.network)
@@ -520,7 +520,7 @@ def test_secrets_on_the_device_are_root_s(pushed: Pushed) -> None:
     assert entry == _pwddb_entry(router, reference, added), entry
 
 
-@spec(CAPABILITY, "Roll back on service failure", "Tailscale login fails")
+@spec(CAPABILITY, "A failed service's configuration restored", "Tailscale login fails")
 def test_a_refused_tailscale_login_is_put_back(pushed: Pushed) -> None:
     router = pushed.router
     until(
@@ -570,7 +570,7 @@ def _command_ahead_of_reloads(router: Router, package: str) -> Generator[None]:
 
 @spec(
     CAPABILITY,
-    "Roll back on service failure",
+    "Every reloaded service checked",
     "A service that stops with its new configuration",
 )
 def test_a_service_that_stops_is_put_back(pushed: Pushed) -> None:
@@ -593,7 +593,11 @@ def test_a_service_that_stops_is_put_back(pushed: Pushed) -> None:
     )
 
 
-@spec(CAPABILITY, "Roll back on service failure", "honk off before a failed push")
+@spec(
+    CAPABILITY,
+    "A failed service's configuration restored",
+    "honk off before a failed push",
+)
 def test_a_honk_that_was_off_is_put_back_off(pushed: Pushed) -> None:
     router = pushed.router
     router.run("/etc/init.d/honk disable && /etc/init.d/honk stop")

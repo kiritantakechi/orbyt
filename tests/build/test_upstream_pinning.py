@@ -24,7 +24,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 CAPABILITY = "build/upstream-pinning"
-REQUIREMENT = "Every patch states its upstream status"
+STATUS = "An upstream status in every patch"
+WRITE_UP = "A write-up for every patch meant for upstream"
 # A user's git configuration: it fixes whitespace on apply, signs every
 # commit with a signing program that fails, and converts line endings on
 # checkout.
@@ -39,19 +40,19 @@ autocrlf = true
 """
 
 
-@spec(CAPABILITY, REQUIREMENT, "Patch without a status")
+@spec(CAPABILITY, STATUS, "Patch without a status")
 def test_every_patch_states_its_status() -> None:
     patches = repository_patches()
     assert patches
     assert unstated(patches) == []
 
 
-@spec(CAPABILITY, REQUIREMENT, "Patch meant for upstream without a write-up")
+@spec(CAPABILITY, WRITE_UP, "Patch meant for upstream without a write-up")
 def test_patches_meant_for_upstream_have_their_write_ups() -> None:
     assert without_write_up(repository_patches(), write_ups(DOC.read_text())) == []
 
 
-@spec(CAPABILITY, REQUIREMENT, "Write-up without a patch")
+@spec(CAPABILITY, WRITE_UP, "Write-up without a patch")
 def test_every_write_up_names_its_patch() -> None:
     assert without_patch(repository_patches(), write_ups(DOC.read_text())) == []
 

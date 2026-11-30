@@ -19,49 +19,49 @@ by = "build.yml host-toolchain restores the toolchain cache; firmware builds on 
 
 [[scenario]]
 capability = "build/ci"
-requirement = "Cache keyed on actual inputs"
+requirement = "Host stage cache keyed on the sources it builds"
 scenario = "Only the packages feed updated"
 by = "tests/unit/test_toolchain_key.py: a change to the packages feed outside lang/golang and lang/rust keeps the key, as one to either moves it"
 
 [[scenario]]
 capability = "build/ci"
-requirement = "Cache keyed on actual inputs"
+requirement = "Host stage cache keyed on the sources it builds"
 scenario = "Toolchain inputs change"
 by = "tests/unit/test_toolchain_key.py: each of the tree's inputs and the host environment moves the key; build.yml host-toolchain rebuilds on a key miss: cold in run 37143040755, from its own compiler cache in run 37166467868, whose toolchain-build.sh had changed (docs/ci.md)"
 
 [[scenario]]
 capability = "build/ci"
-requirement = "Cache keyed on actual inputs"
+requirement = "Host stage cache keyed on the sources it builds"
 scenario = "A build file of OpenWrt changes"
 by = "tests/unit/test_toolchain_key.py: a change to rules.mk, include/ or scripts/ of the tree moves the key"
 
 [[scenario]]
 capability = "build/ci"
-requirement = "Cache keyed on actual inputs"
+requirement = "Host stage cache keyed on its target and configuration"
 scenario = "A comment of a seed changes"
 by = "scripts/toolchain-key.sh hashes the board-neutral configuration's option lines alone, CONFIG_X=... and '# CONFIG_X is not set' (honk-hardening D9). 2026-11-16 on the VM: a comment appended to config/toolchain.seed kept the key toolchain-e1181189, and an option appended moved it to toolchain-6319fef7; CI run 43734941561 had rebuilt the host stage for a comment of config/datapath.seed alone"
 
 [[scenario]]
 capability = "build/ci"
-requirement = "Cache keyed on actual inputs"
+requirement = "Host stage cache keyed on its target and configuration"
 scenario = "Kernel version of the target changes"
 by = "scripts/toolchain-key.sh hashes the makefiles of the target and subtarget the board-neutral configuration selects (release-integrity D6). 2026-10-26 on the VM, a commit of the build tree with KERNEL_PATCHVER:=6.12 in target/linux/rockchip/Makefile, and nothing else changed, moved the key from toolchain-a6aa8826 to toolchain-f9e2682d"
 
 [[scenario]]
 capability = "build/ci"
-requirement = "Cache keyed on actual inputs"
+requirement = "Host stage cache keyed on its target and configuration"
 scenario = "A device added to the target"
 by = "scripts/toolchain-key.sh reads no file of the target's image/ directory, which defines its devices (release-integrity D6). 2026-10-26 on the VM, a commit of the build tree that added a device to target/linux/rockchip/image/armv8.mk kept the key toolchain-a6aa8826"
 
 [[scenario]]
 capability = "build/ci"
-requirement = "Cache keyed on actual inputs"
+requirement = "A compiler cache for each stage"
 scenario = "One compiler cache per stage"
 by = "build.yml's caches job: after run 37143040755 the ref held one compiler cache for the host stage and one for each board, each trimmed to what its build used (ORBYT_COMPILER_CACHE_TRIM); later runs keep the newest of each (docs/ci.md, Cache usage)"
 
 [[scenario]]
 capability = "build/ci"
-requirement = "Cache keyed on actual inputs"
+requirement = "A compiler cache for each stage"
 scenario = "Rebuild from warm compiler caches"
 by = "VM, 2026-10-04: the R4S built again from an empty build directory, every cache warm: sccache served all 404 Rust compiles, Go compiled no package anew, and ccache missed 2 of 15,264 calls, both of ncurses's lib_gen.c, which ncurses generates anew in every build, naming a temporary file after its PID. CI run 37181836494, from the caches run 37166467868 left with the same toolchain: ccache missed 6 and 3 of about 23,790 calls, sccache none, and Go compiled one package anew per board (docs/ci.md)"
 
@@ -111,25 +111,25 @@ by = "every CI job of build.yml: each starts from a fresh checkout, fetch and pa
 
 [[scenario]]
 capability = "build/environment"
-requirement = "Rebuild only what changed"
+requirement = "Only what a change affects rebuilt"
 scenario = "Build again without changes"
 by = "local VM, 2026-10-04: just build r4s dev with nothing changed took 5 min 37 s; its time report held only the kernel's two forced passes, 2.5 s, which skip kbuild, and its compiler caches saw no compile (docs/dev-setup.md)"
 
 [[scenario]]
 capability = "build/environment"
-requirement = "Rebuild only what changed"
+requirement = "Packages compiled anew with a changed toolchain"
 scenario = "Change a toolchain patch"
 by = "local VM, 2026-10-13 (build-integrity task 1.3, docs/patches.md patch 0038): with a no-op GCC patch added, just build r4s dev built the toolchain anew and compiled all 475 stages of the R4S (ccache 14.8 %), and just build r6s dev kept that toolchain and compiled all 481 of the R6S (15.9 %); with the patch removed, the R4S's build built the toolchain anew again and both boards compiled every stage anew (ccache 99.99 %, the earlier toolchain's entries)"
 
 [[scenario]]
 capability = "build/ci"
-requirement = "Main's caches kept whole"
+requirement = "Main's caches kept while branches run"
 scenario = "A branch runs while main's caches fill the quota"
 by = "build.yml run 38305783785, build-integrity's branch, 2026-10-13: with main's five caches of 7.6 GB present, the host stage saved the toolchain and its compiler cache (1.6 GB fit), the firmware jobs saved neither their compiler caches (3.2 and 3.4 GB) nor the download cache (7.0 GB), as 9.9 GB were present, and passed on what they restored; every cache of main was still there after the run (docs/ci.md)"
 
 [[scenario]]
 capability = "build/environment"
-requirement = "Rebuild only what changed"
+requirement = "Only what a change affects rebuilt"
 scenario = "Change the compiler flags"
 by = "local VM, 2026-10-04: dropping -fno-plt from config/toolchain.seed built the toolchains anew, recorded the flags without it, and prepared all 132 target packages of the R4S again; restoring it did the same (docs/patches.md, patch 0011)"
 
@@ -247,3 +247,20 @@ capability = "release/signing"
 requirement = "Every signing requires manual approval"
 scenario = "No approval"
 by = "the release-signing environment's required reviewers; scripts/github-audit.sh reads them back (check.yml, weekly)"
+
+# quality/undefined-behavior: the collection of a build's warnings, on logs a unit
+# test writes.
+
+[[scenario]]
+capability = "quality/undefined-behavior"
+requirement = "The UB-indicative options"
+scenario = "A warning of another option"
+by = "tests/unit/test_warnings.py: of a log's style warning, error and UB-indicative warning, the last alone is collected"
+
+# testing/emulation: the machine's description, which needs no emulator to read.
+
+[[scenario]]
+capability = "testing/emulation"
+requirement = "The image as the board's boot disk"
+scenario = "The machine given to QEMU"
+by = "tests/unit/test_prepare.py: each board's machine has the board's kind of boot disk on an SD host controller, and gives QEMU the firmware and a device tree, and no kernel, initial RAM disk or kernel command line"

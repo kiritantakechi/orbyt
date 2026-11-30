@@ -60,7 +60,7 @@ def _step(job: dict[str, Any], name: str) -> dict[str, Any]:
     return next(step for step in job["steps"] if step.get("name") == name)
 
 
-@spec(CAPABILITY, "Image and kmods from the same build", "Complete manifest")
+@spec(CAPABILITY, "Image and kmods under one manifest", "Complete manifest")
 def test_the_manifest_describes_the_build(
     router: Router, build_output: Path, manifest: Manifest
 ) -> None:
@@ -109,7 +109,9 @@ CHANGES = {
 }
 
 
-@spec(CAPABILITY, "Image and kmods from the same build", "A file not committed")
+@spec(
+    CAPABILITY, "A changed working tree marked in the manifest", "A file not committed"
+)
 @pytest.mark.parametrize("change", CHANGES)
 def test_the_commit_a_build_names(tmp_path: Path, change: str) -> None:
     written, staged, dirty = CHANGES[change]
@@ -139,7 +141,7 @@ def test_the_commit_a_build_names(tmp_path: Path, change: str) -> None:
     assert result.stdout == f"{commit}{'-dirty' if dirty else ''}\n"
 
 
-@spec(CAPABILITY, "Main's caches kept whole", "A merged branch")
+@spec(CAPABILITY, "Caches of ended branches deleted", "A merged branch")
 def test_main_deletes_merged_branches_caches(tmp_path: Path) -> None:
     compare = {
         "merged": "behind",
@@ -169,7 +171,7 @@ def test_main_deletes_merged_branches_caches(tmp_path: Path) -> None:
     ]
 
 
-@spec(CAPABILITY, "Main's caches kept whole", "A closed pull request")
+@spec(CAPABILITY, "Caches of ended branches deleted", "A closed pull request")
 def test_main_deletes_closed_pull_requests_caches(tmp_path: Path) -> None:
     repository = Repository(pulls={"1": "closed", "2": "open"})
     for number in repository.pulls:
@@ -182,7 +184,7 @@ def test_main_deletes_closed_pull_requests_caches(tmp_path: Path) -> None:
     assert sorted(ref for ref, _ in left) == [MAIN, "refs/pull/2/merge"]
 
 
-@spec(CAPABILITY, "Cache keyed on actual inputs", "Stage names with a hyphen")
+@spec(CAPABILITY, "A compiler cache for each stage", "Stage names with a hyphen")
 def test_a_stage_named_with_a_hyphen_keeps_its_newest_cache(tmp_path: Path) -> None:
     repository = Repository()
     repository.cache(MAIN, "toolchain-1")
@@ -216,7 +218,9 @@ def _caches_of_a_rerun(repository: Repository, ref: str) -> None:
             repository.cache(ref, f"compiler-cache-{stage}-settings-{run}")
 
 
-@spec(CAPABILITY, "Cache keyed on actual inputs", "A re-run of a superseded run")
+@spec(
+    CAPABILITY, "Caches deleted by a current run alone", "A re-run of a superseded run"
+)
 @pytest.mark.parametrize("ref", ["refs/heads/feature", MAIN])
 def test_a_superseded_run_prunes_nothing(tmp_path: Path, ref: str) -> None:
     branch = ref.removeprefix("refs/heads/")
@@ -243,7 +247,11 @@ def test_a_superseded_run_prunes_nothing(tmp_path: Path, ref: str) -> None:
     assert len(left) == len(repository.caches)
 
 
-@spec(CAPABILITY, "Main's caches kept whole", "Room for the jobs that save at once")
+@spec(
+    CAPABILITY,
+    "Main's caches kept while branches run",
+    "Room for the jobs that save at once",
+)
 @pytest.mark.parametrize(("savers", "save"), [("1", "true"), ("2", "false")])
 def test_room_counts_every_job_that_saves(
     tmp_path: Path, savers: str, save: str
@@ -276,7 +284,9 @@ def test_room_counts_every_job_that_saves(
 
 
 @spec(
-    CAPABILITY, "Main's caches kept whole", "A job that fails before its downloads end"
+    CAPABILITY,
+    "Main's caches kept while branches run",
+    "A job that fails before its downloads end",
 )
 def test_a_download_cache_follows_every_download() -> None:
     firmware = _workflow()["jobs"]["firmware"]

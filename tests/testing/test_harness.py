@@ -173,7 +173,9 @@ def _wheel(directory: Path, name: str) -> Path:
     return wheel
 
 
-@spec(CAPABILITY, "Fixtures by layer", "Fixture defined in the root configuration")
+@spec(
+    CAPABILITY, "Fixtures in their layer", "Fixture defined in the root configuration"
+)
 def test_a_fixture_in_the_root_configuration_fails(demo: tuple[Path, Path]) -> None:
     openspec, tests = demo
     shutil.copytree(TESTS_DIR / "orbyt_tests", tests / "orbyt_tests")
@@ -500,7 +502,11 @@ NEVER_REBOOTING = "this command ends without a reboot"
 SECTION = re.compile(r"(?ms)^--- (.+?)\n(.*?)(?=^--- |\Z)")
 
 
-@spec(CAPABILITY, "Failures name the router's state", "A reboot that does not come")
+@spec(
+    CAPABILITY,
+    "A reboot that does not come names its command",
+    "A reboot that does not come",
+)
 def test_a_reboot_that_does_not_come_names_its_command(router: Router) -> None:
     previous_boot = router.boot_id()
     command = f"echo '{NEVER_REBOOTING}'; exit 3"
@@ -599,7 +605,7 @@ def _call_report(
 
 @spec(
     CAPABILITY,
-    "Failures name the router's state",
+    "A failing test shows the router's state",
     "A failing test with the router online",
 )
 def test_a_failing_online_test_names_the_datapath(online: Online) -> None:
@@ -622,7 +628,7 @@ REPORT_SECONDS = 20.0
 
 @spec(
     CAPABILITY,
-    "Failures name the router's state",
+    "A failing test shows the router's state",
     "A failing test with the router unreachable",
 )
 def test_a_report_of_an_unreachable_router_is_quick(online: Online) -> None:
@@ -663,7 +669,11 @@ def test_a_setup_that_fails_halfway_leaves_no_tunnel(online: Online) -> None:
     assert peer.run("ip", "-o", "link", "show", "type", "wireguard") == ""
 
 
-@spec(CAPABILITY, "Fixtures by layer", "A test that would reset a module's router")
+@spec(
+    CAPABILITY,
+    "No reset of a router a module keeps",
+    "A test that would reset a module's router",
+)
 def test_a_reset_of_a_module_s_router_is_refused() -> None:
     held = cast("Router", SimpleNamespace(holder="testing.test_demo"))
     with pytest.raises(

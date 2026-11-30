@@ -249,7 +249,11 @@ def test_the_sync_waits_for_the_proxy(
     assert stand_in.current() == tag
 
 
-@spec(CAPABILITY, "Activate only when complete and verified", "Sync interrupted midway")
+@spec(
+    CAPABILITY,
+    "A release current only when complete and verified",
+    "Sync interrupted midway",
+)
 def test_an_interrupted_sync_changes_nothing(
     stand_in: Releases, data_disk: Disk
 ) -> None:
@@ -280,7 +284,7 @@ def test_an_interrupted_sync_changes_nothing(
 
 @spec(
     CAPABILITY,
-    "Activate only when complete and verified",
+    "A release current only when complete and verified",
     "File that does not match the manifest",
 )
 def test_a_file_that_does_not_match_is_refused(
@@ -326,7 +330,7 @@ def _with_member(archive: Path, name: str, kind: bytes) -> None:
 
 @spec(
     CAPABILITY,
-    "Activate only when complete and verified",
+    "Nothing downloaded beside the manifest's files",
     "Package archive that carries more than packages",
 )
 @pytest.mark.parametrize(
@@ -352,7 +356,7 @@ def test_a_package_archive_with_more_is_refused(
 
 @spec(
     CAPABILITY,
-    "Activate only when complete and verified",
+    "Nothing downloaded beside the manifest's files",
     "Release name that is no file name",
 )
 @pytest.mark.parametrize("name", NOT_FILE_NAMES, ids=("parent", "path", "quote"))
@@ -551,7 +555,7 @@ def test_another_board_s_build_is_refused(
 
 @spec(
     CAPABILITY,
-    "Activate only when complete and verified",
+    "A release current only when complete and verified",
     "Power cut right after a sync",
 )
 def test_a_release_survives_a_power_cut(

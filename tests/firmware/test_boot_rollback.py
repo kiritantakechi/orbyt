@@ -290,7 +290,7 @@ def test_rollback_after_three_unconfirmed_boots(
 
 @spec(
     CAPABILITY,
-    "Hangs and panics become reboots",
+    "A deadline for every trial boot",
     "A boot script hangs during a trial boot",
 )
 def test_a_hung_trial_boot_rolls_back(router: Router, upgrade_image: Path) -> None:
@@ -369,7 +369,7 @@ def test_fallback_within_one_power_cycle(router: Router) -> None:
     assert not re.search(UBOOT_BANNER, emulator.console.text(prompt))
 
 
-@spec(CAPABILITY, "Hangs and panics become reboots", "Kernel panic")
+@spec(CAPABILITY, "Hangs and panics reset the device", "Kernel panic")
 def test_panic_reboots_and_counts(router: Router) -> None:
     _trial(router)
     console = router.emulator.console
@@ -386,7 +386,7 @@ def test_panic_reboots_and_counts(router: Router) -> None:
 
 @spec(
     CAPABILITY,
-    "Hangs and panics become reboots",
+    "Hangs and panics reset the device",
     "Userspace stops feeding the watchdog",
 )
 def test_watchdog_resets_a_hung_userspace(router: Router) -> None:
@@ -398,7 +398,9 @@ def test_watchdog_resets_a_hung_userspace(router: Router) -> None:
     assert getenv(router, "bootcount") == "1"
 
 
-@spec(CAPABILITY, "Hangs and panics become reboots", "Watchdog armed before the kernel")
+@spec(
+    CAPABILITY, "Hangs and panics reset the device", "Watchdog armed before the kernel"
+)
 def test_watchdog_chain_configuration(
     build_output: Path, emulation_dir: Path, tmp_path: Path
 ) -> None:

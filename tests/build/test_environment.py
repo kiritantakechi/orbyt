@@ -135,7 +135,7 @@ def series(tmp_path: Path) -> Series:
     return created
 
 
-@spec(CAPABILITY, "Rebuild only what changed", "Re-apply an unchanged series")
+@spec(CAPABILITY, "Unchanged files left as they were", "Re-apply an unchanged series")
 def test_reapplied_series_writes_nothing(series: Series) -> None:
     head = series.head
     # Ignored build output stays, time included; an untracked file of no
@@ -151,7 +151,7 @@ def test_reapplied_series_writes_nothing(series: Series) -> None:
     }
 
 
-@spec(CAPABILITY, "Rebuild only what changed", "Change one patch")
+@spec(CAPABILITY, "Unchanged files left as they were", "Change one patch")
 def test_changed_patch_rewrites_its_files_only(series: Series) -> None:
     before = series.age()
     patch = series.patch(2)
@@ -175,7 +175,7 @@ def test_changed_patch_rewrites_its_files_only(series: Series) -> None:
     assert (series.repo / "b.txt").read_text().endswith("two, patched again\n")
 
 
-@spec(CAPABILITY, "Rebuild only what changed", "A patch that does not apply")
+@spec(CAPABILITY, "Unchanged files left as they were", "A patch that does not apply")
 def test_failing_patch_leaves_the_tree(series: Series) -> None:
     head = series.head
     before = series.age()
