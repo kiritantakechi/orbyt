@@ -90,7 +90,7 @@ The scripts' shared functions live in `scripts/lib/`, one module per domain. A s
 A uci-defaults script runs at every slot's first boot, over a configuration an upgrade carried over too, so each default says when it applies, in one of two ways:
 
 - **A default for one option** applies only while the option holds its package's value or none, as the hostname and zram's do, and as ddns-scripts' example services and the ACME wrapper's example certificates go while they hold their placeholders: no marker, nothing to keep.
-- **A batch of defaults** applies once to a configuration: it leaves at once when its marker under `/etc` exists, writes the marker last, and keep.d carries the marker through upgrades (`91-orbyt-datapath`, `92-orbyt-services`).
+- **A batch of defaults** applies once to a configuration: it leaves at once when its marker under `/etc` exists, writes the marker last, and keep.d carries the marker through upgrades (`91-orbyt-datapath`, `92-orbyt-services`, `95-orbyt-lan-services`, `96-orbyt-port-mapping`).
 
 A package's own defaults ship with the package (`80-orbyt-data`, `82-orbyt-sync`); the image's `files/` hold its policy for upstream packages. A default never edits another package's file in place: what a package offers no option for, a patch to that package states.
 
@@ -108,6 +108,8 @@ The test harness, `tests/orbyt_tests`, is four packages, layered from the bottom
 The package root exports `spec` alone, which every test imports. The tests themselves are no layer's: a test may use every layer. Code that acts on the router belongs to `device` even when the data it puts there comes from below, as `device/trust.py` puts the sandbox's CA and the release keys on the router.
 
 A test waits for a condition with `model.poll.until`, whose probe answers with content once the condition holds: an empty answer, whether `None`, `False`, zero, an empty string or an empty collection, means not yet, as in an `if`. So a probe may return a command's output, a list of matches or a status field as it is, and a wait cannot end on the empty output of a command that found nothing.
+
+What every service's tests ask of the router, the router answers once, in `device`: a service's instances as procd lists them (`Router.instances`, `Router.pids`), a batch of settings applied and committed (`Router.uci`), a file's mode and owner (`Router.listed`), the system log's lines of one writer (`Router.log`), every process's arguments (`device.arguments.command_lines`), and a path in its scratch directory (`device.paths.scratch`). A service's module adds what is that service's alone: its names, its template's batch (`services.config.batch`), its waits.
 
 ## Order and naming in a module
 
