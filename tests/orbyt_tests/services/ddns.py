@@ -43,6 +43,9 @@ TEMPLATE = REPO_DIR / "scripts" / "config-init.d" / "uci" / "ddns.uci.tmpl"
 CONFIG = "/etc/config/ddns"
 LOGS = "/var/log/ddns"
 RUN = "/var/run/ddns"
+# What an update has when something asked for it: long before an
+# updater's next check, five minutes later at the earliest, and enough
+# for a round on a loaded emulator (dynamic-dns-ifup D4).
 UPDATE_TIMEOUT = 120
 
 
@@ -145,16 +148,26 @@ class Ddns:
             for kind, address in wan_addresses(self.online).items()
         )
 
+    def notes(self) -> list[str]:
+        """Return what tells why a record is not on the WAN's address.
+
+        The records, the running updaters and the end of each service's
+        own log.
+        """
+        logs = self.router.run(f"tail -n 30 {LOGS}/*.log 2>&1 || true")
+        return [
+            f"records: {cloudflare.account(self.root).zones[0].records}",
+            f"updaters: {updaters(self.router)}",
+            f"logs:\n{logs}",
+        ]
+
     def wait_current(self) -> None:
         """Wait until both records hold the WAN's addresses."""
         until(
             self.current,
             timeout=UPDATE_TIMEOUT,
             what="records on the WAN's addresses",
-            notes=lambda: [
-                f"records: {cloudflare.account(self.root).zones[0].records}",
-                f"updaters: {updaters(self.router)}",
-            ],
+            notes=self.notes,
         )
 
     def restart(self) -> None:
@@ -177,4 +190,5 @@ class Ddns:
             self.settled,
             timeout=UPDATE_TIMEOUT,
             what="updaters waiting for their next check",
+            notes=self.notes,
         )

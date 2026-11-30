@@ -35,6 +35,8 @@ AWK = "/usr/bin/awk"
 SED = "/bin/sed"
 AWK_ARGUMENTS = scratch("ddns-awk-arguments")
 SED_ARGUMENTS = scratch("ddns-sed-arguments")
+# The package's script for the interfaces' hotplug events.
+HOTPLUG = "/etc/hotplug.d/iface/95-ddns"
 # Every process's command line, one a line.
 COMMANDS = (
     "for cmdline in /proc/[0-9]*/cmdline; do tr '\\0' ' ' <$cmdline; echo; done"
@@ -103,8 +105,9 @@ def test_a_redial_s_address_reaches_the_record(services: Ddns) -> None:
     assert after != before
     until(
         lambda: cloudflare.content(services.root, ddns.HOST, "A") == after,
-        timeout=60,
+        timeout=ddns.UPDATE_TIMEOUT,
         what=f"A record on the new address {after}",
+        notes=services.notes,
     )
     services.wait_current()
     assert "wan6" in ddns.updaters(services.router)
@@ -119,6 +122,35 @@ def test_a_current_record_is_read_and_not_written(services: Ddns) -> None:
     # Each service read its own record.
     for kind in ddns.SERVICES.values():
         assert any(f"type={kind}" in request.path for request in asked), kind
+
+
+@spec(
+    CAPABILITY, "Updates when the address changes", "An ifup with no ifdown before it"
+)
+def test_an_ifup_alone_has_the_record_checked(services: Ddns) -> None:
+    router, root = services.router, services.root
+    services.wait_settled()
+    before = ddns.updaters(router)
+    # As after a redial whose ifdown netifd dropped for the ifup behind
+    # it (an interface has one pending event): the record is on another
+    # address than the WAN's, and the updater waits for its next check.
+    cloudflare.set_content(root, ddns.HOST, "A", ddns.STALE["A"])
+    try:
+        router.run(f"ACTION=ifup INTERFACE=wan sh {HOTPLUG}")
+        until(
+            lambda: cloudflare.content(root, ddns.HOST, "A") != ddns.STALE["A"],
+            timeout=ddns.UPDATE_TIMEOUT,
+            what="A record written after the ifup",
+            notes=services.notes,
+        )
+        after = ddns.updaters(router)
+        assert after["wan4"] != before["wan4"]
+        # The event was the WAN's: the other service's updater ran on.
+        assert after["wan6"] == before["wan6"]
+    finally:
+        services.restart()
+        services.wait_current()
+        services.wait_settled()
 
 
 @spec(CAPABILITY, "The API token kept secret", "Readable by root alone")
