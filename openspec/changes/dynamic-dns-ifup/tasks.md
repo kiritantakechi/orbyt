@@ -20,23 +20,33 @@
 
 ## 2. The patch (design D1)
 
-- [ ] 2.1 `patches/packages/0035`: the hotplug script stops a service's updater before it starts it on `ifup`; `ifupdate` takes the same path; the package's release moves.
+- [x] 2.1 `patches/packages/0035`: the hotplug script stops a service's updater before it starts it on `ifup`; `ifupdate` takes the same path; the package's release moves.
 
   Verify: the series applies; the image's `/etc/hotplug.d/iface/95-ddns` is the patched script.
 
-- [ ] 2.2 The write-up in `docs/patches.md`, its verification log completed with 3.1 and 3.2; the failed run and its cause in `docs/ci.md`.
+  Seen 2026-11-30, in the R4S's build of 3.1: the series applied with 0035 in it, the feed's `net/ddns-scripts/Makefile` read `PKG_RELEASE:=9`, and the image's root held the script with the stop and the one-second wait before the start under `ifup`.
+
+- [x] 2.2 The write-up in `docs/patches.md`, its verification log completed with 3.1 and 3.2; the failed run and its cause in `docs/ci.md`.
 
 ## 3. Verification (design D5)
 
-- [ ] 3.1 The R4S image with 0035: the services suite on the emulator, the Mac's load gated and sampled, and the dynamic DNS module once more on four loaded cores, as the run of 2026-11-30 that showed the failure.
+- [x] 3.1 The R4S image with 0035: the services suite on the emulator, the Mac's load gated and sampled, and the dynamic DNS module once more on four loaded cores, as the run of 2026-11-30 that showed the failure.
 
   Verify: every test passes unloaded; on the loaded cores the A service's log shows its stop and start after the redial.
 
-- [ ] 3.2 The R6S image with 0035: the dynamic DNS module and the register's tests on the emulator.
+  Seen 2026-11-30, unloaded (the Mac's load mean 5.5, max 14.2 over 48 samples): 86 passed, 2 skipped in 46:52, the services suite's 81 tests and the register's; the two skipped are tests of a trap, which only a ubsan build makes. The build reported 49 warnings of the register's kinds, as before.
+
+  Seen the same day on four loaded cores, twice: 11 passed in 15:50, and 11 passed in 15:17 with the updaters' logs read from the router every ten seconds, a passing test printing none. In the second the WAN went down at 05:51:16 and came up at 05:51:30 on 192.0.2.83. The AAAA service's updater was stopped at 05:51:36 and started at 05:52:24. The A service's log held "terminated by 'SIGTERM'" at 05:51:54, 24 s after the WAN came up, and its start at 05:52:01; the new updater found the record on 192.0.2.82 and wrote 192.0.2.83 at 05:52:44, 74 s after the WAN came up: within the scenario's two minutes, and past the minute it had before (design D4).
+
+- [x] 3.2 The R6S image with 0035: the dynamic DNS module and the register's tests on the emulator.
 
   Verify: every test passes; the build's warnings of the register's kinds are unchanged.
 
-- [ ] 3.3 `just check`.
+  Seen 2026-11-30 (the Mac's load mean 4.3, max 8.7 over 7 samples): 16 passed, 2 skipped in 6:23, the module's eleven tests among them; the two skipped are tests of a trap, which only a ubsan build makes. The build reported 49 warnings of the register's kinds, as the R6S's build of the stack before it.
+
+- [x] 3.3 `just check`.
+
+  Seen 2026-11-30: checks passed; spec coverage 432 covered, 38 elsewhere, 0 missing.
 
 - [ ] 3.4 CI's release verification: main's run after this change builds and tests both boards with it and with the six changes of the stack before it.
 
