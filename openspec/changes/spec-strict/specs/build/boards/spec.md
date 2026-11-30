@@ -1,0 +1,74 @@
+# Spec Delta
+
+## REMOVED Requirements
+
+### Requirement: One description per board
+**Reason**: It states several behaviors in one text, longer than strict validation takes (spec-strict D1). A modified requirement keeps every scenario it had, so the requirement is replaced whole.
+**Migration**: "A board's facts in its description" and "Boards named in their descriptions alone", below, hold its text and its scenarios between them.
+
+### Requirement: One toolchain for every board
+**Reason**: It states several behaviors in one text, longer than strict validation takes (spec-strict D1). A modified requirement keeps every scenario it had, so the requirement is replaced whole.
+**Migration**: "One toolchain shared by the boards", "A toolchain built anew when it is not the configuration's" and "A toolchain kept while its inputs are the tree's", below, hold its text and its scenarios between them.
+
+## ADDED Requirements
+
+### Requirement: A board's facts in its description
+Every fact that differs between boards SHALL be declared once, in that board's description under `boards/`:
+- the OpenWrt device, the board name and the SoC;
+- the CPU tuning;
+- the U-Boot variant and the directory its environment is built into;
+- the boot disk and its kind (SD card or eMMC);
+- the network ports with their roles and kernel drivers;
+- the emulator's CPU model, core count, memory, boot disk kind and network ports.
+
+#### Scenario: A malformed description
+- **WHEN** a board description lacks a required field, or has a field of the wrong kind
+- **THEN** the code-standard checks fail and name the board and the field
+
+### Requirement: Boards named in their descriptions alone
+The build, the bootloader glue, the emulator, the tests, CI and the release tooling SHALL take the facts that differ between boards from the board descriptions. Apart from the descriptions, the per-board U-Boot fragments and the files the tests keep as a build and a release wrote them (`tests/fixtures`), no script, configuration, package, patch or test of the project SHALL name a board; documentation and specs may.
+
+#### Scenario: No board named outside its description
+- **WHEN** the project's scripts, configuration, packages, patches and tests are searched for the supported boards' OpenWrt devices, board names and SoCs
+- **THEN** they appear only in the board descriptions, the per-board U-Boot fragments and the files the tests keep as a build and a release wrote them
+
+### Requirement: One toolchain shared by the boards
+All boards SHALL be built with the same toolchain: the cross toolchain for C and C++, and the Go and Rust toolchains that compile Go and Rust packages for the target. It SHALL be built once, from a configuration that carries no board's CPU flags, so that the C library and the Rust standard library it builds run on every board. A board's CPU tuning SHALL apply only to the packages built for that board. A board's build MUST NOT compile any part of the toolchain.
+
+#### Scenario: Toolchain free of board flags
+- **WHEN** the flags the toolchain of a board's build was built with are inspected
+- **THEN** they contain the `-mcpu` of no board, and they are the same for every board's build
+
+#### Scenario: Boards share the toolchain
+- **WHEN** two boards are built one after the other from the same tree
+- **THEN** neither build compiles any part of the toolchain, and a build that does fails, naming what it compiled
+
+### Requirement: A toolchain built anew when it is not the configuration's
+A build MUST refuse a toolchain that was built with a board's CPU flags. A toolchain built with other flags than the configuration's SHALL be built anew, and so SHALL a toolchain built in another host environment than the build's, with the host tools and host packages built in it, as CI's key names the environment too. A failed build of the Go or Rust toolchain SHALL keep the cross toolchain built before it.
+
+#### Scenario: A toolchain built for a board
+- **WHEN** a board's build starts on a toolchain that has no record of its flags, whose recorded flags hold a board's `-mcpu`, whose C library or Rust standard library is not the one its record names, or that was built in another host environment
+- **THEN** the build fails before building anything, and says to rebuild the toolchain
+
+#### Scenario: Rebuild a changed toolchain
+- **WHEN** the toolchain is built while its C library or Rust standard library is not the one its record names, as after a board's build rebuilt it, while the configuration's flags differ from those recorded, or in another host environment than the one recorded
+- **THEN** it is built anew from the board-neutral configuration, never recorded as it is; in another environment, the host tools and the host packages are built anew with it
+
+#### Scenario: Keep the cross toolchain when Go or Rust fails
+- **WHEN** the toolchain is built and the Go or Rust toolchain fails after the cross toolchain was built
+- **THEN** the cross toolchain is recorded, and the next build of the toolchain keeps it and builds only what failed
+
+### Requirement: A toolchain kept while its inputs are the tree's
+A build MUST keep a cross toolchain built from the tree's own toolchain inputs, in every profile and however many makes run at once. Each board's build directories SHALL record the toolchain they were built with, and SHALL be built anew when, and only when, that is not the toolchain at hand.
+
+#### Scenario: Keep the toolchain in buildbot mode
+- **WHEN** a toolchain built for any profile is used by a board's build with the release profile, which builds in buildbot mode
+- **THEN** the toolchain's record names the content of the tree's toolchain inputs, as in every mode, so it stays, and so do the boards' build directories that record it
+
+#### Scenario: Check the version from parallel makes
+- **WHEN** the makes of a parallel build check the toolchain's record of its inputs at the same time
+- **THEN** none of them deletes a toolchain whose record names the content of the tree's toolchain inputs, and a toolchain whose record names other content is still deleted
+
+#### Scenario: Keep each board's build with its toolchain
+- **WHEN** a board's build starts after the toolchain was built, in any profile, for the board-neutral configuration or for another board
+- **THEN** the board's build and staging directories stay if they record the toolchain at hand, and are built anew if they record another; the other board's directories stay as they are
