@@ -1,7 +1,8 @@
-"""Recording the arguments a program of the router is run with.
+"""The arguments the router's programs are run with.
 
 A secret a program takes must not be among its arguments, which every
-local process can read: a test has the program record its arguments
+local process can read: a test reads the command line of every process
+that runs at a moment it chooses, or has a program record its arguments
 while the router does what the test asks, and reads them after.
 """
 
@@ -15,6 +16,17 @@ if TYPE_CHECKING:
     from collections.abc import Generator
 
     from orbyt_tests.device.router import Router
+
+# Every process's command line, one a line.
+COMMAND_LINES = (
+    "for cmdline in /proc/[0-9]*/cmdline; do tr '\\0' ' ' <$cmdline; echo; done"
+    " 2>/dev/null"
+)
+
+
+def command_lines(router: Router) -> str:
+    """Return the command line of every process now, one a line."""
+    return router.run(COMMAND_LINES)
 
 
 @contextmanager

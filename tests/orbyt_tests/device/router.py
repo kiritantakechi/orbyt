@@ -16,7 +16,7 @@ import urllib.error
 import urllib.request
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from labgrid.driver import ExecutionError
 
@@ -105,6 +105,17 @@ class Detached:
     command: str
     address: str
     console_mark: int
+
+
+@dataclass(frozen=True, slots=True)
+class Instance:
+    """An instance of a service, as procd lists it."""
+
+    # The process that runs it; none while it has ended.
+    pid: int | None
+    command: tuple[str, ...]
+    # How often procd started it again after it ended.
+    respawns: int
 
 
 class Router:
@@ -383,6 +394,14 @@ class Router:
         self.wait_logged(READY_MARK, timeout=deadline - time.monotonic(), every=2)
         set_clock(self)
 
+    def log(self, by: str, *, lines: int = 20) -> str:
+        """Return the system log's last ``lines`` lines of ``by``.
+
+        ``by`` is a pattern of logread's -e that a line matches, such as
+        its sender's name: what a failed wait shows of a service.
+        """
+        return self.run(f"logread -e {shlex.quote(by)} | tail -n {lines}")
+
     def logged(self, text: str, *, by: str | None = None) -> bool:
         """Return whether the system log holds ``text`` since the boot.
 
@@ -448,6 +467,40 @@ class Router:
             f"(while kill -0 $$ 2>/dev/null; do sleep 1; done; {command})"
             f" >{DETACHED_LOG} 2>&1 </dev/null &"
         )
+
+    def uci(self, batch: str, *packages: str) -> None:
+        """Apply a uci batch and commit ``packages``; reload nothing."""
+        commits = " && ".join(f"uci commit {package}" for package in packages)
+        self.run(f"uci -q batch <<'EOF'\n{batch}\nEOF\n{commits}")
+
+    def listed(self, path: str) -> tuple[str, str, str]:
+        """Return a file's mode, owner and group, as ``ls -ln`` does."""
+        mode, _, owner, group = self.run(f"ls -ln {path}").split()[:4]
+        return mode, owner, group
+
+    def instances(self, service: str) -> dict[str, Instance]:
+        """Return the instances procd holds of ``service``, by name."""
+        request = shlex.quote(json.dumps({"name": service}))
+        listed = json.loads(self.run(f"ubus call service list {request}"))
+        held = cast(
+            "dict[str, dict[str, Any]]", listed.get(service, {}).get("instances", {})
+        )
+        return {
+            name: Instance(
+                pid=int(state["pid"]) if state.get("running") else None,
+                command=tuple(state.get("command", ())),
+                respawns=int(state.get("respawn_count", 0)),
+            )
+            for name, state in held.items()
+        }
+
+    def pids(self, service: str) -> dict[str, int]:
+        """Return the process id of each running instance, by name."""
+        return {
+            name: instance.pid
+            for name, instance in self.instances(service).items()
+            if instance.pid is not None
+        }
 
     def trigger_commands(self) -> list[dict[str, object]]:
         """Return the commands procd's triggers queued and not ended."""

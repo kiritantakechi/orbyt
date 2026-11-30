@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from orbyt_tests import spec
+from orbyt_tests.device.paths import scratch
 from orbyt_tests.model.poll import until
 from orbyt_tests.services import terminal
 from orbyt_tests.services.terminal import Pair
@@ -36,7 +37,7 @@ CATALOGUE = "/usr/lib/lua/luci/i18n/ttyd.zh-cn.lmo"
 # catalogue translates it.
 OWN_TAB = "在新标签页中打开终端"
 SHADOW = "/etc/shadow"
-SHADOW_KEPT = "/tmp/shadow.terminal-test"  # noqa: S108 (on the router)
+SHADOW_KEPT = scratch("shadow.terminal-test")
 ROOT_PASSWORD = "terminal-test-Passw0rd"
 WRONG_PASSWORD = "not-the-password"
 WEB_SERVER = "uci -q get uhttpd.main"

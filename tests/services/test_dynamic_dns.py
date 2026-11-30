@@ -6,13 +6,14 @@ Cloudflare's API on the emulated internet. Each test leaves both records
 on the WAN's addresses and the services on the module's token.
 """
 
+import json
 from typing import TYPE_CHECKING
 
 import pytest
 
 from orbyt_tests import spec
-from orbyt_tests.device.arguments import recorded
-from orbyt_tests.device.paths import scratch
+from orbyt_tests.device.arguments import command_lines, recorded
+from orbyt_tests.device.paths import ROOT_ALONE, scratch
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox import cloudflare
 from orbyt_tests.services import ddns
@@ -37,11 +38,9 @@ AWK_ARGUMENTS = scratch("ddns-awk-arguments")
 SED_ARGUMENTS = scratch("ddns-sed-arguments")
 # The package's script for the interfaces' hotplug events.
 HOTPLUG = "/etc/hotplug.d/iface/95-ddns"
-# Every process's command line, one a line.
-COMMANDS = (
-    "for cmdline in /proc/[0-9]*/cmdline; do tr '\\0' ' ' <$cmdline; echo; done"
-    " 2>/dev/null"
-)
+MENU = "/usr/share/luci/menu.d/luci-app-ddns.json"
+# LuCI's Simplified Chinese catalogue of the page.
+CATALOGUE = "/usr/lib/lua/luci/i18n/ddns.zh-cn.lmo"
 
 
 @pytest.fixture(scope="module")
@@ -55,7 +54,7 @@ def services(trusted_ca: Online) -> Iterator[Ddns]:
     preset = tuple(router.run(SERVICES).split())
     cloudflare.write(root, ddns.account())
     cloudflare.forget(root)
-    ddns.commit(router, ddns.batch(ddns.TOKEN))
+    router.uci(ddns.batch(ddns.TOKEN), ddns.SERVICE)
     router.run("reload_config")
     running = Ddns(trusted_ca, root, preset)
     running.wait_current()
@@ -155,8 +154,7 @@ def test_an_ifup_alone_has_the_record_checked(services: Ddns) -> None:
 
 @spec(CAPABILITY, "The API token kept secret", "Readable by root alone")
 def test_the_token_s_file_is_root_s_alone(services: Ddns) -> None:
-    mode, _, owner, group = services.router.run(f"ls -ln {ddns.CONFIG}").split()[:4]
-    assert (mode, owner, group) == ("-rw-------", "0", "0")
+    assert services.router.listed(ddns.CONFIG) == ROOT_ALONE
     assert ddns.TOKEN in services.router.run(f"cat {ddns.CONFIG}")
 
 
@@ -176,7 +174,7 @@ def test_the_token_is_in_no_process_s_arguments(services: Ddns) -> None:
                     what="held request at the stand-in",
                 )
                 # The request waits for its answer: curl runs.
-                commands = router.run(COMMANDS)
+                commands = command_lines(router)
             services.wait_current()
             services.wait_settled()
     finally:
@@ -220,9 +218,9 @@ def test_a_new_token_is_used_after_a_reload(services: Ddns) -> None:
     def write(token: str) -> None:
         """Make ``token`` the account's and the services'."""
         cloudflare.set_token(root, token)
-        ddns.commit(
-            router,
+        router.uci(
             "\n".join(f"set ddns.{name}.password='{token}'" for name in ddns.SERVICES),
+            ddns.SERVICE,
         )
 
     try:
@@ -249,6 +247,8 @@ def test_a_new_token_is_used_after_a_reload(services: Ddns) -> None:
 @spec(CAPABILITY, "Dynamic DNS in the web interface", "The services' state")
 def test_the_page_s_backend_lists_the_services(services: Ddns) -> None:
     router: Router = services.router
+    assert "admin/services/ddns" in json.loads(router.run(f"cat {MENU}"))
+    assert router.returncode(f"[ -s {CATALOGUE} ]") == 0
     addresses = ddns.wan_addresses(services.online)
 
     def listed() -> bool:

@@ -17,6 +17,8 @@ from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox.net import IPERF_PORTS
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from orbyt_tests.device.router import Router
     from orbyt_tests.sandbox.net import Netns
 
@@ -29,7 +31,6 @@ MARKER = "/etc/orbyt-lan-services"
 ACTION = "/usr/libexec/nlbwmon-action"
 COUNTS = f"{ACTION} download -g family,mac,ip"
 COMMIT = f"{ACTION} commit"
-LIST = f'ubus call service list \'{{"name":"{SERVICE}"}}\''
 # The daemon reads the counters of connections that are still
 # established at this interval (the package's `refresh_interval`); one
 # that has ended is counted when the kernel forgets it, which for TCP
@@ -76,19 +77,18 @@ def counts(router: Router) -> dict[str, Count]:
     return found
 
 
-def daemon(router: Router) -> tuple[int, list[str]] | None:
+def daemon(router: Router) -> tuple[int, tuple[str, ...]] | None:
     """Return the running daemon's process id and command, if any."""
-    listed = json.loads(router.run(LIST)).get(SERVICE, {}).get("instances", {})
-    for instance in cast("dict[str, dict[str, object]]", listed).values():
-        if instance.get("running"):
-            return cast("int", instance["pid"]), cast("list[str]", instance["command"])
+    for instance in router.instances(SERVICE).values():
+        if instance.pid is not None:
+            return instance.pid, instance.command
     return None
 
 
-def wait_running(router: Router, *, old: int = 0) -> tuple[int, list[str]]:
+def wait_running(router: Router, *, old: int = 0) -> tuple[int, tuple[str, ...]]:
     """Wait for a daemon other than ``old`` that answers its client."""
 
-    def answering() -> tuple[int, list[str]] | None:
+    def answering() -> tuple[int, tuple[str, ...]] | None:
         found = daemon(router)
         if found is None or found[0] == old:
             return None
@@ -97,7 +97,7 @@ def wait_running(router: Router, *, old: int = 0) -> tuple[int, list[str]]:
     return until(answering, timeout=RUNNING_TIMEOUT, what="the accounting running")
 
 
-def subnets(command: list[str]) -> set[str]:
+def subnets(command: Sequence[str]) -> set[str]:
     """Return the subnets a daemon's command has it count.
 
     The init script names one by an address in it and its length.

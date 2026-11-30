@@ -29,7 +29,6 @@ HTTP_PORT = 5000
 NOT_AUTHORIZED = 606
 STARTED_TIMEOUT = 60
 CARRIED_TIMEOUT = 90
-LIST = f'ubus call service list \'{{"name":"{SERVICE}"}}\''
 # The mappings' rules, one a line.
 RULES = "nft list chain inet fw4 upnp_prerouting | grep -c dnat || true"
 LEASES = "/var/run/miniupnpd.leases /var/run/miniupnpd.leases6"
@@ -55,11 +54,7 @@ def ask(client: Netns, *args: str) -> Seen:
 
 def daemon(router: Router) -> int | None:
     """Return the running daemon's process id, if one runs."""
-    listed = json.loads(router.run(LIST)).get(SERVICE, {}).get("instances", {})
-    for instance in cast("dict[str, dict[str, object]]", listed).values():
-        if instance.get("running"):
-            return cast("int", instance["pid"])
-    return None
+    return next(iter(router.pids(SERVICE).values()), None)
 
 
 def rules(router: Router) -> int:
@@ -74,7 +69,7 @@ def enable(router: Router) -> None:
         lambda: daemon(router) is not None,
         timeout=STARTED_TIMEOUT,
         what="the mapping daemon running",
-        notes=lambda: [router.run(f"logread -e {SERVICE} | tail -n 20")],
+        notes=lambda: [router.log(SERVICE)],
     )
 
 
@@ -125,6 +120,6 @@ def wait_carried(online: Online, port: int) -> None:
         what=f"a connection through port {port}",
         notes=lambda: [
             online.router.run("nft list chain inet fw4 upnp_prerouting"),
-            online.router.run(f"logread -e {SERVICE} | tail -n 20"),
+            online.router.log(SERVICE),
         ],
     )

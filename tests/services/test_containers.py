@@ -168,8 +168,7 @@ def test_container_reaches_the_internet(pod: Online) -> None:
 @spec(CAPABILITY, "Single firewall and single NAT", "Expose a container port")
 def test_exposed_port(pod: Online) -> None:
     router = pod.router
-    router.run(
-        "uci -q batch <<'EOF' && /etc/init.d/firewall reload\n"
+    router.uci(
         "set firewall.web=redirect\n"
         "set firewall.web.name='web'\n"
         "set firewall.web.src='wan'\n"
@@ -177,10 +176,10 @@ def test_exposed_port(pod: Online) -> None:
         "set firewall.web.dest='podman'\n"
         f"set firewall.web.dest_ip='{app.ADDRESS}'\n"
         f"set firewall.web.dest_port='{HTTP_PORT}'\n"
-        "set firewall.web.proto='tcp'\n"
-        "commit firewall\n"
-        "EOF"
+        "set firewall.web.proto='tcp'",
+        "firewall",
     )
+    router.run("/etc/init.d/firewall reload")
     try:
         page = until(
             lambda: _fetch(
@@ -277,15 +276,6 @@ def test_a_declaration_that_cannot_start_keeps_no_other_down(pod: Online) -> Non
     assert app.running(router) is not None
 
 
-def _service_running(router: Router, name: str) -> bool:
-    """Return whether a procd instance of the service ``name`` runs."""
-    services = json.loads(
-        router.run(f'ubus call service list \'{{"name": "{name}"}}\'')
-    )
-    instances = services.get(name, {}).get("instances", {})
-    return any(instance["running"] for instance in instances.values())
-
-
 @spec(
     CAPABILITY,
     "Declarative definition and autostart on boot",
@@ -299,7 +289,7 @@ def test_the_network_s_dns_outlives_a_service_s_container(pod: Online) -> None:
     # be fetched here.
     router.run("/etc/init.d/orbyt-sync restart")
     until(
-        lambda: not _service_running(router, "orbyt-sync"),
+        lambda: not router.pids("orbyt-sync"),
         timeout=SYNC_TIMEOUT,
         what="orbyt-sync ended",
     )

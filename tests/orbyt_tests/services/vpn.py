@@ -70,17 +70,16 @@ class WireGuard:
         """
         router_private, router_public = key_pair()
         peer_private, peer_public = key_pair()
-        online.router.run(
-            "uci -q batch <<'EOF' && /etc/init.d/network reload\n"
+        online.router.uci(
             f"set network.wg0.private_key='{router_private}'\n"
             "set network.wg0.disabled='0'\n"
             "set network.wg_peer=wireguard_wg0\n"
             "set network.wg_peer.description='wg-peer'\n"
             f"set network.wg_peer.public_key='{peer_public}'\n"
-            f"add_list network.wg_peer.allowed_ips='{WG_ADDRESSES[1]}/32'\n"
-            "commit network\n"
-            "EOF"
+            f"add_list network.wg_peer.allowed_ips='{WG_ADDRESSES[1]}/32'",
+            "network",
         )
+        online.router.run("/etc/init.d/network reload")
         peer = online.network["wg-peer"]
         key = online.network.layout.namespace("wg-peer") / "private.key"
         key.write_text(peer_private)

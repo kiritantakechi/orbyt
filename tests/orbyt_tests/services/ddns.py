@@ -13,10 +13,10 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
 from orbyt_tests.model.poll import until
-from orbyt_tests.model.repository import REPO_DIR
 from orbyt_tests.sandbox import cloudflare
 from orbyt_tests.sandbox.cloudflare import Account, Record, Zone
 from orbyt_tests.sandbox.internet import CLOUDFLARE_ZONE
+from orbyt_tests.services import config
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -38,8 +38,9 @@ SERVICES: dict[str, RecordType] = {"wan4": "A", "wan6": "AAAA"}
 # Addresses no WAN has: what the records hold before a service's first
 # update, and what makes one due.
 STALE: dict[RecordType, str] = {"A": "198.51.100.1", "AAAA": "2001:db8:dead::1"}
-# The services as the private repository's skeleton holds them, off.
-TEMPLATE = REPO_DIR / "scripts" / "config-init.d" / "uci" / "ddns.uci.tmpl"
+SERVICE = "ddns"
+# The secret the template's services take, by its path in the secrets.
+SECRET = "cloudflare.api_token"  # noqa: S105 # the secret's path
 CONFIG = "/etc/config/ddns"
 LOGS = "/var/log/ddns"
 RUN = "/var/run/ddns"
@@ -78,30 +79,14 @@ def batch(token: str) -> str:
     """Return the uci batch of the two services, as the push writes it.
 
     It is the skeleton's template, filled in (``named``) with ``token``
-    as the secret, its comments gone.
+    as the secret.
     """
-    lines = named(TEMPLATE.read_text(encoding="utf-8")).splitlines()
-    return "\n".join(
-        line.replace("@cloudflare.api_token@", token)
-        for line in lines
-        if line and not line.startswith("#")
-    )
-
-
-def commit(router: Router, lines: str) -> None:
-    """Apply a uci batch to the router's ddns configuration."""
-    router.run(f"uci -q batch <<'EOF'\n{lines}\nEOF\nuci commit ddns")
+    return config.batch(named(config.skeleton(SERVICE)), {SECRET: token})
 
 
 def updaters(router: Router) -> dict[str, int]:
     """Return the process id of each service's running updater."""
-    listed = json.loads(router.run('ubus call service list \'{"name":"ddns"}\''))
-    instances = cast("dict[str, Any]", listed.get("ddns", {}).get("instances", {}))
-    return {
-        name: int(state["pid"])
-        for name, state in instances.items()
-        if state.get("running")
-    }
+    return router.pids(SERVICE)
 
 
 def status(router: Router) -> dict[str, dict[str, Any]]:
