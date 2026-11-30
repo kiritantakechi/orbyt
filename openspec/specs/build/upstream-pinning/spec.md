@@ -45,18 +45,21 @@ The `SOURCE_DATE_EPOCH` used by the build SHALL equal the commit time of the ope
 - **WHEN** the same `upstream.lock` and the same patch set are built once each on different dates
 - **THEN** both builds use the same `SOURCE_DATE_EPOCH`, and the build date recorded in the image is also the same
 
-### Requirement: Every patch states its upstream status
+### Requirement: An upstream status in every patch
 Every patch file in the repository SHALL state its upstream status in an `Upstream-Status` trailer of its own, in OpenEmbedded's vocabulary:
 - `Pending`: meant for upstream, not submitted;
 - `Submitted [<where>]`: submitted, under review;
 - `Backport [<source>]`: taken from upstream or another primary source;
 - `Inappropriate [<reason>]`: project-specific.
 
-This covers the patch series applied to the sources, the patches of the feed's own packages, QEMU's patches, and the patches prepared for upstream but not carried. Every `Pending` or `Submitted` patch SHALL have a write-up in the patch documentation, and every write-up SHALL name a patch that exists.
+This covers the series applied to the sources, the feed's own packages' patches, QEMU's, and those prepared for upstream but not carried.
 
 #### Scenario: Patch without a status
 - **WHEN** a patch file has no `Upstream-Status` trailer, or one outside the vocabulary
 - **THEN** the check fails, and names the patch
+
+### Requirement: A write-up for every patch meant for upstream
+Every `Pending` or `Submitted` patch SHALL have a write-up in the patch documentation, and every write-up SHALL name a patch that exists.
 
 #### Scenario: Patch meant for upstream without a write-up
 - **WHEN** a `Pending` or `Submitted` patch has no write-up in the patch documentation

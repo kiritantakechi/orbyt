@@ -5,12 +5,15 @@ Defines how runtime configuration and secrets are stored, and how they are pushe
 
 ## Requirements
 
-### Requirement: Secrets stored encrypted
-Secrets in the private config repository (PPPoE credentials, honk's subscriptions, nodes and native API token, WireGuard private keys, the Tailscale auth key, SMB user credentials, the Cloudflare API token, the Cloudflare Tunnel token) SHALL be committed in encrypted form. Plaintext SHALL appear only temporarily, in memory or in a temporary directory on the workstation performing the push, and on the device. On the device, the files a push writes for a secret outside the uci configuration (its upload, honk's configuration, Tailscale's auth key) SHALL be readable by root alone, and no secret SHALL appear on a command line; the push's temporary files SHALL be gone once the push ends, however it ends.
+### Requirement: Secrets committed encrypted
+Secrets in the private config repository (PPPoE credentials, honk's subscriptions, nodes and native API token, WireGuard private keys, the Tailscale auth key, SMB user credentials, the Cloudflare API token, the Cloudflare Tunnel token) SHALL be committed in encrypted form. Plaintext SHALL appear only temporarily, in memory or in a temporary directory on the workstation performing the push, and on the device.
 
 #### Scenario: Scan the private repository
 - **WHEN** the full history of the private config repository is checked with a secret scanner
 - **THEN** no plaintext secrets are found
+
+### Requirement: Secrets on the device for root alone
+On the device, the files a push writes for a secret outside the uci configuration (its upload, honk's configuration, Tailscale's auth key) SHALL be readable by root alone, and no secret SHALL appear on a command line; the push's temporary files SHALL be gone once the push ends, however it ends.
 
 #### Scenario: Secrets on the device
 - **WHEN** a push with a honk configuration, a Tailscale login, SMB users, a dynamic DNS service, a certificate and a tunnel has ended, successfully or not
@@ -23,8 +26,8 @@ Pushing the same configuration repeatedly SHALL produce the same result, and MUS
 - **WHEN** the same configuration is pushed twice in a row
 - **THEN** the second push restarts no services
 
-### Requirement: Roll back on service failure
-After the configuration is written, if a service's files cannot all be written or the service fails to reload, the push tool SHALL restore that service's pre-push configuration, reload it again, and then report the failure. The restored configuration SHALL include every file the push changed for that service, its login state and its start-at-boot switch among them, and a service the switch had off SHALL be stopped again. Every service the push reloads SHALL be checked for having come back, and staying back, including that no service that ran before the push stopped.
+### Requirement: A failed service's configuration restored
+After the configuration is written, if a service's files cannot all be written or the service fails to reload, the push tool SHALL restore that service's pre-push configuration, reload it again, and then report the failure. The restored configuration SHALL include every file the push changed for that service, its login state and its start-at-boot switch among them, and a service the switch had off SHALL be stopped again.
 
 #### Scenario: Service reload fails
 - **WHEN** the new configuration passes validation but the corresponding service fails to reload
@@ -34,13 +37,16 @@ After the configuration is written, if a service's files cannot all be written o
 - **WHEN** Tailscale is logged in, and a push with a Tailscale login that the control server refuses is made
 - **THEN** Tailscale is logged in again as before the push, and the push tool exits nonzero and states the reason
 
-#### Scenario: A service that stops with its new configuration
-- **WHEN** a push changes a configuration other than the network's, honk's or Tailscale's, and a service that ran before the push no longer runs once the configuration is applied, however long the system takes to apply it
-- **THEN** that configuration is restored, the service runs again, and the push tool exits nonzero and states the reason
-
 #### Scenario: honk off before a failed push
 - **WHEN** honk is off, neither running nor starting at boot, and a push with a honk configuration after which honk does not come back is made
 - **THEN** honk's previous configuration is back, honk is off again, and the push tool exits nonzero and states the reason
+
+### Requirement: Every reloaded service checked
+Every service the push reloads SHALL be checked for having come back, and staying back, including that no service that ran before the push stopped. One that has not SHALL be handled as a service that failed to reload.
+
+#### Scenario: A service that stops with its new configuration
+- **WHEN** a push changes a configuration other than the network's, honk's or Tailscale's, and a service that ran before the push no longer runs once the configuration is applied, however long the system takes to apply it
+- **THEN** that configuration is restored, the service runs again, and the push tool exits nonzero and states the reason
 
 ### Requirement: Configuration persists across A/B upgrades
 Configuration and secrets pushed to the device SHALL be included in the configuration backup taken during an upgrade, and SHALL still be present after the slot switch.
