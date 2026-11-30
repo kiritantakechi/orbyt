@@ -63,6 +63,8 @@ SYNC_TIMEOUT = 900
 # A sync run in the background: what it said, and its exit status.
 SYNC_OUT = scratch("sync-out")
 SYNC_STATUS = scratch("sync-status")
+# The checksums a release's manifest lists, written out to be checked.
+SUMS = scratch("sync-sums")
 # How long podman may take to bring up the container's bridge.
 BRIDGE_TIMEOUT = 120
 # What the router logged around a failed sync: the container's fetch
@@ -574,8 +576,8 @@ def test_a_release_survives_a_power_cut(
     checked = router.run(
         "/usr/libexec/orbyt-sync/manifest checksums"
         f" {LOCAL}/current/manifest.json {board.device}"
-        f" >/tmp/sums && cd {LOCAL}/current"
-        " && sha256sum -c /tmp/sums 2>&1; echo exit=$?",
+        f" >{SUMS} && cd {LOCAL}/current"
+        f" && sha256sum -c {SUMS} 2>&1; echo exit=$?",
         timeout=120,
     )
     assert checked.endswith("exit=0"), checked

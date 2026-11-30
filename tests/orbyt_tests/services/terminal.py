@@ -6,10 +6,9 @@ as an operator sets one up with an ACME certificate
 (``docs/services.md``).
 """
 
-import json
 import subprocess
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from orbyt_tests.model.poll import until
 
@@ -44,21 +43,21 @@ ROOT = "uid-0-42"
 # and how long the server may take to be there again.
 SESSION_TIMEOUT = 90.0
 SERVED_TIMEOUT = 120
-LIST = f'ubus call service list \'{{"name":"{SERVICE}"}}\''
 ACME_RENEWED = 'ubus call service event \'{"type":"acme.renew","data":{}}\''
+
+
+def _port(command: Sequence[str]) -> int:
+    """Return the port a server's command has it listen on."""
+    return int(command[command.index("-p") + 1]) if "-p" in command else PORT
 
 
 def instances(router: Router) -> dict[int, int]:
     """Return the running instances' process ids, by their ports."""
-    listed = json.loads(router.run(LIST)).get(SERVICE, {}).get("instances", {})
-    found = {}
-    for instance in cast("dict[str, dict[str, object]]", listed).values():
-        if not instance.get("running"):
-            continue
-        command = cast("list[str]", instance["command"])
-        port = int(command[command.index("-p") + 1]) if "-p" in command else PORT
-        found[port] = cast("int", instance["pid"])
-    return found
+    return {
+        _port(instance.command): instance.pid
+        for instance in router.instances(SERVICE).values()
+        if instance.pid is not None
+    }
 
 
 def session(
@@ -103,7 +102,7 @@ def wait_served(online: Online, *, port: int = PORT, old: int | None = None) -> 
         served,
         timeout=SERVED_TIMEOUT,
         what=f"the terminal served at port {port}",
-        notes=lambda: [online.router.run(f"logread -e {SERVICE} | tail -n 20")],
+        notes=lambda: [online.router.log(SERVICE)],
     )
 
 

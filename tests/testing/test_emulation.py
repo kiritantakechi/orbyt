@@ -18,6 +18,7 @@ from labgrid.driver import QEMUDriver
 from orbyt_tests import spec
 from orbyt_tests.device.clock import CLOCK_SKEW, read_clock
 from orbyt_tests.device.emu import Console, ConsoleEndedError
+from orbyt_tests.device.paths import scratch
 from orbyt_tests.device.storage import PLUG_TIMEOUT, Disk, device
 from orbyt_tests.model.image import boot_files, extract_fit_image, read_fit
 from orbyt_tests.model.outputs import sha256
@@ -90,7 +91,7 @@ def test_userspace_runs(router: Router) -> None:
         "bash -c true",
         "zsh -fc true",
         "ucode -e 'print(1)'",
-        "dropbearkey -t ed25519 -f /tmp/emulation-test.key",
+        f"dropbearkey -t ed25519 -f {scratch('emulation-test.key')}",
     ):
         assert router.returncode(f"{program} >/dev/null") == 0, program
     assert (

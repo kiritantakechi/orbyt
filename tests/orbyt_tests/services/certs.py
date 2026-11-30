@@ -13,10 +13,10 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING, cast
 
 from orbyt_tests.model.poll import until
-from orbyt_tests.model.repository import REPO_DIR
 from orbyt_tests.sandbox import cloudflare
 from orbyt_tests.sandbox.internet import ACME_DIRECTORY
-from orbyt_tests.services.ddns import ZONE
+from orbyt_tests.services import config
+from orbyt_tests.services.ddns import SECRET, ZONE
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -30,8 +30,7 @@ ADDRESS = f"admin@{ZONE}"
 # The template's certificate, and the challenge's record for its name.
 CERTIFICATE = "router"
 CHALLENGE = f"_acme-challenge.{NAME}"
-# The certificate as the private repository's skeleton holds it, off.
-TEMPLATE = REPO_DIR / "scripts" / "config-init.d" / "uci" / "acme.uci.tmpl"
+SERVICE = "acme"
 CONFIG = "/etc/config/acme"
 # acme.sh's state for the certificate, and the links the wrapper makes
 # to it, which the web server is configured for.
@@ -99,20 +98,10 @@ def batch(token: str, *more: str) -> str:
     """Return the certificate's uci batch, as the push writes it.
 
     It is the skeleton's template, filled in (``named``) with ``token``
-    as the secret, its comments gone, and ``more`` lines after it.
+    as the secret, the one dynamic DNS takes, and ``more`` lines after
+    it.
     """
-    lines = named(TEMPLATE.read_text(encoding="utf-8")).splitlines()
-    return "\n".join(
-        line.replace("@cloudflare.api_token@", token)
-        for line in (*lines, *more)
-        if line and not line.startswith("#")
-    )
-
-
-def apply(router: Router, lines: str, *packages: str) -> None:
-    """Apply a uci batch and commit ``packages``, without a reload."""
-    commits = " && ".join(f"uci commit {package}" for package in packages)
-    router.run(f"uci -q batch <<'EOF'\n{lines}\nEOF\n{commits}")
+    return config.batch(named(config.skeleton(SERVICE)), {SECRET: token}, *more)
 
 
 def running(router: Router) -> bool:
@@ -183,7 +172,7 @@ class Certs:
             timeout=ISSUE_TIMEOUT,
             what="certificate issued and linked",
             notes=lambda: [
-                self.router.run("logread -e acme | tail -n 20"),
+                self.router.log(SERVICE),
                 f"asked: {cloudflare.requests(self.root)}",
             ],
         )
@@ -212,5 +201,5 @@ class Certs:
             lambda: not running(self.router),
             timeout=ISSUE_TIMEOUT,
             what="check over",
-            notes=lambda: [self.router.run("logread -e acme | tail -n 20")],
+            notes=lambda: [self.router.log(SERVICE)],
         )

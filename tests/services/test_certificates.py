@@ -12,9 +12,9 @@ from typing import TYPE_CHECKING
 import pytest
 
 from orbyt_tests import spec
-from orbyt_tests.device.arguments import recorded
+from orbyt_tests.device.arguments import command_lines, recorded
 from orbyt_tests.device.clock import set_clock
-from orbyt_tests.device.paths import scratch
+from orbyt_tests.device.paths import ROOT_ALONE, scratch
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox import acme, cloudflare
 from orbyt_tests.services import certs, ddns
@@ -34,12 +34,9 @@ CERTIFICATES = "uci -q show acme | sed -n 's/^acme\\.\\([^.=]*\\)=cert$/\\1/p'"
 WEB_PORTS = (80, 443)
 CURL = "/usr/bin/curl"
 CURL_ARGUMENTS = scratch("acme-curl-arguments")
-# Every process's command line, one a line.
-COMMANDS = (
-    "for cmdline in /proc/[0-9]*/cmdline; do tr '\\0' ' ' <$cmdline; echo; done"
-    " 2>/dev/null"
-)
 MENU = "/usr/share/luci/menu.d/luci-app-acme.json"
+# LuCI's Simplified Chinese catalogue of the page.
+CATALOGUE = "/usr/lib/lua/luci/i18n/acme.zh-cn.lmo"
 # The time acme.sh will renew at, as it recorded it.
 RENEWAL_TIME = (
     "sed -n \"s/^Le_NextRenewTime='\\([0-9]*\\)'$/\\1/p\" " + certs.STATE_CONFIG
@@ -60,7 +57,7 @@ def certificate(trusted_ca: Online) -> Iterator[Certs]:
     # The web server and the LAN's record first, as a push applies its
     # templates in one go and the issuance takes its time.
     record = certs.lan_record(router.address)
-    certs.apply(router, "\n".join((*certs.WEB_SERVER, *record)), "uhttpd", "dhcp")
+    router.uci("\n".join((*certs.WEB_SERVER, *record)), "uhttpd", "dhcp")
     router.run("reload_config")
     unissued = Certs(trusted_ca, root, acme.root(network), preset, (0, {}))
     until(
@@ -69,7 +66,7 @@ def certificate(trusted_ca: Online) -> Iterator[Certs]:
         what="web server reloaded on its new configuration",
     )
     before = (unissued.http(), unissued.served())
-    certs.apply(router, certs.batch(ddns.TOKEN), "acme")
+    router.uci(certs.batch(ddns.TOKEN), certs.SERVICE)
     router.run("reload_config")
     held = Certs(trusted_ca, root, unissued.authority, preset, before)
     held.wait_issued()
@@ -198,8 +195,7 @@ def test_the_token_s_files_are_root_s_alone(certificate: Certs) -> None:
     assert certs.CONFIG in holding
     assert len(holding) > 1
     for file in holding:
-        mode, _, owner, group = router.run(f"ls -ln {file}").split()[:4]
-        assert (mode, owner, group) == ("-rw-------", "0", "0"), file
+        assert router.listed(file) == ROOT_ALONE, file
 
 
 def _issue_anew(certificate: Certs) -> None:
@@ -224,7 +220,7 @@ def test_the_token_is_in_no_process_s_arguments(certificate: Certs) -> None:
                     what="held request at the stand-in",
                 )
                 # The request waits for its answer: curl runs.
-                commands = router.run(COMMANDS)
+                commands = command_lines(router)
             certificate.wait_issued()
     finally:
         certificate.wait_issued()
@@ -263,5 +259,6 @@ def test_the_token_is_in_no_log(certificate: Certs) -> None:
 def test_the_page_s_backend_lists_the_certificate(certificate: Certs) -> None:
     router = certificate.router
     assert '"admin/services/acme"' in router.run(f"cat {MENU}")
+    assert router.returncode(f"[ -s {CATALOGUE} ]") == 0
     listed = router.run(f'ubus call file list \'{{"path":"{certs.LINKS}"}}\'')
     assert f"{certs.NAME}.fullchain.crt" in listed

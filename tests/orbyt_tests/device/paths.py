@@ -14,6 +14,9 @@ HEALTH_CHECKS = PurePosixPath("/etc/healthcheck.d")
 HEALTH_RESULT = "/var/run/orbyt-healthcheck.json"
 # Where an upgrade's image goes before sysupgrade writes it.
 UPGRADE_IMAGE = str(SCRATCH / "sysupgrade.tar.gz")
+# What ``ls -ln`` shows of a file that is root's and that root alone
+# reads and writes: its mode, owner and group.
+ROOT_ALONE = ("-rw-------", "0", "0")
 
 
 def scratch(name: str) -> str:

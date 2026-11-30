@@ -20,8 +20,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from orbyt_tests import spec
-from orbyt_tests.device.arguments import recorded
-from orbyt_tests.device.paths import scratch
+from orbyt_tests.device.arguments import COMMAND_LINES, recorded
+from orbyt_tests.device.paths import ROOT_ALONE, scratch
 from orbyt_tests.device.trust import trust_ca
 from orbyt_tests.model import git
 from orbyt_tests.model.poll import until
@@ -78,11 +78,10 @@ PAUSE = "ucode -e 'sleep(200)'"
 WATCH = (
     f"while :; do ls -ldn {UPLOAD} 2>/dev/null;"
     f" ls -lnR {UPLOAD}/new 2>/dev/null; {PAUSE};"
-    f" done >{MODES} & while :; do for cmdline in /proc/[0-9]*/cmdline; do"
-    f" tr '\\0' ' ' <$cmdline; echo; done 2>/dev/null; {PAUSE}; done >{COMMANDS}"
+    f" done >{MODES} & while :; do {COMMAND_LINES}; {PAUSE}; done >{COMMANDS}"
 )
 # Modes of a file and of a directory that root alone can read.
-ROOT_ONLY = ("-rw-------", "drwx------")
+ROOT_ONLY = (ROOT_ALONE[0], "drwx------")
 # The tailscale CLI and ksmbd.adduser, links to the binaries that act by
 # the name they run under, and where the arguments of their runs are
 # recorded.
@@ -158,7 +157,7 @@ def _wait_issued(router: Router) -> None:
         lambda: certs.issued(router),
         timeout=certs.ISSUE_TIMEOUT,
         what="pushed certificate issued",
-        notes=lambda: [router.run("logread -e acme | tail -n 20")],
+        notes=lambda: [router.log(certs.SERVICE)],
     )
 
 
@@ -482,7 +481,7 @@ def test_secrets_on_the_device_are_root_s(pushed: Pushed) -> None:
     assert set(modes) <= set(ROOT_ONLY), modes
     assert router.returncode(f"[ -e {UPLOAD} ]") != 0
     files = router.run("ls /etc/honk/* /etc/orbyt-config/tailscale.key").split()
-    assert {router.run(f"ls -ln {file}").split()[0] for file in files} == {ROOT_ONLY[0]}
+    assert {router.listed(file)[0] for file in files} == {ROOT_ONLY[0]}
     # The key reaches tailscale in its file, and no command line sampled
     # holds it.
     assert "--auth-key=file:" in router.run(f"cat {TAILSCALE_ARGUMENTS}")
@@ -492,7 +491,7 @@ def test_secrets_on_the_device_are_root_s(pushed: Pushed) -> None:
     # sampled, while the services updated their records and the
     # certificate was issued with it.
     for config in (ddns.CONFIG, certs.CONFIG):
-        assert router.run(f"ls -ln {config}").split()[0] == ROOT_ONLY[0]
+        assert router.listed(config)[0] == ROOT_ONLY[0]
         assert token in router.run(f"cat {config}")
     asked = cloudflare.requests(account)
     # The challenge's record was made with the new token: the issuance
@@ -502,7 +501,7 @@ def test_secrets_on_the_device_are_root_s(pushed: Pushed) -> None:
     # The tunnel's token is in its configuration, root's alone, and in
     # the environment of the connector the push started, on no command
     # line sampled.
-    assert router.run(f"ls -ln {tunnel.CONFIG}").split()[0] == ROOT_ONLY[0]
+    assert router.listed(tunnel.CONFIG)[0] == ROOT_ONLY[0]
     held = tunnel.environment(router, replaced)[tunnel.TOKEN_VARIABLE]
     assert held == tunnel.OTHER_TOKEN
     assert tunnel.OTHER_TOKEN not in router.run(f"cat {COMMANDS}")

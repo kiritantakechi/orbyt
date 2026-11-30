@@ -13,11 +13,11 @@ not the router's to show.
 import base64
 import json
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING
 
 from orbyt_tests.model.poll import until
-from orbyt_tests.model.repository import REPO_DIR
 from orbyt_tests.sandbox import cloudflare_edge
+from orbyt_tests.services import config
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -26,10 +26,10 @@ if TYPE_CHECKING:
     from orbyt_tests.sandbox.cloudflare_edge import Contact
     from orbyt_tests.services.datapath import Online
 
-# The tunnel as the private repository's skeleton holds it, off.
-TEMPLATE = REPO_DIR / "scripts" / "config-init.d" / "uci" / "cloudflared.uci.tmpl"
 CONFIG = "/etc/config/cloudflared"
 SERVICE = "cloudflared"
+# The secret the template's tunnel takes, by its path in the secrets.
+SECRET = "cloudflare.tunnel_token"  # noqa: S105 # the secret's path
 # The variable the connector reads its token from.
 TOKEN_VARIABLE = "TUNNEL_TOKEN"  # noqa: S105 # the variable's name
 # The connector under emulation: its start, the edge's names looked up,
@@ -81,41 +81,20 @@ def batch(secret: str, *more: str) -> str:
     """Return the tunnel's uci batch, as the push writes it.
 
     It is the skeleton's template, filled in (``named``) with ``secret``
-    as the token, its comments gone, and ``more`` lines after it.
+    as the token, and ``more`` lines after it.
     """
-    lines = named(TEMPLATE.read_text(encoding="utf-8")).splitlines()
-    return "\n".join(
-        line.replace("@cloudflare.tunnel_token@", secret)
-        for line in (*lines, *more)
-        if line and not line.startswith("#")
-    )
-
-
-def commit(router: Router, lines: str) -> None:
-    """Apply a uci batch to the tunnel's configuration."""
-    router.run(f"uci -q batch <<'EOF'\n{lines}\nEOF\nuci commit {SERVICE}")
+    return config.batch(named(config.skeleton(SERVICE)), {SECRET: secret}, *more)
 
 
 def connector(router: Router) -> int | None:
     """Return the process id of the running connector, if one runs."""
-    listed = json.loads(
-        router.run(f'ubus call service list \'{{"name":"{SERVICE}"}}\'')
-    )
-    instances = cast("dict[str, Any]", listed.get(SERVICE, {}).get("instances", {}))
-    running = [
-        int(state["pid"]) for state in instances.values() if state.get("running")
-    ]
-    return running[0] if running else None
+    return next(iter(router.pids(SERVICE).values()), None)
 
 
 def respawns(router: Router) -> int:
     """Return how often procd started an ended connector again."""
-    listed = json.loads(
-        router.run(f'ubus call service list \'{{"name":"{SERVICE}"}}\'')
-    )
-    instances = cast("dict[str, Any]", listed.get(SERVICE, {}).get("instances", {}))
     return max(
-        (int(state.get("respawn_count", 0)) for state in instances.values()),
+        (instance.respawns for instance in router.instances(SERVICE).values()),
         default=0,
     )
 
@@ -132,7 +111,7 @@ def replaced(router: Router, old: int | None) -> int:
         lambda: connector(router) not in {None, old},
         timeout=DIAL_TIMEOUT,
         what="another connector running",
-        notes=lambda: [router.run(f"logread -e {SERVICE} | tail -n 20")],
+        notes=lambda: [router.log(SERVICE)],
     )
     pid = connector(router)
     if pid is None:
@@ -184,7 +163,7 @@ class Tunnel:
             notes=lambda: [
                 f"contacts: {cloudflare_edge.contacts(self.root)}",
                 f"connector: {connector(self.router)}",
-                self.router.run(f"logread -e {SERVICE} | tail -n 20"),
+                self.router.log(SERVICE),
             ],
         )
 

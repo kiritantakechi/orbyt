@@ -98,5 +98,5 @@ def wait_running(router: Router) -> str:
         lambda: running(router),
         timeout=START_TIMEOUT,
         what=f"{CONTAINER} running",
-        notes=lambda: [router.run("logread -e orbyt-containers | tail -n 20")],
+        notes=lambda: [router.log("orbyt-containers")],
     )

@@ -6,7 +6,9 @@ Here they are as the tests drive them.
 of the test's own. Its secrets, honk's configuration and uci templates
 are then written the way an administrator does, sops encrypting each
 file for the recipient in .sops.yaml, and ``push`` runs
-scripts/config-push.sh against the router.
+scripts/config-push.sh against the router. ``batch`` is what the push
+makes of one uci template, for a test that writes a service's
+configuration without a push.
 """
 
 import json
@@ -19,10 +21,33 @@ from orbyt_tests.model import git, process
 from orbyt_tests.model.repository import REPO_DIR
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
 SCRIPTS = REPO_DIR / "scripts"
+# The uci templates of the private repository's skeleton.
+TEMPLATES = SCRIPTS / "config-init.d" / "uci"
 PUSH_TIMEOUT = 900
+
+
+def skeleton(config: str) -> str:
+    """Return the skeleton's uci template of ``config``, as it ships."""
+    return (TEMPLATES / f"{config}.uci.tmpl").read_text(encoding="utf-8")
+
+
+def batch(template: str, secrets: Mapping[str, str], *more: str) -> str:
+    """Return the uci batch the push makes of ``template``.
+
+    As scripts/config-push.sh does: comments and blank lines go, and
+    each ``@path@`` is the secret at ``path``, here of ``secrets``.
+    ``more`` lines follow the template's, treated alike.
+    """
+    filled = "\n".join((*template.splitlines(), *more))
+    for path, secret in secrets.items():
+        filled = filled.replace(f"@{path}@", secret)
+    return "\n".join(
+        line for line in filled.splitlines() if line and not line.startswith("#")
+    )
 
 
 @dataclass(frozen=True, slots=True)

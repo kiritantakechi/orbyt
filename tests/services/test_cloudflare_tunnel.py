@@ -14,6 +14,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from orbyt_tests import spec
+from orbyt_tests.device.arguments import command_lines
+from orbyt_tests.device.paths import ROOT_ALONE
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox import cloudflare_edge
 from orbyt_tests.sandbox.internet import CLOUDFLARE_EDGE
@@ -27,11 +29,6 @@ if TYPE_CHECKING:
 
 CAPABILITY = "services/cloudflare-tunnel"
 OPTION = f"uci -q get {tunnel.SERVICE}.config"
-# Every process's command line, one a line.
-COMMANDS = (
-    "for cmdline in /proc/[0-9]*/cmdline; do tr '\\0' ' ' <$cmdline; echo; done"
-    " 2>/dev/null"
-)
 # The router's ports the internet is refused at, with a tunnel or
 # without: the web interface's, and SSH's.
 REFUSED_PORTS = (22, 80, 443)
@@ -71,7 +68,7 @@ def connector(internet_zone: Online) -> Iterator[Tunnel]:
         dials=tuple(cloudflare_edge.contacts(root)),
         refused=_refused(online),
     )
-    tunnel.commit(router, tunnel.batch(tunnel.TOKEN))
+    router.uci(tunnel.batch(tunnel.TOKEN), tunnel.SERVICE)
     router.run("reload_config")
     running = Tunnel(online, root, preset)
     running.wait_dialed()
@@ -135,7 +132,7 @@ def test_an_outage_of_the_edge_s_names_is_outlasted(connector: Tunnel) -> None:
             what="connector started again more often than procd's default allows",
             notes=lambda: [
                 f"respawns: {tunnel.respawns(router)}",
-                router.run(f"logread -e {tunnel.SERVICE} | tail -n 5"),
+                router.log(tunnel.SERVICE, lines=5),
             ],
         )
     finally:
@@ -155,8 +152,7 @@ def test_the_token_s_file_is_root_s_alone(connector: Tunnel) -> None:
         f"grep -rlF '{tunnel.TOKEN}' /etc /tmp 2>/dev/null || true"
     ).split()
     assert holding == [tunnel.CONFIG]
-    mode, _, owner, group = router.run(f"ls -ln {tunnel.CONFIG}").split()[:4]
-    assert (mode, owner, group) == ("-rw-------", "0", "0")
+    assert router.listed(tunnel.CONFIG) == ROOT_ALONE
 
 
 @spec(CAPABILITY, "The tunnel token kept secret", "No process's arguments")
@@ -164,13 +160,12 @@ def test_the_token_is_in_no_process_s_arguments(connector: Tunnel) -> None:
     router = connector.router
     pid = tunnel.connector(router)
     assert pid is not None
-    commands = router.run(COMMANDS)
+    commands = command_lines(router)
     assert f"{tunnel.SERVICE} tunnel" in commands
     assert tunnel.TOKEN not in commands
     # The connector holds it where root alone reads.
     assert tunnel.environment(router, pid)[tunnel.TOKEN_VARIABLE] == tunnel.TOKEN
-    mode, _, owner = router.run(f"ls -ln /proc/{pid}/environ").split()[:3]
-    assert (mode, owner) == ("-r--------", "0")
+    assert router.listed(f"/proc/{pid}/environ")[:2] == ("-r--------", "0")
 
 
 @spec(CAPABILITY, "The tunnel token kept secret", "Not in the logs")
@@ -204,7 +199,7 @@ def test_a_new_token_replaces_the_connector(connector: Tunnel) -> None:
     def write(secret: str) -> int:
         """Configure ``secret``; return the connector that takes it."""
         old = tunnel.connector(router)
-        tunnel.commit(router, f"set {tunnel.SERVICE}.config.token='{secret}'")
+        router.uci(f"set {tunnel.SERVICE}.config.token='{secret}'", tunnel.SERVICE)
         router.run("reload_config")
         return connector.wait_replaced(old)
 
