@@ -109,7 +109,7 @@ The package root exports `spec` alone, which every test imports. The tests thems
 
 A test waits for a condition with `model.poll.until`, whose probe answers with content once the condition holds: an empty answer, whether `None`, `False`, zero, an empty string or an empty collection, means not yet, as in an `if`. So a probe may return a command's output, a list of matches or a status field as it is, and a wait cannot end on the empty output of a command that found nothing.
 
-What every service's tests ask of the router, the router answers once, in `device`: a service's instances as procd lists them (`Router.instances`, `Router.pids`), a batch of settings applied and committed (`Router.uci`), a file's mode and owner (`Router.listed`), the system log's lines of one writer (`Router.log`), every process's arguments (`device.arguments.command_lines`), and a path in its scratch directory (`device.paths.scratch`). A service's module adds what is that service's alone: its names, its template's batch (`services.config.batch`), its waits.
+What every service's tests ask of the router, the router answers once, in `device`: a service's instances as procd lists them (`Router.instances`, `Router.pids`), a batch of settings applied and committed, or reverted when uci refuses a line of it (`Router.uci`), a file's mode and owner (`Router.listed`), the system log's lines of one writer (`Router.log`), every process's arguments (`device.arguments.command_lines`), and a path in its scratch directory (`device.paths.scratch`). A service's module adds what is that service's alone: its names, its template's batch (`services.config.batch`), its waits.
 
 ## Order and naming in a module
 

@@ -37,17 +37,20 @@ LISTED = {
 }
 
 
-def _router(monkeypatch: pytest.MonkeyPatch, answer: str) -> tuple[Router, list[str]]:
+def _router(
+    monkeypatch: pytest.MonkeyPatch, answer: str, *, batch: str = ""
+) -> tuple[Router, list[str]]:
     """Return a router whose shell answers ``answer``, and its commands.
 
-    The list takes each command the router is given.
+    A uci batch is answered ``batch``, what uci says of it. The list
+    takes each command the router is given.
     """
     router = Router.__new__(Router)
     commands: list[str] = []
 
     def run(command: str) -> str:
         commands.append(command)
-        return answer
+        return batch if command.startswith("uci batch") else answer
 
     monkeypatch.setattr(router, "run", run)
     return router, commands
@@ -82,16 +85,28 @@ def test_a_service_procd_does_not_run_has_no_instance(
     assert router.pids("ttyd") == {}
 
 
+BATCH = "set uhttpd.main.cert='c'\nset dhcp.router=domain"
+# The batch as the router's shell is given it: what uci says of it is
+# its answer, and what it prints of a line it takes (a new section's
+# name) is not.
+APPLIED = f"uci batch 2>&1 >/dev/null <<'EOF'\n{BATCH}\nEOF"
+
+
 def test_a_batch_is_committed_to_each_package(monkeypatch: pytest.MonkeyPatch) -> None:
     router, commands = _router(monkeypatch, "")
-    router.uci("set uhttpd.main.cert='c'\nset dhcp.router=domain", "uhttpd", "dhcp")
-    applied = (
-        "uci -q batch <<'EOF'\n"
-        "set uhttpd.main.cert='c'\nset dhcp.router=domain\n"
-        "EOF\n"
-        "uci commit uhttpd && uci commit dhcp"
-    )
-    assert commands == [applied]
+    router.uci(BATCH, "uhttpd", "dhcp")
+    assert commands == [APPLIED, "uci commit uhttpd && uci commit dhcp"]
+
+
+def test_a_batch_uci_refuses_a_line_of_is_reverted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # uci's batch ends well whatever line it refuses: what it says of
+    # one fails the batch, and its changes are taken back.
+    router, commands = _router(monkeypatch, "", batch="uci: Invalid argument")
+    with pytest.raises(AssertionError, match="uci refused the batch: uci: Invalid"):
+        router.uci(BATCH, "uhttpd", "dhcp")
+    assert commands == [APPLIED, "uci revert uhttpd && uci revert dhcp"]
 
 
 def test_a_file_s_mode_owner_and_group_are_listed(
