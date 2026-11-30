@@ -410,7 +410,7 @@ Problem: procd's `system` object validates an upgrade image, for `validate_firmw
 
 Why it matters here: in the emulator on a slow host, the A/B tests' upgrades reset the router now and then before they began, and the trial came back on the wrong slot (CI runs 37293958173, 38252151081 and 38696888543). On the VM, with the session on four host cores that `stress-ng` slows, the A/B upgrade module reset seven times a run, and a monitor in the guest found procd in `anon_pipe_read` for the last 22 to 28 s before each reset (`procd-async-validation`).
 
-What the patch does: a validation keeps its pipe's read end, non-blocking, in procd's event loop, with its own JSON tokenizer, result and error message, and the request deferred. When the output holds a whole JSON object, fails or ends, it answers the request: `validate_firmware_image` with the result, and `sysupgrade` by checking the result and starting the upgrade, with the same replies and statuses as before. Both ends of the pipe are close-on-exec, so the services procd starts meanwhile do not inherit them. `PKG_RELEASE` goes to 3.
+What the patch does: a validation keeps its pipe's read end, non-blocking, in procd's event loop, with its own JSON tokenizer, result and error message, and the request deferred. When the output holds a whole JSON object, fails or ends, it answers the request: `validate_firmware_image` with the result, and `sysupgrade` by checking the result and starting the upgrade, with the same replies and statuses as before. Both ends of the pipe are close-on-exec, so the services procd starts meanwhile do not inherit them. `PKG_RELEASE` goes to 5.
 
 Alternatives considered: pinging the watchdog while reading would leave ubus and service supervision waiting; a thread would be the first in procd, whose event loop already serves the job; a time limit on the validation would be a new policy, which the old code did not have.
 
@@ -453,7 +453,7 @@ Problem: procd runs its triggers' commands one at a time, each after its trigger
 
 Why it matters here: config-push judges a service after its reload. Under CI's load uhttpd's reload began 41 s after `reload_config` had returned, behind dae's, ksmbd's, dnsmasq's and others', and the push had accepted a configuration that stopped uhttpd by then (device-integrity D8).
 
-What the patch does: the service object's new method `trigger_commands` lists the commands yet to end, each `delayed` (with the milliseconds left), `queued` behind others, or `running` (with its process). The list is empty once procd has run them all. `PKG_RELEASE` goes to 4.
+What the patch does: the service object's new method `trigger_commands` lists the commands yet to end, each `delayed` (with the milliseconds left), `queued` behind others, or `running` (with its process). The list is empty once procd has run them all. `PKG_RELEASE` goes to 6.
 
 Verification log: the ops/config-push test "A service that stops with its new configuration" holds a 30 s command ahead of uhttpd's reload.
 
@@ -489,7 +489,7 @@ Problem: procd runs the boot's `S` scripts and the shutdown's `K` scripts in one
 
 Why it matters here: orbyt-ab's trial supervisor turns a hung trial boot into a counted reboot (trial-guards D1), which is exactly a reboot while a boot script hangs. On the emulator, a uci-defaults script looping forever on a trial slot kept the system at `- shutdown -` for the ten minutes the probe watched, the script still running, and the rollback test of a hung boot timed out after 30 minutes on its first trial boot.
 
-What the patch does: `rcS()` cancels what is left of the previous run instead of setting the queue up anew. The scripts not yet started are dropped; the running one gets SIGTERM and, 10 s later, SIGKILL, as a `shutdown` script past its 15 s already does; the shutdown's scripts start once it has ended. Every script of that queue gets the 10 s from SIGTERM to SIGKILL (none is cancelled otherwise), the queue is set up once, as procd's queue of single init scripts (`rc()`) is, and a script dropped before it started closes no output: its pipe was never opened, where the completion closed descriptor 0 for it. `PKG_RELEASE` goes to 7.
+What the patch does: `rcS()` cancels what is left of the previous run instead of setting the queue up anew. The scripts not yet started are dropped; the running one gets SIGTERM and, 10 s later, SIGKILL, as a `shutdown` script past its 15 s already does; the shutdown's scripts start once it has ended. Every script of that queue gets the 10 s from SIGTERM to SIGKILL (none is cancelled otherwise), the queue is set up once, as procd's queue of single init scripts (`rc()`) is, and a script dropped before it started closes no output: its pipe was never opened, where the completion closed descriptor 0 for it. `PKG_RELEASE` goes to 8.
 
 Alternatives considered: a forced reboot (`reboot -f`) in orbyt-ab's supervisor once a plain one has not completed in time would leave every other reboot during a hung boot script hanging, and skip the `K` scripts and the unmount; a time limit on `boot` runs would be a new policy, and a first boot's uci-defaults may take minutes.
 
@@ -539,7 +539,7 @@ Problem: procd listens to `ubus.object.add` only to subscribe to the objects ser
 
 Why it matters here: qosify takes its configuration over ubus once its daemon is up (patch 0006).
 
-What the patch does: procd passes every `ubus.object.add` to the triggers too, and `procd.sh` gains `procd_add_object_trigger <object> <command>...` and `procd_add_reload_object_trigger <object>`, which run a command, or reload the init script, whenever the object of that path appears, after procd's usual reload delay. `PKG_RELEASE` goes to 11.
+What the patch does: procd passes every `ubus.object.add` to the triggers too, and `procd.sh` gains `procd_add_object_trigger <object> <command>...` and `procd_add_reload_object_trigger <object>`, which run a command, or reload the init script, whenever the object of that path appears, after procd's usual reload delay. `PKG_RELEASE` goes to 12.
 
 Verification log: 2026-11-21, the series applies.
 
@@ -551,7 +551,7 @@ Problem: procd's service list says `running` for an instance as long as its proc
 
 Why it matters here: honk's init restarts a running honk when the data disk is mounted or unmounted, and leaves a stopped one stopped (firmware-hygiene D9); honk can take seconds to shut down, and the R6S's suite found it started again after its stop.
 
-What the patch does: procd reports an instance it stops for good, its process still running, as `stopping`, and `procd_running` counts only an instance that runs and is not stopping. `PKG_RELEASE` goes to 12.
+What the patch does: procd reports an instance it stops for good, its process still running, as `stopping`, and `procd_running` counts only an instance that runs and is not stopping. `PKG_RELEASE` goes to 13.
 
 Verification log: 2026-11-21, on the emulated R4S: honk held still (SIGSTOP), the data disk unmounted and honk stopped before procd ran the unmount's command; before the patch honk ran again after its stop, two runs of two.
 
@@ -753,7 +753,7 @@ Problem: the updater's functions put a service's password among a process's argu
 
 Why it matters here: the Cloudflare API token that updates the WAN's records may edit the zone's DNS, and services/dynamic-dns requires that it appear in no process's arguments (dynamic-dns D4).
 
-What the patch does: `urlencode` gives awk the string in its environment (`ENVIRON`), which only root can read, and the same awk masks the password in a log line, replacing it as it is written. A password with a backslash is thereby encoded as it is, where `-v` interpreted escapes, and one with a character special to `sed` is masked. `PKG_RELEASE` goes to 6.
+What the patch does: `urlencode` gives awk the string in its environment (`ENVIRON`), which only root can read, and the same awk masks the password in a log line, replacing it as it is written. A password with a backslash is thereby encoded as it is, where `-v` interpreted escapes, and one with a character special to `sed` is masked. `PKG_RELEASE` goes to 3.
 
 Verification log: 2026-11-28, on the emulated R4S, awk and sed recording their arguments through an update (`tests/services/test_dynamic_dns.py`, "No process's arguments"): before the patch awk's arguments held the token, as `-v str=<token>`.
 
@@ -765,7 +765,7 @@ Problem: the Cloudflare provider puts the API token, or the account's e-mail add
 
 Why it matters here: as for patch 0019: the token must be in no process's arguments (dynamic-dns D5).
 
-What the patch does: before each request the provider writes the headers to `<run directory>/<section>.hdr`, readable by root alone, cURL reads them from it (`--header @file`, cURL 7.55), and the provider removes the file after the request. The command line it logs names the file. An updater killed during a request leaves the file, root's alone on the run directory's tmpfs, until its next request writes it anew. `PKG_RELEASE` goes to 7.
+What the patch does: before each request the provider writes the headers to `<run directory>/<section>.hdr`, readable by root alone, cURL reads them from it (`--header @file`, cURL 7.55), and the provider removes the file after the request. The command line it logs names the file. An updater killed during a request leaves the file, root's alone on the run directory's tmpfs, until its next request writes it anew. `PKG_RELEASE` goes to 4.
 
 Verification log: 2026-11-28, on the emulated R4S, the stand-in for Cloudflare's API holding its answer (the same test): before the patch cURL's command line held the token while the request waited.
 
@@ -777,7 +777,7 @@ Problem: an updater reads its section's options once, as it starts, and procd re
 
 Why it matters here: the config push and LuCI both apply the configuration by a reload, and services/dynamic-dns requires that a changed configuration take effect (dynamic-dns D6).
 
-What the patch does: the init script names `/etc/config/ddns` as each instance's file, so procd restarts the instances on a reload once the file changed. `PKG_RELEASE` goes to 8.
+What the patch does: the init script names `/etc/config/ddns` as each instance's file, so procd restarts the instances on a reload once the file changed. `PKG_RELEASE` goes to 5.
 
 Verification log: 2026-11-28, on the emulated R4S: before the patch both updaters ran on with their process ids twenty seconds after a token's change and `reload_config`, and "A new token" saw no request with the new token within a minute.
 
@@ -945,7 +945,7 @@ Problem: an updater checks its record as it starts and then sleeps for its check
 
 Why it matters here: a redial takes a few seconds from the WAN's going down to its coming up, and the IPv6 interface, an alias on the WAN's device, goes down first: the WAN's `ifdown` waits behind the scripts of that event, the firewall's reload, the accounting's and the port mapper's among them. On a slow or busy router they take longer than the redial. The release verification of 2026-11-30 (build 46311665624) failed on the R4S that way: a minute after a redial the A record held the old address (dynamic-dns-ifup).
 
-What the patch does: on `ifup` the script stops the service's updater, sleeps a second and starts it, the sequence it already had for an `ifupdate` with new addresses, which now takes the same path; the pause is for the updater that ends, whose exit handler removes the section's data files. Where no updater runs, the stop does nothing. `PKG_RELEASE` goes to 9. The cost is a second in netifd's hotplug queue for each service at its interface's `ifup`.
+What the patch does: on `ifup` the script stops the service's updater, sleeps a second and starts it, the sequence it already had for an `ifupdate` with new addresses, which now takes the same path; the pause is for the updater that ends, whose exit handler removes the section's data files. Where no updater runs, the stop does nothing. `PKG_RELEASE` goes to 6. The cost is a second in netifd's hotplug queue for each service at its interface's `ifup`.
 
 Verification log: 2026-11-30, on the emulated R4S, before the patch. On four loaded cores, as a slow CI runner has them, the WAN came up at 03:10:50 after a redial; 72 s later the A service's log ended at the wait it began before the redial, with no stop and no start, while the AAAA service's log held its stop at 03:10:56 and its start at 03:11:38. Unloaded, with the script run for `ifup` of `wan` alone and the A record on another address (`tests/services/test_dynamic_dns.py`, `test_an_ifup_alone_has_the_record_checked`), the record was not written and the A service's log showed no stop and no start. With the patch, the same day: the services suite and the reviewed-warnings register's tests passed on the R4S (86 passed, 2 skipped), the dynamic DNS module and the register's on the R6S (16 passed, 2 skipped), 49 warnings of the register's kinds in each build, as before. On the four loaded cores the module passed twice (11 passed); in the run whose logs were read from the router, the WAN came up at 05:51:30, the A service's updater was stopped at 05:51:54 and started at 05:52:01, and the record held the new address at 05:52:44, 74 s after the WAN came up.
 

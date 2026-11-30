@@ -17,29 +17,30 @@ stopping. The procd patch is meant for procd upstream.
 Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
- package/system/procd/Makefile                      |  2 +-
- package/system/procd/files/procd.sh                | 13 ++++++++---
- ...tance-report-an-instance-stopped-for-good.patch | 27 ++++++++++++++++++++++
+ package/system/procd/Makefile                 |  2 +-
+ package/system/procd/files/procd.sh           | 13 ++++++---
+ ...-report-an-instance-stopped-for-good.patch | 27 +++++++++++++++++++
  3 files changed, 38 insertions(+), 4 deletions(-)
+ create mode 100644 package/system/procd/patches/105-instance-report-an-instance-stopped-for-good.patch
 
 diff --git a/package/system/procd/Makefile b/package/system/procd/Makefile
-index e3f6bc66..0e29bafe 100644
+index 0e29baf..14d0d20 100644
 --- a/package/system/procd/Makefile
 +++ b/package/system/procd/Makefile
 @@ -8,7 +8,7 @@
  include $(TOPDIR)/rules.mk
  
  PKG_NAME:=procd
--PKG_RELEASE:=11
-+PKG_RELEASE:=12
+-PKG_RELEASE:=12
++PKG_RELEASE:=13
  
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/procd.git
 diff --git a/package/system/procd/files/procd.sh b/package/system/procd/files/procd.sh
-index a30ab73e..959769ce 100644
+index b145292..4760002 100644
 --- a/package/system/procd/files/procd.sh
 +++ b/package/system/procd/files/procd.sh
-@@ -640,13 +640,20 @@ _procd_add_instance() {
+@@ -641,13 +641,20 @@ _procd_add_instance() {
  procd_running() {
  	local service="$1"
  	local instance="${2:-*}"
@@ -65,7 +66,7 @@ index a30ab73e..959769ce 100644
  _procd_kill() {
 diff --git a/package/system/procd/patches/105-instance-report-an-instance-stopped-for-good.patch b/package/system/procd/patches/105-instance-report-an-instance-stopped-for-good.patch
 new file mode 100644
-index 00000000..6357536c
+index 0000000..6357536
 --- /dev/null
 +++ b/package/system/procd/patches/105-instance-report-an-instance-stopped-for-good.patch
 @@ -0,0 +1,27 @@

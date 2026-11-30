@@ -26,23 +26,23 @@ Upstream-Status: Pending
  create mode 100644 package/system/procd/patches/104-service-pass-object-registrations-to-the-triggers.patch
 
 diff --git a/package/system/procd/Makefile b/package/system/procd/Makefile
-index 3c9191f..e3f6bc6 100644
+index e3f6bc6..0e29baf 100644
 --- a/package/system/procd/Makefile
 +++ b/package/system/procd/Makefile
 @@ -8,7 +8,7 @@
  include $(TOPDIR)/rules.mk
  
  PKG_NAME:=procd
--PKG_RELEASE:=10
-+PKG_RELEASE:=11
+-PKG_RELEASE:=11
++PKG_RELEASE:=12
  
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/procd.git
 diff --git a/package/system/procd/files/procd.sh b/package/system/procd/files/procd.sh
-index 7ac2a24..a30ab73 100644
+index d9b31f0..b145292 100644
 --- a/package/system/procd/files/procd.sh
 +++ b/package/system/procd/files/procd.sh
-@@ -310,6 +310,38 @@ _procd_add_reload_interface_trigger() {
+@@ -311,6 +311,38 @@ _procd_add_reload_interface_trigger() {
  	_procd_close_trigger
  }
  
@@ -81,7 +81,7 @@ index 7ac2a24..a30ab73 100644
  _procd_add_data_trigger() {
  	json_add_array
  	_procd_add_array_data "service.data.update"
-@@ -783,6 +815,8 @@ _procd_wrapper \
+@@ -784,6 +816,8 @@ _procd_wrapper \
  	procd_add_reload_trigger \
  	procd_add_reload_data_trigger \
  	procd_add_reload_interface_trigger \
