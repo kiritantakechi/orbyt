@@ -8,6 +8,7 @@ from Pebble (``orbyt_tests.sandbox.acme``), and the two templates
 certificate's links, and the LAN's record for its name.
 """
 
+import subprocess
 from dataclasses import dataclass
 from http import HTTPStatus
 from typing import TYPE_CHECKING, cast
@@ -31,6 +32,8 @@ ADDRESS = f"admin@{ZONE}"
 CERTIFICATE = "router"
 CHALLENGE = f"_acme-challenge.{NAME}"
 SERVICE = "acme"
+# The web server's service, which serves the certificate.
+WEB_SERVICE = "uhttpd"
 CONFIG = "/etc/config/acme"
 # acme.sh's state for the certificate, and the links the wrapper makes
 # to it, which the web server is configured for.
@@ -152,6 +155,33 @@ class Certs:
             f"http://{self.online.router.address}/",
         )
         return int(shown)
+
+    def wait_answering(self) -> int:
+        """Wait until LuCI answers over HTTP anew; return the status.
+
+        The web server's init script writes the certificate the links
+        lack, and procd then starts the server anew with it: until the
+        new server listens, a client's connection is refused.
+        """
+
+        def answered() -> int | None:
+            servers = self.router.instances(WEB_SERVICE).values()
+            if not any(
+                server.pid is not None and FULLCHAIN in server.command
+                for server in servers
+            ):
+                return None
+            try:
+                return self.http()
+            except subprocess.CalledProcessError:
+                return None
+
+        return until(
+            answered,
+            timeout=SERVE_TIMEOUT,
+            what="the web interface answering on its new configuration",
+            notes=lambda: [self.router.log(WEB_SERVICE)],
+        )
 
     def served(self) -> Seen:
         """Return what a LAN client sees of LuCI over HTTPS by the name.

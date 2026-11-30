@@ -60,12 +60,7 @@ def certificate(trusted_ca: Online) -> Iterator[Certs]:
     router.uci("\n".join((*certs.WEB_SERVER, *record)), "uhttpd", "dhcp")
     router.run("reload_config")
     unissued = Certs(trusted_ca, root, acme.root(network), preset, (0, {}))
-    until(
-        lambda: router.returncode(f"[ -s {certs.FULLCHAIN} ]") == 0,
-        timeout=certs.SERVE_TIMEOUT,
-        what="web server reloaded on its new configuration",
-    )
-    before = (unissued.http(), unissued.served())
+    before = (unissued.wait_answering(), unissued.served())
     router.uci(certs.batch(ddns.TOKEN), certs.SERVICE)
     router.run("reload_config")
     held = Certs(trusted_ca, root, unissued.authority, preset, before)
