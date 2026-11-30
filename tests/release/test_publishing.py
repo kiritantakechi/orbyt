@@ -212,7 +212,7 @@ def test_nothing_is_published_without_the_drill(
     assert (result.returncode == 0) == passes
 
 
-@spec(CAPABILITY, "Candidates and stable releases", "PR build")
+@spec(CAPABILITY, "Candidates from bump PRs, stable releases from main", "PR build")
 def test_a_bump_is_a_candidate(signed_boards: Path, tmp_path: Path, gh: Path) -> None:
     release = tmp_path / "release"
     signed = _built(signed_boards, tmp_path / "signed")
@@ -230,7 +230,11 @@ def test_a_bump_is_a_candidate(signed_boards: Path, tmp_path: Path, gh: Path) ->
     )
 
 
-@spec(CAPABILITY, "Candidates and stable releases", "Post-merge build")
+@spec(
+    CAPABILITY,
+    "Candidates from bump PRs, stable releases from main",
+    "Post-merge build",
+)
 def test_main_is_a_stable_release(
     board: Board, signed_boards: Path, tmp_path: Path, gh: Path
 ) -> None:
@@ -364,7 +368,11 @@ def test_a_lock_that_is_not_the_builds_is_refused(
     assert not (gh / "gh.args").exists()
 
 
-@spec(CAPABILITY, "Candidates and stable releases", "A run its branch has moved past")
+@spec(
+    CAPABILITY,
+    "A Release from a current commit alone",
+    "A run its branch has moved past",
+)
 @pytest.mark.parametrize(
     ("status", "files"),
     [
@@ -406,7 +414,9 @@ def test_a_run_its_branch_moved_past_does_not_publish(
 
 
 @spec(
-    CAPABILITY, "Candidates and stable releases", "A branch moved by documentation only"
+    CAPABILITY,
+    "A Release from a current commit alone",
+    "A branch moved by documentation only",
 )
 def test_a_branch_moved_by_documentation_only_publishes(
     signed_boards: Path, tmp_path: Path, gh: Path
@@ -424,7 +434,7 @@ def test_a_branch_moved_by_documentation_only_publishes(
     assert args[args.index("--target") + 1] == BUILT
 
 
-@spec(CAPABILITY, "Candidates and stable releases", "Tag of a Release")
+@spec(CAPABILITY, "A Release from a current commit alone", "Tag of a Release")
 def test_a_release_is_tagged_on_the_commit_built(
     signed_boards: Path, tmp_path: Path, gh: Path
 ) -> None:

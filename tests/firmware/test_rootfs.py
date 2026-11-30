@@ -146,6 +146,16 @@ def test_boot_chain(
     start = f"CONFIG_CMD_{environment['orbyt_bootos'].split()[0].upper()}"
     assert {*SLOT_LOGIC, start} <= enabled, {*SLOT_LOGIC, start} - enabled
 
+
+@spec(
+    CAPABILITY,
+    "The board's device tree in each slot's kernel FIT",
+    "Inspect the slots' kernel FITs",
+)
+def test_each_slot_s_kernel_carries_the_board_s_device_tree(
+    board: Board, emulation_dir: Path, tmp_path: Path
+) -> None:
+    disk = emulation_dir / "disk.raw"
     for partition in BOOT_PARTITIONS:
         slot = tmp_path / f"boot-{partition}"
         slot.mkdir()

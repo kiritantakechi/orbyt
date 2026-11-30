@@ -137,7 +137,7 @@ def test_upgrade_without_the_configuration(router: Router, upgrade_image: Path) 
     assert router.run("uci get system.@system[0].hostname") == DEFAULT_HOSTNAME
 
 
-@spec(CAPABILITY, "Trial boot after writing", "Reboot after upgrade")
+@spec(CAPABILITY, "Trial boot after a successful write", "Reboot after upgrade")
 def test_upgrade_boots_the_new_slot_on_trial(
     router: Router, upgrade_image: Path
 ) -> None:
@@ -146,7 +146,9 @@ def test_upgrade_boots_the_new_slot_on_trial(
     _confirmed(router, "b")
 
 
-@spec(CAPABILITY, "Trial boot after writing", "Write that fails")
+@spec(
+    CAPABILITY, "The running slot booted again after a failed write", "Write that fails"
+)
 def test_a_write_that_fails_keeps_the_running_slot(
     router: Router, upgrade_image: Path
 ) -> None:
@@ -180,7 +182,9 @@ def test_a_write_that_fails_keeps_the_running_slot(
 
 
 @spec(
-    CAPABILITY, "Trial boot after writing", "Configuration in place before the switch"
+    CAPABILITY,
+    "Trial boot after a successful write",
+    "Configuration in place before the switch",
 )
 def test_the_configuration_is_in_place_before_the_switch(
     router: Router, upgrade_image: Path

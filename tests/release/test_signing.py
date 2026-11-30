@@ -88,7 +88,11 @@ def test_the_sign_job_runs_only_the_signing_tools() -> None:
         assert builds not in commands[0], builds
 
 
-@spec(CAPABILITY, "Signing targets", "Artifact does not match the manifest")
+@spec(
+    CAPABILITY,
+    "Indexes and images signed once verified",
+    "Artifact does not match the manifest",
+)
 def test_a_changed_artifact_is_not_signed(
     build_output: Path, release_keys: Keys, tmp_path: Path
 ) -> None:
@@ -101,7 +105,7 @@ def test_a_changed_artifact_is_not_signed(
     assert not (tmp_path / "signed").exists()
 
 
-@spec(CAPABILITY, "Signing targets", "A build of another board")
+@spec(CAPABILITY, "Only its board's listed files signed", "A build of another board")
 @pytest.mark.parametrize(
     ("board", "named"),
     [
@@ -126,7 +130,11 @@ def test_a_build_is_signed_only_as_its_artifact_s_board(
     assert not (tmp_path / "signed").exists()
 
 
-@spec(CAPABILITY, "Signing targets", "Manifest that names a path outside the build")
+@spec(
+    CAPABILITY,
+    "Only its board's listed files signed",
+    "Manifest that names a path outside the build",
+)
 @pytest.mark.parametrize(
     "name", ["../outside/packages.adb", "targets/../../outside/packages.adb"]
 )
@@ -152,7 +160,11 @@ def test_a_file_out_of_the_build_is_not_signed(
     assert outside.read_bytes() == before
 
 
-@spec(CAPABILITY, "Signing targets", "A file the manifest does not list")
+@spec(
+    CAPABILITY,
+    "Only its board's listed files signed",
+    "A file the manifest does not list",
+)
 def test_only_the_files_the_manifest_lists_are_signed(
     build_output: Path, release_keys: Keys, tmp_path: Path
 ) -> None:
@@ -196,7 +208,7 @@ def _verified(router: Router, index: Path) -> bool:
     return router.returncode(f"apk verify {ON_ROUTER}") == 0
 
 
-@spec(CAPABILITY, "Signing targets", "Signed package index")
+@spec(CAPABILITY, "Indexes and images signed once verified", "Signed package index")
 def test_the_router_reads_the_signed_index(router: Router, signed_repo: Path) -> None:
     # The router trusts the session's release keys alone (conftest).
     assert _verified(router, signed_repo / INDEX)

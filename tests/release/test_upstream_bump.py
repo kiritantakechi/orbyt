@@ -152,7 +152,7 @@ def _bump(lock: Path, description: Path) -> subprocess.CompletedProcess[str]:
     )
 
 
-@spec(CAPABILITY, "Weekly automated PR", "Upstream has updates")
+@spec(CAPABILITY, "A weekly PR when upstream has updates", "Upstream has updates")
 def test_updates_make_a_pull_request(tmp_path: Path) -> None:
     lock, first = _upstreams(tmp_path, commits=3)
     description = tmp_path / "pull-request.md"
@@ -175,7 +175,7 @@ def test_updates_make_a_pull_request(tmp_path: Path) -> None:
         ]
 
 
-@spec(CAPABILITY, "Weekly automated PR", "Upstream has no updates")
+@spec(CAPABILITY, "A weekly PR when upstream has updates", "Upstream has no updates")
 def test_no_updates_make_nothing(tmp_path: Path) -> None:
     lock, _ = _upstreams(tmp_path, commits=1)
     before = lock.read_text()
@@ -275,7 +275,11 @@ def _open_pull_request(  # noqa: PLR0913 (each is one state of the repository or
     return result, calls.read_text().splitlines() if calls.exists() else []
 
 
-@spec(CAPABILITY, "Weekly automated PR", "The PR cannot be opened")
+@spec(
+    CAPABILITY,
+    "A bump pushed with a token that starts workflows",
+    "The PR cannot be opened",
+)
 def test_a_pull_request_that_cannot_be_opened_leaves_the_checks_running(
     tmp_path: Path,
 ) -> None:
@@ -291,7 +295,11 @@ def test_a_pull_request_that_cannot_be_opened_leaves_the_checks_running(
     assert calls[-1].startswith(f"pr create --base main --head {BRANCH} ")
 
 
-@spec(CAPABILITY, "Weekly automated PR", "No token that starts workflows")
+@spec(
+    CAPABILITY,
+    "A bump pushed with a token that starts workflows",
+    "No token that starts workflows",
+)
 def test_a_bump_without_its_token_pushes_nothing(tmp_path: Path) -> None:
     # The bot's checkout, so its push, and its gh take the secret;
     # checkout falls back on the workflow's token, which is enough when
@@ -321,7 +329,7 @@ def test_a_bump_without_its_token_pushes_nothing(tmp_path: Path) -> None:
     assert not calls
 
 
-@spec(CAPABILITY, "Weekly automated PR", "Bump run again")
+@spec(CAPABILITY, "A weekly PR when upstream has updates", "Bump run again")
 @pytest.mark.parametrize(
     "pulls", ["", "7\n"], ids=["without its pull request", "with it"]
 )
@@ -350,7 +358,7 @@ def _needs(job: dict[str, Any]) -> list[str]:
 
 @spec(
     CAPABILITY,
-    "Merge only after the upgrade drill passes",
+    "The drill's check from the bump branch's own run",
     "A commit pushed to a bump branch",
 )
 def test_a_push_to_a_bump_branch_runs_its_build() -> None:
@@ -364,7 +372,7 @@ def test_a_push_to_a_bump_branch_runs_its_build() -> None:
 
 @spec(
     CAPABILITY,
-    "Merge only after the upgrade drill passes",
+    "The drill's check from the bump branch's own run",
     "The PR's own run of a bump",
 )
 def test_a_bump_s_pull_request_run_builds_nothing_and_reports_no_drill_check() -> None:
@@ -608,7 +616,7 @@ def _base(root: Path, board: Board) -> tuple[str, bytes]:
 
 
 @spec(
-    CAPABILITY, "Merge only after the upgrade drill passes", "Drill base of each board"
+    CAPABILITY, "The drill from the latest stable release", "Drill base of each board"
 )
 def test_each_drill_starts_from_the_board_s_latest_release(tmp_path: Path) -> None:
     board, other = load_all()[:2]
@@ -632,7 +640,7 @@ def test_each_drill_starts_from_the_board_s_latest_release(tmp_path: Path) -> No
 
 
 @spec(
-    CAPABILITY, "Merge only after the upgrade drill passes", "Drill base cannot be had"
+    CAPABILITY, "The drill from the latest stable release", "Drill base cannot be had"
 )
 @pytest.mark.parametrize("failure", ["lookup", "image"])
 def test_a_drill_base_that_cannot_be_had_stops_the_drill(
@@ -656,7 +664,7 @@ def test_a_drill_base_that_cannot_be_had_stops_the_drill(
 
 
 @pytest.mark.drill
-@spec(CAPABILITY, "Merge only after the upgrade drill passes", "Drill passes")
+@spec(CAPABILITY, "A bump merged only after its upgrade drill", "Drill passes")
 def test_the_drill_passes(drill: Drill) -> None:
     outcome = drill.run()
     assert outcome.confirmed, outcome
@@ -667,7 +675,7 @@ def test_the_drill_passes(drill: Drill) -> None:
 @pytest.mark.drill
 @spec(
     CAPABILITY,
-    "Merge only after the upgrade drill passes",
+    "A bump merged only after its upgrade drill",
     "Candidate fails the health check",
 )
 def test_a_failing_candidate_fails_the_drill(drill: Drill, online: Online) -> None:

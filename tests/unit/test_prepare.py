@@ -41,7 +41,9 @@ def test_the_machine_follows_the_board(board: Board, tmp_path: Path) -> None:
     )
     assert _options(driver, "-smp") == [{"type": str(len(board.soc.cores))}]
     devices = _options(driver, "-device")
-    assert BOOT_DISKS[board.boot_disk].device in [device["type"] for device in devices]
+    kinds = [device["type"] for device in devices]
+    # The boot disk is the board's kind, on the SD host controller.
+    assert {BOOT_DISKS[board.boot_disk].device, "sdhci-pci"} <= set(kinds)
     # One NIC per port, in the board's order, each on its segment's tap.
     netdevs = _options(driver, "-netdev")
     assert [(netdev["id"], netdev["ifname"]) for netdev in netdevs] == list(
@@ -54,3 +56,9 @@ def test_the_machine_follows_the_board(board: Board, tmp_path: Path) -> None:
         "bios": str(tmp_path / "u-boot.bin"),
         "dtb": str(tmp_path / "board.dtb"),
     }
+    # QEMU is given the firmware and a device tree: no kernel, initial
+    # RAM disk or kernel command line of its own.
+    assert {"kernel", "initrd", "rootfs", "boot_args"}.isdisjoint(driver)
+    assert {"-kernel", "-initrd", "-append"}.isdisjoint(
+        shlex.split(driver["extra_args"])
+    )

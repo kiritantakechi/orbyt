@@ -107,7 +107,7 @@ def _builds_beside(build_output: Path) -> list[tuple[Board, Path]]:
     ]
 
 
-@spec(CAPABILITY, "One description per board", "A malformed description")
+@spec(CAPABILITY, "A board's facts in its description", "A malformed description")
 def test_a_malformed_description_is_named(tmp_path: Path) -> None:
     boards = tmp_path / "boards"
     shutil.copytree(BOARDS_DIR, boards)
@@ -124,7 +124,11 @@ def test_a_malformed_description_is_named(tmp_path: Path) -> None:
     assert "r4s.json" not in result.stderr
 
 
-@spec(CAPABILITY, "One description per board", "No board named outside its description")
+@spec(
+    CAPABILITY,
+    "Boards named in their descriptions alone",
+    "No board named outside its description",
+)
 def test_no_board_is_named_outside_its_description() -> None:
     boards = load_all()
     facts = {
@@ -270,7 +274,7 @@ def test_boards_build_apart(build_output: Path) -> None:
             }
 
 
-@spec(CAPABILITY, "One toolchain for every board", "Toolchain free of board flags")
+@spec(CAPABILITY, "One toolchain shared by the boards", "Toolchain free of board flags")
 def test_the_toolchain_carries_no_board_flags(build_output: Path) -> None:
     builds = _builds_beside(build_output)
     toolchains = {_manifest(build).toolchain_cflags for _, build in builds}
@@ -591,7 +595,11 @@ def _toolchain_build(tree: Path, **env: str) -> subprocess.CompletedProcess[str]
     )
 
 
-@spec(CAPABILITY, "One toolchain for every board", "Rebuild a changed toolchain")
+@spec(
+    CAPABILITY,
+    "A toolchain built anew when it is not the configuration's",
+    "Rebuild a changed toolchain",
+)
 @pytest.mark.parametrize(
     "found",
     [
@@ -639,7 +647,7 @@ def test_a_changed_toolchain_is_built_anew(found: Found, tmp_path: Path) -> None
 
 @spec(
     CAPABILITY,
-    "One toolchain for every board",
+    "A toolchain built anew when it is not the configuration's",
     "Keep the cross toolchain when Go or Rust fails",
 )
 def test_a_failed_rust_build_keeps_the_cross_toolchain(tmp_path: Path) -> None:
@@ -661,7 +669,9 @@ def test_a_failed_rust_build_keeps_the_cross_toolchain(tmp_path: Path) -> None:
 
 
 @spec(
-    CAPABILITY, "One toolchain for every board", "Keep the toolchain in buildbot mode"
+    CAPABILITY,
+    "A toolchain kept while its inputs are the tree's",
+    "Keep the toolchain in buildbot mode",
 )
 def test_buildbot_mode_keeps_the_toolchain(tmp_path: Path) -> None:
     tree = _tree_to_check_toolchain(tmp_path)
@@ -683,7 +693,7 @@ def test_buildbot_mode_keeps_the_toolchain(tmp_path: Path) -> None:
 
 @spec(
     CAPABILITY,
-    "One toolchain for every board",
+    "A toolchain kept while its inputs are the tree's",
     "Keep each board's build with its toolchain",
 )
 def test_each_board_keeps_its_build_with_its_toolchain(tmp_path: Path) -> None:
@@ -743,7 +753,9 @@ def _recorded_toolchain(tree: Path, inputs: str) -> tuple[Path, Path]:
 
 
 @spec(
-    CAPABILITY, "One toolchain for every board", "Check the version from parallel makes"
+    CAPABILITY,
+    "A toolchain kept while its inputs are the tree's",
+    "Check the version from parallel makes",
 )
 def test_parallel_makes_check_the_toolchain(tmp_path: Path) -> None:
     tree = _tree_to_check_toolchain(tmp_path)
@@ -776,7 +788,11 @@ def test_parallel_makes_check_the_toolchain(tmp_path: Path) -> None:
     assert record.read_text() == INPUTS
 
 
-@spec(CAPABILITY, "One toolchain for every board", "A toolchain built for a board")
+@spec(
+    CAPABILITY,
+    "A toolchain built anew when it is not the configuration's",
+    "A toolchain built for a board",
+)
 @pytest.mark.parametrize(
     ("record", "refusal"),
     [
@@ -805,7 +821,7 @@ def test_a_board_toolchain_is_refused(
         assert "just toolchain-build" in result.stderr
 
 
-@spec(CAPABILITY, "One toolchain for every board", "Boards share the toolchain")
+@spec(CAPABILITY, "One toolchain shared by the boards", "Boards share the toolchain")
 def test_a_board_build_that_compiles_the_toolchain_fails(tmp_path: Path) -> None:
     board = load_all()[0]
     tree = _tree_with_toolchain(tmp_path, board, _neutral_record())
