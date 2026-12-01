@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Tue, 1 Dec 2026 14:50:53 +0800
+Subject: [PATCH] wfe: reuse no authorization at PEBBLE_AUTHZREUSE=0
+
+makeAuthorizations() makes a new authorization when an order's
+identifier has a valid one only if rand.Intn(100) is greater than the
+reuse percentage. rand.Intn(100) is 0 in one order of 100, so with
+PEBBLE_AUTHZREUSE=0 Pebble still reuses a valid authorization for 1% of
+orders: such an order is ready without a challenge, and a client test
+that waits for the challenge's DNS record or HTTP request never sees
+one.
+
+Compare with >=: a new authorization in all but authzReusePercent of
+100 orders, so none is reused at 0 and every one at 100, as before.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ wfe/wfe.go | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/wfe/wfe.go b/wfe/wfe.go
+index 264fd01..eccae3e 100644
+--- a/wfe/wfe.go
++++ b/wfe/wfe.go
+@@ -1541,8 +1541,9 @@ func (wfe *WebFrontEndImpl) makeAuthorizations(order *core.Order, request *http.
+ 		}
+ 		// If there is an existing valid authz for this identifier, we can reuse it
+ 		authz := wfe.db.FindValidAuthorization(order.AccountID, ident)
+-		// Otherwise create a new pending authz (and randomly not)
+-		if authz == nil || rand.Intn(100) > wfe.authzReusePercent {
++		// Otherwise, or in all but authzReusePercent of 100 orders, create a new
++		// pending authz
++		if authz == nil || rand.Intn(100) >= wfe.authzReusePercent {
+ 			authz = &core.Authorization{
+ 				ID:          newToken(),
+ 				ExpiresDate: expires,

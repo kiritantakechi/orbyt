@@ -91,9 +91,9 @@ jobs:
           boards=$(nix develop .#build -c just boards)
           echo "boards=${boards}" >> "$GITHUB_OUTPUT"
 
-      # The tests' patched QEMU, which no binary cache holds: built here when
-      # its inputs changed, and taken by every job that emulates, which then
-      # builds none (tooling-hygiene D3).
+      # The tests' patched QEMU and Pebble, which no binary cache holds: built
+      # here when their inputs changed, and taken by every job that emulates,
+      # which then builds neither (tooling-hygiene D3).
       - name: Emulator key
         id: emulator-key
         run: nix develop .#quality -c just emulator-key >> "$GITHUB_OUTPUT"

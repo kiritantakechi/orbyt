@@ -166,6 +166,15 @@
             patches = (old.patches or [ ]) ++ nixpkgs.lib.filesystem.listFilesRecursive ./patches/qemu;
           });
 
+      # The tests' ACME server: Pebble with the fixes in patches/pebble (at
+      # PEBBLE_AUTHZREUSE=0 it reused one valid authorization in 100, so an
+      # order went without its challenge).
+      testPebble =
+        pkgs:
+        pkgs.pebble.overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ nixpkgs.lib.filesystem.listFilesRecursive ./patches/pebble;
+        });
+
       # System tests: emulator, image extraction, network sandbox peers (the
       # emulated ISP and internet, the services' peers), and the shared libraries
       # that uv-managed Python and manylinux wheels expect in an FHS layout. The
@@ -217,7 +226,7 @@
           samba
           # an ACME certificate authority (acme-certificates D8): Let's Encrypt's
           # test server
-          pebble
+          (testPebble pkgs)
           # the release pipeline (r4s-release-pipeline D7): the signing tools the
           # sign job uses, the tests signing with keys of their own; the private
           # configuration's tools, and a secret scanner for its history
@@ -303,9 +312,13 @@
           default = (environmentsFor pkgs unstable).orbyt-build-fhs;
           # The release signing tools (r4s-release-pipeline D2): `nix run .#sign-tools`.
           sign-tools = import ./nix/sign-tools.nix { inherit pkgs; };
-          # The tests' patched QEMU, which no binary cache holds: CI builds it once
-          # per run and hands it to the jobs that emulate (tooling-hygiene D3).
-          emulator = emulatorQemu unstable;
+          # What the jobs that emulate take and no binary cache holds, the tests'
+          # patched QEMU and Pebble: CI builds it once per run and hands it to
+          # them (tooling-hygiene D3).
+          emulator = pkgs.linkFarmFromDrvs "orbyt-emulator" [
+            (emulatorQemu unstable)
+            (testPebble pkgs)
+          ];
         }
       );
 

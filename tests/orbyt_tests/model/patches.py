@@ -30,6 +30,7 @@ GROUPS = (
     "patches/luci/",
     "patches/daeuniverse/",
     "patches/qemu/",
+    "patches/pebble/",
     "feed/",
     "docs/upstream/",
 )
