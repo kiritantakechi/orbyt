@@ -2439,6 +2439,17 @@ body.modal-overlay-active #modal_overlay {
 	color: var(--accent-ink);
 }
 
+/* A description under the name: the head's own ink, whatever its background
+ * (a zone's, the accent), set apart by size and weight rather than faded. */
+.ifacebox .ifacebox-descr {
+	display: block;
+	overflow: hidden;
+	font-size: 12px;
+	font-weight: 400;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
 .ifacebox .ifacebox-body {
 	padding: 6px var(--space-2);
 }
