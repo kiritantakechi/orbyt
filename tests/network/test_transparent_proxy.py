@@ -306,9 +306,12 @@ def test_luci_save_hot_reloads(proxy_restored: Online) -> None:
     session = _luci_session(router)
     pid = proxy_pid(router)
     # A direct flow runs through the reload: pings every 0.1 s, none may
-    # be lost, from before the write until the saved configuration is in
-    # effect. nsenter runs ping in its own process: the interrupt
-    # reaches ping, which then prints its summary (test-fidelity D6).
+    # be lost, from before the write until a second after the saved
+    # configuration is in effect. nsenter runs ping in its own process:
+    # the interrupt reaches ping, which then prints its summary
+    # (test-fidelity D6). The interrupt can come between the last echo
+    # and its reply, which ping then counts as lost without awaiting it:
+    # that echo alone may go unanswered.
     pings = subprocess.Popen(
         online.client().argv("ping", "-i", "0.1", "-W", "1", DIRECT_TARGET[0]),
         stdout=subprocess.PIPE,
@@ -336,10 +339,15 @@ def test_luci_save_hot_reloads(proxy_restored: Online) -> None:
             timeout=PROXY_TIMEOUT,
             what="the saved configuration in effect",
         )
+        time.sleep(1)
     finally:
         pings.send_signal(signal.SIGINT)
         output, _ = pings.communicate(timeout=60)
-    assert " 0% packet loss" in output, output
+    transmitted = re.search(r"(\d+) packets transmitted", output)
+    assert transmitted, output
+    replies = re.findall(r"bytes from .* icmp_seq=(\d+) ", output)
+    answered = {int(seq) for seq in replies}
+    assert set(range(1, int(transmitted[1]))) <= answered, output
     assert proxy_pid(router) == pid
     assert hooks(router, "br-lan") == PROXY_HOOKS_L2
 
