@@ -1,0 +1,68 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Tue, 1 Dec 2026 10:33:44 +0800
+Subject: [PATCH] ttyd: serve on with libwebsockets 5.1
+
+libwebsockets 5.1 runs one turn of a libuv loop per lws_service() call,
+where it ran the loop until it was stopped before. ttyd calls it once,
+so since the update to 5.1.0 it exits right after it begins to listen,
+and procd restarts it until it gives up.
+
+Add a patch that calls lws_service() until the server is asked to exit.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ utils/ttyd/Makefile                           |  2 +-
+ ...-service-loop-until-the-server-exits.patch | 29 +++++++++++++++++++
+ 2 files changed, 30 insertions(+), 1 deletion(-)
+ create mode 100644 utils/ttyd/patches/102-server-turn-the-service-loop-until-the-server-exits.patch
+
+diff --git a/utils/ttyd/Makefile b/utils/ttyd/Makefile
+index 36e2c08..6949537 100644
+--- a/utils/ttyd/Makefile
++++ b/utils/ttyd/Makefile
+@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=ttyd
+ PKG_VERSION:=1.7.7
+-PKG_RELEASE:=5
++PKG_RELEASE:=6
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+ PKG_SOURCE_URL:=https://codeload.github.com/tsl0922/ttyd/tar.gz/$(PKG_VERSION)?
+diff --git a/utils/ttyd/patches/102-server-turn-the-service-loop-until-the-server-exits.patch b/utils/ttyd/patches/102-server-turn-the-service-loop-until-the-server-exits.patch
+new file mode 100644
+index 0000000..538e829
+--- /dev/null
++++ b/utils/ttyd/patches/102-server-turn-the-service-loop-until-the-server-exits.patch
+@@ -0,0 +1,29 @@
++From: kiritantakechi <kiritantakechi@gmail.com>
++Subject: [PATCH] server: turn the service loop until the server exits
++
++ttyd ran its libuv loop with one lws_service() call, which returned
++once the loop was stopped. libwebsockets 5.1 runs one turn of a libuv
++loop per lws_service() call, as with its other event loops, so ttyd
++destroyed its context and exited right after it began to listen.
++
++Call lws_service() until the server is asked to exit or libwebsockets
++says the loop is done. With an earlier libwebsockets the first call
++still returns only once a signal has stopped the loop.
++
++Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++---
++--- a/src/server.c
+++++ b/src/server.c
++@@ -610,7 +610,11 @@ int main(int argc, char **argv) {
++     uv_signal_start(&signals[i], signal_cb, sig_nums[i]);
++   }
++ 
++-  lws_service(context, 0);
+++  // libwebsockets 5.1 runs one turn of a libuv loop per lws_service(),
+++  // where it ran the loop until it was stopped before: turn it until the
+++  // server is asked to exit.
+++  while (!force_exit && lws_service(context, 0) >= 0)
+++    ;
++ 
++   for (int i = 0; i < sig_count; i++) {
++     uv_signal_stop(&signals[i]);

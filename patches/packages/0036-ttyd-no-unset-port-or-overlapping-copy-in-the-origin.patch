@@ -1,0 +1,95 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Tue, 1 Dec 2026 10:21:46 +0800
+Subject: [PATCH] ttyd: no unset port or overlapping copy in the origin check
+
+With --check-origin, ttyd compares a WebSocket request's Origin header
+with its Host header through the port lws_parse_uri() returns, which it
+sets only for a scheme it knows or a port the origin names: for any
+other origin, such as "null", the port was read uninitialized. Its
+sprintf() also wrote the origin over the buffer its address points
+into. Since the bump to libwebsockets 5.1.0, GCC sees under LTO that
+lws_parse_uri() can leave the port unset, and warns of it
+(-Wmaybe-uninitialized).
+
+Add a patch that starts the port at -1, refuses an origin that leaves
+it unset, and writes the origin to a buffer of its own.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ utils/ttyd/Makefile                           |  2 +-
+ ...overlapping-copy-in-the-origin-check.patch | 51 +++++++++++++++++++
+ 2 files changed, 52 insertions(+), 1 deletion(-)
+ create mode 100644 utils/ttyd/patches/101-protocol-no-unset-port-or-overlapping-copy-in-the-origin-check.patch
+
+diff --git a/utils/ttyd/Makefile b/utils/ttyd/Makefile
+index cd88861..36e2c08 100644
+--- a/utils/ttyd/Makefile
++++ b/utils/ttyd/Makefile
+@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=ttyd
+ PKG_VERSION:=1.7.7
+-PKG_RELEASE:=4
++PKG_RELEASE:=5
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+ PKG_SOURCE_URL:=https://codeload.github.com/tsl0922/ttyd/tar.gz/$(PKG_VERSION)?
+diff --git a/utils/ttyd/patches/101-protocol-no-unset-port-or-overlapping-copy-in-the-origin-check.patch b/utils/ttyd/patches/101-protocol-no-unset-port-or-overlapping-copy-in-the-origin-check.patch
+new file mode 100644
+index 0000000..8b42bdf
+--- /dev/null
++++ b/utils/ttyd/patches/101-protocol-no-unset-port-or-overlapping-copy-in-the-origin-check.patch
+@@ -0,0 +1,51 @@
++From: kiritantakechi <kiritantakechi@gmail.com>
++Subject: [PATCH] protocol: no unset port or overlapping copy in the origin check
++
++check_host_origin() compared the Origin header with the Host header
++through the port lws_parse_uri() returned, which it sets only for a
++scheme it knows (http, https, ws, wss) or a port the origin names. For
++any other origin, such as "null", which browsers send from a sandboxed
++frame or a local file, the port was read uninitialized, and whether
++such an origin matched the host depended on what the stack held.
++
++Start the port at -1 and refuse an origin that leaves it there, or
++names a negative one: the page's own origin is http or https, and has
++its port. Also write the origin as a host to a buffer of its own:
++lws_parse_uri() cuts the address out of buf in place, so sprintf()
++into buf copied between overlapping objects.
++
++Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++---
++--- a/src/protocol.c
+++++ b/src/protocol.c
++@@ -54,19 +54,25 @@ static bool check_host_origin(struct lws *wsi) {
++   if (len <= 0) return false;
++ 
++   const char *prot, *address, *path;
++-  int port;
++-  if (lws_parse_uri(buf, &prot, &address, &port, &path)) return false;
+++  // lws_parse_uri() sets the port only for a scheme it knows (http, https,
+++  // ws, wss) or one the origin names: an origin it leaves without one, such
+++  // as "null", is not the page's own.
+++  int port = -1;
+++  if (lws_parse_uri(buf, &prot, &address, &port, &path) || port < 0) return false;
+++
+++  // address points into buf: the origin as a host is written apart from it.
+++  char origin[256];
++   if (port == 80 || port == 443) {
++-    sprintf(buf, "%s", address);
+++    snprintf(origin, sizeof(origin), "%s", address);
++   } else {
++-    sprintf(buf, "%s:%d", address, port);
+++    snprintf(origin, sizeof(origin), "%s:%d", address, port);
++   }
++ 
++   char host_buf[256];
++   memset(host_buf, 0, sizeof(host_buf));
++   len = lws_hdr_copy(wsi, host_buf, (int)sizeof(host_buf), WSI_TOKEN_HOST);
++ 
++-  return len > 0 && strcasecmp(buf, host_buf) == 0;
+++  return len > 0 && strcasecmp(origin, host_buf) == 0;
++ }
++ 
++ static pty_ctx_t *pty_ctx_init(struct pss_tty *pss) {
