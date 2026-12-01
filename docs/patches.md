@@ -937,6 +937,30 @@ What the patch does: on `ifup` the script stops the service's updater, sleeps a 
 
 Verification log: 2026-11-30, on the emulated R4S, before the patch. On four loaded cores, as a slow CI runner has them, the WAN came up at 03:10:50 after a redial; 72 s later the A service's log ended at the wait it began before the redial, with no stop and no start, while the AAAA service's log held its stop at 03:10:56 and its start at 03:11:38. Unloaded, with the script run for `ifup` of `wan` alone and the A record on another address (`tests/services/test_dynamic_dns.py`, `test_an_ifup_alone_has_the_record_checked`), the record was not written and the A service's log showed no stop and no start. With the patch, the same day: the services suite and the reviewed-warnings register's tests passed on the R4S (86 passed, 2 skipped), the dynamic DNS module and the register's on the R6S (16 passed, 2 skipped), 49 warnings of the register's kinds in each build, as before. On the four loaded cores the module passed twice (11 passed); in the run whose logs were read from the router, the WAN came up at 05:51:30, the A service's updater was stopped at 05:51:54 and started at 05:52:01, and the record held the new address at 05:52:44, 74 s after the WAN came up.
 
+### ttyd: the origin checked without an unset port
+
+Patch: `patches/packages/0036-ttyd-no-unset-port-or-overlapping-copy-in-the-origin.patch` (adds the package patch `101-protocol-no-unset-port-or-overlapping-copy-in-the-origin-check.patch`), for tsl0922/ttyd, carried by openwrt/packages until then.
+
+Problem: with `--check-origin` (the `check_origin` option), ttyd takes a WebSocket connection only when its `Origin` header names the host its `Host` header does. `check_host_origin()` takes the origin's port from `lws_parse_uri()`, which sets it for a scheme it knows (http, https, ws, wss) or a port the origin names and leaves it as it is otherwise: for an origin such as `null`, which a browser sends from a sandboxed frame or a local file, ttyd read an uninitialized `int`, and whether such an origin matched depended on what the stack held. It also wrote the origin as a host with `sprintf()` into the buffer its address points into, a copy between overlapping objects. ttyd's main branch has both (2922cb8, with `snprintf()`).
+
+Why it matters here: the image ships ttyd (services/web-terminal), and its LuCI page offers the option. Since the bump of 2026-11-30, with libwebsockets 5.1.0, GCC sees under LTO that `lws_parse_uri()` can leave the port unset: the R6S's build warned (`-Wmaybe-uninitialized` in `callback_tty`, `src/protocol.c`, run 46534834860), and undefined behavior is fixed, never reviewed.
+
+What the patch does: the port starts at -1, and an origin that leaves it unset, or names a negative one, is refused: the page's own origin is http or https, and has a port. The origin as a host is written with `snprintf()` to a buffer of its own. An origin with a scheme lws knows, or with a port, is checked as before. `PKG_RELEASE` goes to 5.
+
+Verification log: 2026-12-01, ttyd 1.7.7 compiled for each board's CPU with the build's flags and LTO (GCC 15.3.0, musl 1.2.6 and its fortify headers, libwebsockets 5.1.0's headers) and linked with `lws_parse_uri()`'s source: without the patch, GCC warns of `port` at `protocol.c:59`, inlined into `callback_tty` at line 223, as the build did, for the R4S too; with it, of nothing. On the host, `check_host_origin()` with `lws_parse_uri()` and a stand-in for the headers answers 16 pairs of `Origin` and `Host` the same before and after the patch (default and other ports, another host, `null`, `file://`, an unknown scheme, no header), and Valgrind finds the uninitialized read before the patch and none after.
+
+### ttyd: serving on with libwebsockets 5.1
+
+Patch: `patches/packages/0037-ttyd-serve-on-with-libwebsockets-5.1.patch` (adds the package patch `102-server-turn-the-service-loop-until-the-server-exits.patch`), for tsl0922/ttyd, carried by openwrt/packages until then.
+
+Problem: ttyd hands libwebsockets its libuv loop as a foreign loop and runs it with a single `lws_service()` call, which libwebsockets 4 returned from only once a signal had stopped the loop. libwebsockets 5.1 runs one turn of a libuv loop per call (`UV_RUN_ONCE`, as with libev's `EVRUN_ONCE`), so ttyd destroys its context and exits, with status 0, right after it begins to listen. openwrt/packages updated libwebsockets to 5.1.0 (2026-11-09) and left ttyd at 1.7.7; ttyd's main branch calls `lws_service()` once too.
+
+Why it matters here: services/web-terminal. With the bump of 2026-11-30, ttyd on the R6S exited a moment after "Listening on port: 7681", procd restarted it until it declared a crash loop, and every web-terminal test failed at its setup: "no the terminal served at port 7681 within 120 s" (run 46534834860).
+
+What the patch does: `lws_service()` is called until the server is asked to exit (`force_exit`, which its signal handler sets) or libwebsockets returns a negative value, its sign that the loop is done. With libwebsockets 4 the first call still returns only once a signal has stopped the loop, and the server then exits as before. `PKG_RELEASE` goes to 6.
+
+Verification log: 2026-12-01, on the host, ttyd 1.7.7 with OpenWrt's patch and 0036's, built against libwebsockets 5.1.0 with libuv and OpenSSL, its static library first, as ttyd's CMake takes it: without the patch, ttyd exits with status 0 at once and its page never answers; with it, it serves its page and `/token` (HTTP 200), uses no CPU time while idle for 6 s, and exits with status 0 on SIGTERM.
+
 ## The luci series
 
 ### luci-base: the host tools built in the host build directory
