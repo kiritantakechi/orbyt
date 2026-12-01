@@ -3,6 +3,7 @@
 Every patch the project carries or prepares is a file in the repository:
 - `patches/openwrt`, `patches/packages` and `patches/luci`: the series applied to the sources (`just patch`);
 - `patches/qemu`: QEMU's, built into the emulator (`flake.nix`);
+- `patches/pebble`: Pebble's, built into the tests' ACME server (`flake.nix`);
 - `feed/*/*/patches`: the feed packages' own, applied by OpenWrt as it builds them;
 - `docs/upstream`: prepared for upstream, not carried.
 
@@ -1062,6 +1063,20 @@ Why it matters here: since r4s-ab-rollback, the emulator boots the factory image
 What the patch does: it gives `sdhci-pci` a description of its own: the PCI device state first, then the shared controller state. Its migration section is then named `sdhci-pci` rather than `sdhci`, so a stream from an earlier QEMU no longer loads into `sdhci-pci`; such a stream holds no PCI state, and its guest lost the card anyway. `flake.nix` builds the emulator's QEMU (aarch64 guests only) with it, and with every other patch in `patches/qemu/`.
 
 Verification log: 2026-09-29, QEMU 11.1.1 builds with the patch, and the emulation tests, which restore a snapshot between every two tests, pass with the SD card. 2026-10-26, QEMU 11.1.2 builds with it; its `sdhci-pci.c` still migrates no PCI state.
+
+## Pebble's
+
+### Pebble: no authorization reused at a reuse percentage of 0
+
+Patch: `patches/pebble/0001-wfe-reuse-no-authorization-at-PEBBLE_AUTHZREUSE-0.patch`, for letsencrypt/pebble.
+
+Problem: when an order names an identifier for which the account holds a valid authorization, Pebble makes a new one only if `rand.Intn(100)` is greater than the reuse percentage (`PEBBLE_AUTHZREUSE`). `rand.Intn(100)` is 0 in one order of 100, so at 0 Pebble still reuses the valid authorization in 1 % of orders (and at 50 in 51 %): such an order is ready without a challenge.
+
+Why it matters here: the network sandbox runs Pebble with `PEBBLE_AUTHZREUSE=0`, so that every issuance is validated anew (`tests/orbyt_tests/sandbox/net.py`), and the certificate tests and the configuration push's secrets test wait for the DNS-01 challenge's record at the Cloudflare stand-in, with the ACME account kept between issuances. On 2026-12-01 two R6S runs each lost one test to an order that went without its challenge: run 46564410126 (`test_the_token_is_in_no_process_s_arguments`) and run 46600686051 (`test_secrets_on_the_device_are_root_s`); in both, Pebble's log shows the order finalized with no challenge answered.
+
+What the patch does: it compares with `>=`, so a new authorization is made in all but `PEBBLE_AUTHZREUSE` of 100 orders: none is reused at 0, and every one at 100, as before. `flake.nix` builds the tests' Pebble with it, and with every other patch in `patches/pebble/`.
+
+Verification log: 2026-12-01, Pebble 2.6.0 (nixos-26.05) builds with the patch, its own tests passing. With lego issuing one name 500 times on one account against Pebble (`PEBBLE_VA_ALWAYS_VALID=1`, `PEBBLE_AUTHZREUSE=0`), the stock Pebble reused an authorization 6 times and the patched one never; at 100 the patched one reused it for every order after the first (19 of 20), and at 50 for 48 of 100. Pebble's main branch still compares with `>`.
 
 ## The feed packages' own
 
