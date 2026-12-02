@@ -6,7 +6,9 @@
 // Network → Full-cone NAT (web-pages D5): einat's state on the WAN device, and
 // its interface and public port range; the mark is shown and not changed.
 
-const nat = page.operation('nat');
+const call = page.operations({
+	nat: []
+});
 
 // The kernel's ephemeral ports, which the router's own connections take: the
 // public port range must stay clear of them (network/nat).
@@ -38,7 +40,7 @@ function attachment(state) {
 
 return view.extend({
 	load() {
-		return nat();
+		return call.nat();
 	},
 
 	render(state) {
@@ -55,8 +57,7 @@ return view.extend({
 			])
 		]);
 
-		shown.update(state);
-		page.follow(nat, [ shown ]);
+		page.follow(call.nat, [ shown ], state);
 
 		const s = m.section(form.NamedSection, 'config', 'einat', _('Settings'));
 

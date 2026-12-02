@@ -166,25 +166,43 @@ def clear(network: Network) -> None:
         _headscale(network, "nodes", "delete", identifier, "--force")
 
 
-def preauth_key(network: Network) -> str:
-    """Return a new reusable preauth key of the tailnet's user.
-
-    The key is valid for an hour.
-    """
+def _user(network: Network) -> dict[str, Any]:
+    """Return the tailnet's user, made first if headscale has none."""
     users = cast("list[dict[str, Any]]", _headscale(network, "users", "list") or [])
     if not any(user["name"] == TAILNET_USER for user in users):
         _headscale(network, "users", "create", TAILNET_USER)
         users = cast("list[dict[str, Any]]", _headscale(network, "users", "list"))
     (user,) = (user for user in users if user["name"] == TAILNET_USER)
+    return user
+
+
+def preauth_key(network: Network) -> str:
+    """Return a new reusable preauth key of the tailnet's user.
+
+    The key is valid for an hour.
+    """
     created = _headscale(
         network,
         "preauthkeys",
         "create",
-        f"--user={user['id']}",
+        f"--user={_user(network)['id']}",
         "--reusable",
         "--expiration=1h",
     )
     return str(created["key"])
+
+
+def register(network: Network, url: str) -> None:
+    """Register the node that waits on a login link, as the tailnet's.
+
+    This is what an administrator who opens the link does; headscale's
+    link ends in the registration's ID.
+    """
+    _headscale(
+        network,
+        *("auth", "register", f"--auth-id={url.rsplit('/', 1)[-1]}"),
+        f"--user={_user(network)['name']}",
+    )
 
 
 @dataclass(frozen=True, slots=True)

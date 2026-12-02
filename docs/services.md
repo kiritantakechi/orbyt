@@ -17,9 +17,9 @@ The image's own tools have pages of their own, each in one order: its state firs
 | Services → Data disk | the disk, its use, its snapshots; snapshots now; the USB disks, one set up as the data disk or an existing one taken in |
 | Services → Containers | each Pod, its containers and address; start, stop, restart, its logs and its declaration; the declarations played again |
 | Network → Full-cone NAT | einat on the WAN and its public address; its interface and public port range |
-| VPN → Tailscale | the node, its routes and its peers |
+| VPN → Tailscale | the node, its routes and exit node with the tailnet's approval, its peers; a login through a link or with an auth key, a logout, a disconnect and a connect; its name, advertised routes, exit node offer and acceptance of other nodes' routes |
 
-A page asks before what cannot be undone: a switch of slot and an upgrade reboot the router, and a disk's set-up erases it, after its name is typed again. What the configuration push owns, the Pods' declarations and Tailscale's login and settings, the pages show and do not change (`docs/ops.md`). qosify's own page, Network → qosify, draws its traffic classes in the theme's colors. The pages are in Simplified Chinese when the web interface is.
+A page asks before what cannot be undone: a switch of slot and an upgrade reboot the router, and a disk's set-up erases it, after its name is typed again; a logout asks too. What the configuration push alone writes, the Pods' declarations, the pages show and do not change (`docs/ops.md`). qosify's own page, Network → qosify, draws its traffic classes in the theme's colors. The pages are in Simplified Chinese when the web interface is.
 
 ## The data disk
 
@@ -159,11 +159,13 @@ More shares go under `/mnt/data/shares` in `/etc/config/ksmbd` (or LuCI's Networ
 Two ways in, each an fw4 zone of its own that forwards to `lan` and `wan` and rejects input to the router itself (so SMB, SSH and LuCI stay LAN-only).
 
 - **WireGuard** (`wg0`, in the kernel, UDP 51820, the router is 10.9.0.1/24): the image carries the interface disabled and no keys. The config push writes the private key and the peers (`network.wg0.private_key`, sections `wireguard_wg0`) and sets `network.wg0.disabled=0`. Its traffic bypasses honk: it goes out direct.
-- **Tailscale** (`tailscale0`, nftables mode, UDP 41641): log in once with the LAN as a subnet route; the router can also be an exit node. Its traffic goes through honk like the LAN's:
+- **Tailscale** (`tailscale0`, nftables mode, UDP 41641): log in once with the LAN as a subnet route; the router can also be an exit node. Its traffic goes through honk like the LAN's. Log in from VPN → Tailscale: through the link the page shows, or with an auth key, to Tailscale or to another control server such as Headscale; then advertise the LAN and offer the exit node under the page's settings, and approve both in the tailnet's admin console. Over SSH it is:
 
 ```sh
 tailscale up --advertise-routes=10.0.0.0/24 --advertise-exit-node --accept-dns=false
 ```
+
+The page's login keeps the node's settings and leaves Tailscale's DNS off: dnsmasq answers the LAN. The configuration push can log in instead (`docs/ops.md`).
 
 Tailscale marks its packets with bits of `0x00ff0000`, which `config/marks.tsv` reserves for it.
 

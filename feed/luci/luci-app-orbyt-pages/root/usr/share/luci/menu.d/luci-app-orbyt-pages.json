@@ -25,12 +25,12 @@
     }
   },
 
-  "admin/services/orbyt-data": {
+  "admin/services/orbyt-disk": {
     "title": "Data disk",
     "order": 61,
     "action": {
       "type": "view",
-      "path": "orbyt/data"
+      "path": "orbyt/disk"
     },
     "depends": {
       "acl": [ "luci-app-orbyt-pages" ],
@@ -38,12 +38,12 @@
     }
   },
 
-  "admin/services/orbyt-containers": {
+  "admin/services/orbyt-pods": {
     "title": "Containers",
     "order": 62,
     "action": {
       "type": "view",
-      "path": "orbyt/containers"
+      "path": "orbyt/pods"
     },
     "depends": {
       "acl": [ "luci-app-orbyt-pages" ],

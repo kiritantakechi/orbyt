@@ -284,7 +284,7 @@ def test_a_snapshot_from_the_page(pod: Online) -> None:
     before = page_answer(router, "disk")["snapshots"]
     # A snapshot's name is its second.
     time.sleep(1)
-    assert page_answer(router, "snapshot")["ok"] is True
+    assert page_answer(router, "disk_snapshot")["ok"] is True
     after = page_answer(router, "disk")["snapshots"]
     for subvolume in SNAPSHOTTED:
         (new,) = set(after[subvolume]) - set(before[subvolume])
@@ -437,7 +437,7 @@ def test_a_set_up_with_a_wrong_name_is_refused(
     spare.plug(3)
     path = device(router, spare)
     for typed in (path.removeprefix("/dev/"), "", f"{path} "):
-        answer = page_answer(router, "disk_setup", {"device": path, "confirm": typed})
+        answer = page_answer(router, "disk_init", {"device": path, "confirm": typed})
         assert answer == {"error": "confirm"}, (typed, answer)
     assert spare.blank_still
 
@@ -450,7 +450,7 @@ def test_a_disk_set_up_from_the_page(without_disk: Online, spare: Disk) -> None:
     path = device(router, spare)
     listed = [disk["device"] for disk in page_answer(router, "disk")["disks"]]
     assert path in listed, listed
-    answer = page_answer(router, "disk_setup", {"device": path, "confirm": path})
+    answer = page_answer(router, "disk_init", {"device": path, "confirm": path})
     assert answer == {"ok": True}
     try:
         until(

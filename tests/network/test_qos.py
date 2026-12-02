@@ -61,9 +61,10 @@ LONG_DEVICE = "fourteen-chars"
 STATUS_COMMAND = "/usr/sbin/qosify-status"
 QOSIFY_CSS = "/luci-static/resources/view/qosify/qosify.css"
 THEME_CSS = "/luci-static/orbyt/cascade.css"
-# A rule's selector and body, and a custom property's declaration.
+# A rule's selector and body, and a custom property's declaration: the
+# body's last one has no semicolon once LuCI's build has minified it.
 RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
-PROPERTY = re.compile(r"(--[\w-]+)\s*:\s*([^;]+);")
+PROPERTY = re.compile(r"(--[\w-]+)\s*:\s*([^;]+)")
 CLASS_COLOR = "--qos-c-"
 # How many colors the page names for its classes.
 CLASS_COLORS = 13

@@ -1,920 +1,1134 @@
 msgid ""
 msgstr "Content-Type: text/plain; charset=UTF-8"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:91
 msgid "%s (%d%%)"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:82
 msgid "%s is restarting."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:81
 msgid "%s is starting."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:80
 msgid "%s is stopping."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:83
 msgid ""
 "A USB SSD holds what writes a lot: the containers, downloads, the file "
 "shares and the persistent log. Without it the router routes as before, and "
 "the services that need it wait for it."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:22
 msgid "A data disk is mounted already."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:25
 msgid "A disk is being set up already."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:111
 msgid ""
 "A disk set up here is erased and becomes the data disk. A disk that already "
 "holds a data disk, from another router or before a reset, is taken in as it "
 "is."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:107
 msgid ""
 "A read-only snapshot of the containers and the shares, as orbyt-snap now "
 "takes."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:19
 msgid "A sync is running already."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:224
+msgid "Accept routes"
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:110
 msgid "Address"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:157
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:168
 msgid "Addresses"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:94
 msgid "Advanced Settings"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:158
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:214
 msgid "Advertised routes"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:110
 msgid "An address that starts with https://"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:67
+msgid "Approved"
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:107
 msgid ""
 "Apps run as Pods of containers, each declared on the data disk in /mnt/data/"
 "containers/pods and played once the disk is mounted. The configuration push "
 "writes the declarations; this page starts and stops the Pods and shows them."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:114
+msgid "Auth key"
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:92
 msgid "Available"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:87
 msgid "Being set up"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
-#: applications/luci-app-orbyt-pages/root/usr/share/luci/menu.d/luci-app-orbyt-pages.json
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:56
+#: applications/luci-app-orbyt-pages/root/usr/share/luci/menu.d/luci-app-orbyt-pages.json:3
 msgid "Boot slots"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:72
 msgid ""
 "Boots the other slot on trial, as orbyt-slot switch does: for example to go "
 "back to the previous version."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:72
 msgid "Build"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/orbyt/page.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/orbyt/page.js:228
 msgid "Cancel"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:67
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:98
 msgid "Candidates and stable releases"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
-msgid "Channel"
-msgstr ""
-
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/orbyt/page.js:248
 msgid "Close"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:22
 msgid "Confirmed"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:188
+msgid "Connect"
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:49
 msgid "Connected"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:52
 msgid "Connecting"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
-#: applications/luci-app-orbyt-pages/root/usr/share/luci/menu.d/luci-app-orbyt-pages.json
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:186
+msgid "Connection"
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:106
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:110
+#: applications/luci-app-orbyt-pages/root/usr/share/luci/menu.d/luci-app-orbyt-pages.json:42
 msgid "Containers"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:113
+msgid "Control server"
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:36
 msgid "Created"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:73
 msgid "Current"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:69
 msgid "Current release"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:72
 msgid "Current since"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
-#: applications/luci-app-orbyt-pages/root/usr/share/luci/menu.d/luci-app-orbyt-pages.json
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:82
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:87
+#: applications/luci-app-orbyt-pages/root/usr/share/luci/menu.d/luci-app-orbyt-pages.json:29
 msgid "Data disk"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:97
 msgid "Deadline"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:87
 msgid "Declaration"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:66
 msgid "Declaration of %s"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:117
 msgid "Declarations"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:33
 msgid "Degraded"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:88
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:113
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:66
 msgid "Device"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:102
 msgid "Directly, at %s"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:28
 msgid "Disabled"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:189
+msgid "Disconnect"
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:58
+msgid "Disconnected"
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:190
+msgid ""
+"Disconnected, the node stays logged in and leaves the tailnet until it "
+"connects again, after a reboot too."
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:160
+msgid "Does not expire"
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:113
+msgid "Empty for Tailscale's; another, such as Headscale, by its address."
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:64
 msgid "Enable"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:48
 msgid "Erase %s?"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:52
 msgid "Erase and set up"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:162
 msgid "Error"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:99
 msgid ""
 "Every day at 03:17 the router takes a read-only snapshot of the containers "
 "and the shares, and keeps those of the last seven days. A file comes back by "
 "copying it out of a snapshot, under /mnt/data/.snapshots."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:49
 msgid ""
 "Everything on %s (%s, %s) is erased. It becomes the data disk: a btrfs "
 "filesystem with the subvolumes for the containers, downloads, shares and "
 "logs, mounted at /mnt/data, and the services that wait for it start."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:159
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:170
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:222
 msgid "Exit node"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
-msgid "Exit node in use"
-msgstr ""
-
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:35
 msgid "Failed"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:37
 msgid "Failed checks: %s"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:83
 msgid ""
 "Fetches the newest release of the channel and makes it current once its "
 "signature and files are verified, as the daily sync does."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:113
 msgid "Filesystems"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
-#: applications/luci-app-orbyt-pages/root/usr/share/luci/menu.d/luci-app-orbyt-pages.json
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:47
+#: applications/luci-app-orbyt-pages/root/usr/share/luci/menu.d/luci-app-orbyt-pages.json:55
 msgid "Full-cone NAT"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:93
 msgid "General Settings"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:106
 msgid "GitHub's API, or a mirror of it."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/root/usr/share/rpcd/acl.d/luci-app-orbyt-pages.json
+#: applications/luci-app-orbyt-pages/root/usr/share/rpcd/acl.d/luci-app-orbyt-pages.json:3
 msgid "Grant access to the pages of orbyt's own tools"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:77
 msgid "Health check"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:78
 msgid ""
 "How long the health check may take after a boot before it decides, in "
 "seconds."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:56
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:88
 msgid "Inbound mark"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:85
 msgid "Interval"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:37
 msgid "Keep the settings"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:160
+msgid "Key expiry"
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:219
+msgid "LAN (%s)"
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:65
 msgid "Last health check"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/orbyt/page.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:212
+msgid "Letters, digits and hyphens, at most 63"
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/orbyt/page.js:47
 msgid "Loading…"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:68
 msgid "Local repository"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:115
+msgid "Log in"
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:111
+msgid "Log in to a tailnet"
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:184
+msgid "Log in…"
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:123
+msgid "Log out of the tailnet"
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:121
+msgid "Log out of the tailnet?"
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:183
+msgid "Log out…"
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:154
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:181
 msgid "Login"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:83
 msgid "Logs"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:59
 msgid "Logs of %s"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:185
+msgid "Logs the node in to a tailnet, or out of it."
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:113
 msgid "Model"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:87
 msgid "Mounted at /mnt/data"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:52
 msgid "NAT"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:210
+msgid "Name"
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:101
 msgid "Newest"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:110
 msgid "No Pod is declared."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:113
 msgid "No USB disk is plugged in."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:59
 msgid "No output."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:177
 msgid "No peer."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/orbyt/page.js
-msgid "No recent messages."
-msgstr ""
-
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:76
 msgid "No release has been synced yet."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:105
 msgid "No snapshot yet."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:51
 msgid "No sync since the last boot."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:156
 msgid "Node"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:72
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:73
 msgid "None"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:69
 msgid "None yet"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:68
 msgid "None: the data disk is not mounted"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:38
 msgid "Not attached to %s"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:54
 msgid "Not logged in"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:87
 msgid "Not mounted"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:83
 msgid "Not offered"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:41
 msgid "Not played"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:28
 msgid "Not running"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:83
 msgid "Offered"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:222
+msgid ""
+"Offers the router to the tailnet as an exit node, for its peers' internet "
+"traffic. The tailnet's administrator approves it."
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:96
 msgid "Offline"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:101
 msgid "Oldest"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:68
 msgid "On the data disk"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:24
 msgid "On trial, boot %d of %d"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:96
 msgid "Online"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:89
+msgid "Open the login page"
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:116
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:80
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:69
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:180
 msgid "Operations"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:114
+msgid ""
+"Optional. Written to a file only root reads while the login runs, then "
+"removed."
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:69
 msgid "Options of podman kube play:"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:35
 msgid "Passed"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:168
 msgid "Peer"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:167
 msgid "Peers"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:32
 msgid "Pending"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:118
 msgid "Play the declarations"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:118
 msgid "Playing…"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:119
 msgid ""
 "Plays each declaration that changed since it was last played, and starts the "
 "Pods of the others, as the data disk's mount does."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:110
 msgid "Pod"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:109
 msgid "Pods"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:54
 msgid "Public address"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:55
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:72
 msgid "Public ports"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:168
 msgid "Reached"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/orbyt/page.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/orbyt/page.js:255
 msgid "Rebooting…"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/orbyt/page.js:119
 msgid "Recent messages"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:72
 msgid "Release"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
-#: applications/luci-app-orbyt-pages/root/usr/share/luci/menu.d/luci-app-orbyt-pages.json
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:67
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:96
+msgid "Release channel"
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:60
+#: applications/luci-app-orbyt-pages/root/usr/share/luci/menu.d/luci-app-orbyt-pages.json:16
 msgid "Release updates"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:106
 msgid "Releases API"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:101
 msgid "Releases kept"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:112
 msgid "Repository"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:82
 msgid "Restart"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:31
 msgid "Running"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:63
 msgid "Running slot"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:65
 msgid "Running system"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:235
+msgid "Save & Apply"
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:97
 msgid ""
 "Seconds from the kernel's start by which the health check must have decided "
 "a trial boot; a trial still undecided then reboots, and the reboot counts "
 "toward going back."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:168
 msgid "Seen"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:70
 msgid "Set up…"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:62
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:91
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:207
 msgid "Settings"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:90
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:113
 msgid "Size"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:106
 msgid "Snapshot"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:98
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:101
 msgid "Snapshots"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:108
 msgid "Snapshots need the data disk."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:42
 msgid "Snapshots taken."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:67
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:97
 msgid "Stable releases"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:81
 msgid "Start"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:85
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:50
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:110
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:63
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:59
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:64
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:151
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:153
 msgid "State"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:80
 msgid "Stop"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:39
 msgid "Stopped"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:101
 msgid "Subvolume"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:93
 msgid "Subvolumes"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:44
 msgid "Switch and reboot"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:70
 msgid "Switch slot"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:42
 msgid "Switch to slot %s?"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:71
 msgid "Switch to slot %s…"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:70
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:81
 msgid "Sync"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:82
 msgid "Sync now"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:49
 msgid "Syncing"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:168
 msgid "System"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:155
 msgid "Tailnet"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
-#: applications/luci-app-orbyt-pages/root/usr/share/luci/menu.d/luci-app-orbyt-pages.json
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:148
+#: applications/luci-app-orbyt-pages/root/usr/share/luci/menu.d/luci-app-orbyt-pages.json:68
 msgid "Tailscale"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:149
 msgid ""
-"Tailscale connects the router to a tailnet: the LAN is a subnet route of it, "
-"and the router can be an exit node. The configuration push logs the node in "
-"and sets its options; this page shows its state."
+"Tailscale connects the router to a tailnet: its peers reach the router, and "
+"through it the routes it advertises, such as the LAN; the router can be "
+"their exit node to the internet."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:29
+msgid "Tailscale refused the settings."
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:68
 msgid "Take in"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:106
 msgid "Take snapshots now"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:23
 msgid "That is not one of the USB disks."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
-msgid ""
-"The configuration push logs the node in, with the auth key of the private "
-"configuration repository (tailscale.auth_key)."
-msgstr ""
-
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:67
 msgid ""
 "The configuration push writes the declarations, from the private "
 "configuration repository (pods/%s.yaml); change them there and push."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:27
+msgid "The control server or the auth key is not valid."
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:66
 msgid "The data disk"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:21
 msgid "The data disk is not mounted."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:22
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:113
 msgid "The data disk is not mounted: the Pods need it."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:18
 msgid "The data disk is not mounted: there is no local repository."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:24
 msgid "The declarations are being played already."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:53
 msgid "The declarations are being played."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:67
 msgid "The device einat translates on: the PPPoE session's, pppoe-wan."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:52
 msgid "The disk is being set up."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:57
 msgid "The disk is being taken in."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:220
+msgid "The exit node's setting advertises the default routes"
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:20
 msgid "The local repository has no current release."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:116
+msgid "The login link appears on this page in a moment."
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:89
 msgid ""
 "The mark einat sets on what it translates back inward. The firewall accepts "
 "exactly those packets, and the mark allocation table reserves it: it is not "
 "changed here."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:24
 msgid "The name typed is not the disk's; nothing was erased."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:215
+msgid ""
+"The networks the tailnet reaches through the router, such as the LAN, %s. "
+"The tailnet's administrator approves each."
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:216
+msgid ""
+"The networks the tailnet reaches through the router. The tailnet's "
+"administrator approves each."
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:101
 msgid "The newest releases stay on the data disk; older ones are deleted."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/orbyt/page.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:30
+msgid "The node did not connect."
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:31
+msgid "The node did not disconnect."
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:127
+msgid "The node is connecting."
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:131
+msgid "The node is disconnected."
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:24
+msgid "The node is logged in already."
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:116
+msgid "The node is logging in."
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:26
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:123
+msgid "The node is logging out."
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:177
+msgid "The node is not in a tailnet."
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:25
+msgid "The node is not logged in."
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:122
+msgid ""
+"The node leaves the tailnet: its peers no longer reach the router or the "
+"routes it advertises, and its settings go back to Tailscale's defaults. "
+"Logging in again takes a link or an auth key."
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:208
+msgid ""
+"The node's settings in Tailscale, applied at once. A login keeps them; the "
+"configuration push's login sets them anew."
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/orbyt/page.js:198
 msgid "The operation failed."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:73
 msgid ""
 "The range einat hands out, first-last. It must stay clear of the router's "
 "own ports, %d-%d. Port mapping's limits were written from this range at the "
 "first boot: after a change, set them anew under Services → UPnP IGD & PCP."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:83
 msgid "The range overlaps the router's own ports, %d-%d"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:112
 msgid "The repository whose releases are kept, as owner/name."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:57
 msgid ""
 "The router has two slots for its system, A and B. An upgrade writes the slot "
 "that is not running and boots it on trial; the health check confirms it, or "
 "the router goes back to the other slot."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:46
 msgid ""
 "The router is rebooting into slot %s. This page reloads once it is back."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:40
 msgid ""
 "The router is writing the upgrade and will reboot. Do not power it off. This "
 "page reloads once it is back."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:61
 msgid ""
 "The router keeps the newest releases of its channel in a local repository on "
 "the data disk, synced daily through the proxy, and upgrades from it. "
 "Packages install from it as well."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:43
 msgid ""
 "The router reboots into slot %s, on trial. The health check confirms it; if "
 "three boots in a row go unconfirmed, the router goes back to slot %s by "
 "itself."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:224
+msgid ""
+"The router takes the routes other nodes advertise, and reaches their "
+"networks through the tailnet."
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:36
 msgid ""
 "The router writes release %s to the slot that is not running, then reboots "
 "into it on trial. The health check confirms it; if three boots in a row go "
 "unconfirmed, the router goes back to the running system."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:210
+msgid "The router's name in the tailnet; empty for its hostname."
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:245
+msgid "The settings are applied."
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:28
+msgid "The settings are not valid."
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:60
 msgid "The slots cannot be read."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:26
+msgid "The snapshots could not be taken."
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:25
 msgid "The sync has started."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:80
 msgid "The time all checks together may take before the boot counts as failed."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:85
 msgid "The time between two rounds of checks."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:90
 msgid "The time one check may take before it counts as failed."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:21
 msgid "The upgrade image did not pass its check; nothing was written."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:23
 msgid "There is no such Pod."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:104
 msgid "Through the relay %s"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:90
 msgid "Time per check"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:80
 msgid "Total time"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:37
 msgid "Translating on %s"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:95
 msgid "Trial boot"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:80
 msgid "Two ports from 1024 to 65535, first-last"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:50
 msgid "Type the disk's full name, %s, to go on:"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:110
 msgid "USB disks"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:89
 msgid "UUID"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:26
 msgid "Unknown: the U-Boot environment cannot be read"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:84
 msgid "Upgrade"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:38
 msgid "Upgrade and reboot"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:35
 msgid "Upgrade to %s?"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:85
 msgid "Upgrade to the current release…"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:91
 msgid "Used"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:53
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:67
 msgid "WAN device"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:31
 msgid "Waiting for %s"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:67
+msgid "Waiting for approval"
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:34
 msgid "Waiting for the WAN to connect"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:54
+msgid "Waiting for the login"
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:56
 msgid "Waiting for the tailnet's administrator to approve the node"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:161
 msgid "Warnings"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:112
+msgid ""
+"Without an auth key, this page shows a link to log in through, for an "
+"administrator of the tailnet to open. With a key, the node logs in at once. "
+"The node keeps its settings below."
+msgstr ""
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:86
 msgid ""
 "Writes the current release to the slot that is not running and boots it on "
 "trial, as orbyt-update does."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:48
 msgid ""
 "einat translates the LAN's IPv4 TCP, UDP and ICMP on the WAN as full-cone "
 "NAT: a host that has sent from a port is reached at the public port einat "
@@ -922,14 +1136,14 @@ msgid ""
 "go through the firewall's masquerade."
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:115
 msgid "owner/name"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:45
 msgid "tailscaled is not running"
 msgstr ""
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:23
 msgid "tailscaled is not running."
 msgstr ""

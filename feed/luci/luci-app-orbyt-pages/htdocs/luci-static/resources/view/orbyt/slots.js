@@ -6,10 +6,12 @@
 // System → Boot slots (web-pages D5): the A/B state as orbyt-slot status shows
 // it, the manual switch, and the health check's time limits.
 
-const slots = page.operation('slots');
-const slotSwitch = page.operation('slot_switch');
+const call = page.operations({
+	slots: [],
+	slot_switch: []
+});
 
-// A slot's name as the page writes it.
+// slotName(slot): a slot's name as the page writes it.
 function slotName(slot) {
 	return slot ? slot.toUpperCase() : '?';
 }
@@ -39,7 +41,7 @@ function health(checked) {
 function handleSwitch(state) {
 	page.ask(_('Switch to slot %s?').format(slotName(state.other)), [
 		E('p', {}, [ _('The router reboots into slot %s, on trial. The health check confirms it; if three boots in a row go unconfirmed, the router goes back to slot %s by itself.').format(slotName(state.other), slotName(state.slot)) ])
-	], _('Switch and reboot'), () => slotSwitch().then((result) => {
+	], _('Switch and reboot'), () => call.slot_switch().then((result) => {
 		if (page.done(result))
 			page.rebooting(_('The router is rebooting into slot %s. This page reloads once it is back.').format(slotName(state.other)));
 	}));
@@ -47,7 +49,7 @@ function handleSwitch(state) {
 
 return view.extend({
 	load() {
-		return slots();
+		return call.slots();
 	},
 
 	render(state) {
@@ -64,15 +66,13 @@ return view.extend({
 			])
 		]);
 
-		const switching = m.section(page.Panel, _('Operations'), null, (state) => state.error ? [] : [
+		const operations = m.section(page.Panel, _('Operations'), null, (state) => state.error ? [] : [
 			page.action(_('Switch slot'), [
 				page.button('negative', _('Switch to slot %s…').format(slotName(state.other)), () => handleSwitch(state))
 			], _('Boots the other slot on trial, as orbyt-slot switch does: for example to go back to the previous version.'))
 		]);
 
-		shown.update(state);
-		switching.update(state);
-		page.follow(slots, [ shown, switching ]);
+		page.follow(call.slots, [ shown, operations ], state);
 
 		let s = m.section(form.NamedSection, 'healthcheck', 'healthcheck', _('Health check'),
 			_('How long the health check may take after a boot before it decides, in seconds.'));

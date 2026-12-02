@@ -7,10 +7,12 @@
 // and snapshots; a snapshot now; the USB disks, one set up as the data disk or
 // an existing one taken in.
 
-const disk = page.operation('disk');
-const snapshot = page.operation('snapshot');
-const setup = page.operation('disk_setup', [ 'device', 'confirm' ]);
-const adopt = page.operation('disk_adopt', [ 'device' ]);
+const call = page.operations({
+	disk: [],
+	disk_snapshot: [],
+	disk_init: [ 'device', 'confirm' ],
+	disk_adopt: [ 'device' ]
+});
 
 // The data disk's filesystem, as orbyt-data makes it.
 const LABEL = 'orbytdata';
@@ -20,7 +22,8 @@ const FAILURES = {
 	mounted: _('A data disk is mounted already.'),
 	disk: _('That is not one of the USB disks.'),
 	confirm: _('The name typed is not the disk\'s; nothing was erased.'),
-	running: _('A disk is being set up already.')
+	running: _('A disk is being set up already.'),
+	snapshot: _('The snapshots could not be taken.')
 };
 
 // holdsData(disk): whether a disk holds a data disk's filesystem.
@@ -36,22 +39,22 @@ function snapshotTime(name) {
 }
 
 function handleSnapshot() {
-	return snapshot().then((result) => page.done(result, _('Snapshots taken.'), FAILURES));
+	return call.disk_snapshot().then((result) => page.done(result, _('Snapshots taken.'), FAILURES));
 }
 
-function handleSetup(target) {
-	const typed = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'placeholder': target.device, 'autocomplete': 'off', 'spellcheck': 'false' });
+function handleInit(target) {
+	const typed = page.input('text', target.device);
 
 	page.ask(_('Erase %s?').format(target.device), [
 		E('p', {}, [ _('Everything on %s (%s, %s) is erased. It becomes the data disk: a btrfs filesystem with the subvolumes for the containers, downloads, shares and logs, mounted at /mnt/data, and the services that wait for it start.').format(target.device, target.model || '?', target.size) ]),
 		E('p', {}, [ _('Type the disk\'s full name, %s, to go on:').format(target.device) ]),
 		typed
-	], _('Erase and set up'), () => setup(target.device, typed.value).then((result) => page.done(result, _('The disk is being set up.'), FAILURES)),
+	], _('Erase and set up'), () => call.disk_init(target.device, typed.value).then((result) => page.done(result, _('The disk is being set up.'), FAILURES)),
 	() => typed.value == target.device);
 }
 
 function handleAdopt(target) {
-	return adopt(target.device).then((result) => page.done(result, _('The disk is being taken in.'), FAILURES));
+	return call.disk_adopt(target.device).then((result) => page.done(result, _('The disk is being taken in.'), FAILURES));
 }
 
 function diskRows(state) {
@@ -64,15 +67,15 @@ function diskRows(state) {
 		else if (!state.mounted && holdsData(target))
 			buttons.push(page.button('action', _('Take in'), () => handleAdopt(target), state.busy));
 		else if (!state.mounted)
-			buttons.push(page.button('negative', _('Set up…'), () => handleSetup(target), state.busy));
+			buttons.push(page.button('negative', _('Set up…'), () => handleInit(target), state.busy));
 
-		return [ target.device, target.size, target.model || '-', page.list(own.length ? own : [ _('None') ]), E('span', {}, buttons) ];
+		return [ target.device, target.size, target.model || '-', page.list(own.length ? own : [ _('None') ]), E('span', {}, page.buttons(buttons)) ];
 	});
 }
 
 return view.extend({
 	load() {
-		return disk();
+		return call.disk();
 	},
 
 	render(state) {
@@ -87,9 +90,9 @@ return view.extend({
 				[ _('Size'), page.bytes(state.size) ],
 				[ _('Used'), state.mounted ? _('%s (%d%%)').format(page.bytes(state.size - state.free), Math.round(100 * (state.size - state.free) / state.size)) : null ],
 				[ _('Available'), page.bytes(state.available) ],
-				[ _('Subvolumes'), state.mounted ? state.subvolumes.join(', ') : null ],
-				[ _('Recent messages'), state.log?.length ? page.log(state.log) : null ]
-			])
+				[ _('Subvolumes'), state.mounted ? state.subvolumes.join(', ') : null ]
+			]),
+			page.messages(state.log)
 		]);
 
 		const snapshots = m.section(page.Panel, _('Snapshots'),
@@ -110,8 +113,7 @@ return view.extend({
 				page.table([ _('Device'), _('Size'), _('Model'), _('Filesystems'), '' ], diskRows(state), _('No USB disk is plugged in.'))
 			]);
 
-		[ shown, snapshots, disks ].forEach((panel) => panel.update(state));
-		page.follow(disk, [ shown, snapshots, disks ]);
+		page.follow(call.disk, [ shown, snapshots, disks ], state);
 
 		return m.render();
 	},

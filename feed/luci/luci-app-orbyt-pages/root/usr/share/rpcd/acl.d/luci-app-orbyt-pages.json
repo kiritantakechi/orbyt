@@ -3,13 +3,26 @@
     "description": "Grant access to the pages of orbyt's own tools",
     "read": {
       "ubus": {
-        "luci.orbyt": [ "slots", "releases", "disk", "pods", "pod_logs", "pod_declaration", "nat", "tailscale" ]
+        "luci.orbyt": [
+          "slots",
+          "releases",
+          "disk",
+          "pods", "pod_logs", "pod_declaration",
+          "nat",
+          "tailscale"
+        ]
       },
       "uci": [ "orbyt-ab", "orbyt-sync", "einat" ]
     },
     "write": {
       "ubus": {
-        "luci.orbyt": [ "slot_switch", "release_sync", "release_check", "release_upgrade", "snapshot", "disk_setup", "disk_adopt", "pod", "pods_apply" ]
+        "luci.orbyt": [
+          "slot_switch",
+          "release_sync", "release_check", "release_upgrade",
+          "disk_snapshot", "disk_init", "disk_adopt",
+          "pod_start", "pod_stop", "pod_restart", "pods_apply",
+          "tailscale_login", "tailscale_logout", "tailscale_up", "tailscale_down", "tailscale_set"
+        ]
       },
       "uci": [ "orbyt-ab", "orbyt-sync", "einat" ]
     }

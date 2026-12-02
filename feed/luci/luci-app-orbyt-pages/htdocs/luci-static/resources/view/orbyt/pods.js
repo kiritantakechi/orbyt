@@ -1,6 +1,5 @@
 'use strict';
 'require form';
-'require ui';
 'require view';
 'require orbyt.page as page';
 
@@ -9,11 +8,15 @@
 // declarations, which the configuration push writes and the page only shows
 // (web-pages D6).
 
-const pods = page.operation('pods');
-const pod = page.operation('pod', [ 'name', 'action' ]);
-const podLogs = page.operation('pod_logs', [ 'name' ]);
-const declaration = page.operation('pod_declaration', [ 'name' ]);
-const apply = page.operation('pods_apply');
+const call = page.operations({
+	pods: [],
+	pod_start: [ 'name' ],
+	pod_stop: [ 'name' ],
+	pod_restart: [ 'name' ],
+	pod_logs: [ 'name' ],
+	pod_declaration: [ 'name' ],
+	pods_apply: []
+});
 
 const FAILURES = {
 	unmounted: _('The data disk is not mounted: the Pods need it.'),
@@ -41,37 +44,30 @@ function stateLabel(state) {
 	}
 }
 
-function handleAction(name, action, said) {
-	return pod(name, action).then((result) => page.done(result, said, FAILURES));
+// handlePod(operation, name, said): start, stop or restart a Pod.
+function handlePod(operation, name, said) {
+	return operation(name).then((result) => page.done(result, said, FAILURES));
 }
 
 function handleApply() {
-	return apply().then((result) => page.done(result, _('The declarations are being played.'), FAILURES));
+	return call.pods_apply().then((result) => page.done(result, _('The declarations are being played.'), FAILURES));
 }
 
 function handleLogs(name) {
-	return podLogs(name).then((result) => {
-		if (!page.done(result, null, FAILURES))
-			return;
-
-		ui.showModal(_('Logs of %s').format(name), [
-			E('pre', {}, [ result.logs || _('No output.') ]),
-			E('div', { 'class': 'right' }, [ E('button', { 'class': 'cbi-button', 'click': ui.hideModal }, [ _('Close') ]) ])
-		]);
+	return call.pod_logs(name).then((result) => {
+		if (page.done(result, null, FAILURES))
+			page.show(_('Logs of %s').format(name), [ E('pre', {}, [ result.logs || _('No output.') ]) ]);
 	});
 }
 
 function handleDeclaration(name) {
-	return declaration(name).then((result) => {
-		if (!page.done(result, null, FAILURES))
-			return;
-
-		ui.showModal(_('Declaration of %s').format(name), [
-			E('p', {}, [ _('The configuration push writes the declarations, from the private configuration repository (pods/%s.yaml); change them there and push.').format(name) ]),
-			E('pre', {}, [ result.declaration ?? '' ]),
-			result.options ? E('p', {}, [ _('Options of podman kube play:'), ' ', E('code', {}, [ result.options.trim() ]) ]) : '',
-			E('div', { 'class': 'right' }, [ E('button', { 'class': 'cbi-button', 'click': ui.hideModal }, [ _('Close') ]) ])
-		]);
+	return call.pod_declaration(name).then((result) => {
+		if (page.done(result, null, FAILURES))
+			page.show(_('Declaration of %s').format(name), [
+				E('p', {}, [ _('The configuration push writes the declarations, from the private configuration repository (pods/%s.yaml); change them there and push.').format(name) ]),
+				E('pre', {}, [ result.declaration ?? '' ]),
+				result.options ? E('p', {}, [ _('Options of podman kube play:'), ' ', E('code', {}, [ result.options.trim() ]) ]) : ''
+			]);
 	});
 }
 
@@ -81,9 +77,9 @@ function podRow(found) {
 
 	if (found.state) {
 		buttons.push(running
-			? page.button('negative', _('Stop'), () => handleAction(found.name, 'stop', _('%s is stopping.').format(found.name)))
-			: page.button('positive', _('Start'), () => handleAction(found.name, 'start', _('%s is starting.').format(found.name))));
-		buttons.push(page.button('action', _('Restart'), () => handleAction(found.name, 'restart', _('%s is restarting.').format(found.name))));
+			? page.button('negative', _('Stop'), () => handlePod(call.pod_stop, found.name, _('%s is stopping.').format(found.name)))
+			: page.button('positive', _('Start'), () => handlePod(call.pod_start, found.name, _('%s is starting.').format(found.name))));
+		buttons.push(page.button('action', _('Restart'), () => handlePod(call.pod_restart, found.name, _('%s is restarting.').format(found.name))));
 		buttons.push(page.button('neutral', _('Logs'), () => handleLogs(found.name)));
 	}
 
@@ -97,13 +93,13 @@ function podRow(found) {
 			container.name, ' ', stateLabel(container.state), E('br'), E('small', {}, [ container.image ])
 		]))),
 		page.list(found.addresses),
-		E('span', {}, buttons.flatMap((button) => [ button, ' ' ]))
+		E('span', {}, page.buttons(buttons))
 	];
 }
 
 return view.extend({
 	load() {
-		return pods();
+		return call.pods();
 	},
 
 	render(state) {
@@ -112,7 +108,7 @@ return view.extend({
 
 		const shown = m.section(page.Panel, _('Pods'), null, (state) => state.mounted ? [
 			page.table([ _('Pod'), _('State'), _('Containers'), _('Address'), '' ], state.pods.map(podRow), _('No Pod is declared.')),
-			state.log?.length ? page.rows([ [ _('Recent messages'), page.log(state.log) ] ]) : ''
+			page.messages(state.log)
 		] : [
 			page.label('warn', _('The data disk is not mounted: the Pods need it.'))
 		]);
@@ -123,9 +119,7 @@ return view.extend({
 			], _('Plays each declaration that changed since it was last played, and starts the Pods of the others, as the data disk\'s mount does.'))
 		]);
 
-		shown.update(state);
-		operations.update(state);
-		page.follow(pods, [ shown, operations ]);
+		page.follow(call.pods, [ shown, operations ], state);
 
 		return m.render();
 	},
