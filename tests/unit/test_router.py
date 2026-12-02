@@ -1,18 +1,20 @@
-"""What the router's harness reads and writes over its shell.
+"""What the router's harness reads and writes over SSH and HTTP.
 
 (orbyt_tests.device.router)
 
 procd's list of a service's instances, a uci batch with its commits, a
 file's mode and owner, and the end of the system log, each from a shell
-that answers with a set text.
+that answers with a set text; ubus calls as LuCI's pages make them, and
+LuCI's login, from a ubus endpoint that answers with a set reply.
 """
 
 import json
+from http import HTTPStatus
 
 import pytest
 
 from orbyt_tests.device.paths import ROOT_ALONE
-from orbyt_tests.device.router import Instance, Router
+from orbyt_tests.device.router import ACCESS_DENIED, NULL_SESSION, Instance, Router
 
 # What procd lists of a service with one instance that runs, started
 # again twice, and one that has ended.
@@ -125,4 +127,78 @@ def test_the_log_s_end_is_one_sender_s(monkeypatch: pytest.MonkeyPatch) -> None:
     assert commands == [
         "logread -e acme | tail -n 20",
         "logread -e orbyt-containers | tail -n 5",
+    ]
+
+
+def _endpoint(
+    monkeypatch: pytest.MonkeyPatch, answer: dict[str, object]
+) -> tuple[Router, list[dict[str, object]]]:
+    """Return a router whose ubus endpoint answers ``answer``.
+
+    The list returned beside it takes each JSON-RPC request the
+    endpoint is sent.
+    """
+    router = Router.__new__(Router)
+    requests: list[dict[str, object]] = []
+
+    def http(path: str, *, data: bytes) -> tuple[int, str]:
+        assert path == "/ubus"
+        requests.append(json.loads(data))
+        return HTTPStatus.OK, json.dumps(answer)
+
+    monkeypatch.setattr(router, "http", http)
+    return router, requests
+
+
+def test_a_call_answers_ubus_s_status_and_data(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    router, requests = _endpoint(
+        monkeypatch, {"jsonrpc": "2.0", "id": 1, "result": [0, {"slot": "a"}]}
+    )
+    assert router.ubus("f" * 32, "luci.orbyt", "slots") == (0, {"slot": "a"})
+    assert requests == [
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "call",
+            "params": ["f" * 32, "luci.orbyt", "slots", {}],
+        }
+    ]
+
+
+def test_a_call_without_data_answers_its_status(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    router, _ = _endpoint(monkeypatch, {"jsonrpc": "2.0", "id": 1, "result": [4]})
+    assert router.ubus("f" * 32, "luci.orbyt", "pod", {"name": "x"}) == (4, {})
+
+
+def test_a_call_the_session_may_not_make_is_denied(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    router, _ = _endpoint(
+        monkeypatch,
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "error": {"code": -32002, "message": "Access denied"},
+        },
+    )
+    assert router.ubus(NULL_SESSION, "luci.orbyt", "slots") == (ACCESS_DENIED, {})
+
+
+def test_luci_s_login_is_root_s_in_the_null_session(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    router, requests = _endpoint(
+        monkeypatch,
+        {"jsonrpc": "2.0", "id": 1, "result": [0, {"ubus_rpc_session": "e" * 32}]},
+    )
+    assert router.luci_session() == "e" * 32
+    assert requests[0]["params"] == [
+        NULL_SESSION,
+        "session",
+        "login",
+        {"username": "root", "password": ""},
     ]

@@ -1,11 +1,16 @@
 #!/bin/sh
 # orbyt-data: set up the USB data disk (r4s-services D1).
 # Usage: orbyt-data init [device]   (without a device: list the candidates)
-#        orbyt-data status
+#        orbyt-data adopt <device>
+#        orbyt-data disks | status
 # init erases the disk, after its full name has been typed again: a btrfs
 # filesystem labelled orbytdata, the subvolumes containers, downloads, shares, logs
 # and .snapshots; then it names the disk by UUID in the fstab mount of /mnt/data
 # (section orbytdata, which the image's defaults hold disabled until then).
+# adopt names a disk that holds a data disk's filesystem already, as an existing
+# data disk on a new or reset router, the same way, and erases nothing. disks
+# lists the USB disks, one "device<TAB>size<TAB>model" per line, for the web
+# interface's Data disk page (web-pages D4).
 set -eu
 # shellcheck source=../../lib/functions/orbyt-data.sh
 . /lib/functions/orbyt-data.sh
@@ -32,27 +37,17 @@ candidates() {
 	done
 }
 
-init() {
-	device=$1
+# usb <device>: fail unless the device is one of the USB disks.
+usb() {
 	disks=$(candidates)
-	printf '%s\n' "${disks}" | cut -f1 | grep -qx "${device}" || die "${device} is not a USB disk"
-	printf 'This erases everything on %s. Type its full name to go on: ' "${device}"
-	read -r answer || answer=
-	[ "${answer}" = "${device}" ] || die "not confirmed; ${device} is untouched"
+	printf '%s\n' "${disks}" | cut -f1 | grep -qx "$1" || die "$1 is not a USB disk"
+}
 
-	grep "^${device}" /proc/mounts | while read -r mounted _; do umount "${mounted}"; done
-	mkfs.btrfs -q -f -L "${ORBYT_DATA_LABEL}" "${device}"
-	uuid=$(block info "${device}" | sed -n 's/.* UUID="\([^"]*\)".*/\1/p')
-	[ -n "${uuid}" ] || die "no UUID on ${device} after mkfs"
-
-	top=$(mktemp -d)
-	mount -t btrfs "${device}" "${top}"
-	for subvolume in ${ORBYT_DATA_SUBVOLUMES} .snapshots; do
-		btrfs -q subvolume create "${top}/${subvolume}"
-	done
-	umount "${top}"
-	rmdir "${top}"
-
+# name <device> <uuid>: name the disk by its UUID as the data disk, and wait for
+# its mount.
+name() {
+	device=$1
+	uuid=$2
 	uci -q batch <<-EOF
 		set fstab.orbytdata=mount
 		set fstab.orbytdata.uuid='${uuid}'
@@ -74,6 +69,45 @@ init() {
 	echo "orbyt-data: ${device} (UUID ${uuid}) is the data disk, at ${ORBYT_DATA}"
 }
 
+init() {
+	device=$1
+	usb "${device}"
+	printf 'This erases everything on %s. Type its full name to go on: ' "${device}"
+	read -r answer || answer=
+	[ "${answer}" = "${device}" ] || die "not confirmed; ${device} is untouched"
+
+	grep "^${device}" /proc/mounts | while read -r mounted _; do umount "${mounted}"; done
+	mkfs.btrfs -q -f -L "${ORBYT_DATA_LABEL}" "${device}"
+	uuid=$(block info "${device}" | sed -n 's/.* UUID="\([^"]*\)".*/\1/p')
+	[ -n "${uuid}" ] || die "no UUID on ${device} after mkfs"
+
+	top=$(mktemp -d)
+	mount -t btrfs "${device}" "${top}"
+	for subvolume in ${ORBYT_DATA_SUBVOLUMES} .snapshots; do
+		btrfs -q subvolume create "${top}/${subvolume}"
+	done
+	umount "${top}"
+	rmdir "${top}"
+	name "${device}" "${uuid}"
+}
+
+# adopt <device>: name a USB disk that holds the data disk's filesystem (btrfs,
+# labelled orbytdata) as the data disk, unless one is mounted already.
+adopt() {
+	device=$1
+	usb "${device}"
+	# shellcheck disable=SC2310 # a predicate: its status is its answer
+	! orbyt_data_mounted || die "a data disk is mounted at ${ORBYT_DATA} already"
+	found=$(block info "${device}") || die "${device} holds no filesystem"
+	case "${found}" in
+		*" LABEL=\"${ORBYT_DATA_LABEL}\""*' TYPE="btrfs"'*) ;;
+		*) die "${device} holds no data disk's filesystem (btrfs, labelled ${ORBYT_DATA_LABEL})" ;;
+	esac
+	uuid=$(echo "${found}" | sed -n 's/.* UUID="\([^"]*\)".*/\1/p')
+	[ -n "${uuid}" ] || die "no UUID on ${device}"
+	name "${device}" "${uuid}"
+}
+
 status() {
 	mount=$(grep "${ORBYT_DATA_MOUNT}" /proc/mounts) || {
 		echo "not mounted"
@@ -92,6 +126,11 @@ case "${1:-}" in
 			candidates
 		fi
 		;;
+	adopt)
+		[ -n "${2:-}" ] || die "usage: orbyt-data adopt <device>"
+		adopt "$2"
+		;;
+	disks) candidates ;;
 	status) status ;;
-	*) die "usage: orbyt-data init [device] | status" ;;
+	*) die "usage: orbyt-data init [device] | adopt <device> | disks | status" ;;
 esac

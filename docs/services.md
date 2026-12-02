@@ -8,6 +8,19 @@ LuCI, at `http://10.0.0.1` from the LAN, wears the image's own theme, `luci-them
 
 The theme becomes LuCI's default once: on a fresh install, and on the first boot of an upgrade that brings it. Any later choice stays across upgrades: LuCI's stock theme, bootstrap, is still installed and selectable under System › System › Language and Style › Design.
 
+The image's own tools have pages of their own, each in one order: its state first, kept current while the page is open, then what it can do, then its settings.
+
+| Page | Shows and does |
+|---|---|
+| System → Boot slots | the running slot, confirmed or on trial, and the last health check; the switch to the other slot; the health check's time limits |
+| System → Release updates | the running system, the local repository's releases and the last sync; a sync now, an upgrade to the current release; the channel and the releases kept |
+| Services → Data disk | the disk, its use, its snapshots; snapshots now; the USB disks, one set up as the data disk or an existing one taken in |
+| Services → Containers | each Pod, its containers and address; start, stop, restart, its logs and its declaration; the declarations played again |
+| Network → Full-cone NAT | einat on the WAN and its public address; its interface and public port range |
+| VPN → Tailscale | the node, its routes and its peers |
+
+A page asks before what cannot be undone: a switch of slot and an upgrade reboot the router, and a disk's set-up erases it, after its name is typed again. What the configuration push owns, the Pods' declarations and Tailscale's login and settings, the pages show and do not change (`docs/ops.md`). qosify's own page, Network → qosify, draws its traffic classes in the theme's colors. The pages are in Simplified Chinese when the web interface is.
+
 ## The data disk
 
 One USB SSD, btrfs, identified by its filesystem UUID (any port, any device name). Its top level is mounted at `/mnt/data` with `compress=zstd:3,noatime,space_cache=v2`, and its subvolumes sit at fixed paths in it:
@@ -27,10 +40,11 @@ One USB SSD, btrfs, identified by its filesystem UUID (any port, any device name
 ```sh
 orbyt-data init             # USB disks: device, size, model
 orbyt-data init /dev/sda    # then type /dev/sda to confirm
+orbyt-data adopt /dev/sda   # an existing data disk, taken in as it is
 orbyt-data status           # the mount and the subvolumes
 ```
 
-It creates the filesystem (label `orbytdata`) and the subvolumes, names the disk by UUID in the fstab entry `orbytdata`, and mounts it. The image holds that entry from its first boot, disabled and without a disk, so that the services below know from the start where their data will be. An existing data disk on a new or reset router is not initialized again: set its UUID (from `block info`) in that entry instead, with `uci set fstab.orbytdata.uuid=<UUID>`, `uci set fstab.orbytdata.enabled=1` and `uci commit fstab`, then reboot.
+It creates the filesystem (label `orbytdata`) and the subvolumes, names the disk by UUID in the fstab entry `orbytdata`, and mounts it. The image holds that entry from its first boot, disabled and without a disk, so that the services below know from the start where their data will be. An existing data disk on a new or reset router is not initialized again: `orbyt-data adopt` names it in that entry and mounts it, and erases nothing. The Data disk page does either: Set up… on a blank disk, Take in on one that holds a data disk's filesystem.
 
 ### What waits for it
 

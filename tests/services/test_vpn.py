@@ -11,17 +11,19 @@ traffic goes direct.
 
 import re
 import subprocess
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from orbyt_tests import spec
+from orbyt_tests.device.pages import page_answer
 from orbyt_tests.model.poll import until
 from orbyt_tests.model.repository import REPO_DIR
-from orbyt_tests.sandbox.net import PROXIED_TARGET, PROXY, ROUTER_ADDRESS
+from orbyt_tests.sandbox.net import LAN_PREFIX, PROXIED_TARGET, PROXY, ROUTER_ADDRESS
 from orbyt_tests.services.datapath import PROXY_HOOKS_L3, hooks
 
 if TYPE_CHECKING:
+    from orbyt_tests.device.router import Router
     from orbyt_tests.sandbox.net import Netns
     from orbyt_tests.services.datapath import Online
     from orbyt_tests.services.vpn import Tailnet, WireGuard
@@ -32,6 +34,11 @@ MARKS = REPO_DIR / "config" / "marks.tsv"
 # The router's services for the LAN alone: SSH and LuCI.
 LAN_ONLY_PORTS = (22, 80)
 BIND_TIMEOUT = 60
+# Tailscale's page as the router serves it, and what it says of a node
+# that is not logged in.
+TAILSCALE_VIEW = "/luci-static/resources/view/orbyt/tailscale.js"
+LOGIN_HINT = "The configuration push logs the node in"
+PEER_NAME = "ts-peer"
 
 
 @pytest.fixture(scope="module")
@@ -39,6 +46,18 @@ def remote(proxy: Online, lan_host: Netns) -> Online:
     """Run honk, and a server on a LAN host for the peers to reach."""
     del lan_host  # serving for the module
     return proxy
+
+
+@spec(CAPABILITY, "Tailscale's state in the web interface", "A node not logged in")
+def test_the_tailscale_page_says_the_node_is_not_logged_in(remote: Online) -> None:
+    router = remote.router
+    shown = page_answer(router, "tailscale")
+    assert (shown["running"], shown["state"]) == (True, "NeedsLogin")
+    assert shown["peers"] == []
+    # The page's sentence for that state.
+    _, view = router.http(TAILSCALE_VIEW)
+    assert "NeedsLogin" in view
+    assert LOGIN_HINT in view
 
 
 @spec(CAPABILITY, "WireGuard remote access", "Remote device connects")
@@ -80,6 +99,32 @@ def test_tailnet_reaches_the_lan(remote: Online, tailnet: Tailnet) -> None:
     # The image (/rom) holds no tailnet state: the test logged the
     # router in.
     assert remote.router.returncode("test -e /rom/etc/tailscale/tailscaled.state") != 0
+
+
+def _online_peer(router: Router) -> dict[str, Any] | None:
+    """Return ts-peer as Tailscale's page shows it, once online."""
+    peers = page_answer(router, "tailscale")["peers"]
+    found = [peer for peer in peers if peer["name"] == PEER_NAME]
+    return found[0] if found and found[0]["online"] else None
+
+
+@spec(CAPABILITY, "Tailscale's state in the web interface", "A node logged in")
+def test_the_tailscale_page_shows_the_node_and_its_peer(
+    remote: Online, tailnet: Tailnet
+) -> None:
+    router = remote.router
+    shown = page_answer(router, "tailscale")
+    assert (shown["running"], shown["state"]) == (True, "Running")
+    assert tailnet.router_address in shown["self"]["addresses"]
+    assert (shown["routes"], shown["exit_node"]) == ([LAN_PREFIX], True)
+    peer = until(
+        lambda: _online_peer(router),
+        timeout=BIND_TIMEOUT,
+        what=f"{PEER_NAME} online on the page",
+    )
+    assert peer["addresses"]
+    # Reached directly at an address or through a relay.
+    assert peer["address"] or peer["relay"], peer
 
 
 @spec(

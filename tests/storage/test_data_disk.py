@@ -24,8 +24,10 @@ from typing import TYPE_CHECKING
 import pytest
 
 from orbyt_tests import spec
+from orbyt_tests.device.pages import page_answer
 from orbyt_tests.device.paths import HEALTH_RESULT, scratch
 from orbyt_tests.device.storage import (
+    INIT_TIMEOUT,
     MOUNT,
     PLUG_TIMEOUT,
     SUBVOLUMES,
@@ -61,6 +63,8 @@ if TYPE_CHECKING:
 
 CAPABILITY = "storage/data-disk"
 SERVICES_DOC = REPO_DIR / "docs" / "services.md"
+# A filesystem's UUID as block info reports it.
+UUID = re.compile(r' UUID="([^"]+)"')
 LOG = f"{MOUNT}/logs/messages"
 SNAPSHOTS = f"{MOUNT}/.snapshots"
 SNAPSHOTTED = ("containers", "shares")
@@ -252,6 +256,43 @@ def _documented_restore() -> str:
     return str(block.group(1))
 
 
+@spec(CAPABILITY, "The data disk in the web interface", "The data disk's page")
+def test_the_data_disk_page(pod: Online) -> None:
+    router = pod.router
+    router.run("orbyt-snap now")
+    shown = page_answer(router, "disk")
+    assert shown["mounted"] is True
+    found = UUID.search(router.run(f"block info {shown['device']}"))
+    assert found is not None
+    assert shown["uuid"] == found[1]
+    total = int(router.run(f"df -k {MOUNT} | tail -n 1").split()[1])
+    assert shown["size"] // 1024 == total
+    assert 0 < shown["available"] <= shown["free"] <= shown["size"]
+    assert set(SUBVOLUMES) <= set(shown["subvolumes"])
+    for subvolume in SNAPSHOTTED:
+        listed = router.run(f"orbyt-snap list {subvolume}").splitlines()
+        names = sorted((path.rsplit("/", 1)[1] for path in listed), reverse=True)
+        assert names
+        assert shown["snapshots"][subvolume] == names
+    (own,) = [disk for disk in shown["disks"] if disk["data"]]
+    assert own["device"] == shown["device"]
+
+
+@spec(CAPABILITY, "The data disk in the web interface", "A snapshot from the page")
+def test_a_snapshot_from_the_page(pod: Online) -> None:
+    router = pod.router
+    before = page_answer(router, "disk")["snapshots"]
+    # A snapshot's name is its second.
+    time.sleep(1)
+    assert page_answer(router, "snapshot")["ok"] is True
+    after = page_answer(router, "disk")["snapshots"]
+    for subvolume in SNAPSHOTTED:
+        (new,) = set(after[subvolume]) - set(before[subvolume])
+        assert after[subvolume][0] == new
+        path = f"{SNAPSHOTS}/{subvolume}/{new}"
+        assert router.run(f"btrfs property get -ts {path} ro") == "ro=true"
+
+
 @spec(CAPABILITY, "Periodic read-only snapshots", "Expired snapshots are pruned")
 def test_expired_snapshots_are_pruned(pod: Online) -> None:
     router = pod.router
@@ -386,6 +427,75 @@ def test_other_disk_is_not_mounted(without_disk: Online, spare: Disk) -> None:
     router.run("block mount")
     assert mount_options(router) is None
     assert router.returncode(f"grep -q '^{path} ' /proc/mounts") != 0
+
+
+@spec(CAPABILITY, "The data disk in the web interface", "A wrong name typed")
+def test_a_set_up_with_a_wrong_name_is_refused(
+    without_disk: Online, spare: Disk
+) -> None:
+    router = without_disk.router
+    spare.plug(3)
+    path = device(router, spare)
+    for typed in (path.removeprefix("/dev/"), "", f"{path} "):
+        answer = page_answer(router, "disk_setup", {"device": path, "confirm": typed})
+        assert answer == {"error": "confirm"}, (typed, answer)
+    assert spare.blank_still
+
+
+@spec(CAPABILITY, "The data disk in the web interface", "A disk set up from the page")
+def test_a_disk_set_up_from_the_page(without_disk: Online, spare: Disk) -> None:
+    router = without_disk.router
+    named = router.run("uci get fstab.orbytdata.uuid")
+    spare.plug(3)
+    path = device(router, spare)
+    listed = [disk["device"] for disk in page_answer(router, "disk")["disks"]]
+    assert path in listed, listed
+    answer = page_answer(router, "disk_setup", {"device": path, "confirm": path})
+    assert answer == {"ok": True}
+    try:
+        until(
+            lambda: mount_options(router),
+            timeout=INIT_TIMEOUT,
+            what=f"{path} set up and mounted",
+        )
+        shown = page_answer(router, "disk")
+        assert shown["device"] == path
+        assert shown["uuid"] not in {None, named}
+        assert {*SUBVOLUMES, ".snapshots"} <= subvolumes(router)
+    finally:
+        # The module's data disk named again, and the router booted
+        # without either disk, as the tests without the disk share it.
+        router.uci(f"set fstab.orbytdata.uuid={named}", "fstab")
+        without_disk.reboot(while_off=spare.unplug)
+        wait_proxy(router)
+
+
+@spec(
+    CAPABILITY, "The data disk in the web interface", "An existing data disk taken in"
+)
+def test_an_existing_data_disk_taken_in_from_the_page(
+    without_disk: Online, data_disk: Disk
+) -> None:
+    router = without_disk.router
+    named = router.run("uci get fstab.orbytdata.uuid")
+    # A router that names no data disk, as a new or reset one.
+    router.uci("delete fstab.orbytdata.uuid\nset fstab.orbytdata.enabled=0", "fstab")
+    data_disk.plug(1)
+    path = device(router, data_disk)
+    until(
+        lambda: path in router.run("block info"),
+        timeout=PLUG_TIMEOUT,
+        what=f"{path} probed",
+    )
+    assert mount_options(router) is None
+    answer = page_answer(router, "disk_adopt", {"device": path})
+    assert answer == {"ok": True}
+    wait_mounted(router)
+    assert router.run("uci get fstab.orbytdata.uuid") == named
+    assert router.run("uci get fstab.orbytdata.enabled") == "1"
+    # What it held, the app Pod's declaration, is there and starts.
+    assert router.returncode(f"test -s {app.PODS}/{app.POD}.yaml") == 0
+    app.wait_running(router)
 
 
 @spec(CAPABILITY, "Dependent services wait for the mount", "Data disk mounts late")

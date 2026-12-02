@@ -16,6 +16,7 @@ import urllib.error
 import urllib.request
 from contextlib import contextmanager
 from dataclasses import dataclass
+from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, cast
 
 from labgrid.driver import ExecutionError
@@ -26,7 +27,7 @@ from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox.net import ip
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator
+    from collections.abc import Callable, Generator, Mapping
     from pathlib import Path
 
     from labgrid import Target
@@ -84,6 +85,12 @@ FAILSAFE_TIMEOUT = 120.0
 # come shows (failure-diagnostics D1, D2).
 DETACHED_LOG = scratch("orbyt-detached.log")
 CONSOLE_LINES = 60
+# The session a call to the web server's ubus endpoint names before it
+# has logged in: rpcd's null session, which may only log in.
+NULL_SESSION = "0" * 32
+# What the endpoint answers a call its session may not make: the
+# JSON-RPC error of uhttpd's ubus plugin.
+ACCESS_DENIED = -32002
 
 
 def _port_open(address: str, port: int) -> bool:
@@ -449,6 +456,49 @@ class Router:
                 )
         except urllib.error.HTTPError as error:
             return int(error.code), str(error.read().decode(errors="replace"))
+
+    def ubus(
+        self,
+        session: str,
+        path: str,
+        method: str,
+        arguments: Mapping[str, object] | None = None,
+    ) -> tuple[int, dict[str, Any]]:
+        """Call ``path``'s ``method`` in ``session`` as LuCI's pages do.
+
+        The call goes to the web server's ubus endpoint. Return ubus's
+        status and the reply's data, empty when it has none; a call the
+        session may not make returns ACCESS_DENIED.
+        """
+        request = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "call",
+            "params": [session, path, method, dict(arguments or {})],
+        }
+        status, body = self.http("/ubus", data=json.dumps(request).encode())
+        if status != HTTPStatus.OK:
+            msg = f"the ubus endpoint answered {status} to {path} {method}: {body}"
+            raise AssertionError(msg)
+        reply = cast("dict[str, Any]", json.loads(body))
+        if "error" in reply:
+            return int(reply["error"]["code"]), {}
+        result = cast("list[Any]", reply["result"])
+        data = cast("dict[str, Any]", result[1]) if len(result) > 1 else {}
+        return int(result[0]), data
+
+    def luci_session(self) -> str:
+        """Log in as root, as LuCI's login does; return the session.
+
+        The image has no password set.
+        """
+        status, reply = self.ubus(
+            NULL_SESSION, "session", "login", {"username": "root", "password": ""}
+        )
+        if status != 0:
+            msg = f"LuCI's login was refused: {status} {reply}"
+            raise AssertionError(msg)
+        return str(reply["ubus_rpc_session"])
 
     def detach(self, command: str) -> None:
         """Start a command that outlives the connection.

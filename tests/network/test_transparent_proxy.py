@@ -14,7 +14,7 @@ import sys
 import time
 from contextlib import contextmanager
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
@@ -120,37 +120,12 @@ def proxy_restored(proxy: Online) -> Iterator[Online]:
     proxy_start(proxy.router)
 
 
-def _luci_session(router: Router) -> str:
-    """Log in to rpcd over HTTP as LuCI does; return the session."""
-    reply = _ubus(
-        router,
-        "00000000000000000000000000000000",
-        "session",
-        "login",
-        {"username": "root", "password": ""},
-    )
-    return str(reply["ubus_rpc_session"])
-
-
-def _ubus(
-    router: Router, session: str, path: str, method: str, arguments: dict[str, object]
-) -> dict[str, object]:
-    request = {
-        "jsonrpc": "2.0",
-        "id": 1,
-        "method": "call",
-        "params": [session, path, method, arguments],
-    }
-    status, reply = router.http("/ubus", data=json.dumps(request).encode())
-    assert status == HTTPStatus.OK, reply
-    result = cast("list[Any]", json.loads(reply)["result"])
-    assert result[0] == 0, result
-    return cast("dict[str, object]", result[1]) if len(result) > 1 else {}
-
-
 def _init(router: Router, session: str, action: str) -> None:
     """Run an action of honk's init script as daeuniverse's LuCI."""
-    _ubus(router, session, "rc", "init", {"name": "honk", "action": action})
+    status, reply = router.ubus(
+        session, "rc", "init", {"name": "honk", "action": action}
+    )
+    assert status == 0, (status, reply)
 
 
 @spec(CAPABILITY, "Bind LAN-side interfaces only", "Check programs on each interface")
@@ -303,7 +278,7 @@ def test_the_router_answers_the_lan(
 def test_luci_save_hot_reloads(proxy_restored: Online) -> None:
     online = proxy_restored
     router = online.router
-    session = _luci_session(router)
+    session = router.luci_session()
     pid = proxy_pid(router)
     # A direct flow runs through the reload: pings every 0.1 s, none may
     # be lost, from before the write until a second after the saved
@@ -323,13 +298,13 @@ def test_luci_save_hot_reloads(proxy_restored: Online) -> None:
         config = proxy_config(
             [address for address in PROXIED if address not in PROXIED_TARGET]
         )
-        _ubus(
-            router,
+        status, reply = router.ubus(
             session,
             "file",
             "write",
             {"path": "/etc/honk/config.dae", "data": config, "mode": 0o600},
         )
+        assert status == 0, (status, reply)
         _init(router, session, "reload")
         until(
             lambda: (
@@ -369,7 +344,7 @@ def test_image_carries_only_a_template(proxy: Online) -> None:
 @spec(CAPABILITY, "Configuration management", "Turn the proxy off")
 def test_turning_honk_off_stops_it(proxy_restored: Online) -> None:
     router = proxy_restored.router
-    session = _luci_session(router)
+    session = router.luci_session()
     # LuCI's Stop button, then its Start at boot switch.
     _init(router, session, "stop")
     _init(router, session, "disable")

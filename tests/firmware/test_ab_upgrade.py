@@ -7,7 +7,15 @@ import time
 from typing import TYPE_CHECKING
 
 from orbyt_tests import spec
-from orbyt_tests.device.ab import boot_area_sha256, getenv, setenv, slot, slot_sha256
+from orbyt_tests.device.ab import (
+    boot_area_sha256,
+    getenv,
+    other,
+    setenv,
+    slot,
+    slot_sha256,
+)
+from orbyt_tests.device.pages import page_answer
 from orbyt_tests.device.paths import UPGRADE_IMAGE, scratch
 from orbyt_tests.model.boards import load_all
 from orbyt_tests.model.image import DEFAULT_HOSTNAME
@@ -48,6 +56,8 @@ SWITCH = ("boot_slot", "upgrade_available", "bootcount")
 WRITE_LIMIT = 600
 # How long a trial boot may take until the health check confirms it.
 CONFIRM_TIMEOUT = 400
+# A trial's boot count, as the slots' page reads it.
+TRIAL_BOOT = 2
 
 
 def _switch(router: Router) -> tuple[str | None, ...]:
@@ -271,6 +281,48 @@ def test_manual_switch_back_to_slot_a(router: Router, upgrade_image: Path) -> No
     router.detach("orbyt-slot switch")
     router.wait_rebooted(previous_boot)
     assert slot(router) == "a"
+    _confirmed(router, "a")
+
+
+def _status(router: Router) -> dict[str, str]:
+    """Return what ``orbyt-slot status`` shows, by its lines' names."""
+    lines = router.run("orbyt-slot status").splitlines()
+    return dict(line.split(": ", 1) for line in lines)
+
+
+@spec(CAPABILITY, "The slots in the web interface", "The slots' page")
+def test_the_slots_page_shows_the_slot_status(router: Router) -> None:
+    running = slot(router)
+    setenv(router, boot_slot=running, upgrade_available=1, bootcount=TRIAL_BOOT)
+    shown = page_answer(router, "slots")
+    status = _status(router)
+    assert (shown["slot"], shown["other"]) == (status["slot"], other(running))
+    assert shown["state"] == "trial"
+    assert status["state"] == f"trial, boot {shown['boot']} of {shown['bootlimit']}"
+    assert shown["boot"] == TRIAL_BOOT
+    checked = shown["health"]
+    if checked is None:
+        assert status["health"] == "pending"
+    else:
+        failed = " ".join(checked["failed"])
+        assert status["health"].startswith(f"{checked['result']} at "), status
+        assert status["health"].endswith(f" (failed: {failed})" if failed else "")
+    setenv(router, boot_slot=running, upgrade_available=0, bootcount=0)
+    assert page_answer(router, "slots")["state"] == "confirmed"
+    assert _status(router)["state"] == "confirmed"
+
+
+@spec(CAPABILITY, "The slots in the web interface", "Switch from the page")
+def test_a_switch_from_the_page_boots_the_other_slot_on_trial(
+    router: Router, upgrade_image: Path
+) -> None:
+    router.upgrade(upgrade_image)
+    _confirmed(router, "b")
+    previous_boot = router.boot_id()
+    assert page_answer(router, "slot_switch") == {"ok": True}
+    router.wait_rebooted(previous_boot)
+    assert slot(router) == "a"
+    # Confirmed after its trial: the switch made it the trial slot.
     _confirmed(router, "a")
 
 
