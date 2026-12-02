@@ -1,8 +1,10 @@
 #!/usr/bin/ucode
 // orbyt-slot: show the A/B state, or switch to the other slot (r4s-ab-rollback D4).
-// Usage: orbyt-slot status | orbyt-slot switch
-// switch makes the other slot the trial slot and reboots into it; the health
-// check confirms it, or U-Boot rolls back after three unconfirmed boots.
+// Usage: orbyt-slot status [--json] | orbyt-slot switch
+// status --json prints the same state as one JSON object, which the web
+// interface's Boot slots page reads (web-pages D4). switch makes the other slot
+// the trial slot and reboots into it; the health check confirms it, or U-Boot
+// rolls back after three unconfirmed boots.
 'use strict';
 
 import { readfile } from 'fs';
@@ -24,33 +26,61 @@ function running() {
 	return current;
 }
 
-// health(): the most recent health check, as one line.
+// health(): the most recent health check, { result, time, failed }; null
+// while it is pending.
 function health() {
 	let text = readfile(RESULT);
 
-	if (!length(text))
-		return 'pending';
-
-	let checked = json(text);
-	let at = localtime(checked.time);
-	let failed = join(' ', checked.failed);
-
-	return sprintf('%s at %04d-%02d-%02d %02d:%02d:%02d%s', checked.result,
-		at.year, at.mon, at.mday, at.hour, at.min, at.sec,
-		length(failed) ? ` (failed: ${failed})` : '');
+	return length(text) ? json(text) : null;
 }
 
-function status() {
+// state(): the running slot, whether it is confirmed, on trial (with its boot
+// and the limit) or unknown, and the most recent health check.
+function state() {
 	let environment = variables();
-	let state = 'confirmed';
+	let current = running();
+	let found = { slot: current, other: other(current), state: 'confirmed', health: health() };
 
-	if (!environment)
-		state = 'unknown: the U-Boot environment cannot be read';
-	else if (environment.upgrade_available == '1')
-		state = sprintf('trial, boot %s of %s',
-			environment.bootcount ?? '0', BOOTLIMIT);
+	if (!environment) {
+		found.state = 'unknown';
+	}
+	else if (environment.upgrade_available == '1') {
+		found.state = 'trial';
+		found.boot = +(environment.bootcount ?? 0);
+		found.bootlimit = BOOTLIMIT;
+	}
 
-	printf('slot: %s\nstate: %s\nhealth: %s\n', running(), state, health());
+	return found;
+}
+
+// described(found): the state as status prints it, three lines.
+function described(found) {
+	let condition = {
+		confirmed: 'confirmed',
+		unknown: 'unknown: the U-Boot environment cannot be read',
+		trial: sprintf('trial, boot %d of %d', found.boot, found.bootlimit)
+	}[found.state];
+	let checked = 'pending';
+
+	if (found.health) {
+		let at = localtime(found.health.time);
+		let failed = join(' ', found.health.failed);
+
+		checked = sprintf('%s at %04d-%02d-%02d %02d:%02d:%02d%s', found.health.result,
+			at.year, at.mon, at.mday, at.hour, at.min, at.sec,
+			length(failed) ? ` (failed: ${failed})` : '');
+	}
+
+	return sprintf('slot: %s\nstate: %s\nhealth: %s\n', found.slot, condition, checked);
+}
+
+function status(format) {
+	let found = state();
+
+	if (format == '--json')
+		printf('%J\n', found);
+	else
+		print(described(found));
 }
 
 function switch_slot() {
@@ -67,7 +97,12 @@ function switch_slot() {
 
 switch (ARGV[0]) {
 case 'status':
-	status();
+	if (length(ARGV) > 2 || !(ARGV[1] in [ null, '--json' ])) {
+		warn('usage: orbyt-slot status [--json] | orbyt-slot switch\n');
+		exit(2);
+	}
+
+	status(ARGV[1]);
 	break;
 
 case 'switch':
@@ -75,6 +110,6 @@ case 'switch':
 	break;
 
 default:
-	warn('usage: orbyt-slot status | orbyt-slot switch\n');
+	warn('usage: orbyt-slot status [--json] | orbyt-slot switch\n');
 	exit(2);
 }

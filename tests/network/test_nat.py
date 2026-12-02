@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from orbyt_tests import spec
+from orbyt_tests.device.pages import page_answer
 from orbyt_tests.device.paths import health_check
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox.isp import RESOLVER
@@ -146,6 +147,20 @@ def einat_restored(online: Online) -> Iterator[Online]:
     yield online
     online.router.run("/etc/init.d/einat restart")
     _einat_attached(online)
+
+
+@spec(CAPABILITY, "The NAT in the web interface", "The NAT's page")
+def test_the_nat_page_shows_einat_on_the_wan(online: Online) -> None:
+    _einat_attached(online)
+    shown = page_answer(online.router, "nat")
+    assert (shown["enabled"], shown["running"]) == (True, True)
+    assert (shown["ifname"], shown["device"]) == (WAN_DEVICE, True)
+    assert (shown["ingress"], shown["egress"]) == (True, True)
+    assert [address.split("/")[0] for address in shown["addresses"]] == [
+        online.wan_address
+    ]
+    assert shown["ports"] == f"{EINAT_PORTS.start}-{EINAT_PORTS.stop - 1}"
+    assert shown["mark"] == INBOUND_MARK
 
 
 @spec(CAPABILITY, "Full-cone NAT44", "Endpoint-independent mapping")

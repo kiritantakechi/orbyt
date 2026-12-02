@@ -16,6 +16,7 @@ import pytest
 
 from orbyt_tests import spec
 from orbyt_tests.device.paths import scratch
+from orbyt_tests.device.router import NULL_SESSION
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox.net import DIRECT_TARGET, IPERF_PORTS, WAN_DEVICE
 from orbyt_tests.services import qos
@@ -55,6 +56,23 @@ DOWN_SHARE = (0.8, 1.2)
 # ip makes VLANs, not veth pairs), and the ifb its ingress shaping gets:
 # "ifb-", the name's first two characters and its last nine.
 LONG_DEVICE = "fourteen-chars"
+# qosify's page: the status command it runs, and the stylesheets that
+# color its classes, its own and the image's theme's.
+STATUS_COMMAND = "/usr/sbin/qosify-status"
+QOSIFY_CSS = "/luci-static/resources/view/qosify/qosify.css"
+THEME_CSS = "/luci-static/orbyt/cascade.css"
+# A rule's selector and body, and a custom property's declaration.
+RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
+PROPERTY = re.compile(r"(--[\w-]+)\s*:\s*([^;]+);")
+CLASS_COLOR = "--qos-c-"
+# How many colors the page names for its classes.
+CLASS_COLORS = 13
+# The theme's selectors for the page's colors, light and dark, and its
+# own tokens for either mode.
+THEME_MODES = {
+    "light": (":root #qos-app", ":root"),
+    "dark": (':root[data-darkmode="true"] #qos-app', ':root[data-darkmode="true"]'),
+}
 LONG_VLAN = 4001
 LONG_IFB = f"ifb-{LONG_DEVICE[:2]}{LONG_DEVICE[-9:]}"
 
@@ -285,6 +303,76 @@ def test_a_status_query_leaves_the_daemon_alone(online: Online) -> None:
     finally:
         router.run(f"kill $(cat {log}.pid); rm -f {log} {log}.pid")
     assert '"method":"config"' not in invokes, invokes
+
+
+def _headers(status: str) -> list[str]:
+    """Return what qosify-status says of each interface and device."""
+    return [str(line) for line in re.findall(r"^===== .* =====$", status, re.MULTILINE)]
+
+
+@spec(CAPABILITY, "QoS in the web interface", "The QoS page")
+def test_the_qos_page_s_sources_show_the_wan_shaped(online: Online) -> None:
+    router = online.router
+    session = router.luci_session()
+    status, executed = router.ubus(session, "file", "exec", {"command": STATUS_COMMAND})
+    assert (status, executed.get("code")) == (0, 0), executed
+    shown = str(executed["stdout"])
+    assert re.search(
+        rf"egress status:\nqdisc cake \S+ root .*bandwidth {DEFAULT_RATE}", shown
+    ), shown
+    assert _headers(shown) == _headers(router.run(STATUS_COMMAND))
+    status, daemon = router.ubus(session, "qosify", "status")
+    assert status == 0
+    assert daemon.keys() == json.loads(router.run("ubus call qosify status")).keys()
+    # The page's sources take a logged-in session.
+    assert router.ubus(NULL_SESSION, "qosify", "status")[0] != 0
+
+
+def _rules(css: str) -> dict[str, dict[str, str]]:
+    """Return a stylesheet's custom properties, by the rule's selector.
+
+    A selector's rules are merged in order.
+    """
+    text = re.sub(r"/\*.*?\*/", "", css, flags=re.DOTALL)
+    found: dict[str, dict[str, str]] = {}
+    for selector, body in RULE.findall(text):
+        found.setdefault(" ".join(selector.split()), {}).update(
+            (name, value.strip()) for name, value in PROPERTY.findall(body)
+        )
+    return found
+
+
+def _resolved(value: str, tokens: dict[str, str]) -> str:
+    """Return ``value`` with a var() of the theme's tokens resolved."""
+    named = re.fullmatch(r"var\((--[\w-]+)\)", value)
+    return tokens[named[1]].lower() if named else value.lower()
+
+
+@spec(CAPABILITY, "QoS in the web interface", "Classes told apart")
+def test_each_qos_class_has_a_color_of_its_own(online: Online) -> None:
+    router = online.router
+    qosify = _rules(router.http(QOSIFY_CSS)[1])
+    theme = _rules(router.http(THEME_CSS)[1])
+    # The page sets its class colors on #qos-app alone, which the
+    # theme's selectors outweigh.
+    setting = {
+        selector
+        for selector, properties in qosify.items()
+        if any(name.startswith(CLASS_COLOR) for name in properties)
+    }
+    assert setting == {"#qos-app"}
+    classes = {name for name in qosify["#qos-app"] if name.startswith(CLASS_COLOR)}
+    assert len(classes) == CLASS_COLORS
+    light = theme[":root"]
+    for mode, (selector, root) in THEME_MODES.items():
+        tokens = {**light, **theme[root]}
+        given = {
+            name: _resolved(value, tokens)
+            for name, value in theme[selector].items()
+            if name.startswith(CLASS_COLOR)
+        }
+        assert given.keys() == classes, mode
+        assert len(set(given.values())) == len(given), (mode, given)
 
 
 @spec(CAPABILITY, "Recovery after redial", "PPPoE redial")

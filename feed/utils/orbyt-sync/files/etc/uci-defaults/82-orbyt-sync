@@ -2,7 +2,8 @@
 # apk installs from the local repository of releases (r4s-release-pipeline D4):
 # the feeds the build listed now point into /mnt/data/repo/current. The list is
 # the image's own, so every new slot rewrites its list at its first boot. cron
-# syncs the repository once a day.
+# syncs the repository once a day, its output in the system log, where the
+# Release updates page shows how the last sync ended (web-pages D5).
 # shellcheck source=../../../../orbyt-data/files/lib/functions/orbyt-data.sh
 . /lib/functions/orbyt-data.sh
 current="${ORBYT_DATA}/repo/current"
@@ -11,6 +12,6 @@ sed -i -E \
 	-e "s#^[a-z]+://.*/packages/([^/]+)/([^/]+)/packages\\.adb\$#${current}/packages/\\1/\\2/packages.adb#" \
 	/etc/apk/repositories.d/distfeeds.list
 touch /etc/crontabs/root
-grep -q orbyt-sync /etc/crontabs/root || echo '43 4 * * * /usr/sbin/orbyt-sync' >>/etc/crontabs/root
+grep -q orbyt-sync /etc/crontabs/root || echo '43 4 * * * /usr/sbin/orbyt-sync 2>&1 | logger -t orbyt-sync' >>/etc/crontabs/root
 /etc/init.d/cron enable
 exit 0

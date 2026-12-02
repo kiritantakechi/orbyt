@@ -2973,6 +2973,48 @@ form.inline { display: inline; margin-bottom: 0; }
 [style="color:orange"] { color: var(--warn) !important; }
 [style="color:green"] { color: var(--accent-strong) !important; }
 
+/* qosify's page (web-pages D8) ---------------------------------------------- */
+
+/* The page draws each traffic class in a color of its own, from these
+ * variables; its stylesheet falls back to the theme's primary, success, warning
+ * and error colors for red, blue, yellow and green, and here the first two are
+ * one emerald. So the theme sets all thirteen itself, on a selector stronger
+ * than the page's #qos-app: blue and orange are the graphs' series, the others
+ * stepped with them, each set the page shows at once checked for color vision
+ * deficiencies against the panel's ground, in each mode. none, a class with no
+ * codepoint, stays a translucent gray. */
+:root #qos-app {
+	--qos-c-red: #c41247;
+	--qos-c-blue: var(--chart-1);
+	--qos-c-yellow: #dfab18;
+	--qos-c-green: #26d164;
+	--qos-c-purple: #5739a8;
+	--qos-c-orange: var(--chart-2);
+	--qos-c-cyan: #25c6f3;
+	--qos-c-forest: #227b55;
+	--qos-c-pine: #12acb2;
+	--qos-c-grey: #8d9198;
+	--qos-c-brown: #925b06;
+	--qos-c-pink: #f47dc5;
+	--qos-c-none: rgb(100 116 139 / .4);
+}
+
+:root[data-darkmode="true"] #qos-app {
+	--qos-c-red: #c50044;
+	--qos-c-blue: var(--chart-1);
+	--qos-c-yellow: #b9951c;
+	--qos-c-green: #41b661;
+	--qos-c-purple: #9a53e5;
+	--qos-c-orange: var(--chart-2);
+	--qos-c-cyan: #037196;
+	--qos-c-forest: #03895a;
+	--qos-c-pine: #22acb9;
+	--qos-c-grey: #838e9f;
+	--qos-c-brown: #8e5300;
+	--qos-c-pink: #d27aa0;
+	--qos-c-none: rgb(148 163 184 / .4);
+}
+
 /* The login ------------------------------------------------------------------ */
 
 .login {

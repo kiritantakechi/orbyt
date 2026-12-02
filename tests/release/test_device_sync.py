@@ -18,12 +18,13 @@ import shutil
 import subprocess
 import tarfile
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from orbyt_tests import spec
-from orbyt_tests.device.ab import boot_area_sha256, slot, slot_sha256
+from orbyt_tests.device.ab import boot_area_sha256, other, slot, slot_sha256
+from orbyt_tests.device.pages import page_answer
 from orbyt_tests.device.paths import scratch
 from orbyt_tests.device.storage import MOUNT, wait_mounted
 from orbyt_tests.model.boards import load_all
@@ -84,6 +85,10 @@ NOT_PACKAGES = (
 )
 # Where the links point.
 OUTSIDE = "/etc/shadow"
+# How long an upgrade from the page may take to write the slot and boot
+# it, and the trial boot to be confirmed.
+UPGRADE_TIMEOUT = 900
+CONFIRM_TIMEOUT = 400
 
 
 @dataclass
@@ -551,6 +556,73 @@ def test_another_board_s_build_is_refused(
     assert f"of a build for {other.device}, not for {board.device}" in said, said
     assert stand_in.current() == previous
     assert tag not in stand_in.kept()
+
+
+def _settled(router: Router) -> dict[str, Any] | None:
+    """Return the releases' page once no sync runs.
+
+    None while one does.
+    """
+    shown = page_answer(router, "releases")
+    return None if shown["syncing"] else shown
+
+
+@spec(CAPABILITY, "Releases in the web interface", "The releases' page")
+def test_the_releases_page_shows_the_local_repository(
+    stand_in: Releases, data_disk: Disk, board: Board
+) -> None:
+    del data_disk  # the local repository's place
+    router = stand_in.router
+    current = stand_in.synced()
+    shown = page_answer(router, "releases")
+    assert (shown["mounted"], shown["current"]) == (True, current)
+    assert sorted(release["tag"] for release in shown["releases"]) == sorted(
+        stand_in.kept()
+    )
+    assert {release["board"] for release in shown["releases"]} == {board.id}
+    assert shown["device"] == board.device
+    assert shown["channel"] == "stable"
+    assert shown["system"]["name"]
+
+
+@spec(CAPABILITY, "Releases in the web interface", "Sync from the page")
+def test_a_sync_from_the_page(stand_in: Releases, data_disk: Disk) -> None:
+    del data_disk  # the local repository's place
+    router = stand_in.router
+    stand_in.synced()
+    tag = stand_in.publish()
+    assert page_answer(router, "release_sync") == {"ok": True}
+    until(
+        lambda: stand_in.current() == tag,
+        timeout=SYNC_TIMEOUT,
+        what=f"{tag} current",
+    )
+    shown = until(lambda: _settled(router), timeout=60, what="the sync ended")
+    assert shown["current"] == tag
+    assert any(f"{tag} is current" in line for line in shown["log"]), shown["log"]
+
+
+@spec(CAPABILITY, "Releases in the web interface", "Upgrade from the page")
+def test_an_upgrade_from_the_page(stand_in: Releases, data_disk: Disk) -> None:
+    del data_disk  # the local repository's place
+    router = stand_in.router
+    stand_in.synced()
+    running = slot(router)
+    checked = page_answer(router, "release_check")
+    assert checked["ok"] is True, checked
+    previous_boot = router.boot_id()
+    assert page_answer(router, "release_upgrade", {"keep": True}) == {"ok": True}
+    router.wait_rebooted(previous_boot, timeout=UPGRADE_TIMEOUT)
+    stand_in.online.reconnected()
+    wait_mounted(router)
+    assert slot(router) == other(running)
+    # Confirmed after its trial: the upgrade booted it on trial.
+    router.wait_logged(
+        f"slot {other(running)} passed its trial boot and is confirmed",
+        by="orbyt-healthcheck",
+        timeout=CONFIRM_TIMEOUT,
+        every=2,
+    )
 
 
 @spec(

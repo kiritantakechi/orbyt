@@ -70,6 +70,8 @@ The push logs in as root with that key (or the agent's), never with a password. 
 
 Tailscale logs in with `tailscale up --force-reauth --auth-key=file:/etc/orbyt-config/tailscale.key`: the key is in a file only root reads, never on a command line. A node logged in already ignores a key without `--force-reauth`, so a new key would not take effect, nor a refused one be noticed; with it, the node logs in anew, which drops the tailnet's connections for a moment: push over the LAN, not over the tailnet.
 
+The web interface shows what the push owns and leaves it alone: the Containers page opens each Pod's declaration read-only, and the Tailscale page shows the node and its peers and offers no login or setting (`docs/services.md`). The settings the image's own pages do offer, the health check's limits, the release sync's and einat's, are uci configurations like any other: a template of the repository that sets one wins at the next push.
+
 Pushing the same configuration again reloads nothing. What the push wrote is kept through upgrades: the uci configuration, `/etc/honk` and whether honk starts at boot (its `/etc/rc.d` links), `/etc/tailscale`, `/etc/orbyt-config` (what was last pushed), the SMB users.
 
 ## The age key
