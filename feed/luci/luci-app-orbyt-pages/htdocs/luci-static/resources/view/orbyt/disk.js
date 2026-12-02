@@ -14,22 +14,14 @@ const call = page.operations({
 	disk_adopt: [ 'device' ]
 });
 
-// The data disk's filesystem, as orbyt-data makes it.
-const LABEL = 'orbytdata';
-
 const FAILURES = {
 	unmounted: _('The data disk is not mounted.'),
 	mounted: _('A data disk is mounted already.'),
 	disk: _('That is not one of the USB disks.'),
 	confirm: _('The name typed is not the disk\'s; nothing was erased.'),
-	running: _('A disk is being set up already.'),
+	running: _('A disk is being set up or taken in already.'),
 	snapshot: _('The snapshots could not be taken.')
 };
-
-// holdsData(disk): whether a disk holds a data disk's filesystem.
-function holdsData(disk) {
-	return disk.filesystems.some((fs) => fs.device == disk.device && fs.type == 'btrfs' && fs.label == LABEL);
-}
 
 // snapshotTime(name): a snapshot's name, 20261202T031700Z, as a moment.
 function snapshotTime(name) {
@@ -64,7 +56,7 @@ function diskRows(state) {
 
 		if (target.data)
 			buttons.push(page.label('good', _('The data disk')));
-		else if (!state.mounted && holdsData(target))
+		else if (!state.mounted && target.adoptable)
 			buttons.push(page.button('action', _('Take in'), () => handleAdopt(target), state.busy));
 		else if (!state.mounted)
 			buttons.push(page.button('negative', _('Set up…'), () => handleInit(target), state.busy));

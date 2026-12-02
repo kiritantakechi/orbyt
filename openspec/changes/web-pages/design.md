@@ -75,13 +75,13 @@ Premise (task 2.1): on the emulated R4S, how long each reading operation takes, 
 
 | Operation | Reads or runs |
 |---|---|
-| `slots` | the running slot, U-Boot's variables (`orbyt.ab`), the health check's result |
-| `slot_switch` | `orbyt-slot switch`, detached |
-| `releases` | `/etc/os-release`, the data disk's mount, `current`, `releases/*` with their manifests, the sync's lock, its last log lines |
+| `slots` | the running slot, U-Boot's variables (`orbyt.ab`), the health check's result, the switch's last log lines |
+| `slot_switch` | `orbyt-slot switch`, detached; refused, here and by `orbyt-slot`, while U-Boot's environment cannot be read |
+| `releases` | `/etc/os-release`, the data disk's mount, `current`, `releases/*` with their manifests, the sync's lock, its and the upgrade's last log lines |
 | `release_sync` | `orbyt-sync`, detached |
-| `release_check` | the current release's image checked as sysupgrade checks it (`sysupgrade -T`) |
+| `release_check` | `orbyt-update -T`: the image the upgrade would write, checked as sysupgrade checks it |
 | `release_upgrade` | `orbyt-update`, with `-n` when the settings are not kept, detached |
-| `disk` | the mount, `fstab.orbytdata`, the filesystem's use, the subvolumes, the snapshots, the USB disks (`orbyt-data disks`) with their filesystems |
+| `disk` | the mount, `fstab.orbytdata`, the filesystem's use, the subvolumes, the snapshots, the USB disks (`orbyt-data disks`, which says which hold a data disk's filesystem for `adopt`) with their filesystems (one `block info`), the set-up's lock |
 | `disk_snapshot` | `orbyt-snap now` |
 | `disk_init` | `orbyt-data init <device>` with the typed name as its confirmation, detached |
 | `disk_adopt` | `orbyt-data adopt <device>`, which names the disk's filesystem in `fstab.orbytdata` and mounts it, detached |
@@ -116,7 +116,7 @@ Tailscale is logged in by both. The push logs in only when its key or its option
 
 ### D7: Asked first, and the name typed again
 
-The switch of slot, the upgrade and the set-up of a disk open LuCI's modal, which says what will happen (the reboot, the slot written, the disk erased) and has the confirming button in the danger role. The set-up asks for the disk's device name, as `orbyt-data init` does, and the backend refuses a set-up whose typed name is not the disk's, so that no other client of the backend erases a disk by mistake either. While the router reboots, the page waits for it as LuCI's own reboot does (`ui.awaitReconnect`).
+The switch of slot, the upgrade and the set-up of a disk open LuCI's modal, which says what will happen (the reboot, the slot written, the disk erased) and has the confirming button in the danger role. The set-up asks for the disk's device name, as `orbyt-data init` does, and the backend refuses a set-up whose typed name is not the disk's, so that no other client of the backend erases a disk by mistake either. While the router reboots, the page waits for it as LuCI's own reboot does (`ui.awaitReconnect`), once it has gone down: a router still answering three minutes after the switch or the upgrade did not reboot, and the page says so over its tool's last messages. An upgrade without the settings is awaited at the image's own address as well. `orbyt-data` holds a lock while it sets up or takes in a disk, which the page reads, so that a second run, from the page or not, is refused.
 
 ### D8: QoS: the feed's page, the theme's colors
 

@@ -25,7 +25,7 @@ import pytest
 
 from orbyt_tests import spec
 from orbyt_tests.device.pages import page_answer
-from orbyt_tests.device.paths import HEALTH_RESULT, scratch
+from orbyt_tests.device.paths import CRONTAB, HEALTH_RESULT, scratch
 from orbyt_tests.device.storage import (
     INIT_TIMEOUT,
     MOUNT,
@@ -72,7 +72,11 @@ KEEP_DAYS = 7
 DAYS_RUN = 9  # more than eight days
 # The days the system stays off, more than the snapshots' week.
 DAYS_OFF = 10
-CRONTAB = "/etc/crontabs/root"
+# The lock a set-up or a take-in holds while it runs, held by a test as
+# another run would hold it, until the test writes to a FIFO.
+DISK_LOCK = "/var/lock/orbyt-data.lock"
+LOCK_HELD = scratch("disk-lock-held")
+LOCK_TIMEOUT = 30
 CRON_TIMEOUT = 90
 HEALTHCHECK = (
     "uci set orbyt-ab.healthcheck.total=30 && uci set orbyt-ab.healthcheck.interval=3"
@@ -442,14 +446,52 @@ def test_a_set_up_with_a_wrong_name_is_refused(
     assert spare.blank_still
 
 
+@spec(CAPABILITY, "The data disk in the web interface", "A set-up while another runs")
+def test_a_set_up_while_another_runs_is_refused(
+    without_disk: Online, spare: Disk
+) -> None:
+    router = without_disk.router
+    spare.plug(3)
+    path = device(router, spare)
+    router.run(f"rm -f {LOCK_HELD} && mkfifo {LOCK_HELD}")
+    router.detach(f"flock {DISK_LOCK} cat {LOCK_HELD} >/dev/null")
+    try:
+        until(
+            lambda: page_answer(router, "disk")["busy"],
+            timeout=LOCK_TIMEOUT,
+            what="a set-up's lock held",
+        )
+        asked = {
+            "disk_init": {"device": path, "confirm": path},
+            "disk_adopt": {"device": path},
+        }
+        for operation, arguments in asked.items():
+            answer = page_answer(router, operation, arguments)
+            assert answer == {"error": "running"}, (operation, answer)
+        # The command refuses it as well, whoever asks.
+        said = router.run(f"echo {path} | orbyt-data init {path} 2>&1; echo status=$?")
+        assert "a disk is being set up or taken in already" in said, said
+        assert said.endswith("status=1"), said
+    finally:
+        router.run(f"timeout 10 sh -c 'echo > {LOCK_HELD}'; rm -f {LOCK_HELD}")
+    assert spare.blank_still
+    until(
+        lambda: not page_answer(router, "disk")["busy"],
+        timeout=LOCK_TIMEOUT,
+        what="the lock let go",
+    )
+
+
 @spec(CAPABILITY, "The data disk in the web interface", "A disk set up from the page")
 def test_a_disk_set_up_from_the_page(without_disk: Online, spare: Disk) -> None:
     router = without_disk.router
     named = router.run("uci get fstab.orbytdata.uuid")
     spare.plug(3)
     path = device(router, spare)
-    listed = [disk["device"] for disk in page_answer(router, "disk")["disks"]]
+    listed = {disk["device"]: disk for disk in page_answer(router, "disk")["disks"]}
     assert path in listed, listed
+    # A blank disk is set up, not taken in.
+    assert listed[path]["adoptable"] is False
     answer = page_answer(router, "disk_init", {"device": path, "confirm": path})
     assert answer == {"ok": True}
     try:
@@ -488,6 +530,8 @@ def test_an_existing_data_disk_taken_in_from_the_page(
         what=f"{path} probed",
     )
     assert mount_options(router) is None
+    listed = {disk["device"]: disk for disk in page_answer(router, "disk")["disks"]}
+    assert listed[path]["adoptable"] is True, listed
     answer = page_answer(router, "disk_adopt", {"device": path})
     assert answer == {"ok": True}
     wait_mounted(router)

@@ -243,6 +243,12 @@ scenario = "Asked first"
 by = "2026-12-02, the erase of the USB disk, the switch to slot B and the upgrade to the current release (the dev image's unsigned upgrade image let through sysupgrade -T alone, by a stand-in) each opened its dialog, the erase's button enabled only once /dev/sda was typed; each cancelled, then: the U-Boot environment unchanged, the router not rebooted, the disk without a filesystem, orbyt-update never in the log"
 
 [[scenario]]
+capability = "firmware/web-pages"
+requirement = "A reboot followed"
+scenario = "A reboot that does not come"
+by = "2026-12-02, the files after the review, orbyt-update replaced by a stand-in that passed -T and ended with a message before any write: the upgrade without the settings confirmed in its dialog, which named 10.0.0.1 as the address without them; the modal waited, then 181 s after the confirmation closed under the notification that the router did not reboot, and the state's recent messages held the stand-in's line; the router's uptime unbroken"
+
+[[scenario]]
 capability = "network/nat"
 requirement = "The NAT in the web interface"
 scenario = "A range over the ephemeral ports"

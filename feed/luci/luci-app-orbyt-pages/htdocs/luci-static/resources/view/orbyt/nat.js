@@ -51,7 +51,7 @@ return view.extend({
 			page.rows([
 				[ _('NAT'), attachment(state) ],
 				[ _('WAN device'), state.ifname ],
-				[ _('Public address'), state.addresses.length ? page.list(state.addresses) : '-' ],
+				[ _('Public address'), page.list(state.addresses) ],
 				[ _('Public ports'), state.ports ],
 				[ _('Inbound mark'), state.mark ? E('code', {}, [ state.mark ]) : null ]
 			])

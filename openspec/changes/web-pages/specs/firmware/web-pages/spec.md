@@ -43,3 +43,10 @@ An operation of the pages that reboots the router, upgrades it or erases a disk 
 #### Scenario: Asked first
 - **WHEN** a switch of slot, an upgrade or an erase is started in a page, and cancelled
 - **THEN** the page asked for confirmation first, and nothing ran
+
+### Requirement: A reboot followed
+A page that reboots the router SHALL wait for it to go down and come back, at its address or, after an upgrade without the settings, at the image's own, and SHALL then load again. A router that does not go down within three minutes did not reboot: the page SHALL say so, and show what its tool said.
+
+#### Scenario: A reboot that does not come
+- **WHEN** an upgrade started from the page ends before the reboot
+- **THEN** the page says that the router did not reboot, and shows the upgrade's messages

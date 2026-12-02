@@ -83,8 +83,16 @@ function status(format) {
 		print(described(found));
 }
 
+// switch_slot(): make the other slot the trial slot and reboot into it; not
+// with a U-Boot environment that cannot be read, which writing would replace
+// (trial-boot-resilience D3).
 function switch_slot() {
 	let target = other(running());
+
+	if (!variables()) {
+		warn('orbyt-slot: the U-Boot environment cannot be read; nothing written\n');
+		exit(1);
+	}
 
 	if (!setenv({ boot_slot: target, upgrade_available: 1, bootcount: 0 })) {
 		warn('orbyt-slot: writing the U-Boot environment failed\n');

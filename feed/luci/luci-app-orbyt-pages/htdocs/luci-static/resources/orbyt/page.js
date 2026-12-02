@@ -18,6 +18,10 @@ const BACKEND = 'luci.orbyt';
 // Seconds between two readings of a page's state.
 const INTERVAL = 5;
 
+// Seconds a router may take to go down for a reboot it was asked for: an
+// upgrade checks its image and saves the settings first.
+const DOWN_TIMEOUT = 180;
+
 // The theme's tones of a label, by what a state means.
 const TONES = {
 	good: 'success',
@@ -249,10 +253,23 @@ return baseclass.extend({
 		]);
 	},
 
-	// rebooting(text): wait for the router to come back, as LuCI's own reboot
-	// does.
-	rebooting(text) {
+	// rebooting(text, hosts): wait for the router to go down, then for it to
+	// come back at its address or one of the hosts, as LuCI's own reboot does.
+	// A router still up after DOWN_TIMEOUT did not reboot: the page shows again,
+	// with its tool's messages.
+	rebooting(text, hosts) {
+		const deadline = Date.now() + DOWN_TIMEOUT * 1000;
+		const protocol = window.location.protocol.replace(/:$/, '');
+		const wait = () => ui.pingDevice(protocol, window.location.host).then(() => {
+			if (Date.now() < deadline)
+				return new Promise((resolve) => window.setTimeout(resolve, 1000)).then(wait);
+
+			ui.hideModal();
+			ui.addNotification(null, E('p', {}, [ _('The router did not reboot. Its recent messages say why.') ]), 'danger');
+		}, () => ui.awaitReconnect(window.location.host, ...(hosts ?? [])));
+
 		ui.showModal(_('Rebooting…'), [ E('p', { 'class': 'spinning' }, [ text ]) ]);
-		ui.awaitReconnect(window.location.host);
+
+		return wait();
 	}
 });

@@ -14,6 +14,10 @@ const call = page.operations({
 	release_upgrade: [ 'keep' ]
 });
 
+// Where the router answers after an upgrade without its settings: the image's
+// LAN address and its name there (config/system.seed, 89-orbyt-hostname).
+const DEFAULT_HOSTS = [ '10.0.0.1', 'orbyt.lan' ];
+
 const FAILURES = {
 	unmounted: _('The data disk is not mounted: there is no local repository.'),
 	running: _('A sync is running already.'),
@@ -34,10 +38,12 @@ function handleUpgrade(state) {
 
 		page.ask(_('Upgrade to %s?').format(state.current), [
 			E('p', {}, [ _('The router writes release %s to the slot that is not running, then reboots into it on trial. The health check confirms it; if three boots in a row go unconfirmed, the router goes back to the running system.').format(state.current) ]),
-			E('p', {}, [ E('label', {}, [ keep, ' ', _('Keep the settings') ]) ])
+			E('p', {}, [ E('label', {}, [ keep, ' ', _('Keep the settings') ]) ]),
+			E('p', {}, [ _('Without them, the router comes back with the image\'s defaults, at %s.').format(DEFAULT_HOSTS[0]) ])
 		], _('Upgrade and reboot'), () => call.release_upgrade(keep.checked).then((result) => {
 			if (page.done(result, null, FAILURES))
-				page.rebooting(_('The router is writing the upgrade and will reboot. Do not power it off. This page reloads once it is back.'));
+				page.rebooting(_('The router is writing the upgrade and will reboot. Do not power it off. This page reloads once it is back.'),
+					keep.checked ? [] : DEFAULT_HOSTS);
 		}));
 	});
 }
@@ -48,7 +54,7 @@ function syncState(state) {
 	if (state.syncing)
 		return page.label('busy', _('Syncing'));
 
-	return state.log?.length ? null : E('em', {}, [ _('No sync since the last boot.') ]);
+	return state.synced ? null : E('em', {}, [ _('No sync since the last boot.') ]);
 }
 
 return view.extend({

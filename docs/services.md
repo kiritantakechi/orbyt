@@ -38,13 +38,13 @@ One USB SSD, btrfs, identified by its filesystem UUID (any port, any device name
 `orbyt-data init` erases a disk and makes it the data disk. Without an argument it lists the USB disks; with one, it asks for the device's full name again before it erases anything:
 
 ```sh
-orbyt-data init             # USB disks: device, size, model
+orbyt-data init             # USB disks: device, size, model, "data" if adopt takes it
 orbyt-data init /dev/sda    # then type /dev/sda to confirm
 orbyt-data adopt /dev/sda   # an existing data disk, taken in as it is
 orbyt-data status           # the mount and the subvolumes
 ```
 
-It creates the filesystem (label `orbytdata`) and the subvolumes, names the disk by UUID in the fstab entry `orbytdata`, and mounts it. The image holds that entry from its first boot, disabled and without a disk, so that the services below know from the start where their data will be. An existing data disk on a new or reset router is not initialized again: `orbyt-data adopt` names it in that entry and mounts it, and erases nothing. The Data disk page does either: Set up… on a blank disk, Take in on one that holds a data disk's filesystem.
+It creates the filesystem (label `orbytdata`) and the subvolumes, names the disk by UUID in the fstab entry `orbytdata`, and mounts it. The image holds that entry from its first boot, disabled and without a disk, so that the services below know from the start where their data will be. An existing data disk on a new or reset router is not initialized again: `orbyt-data adopt` names it in that entry and mounts it, and erases nothing. The Data disk page does either: Set up… on a blank disk, Take in on one that holds a data disk's filesystem. One disk is set up or taken in at a time; another asked for meanwhile, from the page or here, is refused.
 
 ### What waits for it
 

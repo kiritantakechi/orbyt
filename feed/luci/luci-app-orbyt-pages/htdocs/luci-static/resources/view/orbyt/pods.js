@@ -110,7 +110,7 @@ return view.extend({
 			page.table([ _('Pod'), _('State'), _('Containers'), _('Address'), '' ], state.pods.map(podRow), _('No Pod is declared.')),
 			page.messages(state.log)
 		] : [
-			page.label('warn', _('The data disk is not mounted: the Pods need it.'))
+			page.label('warn', FAILURES.unmounted)
 		]);
 
 		const operations = m.section(page.Panel, _('Operations'), null, (state) => [

@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: The data disk in the web interface
-The web interface SHALL show whether the data disk is mounted, which disk it is, its size and use, and the snapshots of each snapshotted subvolume, and SHALL take snapshots on request as the snapshot command does. It SHALL list the USB disks, set one up as the data disk as the set-up command does, and take in a disk that already holds a data disk's filesystem.
+The web interface SHALL show whether the data disk is mounted, which disk it is, its size and use, and the snapshots of each snapshotted subvolume, and SHALL take snapshots on request as the snapshot command does. It SHALL list the USB disks, set one up as the data disk as the set-up command does, and take in a disk that already holds a data disk's filesystem, one disk at a time.
 
 #### Scenario: The data disk's page
 - **WHEN** a logged-in administrator opens the data disk's page
@@ -24,3 +24,7 @@ The web interface SHALL show whether the data disk is mounted, which disk it is,
 #### Scenario: An existing data disk taken in
 - **WHEN** the administrator takes in, from the page, a USB disk that holds a data disk's filesystem, on a router that names no data disk
 - **THEN** the disk is mounted as the data disk with what it held, and is named by its UUID
+
+#### Scenario: A set-up while another runs
+- **WHEN** a set-up or a take-in of a USB disk is asked for, from the page or with the command, while another runs
+- **THEN** it is refused, and the disk is unchanged
