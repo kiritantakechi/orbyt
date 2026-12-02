@@ -8,22 +8,38 @@
 # and .snapshots; then it names the disk by UUID in the fstab mount of /mnt/data
 # (section orbytdata, which the image's defaults hold disabled until then).
 # adopt names a disk that holds a data disk's filesystem already, as an existing
-# data disk on a new or reset router, the same way, and erases nothing. disks
-# lists the USB disks, one "device<TAB>size<TAB>model" per line, for the web
-# interface's Data disk page (web-pages D4).
+# data disk on a new or reset router, the same way, and erases nothing. One
+# disk is set up or taken in at a time: another asked for meanwhile, from the
+# web interface or here, is refused. disks lists the USB disks, one
+# "device<TAB>size<TAB>model<TAB>data" per line, data being "data" for a disk
+# that adopt takes and "-" otherwise, for the web interface's Data disk page
+# (web-pages D4).
 set -eu
 # shellcheck source=../../lib/functions/orbyt-data.sh
 . /lib/functions/orbyt-data.sh
 
 # Seconds to wait for the new data disk's mount.
 MOUNT_TIMEOUT=30
+# The lock a set-up or a take-in holds while it runs, which the web interface's
+# Data disk page reads as well.
+LOCK=/var/lock/orbyt-data.lock
 
 die() {
 	echo "orbyt-data: $*" >&2
 	exit 1
 }
 
-# candidates: the USB disks, one "device<TAB>size<TAB>model" per line.
+# holds_data <device>: whether the device holds a data disk's filesystem
+# (btrfs, labelled orbytdata) on the whole disk: what adopt takes.
+holds_data() {
+	found=$(block info "$1" 2>/dev/null) || return 1
+	case "${found}" in
+		*" LABEL=\"${ORBYT_DATA_LABEL}\""*' TYPE="btrfs"'*) return 0 ;;
+		*) return 1 ;;
+	esac
+}
+
+# candidates: the USB disks, one "device<TAB>size<TAB>model<TAB>data" per line.
 candidates() {
 	for disk in /sys/block/sd*; do
 		[ -e "${disk}/device" ] || continue
@@ -33,8 +49,19 @@ candidates() {
 		esac
 		sectors=$(cat "${disk}/size")
 		model=$(tr -s ' ' <"${disk}/device/model" 2>/dev/null || true)
-		printf '/dev/%s\t%s GiB\t%s\n' "${disk##*/}" "$((sectors / 2097152))" "${model% }"
+		data=-
+		# shellcheck disable=SC2310 # a predicate: its status is its answer
+		! holds_data "/dev/${disk##*/}" || data=data
+		printf '/dev/%s\t%s GiB\t%s\t%s\n' "${disk##*/}" "$((sectors / 2097152))" "${model% }" "${data}"
 	done
+}
+
+# hold: take the lock for the rest of the run; fail while another run holds it.
+# The web interface takes it for a moment to see whether a run holds it, so the
+# wait is a few seconds: flock locks the file that descriptor 9 keeps open.
+hold() {
+	exec 9>"${LOCK}"
+	timeout 5 flock 9 || die "a disk is being set up or taken in already"
 }
 
 # usb <device>: fail unless the device is one of the USB disks.
@@ -43,11 +70,12 @@ usb() {
 	printf '%s\n' "${disks}" | cut -f1 | grep -qx "$1" || die "$1 is not a USB disk"
 }
 
-# name <device> <uuid>: name the disk by its UUID as the data disk, and wait for
-# its mount.
+# name <device>: name the disk by its filesystem's UUID as the data disk, and
+# wait for its mount.
 name() {
 	device=$1
-	uuid=$2
+	uuid=$(block info "${device}" | sed -n 's/.* UUID="\([^"]*\)".*/\1/p')
+	[ -n "${uuid}" ] || die "no UUID on ${device}"
 	uci -q batch <<-EOF
 		set fstab.orbytdata=mount
 		set fstab.orbytdata.uuid='${uuid}'
@@ -75,11 +103,10 @@ init() {
 	printf 'This erases everything on %s. Type its full name to go on: ' "${device}"
 	read -r answer || answer=
 	[ "${answer}" = "${device}" ] || die "not confirmed; ${device} is untouched"
+	hold
 
 	grep "^${device}" /proc/mounts | while read -r mounted _; do umount "${mounted}"; done
 	mkfs.btrfs -q -f -L "${ORBYT_DATA_LABEL}" "${device}"
-	uuid=$(block info "${device}" | sed -n 's/.* UUID="\([^"]*\)".*/\1/p')
-	[ -n "${uuid}" ] || die "no UUID on ${device} after mkfs"
 
 	top=$(mktemp -d)
 	mount -t btrfs "${device}" "${top}"
@@ -88,7 +115,7 @@ init() {
 	done
 	umount "${top}"
 	rmdir "${top}"
-	name "${device}" "${uuid}"
+	name "${device}"
 }
 
 # adopt <device>: name a USB disk that holds the data disk's filesystem (btrfs,
@@ -96,16 +123,12 @@ init() {
 adopt() {
 	device=$1
 	usb "${device}"
+	hold
 	# shellcheck disable=SC2310 # a predicate: its status is its answer
 	! orbyt_data_mounted || die "a data disk is mounted at ${ORBYT_DATA} already"
-	found=$(block info "${device}") || die "${device} holds no filesystem"
-	case "${found}" in
-		*" LABEL=\"${ORBYT_DATA_LABEL}\""*' TYPE="btrfs"'*) ;;
-		*) die "${device} holds no data disk's filesystem (btrfs, labelled ${ORBYT_DATA_LABEL})" ;;
-	esac
-	uuid=$(echo "${found}" | sed -n 's/.* UUID="\([^"]*\)".*/\1/p')
-	[ -n "${uuid}" ] || die "no UUID on ${device}"
-	name "${device}" "${uuid}"
+	# shellcheck disable=SC2310 # a predicate: its status is its answer
+	holds_data "${device}" || die "${device} holds no data disk's filesystem (btrfs, labelled ${ORBYT_DATA_LABEL})"
+	name "${device}"
 }
 
 status() {

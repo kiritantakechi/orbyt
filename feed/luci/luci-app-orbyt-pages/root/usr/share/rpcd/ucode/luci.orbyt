@@ -11,8 +11,9 @@
 // through the state it reads.
 'use strict';
 
-import { access, glob, lsdir, open, readfile, readlink, stat, statvfs, popen, unlink } from 'fs';
+import { access, glob, lsdir, open, readfile, readlink, stat, statvfs, popen } from 'fs';
 import { cursor } from 'uci';
+import { connect } from 'ubus';
 
 // The system log's lines a page shows of a tool.
 const LOG_LINES = 5;
@@ -96,11 +97,12 @@ function active(program, argument) {
 	return length(processes(program, argument)) > 0;
 }
 
-// logged(tag): the system log's last lines that a tool wrote, by its tag;
-// blank ones left out.
-function logged(tag) {
-	let mine = regexp(`\\s${tag}(\\[[0-9]+\\])?: .*[^[:space:]]`);
-	let lines = filter(split(run('logread').output, '\n'), (line) => match(line, mine));
+// logged(...tags): the system log's last lines that the tools wrote, by their
+// tags; blank ones left out. logread picks them out of a log of up to 64 MiB
+// (92-orbyt-services), in its own pattern's grammar, POSIX's basic one.
+function logged(...tags) {
+	let mine = `^\\(${join('\\|', tags)}\\)\\(\\[[0-9]*\\]\\)\\{0,1\\}: .*[^[:space:]]`;
+	let lines = filter(split(run(`logread -e ${quoted(mine)}`).output, '\n'), length);
 
 	return slice(lines, -LOG_LINES);
 }
@@ -114,6 +116,8 @@ const SUBVOLUMES = [ 'containers', 'downloads', 'shares', 'logs', '.snapshots' ]
 // The subvolumes orbyt-snap takes snapshots of.
 const SNAPSHOTTED = [ 'containers', 'shares' ];
 const DISK = /^\/dev\/sd[a-z]+$/;
+// The lock orbyt-data holds while it sets a disk up or takes one in.
+const DISK_LOCK = '/var/lock/orbyt-data.lock';
 
 // mounted(): the data disk's device while it is mounted at /mnt/data; null
 // otherwise.
@@ -125,58 +129,92 @@ function mounted() {
 	return null;
 }
 
-// filesystem(device): the filesystem block reports on a device: type, label
-// and UUID; null when it finds none.
-function filesystem(device) {
-	let found = run(`block info ${quoted(device)}`).output;
-	let fields = {};
+// on_disk(operation): the operation, refused while the data disk is not
+// mounted: the releases and the Pods' declarations are on it, and podman
+// anywhere else would make its storage on the boot disk.
+function on_disk(operation) {
+	let call = operation.call;
 
-	for (let field in match(found, /([A-Z]+)="([^"]*)"/g) ?? [])
-		fields[lc(field[1])] = field[2];
-
-	return fields.type ? { device, type: fields.type, label: fields.label, uuid: fields.uuid } : null;
+	return { ...operation, call: (request) => mounted() ? call(request) : { error: 'unmounted' } };
 }
 
-// disks(data): the USB disks orbyt-data lists, each with the filesystems on it
-// and on its partitions; data, the data disk's mounted device, marks its own.
-function disks(data) {
-	let found = [];
+// filesystems(): the filesystems block finds, by device: type, label and
+// UUID. block probes every device for one as for all, so it runs once.
+function filesystems() {
+	let found = {};
 
-	for (let line in split(run('orbyt-data disks').output, '\n')) {
-		let fields = split(line, '\t');
+	for (let line in split(run('block info').output, '\n')) {
+		let device = match(line, /^(\/dev\/[^:]+): /)?.[1];
+		let fields = {};
 
-		if (!match(fields[0], DISK))
-			continue;
+		for (let field in match(line, /([A-Z]+)="([^"]*)"/g) ?? [])
+			fields[lc(field[1])] = field[2];
 
-		let name = substr(fields[0], 5);
-		let devices = [ fields[0], ...map(glob(`/sys/block/${name}/${name}[0-9]*`), (path) => `/dev/${substr(path, rindex(path, '/') + 1)}`) ];
-
-		push(found, {
-			device: fields[0],
-			size: fields[1],
-			model: fields[2],
-			data: data != null && data in devices,
-			filesystems: filter(map(devices, filesystem), (fs) => fs)
-		});
+		if (device && fields.type)
+			found[device] = { device, type: fields.type, label: fields.label, uuid: fields.uuid };
 	}
 
 	return found;
 }
 
-// disk_known(device): whether a device is one of the USB disks.
-function disk_known(device) {
-	return device in map(disks(null), (disk) => disk.device);
+// usb_disks(): the USB disks as orbyt-data lists them, each by its fields:
+// device, size, model, and "data" when it holds a data disk's filesystem.
+function usb_disks() {
+	return filter(map(split(run('orbyt-data disks').output, '\n'), (line) => split(line, '\t')),
+		(fields) => match(fields[0], DISK));
 }
 
-// disk_busy(): whether a disk is being set up or taken in.
+// disks(data): the USB disks, each with the filesystems on it and on its
+// partitions; data, the data disk's mounted device, marks its own.
+function disks(data) {
+	let found = filesystems();
+
+	return map(usb_disks(), (fields) => {
+		let name = substr(fields[0], 5);
+		let devices = [ fields[0], ...map(glob(`/sys/block/${name}/${name}[0-9]*`), (path) => `/dev/${substr(path, rindex(path, '/') + 1)}`) ];
+
+		return {
+			device: fields[0],
+			size: fields[1],
+			model: fields[2],
+			adoptable: fields[3] == 'data',
+			data: data in devices,
+			filesystems: filter(map(devices, (device) => found[device]), (fs) => fs)
+		};
+	});
+}
+
+// disk_busy(): whether a disk is being set up or taken in: whether a run holds
+// orbyt-data's lock, which a shared lock here would wait for. The lock is
+// taken for no longer than the question.
 function disk_busy() {
-	return active('orbyt-data', 'init') || active('orbyt-data', 'adopt');
+	let file = open(DISK_LOCK, 'r');
+	let free = file?.lock('sn');
+
+	file?.close();
+
+	return file != null && !free;
+}
+
+// disk_refused(disk): the failure of a set-up or a take-in of the disk while a
+// data disk is mounted, while it is not one of the USB disks, or while another
+// runs; null when it may go on. orbyt-data checks all three again.
+function disk_refused(disk) {
+	if (mounted())
+		return { error: 'mounted' };
+
+	if (!(disk in map(usb_disks(), (fields) => fields[0])))
+		return { error: 'disk' };
+
+	if (disk_busy())
+		return { error: 'running' };
+
+	return null;
 }
 
 // --- The releases
 
 const REPO = `${DATA}/repo`;
-const MANIFEST = '/usr/libexec/orbyt-sync/manifest';
 
 // device(): the router's OpenWrt device, after which a release names its
 // asset set (orbyt_sync_device).
@@ -198,26 +236,23 @@ function os_release() {
 	return fields;
 }
 
-// release(tag): a kept release: when it became current, and the build and the
-// board it is of, from its signed manifest.
+// release(tag): a kept release: when it became current, and the build it is
+// of, from its signed manifest.
 function release(tag) {
 	let directory = `${REPO}/releases/${tag}`;
-	let manifest = parsed(readfile(`${directory}/manifest.json`) ?? '');
 
 	return {
 		tag,
 		time: stat(directory)?.mtime,
-		commit: manifest?.commit,
-		board: manifest?.board
+		commit: parsed(readfile(`${directory}/manifest.json`) ?? '')?.commit
 	};
 }
 
-// current_image(): the current release's upgrade image, as orbyt-update takes
-// it; null without one.
-function current_image() {
-	let found = run(`${MANIFEST} image ${REPO}/current/manifest.json ${quoted(device())}`);
+// current(): the current release's tag; null while there is none.
+function current() {
+	let found = readlink(`${REPO}/current`);
 
-	return found.status == 0 && match(found.output, NAME) ? `${REPO}/current/targets/${found.output}` : null;
+	return found ? replace(found, /^releases\//, '') : null;
 }
 
 // --- The Pods, which podman runs only while the data disk is mounted:
@@ -282,8 +317,7 @@ function pods_listed() {
 				(container) => ({
 					name: container.Names?.[0],
 					image: container.Image,
-					state: container.State,
-					status: container.Status
+					state: container.State
 				}))
 		};
 	});
@@ -302,13 +336,10 @@ function pod_declared(name) {
 // pod_command(command): the operation that runs podman pod's command (start,
 // stop or restart) on a Pod declared or known to podman, detached.
 function pod_command(command) {
-	return {
+	return on_disk({
 		args: { name: '' },
 		call: function(request) {
 			let name = request.args.name;
-
-			if (!mounted())
-				return { error: 'unmounted' };
 
 			if (!pod_declared(name) && !pod_running(name))
 				return { error: 'pod' };
@@ -317,7 +348,7 @@ function pod_command(command) {
 
 			return { ok: true };
 		}
-	};
+	});
 }
 
 // --- einat
@@ -400,12 +431,10 @@ function settings_valid(settings) {
 		type(settings.exit_node) == 'bool' && type(settings.accept_routes) == 'bool';
 }
 
-// secret(path, text): write text to a file only root reads; false when it
-// cannot.
+// secret(path, text): write text to a new file only root reads; false when it
+// cannot, or when the file is there already.
 function secret(path, text) {
-	unlink(path);
-
-	let file = open(path, 'w', 0o600);
+	let file = open(path, 'wx', 0o600);
 	let written = file?.write(`${text}\n`);
 
 	file?.close();
@@ -416,7 +445,7 @@ function secret(path, text) {
 // lan_prefix(): the LAN's IPv4 prefix, which the settings offer to advertise;
 // null while the LAN has no address.
 function lan_prefix() {
-	let address = parsed(output('ifstatus lan'))?.['ipv4-address']?.[0];
+	let address = connect()?.call('network.interface.lan', 'status')?.['ipv4-address']?.[0];
 	let bytes = address ? iptoarr(address.address) : null;
 
 	if (!bytes)
@@ -466,17 +495,24 @@ function tailscale_ready(logged) {
 }
 
 const methods = {
-	// System → Boot slots: orbyt-slot's state; the switch.
+	// System → Boot slots: orbyt-slot's state and its last messages; the
+	// switch.
 	slots: {
 		call: function() {
 			let found = run('orbyt-slot status --json');
+			let state = found.status == 0 ? parsed(found.output) : null;
 
-			return found.status == 0 ? parsed(found.output) : { error: 'slots', output: found.output };
+			return state ? { ...state, log: logged('orbyt-slot') } : { error: 'slots', output: found.output };
 		}
 	},
 
 	slot_switch: {
 		call: function() {
+			// The switch writes the U-Boot environment: not one that cannot
+			// be read.
+			if (!(parsed(output('orbyt-slot status --json'))?.state in [ 'confirmed', 'trial' ]))
+				return { error: 'unknown' };
+
 			// A moment for the answer to leave before the reboot.
 			detached('sleep 1; orbyt-slot switch', 'orbyt-slot');
 
@@ -484,8 +520,9 @@ const methods = {
 		}
 	},
 
-	// System → Release updates: the running system, the local repository and
-	// its sync; a sync, the upgrade image's check, the upgrade.
+	// System → Release updates: the running system, the local repository,
+	// the sync's and the upgrade's last messages; a sync, the upgrade image's
+	// check, the upgrade.
 	releases: {
 		call: function() {
 			let system = os_release();
@@ -495,7 +532,8 @@ const methods = {
 				channel: cursor().get('orbyt-sync', 'main', 'channel'),
 				mounted: mounted() != null,
 				syncing: active('orbyt-sync'),
-				log: logged('orbyt-sync'),
+				synced: length(logged('orbyt-sync')) > 0,
+				log: logged('orbyt-sync', 'orbyt-update'),
 				current: null,
 				releases: []
 			};
@@ -503,9 +541,7 @@ const methods = {
 			if (!found.mounted)
 				return found;
 
-			let current = readlink(`${REPO}/current`);
-
-			found.current = current ? replace(current, /^releases\//, '') : null;
+			found.current = current();
 			found.releases = sort(map(filter(lsdir(`${REPO}/releases`) ?? [], (tag) => match(tag, NAME)), release),
 				(a, b) => b.time - a.time);
 
@@ -513,11 +549,8 @@ const methods = {
 		}
 	},
 
-	release_sync: {
+	release_sync: on_disk({
 		call: function() {
-			if (!mounted())
-				return { error: 'unmounted' };
-
 			if (active('orbyt-sync'))
 				return { error: 'running' };
 
@@ -525,31 +558,20 @@ const methods = {
 
 			return { ok: true };
 		}
-	},
+	}),
 
-	release_check: {
+	// orbyt-update passes its options to sysupgrade: with -T, it checks the
+	// image the upgrade would write, as the upgrade checks it.
+	release_check: on_disk({
 		call: function() {
-			if (!mounted())
-				return { error: 'unmounted' };
-
-			let image = current_image();
-
-			if (!image)
-				return { error: 'none' };
-
-			let checked = run(`sysupgrade -T ${quoted(image)}`);
-
-			return checked.status == 0 ? { ok: true, image } : { error: 'check', output: checked.output };
+			return current() ? answered(run('orbyt-update -T'), 'check') : { error: 'none' };
 		}
-	},
+	}),
 
-	release_upgrade: {
+	release_upgrade: on_disk({
 		args: { keep: true },
 		call: function(request) {
-			if (!mounted())
-				return { error: 'unmounted' };
-
-			if (!current_image())
+			if (!current())
 				return { error: 'none' };
 
 			// orbyt-update writes the image its signed manifest names, and
@@ -558,19 +580,17 @@ const methods = {
 
 			return { ok: true };
 		}
-	},
+	}),
 
 	// Services → Data disk: the disk, its use and snapshots, the USB disks; a
 	// snapshot, a disk set up or taken in.
 	disk: {
 		call: function() {
 			let data = mounted();
-			let fstab = cursor().get_all('fstab', 'orbytdata') ?? {};
 			let found = {
 				mounted: data != null,
 				device: data,
-				uuid: fstab.uuid,
-				enabled: fstab.enabled == '1',
+				uuid: cursor().get('fstab', 'orbytdata', 'uuid'),
 				busy: disk_busy(),
 				log: logged('orbyt-data'),
 				subvolumes: [],
@@ -594,33 +614,25 @@ const methods = {
 		}
 	},
 
-	disk_snapshot: {
+	disk_snapshot: on_disk({
 		call: function() {
-			if (!mounted())
-				return { error: 'unmounted' };
-
 			return answered(run('orbyt-snap now'), 'snapshot');
 		}
-	},
+	}),
 
 	disk_init: {
 		args: { device: '', confirm: '' },
 		call: function(request) {
 			let disk = request.args.device;
+			let refused = disk_refused(disk);
 
-			if (mounted())
-				return { error: 'mounted' };
-
-			if (!disk_known(disk))
-				return { error: 'disk' };
+			if (refused)
+				return refused;
 
 			// The name typed again, as orbyt-data init asks for it (web-pages
 			// D7); orbyt-data checks it once more.
 			if (request.args.confirm !== disk)
 				return { error: 'confirm' };
-
-			if (disk_busy())
-				return { error: 'running' };
 
 			detached(`printf '%s\\n' ${quoted(request.args.confirm)} | orbyt-data init ${quoted(disk)}`, 'orbyt-data');
 
@@ -632,15 +644,10 @@ const methods = {
 		args: { device: '' },
 		call: function(request) {
 			let disk = request.args.device;
+			let refused = disk_refused(disk);
 
-			if (mounted())
-				return { error: 'mounted' };
-
-			if (!disk_known(disk))
-				return { error: 'disk' };
-
-			if (disk_busy())
-				return { error: 'running' };
+			if (refused)
+				return refused;
 
 			detached(`orbyt-data adopt ${quoted(disk)}`, 'orbyt-data');
 
@@ -668,13 +675,10 @@ const methods = {
 	pod_stop: pod_command('stop'),
 	pod_restart: pod_command('restart'),
 
-	pod_logs: {
+	pod_logs: on_disk({
 		args: { name: '' },
 		call: function(request) {
 			let name = request.args.name;
-
-			if (!mounted())
-				return { error: 'unmounted' };
 
 			if (!pod_running(name))
 				return { error: 'pod' };
@@ -683,15 +687,12 @@ const methods = {
 
 			return { logs: substr(logs, -POD_LOG_BYTES) };
 		}
-	},
+	}),
 
-	pod_declaration: {
+	pod_declaration: on_disk({
 		args: { name: '' },
 		call: function(request) {
 			let name = request.args.name;
-
-			if (!mounted())
-				return { error: 'unmounted' };
 
 			if (!pod_declared(name))
 				return { error: 'pod' };
@@ -701,13 +702,10 @@ const methods = {
 				options: readfile(`${PODS}/${name}.options`)
 			};
 		}
-	},
+	}),
 
-	pods_apply: {
+	pods_apply: on_disk({
 		call: function() {
-			if (!mounted())
-				return { error: 'unmounted' };
-
 			if (active('orbyt-containers', 'apply'))
 				return { error: 'running' };
 
@@ -715,7 +713,7 @@ const methods = {
 
 			return { ok: true };
 		}
-	},
+	}),
 
 	// Network → Full-cone NAT: einat's state on the WAN device.
 	nat: {
@@ -847,8 +845,9 @@ const methods = {
 			// A bare tailscale up connects with the settings as they are, and
 			// waits for the node to connect: no longer than a moment here.
 			let found = run(`timeout ${UP_TIMEOUT} tailscale up`);
+			let state = tailscale_status()?.BackendState;
 
-			return tailscale_status()?.BackendState != 'Stopped' ? { ok: true } : { error: 'up', output: found.output };
+			return state != null && state != 'Stopped' ? { ok: true } : { error: 'up', output: found.output };
 		}
 	},
 

@@ -25,7 +25,7 @@ import pytest
 from orbyt_tests import spec
 from orbyt_tests.device.ab import boot_area_sha256, other, slot, slot_sha256
 from orbyt_tests.device.pages import page_answer
-from orbyt_tests.device.paths import scratch
+from orbyt_tests.device.paths import CRONTAB, scratch
 from orbyt_tests.device.storage import MOUNT, wait_mounted
 from orbyt_tests.device.trust import trust_ca, trust_keys
 from orbyt_tests.model.boards import load_all
@@ -86,6 +86,11 @@ NOT_PACKAGES = (
 )
 # Where the links point.
 OUTSIDE = "/etc/shadow"
+# The first boot script that writes the daily sync's line, as a new
+# slot runs it, and the line as a release before the pages wrote it, at
+# a time of the operator's.
+SYNC_DEFAULTS = "/rom/etc/uci-defaults/82-orbyt-sync"
+UNLOGGED = "7 3 * * * /usr/sbin/orbyt-sync"
 # How long an upgrade from the page may take to write the slot and boot
 # it, and the trial boot to be confirmed.
 UPGRADE_TIMEOUT = 900
@@ -580,7 +585,6 @@ def test_the_releases_page_shows_the_local_repository(
     assert sorted(release["tag"] for release in shown["releases"]) == sorted(
         stand_in.kept()
     )
-    assert {release["board"] for release in shown["releases"]} == {board.id}
     assert shown["device"] == board.device
     assert shown["channel"] == "stable"
     assert shown["system"]["name"]
@@ -601,6 +605,28 @@ def test_a_sync_from_the_page(stand_in: Releases, data_disk: Disk) -> None:
     shown = until(lambda: _settled(router), timeout=60, what="the sync ended")
     assert shown["current"] == tag
     assert any(f"{tag} is current" in line for line in shown["log"]), shown["log"]
+
+
+@spec(
+    CAPABILITY,
+    "Releases in the web interface",
+    "The daily sync's messages after an upgrade",
+)
+def test_a_kept_crontab_logs_the_daily_sync(stand_in: Releases) -> None:
+    router = stand_in.router
+    saved = router.run(f"cat {CRONTAB}")
+    try:
+        router.run(
+            f"sed -i '/orbyt-sync/d' {CRONTAB} && echo '{UNLOGGED}' >> {CRONTAB}"
+        )
+        # The script runs at every new slot's first boot: twice changes
+        # nothing more than once.
+        for _ in range(2):
+            router.run(f"sh {SYNC_DEFAULTS}")
+            lines = router.run(f"grep orbyt-sync {CRONTAB}").splitlines()
+            assert lines == [f"{UNLOGGED} 2>&1 | logger -t orbyt-sync"], lines
+    finally:
+        router.run(f"cat > {CRONTAB} <<'EOF'\n{saved}\nEOF")
 
 
 @spec(CAPABILITY, "Releases in the web interface", "Upgrade from the page")

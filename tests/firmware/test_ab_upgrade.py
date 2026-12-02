@@ -58,6 +58,10 @@ WRITE_LIMIT = 600
 CONFIRM_TIMEOUT = 400
 # A trial's boot count, as the slots' page reads it.
 TRIAL_BOOT = 2
+# Where fw_printenv reads where the U-Boot environment is, and where
+# a test puts it aside: without it, the environment cannot be read.
+FW_ENV = "/etc/fw_env.config"
+FW_ENV_ASIDE = scratch("fw_env.config")
 
 
 def _switch(router: Router) -> tuple[str | None, ...]:
@@ -324,6 +328,26 @@ def test_a_switch_from_the_page_boots_the_other_slot_on_trial(
     assert slot(router) == "a"
     # Confirmed after its trial: the switch made it the trial slot.
     _confirmed(router, "a")
+
+
+@spec(CAPABILITY, "The slots in the web interface", "No switch without the environment")
+def test_no_switch_from_the_page_without_the_environment(router: Router) -> None:
+    previous_boot = router.boot_id()
+    router.run(f"mv {FW_ENV} {FW_ENV_ASIDE}")
+    try:
+        assert page_answer(router, "slots")["state"] == "unknown"
+        assert page_answer(router, "slot_switch") == {"error": "unknown"}
+        # Nothing started that would reboot; the pattern's brackets keep
+        # it from matching the shell that runs it.
+        assert router.returncode("pgrep -f '[o]rbyt-slot switch' >/dev/null") != 0
+        # The command refuses it as well, before it writes anything.
+        said = router.run("orbyt-slot switch 2>&1; echo status=$?")
+        assert "the U-Boot environment cannot be read" in said, said
+        assert said.endswith("status=1"), said
+    finally:
+        router.run(f"mv {FW_ENV_ASIDE} {FW_ENV}")
+    assert router.boot_id() == previous_boot
+    assert page_answer(router, "slots")["state"] in {"confirmed", "trial"}
 
 
 @spec(

@@ -12,6 +12,8 @@ SCRATCH = PurePosixPath("/tmp")  # noqa: S108 (a path on the router)
 # (orbyt-ab's ab.uc).
 HEALTH_CHECKS = PurePosixPath("/etc/healthcheck.d")
 HEALTH_RESULT = "/var/run/orbyt-healthcheck.json"
+# root's crontab, where the image's daily jobs are.
+CRONTAB = "/etc/crontabs/root"
 # Where an upgrade's image goes before sysupgrade writes it.
 UPGRADE_IMAGE = str(SCRATCH / "sysupgrade.tar.gz")
 # What ``ls -ln`` shows of a file that is root's and that root alone

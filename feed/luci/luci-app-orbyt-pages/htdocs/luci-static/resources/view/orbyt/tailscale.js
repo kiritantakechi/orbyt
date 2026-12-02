@@ -137,7 +137,7 @@ return view.extend({
 	},
 
 	render(state) {
-		const settings = state.settings ?? { hostname: '', routes: [], exit_node: false, accept_routes: false };
+		const settings = state.settings ?? {};
 		const m = new form.JSONMap({
 			settings: {
 				hostname: settings.hostname,

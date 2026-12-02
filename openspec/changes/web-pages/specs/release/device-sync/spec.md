@@ -16,3 +16,7 @@ The web interface SHALL show the running system, the local repository's current 
 #### Scenario: Upgrade from the page
 - **WHEN** the administrator upgrades from the page and confirms it
 - **THEN** the current release's upgrade image is written to the inactive slot, which the device boots in the trial boot state
+
+#### Scenario: The daily sync's messages after an upgrade
+- **WHEN** a router whose crontab runs the daily sync without logging it, as a release before the page wrote it, starts a new slot with its settings kept
+- **THEN** the daily sync's messages go to the system log, at the time the crontab gave, where the page shows how the last sync ended

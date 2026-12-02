@@ -11,6 +11,10 @@ const call = page.operations({
 	slot_switch: []
 });
 
+const FAILURES = {
+	unknown: _('The U-Boot environment cannot be read: the slot cannot be switched.')
+};
+
 // slotName(slot): a slot's name as the page writes it.
 function slotName(slot) {
 	return slot ? slot.toUpperCase() : '?';
@@ -42,7 +46,7 @@ function handleSwitch(state) {
 	page.ask(_('Switch to slot %s?').format(slotName(state.other)), [
 		E('p', {}, [ _('The router reboots into slot %s, on trial. The health check confirms it; if three boots in a row go unconfirmed, the router goes back to slot %s by itself.').format(slotName(state.other), slotName(state.slot)) ])
 	], _('Switch and reboot'), () => call.slot_switch().then((result) => {
-		if (page.done(result))
+		if (page.done(result, null, FAILURES))
 			page.rebooting(_('The router is rebooting into slot %s. This page reloads once it is back.').format(slotName(state.other)));
 	}));
 }
@@ -63,12 +67,13 @@ return view.extend({
 				[ _('Running slot'), slotName(state.slot) ],
 				[ _('State'), condition(state) ],
 				[ _('Last health check'), health(state.health) ]
-			])
+			]),
+			page.messages(state.log)
 		]);
 
 		const operations = m.section(page.Panel, _('Operations'), null, (state) => state.error ? [] : [
 			page.action(_('Switch slot'), [
-				page.button('negative', _('Switch to slot %s…').format(slotName(state.other)), () => handleSwitch(state))
+				page.button('negative', _('Switch to slot %s…').format(slotName(state.other)), () => handleSwitch(state), state.state == 'unknown')
 			], _('Boots the other slot on trial, as orbyt-slot switch does: for example to go back to the previous version.'))
 		]);
 
