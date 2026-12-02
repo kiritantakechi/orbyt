@@ -6,873 +6,1069 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:91
 msgid "%s (%d%%)"
 msgstr "%s（%d%%）"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:82
 msgid "%s is restarting."
 msgstr "%s 正在重启。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:81
 msgid "%s is starting."
 msgstr "%s 正在启动。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:80
 msgid "%s is stopping."
 msgstr "%s 正在停止。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:83
 msgid "A USB SSD holds what writes a lot: the containers, downloads, the file shares and the persistent log. Without it the router routes as before, and the services that need it wait for it."
 msgstr "USB 固态硬盘存放写入频繁的内容：容器、下载、文件共享和持久日志。没有它时路由器照常路由，需要它的服务会等它接入。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:22
 msgid "A data disk is mounted already."
 msgstr "已经挂载了一块数据盘。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:25
 msgid "A disk is being set up already."
 msgstr "已有一块磁盘正在初始化。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:111
 msgid "A disk set up here is erased and becomes the data disk. A disk that already holds a data disk, from another router or before a reset, is taken in as it is."
 msgstr "在这里初始化的磁盘会被清空并成为数据盘。已经是数据盘的磁盘（来自另一台路由器，或重置之前）会按原样接管。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:107
 msgid "A read-only snapshot of the containers and the shares, as orbyt-snap now takes."
 msgstr "给容器和共享各拍一个只读快照，与 orbyt-snap now 相同。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:19
 msgid "A sync is running already."
 msgstr "已有一次同步正在进行。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:224
+msgid "Accept routes"
+msgstr "接受路由"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:110
 msgid "Address"
 msgstr "地址"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:157
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:168
 msgid "Addresses"
 msgstr "地址"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:94
 msgid "Advanced Settings"
 msgstr "高级设置"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:158
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:214
 msgid "Advertised routes"
 msgstr "通告的路由"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:110
 msgid "An address that starts with https://"
 msgstr "以 https:// 开头的地址"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:67
+msgid "Approved"
+msgstr "已批准"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:107
 msgid "Apps run as Pods of containers, each declared on the data disk in /mnt/data/containers/pods and played once the disk is mounted. The configuration push writes the declarations; this page starts and stops the Pods and shows them."
 msgstr "应用以容器 Pod 的形式运行，每个 Pod 声明在数据盘的 /mnt/data/containers/pods 中，数据盘挂载后即部署。声明由配置推送写入；本页面负责启动、停止和查看 Pod。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:114
+msgid "Auth key"
+msgstr "认证密钥"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:92
 msgid "Available"
 msgstr "可用"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:87
 msgid "Being set up"
 msgstr "正在初始化"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
-#: applications/luci-app-orbyt-pages/root/usr/share/luci/menu.d/luci-app-orbyt-pages.json
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:56
+#: applications/luci-app-orbyt-pages/root/usr/share/luci/menu.d/luci-app-orbyt-pages.json:3
 msgid "Boot slots"
 msgstr "启动槽"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:72
 msgid "Boots the other slot on trial, as orbyt-slot switch does: for example to go back to the previous version."
 msgstr "以试运行方式启动另一个槽，与 orbyt-slot switch 相同，例如用于退回上一个版本。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:72
 msgid "Build"
 msgstr "构建"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/orbyt/page.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/orbyt/page.js:228
 msgid "Cancel"
 msgstr "取消"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:67
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:98
 msgid "Candidates and stable releases"
 msgstr "候选版和稳定版"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
-msgid "Channel"
-msgstr "通道"
-
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/orbyt/page.js:248
 msgid "Close"
 msgstr "关闭"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:22
 msgid "Confirmed"
 msgstr "已确认"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:188
+msgid "Connect"
+msgstr "连接"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:49
 msgid "Connected"
 msgstr "已连接"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:52
 msgid "Connecting"
 msgstr "正在连接"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
-#: applications/luci-app-orbyt-pages/root/usr/share/luci/menu.d/luci-app-orbyt-pages.json
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:186
+msgid "Connection"
+msgstr "连接"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:106
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:110
+#: applications/luci-app-orbyt-pages/root/usr/share/luci/menu.d/luci-app-orbyt-pages.json:42
 msgid "Containers"
 msgstr "容器"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:113
+msgid "Control server"
+msgstr "控制服务器"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:36
 msgid "Created"
 msgstr "已创建"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:73
 msgid "Current"
 msgstr "当前"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:69
 msgid "Current release"
 msgstr "当前版本"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:72
 msgid "Current since"
 msgstr "成为当前版本的时间"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
-#: applications/luci-app-orbyt-pages/root/usr/share/luci/menu.d/luci-app-orbyt-pages.json
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:82
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:87
+#: applications/luci-app-orbyt-pages/root/usr/share/luci/menu.d/luci-app-orbyt-pages.json:29
 msgid "Data disk"
 msgstr "数据盘"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:97
 msgid "Deadline"
 msgstr "期限"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:87
 msgid "Declaration"
 msgstr "声明"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:66
 msgid "Declaration of %s"
 msgstr "%s 的声明"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:117
 msgid "Declarations"
 msgstr "声明"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:33
 msgid "Degraded"
 msgstr "部分运行"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:88
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:113
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:66
 msgid "Device"
 msgstr "设备"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:102
 msgid "Directly, at %s"
 msgstr "直连，地址 %s"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:28
 msgid "Disabled"
 msgstr "已禁用"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:189
+msgid "Disconnect"
+msgstr "断开连接"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:58
+msgid "Disconnected"
+msgstr "已断开"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:190
+msgid "Disconnected, the node stays logged in and leaves the tailnet until it connects again, after a reboot too."
+msgstr "断开后节点仍保持登录，但会离开 tailnet，直到再次连接；重启后也保持断开。"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:160
+msgid "Does not expire"
+msgstr "不过期"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:113
+msgid "Empty for Tailscale's; another, such as Headscale, by its address."
+msgstr "留空则使用 Tailscale 官方的；其他控制服务器（如 Headscale）请填写其地址。"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:64
 msgid "Enable"
 msgstr "启用"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:48
 msgid "Erase %s?"
 msgstr "清空 %s？"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:52
 msgid "Erase and set up"
 msgstr "清空并初始化"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:162
 msgid "Error"
 msgstr "错误"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:99
 msgid "Every day at 03:17 the router takes a read-only snapshot of the containers and the shares, and keeps those of the last seven days. A file comes back by copying it out of a snapshot, under /mnt/data/.snapshots."
 msgstr "路由器每天 03:17 给容器和共享各拍一个只读快照，保留最近七天的快照。要找回文件，从 /mnt/data/.snapshots 下的快照中复制出来即可。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:49
 msgid "Everything on %s (%s, %s) is erased. It becomes the data disk: a btrfs filesystem with the subvolumes for the containers, downloads, shares and logs, mounted at /mnt/data, and the services that wait for it start."
 msgstr "%s（%s，%s）上的所有内容都会被清除。它将成为数据盘：一个 btrfs 文件系统，含容器、下载、共享和日志的子卷，挂载在 /mnt/data，等待它的服务随之启动。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:159
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:170
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:222
 msgid "Exit node"
 msgstr "出口节点"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
-msgid "Exit node in use"
-msgstr "正在使用的出口节点"
-
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:35
 msgid "Failed"
 msgstr "未通过"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:37
 msgid "Failed checks: %s"
 msgstr "未通过的检查：%s"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:83
 msgid "Fetches the newest release of the channel and makes it current once its signature and files are verified, as the daily sync does."
 msgstr "获取该通道的最新版本，签名和文件校验通过后设为当前版本，与每日同步相同。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:113
 msgid "Filesystems"
 msgstr "文件系统"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
-#: applications/luci-app-orbyt-pages/root/usr/share/luci/menu.d/luci-app-orbyt-pages.json
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:47
+#: applications/luci-app-orbyt-pages/root/usr/share/luci/menu.d/luci-app-orbyt-pages.json:55
 msgid "Full-cone NAT"
 msgstr "全锥形 NAT"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:93
 msgid "General Settings"
-msgstr "基本设置"
+msgstr "常规设置"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:106
 msgid "GitHub's API, or a mirror of it."
 msgstr "GitHub 的 API，或其镜像。"
 
-#: applications/luci-app-orbyt-pages/root/usr/share/rpcd/acl.d/luci-app-orbyt-pages.json
+#: applications/luci-app-orbyt-pages/root/usr/share/rpcd/acl.d/luci-app-orbyt-pages.json:3
 msgid "Grant access to the pages of orbyt's own tools"
 msgstr "授予访问 orbyt 自有工具页面的权限"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:77
 msgid "Health check"
 msgstr "健康检查"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:78
 msgid "How long the health check may take after a boot before it decides, in seconds."
 msgstr "启动后健康检查最多可用多长时间作出判定，单位为秒。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:56
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:88
 msgid "Inbound mark"
 msgstr "入站标记"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:85
 msgid "Interval"
 msgstr "间隔"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:37
 msgid "Keep the settings"
 msgstr "保留设置"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:160
+msgid "Key expiry"
+msgstr "密钥到期"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:219
+msgid "LAN (%s)"
+msgstr "LAN（%s）"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:65
 msgid "Last health check"
 msgstr "上次健康检查"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/orbyt/page.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:212
+msgid "Letters, digits and hyphens, at most 63"
+msgstr "字母、数字和连字符，最多 63 个"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/orbyt/page.js:47
 msgid "Loading…"
 msgstr "加载中…"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:68
 msgid "Local repository"
 msgstr "本地仓库"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:115
+msgid "Log in"
+msgstr "登录"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:111
+msgid "Log in to a tailnet"
+msgstr "登录到 tailnet"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:184
+msgid "Log in…"
+msgstr "登录…"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:123
+msgid "Log out of the tailnet"
+msgstr "登出 tailnet"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:121
+msgid "Log out of the tailnet?"
+msgstr "要登出 tailnet 吗？"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:183
+msgid "Log out…"
+msgstr "登出…"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:154
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:181
 msgid "Login"
 msgstr "登录"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:83
 msgid "Logs"
 msgstr "日志"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:59
 msgid "Logs of %s"
 msgstr "%s 的日志"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:185
+msgid "Logs the node in to a tailnet, or out of it."
+msgstr "将节点登录到 tailnet，或从中登出。"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:113
 msgid "Model"
 msgstr "型号"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:87
 msgid "Mounted at /mnt/data"
 msgstr "已挂载于 /mnt/data"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:52
 msgid "NAT"
 msgstr "NAT"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:210
+msgid "Name"
+msgstr "名称"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:101
 msgid "Newest"
 msgstr "最新"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:110
 msgid "No Pod is declared."
 msgstr "没有声明任何 Pod。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:113
 msgid "No USB disk is plugged in."
 msgstr "没有插入 USB 磁盘。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:59
 msgid "No output."
-msgstr "没有输出。"
+msgstr "无输出。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:177
 msgid "No peer."
-msgstr "没有对等节点。"
+msgstr "没有对端。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/orbyt/page.js
-msgid "No recent messages."
-msgstr "最近没有消息。"
-
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:76
 msgid "No release has been synced yet."
 msgstr "还没有同步过任何版本。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:105
 msgid "No snapshot yet."
 msgstr "还没有快照。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:51
 msgid "No sync since the last boot."
 msgstr "自上次启动以来没有同步过。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:156
 msgid "Node"
 msgstr "节点"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:72
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:73
 msgid "None"
 msgstr "无"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:69
 msgid "None yet"
 msgstr "暂无"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:68
 msgid "None: the data disk is not mounted"
 msgstr "无：数据盘未挂载"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:38
 msgid "Not attached to %s"
 msgstr "未挂接到 %s"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:54
 msgid "Not logged in"
 msgstr "未登录"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:87
 msgid "Not mounted"
 msgstr "未挂载"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:83
 msgid "Not offered"
 msgstr "未提供"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:41
 msgid "Not played"
 msgstr "未部署"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:28
 msgid "Not running"
 msgstr "未运行"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:83
 msgid "Offered"
 msgstr "已提供"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:222
+msgid "Offers the router to the tailnet as an exit node, for its peers' internet traffic. The tailnet's administrator approves it."
+msgstr "把路由器作为出口节点提供给 tailnet，承载对端的互联网流量。需由 tailnet 管理员批准。"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:96
 msgid "Offline"
 msgstr "离线"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:101
 msgid "Oldest"
 msgstr "最早"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:68
 msgid "On the data disk"
 msgstr "位于数据盘"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:24
 msgid "On trial, boot %d of %d"
 msgstr "试运行中，第 %d 次启动（共 %d 次）"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:96
 msgid "Online"
 msgstr "在线"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:89
+msgid "Open the login page"
+msgstr "打开登录页面"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:116
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:80
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:69
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:180
 msgid "Operations"
 msgstr "操作"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:114
+msgid "Optional. Written to a file only root reads while the login runs, then removed."
+msgstr "可选。登录期间写入仅 root 可读的文件，登录结束后删除。"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:69
 msgid "Options of podman kube play:"
 msgstr "podman kube play 的选项："
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:35
 msgid "Passed"
 msgstr "通过"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:168
 msgid "Peer"
-msgstr "对等节点"
+msgstr "对端"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:167
 msgid "Peers"
-msgstr "对等节点"
+msgstr "对端"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:32
 msgid "Pending"
 msgstr "等待中"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:118
 msgid "Play the declarations"
 msgstr "部署声明"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:118
 msgid "Playing…"
 msgstr "部署中…"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:119
 msgid "Plays each declaration that changed since it was last played, and starts the Pods of the others, as the data disk's mount does."
 msgstr "重新部署自上次部署以来有变化的声明，并启动其余声明的 Pod，与数据盘挂载时的做法相同。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:110
 msgid "Pod"
 msgstr "Pod"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:109
 msgid "Pods"
 msgstr "Pod"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:54
 msgid "Public address"
 msgstr "公网地址"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:55
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:72
 msgid "Public ports"
 msgstr "公网端口"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:168
 msgid "Reached"
 msgstr "连接方式"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/orbyt/page.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/orbyt/page.js:255
 msgid "Rebooting…"
 msgstr "正在重启…"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/orbyt/page.js:119
 msgid "Recent messages"
 msgstr "最近消息"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:72
 msgid "Release"
 msgstr "版本"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
-#: applications/luci-app-orbyt-pages/root/usr/share/luci/menu.d/luci-app-orbyt-pages.json
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:67
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:96
+msgid "Release channel"
+msgstr "发布通道"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:60
+#: applications/luci-app-orbyt-pages/root/usr/share/luci/menu.d/luci-app-orbyt-pages.json:16
 msgid "Release updates"
 msgstr "版本更新"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:106
 msgid "Releases API"
 msgstr "版本 API"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:101
 msgid "Releases kept"
 msgstr "保留的版本数"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:112
 msgid "Repository"
 msgstr "仓库"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:82
 msgid "Restart"
 msgstr "重启"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:31
 msgid "Running"
 msgstr "运行中"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:63
 msgid "Running slot"
 msgstr "运行中的槽"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:65
 msgid "Running system"
 msgstr "运行中的系统"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:235
+msgid "Save & Apply"
+msgstr "保存并应用"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:97
 msgid "Seconds from the kernel's start by which the health check must have decided a trial boot; a trial still undecided then reboots, and the reboot counts toward going back."
 msgstr "从内核启动算起，健康检查须在多少秒内对试运行作出判定；到时仍未判定的试运行会重启，这次重启计入回退次数。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:168
 msgid "Seen"
 msgstr "最后在线"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:70
 msgid "Set up…"
 msgstr "初始化…"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:62
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:91
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:207
 msgid "Settings"
 msgstr "设置"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:90
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:113
 msgid "Size"
 msgstr "大小"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:106
 msgid "Snapshot"
 msgstr "快照"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:98
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:101
 msgid "Snapshots"
 msgstr "快照"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:108
 msgid "Snapshots need the data disk."
 msgstr "快照需要数据盘。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:42
 msgid "Snapshots taken."
 msgstr "快照已拍好。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:67
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:97
 msgid "Stable releases"
 msgstr "稳定版"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:81
 msgid "Start"
 msgstr "启动"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:85
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:50
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:110
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:63
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:59
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:64
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:151
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:153
 msgid "State"
 msgstr "状态"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:80
 msgid "Stop"
 msgstr "停止"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:39
 msgid "Stopped"
 msgstr "已停止"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:101
 msgid "Subvolume"
 msgstr "子卷"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:93
 msgid "Subvolumes"
 msgstr "子卷"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:44
 msgid "Switch and reboot"
 msgstr "切换并重启"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:70
 msgid "Switch slot"
 msgstr "切换槽"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:42
 msgid "Switch to slot %s?"
 msgstr "切换到槽 %s？"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:71
 msgid "Switch to slot %s…"
 msgstr "切换到槽 %s…"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:70
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:81
 msgid "Sync"
 msgstr "同步"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:82
 msgid "Sync now"
 msgstr "立即同步"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:49
 msgid "Syncing"
 msgstr "同步中"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:168
 msgid "System"
 msgstr "系统"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:155
 msgid "Tailnet"
 msgstr "Tailnet"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
-#: applications/luci-app-orbyt-pages/root/usr/share/luci/menu.d/luci-app-orbyt-pages.json
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:148
+#: applications/luci-app-orbyt-pages/root/usr/share/luci/menu.d/luci-app-orbyt-pages.json:68
 msgid "Tailscale"
 msgstr "Tailscale"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
-msgid "Tailscale connects the router to a tailnet: the LAN is a subnet route of it, and the router can be an exit node. The configuration push logs the node in and sets its options; this page shows its state."
-msgstr "Tailscale 把路由器接入一个 tailnet：LAN 是其中的子网路由，路由器还可以充当出口节点。配置推送负责登录节点并设置其选项；本页面显示它的状态。"
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:149
+msgid "Tailscale connects the router to a tailnet: its peers reach the router, and through it the routes it advertises, such as the LAN; the router can be their exit node to the internet."
+msgstr "Tailscale 把路由器接入一个 tailnet：对端可以访问路由器，并经由它访问它通告的路由（例如 LAN）；路由器还可以充当它们访问互联网的出口节点。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:29
+msgid "Tailscale refused the settings."
+msgstr "Tailscale 拒绝了这些设置。"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:68
 msgid "Take in"
 msgstr "接管"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:106
 msgid "Take snapshots now"
 msgstr "立即拍快照"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:23
 msgid "That is not one of the USB disks."
 msgstr "这不是插入的 USB 磁盘之一。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
-msgid "The configuration push logs the node in, with the auth key of the private configuration repository (tailscale.auth_key)."
-msgstr "配置推送会用私有配置仓库中的认证密钥（tailscale.auth_key）登录节点。"
-
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:67
 msgid "The configuration push writes the declarations, from the private configuration repository (pods/%s.yaml); change them there and push."
 msgstr "声明由配置推送从私有配置仓库（pods/%s.yaml）写入；请在那里修改后推送。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:27
+msgid "The control server or the auth key is not valid."
+msgstr "控制服务器或认证密钥无效。"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:66
 msgid "The data disk"
 msgstr "数据盘"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:21
 msgid "The data disk is not mounted."
 msgstr "数据盘未挂载。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:22
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:113
 msgid "The data disk is not mounted: the Pods need it."
 msgstr "数据盘未挂载：Pod 需要它。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:18
 msgid "The data disk is not mounted: there is no local repository."
 msgstr "数据盘未挂载：没有本地仓库。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:24
 msgid "The declarations are being played already."
 msgstr "声明已经在部署中。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:53
 msgid "The declarations are being played."
 msgstr "声明正在部署。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:67
 msgid "The device einat translates on: the PPPoE session's, pppoe-wan."
 msgstr "einat 进行转换的设备：PPPoE 会话的设备 pppoe-wan。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:52
 msgid "The disk is being set up."
 msgstr "磁盘正在初始化。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:57
 msgid "The disk is being taken in."
 msgstr "磁盘正在接管。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:220
+msgid "The exit node's setting advertises the default routes"
+msgstr "默认路由由出口节点设置通告"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:20
 msgid "The local repository has no current release."
 msgstr "本地仓库没有当前版本。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:116
+msgid "The login link appears on this page in a moment."
+msgstr "登录链接稍后会显示在本页面上。"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:89
 msgid "The mark einat sets on what it translates back inward. The firewall accepts exactly those packets, and the mark allocation table reserves it: it is not changed here."
 msgstr "einat 给反向转换回内网的数据包打上的标记。防火墙恰好放行这些数据包，标记分配表也预留了它：此处不可修改。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:24
 msgid "The name typed is not the disk's; nothing was erased."
 msgstr "输入的名称与磁盘不符，没有清除任何内容。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:215
+msgid "The networks the tailnet reaches through the router, such as the LAN, %s. The tailnet's administrator approves each."
+msgstr "tailnet 经由路由器访问的网络，例如 LAN（%s）。每条路由需由 tailnet 管理员批准。"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:216
+msgid "The networks the tailnet reaches through the router. The tailnet's administrator approves each."
+msgstr "tailnet 经由路由器访问的网络。每条路由需由 tailnet 管理员批准。"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:101
 msgid "The newest releases stay on the data disk; older ones are deleted."
 msgstr "数据盘上保留最新的这几个版本，更早的会被删除。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/orbyt/page.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:30
+msgid "The node did not connect."
+msgstr "节点未能连接。"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:31
+msgid "The node did not disconnect."
+msgstr "节点未能断开。"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:127
+msgid "The node is connecting."
+msgstr "节点正在连接。"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:131
+msgid "The node is disconnected."
+msgstr "节点已断开。"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:24
+msgid "The node is logged in already."
+msgstr "节点已登录。"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:116
+msgid "The node is logging in."
+msgstr "节点正在登录。"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:26
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:123
+msgid "The node is logging out."
+msgstr "节点正在登出。"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:177
+msgid "The node is not in a tailnet."
+msgstr "节点不在任何 tailnet 中。"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:25
+msgid "The node is not logged in."
+msgstr "节点未登录。"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:122
+msgid "The node leaves the tailnet: its peers no longer reach the router or the routes it advertises, and its settings go back to Tailscale's defaults. Logging in again takes a link or an auth key."
+msgstr "节点将离开 tailnet：对端无法再访问路由器及其通告的路由，节点设置恢复为 Tailscale 的默认值。再次登录需要登录链接或认证密钥。"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:208
+msgid "The node's settings in Tailscale, applied at once. A login keeps them; the configuration push's login sets them anew."
+msgstr "节点在 Tailscale 中的设置，保存后立即生效。从本页登录会保留这些设置；配置推送的登录会重新设置它们。"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/orbyt/page.js:198
 msgid "The operation failed."
 msgstr "操作失败。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:73
 msgid "The range einat hands out, first-last. It must stay clear of the router's own ports, %d-%d. Port mapping's limits were written from this range at the first boot: after a change, set them anew under Services → UPnP IGD & PCP."
 msgstr "einat 分配的端口范围，格式为 起始-结束。它必须避开路由器自身使用的端口 %d-%d。端口映射的范围限制是首次启动时按此范围写入的：修改后请到 服务 → UPnP IGD & PCP 重新设置。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:83
 msgid "The range overlaps the router's own ports, %d-%d"
 msgstr "该范围与路由器自身使用的端口 %d-%d 重叠"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:112
 msgid "The repository whose releases are kept, as owner/name."
 msgstr "保留其版本的仓库，格式为 owner/name。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:57
 msgid "The router has two slots for its system, A and B. An upgrade writes the slot that is not running and boots it on trial; the health check confirms it, or the router goes back to the other slot."
 msgstr "路由器的系统有 A、B 两个槽。升级会写入未运行的那个槽并以试运行方式启动它；健康检查通过后确认，否则路由器退回另一个槽。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:46
 msgid "The router is rebooting into slot %s. This page reloads once it is back."
 msgstr "路由器正在重启进入槽 %s。恢复后本页面会自动重新加载。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:40
 msgid "The router is writing the upgrade and will reboot. Do not power it off. This page reloads once it is back."
 msgstr "路由器正在写入升级并将重启，请勿断电。恢复后本页面会自动重新加载。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:61
 msgid "The router keeps the newest releases of its channel in a local repository on the data disk, synced daily through the proxy, and upgrades from it. Packages install from it as well."
 msgstr "路由器在数据盘上的本地仓库中保存其通道的最新版本，每天通过代理同步，并从中升级。软件包也从这里安装。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:43
 msgid "The router reboots into slot %s, on trial. The health check confirms it; if three boots in a row go unconfirmed, the router goes back to slot %s by itself."
 msgstr "路由器将重启进入槽 %s 试运行。健康检查通过后确认；如果连续三次启动都未确认，路由器会自动退回槽 %s。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:224
+msgid "The router takes the routes other nodes advertise, and reaches their networks through the tailnet."
+msgstr "路由器接受其他节点通告的路由，经由 tailnet 访问它们的网络。"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:36
 msgid "The router writes release %s to the slot that is not running, then reboots into it on trial. The health check confirms it; if three boots in a row go unconfirmed, the router goes back to the running system."
 msgstr "路由器把版本 %s 写入未运行的槽，然后重启进入该槽试运行。健康检查通过后确认；如果连续三次启动都未确认，路由器会退回当前运行的系统。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:210
+msgid "The router's name in the tailnet; empty for its hostname."
+msgstr "路由器在 tailnet 中的名称；留空则使用主机名。"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:245
+msgid "The settings are applied."
+msgstr "设置已生效。"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:28
+msgid "The settings are not valid."
+msgstr "设置无效。"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:60
 msgid "The slots cannot be read."
 msgstr "无法读取启动槽。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:26
+msgid "The snapshots could not be taken."
+msgstr "无法创建快照。"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:25
 msgid "The sync has started."
 msgstr "同步已开始。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:80
 msgid "The time all checks together may take before the boot counts as failed."
 msgstr "所有检查加起来可用的时间，超过后此次启动视为失败。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:85
 msgid "The time between two rounds of checks."
 msgstr "两轮检查之间的间隔。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:90
 msgid "The time one check may take before it counts as failed."
 msgstr "单项检查可用的时间，超过后该项视为未通过。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:21
 msgid "The upgrade image did not pass its check; nothing was written."
 msgstr "升级镜像未通过校验，没有写入任何内容。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/containers.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/pods.js:23
 msgid "There is no such Pod."
 msgstr "没有这个 Pod。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:104
 msgid "Through the relay %s"
 msgstr "经中继 %s"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:90
 msgid "Time per check"
 msgstr "单项检查时限"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:80
 msgid "Total time"
 msgstr "总时限"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:37
 msgid "Translating on %s"
 msgstr "正在 %s 上转换"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:95
 msgid "Trial boot"
 msgstr "试运行启动"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:80
 msgid "Two ports from 1024 to 65535, first-last"
 msgstr "两个 1024 到 65535 之间的端口，格式为 起始-结束"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:50
 msgid "Type the disk's full name, %s, to go on:"
 msgstr "请输入磁盘的完整名称 %s 以继续："
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:110
 msgid "USB disks"
 msgstr "USB 磁盘"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:89
 msgid "UUID"
 msgstr "UUID"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/slots.js:26
 msgid "Unknown: the U-Boot environment cannot be read"
 msgstr "未知：无法读取 U-Boot 环境变量"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:84
 msgid "Upgrade"
 msgstr "升级"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:38
 msgid "Upgrade and reboot"
 msgstr "升级并重启"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:35
 msgid "Upgrade to %s?"
 msgstr "升级到 %s？"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:85
 msgid "Upgrade to the current release…"
 msgstr "升级到当前版本…"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/data.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/disk.js:91
 msgid "Used"
-msgstr "已用"
+msgstr "已使用"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:53
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:67
 msgid "WAN device"
 msgstr "WAN 设备"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:31
 msgid "Waiting for %s"
 msgstr "等待 %s"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:67
+msgid "Waiting for approval"
+msgstr "等待批准"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:34
 msgid "Waiting for the WAN to connect"
 msgstr "等待 WAN 连接"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:54
+msgid "Waiting for the login"
+msgstr "等待登录"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:56
 msgid "Waiting for the tailnet's administrator to approve the node"
 msgstr "等待 tailnet 管理员批准该节点"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:161
 msgid "Warnings"
 msgstr "警告"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:112
+msgid "Without an auth key, this page shows a link to log in through, for an administrator of the tailnet to open. With a key, the node logs in at once. The node keeps its settings below."
+msgstr "不填认证密钥时，本页面会显示一个登录链接，由 tailnet 的管理员打开完成登录；填写密钥则立即登录。节点会保留下方的设置。"
+
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:86
 msgid "Writes the current release to the slot that is not running and boots it on trial, as orbyt-update does."
 msgstr "把当前版本写入未运行的槽并以试运行方式启动，与 orbyt-update 相同。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/nat.js:48
 msgid "einat translates the LAN's IPv4 TCP, UDP and ICMP on the WAN as full-cone NAT: a host that has sent from a port is reached at the public port einat gave it, by anyone. Other protocols, and everything while einat is stopped, go through the firewall's masquerade."
 msgstr "einat 在 WAN 上以全锥形 NAT 转换 LAN 的 IPv4 TCP、UDP 和 ICMP：主机从某个端口发出过数据后，任何人都能通过 einat 分配给它的公网端口访问它。其他协议，以及 einat 停止期间的所有流量，都走防火墙的地址伪装。"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/releases.js:115
 msgid "owner/name"
 msgstr "owner/name"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:45
 msgid "tailscaled is not running"
 msgstr "tailscaled 未运行"
 
-#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js
+#: applications/luci-app-orbyt-pages/htdocs/luci-static/resources/view/orbyt/tailscale.js:23
 msgid "tailscaled is not running."
 msgstr "tailscaled 未运行。"

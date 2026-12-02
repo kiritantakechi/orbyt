@@ -1,35 +1,25 @@
 // luci.orbyt: the backend of Orbyt's own pages in the web interface (web-pages
-// D4). Each operation reads what its tool reads, or runs the tool as its
-// command line would, with arguments checked here against what exists: none
-// takes a command, a path or a file's contents. A call runs inside rpcd, which
-// serves no other call meanwhile, so what takes longer than a moment (a sync,
-// an upgrade, a disk set up or taken in, the Pods played or stopped, a switch
-// that reboots) runs detached, its output in the system log under the tool's
-// name, and the page follows it through the state it reads.
+// D4). Each page reads one operation named after it (slots, releases, disk,
+// pods, nat, tailscale) and acts through operations named after it and the
+// command they run (slot_switch runs orbyt-slot switch). An operation reads
+// what its tool reads, or runs the tool as its command line would, with
+// arguments checked here against what exists: none takes a command, a path or
+// a file's contents. A call runs inside rpcd, which serves no other call
+// meanwhile, so what takes longer than a moment (a sync, an upgrade, a disk
+// set up or taken in, a Pod started or stopped, a login) runs detached, its
+// output in the system log under the tool's name, and the page follows it
+// through the state it reads.
 'use strict';
 
-import { access, glob, lsdir, readfile, readlink, stat, statvfs, popen } from 'fs';
+import { access, glob, lsdir, open, readfile, readlink, stat, statvfs, popen, unlink } from 'fs';
 import { cursor } from 'uci';
 
-const DATA = '/mnt/data';
-// The data disk's line in /proc/mounts (/lib/functions/orbyt-data.sh).
-const DATA_MOUNT = ` ${DATA} btrfs `;
-const SUBVOLUMES = [ 'containers', 'downloads', 'shares', 'logs', '.snapshots' ];
-// The subvolumes orbyt-snap takes snapshots of.
-const SNAPSHOTTED = [ 'containers', 'shares' ];
-const PODS = `${DATA}/containers/pods`;
-const REPO = `${DATA}/repo`;
-const MANIFEST = '/usr/libexec/orbyt-sync/manifest';
+// The system log's lines a page shows of a tool.
+const LOG_LINES = 5;
 // A Pod's, a release's or a network device's name: a plain file name.
 const NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
-const DISK = /^\/dev\/sd[a-z]+$/;
-const POD_ACTIONS = [ 'start', 'stop', 'restart' ];
-// The system log's lines a page shows of a tool, and the logs of a Pod.
-const LOG_LINES = 5;
-const POD_LOG_LINES = 200;
-const POD_LOG_BYTES = 65536;
-// What tailscale prints when it has no daemon to ask.
-const TAILSCALE_DOWN = /failed to connect to local tailscaled/;
+
+// --- What every page uses
 
 // quoted(word): a word for the shell, in single quotes.
 function quoted(word) {
@@ -62,6 +52,12 @@ function detached(command, tag) {
 	system(`( ${command} ) </dev/null 2>&1 | logger -t ${tag} >/dev/null 2>&1 &`);
 }
 
+// answered(found, failure): an operation's answer to a command it ran: ok when
+// the command succeeded, otherwise the failure, with what the command said.
+function answered(found, failure) {
+	return found.status == 0 ? { ok: true } : { error: failure, output: found.output };
+}
+
 // parsed(text): a JSON value, or null for text that is none.
 function parsed(text) {
 	try {
@@ -72,45 +68,52 @@ function parsed(text) {
 	}
 }
 
-// commands(): every process's arguments, as lists.
-function commands() {
+// processes(program, argument): the processes that run the program (a binary
+// or a script, by its file name), with the argument after it when one is
+// given, by their IDs.
+function processes(program, argument) {
 	let found = [];
 
 	for (let path in glob('/proc/[0-9]*/cmdline')) {
-		let line = readfile(path);
+		let words = split(rtrim(readfile(path) ?? '', '\0'), '\0');
 
-		if (length(line))
-			push(found, split(rtrim(line, '\0'), '\0'));
+		for (let i = 0; i < length(words) && i < 2; i++) {
+			let named = words[i] == program || substr(words[i], -length(program) - 1) == `/${program}`;
+
+			if (named && (argument == null || words[i + 1] == argument)) {
+				push(found, split(path, '/')[2]);
+				break;
+			}
+		}
 	}
 
 	return found;
 }
 
-// active(program, argument): whether a process runs the program (a binary or
-// a script, by its file name), with the argument after it when one is given.
+// active(program, argument): whether a process runs the program, with the
+// argument after it when one is given.
 function active(program, argument) {
-	for (let words in commands()) {
-		for (let i = 0; i < length(words) && i < 2; i++) {
-			let name = words[i];
-
-			if (name != program && substr(name, -length(program) - 1) != `/${program}`)
-				continue;
-
-			if (argument == null || words[i + 1] == argument)
-				return true;
-		}
-	}
-
-	return false;
+	return length(processes(program, argument)) > 0;
 }
 
-// logged(tag): the system log's last lines that a tool wrote, by its tag.
+// logged(tag): the system log's last lines that a tool wrote, by its tag;
+// blank ones left out.
 function logged(tag) {
-	let mine = regexp(`\\s${tag}(\\[[0-9]+\\])?: `);
+	let mine = regexp(`\\s${tag}(\\[[0-9]+\\])?: .*[^[:space:]]`);
 	let lines = filter(split(run('logread').output, '\n'), (line) => match(line, mine));
 
 	return slice(lines, -LOG_LINES);
 }
+
+// --- The data disk, which the releases, the snapshots and the Pods need
+
+const DATA = '/mnt/data';
+// The data disk's line in /proc/mounts (/lib/functions/orbyt-data.sh).
+const DATA_MOUNT = ` ${DATA} btrfs `;
+const SUBVOLUMES = [ 'containers', 'downloads', 'shares', 'logs', '.snapshots' ];
+// The subvolumes orbyt-snap takes snapshots of.
+const SNAPSHOTTED = [ 'containers', 'shares' ];
+const DISK = /^\/dev\/sd[a-z]+$/;
 
 // mounted(): the data disk's device while it is mounted at /mnt/data; null
 // otherwise.
@@ -120,26 +123,6 @@ function mounted() {
 			return split(line, ' ')[0];
 
 	return null;
-}
-
-// device(): the router's OpenWrt device, after which a release names its
-// asset set (orbyt_sync_device).
-function device() {
-	return replace(trim(readfile('/tmp/sysinfo/board_name') ?? ''), ',', '_');
-}
-
-// os_release(): /etc/os-release's fields.
-function os_release() {
-	let fields = {};
-
-	for (let line in split(readfile('/etc/os-release') ?? '', '\n')) {
-		let field = match(line, /^([A-Z_]+)="?([^"]*)"?$/);
-
-		if (field)
-			fields[field[1]] = field[2];
-	}
-
-	return fields;
 }
 
 // filesystem(device): the filesystem block reports on a device: type, label
@@ -167,85 +150,52 @@ function disks(data) {
 
 		let name = substr(fields[0], 5);
 		let devices = [ fields[0], ...map(glob(`/sys/block/${name}/${name}[0-9]*`), (path) => `/dev/${substr(path, rindex(path, '/') + 1)}`) ];
-		let filesystems = filter(map(devices, filesystem), (fs) => fs);
 
 		push(found, {
 			device: fields[0],
 			size: fields[1],
 			model: fields[2],
 			data: data != null && data in devices,
-			filesystems
+			filesystems: filter(map(devices, filesystem), (fs) => fs)
 		});
 	}
 
 	return found;
 }
 
-// disk_names(): the USB disks' devices.
-function disk_names() {
-	return map(disks(null), (disk) => disk.device);
+// disk_known(device): whether a device is one of the USB disks.
+function disk_known(device) {
+	return device in map(disks(null), (disk) => disk.device);
 }
 
-// declared(): the Pods declared on the data disk, by name.
-function declared() {
-	return sort(map(glob(`${PODS}/*.yaml`), (path) => substr(path, length(PODS) + 1, -5)));
+// disk_busy(): whether a disk is being set up or taken in.
+function disk_busy() {
+	return active('orbyt-data', 'init') || active('orbyt-data', 'adopt');
 }
 
-// pod_names(): the Pods podman knows, by name.
-function pod_names() {
-	return map(parsed(output('podman pod ps --format json')) ?? [], (pod) => pod.Name);
+// --- The releases
+
+const REPO = `${DATA}/repo`;
+const MANIFEST = '/usr/libexec/orbyt-sync/manifest';
+
+// device(): the router's OpenWrt device, after which a release names its
+// asset set (orbyt_sync_device).
+function device() {
+	return replace(trim(readfile('/tmp/sysinfo/board_name') ?? ''), ',', '_');
 }
 
-// pods_found(): the declared Pods and those podman knows, with their states,
-// containers and addresses.
-function pods_found() {
-	let pods = parsed(output('podman pod ps --format json')) ?? [];
-	let containers = parsed(output('podman ps --all --format json')) ?? [];
-	let infra = filter(map(pods, (pod) => pod.InfraId), (id) => id);
-	let addresses = {};
+// os_release(): /etc/os-release's fields.
+function os_release() {
+	let fields = {};
 
-	if (length(infra)) {
-		let listed = output(`podman inspect --format '{{.Pod}} {{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' ${join(' ', map(infra, quoted))}`);
+	for (let line in split(readfile('/etc/os-release') ?? '', '\n')) {
+		let field = match(line, /^([A-Z_]+)="?([^"]*)"?$/);
 
-		for (let line in split(listed, '\n')) {
-			let words = split(trim(line), ' ');
-
-			if (length(words) > 1)
-				addresses[words[0]] = slice(words, 1);
-		}
+		if (field)
+			fields[field[1]] = field[2];
 	}
 
-	let names = declared();
-	let found = [];
-
-	for (let pod in pods)
-		if (!(pod.Name in names))
-			push(names, pod.Name);
-
-	for (let name in names) {
-		let pod = filter(pods, (pod) => pod.Name == name)[0];
-
-		push(found, {
-			name,
-			declared: access(`${PODS}/${name}.yaml`),
-			state: pod?.Status,
-			addresses: pod ? (addresses[pod.Id] ?? []) : [],
-			containers: map(filter(containers, (container) => pod && container.Pod == pod.Id && !container.IsInfra),
-				(container) => ({
-					name: container.Names?.[0],
-					image: container.Image,
-					state: container.State,
-					status: container.Status
-				}))
-		});
-	}
-
-	return found;
-}
-
-// pod_known(name): whether a Pod of that name is declared or known to podman.
-function pod_known(name) {
-	return match(name, NAME) && (name in declared() || name in pod_names());
+	return fields;
 }
 
 // release(tag): a kept release: when it became current, and the build and the
@@ -270,6 +220,108 @@ function current_image() {
 	return found.status == 0 && match(found.output, NAME) ? `${REPO}/current/targets/${found.output}` : null;
 }
 
+// --- The Pods, which podman runs only while the data disk is mounted:
+// anywhere else it would make its storage on the boot disk
+
+const PODS = `${DATA}/containers/pods`;
+const POD_LOG_LINES = 200;
+const POD_LOG_BYTES = 65536;
+
+// declared(): the Pods declared on the data disk, by name.
+function declared() {
+	return sort(map(glob(`${PODS}/*.yaml`), (path) => substr(path, length(PODS) + 1, -5)));
+}
+
+// podman_pods(): the Pods podman knows, as it lists them.
+function podman_pods() {
+	return parsed(output('podman pod ps --format json')) ?? [];
+}
+
+// pod_addresses(pods): each Pod's addresses, by its ID: those of its infra
+// container.
+function pod_addresses(pods) {
+	let infra = filter(map(pods, (pod) => pod.InfraId), (id) => id);
+	let addresses = {};
+
+	if (!length(infra))
+		return addresses;
+
+	let listed = output(`podman inspect --format '{{.Pod}} {{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' ${join(' ', map(infra, quoted))}`);
+
+	for (let line in split(listed, '\n')) {
+		let words = split(trim(line), ' ');
+
+		if (length(words) > 1)
+			addresses[words[0]] = slice(words, 1);
+	}
+
+	return addresses;
+}
+
+// pods_listed(): the declared Pods and those podman knows, with their states,
+// containers and addresses.
+function pods_listed() {
+	let pods = podman_pods();
+	let containers = parsed(output('podman ps --all --format json')) ?? [];
+	let addresses = pod_addresses(pods);
+	let names = declared();
+
+	for (let pod in pods)
+		if (!(pod.Name in names))
+			push(names, pod.Name);
+
+	return map(names, (name) => {
+		let pod = filter(pods, (pod) => pod.Name == name)[0];
+
+		return {
+			name,
+			declared: access(`${PODS}/${name}.yaml`),
+			state: pod?.Status,
+			addresses: pod ? (addresses[pod.Id] ?? []) : [],
+			containers: map(filter(containers, (container) => pod && container.Pod == pod.Id && !container.IsInfra),
+				(container) => ({
+					name: container.Names?.[0],
+					image: container.Image,
+					state: container.State,
+					status: container.Status
+				}))
+		};
+	});
+}
+
+// pod_running(name): whether podman knows a Pod of that name.
+function pod_running(name) {
+	return match(name, NAME) && name in map(podman_pods(), (pod) => pod.Name);
+}
+
+// pod_declared(name): whether a Pod of that name is declared on the data disk.
+function pod_declared(name) {
+	return match(name, NAME) && name in declared();
+}
+
+// pod_command(command): the operation that runs podman pod's command (start,
+// stop or restart) on a Pod declared or known to podman, detached.
+function pod_command(command) {
+	return {
+		args: { name: '' },
+		call: function(request) {
+			let name = request.args.name;
+
+			if (!mounted())
+				return { error: 'unmounted' };
+
+			if (!pod_declared(name) && !pod_running(name))
+				return { error: 'pod' };
+
+			detached(`podman pod ${command} ${quoted(name)} >/dev/null`, 'orbyt-containers');
+
+			return { ok: true };
+		}
+	};
+}
+
+// --- einat
+
 // einat_attached(ifname): the tcx programs einat puts on the WAN device, as
 // its health check reads them.
 function einat_attached(ifname) {
@@ -281,29 +333,145 @@ function einat_attached(ifname) {
 	};
 }
 
-// peer(node): what Tailscale's page shows of a node.
-function peer(node) {
+// --- Tailscale
+
+// What tailscale prints when it has no daemon to ask.
+const TAILSCALE_DOWN = /failed to connect to local tailscaled/;
+// The states of a node that is not logged in.
+const LOGGED_OUT = [ 'NoState', 'NeedsLogin' ];
+// The auth key of a login from the page, in a file of its own that root alone
+// reads while the login runs; never on a command line.
+const TAILSCALE_KEY = '/tmp/luci-orbyt-tailscale';
+// How long a login waits for the node to connect: a login through a link waits
+// for the administrator to open it. A new login replaces one that waits.
+const LOGIN_TIMEOUT = '10m';
+// How long a connect waits; the node goes on connecting after it.
+const UP_TIMEOUT = 5;
+const HOSTNAME = /^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)?$/;
+const ROUTE = /^([0-9]{1,3}\.){3}[0-9]{1,3}\/[0-9]{1,2}$|^[0-9A-Fa-f:]+\/[0-9]{1,3}$/;
+// The default routes, which the exit node's setting advertises.
+const EXIT_ROUTES = [ '0.0.0.0/0', '::/0' ];
+const SERVER = /^(https?:\/\/[A-Za-z0-9.-]+(:[0-9]+)?(\/[A-Za-z0-9._~\/-]*)?)?$/;
+// An auth key: printable characters, no space, at most AUTH_KEY_LENGTH of
+// them. The length is counted apart: musl's patterns repeat at most 255 times.
+const AUTH_KEY = /^[[:graph:]]*$/;
+const AUTH_KEY_LENGTH = 512;
+
+// tailscale_status(): tailscaled's state, as tailscale status prints it; null
+// when tailscaled does not answer.
+function tailscale_status() {
+	return parsed(output('tailscale status --json'));
+}
+
+// logged_in(status): whether the node is logged in, connected or not.
+function logged_in(status) {
+	return status != null && !(status.BackendState in LOGGED_OUT);
+}
+
+// tailscale_settings(): the node's settings that the page edits, from
+// tailscale get, as tailscale_set takes them.
+function tailscale_settings() {
+	let got = parsed(output('tailscale get --json')) ?? {};
+
 	return {
-		name: node.HostName,
-		dns: rtrim(node.DNSName ?? '', '.'),
-		addresses: node.TailscaleIPs ?? [],
-		os: node.OS,
-		online: node.Online,
-		seen: node.LastSeen,
-		address: node.CurAddr,
-		relay: node.Relay,
-		exit: node.ExitNode,
-		exit_option: node.ExitNodeOption
+		hostname: got.hostname ?? '',
+		routes: filter(split(got['advertise-routes'] ?? '', ','), length),
+		exit_node: got['advertise-exit-node'] === true,
+		accept_routes: got['accept-routes'] === true
 	};
 }
 
+// tailscale_flags(settings): the settings as tailscale set and up take them.
+function tailscale_flags(settings) {
+	return join(' ', [
+		`--hostname=${quoted(settings.hostname)}`,
+		`--advertise-routes=${quoted(join(',', settings.routes))}`,
+		`--advertise-exit-node=${settings.exit_node}`,
+		`--accept-routes=${settings.accept_routes}`
+	]);
+}
+
+// settings_valid(settings): whether settings from the page are valid ones: a
+// DNS label or nothing for the name, routes other than the default ones.
+function settings_valid(settings) {
+	return type(settings.hostname) == 'string' && match(settings.hostname, HOSTNAME) &&
+		type(settings.routes) == 'array' && length(settings.routes) <= 32 &&
+		length(filter(settings.routes, (route) => type(route) != 'string' || !match(route, ROUTE) || route in EXIT_ROUTES)) == 0 &&
+		type(settings.exit_node) == 'bool' && type(settings.accept_routes) == 'bool';
+}
+
+// secret(path, text): write text to a file only root reads; false when it
+// cannot.
+function secret(path, text) {
+	unlink(path);
+
+	let file = open(path, 'w', 0o600);
+	let written = file?.write(`${text}\n`);
+
+	file?.close();
+
+	return written != null;
+}
+
+// lan_prefix(): the LAN's IPv4 prefix, which the settings offer to advertise;
+// null while the LAN has no address.
+function lan_prefix() {
+	let address = parsed(output('ifstatus lan'))?.['ipv4-address']?.[0];
+	let bytes = address ? iptoarr(address.address) : null;
+
+	if (!bytes)
+		return null;
+
+	for (let i = 0; i < 4; i++)
+		bytes[i] &= (0xff00 >> min(8, max(0, address.mask - 8 * i))) & 0xff;
+
+	return `${arrtoip(bytes)}/${address.mask}`;
+}
+
+// node(found): what the page shows of a node, the router's or a peer: the
+// routes it serves and whether it may be an exit node, as the tailnet's
+// administrator approved them.
+function node(found) {
+	return {
+		name: found.HostName,
+		dns: rtrim(found.DNSName ?? '', '.'),
+		addresses: found.TailscaleIPs ?? [],
+		os: found.OS,
+		online: found.Online,
+		seen: found.LastSeen,
+		address: found.CurAddr,
+		relay: found.Relay,
+		routes: filter(found.PrimaryRoutes ?? [], (route) => !(route in EXIT_ROUTES)),
+		exit_node: found.ExitNodeOption,
+		expiry: found.KeyExpiry
+	};
+}
+
+// tailscale_ready(logged): the failure of an operation on tailscaled while it
+// does not run, while the node is logged in or out against what the operation
+// needs (logged), or while a logout runs; null when it may go on.
+function tailscale_ready(logged) {
+	let status = tailscale_status();
+
+	if (!status)
+		return { error: 'stopped' };
+
+	if (logged_in(status) != logged)
+		return { error: logged ? 'logged_out' : 'logged_in' };
+
+	if (active('tailscale', 'logout'))
+		return { error: 'running' };
+
+	return null;
+}
+
 const methods = {
-	// The Boot slots page: orbyt-slot's state; the switch.
+	// System → Boot slots: orbyt-slot's state; the switch.
 	slots: {
 		call: function() {
 			let found = run('orbyt-slot status --json');
 
-			return found.status == 0 ? parsed(found.output) : { error: 'failed', output: found.output };
+			return found.status == 0 ? parsed(found.output) : { error: 'slots', output: found.output };
 		}
 	},
 
@@ -316,8 +484,8 @@ const methods = {
 		}
 	},
 
-	// The Release updates page: the running system, the local repository and
-	// the sync; a sync, the image's check, the upgrade.
+	// System → Release updates: the running system, the local repository and
+	// its sync; a sync, the upgrade image's check, the upgrade.
 	releases: {
 		call: function() {
 			let system = os_release();
@@ -392,7 +560,7 @@ const methods = {
 		}
 	},
 
-	// The Data disk page: the disk, its use and snapshots, the USB disks; a
+	// Services → Data disk: the disk, its use and snapshots, the USB disks; a
 	// snapshot, a disk set up or taken in.
 	disk: {
 		call: function() {
@@ -403,7 +571,7 @@ const methods = {
 				device: data,
 				uuid: fstab.uuid,
 				enabled: fstab.enabled == '1',
-				busy: active('orbyt-data', 'init') || active('orbyt-data', 'adopt'),
+				busy: disk_busy(),
 				log: logged('orbyt-data'),
 				subvolumes: [],
 				snapshots: {},
@@ -426,18 +594,16 @@ const methods = {
 		}
 	},
 
-	snapshot: {
+	disk_snapshot: {
 		call: function() {
 			if (!mounted())
 				return { error: 'unmounted' };
 
-			let taken = run('orbyt-snap now');
-
-			return taken.status == 0 ? { ok: true, output: taken.output } : { error: 'failed', output: taken.output };
+			return answered(run('orbyt-snap now'), 'snapshot');
 		}
 	},
 
-	disk_setup: {
+	disk_init: {
 		args: { device: '', confirm: '' },
 		call: function(request) {
 			let disk = request.args.device;
@@ -445,7 +611,7 @@ const methods = {
 			if (mounted())
 				return { error: 'mounted' };
 
-			if (!(disk in disk_names()))
+			if (!disk_known(disk))
 				return { error: 'disk' };
 
 			// The name typed again, as orbyt-data init asks for it (web-pages
@@ -453,7 +619,7 @@ const methods = {
 			if (request.args.confirm !== disk)
 				return { error: 'confirm' };
 
-			if (active('orbyt-data', 'init') || active('orbyt-data', 'adopt'))
+			if (disk_busy())
 				return { error: 'running' };
 
 			detached(`printf '%s\\n' ${quoted(request.args.confirm)} | orbyt-data init ${quoted(disk)}`, 'orbyt-data');
@@ -470,10 +636,10 @@ const methods = {
 			if (mounted())
 				return { error: 'mounted' };
 
-			if (!(disk in disk_names()))
+			if (!disk_known(disk))
 				return { error: 'disk' };
 
-			if (active('orbyt-data', 'init') || active('orbyt-data', 'adopt'))
+			if (disk_busy())
 				return { error: 'running' };
 
 			detached(`orbyt-data adopt ${quoted(disk)}`, 'orbyt-data');
@@ -482,40 +648,25 @@ const methods = {
 		}
 	},
 
-	// The Containers page: the Pods; a Pod started, stopped or restarted, its
-	// logs and declaration; the declarations played again. podman runs only
-	// while the data disk is mounted: anywhere else it would make its storage
-	// on the boot disk.
+	// Services → Containers: the Pods; a Pod started, stopped or restarted, its
+	// logs and its declaration; the declarations played again.
 	pods: {
 		call: function() {
 			if (!mounted())
-				return { mounted: false, pods: [] };
+				return { mounted: false, applying: false, log: [], pods: [] };
 
 			return {
 				mounted: true,
 				applying: active('orbyt-containers', 'apply'),
 				log: logged('orbyt-containers'),
-				pods: pods_found()
+				pods: pods_listed()
 			};
 		}
 	},
 
-	pod: {
-		args: { name: '', action: '' },
-		call: function(request) {
-			let name = request.args.name, action = request.args.action;
-
-			if (!mounted())
-				return { error: 'unmounted' };
-
-			if (!(action in POD_ACTIONS) || !pod_known(name))
-				return { error: 'pod' };
-
-			detached(`podman pod ${action} ${quoted(name)} >/dev/null`, 'orbyt-containers');
-
-			return { ok: true };
-		}
-	},
+	pod_start: pod_command('start'),
+	pod_stop: pod_command('stop'),
+	pod_restart: pod_command('restart'),
 
 	pod_logs: {
 		args: { name: '' },
@@ -525,7 +676,7 @@ const methods = {
 			if (!mounted())
 				return { error: 'unmounted' };
 
-			if (!match(name, NAME) || !(name in pod_names()))
+			if (!pod_running(name))
 				return { error: 'pod' };
 
 			let logs = run(`podman pod logs --names --tail ${POD_LOG_LINES} ${quoted(name)}`).output;
@@ -542,7 +693,7 @@ const methods = {
 			if (!mounted())
 				return { error: 'unmounted' };
 
-			if (!match(name, NAME) || !(name in declared()))
+			if (!pod_declared(name))
 				return { error: 'pod' };
 
 			return {
@@ -566,7 +717,7 @@ const methods = {
 		}
 	},
 
-	// The Full-cone NAT page: einat's state on the WAN device.
+	// Network → Full-cone NAT: einat's state on the WAN device.
 	nat: {
 		call: function() {
 			let config = cursor().get_all('einat', 'config') ?? {};
@@ -584,9 +735,11 @@ const methods = {
 			};
 
 			if (found.device) {
+				// A PPP session's address has no prefix of its own: ip shows
+				// it as "inet <local> peer <remote>/32".
 				let listed = run(`ip -4 addr show dev ${quoted(ifname)}`).output;
 
-				found.addresses = map(match(listed, /inet ([0-9.]+\/[0-9]+)/g) ?? [], (address) => address[1]);
+				found.addresses = map(match(listed, /inet ([0-9.]+(\/[0-9]+)?)/g) ?? [], (address) => address[1]);
 
 				let attached = einat_attached(ifname);
 
@@ -598,10 +751,12 @@ const methods = {
 		}
 	},
 
-	// The Tailscale page: tailscaled's state, read-only.
+	// VPN → Tailscale: the node, its peers and its settings; a login through a
+	// link or with an auth key, a logout, a connect and a disconnect, the
+	// settings changed.
 	tailscale: {
 		call: function() {
-			let status = parsed(output('tailscale status --json'));
+			let status = tailscale_status();
 
 			if (!status) {
 				let said = run('tailscale status').output;
@@ -609,19 +764,114 @@ const methods = {
 				return { running: false, error: match(said, TAILSCALE_DOWN) ? null : said };
 			}
 
-			let prefs = parsed(output('tailscale debug prefs')) ?? {};
-			let routes = prefs.AdvertiseRoutes ?? [];
-
 			return {
 				running: true,
 				state: status.BackendState,
+				logged_in: logged_in(status),
+				login_url: length(status.AuthURL) ? status.AuthURL : null,
+				log: logged('tailscale'),
 				tailnet: status.CurrentTailnet?.Name,
-				self: status.Self ? peer(status.Self) : null,
-				routes: filter(routes, (route) => !(route in [ '0.0.0.0/0', '::/0' ])),
-				exit_node: '0.0.0.0/0' in routes || '::/0' in routes,
+				self: logged_in(status) && status.Self ? node(status.Self) : null,
 				health: status.Health ?? [],
-				peers: map(values(status.Peer ?? {}), peer)
+				peers: map(values(status.Peer ?? {}), node),
+				settings: tailscale_settings(),
+				lan: lan_prefix()
 			};
+		}
+	},
+
+	tailscale_login: {
+		args: { server: '', key: '' },
+		call: function(request) {
+			let server = request.args.server ?? '', key = request.args.key ?? '';
+			let refused = tailscale_ready(false);
+
+			if (refused)
+				return refused;
+
+			if (type(server) != 'string' || !match(server, SERVER))
+				return { error: 'login' };
+
+			if (type(key) != 'string' || !match(key, AUTH_KEY) || length(key) > AUTH_KEY_LENGTH)
+				return { error: 'login' };
+
+			// As the configuration push logs in (docs/ops.md), with the
+			// settings the node has: DNS stays dnsmasq's.
+			let flags = [ '--reset', '--force-reauth', tailscale_flags(tailscale_settings()), '--accept-dns=false', `--timeout=${LOGIN_TIMEOUT}` ];
+
+			if (length(server))
+				push(flags, `--login-server=${quoted(server)}`);
+
+			let waiting = processes('tailscale', 'up');
+
+			if (length(waiting))
+				run(`kill ${join(' ', waiting)}`);
+
+			let command = `tailscale up ${join(' ', flags)}`;
+
+			if (length(key)) {
+				let file = `${TAILSCALE_KEY}-${join('', clock())}.key`;
+
+				if (!secret(file, key))
+					return { error: 'login' };
+
+				command += ` --auth-key=file:${file}; rm -f ${file}`;
+			}
+
+			detached(command, 'tailscale');
+
+			return { ok: true };
+		}
+	},
+
+	tailscale_logout: {
+		call: function() {
+			let refused = tailscale_ready(true);
+
+			if (refused)
+				return refused;
+
+			detached('tailscale logout', 'tailscale');
+
+			return { ok: true };
+		}
+	},
+
+	tailscale_up: {
+		call: function() {
+			let refused = tailscale_ready(true);
+
+			if (refused)
+				return refused;
+
+			// A bare tailscale up connects with the settings as they are, and
+			// waits for the node to connect: no longer than a moment here.
+			let found = run(`timeout ${UP_TIMEOUT} tailscale up`);
+
+			return tailscale_status()?.BackendState != 'Stopped' ? { ok: true } : { error: 'up', output: found.output };
+		}
+	},
+
+	tailscale_down: {
+		call: function() {
+			let refused = tailscale_ready(true);
+
+			return refused ?? answered(run('tailscale down'), 'down');
+		}
+	},
+
+	tailscale_set: {
+		args: { hostname: '', routes: [], exit_node: false, accept_routes: false },
+		call: function(request) {
+			let settings = request.args;
+
+			if (!tailscale_status())
+				return { error: 'stopped' };
+
+			if (!settings_valid(settings))
+				return { error: 'settings' };
+
+			return answered(run(`tailscale set ${tailscale_flags(settings)}`), 'set');
 		}
 	}
 };

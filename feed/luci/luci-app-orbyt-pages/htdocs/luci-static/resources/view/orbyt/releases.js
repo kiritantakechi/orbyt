@@ -7,10 +7,12 @@
 // repository of releases on the data disk and its sync; a sync now, an upgrade
 // to the current release; the channel and how many releases to keep.
 
-const releases = page.operation('releases');
-const sync = page.operation('release_sync');
-const check = page.operation('release_check');
-const upgrade = page.operation('release_upgrade', [ 'keep' ]);
+const call = page.operations({
+	releases: [],
+	release_sync: [],
+	release_check: [],
+	release_upgrade: [ 'keep' ]
+});
 
 const FAILURES = {
 	unmounted: _('The data disk is not mounted: there is no local repository.'),
@@ -20,11 +22,11 @@ const FAILURES = {
 };
 
 function handleSync() {
-	return sync().then((result) => page.done(result, _('The sync has started.'), FAILURES));
+	return call.release_sync().then((result) => page.done(result, _('The sync has started.'), FAILURES));
 }
 
 function handleUpgrade(state) {
-	return check().then((checked) => {
+	return call.release_check().then((checked) => {
 		if (!page.done(checked, null, FAILURES))
 			return;
 
@@ -33,23 +35,25 @@ function handleUpgrade(state) {
 		page.ask(_('Upgrade to %s?').format(state.current), [
 			E('p', {}, [ _('The router writes release %s to the slot that is not running, then reboots into it on trial. The health check confirms it; if three boots in a row go unconfirmed, the router goes back to the running system.').format(state.current) ]),
 			E('p', {}, [ E('label', {}, [ keep, ' ', _('Keep the settings') ]) ])
-		], _('Upgrade and reboot'), () => upgrade(keep.checked).then((result) => {
+		], _('Upgrade and reboot'), () => call.release_upgrade(keep.checked).then((result) => {
 			if (page.done(result, null, FAILURES))
 				page.rebooting(_('The router is writing the upgrade and will reboot. Do not power it off. This page reloads once it is back.'));
 		}));
 	});
 }
 
+// syncState(state): a sync running, or none since the boot; a sync's last
+// messages are under the state.
 function syncState(state) {
 	if (state.syncing)
 		return page.label('busy', _('Syncing'));
 
-	return state.log?.length ? page.log(state.log) : E('em', {}, [ _('No sync since the last boot.') ]);
+	return state.log?.length ? null : E('em', {}, [ _('No sync since the last boot.') ]);
 }
 
 return view.extend({
 	load() {
-		return releases();
+		return call.releases();
 	},
 
 	render(state) {
@@ -60,7 +64,7 @@ return view.extend({
 			page.rows([
 				[ _('Running system'), [ state.system.name, state.system.build ].filter((part) => part).join(' / ') ],
 				[ _('Device'), state.device ],
-				[ _('Channel'), state.channel == 'candidate' ? _('Candidates and stable releases') : _('Stable releases') ],
+				[ _('Release channel'), state.channel == 'candidate' ? _('Candidates and stable releases') : _('Stable releases') ],
 				[ _('Local repository'), state.mounted ? page.label('good', _('On the data disk')) : page.label('warn', _('None: the data disk is not mounted')) ],
 				[ _('Current release'), state.mounted ? (state.current ?? E('em', {}, [ _('None yet') ])) : null ],
 				[ _('Sync'), syncState(state) ]
@@ -69,7 +73,8 @@ return view.extend({
 				release.tag == state.current ? E('span', {}, [ release.tag, ' ', page.label('good', _('Current')) ]) : release.tag,
 				E('code', {}, [ release.commit?.substring(0, 12) ?? '-' ]),
 				page.time(release.time) ?? '-'
-			]), _('No release has been synced yet.')) : ''
+			]), _('No release has been synced yet.')) : '',
+			page.messages(state.log)
 		]);
 
 		const operations = m.section(page.Panel, _('Operations'), null, (state) => [
@@ -81,16 +86,14 @@ return view.extend({
 			], _('Writes the current release to the slot that is not running and boots it on trial, as orbyt-update does.'))
 		]);
 
-		shown.update(state);
-		operations.update(state);
-		page.follow(releases, [ shown, operations ]);
+		page.follow(call.releases, [ shown, operations ], state);
 
 		const s = m.section(form.NamedSection, 'main', 'orbyt-sync', _('Settings'));
 
 		s.tab('general', _('General Settings'));
 		s.tab('advanced', _('Advanced Settings'));
 
-		let o = s.taboption('general', form.ListValue, 'channel', _('Channel'));
+		let o = s.taboption('general', form.ListValue, 'channel', _('Release channel'));
 		o.value('stable', _('Stable releases'));
 		o.value('candidate', _('Candidates and stable releases'));
 		o.rmempty = false;

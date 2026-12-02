@@ -12,6 +12,9 @@
 // buttons in LuCI's own widgets, and is drawn again with every new state. No
 // style of its own: the theme draws the pages, the stock theme too.
 
+// The backend's object (web-pages D4).
+const BACKEND = 'luci.orbyt';
+
 // Seconds between two readings of a page's state.
 const INTERVAL = 5;
 
@@ -62,19 +65,18 @@ const Panel = form.AbstractSection.extend({
 return baseclass.extend({
 	Panel,
 
-	// operation(method, params): a function that calls one of the backend's
-	// operations with the given parameters, in their order.
-	operation(method, params) {
-		return rpc.declare({
-			object: 'luci.orbyt',
-			method,
-			params: params ?? []
-		});
+	// operations(declared): the backend's operations a page calls, by name,
+	// each a function that takes its parameters in their declared order:
+	// operations({ pod_logs: [ 'name' ] }).pod_logs('web').
+	operations(declared) {
+		return Object.fromEntries(Object.entries(declared).map(([ method, params ]) =>
+			[ method, rpc.declare({ object: BACKEND, method, params }) ]));
 	},
 
-	// follow(read, panels): read the state every few seconds, and draw it in
-	// each of the panels.
-	follow(read, panels) {
+	// follow(read, panels, state): draw the state in each of the panels, then
+	// read it again every few seconds and draw it anew.
+	follow(read, panels, state) {
+		panels.forEach((panel) => panel.update(state));
 		poll.add(() => read().then((state) => panels.forEach((panel) => panel.update(state))), INTERVAL);
 	},
 
@@ -105,26 +107,42 @@ return baseclass.extend({
 		]);
 	},
 
-	// list(items): items one under the other.
+	// list(items): items one under the other; a dash for none.
 	list(items) {
-		return items.length ? E('div', {}, items.flatMap((item, i) => i ? [ E('br'), item ] : [ item ])) : '-';
+		return items?.length ? E('div', {}, items.flatMap((item, i) => i ? [ E('br'), item ] : [ item ])) : '-';
 	},
 
-	// log(lines): a tool's last lines in the system log.
-	log(lines) {
-		return lines?.length ? E('pre', { 'class': 'command-output' }, [ lines.join('\n') ]) : E('em', {}, [ _('No recent messages.') ]);
+	// messages(lines): a tool's last lines in the system log, the panel's whole
+	// width under its state; nothing when there are none.
+	messages(lines) {
+		return lines?.length ? E('div', {}, [
+			E('h4', {}, [ _('Recent messages') ]),
+			E('pre', { 'class': 'command-output' }, [ lines.join('\n') ])
+		]) : '';
 	},
 
-	// action(title, buttons, description): an operation as LuCI's form draws a
-	// button: its title, then its buttons and what they do.
-	action(title, buttons, description) {
+	// field(title, contents, description): a title and what it names, as
+	// LuCI's form draws an option: a field of a dialog, or an operation's
+	// buttons.
+	field(title, contents, description) {
 		return E('div', { 'class': 'cbi-value' }, [
 			E('label', { 'class': 'cbi-value-title' }, [ title ]),
 			E('div', { 'class': 'cbi-value-field' }, [
-				...buttons.flatMap((button) => [ button, ' ' ]),
+				...[ contents ].flat(),
 				description ? E('div', { 'class': 'cbi-value-description' }, [ description ]) : ''
 			])
 		]);
+	},
+
+	// action(title, buttons, description): an operation: its title, then its
+	// buttons and what they do.
+	action(title, buttons, description) {
+		return this.field(title, this.buttons(buttons), description);
+	},
+
+	// buttons(buttons): buttons side by side, in a table's cell as in a form.
+	buttons(buttons) {
+		return buttons.flatMap((button, i) => i ? [ ' ', button ] : [ button ]);
 	},
 
 	// button(role, text, handle, disabled): a button of LuCI's role (action,
@@ -138,24 +156,46 @@ return baseclass.extend({
 		}, [ text ]);
 	},
 
+	// footer(text, handle): a page's one button below its settings, where
+	// LuCI's footer puts Save & Apply, for a page whose settings are not UCI's.
+	footer(text, handle) {
+		return E('div', { 'class': 'cbi-page-actions' }, [
+			E('button', { 'class': 'btn cbi-button cbi-button-apply important', 'click': ui.createHandlerFn(this, handle) }, [ text ])
+		]);
+	},
+
+	// input(type, placeholder): a text field of a dialog, which the browser
+	// neither fills nor corrects.
+	input(type, placeholder) {
+		return E('input', {
+			'type': type,
+			'class': 'cbi-input-text',
+			'placeholder': placeholder ?? '',
+			'autocomplete': 'off',
+			'spellcheck': 'false'
+		});
+	},
+
 	// bytes(n): a size in binary units.
 	bytes(n) {
 		return n != null ? '%1024.2mB'.format(n) : null;
 	},
 
-	// time(seconds): a moment as the browser writes it.
-	time(seconds) {
-		return seconds ? new Date(seconds * 1000).toLocaleString() : null;
+	// time(at): a moment, in seconds since the epoch or as an ISO time, as the
+	// browser writes it; null for none or Go's zero time.
+	time(at) {
+		const ms = typeof at == 'number' ? at * 1000 : Date.parse(at ?? '');
+
+		return ms > 0 ? new Date(ms).toLocaleString() : null;
 	},
 
-	// done(result, success): what an operation answered: its failure as a
-	// notification, its success as a short one when it has a message.
+	// done(result, success, failures): what an operation answered: its failure
+	// as a notification, said as failures names it, with what the command
+	// said; its success as a short one when there is a message for it.
 	done(result, success, failures) {
 		if (result?.error) {
-			const said = failures?.[result.error] ?? _('The operation failed.');
-
 			ui.addNotification(null, [
-				E('p', {}, [ said ]),
+				E('p', {}, [ failures?.[result.error] ?? _('The operation failed.') ]),
 				result.output ? E('pre', {}, [ result.output ]) : ''
 			], 'danger');
 
@@ -168,14 +208,13 @@ return baseclass.extend({
 		return true;
 	},
 
-	// ask(title, body, confirm, run, ready): ask before what cannot be undone
-	// (web-pages D7). The modal says what will happen; run() runs only from its
-	// confirming button, which closes it first, and which ready(), when given,
-	// enables once it holds.
-	ask(title, body, confirm, run, ready) {
+	// dialog(role, title, body, confirm, run, ready): a modal whose confirming
+	// button, of LuCI's role, closes it and runs run(); ready(), when given,
+	// enables the button while it holds, as the fields change.
+	dialog(role, title, body, confirm, run, ready) {
 		const go = E('button', {
-			'class': 'cbi-button cbi-button-negative important',
-			'disabled': ready ? '' : null,
+			'class': `cbi-button cbi-button-${role} important`,
+			'disabled': ready && !ready() ? '' : null,
 			'click': () => {
 				ui.hideModal();
 
@@ -190,12 +229,24 @@ return baseclass.extend({
 			])
 		]);
 
-		if (ready) {
-			const check = () => { go.disabled = !ready(); };
+		if (ready)
+			document.querySelectorAll('.modal input').forEach((input) => [ 'input', 'change' ].forEach((event) =>
+				input.addEventListener(event, () => { go.disabled = !ready(); })));
+	},
 
-			document.querySelectorAll('.modal input').forEach((input) => input.addEventListener('input', check));
-			document.querySelectorAll('.modal input').forEach((input) => input.addEventListener('change', check));
-		}
+	// ask(title, body, confirm, run, ready): ask before what cannot be undone
+	// (web-pages D7): a dialog that says what will happen, its confirming
+	// button in the danger role.
+	ask(title, body, confirm, run, ready) {
+		this.dialog('negative', title, body, confirm, run, ready);
+	},
+
+	// show(title, body): a modal that only shows, closed by its button.
+	show(title, body) {
+		ui.showModal(title, [
+			...body,
+			E('div', { 'class': 'right' }, [ E('button', { 'class': 'cbi-button', 'click': ui.hideModal }, [ _('Close') ]) ])
+		]);
 	},
 
 	// rebooting(text): wait for the router to come back, as LuCI's own reboot

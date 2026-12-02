@@ -27,6 +27,7 @@ from orbyt_tests.device.ab import boot_area_sha256, other, slot, slot_sha256
 from orbyt_tests.device.pages import page_answer
 from orbyt_tests.device.paths import scratch
 from orbyt_tests.device.storage import MOUNT, wait_mounted
+from orbyt_tests.device.trust import trust_ca, trust_keys
 from orbyt_tests.model.boards import load_all
 from orbyt_tests.model.data import read_json, write_json
 from orbyt_tests.model.outputs import RELEASE_FILE, Manifest, Release
@@ -603,7 +604,9 @@ def test_a_sync_from_the_page(stand_in: Releases, data_disk: Disk) -> None:
 
 
 @spec(CAPABILITY, "Releases in the web interface", "Upgrade from the page")
-def test_an_upgrade_from_the_page(stand_in: Releases, data_disk: Disk) -> None:
+def test_an_upgrade_from_the_page(
+    stand_in: Releases, data_disk: Disk, release_keys: Keys | None
+) -> None:
     del data_disk  # the local repository's place
     router = stand_in.router
     stand_in.synced()
@@ -623,6 +626,12 @@ def test_an_upgrade_from_the_page(stand_in: Releases, data_disk: Disk) -> None:
         timeout=CONFIRM_TIMEOUT,
         every=2,
     )
+    # The sandbox's CA and the session's release keys are no
+    # configuration of the router's, and the upgrade kept neither: the
+    # module's later syncs need both again, as after a drill's upgrade.
+    trust_ca(router, stand_in.online.network.layout.pki)
+    if release_keys is not None:
+        trust_keys(router, release_keys)
 
 
 @spec(

@@ -338,8 +338,8 @@ def test_the_containers_page_shows_the_running_pod(pod: Online) -> None:
 def test_a_pod_stopped_and_started_from_the_page(pod: Online) -> None:
     router = pod.router
     app.wait_running(router)
-    stop = {"name": app.POD, "action": "stop"}
-    assert page_answer(router, "pod", stop) == {"ok": True}
+    named = {"name": app.POD}
+    assert page_answer(router, "pod_stop", named) == {"ok": True}
     until(
         lambda: app.running(router) is None,
         timeout=app.START_TIMEOUT,
@@ -348,16 +348,14 @@ def test_a_pod_stopped_and_started_from_the_page(pod: Online) -> None:
     stopped = _shown(router)
     assert stopped["state"] != "Running"
     assert [container["state"] for container in stopped["containers"]] == ["exited"]
-    start = {"name": app.POD, "action": "start"}
-    assert page_answer(router, "pod", start) == {"ok": True}
+    assert page_answer(router, "pod_start", named) == {"ok": True}
     app.wait_running(router)
     assert _fetch(pod.client(), f"http://{app.ADDRESS}/") == f"{app.POD}\n"
-    # An action or a Pod the page does not offer is refused.
-    for refused in (
-        {"name": app.POD, "action": "rm"},
-        {"name": "../web", "action": "stop"},
-    ):
-        assert page_answer(router, "pod", refused) == {"error": "pod"}, refused
+    # A Pod neither declared nor known to podman is refused, a path too.
+    for operation in ("pod_start", "pod_stop", "pod_restart"):
+        for name in ("../web", "missing"):
+            answer = page_answer(router, operation, {"name": name})
+            assert answer == {"error": "pod"}, (operation, name)
 
 
 @spec(CAPABILITY, "The Pods in the web interface", "A Pod's logs and declaration")
@@ -365,7 +363,7 @@ def test_a_pod_s_logs_and_declaration_from_the_page(pod: Online) -> None:
     router = pod.router
     app.wait_running(router)
     # uhttpd logs nothing of a request: the line is the container's own.
-    line = f"from the page's test {time.time_ns()}"
+    line = f"from the page test {time.time_ns()}"
     router.run(f"podman exec {app.CONTAINER} sh -c 'echo {line} >/proc/1/fd/1'")
 
     def shown_logs() -> str | None:

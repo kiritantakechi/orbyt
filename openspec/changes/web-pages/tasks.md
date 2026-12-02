@@ -6,7 +6,7 @@
 
   Verify: the unit tests pass; `just check` passes.
 
-- [ ] 1.2 Add `tests/firmware/test_web_pages.py` with the scenarios of `firmware/web-pages` the router and the repository show: no session refused, the grants, every string translated, no stylesheet or style.
+- [ ] 1.2 Add `tests/firmware/test_web_pages.py` with the scenarios of `firmware/web-pages` the router and the repository show: no session refused, the grants, every string translated, no stylesheet or style; run it in the system suite of `build.yml` (build/ci "Every test in one job").
 
   Verify: spec-coverage counts the capability's scenarios covered (the browser's in `tests/verified-elsewhere.toml`); the tests pass on the image of 3.x.
 
@@ -24,9 +24,13 @@
 
   Verify: the outcome recorded here; D8 follows it.
 
-- [ ] 2.3 On the emulated R4S: the fields of `tailscale status --json` and `tailscale debug prefs`, logged in to the sandbox's tailnet and logged out.
+- [x] 2.3 On the emulated R4S: the commands D9 runs with the image's Tailscale, logged in to the sandbox's tailnet and logged out: `tailscale status --json` and `get --json`, a login through a link and with a key file, `set`, `down`, a bare `up`, `logout`.
 
-  Verify: the outcome recorded here; D5's Tailscale page reads them.
+  Checked on 2026-12-02 outside the router, with Tailscale 1.104.5 (the image's is 1.104.6) and headscale 0.29.7, the backend's Tailscale operations run by ucode against them: `get --json` names the settings as `set` takes them; a login without a key leaves its link in `AuthURL` and completes when headscale registers it, after its command stopped waiting too; a login with `--reset` and the settings as flags keeps them; a key file of mode 0600 is read and removed; a new login stops the one that waits; `down` gives `Stopped` and a bare `up` `Running` within a second; `logout` resets the settings to the defaults; the backend refuses a default route, a name that is no DNS label, a login while logged in and a connect while logged out.
+
+  Then on the emulated R4S, with the image's Tailscale 1.104.6, from the page in a browser against the same headscale: a login through the link, the name, the LAN route and the acceptance of routes set, the route approved and shown so within ten seconds, a disconnect and a connect, a logout to the defaults, and a login with a key that kept the settings set before it, no key file left and the key nowhere in the log. The router showed one difference: musl's patterns repeat at most 255 times, so the backend counts an auth key's length apart from its pattern.
+
+  Verify: the outcome recorded here; D9 follows it.
 
 ## 3. The image (design D1 to D9)
 
@@ -42,11 +46,11 @@
 
   Verify: the releases' scenarios pass on the emulator.
 
-- [ ] 3.4 The Data disk page, `disk`, `disk_setup`, `disk_adopt`, `snapshot`, and `orbyt-data disks` and `adopt` (D4).
+- [ ] 3.4 The Data disk page, `disk`, `disk_snapshot`, `disk_init`, `disk_adopt`, and `orbyt-data disks` and `adopt` (D4).
 
   Verify: the data disk's scenarios pass on the emulator.
 
-- [ ] 3.5 The Containers page and `pods`, `pod`, `pod_logs`, `pod_declaration`, `pods_apply`.
+- [ ] 3.5 The Containers page and `pods`, `pod_start`, `pod_stop`, `pod_restart`, `pod_logs`, `pod_declaration`, `pods_apply`.
 
   Verify: the containers' scenarios pass on the emulator.
 
@@ -54,7 +58,7 @@
 
   Verify: the NAT's scenarios pass on the emulator.
 
-- [ ] 3.7 The Tailscale page and `tailscale` (D9).
+- [ ] 3.7 The Tailscale page and `tailscale`, `tailscale_login`, `tailscale_logout`, `tailscale_up`, `tailscale_down`, `tailscale_set` (D9).
 
   Verify: the Tailscale scenarios pass on the emulator.
 
@@ -66,6 +70,10 @@
 
   Verify: the QoS scenarios pass; 2.2's outcome holds.
 
+- [ ] 3.10 One naming across the package: each page's view, menu entry and reading operation by one name, each acting operation by its page and the command it runs (D2, D4); every view built from the shared module's parts (D3).
+
+  Verify: the grants' scenario names every operation the backend lists; `just check` passes.
+
 ## 4. Verification
 
 - [ ] 4.1 Run the change's tests and the suites of its capabilities on the emulated R4S.
@@ -73,6 +81,8 @@
   Verify: every test of the change passes, and the capabilities' other tests still do.
 
 - [ ] 4.2 In a browser on the emulated router: each page in the image's theme and in the stock theme, light and dark, at 1280 and 375 pixels; the switch, the upgrade and the set-up cancelled in their modals; the NAT page refusing a range over the ephemeral ports; the QoS page's classes. Record the browser-verified scenarios.
+
+  Done on 2026-12-02 but for the QoS page's classes, whose bars need traffic the emulator's WAN does not carry: the page opened without error in both themes.
 
   Verify: each scenario holds as written; `tests/verified-elsewhere.toml` records them with what was seen.
 
