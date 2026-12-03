@@ -742,7 +742,7 @@ Problem: the updater's functions put a service's password among a process's argu
 
 Why it matters here: the Cloudflare API token that updates the WAN's records may edit the zone's DNS, and services/dynamic-dns requires that it appear in no process's arguments (dynamic-dns D4).
 
-What the patch does: `urlencode` gives awk the string in its environment (`ENVIRON`), which only root can read, and the same awk masks the password in a log line, replacing it as it is written. A password with a backslash is thereby encoded as it is, where `-v` interpreted escapes, and one with a character special to `sed` is masked. `PKG_RELEASE` goes to 3.
+What the patch does: `urlencode` gives awk the string in its environment (`ENVIRON`), which only root can read, and the same awk masks the password in a log line, replacing it as it is written. A password with a backslash is thereby encoded as it is, where `-v` interpreted escapes, and one with a character special to `sed` is masked. `PKG_RELEASE` goes to 2.
 
 Verification log: 2026-11-28, on the emulated R4S, awk and sed recording their arguments through an update (`tests/services/test_dynamic_dns.py`, "No process's arguments"): before the patch awk's arguments held the token, as `-v str=<token>`.
 
@@ -754,7 +754,7 @@ Problem: the Cloudflare provider puts the API token, or the account's e-mail add
 
 Why it matters here: as for patch 0019: the token must be in no process's arguments (dynamic-dns D5).
 
-What the patch does: before each request the provider writes the headers to `<run directory>/<section>.hdr`, readable by root alone, cURL reads them from it (`--header @file`, cURL 7.55), and the provider removes the file after the request. The command line it logs names the file. An updater killed during a request leaves the file, root's alone on the run directory's tmpfs, until its next request writes it anew. `PKG_RELEASE` goes to 4.
+What the patch does: before each request the provider writes the headers to `<run directory>/<section>.hdr`, readable by root alone, cURL reads them from it (`--header @file`, cURL 7.55), and the provider removes the file after the request. The command line it logs names the file. An updater killed during a request leaves the file, root's alone on the run directory's tmpfs, until its next request writes it anew. `PKG_RELEASE` goes to 3.
 
 Verification log: 2026-11-28, on the emulated R4S, the stand-in for Cloudflare's API holding its answer (the same test): before the patch cURL's command line held the token while the request waited.
 
@@ -766,7 +766,7 @@ Problem: an updater reads its section's options once, as it starts, and procd re
 
 Why it matters here: the config push and LuCI both apply the configuration by a reload, and services/dynamic-dns requires that a changed configuration take effect (dynamic-dns D6).
 
-What the patch does: the init script names `/etc/config/ddns` as each instance's file, so procd restarts the instances on a reload once the file changed. `PKG_RELEASE` goes to 5.
+What the patch does: the init script names `/etc/config/ddns` as each instance's file, so procd restarts the instances on a reload once the file changed. `PKG_RELEASE` goes to 4.
 
 Verification log: 2026-11-28, on the emulated R4S: before the patch both updaters ran on with their process ids twenty seconds after a token's change and `reload_config`, and "A new token" saw no request with the new token within a minute.
 
@@ -934,7 +934,7 @@ Problem: an updater checks its record as it starts and then sleeps for its check
 
 Why it matters here: a redial takes a few seconds from the WAN's going down to its coming up, and the IPv6 interface, an alias on the WAN's device, goes down first: the WAN's `ifdown` waits behind the scripts of that event, the firewall's reload, the accounting's and the port mapper's among them. On a slow or busy router they take longer than the redial. The release verification of 2026-11-30 (build 46311665624) failed on the R4S that way: a minute after a redial the A record held the old address (dynamic-dns-ifup).
 
-What the patch does: on `ifup` the script stops the service's updater, sleeps a second and starts it, the sequence it already had for an `ifupdate` with new addresses, which now takes the same path; the pause is for the updater that ends, whose exit handler removes the section's data files. Where no updater runs, the stop does nothing. `PKG_RELEASE` goes to 6. The cost is a second in netifd's hotplug queue for each service at its interface's `ifup`.
+What the patch does: on `ifup` the script stops the service's updater, sleeps a second and starts it, the sequence it already had for an `ifupdate` with new addresses, which now takes the same path; the pause is for the updater that ends, whose exit handler removes the section's data files. Where no updater runs, the stop does nothing. `PKG_RELEASE` goes to 5. The cost is a second in netifd's hotplug queue for each service at its interface's `ifup`.
 
 Verification log: 2026-11-30, on the emulated R4S, before the patch. On four loaded cores, as a slow CI runner has them, the WAN came up at 03:10:50 after a redial; 72 s later the A service's log ended at the wait it began before the redial, with no stop and no start, while the AAAA service's log held its stop at 03:10:56 and its start at 03:11:38. Unloaded, with the script run for `ifup` of `wan` alone and the A record on another address (`tests/services/test_dynamic_dns.py`, `test_an_ifup_alone_has_the_record_checked`), the record was not written and the A service's log showed no stop and no start. With the patch, the same day: the services suite and the reviewed-warnings register's tests passed on the R4S (86 passed, 2 skipped), the dynamic DNS module and the register's on the R6S (16 passed, 2 skipped), 49 warnings of the register's kinds in each build, as before. On the four loaded cores the module passed twice (11 passed); in the run whose logs were read from the router, the WAN came up at 05:51:30, the A service's updater was stopped at 05:51:54 and started at 05:52:01, and the record held the new address at 05:52:44, 74 s after the WAN came up.
 
