@@ -53,9 +53,10 @@ Upstream-Status: Pending
  crates/honk-core/src/native_api/offline.rs    |  50 +++++
  .../src/native_api/offline/admission.rs       |  17 +-
  crates/honk-core/src/routing/geo.rs           |  54 ++++-
- doc/en/reference/cli.md                       |   1 +
- doc/zh/reference/cli.md                       |   1 +
- 7 files changed, 330 insertions(+), 10 deletions(-)
+ doc/en/reference/cli.md                       |  15 ++
+ doc/zh-TW/reference/cli.md                    |  15 ++
+ doc/zh/reference/cli.md                       |  15 ++
+ 8 files changed, 373 insertions(+), 10 deletions(-)
  create mode 100644 crates/honk-core/src/check.rs
 
 diff --git a/crates/honk-core/src/check.rs b/crates/honk-core/src/check.rs
@@ -252,7 +253,7 @@ index 0000000..3e298ba
 +    }
 +}
 diff --git a/crates/honk-core/src/lib.rs b/crates/honk-core/src/lib.rs
-index 146372c..67e1879 100644
+index f555c09..d49f00b 100644
 --- a/crates/honk-core/src/lib.rs
 +++ b/crates/honk-core/src/lib.rs
 @@ -14,6 +14,8 @@ mod audit;
@@ -264,7 +265,7 @@ index 146372c..67e1879 100644
  #[cfg(feature = "clash-api")]
  pub mod clash_api;
  pub mod config_diagnostics;
-@@ -189,6 +191,8 @@ pub enum ClashCommand {
+@@ -259,6 +261,8 @@ pub enum ClashCommand {
      },
      /// Ask the running instance to reload its configured file
      Reload,
@@ -273,7 +274,7 @@ index 146372c..67e1879 100644
      /// Read the configuration db
      Config {
          #[command(subcommand)]
-@@ -324,6 +328,32 @@ pub async fn handle_clash_command(cli: &Cli) -> anyhow::Result<()> {
+@@ -394,6 +398,32 @@ pub async fn handle_clash_command(cli: &Cli) -> anyhow::Result<()> {
                  println!("No administrator was set up");
              }
          }
@@ -307,7 +308,7 @@ index 146372c..67e1879 100644
              let pid = request_reload(std::path::Path::new(INSTANCE_LOCK_PATH))?;
              println!("Reload requested for honk-core process {pid}");
 diff --git a/crates/honk-core/src/native_api/offline.rs b/crates/honk-core/src/native_api/offline.rs
-index 701ea38..b95cdce 100644
+index 8f9adcd..3e9c927 100644
 --- a/crates/honk-core/src/native_api/offline.rs
 +++ b/crates/honk-core/src/native_api/offline.rs
 @@ -99,6 +99,56 @@ pub(crate) fn validate_for_coordinator(
@@ -404,7 +405,7 @@ index 85f44e7..097bf13 100644
              .parse()
              .map_err(|cause| dependency_error(source, "dns", cause))?;
 diff --git a/crates/honk-core/src/routing/geo.rs b/crates/honk-core/src/routing/geo.rs
-index 564fc3f..b43178c 100644
+index e4821cc..337cc8e 100644
 --- a/crates/honk-core/src/routing/geo.rs
 +++ b/crates/honk-core/src/routing/geo.rs
 @@ -187,11 +187,47 @@ impl std::fmt::Debug for GeoSourceSet {
@@ -471,7 +472,7 @@ index 564fc3f..b43178c 100644
          tracing::warn!(
              asset = name,
              "required geo asset not found; dependent geo matchers are unavailable"
-@@ -1502,9 +1538,15 @@ mod scan_tests {
+@@ -1510,9 +1546,15 @@ mod scan_tests {
          let missing = directory.path().join("missing-geosite.dat");
          let name = missing.to_str().unwrap();
          tracing::subscriber::with_default(subscriber, || {
@@ -490,26 +491,101 @@ index 564fc3f..b43178c 100644
          let output = std::fs::read_to_string(output.path()).unwrap();
          assert!(output.contains("WARN"));
 diff --git a/doc/en/reference/cli.md b/doc/en/reference/cli.md
-index 53a8259..244e131 100644
+index 6f923c5..c15a924 100644
 --- a/doc/en/reference/cli.md
 +++ b/doc/en/reference/cli.md
-@@ -56,6 +56,7 @@ Levels carry fixed meanings, so the default `info` stays low-rate:
+@@ -116,6 +116,7 @@ Levels carry fixed meanings, so the default `info` stays low-rate:
  
- | Command | Current behavior | Persistence / runtime effect |
- | --- | --- | --- |
-+| `check` | Admits the `-c` entry, a `.dae` file, offline as a start would: parses it with its includes, validates it and compiles its routing and DNS against the assets it finds, the data directory's first. A required geodata file that is missing is a warning, as a start runs without it (its rules match nothing until it is fetched); the native API refuses such a candidate. Prints each finding to standard error as `<file>[:line[:column]]: <severity>[<code>]: <setting>: <message>`, without values, and exits nonzero when a start would refuse the configuration. Needs `native-api`; refused with `--store db`. | Nothing is bound, attached, created or written, and no running engine is contacted. |
- | `reload` | Reads the PID from the locked `/run/honk-core.lock` and sends `SIGHUP`. | Reports successful signal delivery only. The running process later logs `applied` or `rejected`. Mock instances do not own the lock. |
- | `mode <rule\|global\|direct>` | Loads `--config`, assigns the supplied string to `experimental.clash_api.default_mode`, and validates before rewriting structured-format files. `.dae` files are rejected unchanged because the writer cannot preserve dae syntax, comments, or includes; edit those sources directly or use `.toml`, `.yaml`, or `.json`. | File-only; it does not contact the running engine or change dial mode. The accepted strings differ from the normal dial-mode values `ip`, `domain`, `domain+`, and `domain++`. |
- | `proxy <group> <node>` | Checks that the group and node names each exist, then prints the requested selection. It does not check membership. | Nothing is written and no running engine is contacted. |
+ | Key | Meaning |
+ | --- | --- |
++| `check` | Admit the `-c` entry offline, as a start would, and report what it finds. See [`check`](#check). |
+ | `reload` | Send `SIGHUP` to the process that holds the engine lock. See [`reload`](#reload). |
+ | `mode` | Write the supplied string into `experimental.clash_api.default_mode` in a structured-format file. See [`mode`](#mode). |
+ | `proxy` | Print the requested selection for a group and a node. See [`proxy`](#proxy). |
+@@ -125,6 +126,20 @@ Levels carry fixed meanings, so the default `info` stays low-rate:
+ 
+ With `--store db`, `proxy` and `delay` read the active revision and need a `native-api` build; `mode` refuses.
+ 
++#### check
++
++```text
++honk-core --config PATH check
++```
++
++Admits the `-c` entry, a `.dae` file, offline as a start would: parses it with its includes, validates it, and compiles its routing and DNS against the assets it finds, the data directory's first.
++
++A required geodata file that is missing is a warning: a start runs without it, and its rules match nothing until it is fetched. The native API refuses such a candidate.
++
++Each finding goes to standard error as `<file>[:line[:column]]: <severity>[<code>]: <setting>: <message>`, without values. The exit status is nonzero when a start would refuse the configuration.
++
++Needs a `native-api` build, and refuses `--store db`. Nothing is bound, attached, created or written, and no running engine is contacted.
++
+ #### reload
+ 
+ ```text
+diff --git a/doc/zh-TW/reference/cli.md b/doc/zh-TW/reference/cli.md
+index bb4431c..a24b016 100644
+--- a/doc/zh-TW/reference/cli.md
++++ b/doc/zh-TW/reference/cli.md
+@@ -116,6 +116,7 @@ honk-core --store db --data-dir /var/lib/honk
+ 
+ | Key | 含義 |
+ | --- | --- |
++| `check` | 像啟動時那樣離線接納 `-c` 入口，報告發現的問題。見 [`check`](#check)。 |
+ | `reload` | 向持有引擎鎖的行程送出 `SIGHUP`。見 [`reload`](#reload)。 |
+ | `mode` | 把引數字串寫進結構化格式檔案的 `experimental.clash_api.default_mode`。見 [`mode`](#mode)。 |
+ | `proxy` | 列印按請求做出的群組和節點選擇。見 [`proxy`](#proxy)。 |
+@@ -125,6 +126,20 @@ honk-core --store db --data-dir /var/lib/honk
+ 
+ 用 `--store db` 時，`proxy` 和 `delay` 讀目前修訂版本，建置時需要包含 `native-api`；`mode` 會拒絕執行。
+ 
++#### check
++
++```text
++honk-core --config PATH check
++```
++
++像啟動時那樣離線接納 `-c` 入口（`.dae` 檔案）：連同其 include 解析、驗證，並以找到的資源（資料目錄優先）編譯路由與 DNS。
++
++缺少所需的 geodata 檔案只是警告：啟動時沒有它也照常執行，相關規則在檔案下載前不比對任何流量。原生 API 則會拒絕這樣的候選設定。
++
++每條發現以 `<檔案>[:行[:欄]]: <等級>[<代碼>]: <設定項>: <說明>` 輸出到標準錯誤，不含取值。啟動會拒絕該設定時以非零狀態結束。
++
++建置時需要包含 `native-api`；`--store db` 時拒絕執行。不繫結、不掛載、不建立也不寫入任何內容，不聯絡執行中的引擎。
++
+ #### reload
+ 
+ ```text
 diff --git a/doc/zh/reference/cli.md b/doc/zh/reference/cli.md
-index 4f630a6..88a7e81 100644
+index d12c825..1c2d97d 100644
 --- a/doc/zh/reference/cli.md
 +++ b/doc/zh/reference/cli.md
-@@ -56,6 +56,7 @@ CLI 与 Clash API 共用构建时版本号：发布构建使用 GitHub 标签名
+@@ -116,6 +116,7 @@ honk-core --store db --data-dir /var/lib/honk
  
- | 命令 | 当前行为 | 持久化 / 运行时影响 |
- | --- | --- | --- |
-+| `check` | 像启动时那样离线接纳 `-c` 入口（`.dae` 文件）：连同其 include 解析、校验，并以找到的资源（数据目录优先）编译路由与 DNS。缺少所需的 geodata 文件只是警告，因为启动时没有它也照常运行（相关规则在文件下载前不匹配任何流量）；原生 API 则会拒绝这样的候选配置。每条发现以 `<文件>[:行[:列]]: <级别>[<代码>]: <设置项>: <说明>` 输出到标准错误，不含取值；启动会拒绝该配置时以非零状态退出。需要 `native-api`；`--store db` 时拒绝执行。 | 不绑定、不挂载、不创建也不写入任何内容，不联系正在运行的引擎。 |
- | `reload` | 从已加锁的 `/run/honk-core.lock` 读取 PID 并发送 `SIGHUP`。 | 只报告信号成功送达；运行中进程随后记录 `applied` 或 `rejected`。mock 实例不持有该锁。 |
- | `mode <rule\|global\|direct>` | 加载 `--config`，将参数字符串赋给 `experimental.clash_api.default_mode`，并在重写结构化格式文件前完成校验。`.dae` 文件会被拒绝且保持不变，因为 writer 无法保留 dae 语法、注释或 include；请直接编辑这些源文件，或使用 `.toml`、`.yaml`、`.json`。 | 仅修改文件；不联系运行中的引擎，也不更改 dial mode。接受的字符串不同于正常 dial mode 值 `ip`、`domain`、`domain+`、`domain++`。 |
- | `proxy <group> <node>` | 检查组名和节点名各自存在，然后打印请求的选择；不检查节点是否属于该组。 | 不写入任何内容，也不联系运行中的引擎。 |
+ | Key | 含义 |
+ | --- | --- |
++| `check` | 像启动时那样离线接纳 `-c` 入口，报告发现的问题。见 [`check`](#check)。 |
+ | `reload` | 给持有引擎锁的进程发送 `SIGHUP`。见 [`reload`](#reload)。 |
+ | `mode` | 把参数字符串写进结构化格式文件的 `experimental.clash_api.default_mode`。见 [`mode`](#mode)。 |
+ | `proxy` | 打印按请求做出的组和节点选择。见 [`proxy`](#proxy)。 |
+@@ -125,6 +126,20 @@ honk-core --store db --data-dir /var/lib/honk
+ 
+ 用 `--store db` 时，`proxy` 和 `delay` 读当前修订版本，构建时需要包含 `native-api`；`mode` 会拒绝执行。
+ 
++#### check
++
++```text
++honk-core --config PATH check
++```
++
++像启动时那样离线接纳 `-c` 入口（`.dae` 文件）：连同其 include 解析、校验，并以找到的资源（数据目录优先）编译路由与 DNS。
++
++缺少所需的 geodata 文件只是警告：启动时没有它也照常运行，相关规则在文件下载前不匹配任何流量。原生 API 则会拒绝这样的候选配置。
++
++每条发现以 `<文件>[:行[:列]]: <级别>[<代码>]: <设置项>: <说明>` 输出到标准错误，不含取值。启动会拒绝该配置时以非零状态退出。
++
++构建时需要包含 `native-api`；`--store db` 时拒绝执行。不绑定、不挂载、不创建也不写入任何内容，不联系运行中的引擎。
++
+ #### reload
+ 
+ ```text
