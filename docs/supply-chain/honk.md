@@ -1,19 +1,19 @@
 # honk: review of the forks and the build's dependencies
 
-Reviewed: 2026-11-13 (honk-datapath task 9.1). honk v0.1.0-beta.6 takes four crates from the git repositories of one owner, `Glassyiris`, who is honk's principal author: boring-sys (its BoringSSL bindings) from `Glassyiris/boring-sys`, and quinn, quinn-proto and quinn-udp (its QUIC stack) from `Glassyiris/quinn`. The review also covers the crates honk's lockfiles pin, doona (the web UI honk embeds) with its npm dependencies, and bpf-linker, the host tool that links honk's eBPF object.
+Reviewed: 2026-11-13 (honk-datapath task 9.1), for v0.1.0-beta.6; re-reviewed 2026-12-03 for v0.1.0-beta.7 ([below](#re-review-v010-beta7)). honk takes four crates from the git repositories of one owner, `Glassyiris`, who is honk's principal author: boring-sys (its BoringSSL bindings) from `Glassyiris/boring-sys`, and quinn, quinn-proto and quinn-udp (its QUIC stack) from `Glassyiris/quinn`. The review also covers the crates honk's lockfiles pin, doona (the web UI honk embeds) with its npm dependencies, and bpf-linker, the host tool that links honk's eBPF object.
 
-Subject: honk v0.1.0-beta.6, tag `v0.1.0-beta.6` (annotated, signed by Zakkaus; GitHub reports the signature valid), commit `64848881b7304e250e7a25422f4f1d86a5975eca`, the version `feed/net/honk/Makefile` packages (`honk-0.1.0-beta.6.tar.gz`, sha256 `cfddedeafa349d0bdfaebd792d6f15c9f31de46a051e5a0692749a74f69d8e6d`). The recipe builds `crates/honk-core` with `--no-default-features` and the features `ebpf,native-ui,jemalloc,rprx`; its patches (`feed/net/honk/patches`) change honk-core's build script and add a command, and touch no dependency.
+Subject of the first review: honk v0.1.0-beta.6, tag `v0.1.0-beta.6` (annotated, signed by Zakkaus; GitHub reports the signature valid), commit `64848881b7304e250e7a25422f4f1d86a5975eca`, the version `feed/net/honk/Makefile` packaged then (`honk-0.1.0-beta.6.tar.gz`, sha256 `cfddedeafa349d0bdfaebd792d6f15c9f31de46a051e5a0692749a74f69d8e6d`). The recipe builds `crates/honk-core` with `--no-default-features` and the features `ebpf,native-ui,jemalloc,rprx`; its patches (`feed/net/honk/patches`) change honk-core's build script and add a command, and touch no dependency.
 
 ## What the build takes
 
 | Input | Source | Pin |
 |---|---|---|
-| honk | `daeuniverse/honk`, tag archive | commit `64848881b730`, `PKG_HASH` above |
+| honk | `daeuniverse/honk`, tag archive | commit `f7415d0ac505` (v0.1.0-beta.7), `PKG_HASH` in the re-review |
 | honk-core's crates | crates.io, honk's `Cargo.lock` | 456 crates, a sha256 each |
 | boring-sys 5.2.0 | `Glassyiris/boring-sys`, git | rev `3beb573b65ecaa69b7eefe3c2fecd074b97facd2` |
-| quinn 0.11.12, quinn-proto 0.11.19, quinn-udp 0.5.16 | `Glassyiris/quinn`, git | rev `11f1de84c28305a3c98ace6d681c35219a8d1e6c` |
+| quinn 0.11.12, quinn-proto 0.11.19, quinn-udp 0.5.16 | `Glassyiris/quinn`, git | rev `d98acc02b8c26417a84180a366e1eb5b22af2b24` |
 | honk-ebpf's crates | crates.io, `crates/honk-ebpf/Cargo.lock` | 61 crates, a sha256 each |
-| doona 0.1.0-rc.6 | `Zakkaus/doona`, tag archive | commit `4c1f6f3fc152`, `PKG_HASH` below |
+| doona 0.1.0-rc.7 | `Zakkaus/doona`, tag archive | commit `4e8d50407298`, `PKG_HASH` in the re-review |
 | pnpm 11.15.1 | registry.npmjs.org | `HASH` below |
 | doona's npm packages | two pnpm lockfiles | 558 and 217 packages, a sha512 each |
 | bpf-linker 0.11.0 | `aya-rs/bpf-linker`, tag archive (not the crates.io package) | commit `a85291e0d611`, `PKG_HASH` below |
@@ -21,19 +21,19 @@ Subject: honk v0.1.0-beta.6, tag `v0.1.0-beta.6` (annotated, signed by Zakkaus; 
 
 ## Pinned versions
 
-honk names crates.io versions in `[workspace.dependencies]` and swaps in the forks with `[patch.crates-io]` ([Cargo.toml](https://github.com/daeuniverse/honk/blob/64848881b7304e250e7a25422f4f1d86a5975eca/Cargo.toml)):
+honk names crates.io versions in `[workspace.dependencies]` and swaps in the forks with `[patch.crates-io]` ([Cargo.toml](https://github.com/daeuniverse/honk/blob/f7415d0ac505e330cf22bda562719d396e6b9a26/Cargo.toml), v0.1.0-beta.7):
 
 | Item | Value |
 |---|---|
 | `[workspace.dependencies]` (L79–81, L105–106) | `boring = "=5.2.0"` (feature `mlkem`), `boring-sys = "=5.2.0"`, `tokio-boring = "=5.2.0"`, `quinn = "0.11"`, `quinn-proto = "0.11"` |
 | `[patch.crates-io]` (L182) | `boring-sys = { git = "https://github.com/Glassyiris/boring-sys", rev = "3beb573b65ecaa69b7eefe3c2fecd074b97facd2" }` |
-| `[patch.crates-io]` (L186–187) | `quinn` and `quinn-proto` = `{ git = "https://github.com/Glassyiris/quinn", rev = "11f1de84c28305a3c98ace6d681c35219a8d1e6c" }` |
+| `[patch.crates-io]` (L185–186) | `quinn` and `quinn-proto` = `{ git = "https://github.com/Glassyiris/quinn", rev = "d98acc02b8c26417a84180a366e1eb5b22af2b24" }` |
 
 Cargo.lock (L521–523, L2788–2790, L2808–2810, L2832–2834):
 
 ```
 boring-sys 5.2.0     git+https://github.com/Glassyiris/boring-sys?rev=3beb573b65ecaa69b7eefe3c2fecd074b97facd2#3beb573b65ecaa69b7eefe3c2fecd074b97facd2
-quinn 0.11.12        git+https://github.com/Glassyiris/quinn?rev=11f1de84c28305a3c98ace6d681c35219a8d1e6c#11f1de84c28305a3c98ace6d681c35219a8d1e6c
+quinn 0.11.12        git+https://github.com/Glassyiris/quinn?rev=d98acc02b8c26417a84180a366e1eb5b22af2b24#d98acc02b8c26417a84180a366e1eb5b22af2b24
 quinn-proto 0.11.19  (the same source)
 quinn-udp 0.5.16     (the same source)
 ```
@@ -194,7 +194,32 @@ Three commits on the base, 2 files, +217/−0:
 
 ## honk's own downloads at run time
 
-Not part of the forks, but inputs to the running firmware: honk-core fetches subscriptions from their configured URLs (reqwest with rustls and AWS-LC, the platform verifier). With the native API enabled, it updates geodata automatically by default (every 24 hours, from `raw.githubusercontent.com/MetaCubeX/meta-rules-dat` with `fastly.jsdelivr.net` as fallback), checking each file against a sha256 published beside it on the same host: that detects corruption, not a compromised source. The files land in honk's data directory, which the firmware keeps on the data disk while it is mounted and in RAM otherwise (honk-datapath D5). The default connectivity check is `https://www.gstatic.com/generate_204`.
+Not part of the forks, but inputs to the running firmware: honk-core fetches subscriptions from their configured URLs (reqwest with rustls and AWS-LC, the platform verifier). With the native API enabled, it updates geodata automatically by default (since v0.1.0-beta.7 daily at 03:00 local time plus a random delay of up to an hour, before that every 24 hours; from `raw.githubusercontent.com/MetaCubeX/meta-rules-dat` with `fastly.jsdelivr.net` as fallback), checking each file against a sha256 published beside it on the same host: that detects corruption, not a compromised source. The files land in honk's data directory, which the firmware keeps on the data disk while it is mounted and in RAM otherwise (honk-datapath D5). The default connectivity check is `https://www.gstatic.com/generate_204`.
+
+## Re-review: v0.1.0-beta.7
+
+Done on 2026-12-03 for the upgrade from v0.1.0-beta.6, following [Re-check on upgrade](#re-check-on-upgrade). The sections above describe the first review; what changed is here.
+
+Subject: honk v0.1.0-beta.7, tag `v0.1.0-beta.7` (annotated, signed with the EdDSA key `0AC4943F4439EF16594AA895DBC2308D93B80034` that signed v0.1.0-beta.6; the key itself was not checked here), commit `f7415d0ac505e330cf22bda562719d396e6b9a26`, 49 commits after v0.1.0-beta.6; `honk-0.1.0-beta.7.tar.gz`, sha256 `0b262b2021b8de2f2bf69359e1184c6d8f279a55f3d076cc9acfd94d05f194e9` (`PKG_HASH`). doona moves to v0.1.0-rc.7 (tag signed with the same key), commit `4e8d50407298bb71338181607ea3f6ede5689124`, `doona-0.1.0-rc.7.tar.gz`, sha256 `16228a9766096d851f593969cc68495962e052d04358479bd585979b2a0ca30c` (`PKG_HASH`). pnpm 11.15.1 and bpf-linker 0.11.0 stay.
+
+1. **`Cargo.toml`:** `[patch.crates-io]` names the same two repositories. boring-sys stays at `3beb573b`; quinn and quinn-proto move from `11f1de84` to `d98acc02b8c26417a84180a366e1eb5b22af2b24`. boring, boring-sys and tokio-boring are still `=5.2.0`. Apart from the quinn rev, no manifest or build script changes; `rust-toolchain.toml` moves from 1.99.1 to 1.100.0.
+2. **`Cargo.lock`:** 466 packages, as before: 456 from crates.io, each with a checksum, and 4 from git with the full rev. Besides the quinn rev, only url (2.5.8 to 2.5.9) and form_urlencoded (1.2.2 to 1.2.3) move. `cargo tree --locked -e normal,build` with the recipe's features still gives 311 external crates for `aarch64-unknown-linux-musl` and `x86_64-unknown-linux-musl`. honk-ebpf's lockfile is unchanged (63 packages).
+3. **boring-sys base** and 4. **boring-sys changes:** the pin is unchanged, so the first review stands.
+5. **REALITY caller:** `reality.rs` and `tls.rs` change only how handshake errors are reported and how the name for ECH discovery is chosen. The key still comes from `RAND_bytes` per connection and the fixup callback is installed as before; nothing else calls the hooks.
+6. **quinn fork point:** the merge base is still `98c9372f`. The fork is 45 commits ahead of upstream 0.11.x and 22 behind it (`6cbe0883`, 2026-11-29). Upstream `main` (`99b23a40`, 2026-12-02) still has no BBRv3 and none of the flow-control APIs, so there is still no upstream to prefer.
+7. **quinn changes** (`11f1de84` to `d98acc02`): the merge of the fork's #12 (tree identical to the old pin) and two squash merges of the fork's pull requests, both by its owner and signed with GitHub's web-merge key: #13 "report local UDP submission for tracked writes" (2026-11-21) and #14 "Track the accepted suffix of a scatter write" (2026-11-22). About 830 non-test lines added and 170 removed, plus 1,390 test lines. They add an opt-in send receipt: `SendStream::write_with_receipt` and two chunked variants return a `SendReceipt` that resolves once the written bytes have been handed to the local socket. quinn-proto gains two read-only accessors (`Connection::poll_transmit_with_streams`, `SendStream::write_offset`).
+   - **This touches `quinn-udp`**, which the first review found untouched. Its send functions now return the count `sendmsg` reports, and a new `send_with_status` compares that count with what the transmit should produce; the handling of `WouldBlock`, `EMSGSIZE` and logged errors moves into a shared helper with the same effect on Linux. The `sendmsg` calls, the receive path and the `unsafe` blocks are unchanged. quinn's connection driver takes the new path only while a receipt is pending; honk v0.1.0-beta.7 calls none of the receipt APIs, so its sends go through `try_send` as before.
+   - The crypto modules, transport parameters, packet protection, Retry and token code, the assembler, manifests and build scripts are untouched. The added non-test lines have no `unsafe`, FFI, `std::process`, `std::env`, file access, URL or new dependency. `quinn/src/mutex.rs` adds `lock_result`, which hands a poisoned lock to the caller; `lock` still panics on one.
+8. **quinn advisories:** RustSec now has 13 entries for quinn and quinn-proto and 1 for quinn-udp, because the three GitHub advisories of 2026-09-30 received the ids RUSTSEC-2026-0523, -0524 and -0538. All are fixed in releases that are ancestors of the merge base, and none is new since the first review. The 22 upstream commits the fork lacks include "proto: reject a final size below data that was already received", "proto: don't check a repeated RESET_STREAM against flow control again", "proto: discard incoming 0-RTT packets as client" and "quinn: release socket on connection driver drop"; none has an advisory as of 2026-12-03.
+9. **All crates** (cargo-audit 0.23.0 against rustsec/advisory-db at `95ffa3a6`, 2026-12-03; OSV was not queried this time): honk's lockfile matches the three entries of the first review and one new one, **RUSTSEC-2026-0543, chrono 0.4.45, unmaintained**. chrono is in the firmware set through honk-config and honk-core, which use it for node timestamps and the new geodata cron schedule; the entry reports no vulnerability and names no fixed version. honk-ebpf's lockfile matches nothing; bpf-linker's matches only rustix 1.1.3 as before (a dev-dependency, not built). url 2.5.9 and form_urlencoded 1.2.3 are `MIT OR Apache-2.0` without a build script.
+10. **doona:** the tag's commit equals honk's `DOONA_REVISION`. Between rc.6 and rc.7 (16 commits) both lockfiles, both `pnpm-workspace.yaml` files (`allowBuilds`), the Vite configurations and `tools/package.sh` are unchanged; `package.json` changes only its version, and `packageManager` is still `pnpm@11.15.1`. The install-script listing and the licence survey of rc.6 therefore stand. `pnpm audit` (2026-12-03): the lite lockfile has none; the root lockfile has 17 (1 critical, 3 high, 10 moderate, 3 low), all reached only through devDependencies, and none with `--prod`. New since the first review: cross-spawn 7.0.6 (critical, command injection on Windows only, through eslint), a second minimatch 10.2.6 entry (eslint) and terser 5.51.2 (moderate, `sourcesContent` of input source maps leaks into the output). terser is doona's minifier (`minify: 'terser'`), but source maps are off (Vite's default; doona sets none), so there is no `sourcesContent` to leak, and doona's source is public.
+11. **pnpm:** unchanged.
+12. **bpf-linker:** unchanged, and honk's `BPF_LINKER_VERSION` is still 0.11.0. Rust 1.100.1 bundles LLVM 23.1.5, the LLVM major of llvm-sys `231.0.0-rc2`.
+13. **Run-time sources:** geodata now updates on a cron schedule, by default `0 3 * * *` in the system's local time plus a random delay of up to an hour, with the same two sources and the same `.sha256sum` check; a failed update retries after an hour, doubling. The connectivity-check default is unchanged. The Clash API is still a default feature that the recipe leaves out with `--no-default-features`.
+
+**Built and tested:** honk-core, with both forks, builds with Rust 1.100.1, and its unit tests pass apart from those that need IPv6 or the real eBPF object ([patch 001's log](../patches.md#honk-a-prebuilt-ebpf-object)); quinn's own tests were not run.
+
+**Result:** the acceptance stands, with the conditions below unchanged apart from the numbers in 3 and the schedule in 8. The one finding that needs watching is the quinn fork's first change to `quinn-udp`, which honk does not yet exercise; check 7 now covers it.
 
 ## Conclusion
 
@@ -203,12 +228,12 @@ Not part of the forks, but inputs to the running firmware: honk-core fetches sub
 Conditions:
 1. **Build only from the pinned artifacts:** keep `PKG_HASH` and `--locked` (never `RUST_PKG_LOCKED:=0` or `RUST_HOST_LOCKED:=0`), never `cargo update` or override a source for honk, and keep doona's `--frozen-lockfile`.
 2. **Keep the git pins fetchable:** keep `$(DL_DIR)/cargo`, or mirror `Glassyiris/boring-sys` and `Glassyiris/quinn`. The boring-sys commit is reachable only from a non-default branch of a repository its owner can delete.
-3. **Track quinn by hand:** compare every quinn-rs/quinn advisory and 0.11.x release with the fork's branch, since scanners match only the version the fork claims; at this review 11 upstream commits are missing.
+3. **Track quinn by hand:** compare every quinn-rs/quinn advisory and 0.11.x release with the fork's branch, since scanners match only the version the fork claims; at the re-review of 2026-12-03, 22 upstream commits are missing.
 4. **Trust the QUIC peers:** Hysteria2, TUIC and Juicity nodes and DoQ or DoH3 servers can make honk hold far more buffered data than upstream quinn allows; use only nodes and servers you trust.
 5. **Treat BBRv3 as experimental:** if Hysteria2 nodes without an upload rate, or nodes set to `bbr`, misbehave, set `HONK_QUIC_BBR=v1` in honk's environment or choose `cubic` on the node.
 6. **Keep the doona recipe's pnpm settings:** the store passed as `pnpm_config_store_dir`, since pnpm 11 ignores `npm_config_store_dir`; the lite edition installed explicitly with `pnpm -C apps/lite install --frozen-lockfile`, as doona's release does; `PNPM_VERSION` equal to doona's `packageManager`. The build needs registry.npmjs.org for metadata either way.
 7. **Watch BoringSSL and boring releases** for security fixes; one that matters means rebasing the fork, or patching the vendored BoringSSL here.
-8. **honk's geodata auto-update stays as honk ships it** (decided 2026-11-13): with the native API enabled, honk replaces `geoip.dat` and `geosite.dat` every 24 hours from MetaCubeX/meta-rules-dat, jsDelivr as fallback, through its own routing. Rules that use them rest on those sources, whose published sha256 detects corruption only; other sources, or none, would be a new decision.
+8. **honk's geodata auto-update stays as honk ships it** (decided 2026-11-13): with the native API enabled, honk replaces `geoip.dat` and `geosite.dat` daily at 03:00 local time, up to an hour later (every 24 hours before v0.1.0-beta.7), from MetaCubeX/meta-rules-dat, jsDelivr as fallback, through its own routing. Rules that use them rest on those sources, whose published sha256 detects corruption only; other sources, or none, would be a new decision.
 9. **Re-review on every honk upgrade,** and on every doona, pnpm or bpf-linker bump (below).
 
 ## Re-check on upgrade
@@ -219,7 +244,7 @@ Conditions:
 4. **boring-sys changes:** diff the baseline against the pin; only `patches/` and the apply line in `build/main.rs` may change. Read the patch in full; check that it still applies after `boring-pq.patch`; check the build script still fetches nothing and the package holds no binaries.
 5. **honk's REALITY caller:** the key still comes from `RAND_bytes` per connection, the callback still seals once and aborts on failure, and `verify_server_certificate` still checks the HMAC; look for any other caller of the hooks.
 6. **quinn fork point:** find the merge base with upstream 0.11.x and the latest upstream release it contains; `git cherry` the fork against upstream `main`; has #2481 or any fork change been merged upstream (then prefer upstream)?
-7. **quinn changes:** diff the old pin against the new one. `quinn-proto/src/crypto*`, transport parameters, packet protection, Retry and tokens, `quinn-udp`, manifests and build scripts must stay untouched; search added non-test lines for `unsafe`, `extern`, `std::process`, `std::env`, `std::fs`, URLs and new dependencies; read `assembler.rs` (`MAX_CHUNKS`), the flow-control and auto-tuning code and the congestion interface in full.
+7. **quinn changes:** diff the old pin against the new one. `quinn-proto/src/crypto*`, transport parameters, packet protection, Retry and tokens, manifests and build scripts must stay untouched; read any change to `quinn-udp` in full, and check that its receive path and `unsafe` blocks stay as upstream has them; search added non-test lines for `unsafe`, `extern`, `std::process`, `std::env`, `std::fs`, URLs and new dependencies; read `assembler.rs` (`MAX_CHUNKS`), the flow-control and auto-tuning code and the congestion interface in full.
 8. **quinn advisories:** list quinn-rs/quinn's GitHub advisories and the RustSec entries for quinn, quinn-proto and quinn-udp; confirm each fix, or its equivalent, is in the pin; list the upstream 0.11.x commits after the merge base.
 9. **All crates:** RustSec and OSV for honk's, honk-ebpf's and bpf-linker's lockfiles; classify each match as firmware or lockfile-only with `cargo tree`; check the licences and build scripts (downloads, processes, prebuilt objects) of crates new to the firmware set.
 10. **doona:** the tag's commit equals honk's `DOONA_REVISION`; both lockfiles resolve only from the registry with sha512; `allowBuilds` unchanged, or new entries reviewed; an install with `--ignore-scripts` lists no new lifecycle scripts; `pnpm audit` for both lockfiles, with the paths of any match; `packageManager` equals `PNPM_VERSION`; the build tools and Vite plugins still contain no URL or process start.
@@ -237,4 +262,5 @@ Conditions:
 - **doona's install scripts** were listed from an install on darwin/arm64; the Linux-only platform packages were not unpacked. The implicit lite install and the minimum-release-age check were read from pnpm's source and an install on macOS, not observed in the recipe's build on the build host. The built bundles were not inspected.
 - **pnpm's registry signature and provenance** were not verified; only its sha512 was compared.
 - **What `-Zbuild-std=core` fetches** for the standard library's lockfile, and whether `cargo install --locked` fetches bpf-linker's git dev-dependency, were not checked.
+- **quinn's send receipts** (re-review): the `quinn-udp` and quinn-proto changes and the driver's choice of send path were read in full; the receipt bookkeeping (`quinn/src/send_receipt.rs` and the driver's changes) was read for what it calls and when, not for correctness, and its tests were not read.
 - **Whether the private configuration enables the native API**, and with it the geodata updates, was not checked.

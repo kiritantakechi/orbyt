@@ -36,11 +36,12 @@ Upstream-Status: Pending
  crates/honk-core/src/pool.rs          | 124 ++++++++++++++++++++------
  crates/honk-outbound/src/proxy/mod.rs |   4 +-
  doc/en/design/outbound.md             |   6 +-
- doc/zh/design/outbound.md             |   3 +
- 4 files changed, 108 insertions(+), 29 deletions(-)
+ doc/zh-TW/design/outbound.md          |   5 +-
+ doc/zh/design/outbound.md             |   5 +-
+ 5 files changed, 113 insertions(+), 31 deletions(-)
 
 diff --git a/crates/honk-core/src/pool.rs b/crates/honk-core/src/pool.rs
-index 80599bc..3e8c137 100644
+index a36761f..f833aee 100644
 --- a/crates/honk-core/src/pool.rs
 +++ b/crates/honk-core/src/pool.rs
 @@ -635,46 +635,57 @@ impl ConnectionPool {
@@ -126,7 +127,7 @@ index 80599bc..3e8c137 100644
      }
      #[cfg(test)]
      pub(crate) fn check_invariants(&self) {
-@@ -1232,7 +1243,7 @@ mod tests {
+@@ -1235,7 +1246,7 @@ mod tests {
              }
              tokio::time::sleep(Duration::from_millis(10)).await;
          }
@@ -135,7 +136,7 @@ index 80599bc..3e8c137 100644
  
          // A dead ready entry must not be handed out.
          let key = ConnectionPool::ready_key(1, Uuid::from_u128(1), target, None);
-@@ -1240,6 +1251,67 @@ mod tests {
+@@ -1243,6 +1254,67 @@ mod tests {
          assert!(pool.acquire_ready(&key).await.is_none());
      }
  
@@ -204,10 +205,10 @@ index 80599bc..3e8c137 100644
      async fn bare_pool_rejects_unsolicited_bytes_at_admission_checkout_and_warm_gauge() {
          const TLS_FATAL_ALERT: &[u8] = &[0x15, 0x03, 0x03, 0x00, 0x02, 0x02, 0x50];
 diff --git a/crates/honk-outbound/src/proxy/mod.rs b/crates/honk-outbound/src/proxy/mod.rs
-index f2f4479..ed9c1bf 100644
+index da885ec..e47a094 100644
 --- a/crates/honk-outbound/src/proxy/mod.rs
 +++ b/crates/honk-outbound/src/proxy/mod.rs
-@@ -196,8 +196,8 @@ impl ProxyStream {
+@@ -207,8 +207,8 @@ impl ProxyStream {
  
      /// Raw file descriptor of the underlying TCP socket, if reachable.
      ///
@@ -219,33 +220,51 @@ index f2f4479..ed9c1bf 100644
      /// "cannot probe" and decide conservatively.
      pub fn raw_fd(&self) -> Option<std::os::unix::io::RawFd> {
 diff --git a/doc/en/design/outbound.md b/doc/en/design/outbound.md
-index 9d03d04..1b6ec62 100644
+index 74f70ab..11122fc 100644
 --- a/doc/en/design/outbound.md
 +++ b/doc/en/design/outbound.md
-@@ -143,7 +143,11 @@ the pool rejects any queued inbound byte, including a fatal TLS alert, because
- protocol/TLS setup has not started and no server byte can be valid yet. There is
- no SNI/alert special case and no handshake retry on that socket. A Ready entry
- has completed its target-bound protocol handshake, so already buffered target
--data remains valid and does not make it stale.
-+data remains valid and does not make it stale. A Ready entry whose target has
-+closed its side is stale whatever is buffered: the pool polls the socket for
-+the peer's FIN (`POLLRDHUP`), which the kernel reports behind unread bytes, so
-+a target's answer to a connection it closed before any client connected is
-+never handed to one.
+@@ -147,7 +147,11 @@ pool rejects any queued inbound byte, including a fatal TLS alert. Protocol and
+ TLS setup have not started, so no server byte can be valid yet. There is no SNI
+ or alert special case and no handshake retry on that socket. A Ready entry has
+ completed its target-bound protocol handshake, so already buffered target data
+-remains valid and does not make it stale.
++remains valid and does not make it stale. A Ready entry whose target has closed
++its side is stale whatever is buffered: the pool polls the socket for the peer's
++FIN (`POLLRDHUP`), which the kernel reports behind unread bytes, so a target's
++answer to a connection it closed before any client connected is never handed to
++one.
  
- Registry assembly checks that descriptor capabilities, populated slots, and runtime kinds agree.
- Node-dependent entries may carry a packet slot even when the default node lacks
+ Registry assembly checks that descriptor capabilities, populated slots, and
+ runtime kinds agree. A node-dependent entry may carry a packet slot even when
+diff --git a/doc/zh-TW/design/outbound.md b/doc/zh-TW/design/outbound.md
+index 5c2e65c..be324c1 100644
+--- a/doc/zh-TW/design/outbound.md
++++ b/doc/zh-TW/design/outbound.md
+@@ -138,7 +138,10 @@ generation 與被撥號時的 generation 一致，才能取出。reload 發布
+ Bare entry 只完成了到代理伺服器的 TCP connect。複用它之前，pool 會拒絕任何已經排
+ 隊的入站位元組，包括 fatal TLS alert。此時協定和 TLS 建立都還沒開始，伺服器不可能
+ 發出有效位元組。這個 socket 不做 SNI 或 alert 特判，也不重試握手。Ready entry 已經
+-完成繫結目標的協定握手，所以緩衝的目標資料仍然有效，不算 stale。
++完成繫結目標的協定握手，所以緩衝的目標資料仍然有效，不算 stale。目標已關閉其一側
++的 Ready entry 則無論緩衝了什麼都是 stale：pool 對 socket 探測對端 FIN
++（`POLLRDHUP`），核心在未讀位元組之後也會回報它，因此目標在任何用戶端連線之前就已
++回應並關閉的連線不會交給用戶端。
+ 
+ Registry 組裝時會檢查三件事是否一致：descriptor 宣告的 capability、已填充的槽、
+ runtime 的種類。依賴節點的 entry 即使預設節點沒有 UDP，也可以帶 packet 槽。
 diff --git a/doc/zh/design/outbound.md b/doc/zh/design/outbound.md
-index e39a8a1..4cef628 100644
+index b2c3db1..8e2e691 100644
 --- a/doc/zh/design/outbound.md
 +++ b/doc/zh/design/outbound.md
-@@ -137,6 +137,9 @@ Bare entry 只完成了到代理服务器的 TCP connect。复用前，pool 会
- 已经排队的入站字节，包括 fatal TLS alert；此时协议/TLS 建立尚未开始，任何
- 服务端字节都不可能有效。该 socket 不做 SNI/alert 特判，也不重试握手。Ready
- entry 已完成绑定目标的协议握手，因此已缓冲的目标数据仍然有效，不构成 stale。
-+目标已关闭其一侧的 Ready entry 则无论缓冲了什么都是 stale：pool 对 socket
-+探测对端 FIN（`POLLRDHUP`），内核在未读字节之后也会报告它，因此目标在任何
-+客户端连接之前就已应答并关闭的连接不会交给客户端。
+@@ -138,7 +138,10 @@ generation 与被拨号时的 generation 一致，才能取出。reload 发布
+ Bare entry 只完成了到代理服务器的 TCP connect。复用它之前，pool 会拒绝任何已经排
+ 队的入站字节，包括 fatal TLS alert。此时协议和 TLS 建立都还没开始，服务端不可能
+ 发出有效字节。这个 socket 不做 SNI 或 alert 特判，也不重试握手。Ready entry 已经
+-完成绑定目标的协议握手，所以缓冲的目标数据仍然有效，不算 stale。
++完成绑定目标的协议握手，所以缓冲的目标数据仍然有效，不算 stale。目标已关闭其一侧
++的 Ready entry 则无论缓冲了什么都是 stale：pool 对 socket 探测对端 FIN
++（`POLLRDHUP`），内核在未读字节之后也会报告它，因此目标在任何客户端连接之前就已
++应答并关闭的连接不会交给客户端。
  
- Registry 组装会检查 descriptor capability 与填充的槽是否一致。
- 依赖节点的 entry 即使默认节点没有 UDP，也可以携带 packet 槽。`block`
+ Registry 组装时会检查三件事是否一致：descriptor 声明的 capability、已填充的槽、
+ runtime 的种类。依赖节点的 entry 即使默认节点没有 UDP，也可以带 packet 槽。

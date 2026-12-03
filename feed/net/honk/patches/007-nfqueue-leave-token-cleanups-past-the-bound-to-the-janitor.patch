@@ -45,15 +45,17 @@ Upstream-Status: Pending
  crates/honk-core/tests/clash_api_test.rs      |  1 +
  doc/en/design/nfqueue.md                      |  2 +-
  doc/en/reference/api.md                       |  8 ++--
+ doc/zh-TW/design/nfqueue.md                   |  2 +-
+ doc/zh-TW/reference/api.md                    |  8 ++--
  doc/zh/design/nfqueue.md                      |  2 +-
  doc/zh/reference/api.md                       |  8 ++--
- 10 files changed, 79 insertions(+), 13 deletions(-)
+ 12 files changed, 85 insertions(+), 17 deletions(-)
 
 diff --git a/crates/honk-core/src/clash_api.rs b/crates/honk-core/src/clash_api.rs
-index 2a4e164..f164e72 100644
+index dfca9ac..7740597 100644
 --- a/crates/honk-core/src/clash_api.rs
 +++ b/crates/honk-core/src/clash_api.rs
-@@ -1160,6 +1160,7 @@ async fn get_outbound_stats(State(s): State<Arc<ClashState>>) -> Json<serde_json
+@@ -1163,6 +1163,7 @@ async fn get_outbound_stats(State(s): State<Arc<ClashState>>) -> Json<serde_json
                  "socketReceiveBufferBytes": udp.nfqueue.socket_receive_buffer_bytes,
                  "actorQueueFull": udp.nfqueue.actor_queue_full,
                  "correlatorFull": udp.nfqueue.correlator_full,
@@ -222,23 +224,23 @@ index bfa83bf..1b935df 100644
      assert_eq!(nfqueue["actorQueuedBytes"], 0);
      assert_eq!(nfqueue["actorOldestAgeNanos"], 0);
 diff --git a/doc/en/design/nfqueue.md b/doc/en/design/nfqueue.md
-index a6da8fc..7f5ba95 100644
+index 05f5044..fc78a3a 100644
 --- a/doc/en/design/nfqueue.md
 +++ b/doc/en/design/nfqueue.md
-@@ -104,7 +104,7 @@ Every packet has one absolute three-second receipt-to-verdict deadline measured
+@@ -111,7 +111,7 @@ Every packet has one absolute three-second receipt-to-verdict deadline, measured
  
- `PendingUdpVerdicts` owns a joined pump that batches up to 1,024 terminal requests, locks backend write → correlator cell, and releases the backend lock before endpoint kernel handoff. Synchronous backend work uses `block_in_place` on multi-thread runtimes and runs inline on current-thread runtimes. The pump retains direct/block leases across caller cancellation; it rechecks original deadlines at dequeue, after backend locking, after grace and before each item, expiring late requests without conn mutation. A Direct request is late, and expires unarmed, once its deadline leaves less than its activation needs, which comes after the rest of the batch's commit and the release of the originals of every flow the batch arms: a 300 ms margin; the commit work of the batch's requests still to visit, itself included, at the slower of a moving average per request (from the batch's first visit until its armed flows can be activated) and the batch's own rate so far; and the activation work of the flows armed before it and of those still to visit, at a moving average per flow (without the waits for the backend); at least half the hold, since under load the work and waits between arming and activation outgrow what the measured work foretells, and at most all of the hold but the margin, so that a flow fresh from the queue is always armed and the averages stay current. The batch's armed flows then accept their held originals off the backend lock, oldest first, and one backend acquisition activates every flow whose originals are out; a flow whose originals arrived meanwhile goes round again. Cancellation waits for armed Direct completion under that same deadline.
+ `PendingUdpVerdicts` owns a joined pump. It batches up to 1,024 terminal requests, locks backend write → correlator cell, and releases the backend lock before endpoint kernel handoff. Synchronous backend work uses `block_in_place` on multi-thread runtimes and runs inline on current-thread runtimes. The pump keeps direct/block leases across caller cancellation. It rechecks original deadlines at dequeue, after backend locking, after grace, and before each item, and expires late requests without mutating the conn. A Direct request is late, and expires unarmed, once its deadline leaves less than its activation needs, which comes after the rest of the batch's commit and the release of the originals of every flow the batch arms: a 300 ms margin; the commit work of the batch's requests still to visit, itself included, at the slower of a moving average per request (from the batch's first visit until its armed flows can be activated) and the batch's own rate so far; and the activation work of the flows armed before it and of those still to visit, at a moving average per flow (without the waits for the backend); at least half the hold, since under load the work and waits between arming and activation outgrow what the measured work foretells, and at most all of the hold but the margin, so that a flow fresh from the queue is always armed and the averages stay current. The batch's armed flows then accept their held originals off the backend lock, oldest first, and one backend acquisition activates every flow whose originals are out; a flow whose originals arrived meanwhile goes round again. Cancellation waits for armed Direct completion under that same deadline.
  
--A watchdog checks held cells independently and enforces the hard hold bound, and drains the scheduled cleanups, bounded by the queue's length: a flow cleanup settles its cell, and token cleanups go to the backend together, up to a retirement batch under one fence/grace. The watchdog waits neither for the backend nor for another drainer, and retires a batch a tick, so its pause before scanning the holds is one grace period at most. While the commit pump has work, the pump retires the token cleanups itself, a batch after each of its own, when none of its flows is armed, waiting its turn for the backend as for its commits: readers taking the backend in turn would leave a drain that only tries no turn, and a retirement elsewhere could hold the backend from an armed flow's activation. Stale token, endpoint-generation, or backend-state mismatches drop without mutating a newer incarnation. A verdict failure or any failure after Direct has armed is process-fatal because userspace can no longer safely infer which originals the kernel accepted.
-+A watchdog checks held cells independently and enforces the hard hold bound, and drains the scheduled cleanups: a flow cleanup settles its cell, one per cell, and token cleanups, bounded by the queue's length, go to the backend together, up to a retirement batch under one fence/grace. The watchdog waits neither for the backend nor for another drainer, and retires a batch a tick, so its pause before scanning the holds is one grace period at most. While the commit pump has work, the pump retires the token cleanups itself, a batch after each of its own, when none of its flows is armed, waiting its turn for the backend as for its commits: readers taking the backend in turn would leave a drain that only tries no turn, and a retirement elsewhere could hold the backend from an armed flow's activation. A token cleanup only hastens the retirement of staging the kernel keeps fenced by its token: one the full set has no room for, when flows are shed faster than they can be retired, is left to the staging's expiry, 120 s after the flow's first packet, and the janitor, as the staging of a packet the kernel's queue dropped is, and counted (`cleanupFull`); the flow's packets are queued and dropped until then. Stale token, endpoint-generation, or backend-state mismatches drop without mutating a newer incarnation. A verdict failure or any failure after Direct has armed is process-fatal because userspace can no longer safely infer which originals the kernel accepted.
+-A watchdog checks held cells independently and enforces the hard hold bound, and drains the scheduled cleanups, bounded by the queue's length: a flow cleanup settles its cell, and token cleanups go to the backend together, up to a retirement batch under one fence/grace. The watchdog waits neither for the backend nor for another drainer, and retires a batch a tick, so its pause before scanning the holds is one grace period at most. While the commit pump has work, the pump retires the token cleanups itself, a batch after each of its own, when none of its flows is armed, waiting its turn for the backend as for its commits: readers taking the backend in turn would leave a drain that only tries no turn, and a retirement elsewhere could hold the backend from an armed flow's activation. A stale token, endpoint-generation, or backend-state mismatch drops without mutating a newer incarnation. A verdict failure, or any failure after Direct has armed, is process-fatal, because userspace can no longer safely infer which originals the kernel accepted.
++A watchdog checks held cells independently and enforces the hard hold bound, and drains the scheduled cleanups: a flow cleanup settles its cell, one per cell, and token cleanups, bounded by the queue's length, go to the backend together, up to a retirement batch under one fence/grace. The watchdog waits neither for the backend nor for another drainer, and retires a batch a tick, so its pause before scanning the holds is one grace period at most. While the commit pump has work, the pump retires the token cleanups itself, a batch after each of its own, when none of its flows is armed, waiting its turn for the backend as for its commits: readers taking the backend in turn would leave a drain that only tries no turn, and a retirement elsewhere could hold the backend from an armed flow's activation. A token cleanup only hastens the retirement of staging the kernel keeps fenced by its token: one the full set has no room for, when flows are shed faster than they can be retired, is left to the staging's expiry, 120 s after the flow's first packet, and the janitor, as the staging of a packet the kernel's queue dropped is, and counted (`cleanupFull`); the flow's packets are queued and dropped until then. A stale token, endpoint-generation, or backend-state mismatch drops without mutating a newer incarnation. A verdict failure, or any failure after Direct has armed, is process-fatal, because userspace can no longer safely infer which originals the kernel accepted.
  
  ## Fences and lifecycle
  
 diff --git a/doc/en/reference/api.md b/doc/en/reference/api.md
-index edba795..8c56174 100644
+index c05f9e4..378ea63 100644
 --- a/doc/en/reference/api.md
 +++ b/doc/en/reference/api.md
-@@ -1484,9 +1484,10 @@ Download or extraction failures are logged and do not stop the engine.
+@@ -1759,9 +1759,10 @@ Download or extraction failures are logged and do not stop the engine.
        received, activeFlows, kernelQueueDepth, kernelStatsAvailable,
        kernelStatsReadErrors, kernelDropped, kernelUserDropped, heldPackets,
        heldPeak, socketReceiveBufferBytes, actorQueueFull, correlatorFull,
@@ -252,7 +254,7 @@ index edba795..8c56174 100644
      }
    }
  }
-@@ -1756,6 +1757,7 @@ Each `H` is `{count, sumNanos, buckets}`. `count` is the number of observations
+@@ -2030,6 +2031,7 @@ Each `H` is `{count, sumNanos, buckets}`. `count` is the number of observations
  | `socketReceiveBufferBytes` | Effective netlink socket receive-buffer size. |
  | `actorQueueFull` | Packets dropped fail-closed because the bounded ingest actor queue was full. |
  | `correlatorFull` | Packets dropped at either hard correlator limit: 4,096 flow cells or 64 retained verdicts per flow. |
@@ -260,24 +262,24 @@ index edba795..8c56174 100644
  | `actorQueueDepth` | Current ingest actor queue entries. |
  | `actorQueuedBytes` | Current payload bytes retained in the ingest actor queue. |
  | `actorOldestAgeNanos` | Age in nanoseconds of the oldest current ingest actor item. |
-diff --git a/doc/zh/design/nfqueue.md b/doc/zh/design/nfqueue.md
-index c755743..274775a 100644
---- a/doc/zh/design/nfqueue.md
-+++ b/doc/zh/design/nfqueue.md
-@@ -100,7 +100,7 @@ Proxy 不会创建第二条路由路径。它复用普通透明 UDP 使用的同
+diff --git a/doc/zh-TW/design/nfqueue.md b/doc/zh-TW/design/nfqueue.md
+index 9fe5cad..3d74bd3 100644
+--- a/doc/zh-TW/design/nfqueue.md
++++ b/doc/zh-TW/design/nfqueue.md
+@@ -102,7 +102,7 @@ Proxy 不建立第二條路由路徑。它重用普通透明 UDP 的同一個 `U
  
- `PendingUdpVerdicts` 持有 joined pump，每批最多处理 1,024 个终态请求，按后端写锁 → correlator cell 取锁，并在释放后端锁后交接 endpoint 给内核。同步后端工作在多线程 runtime 上用 `block_in_place`，在 current-thread runtime 上内联执行。Pump 在调用方取消后仍持有 direct/block lease；在出队、取得后端锁后、grace 后及每项执行前复验原始 deadline，过期请求不修改 conn。Direct 请求的剩余时间一旦不足以完成它自己的激活（激活在本批其余提交之后，也在本批所有已 Arm 流的原始包放行之后：300 ms 余量；本批尚待处理的请求（含它自身）的提交工作，按实测每请求平均耗时（自本批首次处理请求起，至其已 Arm 的流可以激活为止）与本批迄今实际速率中较慢者计；以及先前已 Arm 的流与尚待处理的流的激活工作，按不含等待后端锁的每流平均耗时计；至少为保持期限的一半，因为负载下从 Arm 到激活的工作与等待会超出实测工作所能预计的范围；至多为保持期限减去余量，使刚出队的流总能 Arm，平均值也随之持续更新），即视为过期，不 Arm 而直接到期。本批已 Arm 的流先在后端锁外、按先后放行各自持有的原始包，再取一次后端锁激活所有原始包已放行的流；其间又有原始包到达的流放行后进入下一轮。取消等待已 Arm Direct 在同一期限内完成。
+ `PendingUdpVerdicts` 持有一個 joined pump，每批最多處理 1,024 筆終態請求。取鎖順序是先取後端寫鎖，再取 correlator cell；釋放後端鎖之後，才把 endpoint 交給核心。同步的後端工作在多執行緒 runtime 上用 `block_in_place`，在 current-thread runtime 上直接內嵌執行。呼叫方取消之後，pump 仍持有 direct/block lease，並在四個時點重新驗證原始 deadline：出隊時、取得後端鎖後、grace 結束後、每一項執行前。過期請求不會修改 conn。Direct 請求的剩餘時間一旦不足以完成它自己的啟用（啟用在本批其餘提交之後，也在本批所有已 Arm 流的原始封包放行之後：300 ms 餘量；本批尚待處理的請求（含它自身）的提交工作，按實測每請求平均耗時（自本批首次處理請求起，至其已 Arm 的流可以啟用為止）與本批迄今實際速率中較慢者計；以及先前已 Arm 的流與尚待處理的流的啟用工作，按不含等待後端鎖的每流平均耗時計；至少為保留期限的一半，因為負載下從 Arm 到啟用的工作與等待會超出實測工作所能預計的範圍；至多為保留期限減去餘量，使剛出隊的流總能 Arm，平均值也隨之持續更新），即視為過期，不 Arm 而直接到期。本批已 Arm 的流先在後端鎖外、按先後放行各自保留的原始封包，再取一次後端鎖啟用所有原始封包已放行的流；其間又有原始封包到達的流放行後進入下一輪。取消會等待已 Arm 的 Direct 在同一期限內完成。
  
--Watchdog 独立检查持有的 cell，并强制执行硬持有上限。它还排空已调度的 cleanup（以队列长度为上限）：flow cleanup 结算其 cell，token cleanup 则合并交给后端，至多一个 retirement batch 共用一次 fence/grace。Watchdog 既不等待后端，也不等待其他排空者，且每个 tick 只退役一批，扫描持有前的停顿至多一个 grace period。Commit pump 有工作时，由它在每批之后、自己没有已 Arm 的流时退役 token cleanup，并像提交时一样排队等待后端：读者轮流持有后端时，只尝试一次的排空永远轮不到；在别处退役则可能使已 Arm 流的激活等不到后端。Token、endpoint generation 或后端状态不匹配时会丢包，且不会修改更新的 incarnation。Verdict 失败或 Direct 已 Arm 后的任何失败都会使进程 fatal，因为用户空间已无法安全判断内核接受了哪些原始包。
-+Watchdog 独立检查持有的 cell，并强制执行硬持有上限。它还排空已调度的 cleanup：flow cleanup 结算其 cell，每个 cell 至多一个；token cleanup 以队列长度为上限，合并交给后端，至多一个 retirement batch 共用一次 fence/grace。Watchdog 既不等待后端，也不等待其他排空者，且每个 tick 只退役一批，扫描持有前的停顿至多一个 grace period。Commit pump 有工作时，由它在每批之后、自己没有已 Arm 的流时退役 token cleanup，并像提交时一样排队等待后端：读者轮流持有后端时，只尝试一次的排空永远轮不到；在别处退役则可能使已 Arm 流的激活等不到后端。Token cleanup 只是提早退役内核仍以 token 隔离的暂存：流被丢弃得比退役更快、集合已满时，放不下的 token cleanup 留给暂存的过期（流的首个报文之后 120 s）和 janitor，与内核队列丢弃的报文留下的暂存相同，并计入 `cleanupFull`；在此之前该流的报文都会入队后丢弃。Token、endpoint generation 或后端状态不匹配时会丢包，且不会修改更新的 incarnation。Verdict 失败或 Direct 已 Arm 后的任何失败都会使进程 fatal，因为用户空间已无法安全判断内核接受了哪些原始包。
+-watchdog 獨立檢查保留的 cell，強制執行硬保留上限。它還排空已排程的 cleanup（以佇列長度為上限）：flow cleanup 結算其 cell，token cleanup 則合併交給後端，至多一個 retirement batch 共用一次 fence/grace。watchdog 既不等待後端，也不等待其他排空者，且每個 tick 只退役一批，掃描保留項前的停頓至多一個 grace period。commit pump 有工作時，由它在每批之後、自己沒有已 Arm 的流時退役 token cleanup，並像提交時一樣排隊等待後端：讀者輪流持有後端時，只嘗試一次的排空永遠輪不到；在別處退役則可能使已 Arm 流的啟用等不到後端。token、endpoint generation 或後端狀態不匹配時，它丟掉這個封包，也不改動更新的 incarnation。verdict 失敗，或 Direct 已經 Arm 之後的任何失敗，都會讓行程 fatal，因為使用者態已經無法安全判斷核心接受了哪些原始封包。
++watchdog 獨立檢查保留的 cell，強制執行硬保留上限。它還排空已排程的 cleanup：flow cleanup 結算其 cell，每個 cell 至多一個；token cleanup 以佇列長度為上限，合併交給後端，至多一個 retirement batch 共用一次 fence/grace。watchdog 既不等待後端，也不等待其他排空者，且每個 tick 只退役一批，掃描保留項前的停頓至多一個 grace period。commit pump 有工作時，由它在每批之後、自己沒有已 Arm 的流時退役 token cleanup，並像提交時一樣排隊等待後端：讀者輪流持有後端時，只嘗試一次的排空永遠輪不到；在別處退役則可能使已 Arm 流的啟用等不到後端。token cleanup 只是提早退役核心仍以 token 隔離的暫存：流被丟棄得比退役更快、集合已滿時，放不下的 token cleanup 留給暫存的過期（流的首個封包之後 120 s）和 janitor，與核心佇列丟棄的封包留下的暫存相同，並計入 `cleanupFull`；在此之前該流的封包都會入佇列後丟棄。token、endpoint generation 或後端狀態不匹配時，它丟掉這個封包，也不改動更新的 incarnation。verdict 失敗，或 Direct 已經 Arm 之後的任何失敗，都會讓行程 fatal，因為使用者態已經無法安全判斷核心接受了哪些原始封包。
  
- ## 栅栏与生命周期
+ ## fence 與生命週期
  
-diff --git a/doc/zh/reference/api.md b/doc/zh/reference/api.md
-index faf6e01..457b1fb 100644
---- a/doc/zh/reference/api.md
-+++ b/doc/zh/reference/api.md
-@@ -1353,9 +1353,10 @@ URLTest、LoadBalance、Fallback 与 Score 拒绝手动选择。
+diff --git a/doc/zh-TW/reference/api.md b/doc/zh-TW/reference/api.md
+index 7960859..b47ab40 100644
+--- a/doc/zh-TW/reference/api.md
++++ b/doc/zh-TW/reference/api.md
+@@ -1647,9 +1647,10 @@ URLTest、LoadBalance、Fallback 和 Score 都拒絕手動選擇。
        received, activeFlows, kernelQueueDepth, kernelStatsAvailable,
        kernelStatsReadErrors, kernelDropped, kernelUserDropped, heldPackets,
        heldPeak, socketReceiveBufferBytes, actorQueueFull, correlatorFull,
@@ -291,7 +293,46 @@ index faf6e01..457b1fb 100644
      }
    }
  }
-@@ -1621,6 +1622,7 @@ carrier 观测由控制心跳接入，与选路调用独立。
+@@ -1915,6 +1916,7 @@ carrier 觀測由控制心跳接入，和選路呼叫相互獨立。
+ | `socketReceiveBufferBytes` | netlink socket 的有效接收緩衝區大小。 |
+ | `actorQueueFull` | 因有界 ingest 執行單元佇列已滿而失敗時拒絕轉發丟棄的封包數。 |
+ | `correlatorFull` | 達到任一 correlator 硬上限時丟棄的封包數：4,096 個 flow cell 或每 flow 64 個 retained verdict。 |
++| `cleanupFull` | 已排程 4,096 個 cleanup 時，留給 janitor 的被丟棄 flow 的 token cleanup 數；其暫存在 flow 的首個封包之後 120 s 過期，在此之前該 flow 的封包都會入佇列後丟棄。 |
+ | `actorQueueDepth` | 目前 ingest 執行單元佇列項目數。 |
+ | `actorQueuedBytes` | 目前 ingest 執行單元佇列保留的酬載位元組數。 |
+ | `actorOldestAgeNanos` | 目前最舊 ingest 執行單元項目的年齡，單位為奈秒。 |
+diff --git a/doc/zh/design/nfqueue.md b/doc/zh/design/nfqueue.md
+index 0dac16f..5631db6 100644
+--- a/doc/zh/design/nfqueue.md
++++ b/doc/zh/design/nfqueue.md
+@@ -102,7 +102,7 @@ Proxy 不创建第二条路由路径。它复用普通透明 UDP 的同一个 `U
+ 
+ `PendingUdpVerdicts` 持有一个 joined pump，每批最多处理 1,024 个终态请求。取锁顺序是先后端写锁，再 correlator cell；释放后端锁之后，才把 endpoint 交给内核。同步的后端工作在多线程 runtime 上用 `block_in_place`，在 current-thread runtime 上直接内联执行。调用方取消之后，pump 仍持有 direct/block lease，并在四个时点重新校验原始 deadline：出队时、取得后端锁后、grace 结束后、每一项执行前。过期请求不会修改 conn。Direct 请求的剩余时间一旦不足以完成它自己的激活（激活在本批其余提交之后，也在本批所有已 Arm 流的原始包放行之后：300 ms 余量；本批尚待处理的请求（含它自身）的提交工作，按实测每请求平均耗时（自本批首次处理请求起，至其已 Arm 的流可以激活为止）与本批迄今实际速率中较慢者计；以及先前已 Arm 的流与尚待处理的流的激活工作，按不含等待后端锁的每流平均耗时计；至少为保持期限的一半，因为负载下从 Arm 到激活的工作与等待会超出实测工作所能预计的范围；至多为保持期限减去余量，使刚出队的流总能 Arm，平均值也随之持续更新），即视为过期，不 Arm 而直接到期。本批已 Arm 的流先在后端锁外、按先后放行各自持有的原始包，再取一次后端锁激活所有原始包已放行的流；其间又有原始包到达的流放行后进入下一轮。取消会等待已 Arm 的 Direct 在同一期限内完成。
+ 
+-watchdog 独立检查持有的 cell，强制执行硬持有上限。它还排空已调度的 cleanup（以队列长度为上限）：flow cleanup 结算其 cell，token cleanup 则合并交给后端，至多一个 retirement batch 共用一次 fence/grace。watchdog 既不等待后端，也不等待其他排空者，且每个 tick 只退役一批，扫描持有前的停顿至多一个 grace period。commit pump 有工作时，由它在每批之后、自己没有已 Arm 的流时退役 token cleanup，并像提交时一样排队等待后端：读者轮流持有后端时，只尝试一次的排空永远轮不到；在别处退役则可能使已 Arm 流的激活等不到后端。token、endpoint generation 或后端状态不匹配时，它丢掉这个包，也不改动更新的 incarnation。verdict 失败，或 Direct 已经 Arm 之后的任何失败，都会让进程 fatal，因为用户态已经无法安全判断内核接受了哪些原始包。
++watchdog 独立检查持有的 cell，强制执行硬持有上限。它还排空已调度的 cleanup：flow cleanup 结算其 cell，每个 cell 至多一个；token cleanup 以队列长度为上限，合并交给后端，至多一个 retirement batch 共用一次 fence/grace。watchdog 既不等待后端，也不等待其他排空者，且每个 tick 只退役一批，扫描持有前的停顿至多一个 grace period。commit pump 有工作时，由它在每批之后、自己没有已 Arm 的流时退役 token cleanup，并像提交时一样排队等待后端：读者轮流持有后端时，只尝试一次的排空永远轮不到；在别处退役则可能使已 Arm 流的激活等不到后端。token cleanup 只是提早退役内核仍以 token 隔离的暂存：流被丢弃得比退役更快、集合已满时，放不下的 token cleanup 留给暂存的过期（流的首个报文之后 120 s）和 janitor，与内核队列丢弃的报文留下的暂存相同，并计入 `cleanupFull`；在此之前该流的报文都会入队后丢弃。token、endpoint generation 或后端状态不匹配时，它丢掉这个包，也不改动更新的 incarnation。verdict 失败，或 Direct 已经 Arm 之后的任何失败，都会让进程 fatal，因为用户态已经无法安全判断内核接受了哪些原始包。
+ 
+ ## fence 与生命周期
+ 
+diff --git a/doc/zh/reference/api.md b/doc/zh/reference/api.md
+index 42e349c..62ac6fe 100644
+--- a/doc/zh/reference/api.md
++++ b/doc/zh/reference/api.md
+@@ -1647,9 +1647,10 @@ URLTest、LoadBalance、Fallback 和 Score 都拒绝手动选择。
+       received, activeFlows, kernelQueueDepth, kernelStatsAvailable,
+       kernelStatsReadErrors, kernelDropped, kernelUserDropped, heldPackets,
+       heldPeak, socketReceiveBufferBytes, actorQueueFull, correlatorFull,
+-      actorQueueDepth, actorQueuedBytes, actorOldestAgeNanos, directAccepted,
+-      proxyCopied, proxyDropped, block, cancel, drop, tokenMismatch,
+-      tokenExhaustion, tokenRollovers, verdictErrors, receiptToVerdict: H
++      cleanupFull, actorQueueDepth, actorQueuedBytes, actorOldestAgeNanos,
++      directAccepted, proxyCopied, proxyDropped, block, cancel, drop,
++      tokenMismatch, tokenExhaustion, tokenRollovers, verdictErrors,
++      receiptToVerdict: H
+     }
+   }
+ }
+@@ -1915,6 +1916,7 @@ carrier 观测由控制心跳接入，和选路调用相互独立。
  | `socketReceiveBufferBytes` | netlink socket 的有效接收缓冲区大小。 |
  | `actorQueueFull` | 因有界 ingest 执行单元队列已满而失败时拒绝转发丢弃的报文数。 |
  | `correlatorFull` | 达到任一 correlator 硬上限时丢弃的报文数：4,096 个流 cell 或每流 64 个 retained verdict。 |

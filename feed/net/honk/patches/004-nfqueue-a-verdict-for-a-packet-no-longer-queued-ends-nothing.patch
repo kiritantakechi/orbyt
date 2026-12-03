@@ -159,10 +159,10 @@ index 1e57042..32fa8b2 100644
  
  fn expect_ack(fd: RawFd, sequence: u32, operation: &str) {
 diff --git a/crates/honk-nfqueue/src/lib.rs b/crates/honk-nfqueue/src/lib.rs
-index 75f465e..18d0a61 100644
+index b68824d..1432878 100644
 --- a/crates/honk-nfqueue/src/lib.rs
 +++ b/crates/honk-nfqueue/src/lib.rs
-@@ -105,6 +105,8 @@ pub enum FatalError {
+@@ -106,6 +106,8 @@ pub enum FatalError {
      ListenerPanicked,
      #[error("NFQUEUE verdict socket failed: {error}")]
      VerdictSocket { error: String },
@@ -172,7 +172,7 @@ index 75f465e..18d0a61 100644
  
  #[derive(Debug, thiserror::Error)]
 diff --git a/crates/honk-nfqueue/src/queue.rs b/crates/honk-nfqueue/src/queue.rs
-index 5954a0e..b30fc03 100644
+index dc4a8b4..2683e4b 100644
 --- a/crates/honk-nfqueue/src/queue.rs
 +++ b/crates/honk-nfqueue/src/queue.rs
 @@ -9,7 +9,7 @@ use bytes::{Bytes, BytesMut};
@@ -184,7 +184,7 @@ index 5954a0e..b30fc03 100644
  use crate::{
      COPY_RANGE, FatalError, FatalNotifier, MAX_DATAGRAM_SIZE, PacketCallback, QUEUE_MAXLEN,
      QUEUE_NUM, SO_RCVBUF_SIZE,
-@@ -258,6 +258,10 @@ fn dispatch_datagram(
+@@ -275,6 +275,10 @@ fn dispatch_datagram(
          let message = message.map_err(|error| FatalError::MalformedMessage {
              error: error.to_string(),
          })?;
@@ -195,7 +195,7 @@ index 5954a0e..b30fc03 100644
          let expected_type = (netlink::NFNL_SUBSYS_QUEUE << 8) | NFQA_MSG_PACKET;
          if message.message_type != expected_type {
              return Err(FatalError::UnexpectedMessage {
-@@ -291,6 +295,33 @@ fn dispatch_datagram(
+@@ -308,6 +312,33 @@ fn dispatch_datagram(
      Ok(())
  }
  
@@ -229,7 +229,7 @@ index 5954a0e..b30fc03 100644
  fn receive_exact(fd: RawFd) -> Result<Option<Bytes>, FatalError> {
      let mut probe = [0u8; 1];
      let (expected, _) = match recvmsg(
-@@ -505,6 +536,81 @@ mod tests {
+@@ -522,6 +553,81 @@ mod tests {
          assert!(receive_exact(peer.as_raw_fd()).unwrap().is_none());
      }
  

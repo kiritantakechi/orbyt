@@ -8,13 +8,13 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=honk
 # apk spells the beta prerelease with _beta; HONK_TAG is the upstream tag.
-PKG_VERSION:=0.1.0_beta6
+PKG_VERSION:=0.1.0_beta7
 PKG_RELEASE:=1
-HONK_TAG:=v0.1.0-beta.6
+HONK_TAG:=v0.1.0-beta.7
 
 PKG_SOURCE:=$(PKG_NAME)-$(patsubst v%,%,$(HONK_TAG)).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/daeuniverse/honk/tar.gz/refs/tags/$(HONK_TAG)?
-PKG_HASH:=cfddedeafa349d0bdfaebd792d6f15c9f31de46a051e5a0692749a74f69d8e6d
+PKG_HASH:=0b262b2021b8de2f2bf69359e1184c6d8f279a55f3d076cc9acfd94d05f194e9
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(patsubst v%,%,$(HONK_TAG))
 
 PKG_LICENSE:=GPL-3.0-only
