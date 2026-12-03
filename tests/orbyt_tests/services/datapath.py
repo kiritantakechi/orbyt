@@ -23,7 +23,7 @@ from orbyt_tests.device.router import REACHABLE_TIMEOUT
 from orbyt_tests.model.poll import until
 from orbyt_tests.model.repository import feed_variable
 from orbyt_tests.sandbox.internet import RELEASES
-from orbyt_tests.sandbox.isp import DELEGATED_PREFIX, LOGIN, RESOLVER
+from orbyt_tests.sandbox.isp import DELEGATED_PREFIX, LOGIN, RESOLVER, WAN_PREFIX
 from orbyt_tests.sandbox.net import (
     DIRECT_TARGET,
     DNS_PORT,
@@ -265,6 +265,23 @@ def interface(router: Router, name: str) -> dict[str, Any]:
     return cast("dict[str, Any]", json.loads(router.run(f"ifstatus {name}")))
 
 
+def wan6_settled(status: dict[str, Any]) -> bool:
+    """Return whether wan6 holds the delegated prefix and a WAN address.
+
+    The address is odhcp6c's, in the prefix the ISP advertises. odhcp6c
+    starts its DHCPv6 exchange over when an advertisement brings a
+    prefix it has not seen: if the ISP's comes after the delegation,
+    wan6 goes down and up again, and odhcpd takes the LAN's default
+    route away meanwhile. odhcp6c reports the address first when it is
+    bound after that restart, so with it wan6 has settled.
+    """
+    advertised = ipaddress.IPv6Network(WAN_PREFIX)
+    return bool(status.get("ipv6-prefix")) and any(
+        ipaddress.IPv6Address(entry["address"]) in advertised
+        for entry in status.get("ipv6-address", ())
+    )
+
+
 def _usable_addresses(shown: str) -> tuple[str, str] | None:
     """Return the IPv4 and global IPv6 address ``ip -o addr`` shows.
 
@@ -455,7 +472,8 @@ class Online:
         """Wait until the datapath and the LAN clients are up.
 
         That is einat and qosify on pppoe-wan, the delegated prefix and
-        the LAN clients.
+        wan6's address from the ISP's advertisement, and the LAN
+        clients.
         """
         start = time.monotonic()
         until(
@@ -477,9 +495,9 @@ class Online:
             what="einat's firewall rules",
         )
         until(
-            lambda: interface(self.router, "wan6").get("ipv6-prefix"),
+            lambda: wan6_settled(interface(self.router, "wan6")),
             timeout=ONLINE_TIMEOUT,
-            what="delegated prefix",
+            what="delegated prefix and the ISP's advertisement",
         )
         for name in LAN_CLIENTS:
             until(
