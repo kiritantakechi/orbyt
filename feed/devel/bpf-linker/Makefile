@@ -25,7 +25,7 @@ include $(INCLUDE_DIR)/host-build.mk
 include $(INCLUDE_DIR)/package.mk
 include $(TOPDIR)/feeds/packages/lang/rust/rust-host-build.mk
 
-# LLVM 23, the one Rust 1.99 links. Linked statically, it brings zlib and zstd,
+# LLVM 23, the one Rust 1.100 links. Linked statically, it brings zlib and zstd,
 # taken from the host tools, and libstdc++, which bpf-linker finds through the
 # host compiler's search directories.
 RUST_HOST_FEATURES:=llvm-23,llvm-link-static

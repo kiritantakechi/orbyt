@@ -674,17 +674,17 @@ What the patch does: on the cgroup v2 hierarchy, a rootful netavark without syst
 
 Verification log: without the patch, on the R4S, aardvark-dns ran in `/services/orbyt-sync/instance1`, was gone with orbyt-sync, and stopping the app Pod failed as above. With it, the services/containers tests passed on the R4S, "A service's container ended" among them (device-integrity): after orbyt-sync ended, the app Pod stopped and started again, and aardvark-dns answered its name (2026-10-26).
 
-### rust: 1.99.1
+### rust: 1.100.1
 
-Patch: `patches/packages/0011-rust-update-to-1.99.1.patch`, for openwrt/packages.
+Patch: `patches/packages/0011-rust-update-to-1.100.1.patch`, for openwrt/packages.
 
-Problem: openwrt/packages, at its pin of 2026-11-05, builds Rust 1.96.1; the stable release is 1.99.1, released on 2026-10-16.
+Problem: openwrt/packages, at its pin of 2026-12-02, builds Rust 1.96.1; the stable release is 1.100.1, released on 2026-11-25.
 
-Why it matters here: honk (honk-datapath) depends on Aya 0.16, whose crates require rustc 1.98.0; with 1.96.1, cargo refuses to build them.
+Why it matters here: honk (honk-datapath) depends on Aya 0.16, whose crates require rustc 1.98.0; with 1.96.1, cargo refuses to build them. honk v0.1.0-beta.7 is built upstream with Rust 1.100 (its `rust-toolchain.toml`).
 
-What the patch does: `PKG_VERSION` and `PKG_HASH` of rustc 1.99.1's source, which bundles LLVM 23.1.1. Rust's bootstrap manifest moved, so the xz2 patch (`0001-Update-xz2-and-use-it-static.patch`) is refreshed on it; the AtomicExpand patch applies as it is.
+What the patch does: `PKG_VERSION` and `PKG_HASH` of rustc 1.100.1's source, which bundles LLVM 23.1.5. Rust's bootstrap manifest moved, so the xz2 patch (`0001-Update-xz2-and-use-it-static.patch`) is refreshed on it; the AtomicExpand patch applies as it is.
 
-Verification log: 2026-11-13, the R4S tree builds rust/host 1.99.1 and with it honk-core (Aya 0.16) and its eBPF object, and the network and services suites pass on the image (58 and 42 tests).
+Verification log: 2026-11-13, at 1.99.1: the R4S tree builds rust/host and with it honk-core (Aya 0.16) and its eBPF object, and the network and services suites pass on the image (58 and 42 tests).
 
 ### rust: the LLVM rustc links, installed for host tools
 
@@ -692,7 +692,7 @@ Patch: `patches/packages/0012-rust-install-the-LLVM-rustc-links-for-host-tools-t
 
 Problem: rust/host builds LLVM for rustc and keeps it to itself. A host tool that works on rustc's LLVM bitcode needs an LLVM that reads it: the same version, or a newer one.
 
-Why it matters here: bpf-linker links honk's eBPF programs, which rustc emits as bitcode. The host's other LLVM (`flake.nix`, for C BPF objects) is 21, older than Rust 1.99's 23, and a second LLVM of the right version would be a second toolchain to build and trust.
+Why it matters here: bpf-linker links honk's eBPF programs, which rustc emits as bitcode. The host's other LLVM (`flake.nix`, for C BPF objects) is 21, older than Rust 1.100's 23, and a second LLVM of the right version would be a second toolchain to build and trust.
 
 What the patch does: rust/host's dist adds Rust's `rust-dev` component, its LLVM with `llvm-config`, libraries and headers, and installs it under a prefix of its own, `RUST_LLVM_PREFIX` (`rust-values.mk`, `$(STAGING_DIR_HOSTPKG)/lib/llvm-rust`), so that `llvm-config` stays off other packages' PATH, where configure scripts would find it and link LLVM.
 
