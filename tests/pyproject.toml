@@ -18,9 +18,9 @@ spec-coverage = "orbyt_tests.model.coverage:main"
 
 [dependency-groups]
 dev = [
-    "ruff==0.17.5",
+    "ruff==0.17.6",
     "tach==0.35.3",
-    "ty==0.0.106",
+    "ty==1.0.0",
 ]
 
 [build-system]
