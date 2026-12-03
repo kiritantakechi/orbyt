@@ -28,15 +28,15 @@ Upstream-Status: Pending
  2 files changed, 6 insertions(+), 3 deletions(-)
 
 diff --git a/net/ddns-scripts/Makefile b/net/ddns-scripts/Makefile
-index 4a8dd5e..e053e47 100644
+index 02a760e..960d925 100644
 --- a/net/ddns-scripts/Makefile
 +++ b/net/ddns-scripts/Makefile
 @@ -8,7 +8,7 @@ include $(TOPDIR)/rules.mk
  
  PKG_NAME:=ddns-scripts
- PKG_VERSION:=2.8.6
--PKG_RELEASE:=5
-+PKG_RELEASE:=6
+ PKG_VERSION:=2.8.7
+-PKG_RELEASE:=4
++PKG_RELEASE:=5
  
  PKG_LICENSE:=GPL-2.0
  
