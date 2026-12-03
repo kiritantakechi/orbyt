@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, NamedTuple, cast
 import pytest
 
 from orbyt_tests.model.poll import until
+from orbyt_tests.sandbox import pki
 from orbyt_tests.sandbox.net import Netns, ip
 from orbyt_tests.sandbox.netprobe import BIG, BULK_BLOCK, BULK_PORT, PORT
 
@@ -29,6 +30,19 @@ CLIENT = ("192.0.2.100", "2001:db8:1::100")
 # A second address of the server: answers must come from the address
 # asked.
 SECOND = ("192.0.2.201", "2001:db8:1::201")
+# A TLS server that reads one request and ends before it answers, as
+# uhttpd can when procd restarts it on a new certificate.
+HANG_UP = """
+import socket, ssl, sys
+certificate, key, address, port = sys.argv[1:]
+context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+context.load_cert_chain(certificate, key)
+with socket.create_server((address, int(port))) as listener:
+    connection, _ = listener.accept()
+    with context.wrap_socket(connection, server_side=True) as secured:
+        secured.recv(1024)
+"""
+HANG_UP_PORT = 40002
 
 
 class Pair(NamedTuple):
@@ -227,3 +241,29 @@ def test_resolve_returns_the_records(client: Netns, kind: str, family: int) -> N
 def test_resolve_reports_an_unknown_name(client: Netns) -> None:
     seen = client.probe("resolve", "missing.example.net", "--server", SERVER[0])
     assert seen["answers"] == []
+
+
+def test_tls_takes_a_server_that_hangs_up_for_no_answer(
+    pair: Pair, tmp_path: Path
+) -> None:
+    authority = pki.issue(tmp_path / "pki", ["probe.example.net"], [])
+    server = pair.server.spawn(
+        *(sys.executable, "-c", HANG_UP),
+        *(str(authority.certificate), str(authority.key)),
+        *(SERVER[0], str(HANG_UP_PORT)),
+    )
+    try:
+        until(
+            lambda: pair.server.run("ss", "-Hlnt", f"sport = :{HANG_UP_PORT}"),
+            timeout=LISTEN_TIMEOUT,
+            what="the server",
+            every=0.1,
+        )
+        seen = pair.client.probe(
+            *("tls", SERVER[0], "--port", str(HANG_UP_PORT)),
+            *("--name", "probe.example.net", "--root", str(authority.ca)),
+        )
+    finally:
+        server.kill()
+        server.wait()
+    assert seen == {"verified": False, "reason": "closed without an answer"}

@@ -410,11 +410,15 @@ def tls(host: str, port: int, *, name: str, root: str, path: str = "/") -> Seen:
             certificate = secured.getpeercert() or {}
             request = f"GET {path} HTTP/1.0\r\nHost: {name}\r\n\r\n"
             secured.sendall(request.encode())
-            status = secured.makefile("rb").readline().split()
+            answer = secured.makefile("rb").readline()
     except OSError as error:
         # A certificate that does not verify, or no server to ask.
         reason = getattr(error, "verify_message", "") or str(error)
         return {"verified": False, "reason": reason}
+    if not answer:
+        # A server that closed before it answered, as uhttpd can when
+        # procd restarts it on a new certificate.
+        return {"verified": False, "reason": "closed without an answer"}
     names = [
         value for kind, value in certificate.get("subjectAltName", ()) if kind == "DNS"
     ]
@@ -422,7 +426,7 @@ def tls(host: str, port: int, *, name: str, root: str, path: str = "/") -> Seen:
         "verified": True,
         "serial": certificate.get("serialNumber"),
         "names": names,
-        "status": int(status[1]),
+        "status": int(answer.split()[1]),
     }
 
 
