@@ -1,6 +1,6 @@
 # ty configuration of the system tests (python-style D2): the Python style
-# standard's. ty is 0.0.x and may change its diagnostics in any release: it is
-# pinned exactly (pyproject.toml), and moving the pin is a reviewed event.
+# standard's. ty may change its diagnostics in any release: it is pinned exactly
+# (pyproject.toml), and moving the pin is a reviewed event.
 
 [environment]
 python-version = "3.15"
@@ -15,9 +15,8 @@ python-platform = "linux"
 # `all = "error"` is deliberately NOT used. Since 0.0.52 `error-on-warning`
 # defaults true, so every level above `ignore` already exits 1 — promoting the
 # warn-level rules changes the printed label and nothing else. And `all` would
-# silently enrol every rule a future release adds, which for a project with no
-# stability guarantee means an upgrade can fail your build for reasons nobody
-# chose.
+# silently enrol every rule a future release adds, so that an upgrade could
+# fail the build for reasons nobody chose.
 blanket-ignore-comment = "error"
 dynamic-function-decorator-return = "error"
 missing-override-decorator = "error"
