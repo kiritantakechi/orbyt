@@ -71,6 +71,7 @@ CONFIG_PACKAGE_orbyt-keyring=y
 
 # An output directory's apks, and whether each is stale: of packages the
 # configuration builds, with and without an ABI version and a release,
+# a library's whose name ends in a digit, its ABI version after a dash;
 # the kernel's, which is in neither file; and two left by earlier
 # builds, a kmod no longer selected and a library under its earlier ABI
 # version.
@@ -80,6 +81,7 @@ APKS = {
     "targets/packages/kmod-gone-6.18.52-r1.apk": True,
     "packages/base/libjson-c5-0.19-r3.apk": False,
     "packages/base/libjson-c4-0.18-r1.apk": True,
+    "packages/base/libsqlite3-0-3.50.4-r1.apk": False,
     "packages/base/resolveip-2.apk": False,
     "packages/luci/luci-i18n-base-zh-cn-26.297.60563~4bfd110.apk": False,
 }
@@ -87,6 +89,7 @@ SELECTED = """\
 CONFIG_PACKAGE_kmod-dummy=m
 # CONFIG_PACKAGE_kmod-gone is not set
 CONFIG_PACKAGE_libjson-c=y
+CONFIG_PACKAGE_libsqlite3=y
 CONFIG_PACKAGE_luci-i18n-base-zh-cn=y
 CONFIG_PACKAGE_resolveip=y
 """
@@ -106,6 +109,13 @@ Source-Makefile: package/libs/libjson-c/Makefile
 Package: libjson-c
 Version: 0.19-r3
 ABI-Version: 5
+@@
+
+Source-Makefile: feeds/packages/libs/sqlite3/Makefile
+
+Package: libsqlite3
+Version: 3.50.4-r1
+ABI-Version: 0
 @@
 
 Source-Makefile: package/network/utils/resolveip/Makefile

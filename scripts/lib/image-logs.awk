@@ -6,8 +6,9 @@
 FNR == NR { if ($2 == "-" && $1 != "kernel") wanted[$1] = 1; next }
 
 # installed(): the name the package is installed under, its ABI version after
-# it, as OpenWrt names it (FormatABISuffix): a dash between them when the name
-# ends in a digit, and never a version for a kernel module.
+# it, as OpenWrt names it (FormatABISuffix) and stale-packages.awk reads it: a
+# dash between them when the name ends in a digit, and never a version for a
+# kernel module.
 function installed() {
 	if (abi == "" || name ~ /^kmod-/) return name
 	return name (name ~ /[0-9]$/ ? "-" : "") abi
