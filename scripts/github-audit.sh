@@ -23,15 +23,12 @@ ENVIRONMENT=release-signing
 BRANCHES="bump/* main"
 CHECKS="check upgrade-drill"
 PUSH_SECRET=BUMP_PUSH_TOKEN
-status=0
 
+failed=0
+pass() { printf 'ok    %s\n' "$*"; }
 fail() {
 	printf 'FAIL  %s\n' "$*"
-	status=1
-}
-
-pass() {
-	printf 'ok    %s\n' "$*"
+	failed=1
 }
 
 environment=$(gh api "repos/${repository}/environments/${ENVIRONMENT}" 2>/dev/null) || environment=
@@ -73,5 +70,5 @@ else
 	printf 'note  whether the secret %s exists needs administration access to read\n' "${PUSH_SECRET}"
 fi
 
-[ "${status}" -eq 0 ] || die "the repository's settings do not hold what the release pipeline needs"
+[ "${failed}" -eq 0 ] || die "the repository's settings do not hold what the release pipeline needs"
 info "the repository's settings hold"

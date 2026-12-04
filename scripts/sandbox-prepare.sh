@@ -13,8 +13,7 @@ set -eu
 . "$(dirname -- "$0")/lib/core.sh"
 
 require_linux
-uid=$(id -u)
-[ "${uid}" -eq 0 ] || die "run as root"
+require_root
 
 modprobe -a ppp_generic ppp_async wireguard ||
 	die "the kernel lacks one of the modules ppp_generic, ppp_async and wireguard"

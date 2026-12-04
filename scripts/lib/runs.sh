@@ -6,9 +6,9 @@
 
 # build_paths: build.yml's paths, one list for pushes and pull requests, one a
 # line in their order.
-build_paths() {
+build_paths() (
 	yq -r '.on.push.paths[]' "${REPO_DIR}/.github/workflows/build.yml"
-}
+)
 
 # build_reads <path>: whether a change to the repository's file <path> runs the
 # build workflow: the last of build_paths that matches it decides, one with a

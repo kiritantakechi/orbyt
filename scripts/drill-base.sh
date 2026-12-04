@@ -17,9 +17,9 @@ set -eu
 use boards github manifest
 
 board=${1:-}
+[ -n "${board}" ] || die "usage: drill-base <board>"
 
 workdir_tree >/dev/null
-[ -n "${board}" ] || die "usage: drill-base <board>"
 device=$(board_field "${board}" .device)
 ci="${ORBYT_WORKDIR}/out/${board}/ci"
 base="${ORBYT_WORKDIR}/out/${board}/drill-base"

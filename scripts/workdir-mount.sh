@@ -32,8 +32,7 @@ mountpoint=${2:-/mnt/orbyt}
 [ -n "${image}" ] || die "usage: workdir-mount [--format [--owner user]] <image> [mountpoint] (or ORBYT_WORKDIR_IMAGE set)"
 
 require_linux
-uid=$(id -u)
-[ "${uid}" -eq 0 ] || die "run as root"
+require_root
 [ -f "${image}" ] || die "image not found: ${image} (is the SSD connected?)"
 
 if findmnt -rn --mountpoint "${mountpoint}" >/dev/null 2>&1; then

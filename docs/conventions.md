@@ -67,9 +67,9 @@ The scripts' shared functions live in `scripts/lib/`, one module per domain. A s
 
 | Module | Domain |
 |---|---|
-| `core` | The repository's place (`REPO_DIR`), messages (`die`, `info`), `use` and `loaded_modules`, the host and environment guards (`require_linux`, `ensure_fhs`), the build tree (`workdir_tree`), a script's scratch directory (`scratch_dir`), the build's job count (`build_jobs`), the repository's files (`repo_files`, `format_files`), the tests' virtual environment, the quality tools' prelude |
+| `core` | The repository's place (`REPO_DIR`), messages (`die`, `info`), `use` and `loaded_modules`, the host and environment guards (`require_linux`, `require_root`, `ensure_fhs`), the build tree (`workdir_tree`), a script's scratch directory (`scratch_dir`), the build's job count (`build_jobs`), the repository's files (`repo_files`, `format_files`), the tests' virtual environment, the quality tools' prelude |
 | `boards` | The board descriptions (`BOARDS_DIR`, `board_ids`, `board_field`, `require_board`) and the table of them the A/B hooks read |
-| `tree` | The build tree's files: links into it, files written only when they change, its configuration, and moving its checkout |
+| `tree` | The build tree's files: links into it, files written only when they change, the one path a pattern names (`sole_path`), its configuration and the packages it no longer builds, and moving its checkout |
 | `seeds` | A configuration composed from a profile's and a board's seeds; the LAN's address and subnet, which the system seed sets |
 | `cache` | The compiler caches the tree links to: running them, their statistics and their trimming |
 | `toolchain` | What a toolchain was built with, which part of it its record no longer names, and the stages of a build that built any of it |

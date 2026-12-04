@@ -75,7 +75,7 @@ compose_seeds() (
 				echo "CONFIG_TARGET_DEVICE_rockchip_armv8_DEVICE_${device}=y"
 			done
 		} >"${output}"
-		return 0
+		exit 0
 	fi
 	device=$(board_field "${board}" .device)
 	cpu=$(board_field "${board}" .cpu)

@@ -46,7 +46,7 @@ boards *ids:
 build board profile="dev": (boards board) fetch patch (toolchain-build profile) (config board profile)
     scripts/build.sh "$@"
 
-# Check a built sysupgrade image against the base-system spec
+# Check a built factory image against the base system, datapath and services specs
 [group('image')]
 image-audit image:
     scripts/image-audit.sh "$@"

@@ -46,11 +46,11 @@ for name in ${names}; do
 	cat "${scratch}/lock" >"${LOCK_FILE}"
 	count=$(git -C "${scratch}/${name}" rev-list --count "${old}..${head}" 2>/dev/null) || count=unknown
 	heading="${name}: ${count} commits"
-	case ${count} in
+	case "${count}" in
 		unknown) ;;
 		*) [ "${count}" -le "${SUMMARY}" ] || heading="${heading}, the newest ${SUMMARY}" ;;
 	esac
-	case ${url} in
+	case "${url}" in
 		https://github.com/*) heading="${heading} ([all](${url%.git}/compare/${old}...${head}))" ;;
 		*) ;;
 	esac

@@ -66,6 +66,13 @@ require_linux() (
 		die "builds run only on Linux; use the OrbStack NixOS VM or CI (see docs/dev-setup.md)"
 )
 
+# Fail unless the script runs as root, which mounting the work volume and
+# preparing the host for the sandbox need.
+require_root() (
+	uid=$(id -u)
+	[ "${uid}" -eq 0 ] || die "run as root"
+)
+
 # workdir_tree: the build tree, in the work directory, which lives outside the
 # repository (ORBYT_WORKDIR).
 workdir_tree() (

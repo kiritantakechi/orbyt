@@ -1,6 +1,6 @@
 # tree: the build tree's files: what lives outside it, linked in; files written
-# only when their content changes; its configuration, and the packages it no
-# longer builds; and its checkout.
+# only when their content changes; the one path a pattern in it names; its
+# configuration, and the packages it no longer builds; and its checkout.
 # Usage: use tree   (POSIX sh; sourced)
 # shellcheck shell=sh
 : "${REPO_DIR:?load scripts/lib/core.sh first}"
@@ -47,12 +47,13 @@ link_tree() (
 	symlink "${REPO_DIR}/config/ccache.conf" "${cache}/ccache/ccache.conf"
 )
 
-# kernel_dir <build dir>: the kernel build directory in a board's build directory
-# (make val.BUILD_DIR); exactly one must exist.
-kernel_dir() (
-	set -- "$1"/linux-rockchip_armv8/linux-[0-9]*
-	[ "$#" -eq 1 ] && [ -d "$1" ] ||
-		die "expected one kernel build directory, found: $* (clean the old one)"
+# sole_path <what> <path>...: the one path a pattern expanded to, <what> it
+# names. Fails, with what it found, when there is none (the shell leaves a
+# pattern that matches nothing as it is) or more than one.
+sole_path() (
+	what=$1
+	shift
+	[ "$#" -eq 1 ] && [ -e "$1" ] || die "expected one ${what}, found: $*"
 	printf '%s\n' "$1"
 )
 

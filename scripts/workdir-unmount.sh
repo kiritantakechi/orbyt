@@ -10,8 +10,7 @@ set -eu
 mountpoint=${1:-/mnt/orbyt}
 
 require_linux
-uid=$(id -u)
-[ "${uid}" -eq 0 ] || die "run as root"
+require_root
 
 if ! findmnt -rn --mountpoint "${mountpoint}" >/dev/null 2>&1; then
 	info "${mountpoint} is not mounted"

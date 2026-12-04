@@ -13,10 +13,13 @@ set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
 
-[ "$#" -ge 1 ] || die "usage: release-keys <directory> [--upload]"
+case "$#:${2:-}" in
+	1: | 2:--upload) ;;
+	*) die "usage: release-keys <directory> [--upload]" ;;
+esac
 directory=$1
 upload=0
-[ "${2:-}" != --upload ] || upload=1
+[ "$#" -eq 1 ] || upload=1
 [ ! -e "${directory}" ] || die "${directory} exists already; the keys go into a new directory"
 command -v usign >/dev/null || die "usign not found; run through: nix run .#sign-tools -- $0 $*"
 

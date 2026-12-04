@@ -34,11 +34,12 @@ sccache_run() (
 # go_cache_entries <tree>: how many entries Go's build cache holds.
 go_cache_entries() (
 	[ -d "$1" ] || die "go_cache_entries: no build tree at $1"
-	[ -d "$1/tmp/go-build/" ] || {
+	cache="$1/tmp/go-build"
+	[ -d "${cache}/" ] || {
 		echo 0
-		return 0
+		exit 0
 	}
-	find "$1/tmp/go-build/" -type f -name '*-[ad]' | wc -l | tr -d ' '
+	find "${cache}/" -type f -name '*-[ad]' | wc -l | tr -d ' '
 )
 
 # go_cache_compiled <tree> <start>: how many packages Go compiled since <start>,
@@ -51,7 +52,7 @@ go_cache_compiled() (
 	cache="$1/tmp/go-build"
 	[ -d "${cache}/" ] || {
 		echo 0
-		return 0
+		exit 0
 	}
 	find "${cache}/" -type f -name '*-a' -newermt "@$2" \
 		-exec awk -v start="$2" '$5 / 1e9 >= start && $4 > 0 { print $3 }' {} + |
