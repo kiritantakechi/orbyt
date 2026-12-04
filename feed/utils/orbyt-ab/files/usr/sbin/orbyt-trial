@@ -13,8 +13,7 @@
 'use strict';
 
 import { access, writefile } from 'fs';
-import { cursor } from 'uci';
-import { RESULT, seconds, slot, variables } from 'orbyt.ab';
+import { RESULT, seconds, slot, time_setting, variables } from 'orbyt.ab';
 
 const DEADLINE = 900;
 
@@ -34,9 +33,7 @@ let running = slot();
 if (!running || !on_trial(variables(), running))
 	exit(0);
 
-// A deadline that is not a positive number of seconds is the default's.
-let configured = +(cursor().get('orbyt-ab', 'trial', 'deadline') ?? DEADLINE);
-let deadline = configured > 0 ? configured : DEADLINE;
+let deadline = time_setting('trial', 'deadline', DEADLINE);
 
 log(5, `slot ${running} is on trial; it reboots ${deadline} s after the kernel's start` +
 	' unless the health check decides first');

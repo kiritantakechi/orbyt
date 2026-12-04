@@ -14,16 +14,19 @@ import { RESULT, other, setenv, slot, variables } from 'orbyt.ab';
 // uboot/orbyt-ab.config): U-Boot reads no bootlimit from the stored environment.
 const BOOTLIMIT = 3;
 
+function fail(message) {
+	warn(`orbyt-slot: ${message}\n`);
+	exit(1);
+}
+
+function usage() {
+	warn('usage: orbyt-slot status [--json] | orbyt-slot switch\n');
+	exit(2);
+}
+
 // running(): the running slot; leaves on a system not booted from a slot.
 function running() {
-	let current = slot();
-
-	if (!current) {
-		warn('orbyt-slot: this system was not booted from a slot\n');
-		exit(1);
-	}
-
-	return current;
+	return slot() ?? fail('this system was not booted from a slot');
 }
 
 // health(): the most recent health check, { result, time, failed }; null
@@ -89,15 +92,11 @@ function status(format) {
 function switch_slot() {
 	let target = other(running());
 
-	if (!variables()) {
-		warn('orbyt-slot: the U-Boot environment cannot be read; nothing written\n');
-		exit(1);
-	}
+	if (!variables())
+		fail('the U-Boot environment cannot be read; nothing written');
 
-	if (!setenv({ boot_slot: target, upgrade_available: 1, bootcount: 0 })) {
-		warn('orbyt-slot: writing the U-Boot environment failed\n');
-		exit(1);
-	}
+	if (!setenv({ boot_slot: target, upgrade_available: 1, bootcount: 0 }))
+		fail('writing the U-Boot environment failed');
 
 	printf('slot %s is the trial slot now; rebooting\n', target);
 	system(['reboot']);
@@ -105,19 +104,19 @@ function switch_slot() {
 
 switch (ARGV[0]) {
 case 'status':
-	if (length(ARGV) > 2 || !(ARGV[1] in [ null, '--json' ])) {
-		warn('usage: orbyt-slot status [--json] | orbyt-slot switch\n');
-		exit(2);
-	}
+	if (length(ARGV) > 2 || !(ARGV[1] in [ null, '--json' ]))
+		usage();
 
 	status(ARGV[1]);
 	break;
 
 case 'switch':
+	if (length(ARGV) > 1)
+		usage();
+
 	switch_slot();
 	break;
 
 default:
-	warn('usage: orbyt-slot status [--json] | orbyt-slot switch\n');
-	exit(2);
+	usage();
 }

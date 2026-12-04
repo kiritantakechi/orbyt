@@ -1,10 +1,12 @@
 // orbyt.ab: the two slots on the boot disk (r4s-ab-rollback D1, D4): the running
-// slot, the other one, and the U-Boot variables that pick and confirm a slot.
-// The sysupgrade hook keeps these facts in shell (/lib/functions/orbyt-ab.sh),
-// as its second stage runs from a RAM root without ucode.
+// slot, the other one, and the U-Boot variables that pick and confirm a slot;
+// and the times that a trial boot and its health check are given. The sysupgrade
+// hook keeps the slots' facts in shell (/lib/functions/orbyt-ab.sh), as its
+// second stage runs from a RAM root without ucode.
 'use strict';
 
 import { popen, readfile } from 'fs';
+import { cursor } from 'uci';
 
 // RESULT: where the health check records this boot's result, which orbyt-slot
 // shows and the trial watchdog waits for (firmware-hygiene D6).
@@ -15,6 +17,14 @@ export const RESULT = '/var/run/orbyt-healthcheck.json';
 // (trial-boot-resilience D4).
 export function seconds() {
 	return clock(true)[0];
+}
+
+// time_setting(section, option, fallback): a time in seconds from
+// /etc/config/orbyt-ab; one that is not a positive number is <fallback>.
+export function time_setting(section, option, fallback) {
+	let configured = +(cursor().get('orbyt-ab', section, option) ?? fallback);
+
+	return configured > 0 ? configured : fallback;
 }
 
 // slot(): the running slot, "a" or "b", as U-Boot passed it to the kernel; null
@@ -31,7 +41,7 @@ export function slot() {
 // write it (trial-boot-resilience D2, D3). null when it named none, as a
 // bootloader from before two copies does. cmdline defaults to this boot's.
 export function environment(cmdline) {
-	let found = match(cmdline ?? readfile('/proc/cmdline') ?? '', /(^| )orbyt\.env=([^ \n]+)/);
+	let found = match(cmdline ?? readfile('/proc/cmdline') ?? '', /(^|\s)orbyt\.env=(\S+)/);
 	let copies = [];
 
 	for (let copy in split(found?.[2] ?? '', ',')) {
