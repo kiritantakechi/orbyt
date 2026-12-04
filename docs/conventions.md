@@ -47,6 +47,7 @@ require_linux; tree=$(workdir_tree); ensure_fhs build "$@"   # only the guards i
 ```
 
 - `<name>` matches the file name; the second line ends with a period.
+- A script checks its usage with its arguments, before the guards; but a build entry point that fetches or compiles source (`fetch`, `patch`, `config`, `download`, `build`, `toolchain-build`) refuses a host that is not Linux before anything else, a missing argument included (build/environment, "Build only on Linux hosts").
 - Scripts must be executable. The library modules under `scripts/lib/` are sourced, not executed, and are not executable; their first two lines are `# <module>: ...` and `# Usage: ...`.
 - The exit status of a command substitution must not be swallowed (shellcheck's `check-extra-masked-returns`): assign it to a variable first, then use the variable.
 - POSIX sh has no local variables. Variable names used inside a function must not clash with the caller's; when isolation is needed, use a subshell.
