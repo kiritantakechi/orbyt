@@ -13,10 +13,14 @@ set -eu
 . /lib/functions/orbyt-sync.sh
 
 current="${ORBYT_DATA}/repo/current"
-device=$(orbyt_sync_device)
-image=$(/usr/libexec/orbyt-sync/manifest image "${current}/manifest.json" "${device}" 2>/dev/null) || {
-	echo "orbyt-update: no local release; run orbyt-sync" >&2
+
+die() {
+	echo "orbyt-update: $*" >&2
 	exit 1
 }
+
+device=$(orbyt_sync_device)
+image=$(/usr/libexec/orbyt-sync/manifest image "${current}/manifest.json" "${device}" 2>/dev/null) ||
+	die "no local release; run orbyt-sync"
 echo "orbyt-update: ${current}/targets/${image}"
 exec sysupgrade "$@" "${current}/targets/${image}"

@@ -10,6 +10,8 @@ import { open, statvfs } from 'fs';
 
 const virtual = /^(autofs|binfmt_misc|bpf|cgroup2?|configfs|debugfs|devpts|devtmpfs|fusectl|hugetlbfs|mqueue|nsfs|proc|pstore|securityfs|sysfs|tracefs)$/;
 const ignored = /^\/(dev|proc|sys|tmp\/\.ujail)($|\/)|\/containers\/storage\/./;
+// statvfs()'s flag of a filesystem mounted read-only (ST_RDONLY, <sys/statvfs.h>).
+const ST_RDONLY = 1;
 
 // /proc/mounts escapes space, tab, newline and backslash as octal.
 function unescape(field) {
@@ -45,7 +47,7 @@ return {
 						avail: st.frsize * st.bavail,
 						files: st.files >= 0 ? st.files : null,
 						files_free: st.ffree >= 0 ? st.ffree : null,
-						readonly: st.flag & 1
+						readonly: st.flag & ST_RDONLY
 					});
 				}
 

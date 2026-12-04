@@ -13,8 +13,9 @@ sed -i -E \
 	-e "s#^[a-z]+://.*/targets/[^/]+/[^/]+/packages/packages\\.adb\$#${current}/targets/packages/packages.adb#" \
 	-e "s#^[a-z]+://.*/packages/([^/]+)/([^/]+)/packages\\.adb\$#${current}/packages/\\1/\\2/packages.adb#" \
 	/etc/apk/repositories.d/distfeeds.list
-touch /etc/crontabs/root
-grep -q orbyt-sync /etc/crontabs/root || echo '43 4 * * * /usr/sbin/orbyt-sync' >>/etc/crontabs/root
-sed -i 's#/usr/sbin/orbyt-sync$#& 2>\&1 | logger -t orbyt-sync#' /etc/crontabs/root
+crontab=/etc/crontabs/root
+touch "${crontab}"
+grep -q orbyt-sync "${crontab}" || echo '43 4 * * * /usr/sbin/orbyt-sync' >>"${crontab}"
+sed -i 's#/usr/sbin/orbyt-sync$#& 2>\&1 | logger -t orbyt-sync#' "${crontab}"
 /etc/init.d/cron enable
 exit 0

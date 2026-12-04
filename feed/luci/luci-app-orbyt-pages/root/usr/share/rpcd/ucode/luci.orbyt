@@ -323,8 +323,8 @@ function pods_listed() {
 	});
 }
 
-// pod_running(name): whether podman knows a Pod of that name.
-function pod_running(name) {
+// pod_known(name): whether podman knows a Pod of that name.
+function pod_known(name) {
 	return match(name, NAME) && name in map(podman_pods(), (pod) => pod.Name);
 }
 
@@ -341,7 +341,7 @@ function pod_command(command) {
 		call: function(request) {
 			let name = request.args.name;
 
-			if (!pod_declared(name) && !pod_running(name))
+			if (!pod_declared(name) && !pod_known(name))
 				return { error: 'pod' };
 
 			detached(`podman pod ${command} ${quoted(name)} >/dev/null`, 'orbyt-containers');
@@ -445,7 +445,11 @@ function secret(path, text) {
 // lan_prefix(): the LAN's IPv4 prefix, which the settings offer to advertise;
 // null while the LAN has no address.
 function lan_prefix() {
-	let address = connect()?.call('network.interface.lan', 'status')?.['ipv4-address']?.[0];
+	let bus = connect();
+	let address = bus?.call('network.interface.lan', 'status')?.['ipv4-address']?.[0];
+
+	bus?.disconnect();
+
 	let bytes = address ? iptoarr(address.address) : null;
 
 	if (!bytes)
@@ -680,7 +684,7 @@ const methods = {
 		call: function(request) {
 			let name = request.args.name;
 
-			if (!pod_running(name))
+			if (!pod_known(name))
 				return { error: 'pod' };
 
 			let logs = run(`podman pod logs --names --tail ${POD_LOG_LINES} ${quoted(name)}`).output;

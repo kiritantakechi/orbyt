@@ -17,6 +17,11 @@ PODS="${ORBYT_DATA}/containers/pods"
 # The hash of each declaration as last applied, on the data disk with its Pods.
 APPLIED="${ORBYT_DATA}/containers/applied"
 
+die() {
+	echo "orbyt-containers: $*" >&2
+	exit 1
+}
+
 # up <declaration>: bring the Pod of one declaration up, played again only if
 # the declaration changed since it was last applied, and recorded as applied
 # only once it played. Its status is its last command's: the caller tests it, so
@@ -60,14 +65,8 @@ apply() {
 }
 
 # shellcheck disable=SC2310 # a predicate: its status is its answer
-orbyt_data_mounted || {
-	echo "orbyt-containers: the data disk is not mounted" >&2
-	exit 1
-}
+orbyt_data_mounted || die "the data disk is not mounted"
 case "${1:-}" in
 	apply) apply ;;
-	*)
-		echo "usage: orbyt-containers apply" >&2
-		exit 1
-		;;
+	*) die "usage: orbyt-containers apply" ;;
 esac
