@@ -17,12 +17,11 @@ sandbox's inet namespace (``python -m``).
 import argparse
 import functools
 import json
-import ssl
 import threading
 import time
 import uuid
 from http import HTTPStatus
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import TYPE_CHECKING, override
 from urllib.parse import parse_qs, urlsplit
@@ -31,6 +30,7 @@ from pydantic import ValidationError
 
 from orbyt_tests.sandbox import cloudflare
 from orbyt_tests.sandbox.cloudflare import Record, Request, Zone
+from orbyt_tests.sandbox.pki import serve_https
 
 if TYPE_CHECKING:
     import socket
@@ -279,15 +279,7 @@ def serve(root: Path, address: str, certificate: Path, key: Path) -> None:
     """Serve the account under ``root`` on ``address``."""
     root.mkdir(parents=True, exist_ok=True)
     handler = functools.partial(_Handler, root=root)
-    context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
-    context.load_cert_chain(certificate, key)
-    with ThreadingHTTPServer((address, PORT), handler) as server:
-        # The handshake runs in each request's thread, as the Releases
-        # stand-in's does (releases_api.serve).
-        server.socket = context.wrap_socket(
-            server.socket, server_side=True, do_handshake_on_connect=False
-        )
-        server.serve_forever()
+    serve_https((address, PORT), handler, certificate, key)
 
 
 def main() -> None:

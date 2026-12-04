@@ -3,7 +3,6 @@
 They cover release keys made for the test, and their keyring.
 """
 
-import shutil
 import subprocess
 from typing import TYPE_CHECKING
 
@@ -30,31 +29,9 @@ def index(build_output: Path) -> Path:
     return build_output / INDEX
 
 
-def _signed(index: Path, path: Path, keys: Keys) -> Path:
-    """Copy ``index`` to ``path``, signed with ``keys``' apk key.
-
-    No other key signs it.
-    """
-    shutil.copy(index, path)
-    subprocess.run(
-        [
-            "apk",
-            "--allow-untrusted",
-            "--sign-key",
-            keys.apk,
-            "adbsign",
-            "--reset-signatures",
-            path,
-        ],
-        check=True,
-        capture_output=True,
-    )
-    return path
-
-
 def test_keys_sign_and_their_keyring_verifies(tmp_path: Path, index: Path) -> None:
     keys, other = Keys.make(tmp_path / "keys"), Keys.make(tmp_path / "other", "other")
-    index = _signed(index, tmp_path / "packages.adb", keys)
+    index = keys.sign_index(index, tmp_path / "packages.adb")
     assert (
         _returncode("apk", "--keys-dir", keys.keyring / APK_KEYS, "verify", index) == 0
     )
@@ -84,7 +61,7 @@ def test_keyring_can_trust_two_keys(tmp_path: Path, index: Path) -> None:
     old, new = Keys.make(tmp_path / "old", "old"), Keys.make(tmp_path / "new", "new")
     new.trust_also(old)
     for keys in (old, new):
-        signed = _signed(index, tmp_path / f"{keys.fingerprint}.adb", keys)
+        signed = keys.sign_index(index, tmp_path / f"{keys.fingerprint}.adb")
         assert (
             _returncode("apk", "--keys-dir", new.keyring / APK_KEYS, "verify", signed)
             == 0

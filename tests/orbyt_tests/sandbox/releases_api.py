@@ -13,15 +13,15 @@ of the sandbox's inet namespace (``python -m``).
 import argparse
 import functools
 import json
-import ssl
 import threading
 from http import HTTPStatus
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, override
 
 from orbyt_tests.model.data import read_json
 from orbyt_tests.model.outputs import RELEASE_FILE, Release
+from orbyt_tests.sandbox.pki import serve_https
 from orbyt_tests.sandbox.releases import CUT, DOWNLOADS, PUBLISHED
 
 if TYPE_CHECKING:
@@ -145,17 +145,7 @@ def serve(root: Path, address: str, name: str, certificate: Path, key: Path) -> 
     """Serve the releases under ``root`` on ``address`` as https://``name``."""
     root.mkdir(parents=True, exist_ok=True)
     handler = functools.partial(_Handler, root=root, base=f"https://{name}")
-    context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
-    context.load_cert_chain(certificate, key)
-    with ThreadingHTTPServer((address, PORT), handler) as server:
-        # Each handshake runs in its request's thread, on the first read
-        # (OpenSSL negotiates there), not in accept: a client that
-        # connects ahead and sends nothing yet, as a proxy's connection
-        # pool does, would otherwise hold up every client behind it.
-        server.socket = context.wrap_socket(
-            server.socket, server_side=True, do_handshake_on_connect=False
-        )
-        server.serve_forever()
+    serve_https((address, PORT), handler, certificate, key)
 
 
 def main() -> None:

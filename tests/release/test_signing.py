@@ -180,28 +180,6 @@ def test_only_the_files_the_manifest_lists_are_signed(
     assert held == listed.keys() | SIGNING
 
 
-def _resigned(index: Path, path: Path, keys: Keys) -> Path:
-    """Copy a package index to ``path``, signed anew.
-
-    The apk key of ``keys`` signs it alone.
-    """
-    shutil.copy(index, path)
-    subprocess.run(
-        [
-            "apk",
-            "--allow-untrusted",
-            "--sign-key",
-            keys.apk,
-            "adbsign",
-            "--reset-signatures",
-            path,
-        ],
-        check=True,
-        capture_output=True,
-    )
-    return path
-
-
 def _verified(router: Router, index: Path) -> bool:
     """Return whether the router's apk trusts ``index``'s signature."""
     router.put(index, ON_ROUTER)
@@ -240,7 +218,7 @@ def test_an_index_of_another_key_is_refused(
 ) -> None:
     other = Keys.make(tmp_path / "other", "other")
     assert not _verified(
-        router, _resigned(signed_repo / INDEX, tmp_path / "other.adb", other)
+        router, other.sign_index(signed_repo / INDEX, tmp_path / "other.adb")
     )
     refused = router.run(
         f"apk --repositories-file /dev/null --repository {ON_ROUTER}"
@@ -258,5 +236,5 @@ def test_old_and_new_keys_during_a_rotation(
     for key in (new.keyring / APK_KEYS).iterdir():
         router.put(key, f"/{APK_KEYS}/{key.name}")
     assert _verified(router, signed_repo / INDEX)
-    assert _verified(router, _resigned(signed_repo / INDEX, tmp_path / "new.adb", new))
+    assert _verified(router, new.sign_index(signed_repo / INDEX, tmp_path / "new.adb"))
     del release_keys  # the old key, trusted since boot
