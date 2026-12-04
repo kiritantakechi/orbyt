@@ -17,11 +17,11 @@ use boards
 
 board=${1:-}
 profile=${2:-dev}
+[ -n "${board}" ] || die "usage: test <board> [profile] [pytest args]"
 
 require_linux
 workdir_tree >/dev/null
 ensure_fhs test "$@"
-[ -n "${board}" ] || die "usage: test <board> [profile] [pytest args]"
 require_board "${board}"
 shift
 [ "$#" -eq 0 ] || shift

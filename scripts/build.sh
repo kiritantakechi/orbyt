@@ -17,12 +17,12 @@ use boards cache manifest seeds timing toolchain tree upstream warnings
 
 board=${1:-}
 profile=${2:-dev}
+[ -n "${board}" ] || die "usage: build <board> [profile]"
 
 require_linux
 tree=$(workdir_tree)
 ensure_fhs build "$@"
 
-[ -n "${board}" ] || die "usage: build <board> [profile]"
 device=$(board_field "${board}" .device)
 [ -f "${tree}/.config" ] || die "no .config; run 'just config ${board} ${profile}' first"
 name=$(build_name "${board}" "${profile}")
@@ -145,7 +145,8 @@ fi
 
 # The kernel configuration overlay must reach the kernel unchanged: a line that
 # kconfig dropped (unmet dependency, renamed symbol) would silently lose a feature.
-kernel=$(kernel_dir "${build_dir}")
+kernel=$(sole_path "kernel build directory (clean the old one)" \
+	"${build_dir}"/linux-rockchip_armv8/linux-[0-9]*)
 missing=$(missing_config_lines "${REPO_DIR}/config/kernel.config" "${kernel}/.config")
 if [ -n "${missing}" ]; then
 	printf 'error: the kernel configuration lacks these config/kernel.config lines:\n%s\n' "${missing}" >&2
@@ -165,12 +166,7 @@ cp "${ORBYT_WORKDIR}/out/${board}/diffconfig-${profile}" "${out}/diffconfig"
 
 # warnings.json: the UB-indicative warnings of the packages in the board's image,
 # for the system tests' register check (quality/undefined-behavior).
-image_manifest() {
-	set -- "${bin_dir}/"*"-${device}.manifest"
-	[ "$#" -eq 1 ] && [ -f "$1" ] || die "expected one manifest of ${device}, found: $*"
-	printf '%s\n' "$1"
-}
-manifest=$(image_manifest)
+manifest=$(sole_path "manifest of ${device}" "${bin_dir}/"*"-${device}.manifest")
 found=$(image_warnings "${manifest}" "${tree}/tmp/.packageinfo" "${warnings}")
 printf '%s' "${found}" | jq -R -n '[inputs | split("\t")
 		| {package: .[0], option: .[1], file: .[2], function: .[3], line: (.[4] | tonumber)}]' \
@@ -180,14 +176,9 @@ info "${count} UB-indicative warnings in the image's packages"
 
 # The configuration of what only the board's SoC runs, for the tests that check it
 # statically, and the emulator's U-Boot (r4s-ab-rollback D7).
-uboot_build() {
-	set -- "${build_dir}/u-boot-$1"/u-boot-*
-	[ "$#" -eq 1 ] && [ -d "$1" ] || die "expected one build of u-boot-$1, found: $*"
-	printf '%s\n' "$1"
-}
 variant=$(board_field "${board}" .uboot.variant)
-board_uboot=$(uboot_build "${variant}")
-qemu_uboot=$(uboot_build orbyt-qemu)
+board_uboot=$(sole_path "build of u-boot-${variant}" "${build_dir}/u-boot-${variant}"/u-boot-*)
+qemu_uboot=$(sole_path "build of u-boot-orbyt-qemu" "${build_dir}/u-boot-orbyt-qemu"/u-boot-*)
 cp "${kernel}/.config" "${out}/kernel.config"
 cp "${board_uboot}/.config" "${out}/u-boot.config"
 cp "${qemu_uboot}/.config" "${out}/u-boot-qemu.config"

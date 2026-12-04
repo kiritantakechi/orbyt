@@ -45,6 +45,7 @@ toolchain_rust_std() (
 # toolchain as it is. build.sh refuses a toolchain this names a part of, and
 # toolchain-build.sh builds that part anew (tooling-hygiene D5).
 toolchain_record_differs() (
+	[ -d "$1" ] || die "toolchain_record_differs: no build tree at $1"
 	tree=$1 toolchain=$2 cflags=${3:-}
 	record="${toolchain}/orbyt-toolchain.json"
 	if [ ! -f "${record}" ]; then
