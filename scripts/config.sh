@@ -13,12 +13,13 @@ use boards seeds tree
 
 board=${1:-}
 profile=${2:-dev}
-[ -n "${board}" ] || die "usage: config <board> [profile]"
 
+# A non-Linux host first, its usage included (build/environment).
 require_linux
 tree=$(workdir_tree)
 ensure_fhs build "$@"
 
+[ -n "${board}" ] || die "usage: config <board> [profile]"
 require_board "${board}"
 [ -f "${tree}/feeds.conf" ] || die "no source tree; run 'just fetch' and 'just patch' first"
 

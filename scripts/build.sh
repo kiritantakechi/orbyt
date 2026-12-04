@@ -17,12 +17,13 @@ use boards cache manifest seeds timing toolchain tree upstream warnings
 
 board=${1:-}
 profile=${2:-dev}
-[ -n "${board}" ] || die "usage: build <board> [profile]"
 
+# A non-Linux host first, its usage included (build/environment).
 require_linux
 tree=$(workdir_tree)
 ensure_fhs build "$@"
 
+[ -n "${board}" ] || die "usage: build <board> [profile]"
 device=$(board_field "${board}" .device)
 [ -f "${tree}/.config" ] || die "no .config; run 'just config ${board} ${profile}' first"
 name=$(build_name "${board}" "${profile}")
