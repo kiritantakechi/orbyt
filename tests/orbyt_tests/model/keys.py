@@ -47,14 +47,8 @@ class Keys:
         apk = directory / f"{name}.apk.key"
         firmware = directory / f"{name}.fw.key"
         _run(
-            "openssl",
-            "ecparam",
-            "-name",
-            "prime256v1",
-            "-genkey",
-            "-noout",
-            "-out",
-            apk,
+            *("openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout"),
+            *("-out", apk),
         )
         _run(
             *("openssl", "ec", "-in", apk, "-pubout"),
@@ -73,6 +67,18 @@ class Keys:
         Devices know the key by this name.
         """
         return _run("usign", "-F", "-s", self.firmware)
+
+    def sign_index(self, index: Path, path: Path) -> Path:
+        """Copy the package index ``index`` to ``path``, signed anew.
+
+        The apk key signs it alone. Return ``path``.
+        """
+        shutil.copy(index, path)
+        _run(
+            *("apk", "--allow-untrusted", "--sign-key", self.apk),
+            *("adbsign", "--reset-signatures", path),
+        )
+        return path
 
     def sign_file(self, path: Path) -> Path:
         """Sign ``path`` with the firmware key; return the signature.

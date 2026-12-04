@@ -1,6 +1,7 @@
 """The sandbox's test CA and the emulated servers' certificate.
 
-The certificate is the emulated internet's servers'.
+The certificate is the emulated internet's servers', which serve HTTPS
+with it (``serve_https``).
 
 One CA per sandbox, made with openssl: the emulated internet's servers
 present its certificate, and the router (``orbyt_tests.device.trust``)
@@ -11,14 +12,17 @@ emulated router keeps its image's time, which lags the runner's, as a
 router before NTP does.
 """
 
+import ssl
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from http.server import ThreadingHTTPServer
 from typing import TYPE_CHECKING
 
 from orbyt_tests.model import process
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
+    from http.server import BaseHTTPRequestHandler
     from pathlib import Path
 
 NOT_BEFORE = "20200101000000Z"
@@ -95,3 +99,26 @@ def issue(directory: Path, names: Sequence[str], addresses: Sequence[str]) -> Pk
     pki.trust.mkdir()
     (pki.trust / "ca.crt").write_bytes(pki.ca.read_bytes())
     return pki
+
+
+def serve_https(
+    address: tuple[str, int],
+    handler: Callable[..., BaseHTTPRequestHandler],
+    certificate: Path,
+    key: Path,
+) -> None:
+    """Serve ``handler`` on ``address`` over TLS until the process ends.
+
+    The server presents ``certificate``, its key ``key``. Each handshake
+    runs in its request's thread, on the first read (OpenSSL negotiates
+    there), not in accept: a client that connects ahead and sends
+    nothing yet, as a proxy's connection pool does, would otherwise hold
+    up every client behind it.
+    """
+    context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+    context.load_cert_chain(certificate, key)
+    with ThreadingHTTPServer(address, handler) as server:
+        server.socket = context.wrap_socket(
+            server.socket, server_side=True, do_handshake_on_connect=False
+        )
+        server.serve_forever()
