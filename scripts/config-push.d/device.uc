@@ -26,11 +26,13 @@ import { cursor } from 'uci';
 
 const PUSH = '/tmp/orbyt-push';
 const NEW = `${PUSH}/new`;
-const STATE = '/etc/orbyt-config';
-const PODS = '/mnt/data/containers/pods';
 const SAVED = `${PUSH}/saved`;
+const STATE = '/etc/orbyt-config';
 const TAILSCALE_KEY = `${STATE}/tailscale.key`;
 const TAILSCALE_OPTIONS = `${STATE}/tailscale.options`;
+// The login of an older push, which a push removes.
+const TAILSCALE_LOGIN = `${STATE}/tailscale.login`;
+const PODS = '/mnt/data/containers/pods';
 const KSMBD_CONF = '/var/etc/ksmbd/ksmbd.conf';
 // Seconds procd has to run what a change queued, a service then has to come
 // back in, and between two of its checks.
@@ -38,20 +40,32 @@ const QUEUE_WAIT = 300;
 const WAIT = 60;
 const STEP = 2;
 
-function fail(message) {
-	warn(`config-push: ${message}\n`);
-	exit(1);
-}
-
 // failed(message): say what went wrong, and go on; false.
 function failed(message) {
 	warn(`config-push: ${message}\n`);
 	return false;
 }
 
+// fail(message): say what went wrong, and stop.
+function fail(message) {
+	failed(message);
+	exit(1);
+}
+
 // quoted(word): word as one argument of a shell command line.
 function quoted(word) {
 	return `'${replace(word, "'", "'\\''")}'`;
+}
+
+// ubus_call(object, method): the method's answer, over a connection of its own;
+// null when ubus or the method does not answer.
+function ubus_call(object, method) {
+	let connection = ubus.connect();
+	let reply = connection?.call(object, method);
+
+	connection?.disconnect();
+
+	return reply;
 }
 
 // run(command): run a shell command line, its output on standard error; true when
@@ -190,7 +204,7 @@ function owned(name) {
 		return ['/etc/passwd', '/etc/group', '/etc/ksmbd/ksmbdpwd.db'];
 
 	case 'tailscale':
-		return [TAILSCALE_KEY, TAILSCALE_OPTIONS, `${STATE}/tailscale.login`, tailscale_state()];
+		return [TAILSCALE_KEY, TAILSCALE_OPTIONS, TAILSCALE_LOGIN, tailscale_state()];
 
 	default:
 		return ['/etc/config'];
@@ -237,7 +251,7 @@ function restore(name) {
 
 	for (let i, path in owned(name))
 		if (!put_back(`${saved}/${i}`, path))
-			warn(`config-push: ${name}: cannot put ${path} back\n`);
+			failed(`${name}: cannot put ${path} back`);
 }
 
 // commit_batches(name): the service's uci batches applied with the push's own
@@ -288,7 +302,7 @@ function write(name) {
 		return failed('honk: cannot write its configuration');
 
 	case 'pods':
-		return run(`mkdir -p '${PODS}' && cp ${quoted(files)}/* '${PODS}/'`) ||
+		return run(`mkdir -p ${quoted(PODS)} && cp ${quoted(files)}/* ${quoted(PODS)}/`) ||
 			failed('pods: cannot write the Pods');
 
 	case 'smb':
@@ -315,9 +329,9 @@ function write(name) {
 
 	case 'tailscale':
 		// The key readable by root alone; the login of an older push goes.
-		return run(`mkdir -p ${STATE} && cp ${quoted(`${files}/auth_key`)} ${TAILSCALE_KEY}` +
-			` && chmod 600 ${TAILSCALE_KEY} && cp ${quoted(`${files}/options`)} ${TAILSCALE_OPTIONS}` +
-			` && rm -f ${STATE}/tailscale.login`) ||
+		return run(`mkdir -p ${quoted(STATE)} && cp ${quoted(`${files}/auth_key`)} ${quoted(TAILSCALE_KEY)}` +
+			` && chmod 600 ${quoted(TAILSCALE_KEY)} && cp ${quoted(`${files}/options`)} ${quoted(TAILSCALE_OPTIONS)}` +
+			` && rm -f ${quoted(TAILSCALE_LOGIN)}`) ||
 			failed('tailscale: cannot write its login');
 
 	default:
@@ -348,7 +362,7 @@ function reload(name) {
 		// node logged in already does with --force-reauth alone. A key control
 		// refuses fails it, while tailscaled keeps its earlier login and reports
 		// itself running.
-		return run(`tailscale up --reset --force-reauth --auth-key=file:${TAILSCALE_KEY}` +
+		return run(`tailscale up --reset --force-reauth --auth-key=${quoted(`file:${TAILSCALE_KEY}`)}` +
 			` ${trim(readfile(TAILSCALE_OPTIONS) ?? '')} --timeout=60s`);
 
 	case 'network':
@@ -368,24 +382,15 @@ function restart_restored(name) {
 
 // procd_services(): procd's services.
 function procd_services() {
-	let connection = ubus.connect();
-	let services = connection?.call('service', 'list') ?? {};
-
-	connection?.disconnect();
-
-	return services;
+	return ubus_call('service', 'list') ?? {};
 }
 
 // trigger_commands(): the commands procd's triggers queued that have yet to
 // end. procd runs them one at a time, each after its trigger's delay, so a
 // change's own can wait behind those of every other change.
 function trigger_commands() {
-	let connection = ubus.connect();
-	let reply = connection?.call('service', 'trigger_commands');
-
-	connection?.disconnect();
-
-	return reply?.commands ?? fail('procd does not report its trigger commands');
+	return ubus_call('service', 'trigger_commands')?.commands ??
+		fail('procd does not report its trigger commands');
 }
 
 // daemons(): the procd instances that run and are respawned when they end, the
@@ -443,12 +448,7 @@ function back(name) {
 		return system('/etc/healthcheck.d/50-honk >/dev/null 2>&1') == 0;
 
 	case 'network':
-		let connection = ubus.connect();
-		let lan = connection?.call('network.interface.lan', 'status');
-
-		connection?.disconnect();
-
-		return lan?.up == true;
+		return ubus_call('network.interface.lan', 'status')?.up == true;
 
 	case 'pods':
 		return pods_running();
@@ -478,9 +478,7 @@ function acted() {
 		sleep(STEP * 1000);
 	}
 
-	warn(`config-push: procd still has to run: ${join(' ', commands[0].command)}\n`);
-
-	return false;
+	return failed(`procd still has to run: ${join(' ', commands[0].command)}`);
 }
 
 // settle(name, before): wait until procd has acted on the change, then until the
@@ -522,9 +520,7 @@ function settle(name, before) {
 		sleep(STEP * 1000);
 	}
 
-	warn(`config-push: ${name}: ${join('; ', holding)}\n`);
-
-	return false;
+	return failed(`${name}: ${join('; ', holding)}`);
 }
 
 function apply(name) {
