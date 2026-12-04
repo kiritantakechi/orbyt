@@ -13,16 +13,10 @@
 'use strict';
 
 import { access, lsdir, readfile, writefile } from 'fs';
-import { cursor } from 'uci';
 import * as ubus from 'ubus';
-import { RESULT, seconds, setenv, slot, variables } from 'orbyt.ab';
+import { RESULT, seconds, setenv, slot, time_setting, variables } from 'orbyt.ab';
 
 const CHECKS = '/etc/healthcheck.d';
-
-// setting(name, fallback): a time limit from /etc/config/orbyt-ab, in seconds.
-function setting(name, fallback) {
-	return +(cursor().get('orbyt-ab', 'healthcheck', name) ?? fallback);
-}
 
 function log(level, message) {
 	system(['logger', '-t', 'orbyt-healthcheck', '-p', `daemon.${level}`, message]);
@@ -118,9 +112,9 @@ function confirm(running, environment) {
 	}
 }
 
-let total = setting('total', 300);
-let interval = setting('interval', 10);
-let timeout = setting('timeout', 30);
+let total = time_setting('healthcheck', 'total', 300);
+let interval = time_setting('healthcheck', 'interval', 10);
+let timeout = time_setting('healthcheck', 'timeout', 30);
 let running = slot();
 // Read once: whether this boot is a trial does not change while it runs. One
 // that cannot be read leaves the trial state unknown, so it never reboots.

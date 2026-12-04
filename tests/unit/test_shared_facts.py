@@ -45,7 +45,9 @@ def test_the_trial_deadline_falls_back_to_the_shipped_one() -> None:
 
 def test_the_health_check_falls_back_to_the_shipped_limits() -> None:
     check = (AB / "usr" / "sbin" / "orbyt-healthcheck").read_text()
-    fallbacks = dict(re.findall(r"setting\('(\w+)', (\d+)\)", check))
+    fallbacks = dict(
+        re.findall(r"time_setting\('healthcheck', '(\w+)', (\d+)\)", check)
+    )
     assert fallbacks.keys() == {"total", "interval", "timeout"}
     for name, value in fallbacks.items():
         assert int(value) == _option(name), name
