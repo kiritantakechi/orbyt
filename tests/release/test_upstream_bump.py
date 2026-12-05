@@ -223,7 +223,7 @@ def _bump_steps() -> list[dict[str, Any]]:
     )
 
 
-def _open_pull_request(  # noqa: PLR0913 (each is one state of the repository or the bot)
+def _open_pull_request(  # noqa: PLR0913 # each is one state of the repository or the bot
     tmp_path: Path,
     clone: Path,
     *,

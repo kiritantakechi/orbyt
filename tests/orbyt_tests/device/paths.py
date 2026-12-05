@@ -7,7 +7,7 @@ emulator's snapshot takes back (test-hygiene D5).
 
 from pathlib import PurePosixPath
 
-SCRATCH = PurePosixPath("/tmp")  # noqa: S108 (a path on the router)
+SCRATCH = PurePosixPath("/tmp")  # noqa: S108 # a path on the router
 # The health check's checks, and the result of its last run
 # (orbyt-ab's ab.uc).
 HEALTH_CHECKS = PurePosixPath("/etc/healthcheck.d")

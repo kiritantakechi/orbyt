@@ -26,7 +26,7 @@ def _answer(args: list[str], value: object) -> None:
     """Print ``value`` as gh prints an answer, through --jq if given."""
     jq = _option(args, "--jq")
     if jq is None:
-        print(json.dumps(value))  # noqa: T201 (gh's answer)
+        print(json.dumps(value))  # noqa: T201 # gh's answer
     else:
         subprocess.run(["jq", "-r", jq], input=json.dumps(value), text=True, check=True)
 

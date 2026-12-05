@@ -84,7 +84,7 @@ class Terminal(threading.Thread):
             if not self.accept:
                 self.sock.sendall(b"HTTP/1.1 403 Forbidden\r\n\r\n")
                 return
-            digest = hashlib.sha1(  # noqa: S324 (the protocol's own)
+            digest = hashlib.sha1(  # noqa: S324 # the protocol's own
                 (self.request["Sec-WebSocket-Key"] + ACCEPT_GUID).encode()
             ).digest()
             self.sock.sendall(

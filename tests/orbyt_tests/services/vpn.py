@@ -119,10 +119,10 @@ class WireGuard:
     def handshaken(self) -> bool:
         """Return whether wg-peer has handshaken with the router."""
         handshakes = self.peer.run("wg", "show", "wg0", "latest-handshakes").split()
-        return len(handshakes) == 2 and handshakes[1] != "0"  # noqa: PLR2004
+        return len(handshakes) == 2 and handshakes[1] != "0"  # noqa: PLR2004 # one peer: key, time
 
 
-def _headscale(network: Network, *args: str) -> Any:  # noqa: ANN401 (JSON)
+def _headscale(network: Network, *args: str) -> Any:  # noqa: ANN401 # JSON
     config = network.layout.inet / "headscale.yaml"
     output = network["inet"].run(
         "headscale", f"--config={config}", *args, "--output=json"

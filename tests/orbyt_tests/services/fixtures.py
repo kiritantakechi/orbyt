@@ -8,7 +8,7 @@ build on that session.
 """
 
 import subprocess
-from collections.abc import Generator  # noqa: TC003 (pluggy reads the hook's annotations)
+from collections.abc import Generator  # noqa: TC003 # pluggy reads the hook's annotations
 from typing import TYPE_CHECKING, cast
 
 import pytest
