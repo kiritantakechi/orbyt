@@ -7,12 +7,12 @@ include $(TOPDIR)/rules.mk
 
 # Version, hash and patches come from uboot-rockchip, so the two builds cannot
 # drift apart; a changed patch prepares this one again too.
-UBOOT_ROCKCHIP := $(TOPDIR)/package/boot/uboot-rockchip
-PKG_VERSION := $(shell sed -n 's/^PKG_VERSION:=//p' $(UBOOT_ROCKCHIP)/Makefile)
-PKG_HASH := $(shell sed -n 's/^PKG_HASH:=//p' $(UBOOT_ROCKCHIP)/Makefile)
+UBOOT_ROCKCHIP:=$(TOPDIR)/package/boot/uboot-rockchip
+PKG_VERSION:=$(shell sed -n 's/^PKG_VERSION:=//p' $(UBOOT_ROCKCHIP)/Makefile)
+PKG_HASH:=$(shell sed -n 's/^PKG_HASH:=//p' $(UBOOT_ROCKCHIP)/Makefile)
 PKG_RELEASE:=2
-PATCH_DIR := $(UBOOT_ROCKCHIP)/patches
-PKG_FILE_DEPENDS += $(PATCH_DIR)/
+PATCH_DIR:=$(UBOOT_ROCKCHIP)/patches
+PKG_FILE_DEPENDS+=$(PATCH_DIR)/
 
 PKG_MAINTAINER:=kiritantakechi <kiritantakechi@gmail.com>
 
@@ -33,10 +33,10 @@ define U-Boot/orbyt-qemu
   UBOOT_CONFIG:=qemu_arm64 $(call OrbytAB/config,qemu)
 endef
 
-UBOOT_TARGETS := orbyt-qemu
+UBOOT_TARGETS:=orbyt-qemu
 
 # As uboot-rockchip builds its host tools.
-UBOOT_CUSTOMIZE_CONFIG := \
+UBOOT_CUSTOMIZE_CONFIG:= \
 	--disable TOOLS_MKEFICAPSULE \
 	--set-str MKIMAGE_DTC_PATH $(PKG_BUILD_DIR)/scripts/dtc/dtc
 

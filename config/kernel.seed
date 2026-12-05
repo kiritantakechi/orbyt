@@ -8,6 +8,7 @@ CONFIG_KERNEL_CGROUP_BPF=y
 # CONFIG_KERNEL_MEMCG_V1 is not set
 # F2FS compression for the zstd overlay comes from config/kernel.config: the
 # options have no CONFIG_KERNEL_* counterpart upstream.
-# BBRv3 (patches/openwrt/0001) as default congestion control; sch_fq comes from kmod-sched.
+# BBRv3 (patches/openwrt/0001) as default congestion control; sch_fq comes from
+# kmod-sched.
 CONFIG_PACKAGE_kmod-tcp-bbr=y
 CONFIG_PACKAGE_kmod-sched=y

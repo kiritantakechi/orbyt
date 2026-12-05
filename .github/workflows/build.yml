@@ -1,6 +1,7 @@
 # Build the firmware of every board (boards/) in two stages that each fit in the
-# 6-hour job limit, test each board's image in the emulator (r4s-build-foundation D11), then
-# sign and release them together (r4s-release-pipeline D2, D3, D5; board-model D9):
+# 6-hour job limit, test each board's image in the emulator
+# (r4s-build-foundation D11), then sign and release them together
+# (r4s-release-pipeline D2, D3, D5; board-model D9):
 #   host-toolchain: tools and every toolchain, board-neutral: the cross
 #                   toolchain, Go and Rust (build-acceleration D2), cached by the
 #                   inputs that affect them; the list of boards
@@ -134,8 +135,8 @@ jobs:
       # On a miss only, and read-only: the firmware jobs save the download cache,
       # and one saved first here would lack the target's sources under its key.
       - name: Download cache key
-        if: steps.cache.outputs.cache-hit != 'true'
         id: download-key
+        if: steps.cache.outputs.cache-hit != 'true'
         run: nix develop .#build -c just download-key >> "$GITHUB_OUTPUT"
 
       - name: Restore download cache
@@ -336,12 +337,13 @@ jobs:
   # recently used caches, so the firmware jobs restore the toolchain last. The
   # run then keeps, of its own ref's caches, the current toolchain, the newest
   # download cache, the newest emulator, and the newest compiler cache of each
-  # stage: the host's and each board's. On main, the caches of merged or deleted branches go too
-  # (scripts/cache-prune.sh). The job runs no build code.
+  # stage: the host's and each board's. On main, the caches of merged or deleted
+  # branches go too (scripts/cache-prune.sh). The job runs no build code.
   caches:
     needs: [host-toolchain, firmware]
     if: always() && github.event_name != 'pull_request' && needs.host-toolchain.result == 'success'
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: read
       actions: write
@@ -444,7 +446,8 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: system-test-console-${{ matrix.board }}-${{ matrix.suite.name }}
-          # QEMU's log names a reset the console does not explain (trial-boot-resilience D5).
+          # QEMU's log names a reset the console does not explain
+          # (trial-boot-resilience D5).
           path: |
             ${{ env.ORBYT_TESTDIR }}/test/${{ matrix.board }}/emulator*/console.log
             ${{ env.ORBYT_TESTDIR }}/test/${{ matrix.board }}/emulator*/qemu*.log
@@ -565,7 +568,8 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: drill-console-${{ matrix.board }}
-          # QEMU's log names a reset the console does not explain (trial-boot-resilience D5).
+          # QEMU's log names a reset the console does not explain
+          # (trial-boot-resilience D5).
           path: |
             ${{ env.ORBYT_TESTDIR }}/test/${{ matrix.board }}/emulator*/console.log
             ${{ env.ORBYT_TESTDIR }}/test/${{ matrix.board }}/emulator*/qemu*.log
@@ -578,8 +582,8 @@ jobs:
   # branch's own run's, which drills; a skipped job would count as passed, and a
   # failed one would contradict it (bump-branch-runs D3).
   upgrade-drill:
-    name: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'bump/') && 'upgrade-drill of the branch' || 'upgrade-drill' }}
     needs: [system-test, sign, drill]
+    name: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'bump/') && 'upgrade-drill of the branch' || 'upgrade-drill' }}
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10

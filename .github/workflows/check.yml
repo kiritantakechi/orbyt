@@ -1,8 +1,8 @@
-# Code standards (r4s-build-foundation D12) on every push and pull request: `just check` with
-# the quality devShell. No paths filter, so documentation-only changes are
-# checked as well. The whole history is fetched because gitleaks scans it.
-# Weekly, github-audit reads back the settings the release pipeline relies on
-# (r4s-release-pipeline D7), which no push changes.
+# Code standards (r4s-build-foundation D12) on every push and pull request:
+# `just check` with the quality devShell. No paths filter, so documentation-only
+# changes are checked as well. The whole history is fetched because gitleaks
+# scans it. Weekly, github-audit reads back the settings the release pipeline
+# relies on (r4s-release-pipeline D7), which no push changes.
 name: check
 
 on:
@@ -45,8 +45,9 @@ jobs:
         uses: ./.github/actions/uv-cache
 
       - name: Check
-        # spec-coverage among the checks: every scenario of the archived specs has
-        # its one test (or is verified elsewhere), which build.yml's system-test runs.
+        # spec-coverage among the checks: every scenario of the archived specs
+        # has its one test (or is verified elsewhere), which build.yml's
+        # system-test runs.
         run: nix develop .#quality -c just check
 
       - if: always() && steps.uv-cache.outputs.cache-hit != 'true'
