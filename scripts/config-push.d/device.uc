@@ -83,6 +83,7 @@ function output(command) {
 	return { text: trim(text), ok: process.close() == 0 };
 }
 
+// basename(path): the last part of a path.
 function basename(path) {
 	return match(path, /[^\/]+$/)[0];
 }
@@ -123,6 +124,8 @@ function dry_run(name) {
 	return sort(lsdir(`${copy}/changes`) ?? []);
 }
 
+// validate(): the validate command: fails, naming why, unless honk and uci
+// would take every service's new files as they are.
 function validate() {
 	if (stat(`${NEW}/honk`)) {
 		if (!stat('/etc/init.d/honk'))
@@ -146,6 +149,8 @@ function validate() {
 	}
 }
 
+// hashes(): the hashes command: each uploaded service's hash as last pushed,
+// none for a service never pushed.
 function hashes() {
 	mkdir(STATE);
 
@@ -195,19 +200,19 @@ function owned(name) {
 	switch (name) {
 	case 'honk':
 		// Its start-at-boot switch is the init script's rc.d links.
-		return ['/etc/honk', '/etc/rc.d/S99honk', '/etc/rc.d/K01honk'];
+		return [ '/etc/honk', '/etc/rc.d/S99honk', '/etc/rc.d/K01honk' ];
 
 	case 'pods':
-		return [PODS];
+		return [ PODS ];
 
 	case 'smb':
-		return ['/etc/passwd', '/etc/group', '/etc/ksmbd/ksmbdpwd.db'];
+		return [ '/etc/passwd', '/etc/group', '/etc/ksmbd/ksmbdpwd.db' ];
 
 	case 'tailscale':
-		return [TAILSCALE_KEY, TAILSCALE_OPTIONS, TAILSCALE_LOGIN, tailscale_state()];
+		return [ TAILSCALE_KEY, TAILSCALE_OPTIONS, TAILSCALE_LOGIN, tailscale_state() ];
 
 	default:
-		return ['/etc/config'];
+		return [ '/etc/config' ];
 	}
 }
 
@@ -246,6 +251,7 @@ function put_back(copy, path) {
 	}
 }
 
+// restore(name): put back what save kept of the service, saying what it cannot.
 function restore(name) {
 	let saved = `${SAVED}/${name}`;
 
@@ -523,6 +529,8 @@ function settle(name, before) {
 	return failed(`${name}: ${join('; ', holding)}`);
 }
 
+// apply(name): the apply command: the service's new files in place, or its
+// previous ones back; fails unless the new ones came back.
 function apply(name) {
 	let before = daemons();
 

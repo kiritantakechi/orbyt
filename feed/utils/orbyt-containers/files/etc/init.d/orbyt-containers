@@ -1,8 +1,8 @@
 #!/bin/sh /etc/rc.common
-# orbyt-containers: the Pods on the data disk (r4s-services D2, D4). They start once
-# /mnt/data is mounted, and again whenever it is. podman runs only while it is
-# mounted: run anywhere else, it would make its storage on the boot disk. podman's
-# own API service stays off.
+# orbyt-containers: the Pods on the data disk (r4s-services D2, D4). They start
+# once /mnt/data is mounted, and again whenever it is. podman runs only while it
+# is mounted: run anywhere else, it would make its storage on the boot disk.
+# podman's own API service stays off.
 
 # shellcheck source=../../../../orbyt-data/files/lib/functions/orbyt-data.sh
 . /lib/functions/orbyt-data.sh

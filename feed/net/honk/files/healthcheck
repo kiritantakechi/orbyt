@@ -7,7 +7,7 @@
 . /lib/functions/honk.sh
 /etc/init.d/honk enabled || exit 0
 pidof honk-core >/dev/null || exit 1
-for interface in br-lan podman0 tailscale0; do
+for interface in ${HONK_LAN}; do
 	[ -e "/sys/class/net/${interface}" ] || continue
 	honk_holds "${interface}" || exit 1
 done

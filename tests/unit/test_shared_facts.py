@@ -45,12 +45,13 @@ def test_the_trial_deadline_falls_back_to_the_shipped_one() -> None:
 
 def test_the_health_check_falls_back_to_the_shipped_limits() -> None:
     check = (AB / "usr" / "sbin" / "orbyt-healthcheck").read_text()
+    constants = dict(re.findall(r"^const ([A-Z]+) = (\d+);$", check, re.MULTILINE))
     fallbacks = dict(
-        re.findall(r"time_setting\('healthcheck', '(\w+)', (\d+)\)", check)
+        re.findall(r"time_setting\('healthcheck', '(\w+)', ([A-Z]+)\)", check)
     )
     assert fallbacks.keys() == {"total", "interval", "timeout"}
-    for name, value in fallbacks.items():
-        assert int(value) == _option(name), name
+    for name, constant in fallbacks.items():
+        assert int(constants[constant]) == _option(name), name
 
 
 def test_the_slot_status_states_u_boot_s_boot_limit() -> None:

@@ -14,21 +14,27 @@ import { readfile } from 'fs';
 const IMAGE = /^targets\/([^\/]+-sysupgrade\.tar\.gz)$/;
 const INDEX = /\/packages\.adb$/;
 
+// fail(message): say what went wrong, and stop.
 function fail(message) {
 	warn(`manifest: ${message}\n`);
 	exit(1);
 }
 
 let command = ARGV[0], path = ARGV[1], device = ARGV[2];
+
 if (!(command in [ 'image', 'checksums' ]) || length(ARGV) != 3)
 	fail('usage: manifest image|checksums <manifest.json> <device>');
+
 let text = readfile(path) ?? fail(`cannot read ${path}`);
 let manifest = json(text);
+
 if (manifest?.device != device)
 	fail(`${path} is of a build for ${manifest?.device ?? 'no device'}, not for ${device}`);
+
 let files = manifest.files ?? {};
 let images = filter(keys(files), (file) => match(file, IMAGE));
 let indexes = sort(filter(keys(files), (file) => match(file, INDEX)));
+
 if (length(images) != 1 || !length(indexes))
 	fail(`${path} does not list one upgrade image and a package index`);
 

@@ -21,6 +21,8 @@ die() {
 	exit 1
 }
 
+# now: a read-only snapshot of each subvolume of SNAPSHOTTED, named after the
+# time; print their paths.
 now() {
 	# ISO 8601 basic format: the names sort by time. A name taken already (a
 	# snapshot of this second) would have btrfs snapshot into that snapshot:
@@ -31,7 +33,7 @@ now() {
 		for subvolume in ${SNAPSHOTTED}; do
 			[ ! -e "${SNAPSHOTS}/${subvolume}/${at}" ] || free=0
 		done
-		[ "${free}" = 0 ] || break
+		[ "${free}" -eq 0 ] || break
 		sleep 1
 	done
 	for subvolume in ${SNAPSHOTTED}; do
@@ -41,6 +43,8 @@ now() {
 	done
 }
 
+# prune: of each subvolume's snapshots, those of its KEEP_DAYS most recent days
+# stay, and the others go.
 prune() {
 	for of in "${SNAPSHOTS}"/*; do
 		[ -d "${of}" ] || continue

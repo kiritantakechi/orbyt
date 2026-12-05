@@ -11,9 +11,9 @@
 // through the state it reads.
 'use strict';
 
-import { access, glob, lsdir, open, readfile, readlink, stat, statvfs, popen } from 'fs';
+import { access, glob, lsdir, open, popen, readfile, readlink, stat, statvfs } from 'fs';
+import * as ubus from 'ubus';
 import { cursor } from 'uci';
-import { connect } from 'ubus';
 
 // The system log's lines a page shows of a tool.
 const LOG_LINES = 5;
@@ -445,10 +445,10 @@ function secret(path, text) {
 // lan_prefix(): the LAN's IPv4 prefix, which the settings offer to advertise;
 // null while the LAN has no address.
 function lan_prefix() {
-	let bus = connect();
-	let address = bus?.call('network.interface.lan', 'status')?.['ipv4-address']?.[0];
+	let connection = ubus.connect();
+	let address = connection?.call('network.interface.lan', 'status')?.['ipv4-address']?.[0];
 
-	bus?.disconnect();
+	connection?.disconnect();
 
 	let bytes = address ? iptoarr(address.address) : null;
 

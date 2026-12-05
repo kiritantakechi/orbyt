@@ -2,10 +2,13 @@
 # (firmware-hygiene D3), and honk's service cgroup, which its instance sets up
 # and its init pins anew (firmware-hygiene D4). POSIX sh, so no locals: the
 # variables keep a honk_ prefix.
-# shellcheck shell=sh
+# shellcheck shell=sh disable=SC2034 # for the scripts that source this
 
 # procd runs honk's instance in services/honk/honk, below this service cgroup.
 HONK_CGROUP=/sys/fs/cgroup/services/honk
+# The LAN side, which honk binds as each device appears: br-lan, the container
+# bridge and the tailnet's device.
+HONK_LAN="br-lan podman0 tailscale0"
 
 # honk_holds <device>: whether honk's LAN programs sit on the device, on ingress
 # and egress: lan_<direction>_l2 on a bridge, _l3 on a device without link layer.

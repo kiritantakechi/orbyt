@@ -35,8 +35,9 @@ orbyt_ab_partitions() {
 	esac
 }
 
-# orbyt_ab_setenv <name> <value> [<name> <value> ...]: write U-Boot variables at once,
-# and flush them to the card: a panic or watchdog reset does not wait for writeback.
+# orbyt_ab_setenv <name> <value> [<name> <value> ...]: write U-Boot variables at
+# once, then flush them to the disk: a panic or watchdog reset does not wait for
+# writeback.
 orbyt_ab_setenv() {
 	printf '%s %s\n' "$@" | fw_setenv -s - && sync
 }

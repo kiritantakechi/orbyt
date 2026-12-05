@@ -43,6 +43,8 @@ up() {
 	fi
 }
 
+# apply: bring every declared Pod up; fail at the end, naming each Pod that did
+# not come up.
 apply() {
 	mkdir -p "${APPLIED}"
 	down=
