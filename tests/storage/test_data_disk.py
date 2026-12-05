@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from orbyt_tests import spec
-from orbyt_tests.device.pages import page_answer
+from orbyt_tests.device.pages import LUCI_ORBYT, page_answer
 from orbyt_tests.device.paths import CRONTAB, HEALTH_RESULT, scratch
 from orbyt_tests.device.storage import (
     INIT_TIMEOUT,
@@ -264,7 +264,7 @@ def _documented_restore() -> str:
 def test_the_data_disk_page(pod: Online) -> None:
     router = pod.router
     router.run("orbyt-snap now")
-    shown = page_answer(router, "disk")
+    shown = page_answer(router, LUCI_ORBYT, "disk")
     assert shown["mounted"] is True
     found = UUID.search(router.run(f"block info {shown['device']}"))
     assert found is not None
@@ -285,11 +285,11 @@ def test_the_data_disk_page(pod: Online) -> None:
 @spec(CAPABILITY, "The data disk in the web interface", "A snapshot from the page")
 def test_a_snapshot_from_the_page(pod: Online) -> None:
     router = pod.router
-    before = page_answer(router, "disk")["snapshots"]
+    before = page_answer(router, LUCI_ORBYT, "disk")["snapshots"]
     # A snapshot's name is its second.
     time.sleep(1)
-    assert page_answer(router, "disk_snapshot")["ok"] is True
-    after = page_answer(router, "disk")["snapshots"]
+    assert page_answer(router, LUCI_ORBYT, "disk_snapshot")["ok"] is True
+    after = page_answer(router, LUCI_ORBYT, "disk")["snapshots"]
     for subvolume in SNAPSHOTTED:
         (new,) = set(after[subvolume]) - set(before[subvolume])
         assert after[subvolume][0] == new
@@ -441,7 +441,9 @@ def test_a_set_up_with_a_wrong_name_is_refused(
     spare.plug(3)
     path = device(router, spare)
     for typed in (path.removeprefix("/dev/"), "", f"{path} "):
-        answer = page_answer(router, "disk_init", {"device": path, "confirm": typed})
+        answer = page_answer(
+            router, LUCI_ORBYT, "disk_init", {"device": path, "confirm": typed}
+        )
         assert answer == {"error": "confirm"}, (typed, answer)
     assert spare.blank_still
 
@@ -457,7 +459,7 @@ def test_a_set_up_while_another_runs_is_refused(
     router.detach(f"flock {DISK_LOCK} cat {LOCK_HELD} >/dev/null")
     try:
         until(
-            lambda: page_answer(router, "disk")["busy"],
+            lambda: page_answer(router, LUCI_ORBYT, "disk")["busy"],
             timeout=LOCK_TIMEOUT,
             what="a set-up's lock held",
         )
@@ -466,7 +468,7 @@ def test_a_set_up_while_another_runs_is_refused(
             "disk_adopt": {"device": path},
         }
         for operation, arguments in asked.items():
-            answer = page_answer(router, operation, arguments)
+            answer = page_answer(router, LUCI_ORBYT, operation, arguments)
             assert answer == {"error": "running"}, (operation, answer)
         # The command refuses it as well, whoever asks.
         said = router.run(f"echo {path} | orbyt-data init {path} 2>&1; echo status=$?")
@@ -476,7 +478,7 @@ def test_a_set_up_while_another_runs_is_refused(
         router.run(f"timeout 10 sh -c 'echo > {LOCK_HELD}'; rm -f {LOCK_HELD}")
     assert spare.blank_still
     until(
-        lambda: not page_answer(router, "disk")["busy"],
+        lambda: not page_answer(router, LUCI_ORBYT, "disk")["busy"],
         timeout=LOCK_TIMEOUT,
         what="the lock let go",
     )
@@ -488,11 +490,16 @@ def test_a_disk_set_up_from_the_page(without_disk: Online, spare: Disk) -> None:
     named = router.run("uci get fstab.orbytdata.uuid")
     spare.plug(3)
     path = device(router, spare)
-    listed = {disk["device"]: disk for disk in page_answer(router, "disk")["disks"]}
+    listed = {
+        disk["device"]: disk
+        for disk in page_answer(router, LUCI_ORBYT, "disk")["disks"]
+    }
     assert path in listed, listed
     # A blank disk is set up, not taken in.
     assert listed[path]["adoptable"] is False
-    answer = page_answer(router, "disk_init", {"device": path, "confirm": path})
+    answer = page_answer(
+        router, LUCI_ORBYT, "disk_init", {"device": path, "confirm": path}
+    )
     assert answer == {"ok": True}
     try:
         until(
@@ -500,7 +507,7 @@ def test_a_disk_set_up_from_the_page(without_disk: Online, spare: Disk) -> None:
             timeout=INIT_TIMEOUT,
             what=f"{path} set up and mounted",
         )
-        shown = page_answer(router, "disk")
+        shown = page_answer(router, LUCI_ORBYT, "disk")
         assert shown["device"] == path
         assert shown["uuid"] not in {None, named}
         assert {*SUBVOLUMES, ".snapshots"} <= subvolumes(router)
@@ -530,9 +537,12 @@ def test_an_existing_data_disk_taken_in_from_the_page(
         what=f"{path} probed",
     )
     assert mount_options(router) is None
-    listed = {disk["device"]: disk for disk in page_answer(router, "disk")["disks"]}
+    listed = {
+        disk["device"]: disk
+        for disk in page_answer(router, LUCI_ORBYT, "disk")["disks"]
+    }
     assert listed[path]["adoptable"] is True, listed
-    answer = page_answer(router, "disk_adopt", {"device": path})
+    answer = page_answer(router, LUCI_ORBYT, "disk_adopt", {"device": path})
     assert answer == {"ok": True}
     wait_mounted(router)
     assert router.run("uci get fstab.orbytdata.uuid") == named

@@ -229,12 +229,14 @@ by = "2026-11-23, the load graph light and dark and the bandwidth graph light: t
 # in a cloud thread, against the LuCI of the R4S dev image booted in stock QEMU
 # with user networking and a 1 GiB USB disk, its luci-app-orbyt-pages replaced by
 # the files of 2026-12-02 (web-pages D9's Tailscale page), in Simplified Chinese.
+# On 2026-12-05 the same image, its kernel started by QEMU itself, took the three
+# apps of luci-apps in place of luci-app-orbyt-pages.
 
 [[scenario]]
 capability = "firmware/web-pages"
 requirement = "One order on every page"
 scenario = "The pages in a browser"
-by = "2026-12-02, the six pages and qosify's in the image's theme and in Bootstrap, light and dark, at 1280 and 375 pixels, the data disk away and then mounted: each page's state, operations and settings in that order (Tailscale's state, peers, operations, settings), no script error, no page wider than the window; the NAT's page showed einat stopped over SSH 3.4 s later and started again 3.3 s later"
+by = "2026-12-02, the six pages and qosify's in the image's theme and in Bootstrap, light and dark, at 1280 and 375 pixels, the data disk away and then mounted: each page's state, operations and settings in that order (Tailscale's state, peers, operations, settings), no script error, no page wider than the window; the NAT's page showed einat stopped over SSH 3.4 s later and started again 3.3 s later; 2026-12-05, the three apps (luci-apps): the six pages in the image's theme, light and dark, at 1280 and 375 pixels, each in the same order, no script error, none wider than the window, Tailscale's and the NAT's at admin/vpn/tailscale and admin/network/einat; Tailscale's page logged the node in to a Headscale with an auth key, renamed it, disconnected and connected it and logged it out, each cancelled dialog changing nothing"
 
 [[scenario]]
 capability = "firmware/web-pages"
@@ -252,7 +254,7 @@ by = "2026-12-02, the files after the review, orbyt-update replaced by a stand-i
 capability = "network/nat"
 requirement = "The NAT in the web interface"
 scenario = "A range over the ephemeral ports"
-by = "2026-12-02, 30000-40000 typed as the public ports: the field marked invalid, Save answered by LuCI's error dialog naming the router's own ports 32768-60999, and uci's einat.config.ports still 20000-29999 with nothing staged"
+by = "2026-12-02, 30000-40000 typed as the public ports: the field marked invalid, Save answered by LuCI's error dialog naming the router's own ports 32768-60999, and uci's einat.config.ports still 20000-29999 with nothing staged; 2026-12-05, on luci-app-einat's page: the field marked invalid, then 20000-29998 saved and applied, and read back by the page's backend"
 
 # testing/harness: a property of CI, and one checked once by running each test
 # apart.
