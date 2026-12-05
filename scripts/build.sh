@@ -78,9 +78,9 @@ output_dir=$(make -C "${tree}" -s val.OUTPUT_DIR)
 stale=$(stale_packages "${output_dir}" "${tree}/.config" "${tree}/tmp/.packageinfo") ||
 	die "cannot tell the packages the configuration builds"
 if [ -n "${stale}" ]; then
-	info "removing the packages the configuration no longer builds:"
+	names=$(printf '%s\n' "${stale}" | sed 's|.*/||')
+	info "removing the packages the configuration no longer builds:" "${names}"
 	printf '%s\n' "${stale}" | while IFS= read -r apk; do
-		printf '  %s\n' "${apk##*/}"
 		rm -- "${apk}"
 	done
 fi
@@ -137,10 +137,7 @@ if grep -q '^CONFIG_TARGET_OPTIMIZATION=".*-fsanitize-trap=' "${tree}/.config"; 
 				printf "%s\n" "${file}"
 		done
 		exit 0' sh "${nm}" {} +)
-	if [ -n "${calls}" ]; then
-		printf 'error: these files call into a UBSan runtime the toolchain lacks:\n%s\n' "${calls}" >&2
-		exit 1
-	fi
+	[ -z "${calls}" ] || die "these files call into a UBSan runtime the toolchain lacks:" "${calls}"
 	info "no file calls into a UBSan runtime"
 fi
 
@@ -149,10 +146,7 @@ fi
 kernel=$(sole_path "kernel build directory (clean the old one)" \
 	"${build_dir}"/linux-rockchip_armv8/linux-[0-9]*)
 missing=$(missing_config_lines "${REPO_DIR}/config/kernel.config" "${kernel}/.config")
-if [ -n "${missing}" ]; then
-	printf 'error: the kernel configuration lacks these config/kernel.config lines:\n%s\n' "${missing}" >&2
-	exit 1
-fi
+[ -z "${missing}" ] || die "the kernel configuration lacks these config/kernel.config lines:" "${missing}"
 info "kernel configuration overlay applied"
 
 # The images in the board's output directory, and its build and staging
@@ -193,7 +187,7 @@ cp "${staging_dir}/image/orbyt-qemu-u-boot.bin" "${out}/u-boot-qemu.bin"
 run="${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-0}"
 lock=$(lock_sha256)
 commit=$(source_commit "${REPO_DIR}")
-patches_sha256=$(cat "${REPO_DIR}"/patches/*/*.patch | sha256sum)
+patches=$(cat "${REPO_DIR}"/patches/*/*.patch | sha256sum)
 openwrt_head=$(git -C "${tree}" rev-parse HEAD)
 kernel_version=$(manifest_fact "${staging_dir}/kernel.version" "kernel version")
 vermagic=$(manifest_fact "${kernel}/.vermagic" vermagic)
@@ -213,26 +207,11 @@ jq -n \
 	--arg cflags "${cflags}" \
 	--arg kernel_cflags "${kernel_cflags}" \
 	--arg toolchain_cflags "${toolchain_cflags}" \
-	--arg lock "${lock}" \
-	--arg patches "${patches_sha256%% *}" \
+	--arg upstream_lock_sha256 "${lock}" \
+	--arg patches_sha256 "${patches%% *}" \
 	--arg commit "${commit}" \
-	--arg head "${openwrt_head}" \
-	--arg kernel "${kernel_version}" \
-	--arg vermagic "${vermagic}" '
-	{
-		board: $board,
-		device: $device,
-		run: $run,
-		profile: $profile,
-		build: $build,
-		cflags: $cflags,
-		kernel_cflags: $kernel_cflags,
-		toolchain_cflags: $toolchain_cflags,
-		upstream_lock_sha256: $lock,
-		patches_sha256: $patches,
-		commit: $commit,
-		openwrt_head: $head,
-		kernel_version: $kernel,
-		vermagic: $vermagic
-	}' | manifest_write "${out}"
+	--arg openwrt_head "${openwrt_head}" \
+	--arg kernel_version "${kernel_version}" \
+	--arg vermagic "${vermagic}" \
+	'$ARGS.named' | manifest_write "${out}"
 info "outputs in ${out}"

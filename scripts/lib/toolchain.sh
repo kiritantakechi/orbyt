@@ -10,16 +10,16 @@
 # record name (nixpkgs-2605 D4).
 toolchain_environment() (
 	[ -n "${ORBYT_BUILD_INPUTS:-}" ] || die "ORBYT_BUILD_INPUTS is not set; the build environment is too old"
-	echo "${ORBYT_BUILD_INPUTS##*/}"
+	printf '%s\n' "${ORBYT_BUILD_INPUTS##*/}"
 )
 
 # toolchain_libc <toolchain dir>: the hash of the toolchain's C library, or
 # nothing when it has none (board-model D2: the record in orbyt-toolchain.json
 # names it).
 toolchain_libc() (
-	[ -f "$1/lib/libc.so" ] || return 0
+	[ -f "$1/lib/libc.so" ] || exit 0
 	sum=$(sha256sum "$1/lib/libc.so")
-	echo "${sum%% *}"
+	printf '%s\n' "${sum%% *}"
 )
 
 # toolchain_rust_std <tree>: the hash of the Rust standard libraries in the
@@ -29,12 +29,12 @@ toolchain_libc() (
 toolchain_rust_std() (
 	[ -d "$1" ] || die "toolchain_rust_std: no build tree at $1"
 	rustlib="$1/staging_dir/hostpkg/lib/rustlib"
-	[ -d "${rustlib}" ] || return 0
-	cd "${rustlib}" || return
+	[ -d "${rustlib}" ] || exit 0
+	cd "${rustlib}" || exit
 	rlibs=$(find . -path './*/lib/*.rlib' -type f | LC_ALL=C sort)
-	[ -n "${rlibs}" ] || return 0
+	[ -n "${rlibs}" ] || exit 0
 	sum=$(printf '%s\n' "${rlibs}" | xargs sha256sum | sha256sum)
-	echo "${sum%% *}"
+	printf '%s\n' "${sum%% *}"
 )
 
 # toolchain_record_differs <tree> <toolchain dir> [cflags]: the first part of the

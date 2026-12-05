@@ -23,7 +23,7 @@ owner_of() {
 	case "$1" in
 		*/feed/*/*/*)
 			package=${1#*/feed/*/}
-			echo "${package%%/*}"
+			printf '%s\n' "${package%%/*}"
 			;;
 		*) echo files ;;
 	esac

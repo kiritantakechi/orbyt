@@ -7,12 +7,12 @@ set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
 
-checks='shfmt shellcheck nixfmt actionlint editorconfig-checker gitleaks forbidden-patterns skeleton modules marks board-schema ruff-format ruff-check ty tach spec-coverage'
+CHECKS='shfmt shellcheck nixfmt actionlint editorconfig-checker gitleaks forbidden-patterns skeleton modules marks board-schema ruff-format ruff-check ty tach spec-coverage'
 requested=$*
 for name in ${requested}; do
-	case " ${checks} " in
+	case " ${CHECKS} " in
 		*" ${name} "*) ;;
-		*) die "unknown check '${name}' (checks: ${checks})" ;;
+		*) die "unknown check '${name}' (checks: ${CHECKS})" ;;
 	esac
 done
 
@@ -29,7 +29,7 @@ forbidden_patterns() {
 	targets=$(printf '%s\n' "${files}" | grep -E '^(scripts/|\.github/|justfile$)' | grep -v '^scripts/check\.sh$')
 	device=$(printf '%s\n' "${files}" | grep -E '^(feed/[^/]+/[^/]+/(Makefile$|files/)|files/|scripts/config-push\.d/)')
 	status=0
-	# shellcheck disable=SC2086
+	# shellcheck disable=SC2086 # device is a newline-separated list of plain paths
 	if grep -nHE '\bjsonfilter\b|(^|[;&|[:space:]])(\.|source)[[:space:]]+[^[:space:]]*jshn\.sh|/etc/opkg\b' ${device}; then
 		echo 'device code handles structured data in ucode: no jsonfilter, jshn or /etc/opkg' >&2
 		status=1
@@ -39,12 +39,12 @@ forbidden_patterns() {
 		echo 'remote content piped into a shell or patch tool' >&2
 		status=1
 	fi
-	# shellcheck disable=SC2086
+	# shellcheck disable=SC2086 # targets is a newline-separated list of plain paths
 	if grep -nE '(bash|sh)[[:space:]]+<\((curl|wget)' ${targets}; then
 		echo 'remote script executed via process substitution' >&2
 		status=1
 	fi
-	# shellcheck disable=SC2086
+	# shellcheck disable=SC2086 # targets is a newline-separated list of plain paths
 	if grep -nE '\bsed[[:space:]]+(-[a-zA-Z]*i|--in-place)' ${targets}; then
 		echo 'in-place sed edit; change upstream files with patches instead' >&2
 		status=1

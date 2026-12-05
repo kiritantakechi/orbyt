@@ -116,6 +116,6 @@ manifest_write "${signed}" "${scratch}/files" <"${manifest}"
 usign -S -m "${signed}/manifest.json" -s "${fw_key}" -x "${signed}/manifest.json.sig"
 usign -V -q -m "${signed}/manifest.json" -P "${fw_keys}" ||
 	die "manifest.json does not verify with ${fw_keys}"
-(cd "${signed}" && find . -type f | sed 's|^\./||' | sort | xargs sha256sum) >"${scratch}/sums"
+(cd "${signed}" && find . -type f | sed 's|^\./||' | LC_ALL=C sort | xargs sha256sum) >"${scratch}/sums"
 mv "${scratch}/sums" "${signed}/SHA256SUMS"
 info "signed release in ${signed}"

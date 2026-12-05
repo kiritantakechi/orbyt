@@ -90,8 +90,8 @@ done
 for board in ${wanted}; do
 	require_board "${board}"
 done
-held=$(printf '%s\n' "${boards}" | tr ' ' '\n' | sort | tr '\n' ' ')
-asked=$(printf '%s\n' "${wanted}" | sort | tr '\n' ' ')
+held=$(printf '%s\n' "${boards}" | tr ' ' '\n' | LC_ALL=C sort | tr '\n' ' ')
+asked=$(printf '%s\n' "${wanted}" | LC_ALL=C sort | tr '\n' ' ')
 [ "${held}" = "${asked}" ] ||
 	die "the release is of ${asked% }, but ${signed} holds the builds of ${held% }"
 
@@ -149,7 +149,7 @@ Patch queue: \`${patches_sha256}\` (sha256 of patches/)
 Kernel: \`${kernel}\`
 Boards: ${boards}
 NOTES
-(cd "${release}" && find . -maxdepth 1 -type f | sed 's|^\./||' | sort) |
+(cd "${release}" && find . -maxdepth 1 -type f | sed 's|^\./||' | LC_ALL=C sort) |
 	jq -R -n --arg tag "${tag}" --argjson prerelease "${prerelease}" --rawfile notes "${notes}" \
 		--arg boards "${boards}" \
 		'{tag: $tag, prerelease: $prerelease, notes: $notes, boards: ($boards | split(" ")),

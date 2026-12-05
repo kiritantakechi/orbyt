@@ -18,43 +18,43 @@ build_paths() (
 # Another form says so and counts as read, so that no file goes unbuilt for it.
 build_reads() (
 	build_paths | {
-		reads=no
+		reads=0
 		while IFS= read -r pattern; do
-			verdict=yes
+			verdict=1
 			case "${pattern}" in
 				'!'*)
-					verdict=no
+					verdict=0
 					pattern=${pattern#!}
 					;;
 				*) ;;
 			esac
-			matched=no
+			matched=0
 			case "${pattern}" in
-				'**') matched=yes ;;
+				'**') matched=1 ;;
 				'**/'*)
 					name=${pattern#'**/'}
 					# shellcheck disable=SC2254 # the name is a pattern
 					case "$1" in
-						${name} | */${name}) matched=yes ;;
+						${name} | */${name}) matched=1 ;;
 						*) ;;
 					esac
 					;;
 				*'/**')
 					case "$1" in
-						"${pattern%'/**'}"/*) matched=yes ;;
+						"${pattern%'/**'}"/*) matched=1 ;;
 						*) ;;
 					esac
 					;;
 				*'*'* | *'?'* | *'['*)
-					echo "build_reads: a pattern of a form it does not read: ${pattern}" >&2
-					reads=yes
+					printf 'build_reads: a pattern of a form it does not read: %s\n' "${pattern}" >&2
+					reads=1
 					break
 					;;
-				*) [ "$1" != "${pattern}" ] || matched=yes ;;
+				*) [ "$1" != "${pattern}" ] || matched=1 ;;
 			esac
-			[ "${matched}" = no ] || reads=${verdict}
+			[ "${matched}" -eq 0 ] || reads=${verdict}
 		done
-		[ "${reads}" = yes ]
+		[ "${reads}" -eq 1 ]
 	}
 )
 
@@ -81,5 +81,5 @@ superseding_head() (
 	}; then
 		exit 0
 	fi
-	echo "${head}"
+	printf '%s\n' "${head}"
 )

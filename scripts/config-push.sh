@@ -57,7 +57,7 @@ router() {
 # well, however the push ends.
 leave_router() {
 	# shellcheck disable=SC2310 # router's status is ssh's alone
-	[ "${uploaded}" = 0 ] || router "rm -rf /tmp/orbyt-push" || true
+	[ "${uploaded}" -eq 0 ] || router "rm -rf /tmp/orbyt-push" || true
 }
 uploaded=0
 scratch_dir orbyt-push leave_router
@@ -102,7 +102,7 @@ if [ -d "${new}/honk" ]; then
 	' "${new}"/honk/*.dae >"${scratch}/native-api"
 	# The booleans some file sets in a spelling other than false's, by name.
 	on=$(grep -E '^(enabled|password_auth|allow_anonymous_loopback|config_write)=' "${scratch}/native-api" |
-		grep -Evx '[a-z_]+=(false|no|0|off)' | cut -d= -f1 | sort -u | tr '\n' ' ')
+		grep -Evx '[a-z_]+=(false|no|0|off)' | cut -d= -f1 | LC_ALL=C sort -u | tr '\n' ' ')
 	for key in password_auth allow_anonymous_loopback; do
 		case " ${on}" in
 			*" ${key} "*) die "honk's native API needs a token (secret), not ${key}: password login lets its first visitor create the administrator" ;;

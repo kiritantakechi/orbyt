@@ -57,14 +57,20 @@ sole_path() (
 	printf '%s\n' "$1"
 )
 
+# config_options <file>: the option lines of a configuration or a seed,
+# CONFIG_X=... or "# CONFIG_X is not set": what sets anything, without its
+# comments and blank lines. Symbols may hold any character but "=" and blanks:
+# packages' hold "-", "." and "+".
+config_options() (
+	grep -E '^(CONFIG_[^=[:space:]]+=|# CONFIG_[^[:space:]]+ is not set$)' "$1"
+)
+
 # missing_config_lines <wanted> <actual>: print each option line of <wanted>
-# (CONFIG_X=... or "# CONFIG_X is not set") that <actual> lacks verbatim. Symbols
-# may hold any character but "=" and blanks: packages' hold "-", "." and "+".
+# (config_options) that <actual> lacks verbatim.
 missing_config_lines() (
-	grep -E '^(CONFIG_[^=[:space:]]+=|# CONFIG_[^[:space:]]+ is not set$)' "$1" |
-		while IFS= read -r line; do
-			grep -Fxq -- "${line}" "$2" || printf '  %s\n' "${line}"
-		done
+	config_options "$1" | while IFS= read -r line; do
+		grep -Fxq -- "${line}" "$2" || printf '%s\n' "${line}"
+	done
 )
 
 # stale_packages <output_dir> <config> <packageinfo>: the apks under the output
@@ -76,7 +82,7 @@ missing_config_lines() (
 stale_packages() (
 	[ -d "$1" ] || exit 0
 	find "$1" -type f -name '*.apk' | LC_ALL=C sort |
-		awk -f "${REPO_DIR}/scripts/lib/stale-packages.awk" "$2" "$3" -
+		LC_ALL=C awk -f "${REPO_DIR}/scripts/lib/stale-packages.awk" "$2" "$3" -
 )
 
 # configure_tree <tree> <seed file>: the tree's .config from the seeds. Fails if
@@ -91,10 +97,7 @@ configure_tree() (
 	cp "$2" "$1/.config"
 	make -C "$1" defconfig >/dev/null
 	missing=$(missing_config_lines "$2" "$1/.config")
-	if [ -n "${missing}" ]; then
-		printf 'error: defconfig dropped or changed these seed lines:\n%s\n' "${missing}" >&2
-		exit 1
-	fi
+	[ -z "${missing}" ] || die "defconfig dropped or changed these seed lines:" "${missing}"
 	suffix=$(sed -n 's/^CONFIG_BUILD_SUFFIX="\(.*\)"$/\1/p' "$1/.config")
 	last="$1/tmp/orbyt-config-${suffix:-host}"
 	if cmp -s "$1/.config" "${last}"; then

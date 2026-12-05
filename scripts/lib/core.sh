@@ -10,13 +10,22 @@
 
 REPO_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 
+# message <prefix> <text> [lines]: <text> after <prefix> on standard error, and
+# below it each of <lines>, indented: what a check found, one a line.
+message() {
+	printf '%s %s\n' "$1" "$2" >&2
+	[ "$#" -lt 3 ] || printf '%s\n' "$3" | sed 's/^/  /' >&2
+}
+
+# die <text> [lines]: fail with an error (message).
 die() {
-	printf 'error: %s\n' "$*" >&2
+	message error: "$@"
 	exit 1
 }
 
+# info <text> [lines]: say what the script does or found (message).
 info() {
-	printf '==> %s\n' "$*" >&2
+	message '==>' "$@"
 }
 
 # use <module>...: load each library module (scripts/lib/<module>.sh) once; a
@@ -161,7 +170,7 @@ format_files() (
 			{
 				printf '%s\n' "${files}" | xargs shfmt -f
 				printf '%s\n' "${files}" | grep '/lib/preinit/'
-			} | sort -u
+			} | LC_ALL=C sort -u
 			;;
 		nix) printf '%s\n' "${files}" | grep -E '\.nix$' ;;
 		*) die "format_files: unknown kind '$1' (shell, nix)" ;;

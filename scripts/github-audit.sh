@@ -17,15 +17,23 @@ set -eu
 . "$(dirname -- "$0")/lib/core.sh"
 use github
 
-repository=${1:-$(github_repository)}
 ENVIRONMENT=release-signing
 # The branches that may deploy to it, as gh lists them: sorted, one line.
 BRANCHES="bump/* main"
 CHECKS="check upgrade-drill"
 PUSH_SECRET=BUMP_PUSH_TOKEN
 
+repository=${1:-$(github_repository)}
+
 failed=0
-pass() { printf 'ok    %s\n' "$*"; }
+
+# pass <finding>: report a finding that holds.
+pass() {
+	printf 'ok    %s\n' "$*"
+}
+
+# fail <finding>: report one that does not, and carry on, so that one run
+# reports them all.
 fail() {
 	printf 'FAIL  %s\n' "$*"
 	failed=1
