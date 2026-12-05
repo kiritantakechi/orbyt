@@ -1,0 +1,53 @@
+{
+  "admin/system/orbyt-slots": {
+    "title": "Boot slots",
+    "order": 71,
+    "action": {
+      "type": "view",
+      "path": "orbyt/slots"
+    },
+    "depends": {
+      "acl": [ "luci-app-orbyt" ],
+      "fs": { "/usr/sbin/orbyt-slot": "executable" }
+    }
+  },
+
+  "admin/system/orbyt-releases": {
+    "title": "Release updates",
+    "order": 72,
+    "action": {
+      "type": "view",
+      "path": "orbyt/releases"
+    },
+    "depends": {
+      "acl": [ "luci-app-orbyt" ],
+      "fs": { "/usr/sbin/orbyt-sync": "executable" }
+    }
+  },
+
+  "admin/services/orbyt-disk": {
+    "title": "Data disk",
+    "order": 61,
+    "action": {
+      "type": "view",
+      "path": "orbyt/disk"
+    },
+    "depends": {
+      "acl": [ "luci-app-orbyt" ],
+      "fs": { "/usr/sbin/orbyt-data": "executable" }
+    }
+  },
+
+  "admin/services/orbyt-pods": {
+    "title": "Containers",
+    "order": 62,
+    "action": {
+      "type": "view",
+      "path": "orbyt/pods"
+    },
+    "depends": {
+      "acl": [ "luci-app-orbyt" ],
+      "fs": { "/usr/sbin/orbyt-containers": "executable" }
+    }
+  }
+}

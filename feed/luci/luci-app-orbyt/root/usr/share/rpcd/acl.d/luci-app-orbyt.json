@@ -1,0 +1,27 @@
+{
+  "luci-app-orbyt": {
+    "description": "Grant access to the pages of Orbyt's own tools",
+    "read": {
+      "ubus": {
+        "luci.orbyt": [
+          "slots",
+          "releases",
+          "disk",
+          "pods", "pod_logs", "pod_declaration"
+        ]
+      },
+      "uci": [ "orbyt-ab", "orbyt-sync" ]
+    },
+    "write": {
+      "ubus": {
+        "luci.orbyt": [
+          "slot_switch",
+          "release_sync", "release_check", "release_upgrade",
+          "disk_snapshot", "disk_init", "disk_adopt",
+          "pod_start", "pod_stop", "pod_restart", "pods_apply"
+        ]
+      },
+      "uci": [ "orbyt-ab", "orbyt-sync" ]
+    }
+  }
+}

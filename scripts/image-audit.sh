@@ -74,9 +74,10 @@ for pkg in urngd opkg nginx nginx-ssl nginx-full uwsgi libpcre shortcut-fe natfl
 	fi
 done
 for pkg in uhttpd ucode luci-base luci-i18n-base-zh-cn zram-swap bash zsh zsh-plugins kmod-tcp-bbr \
-	honk luci-app-honk einat qosify kmod-sched-cake bpftool-minimal \
+	honk luci-app-honk einat luci-app-einat qosify luci-app-qosify kmod-sched-cake bpftool-minimal \
 	kmod-usb-storage-uas kmod-fs-btrfs btrfs-progs podman crun netavark ksmbd-server \
-	kmod-wireguard tailscale prometheus-node-exporter-ucode orbyt-data orbyt-containers orbyt-metrics; do
+	kmod-wireguard tailscale luci-app-tailscale prometheus-node-exporter-ucode \
+	orbyt-data orbyt-containers orbyt-metrics luci-app-orbyt; do
 	if printf '%s\n' "${installed}" | grep -qx -- "${pkg}"; then
 		pass "package ${pkg} installed"
 	else

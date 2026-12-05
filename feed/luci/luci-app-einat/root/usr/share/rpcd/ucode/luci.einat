@@ -1,0 +1,85 @@
+// luci.einat: the backend of einat's page in the web interface (web-pages D4,
+// luci-apps D3). The page reads status: einat's instance, the WAN device's
+// IPv4 addresses and the tcx programs einat puts on the device, as its health
+// check reads them. The page's settings are einat's uci configuration, which
+// LuCI's own form saves; no operation here acts.
+'use strict';
+
+import { access, popen } from 'fs';
+import * as ubus from 'ubus';
+import { cursor } from 'uci';
+
+// A network device's name: a plain file name.
+const DEVICE = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
+
+// quoted(word): a word for the shell, in single quotes.
+function quoted(word) {
+	return `'${replace(word, "'", "'\\''")}'`;
+}
+
+// run(command): what a command line prints, both streams.
+function run(command) {
+	let process = popen(`${command} 2>&1`);
+	let output = process?.read('all') ?? '';
+
+	process?.close();
+
+	return trim(output);
+}
+
+// running(): whether procd runs einat's instance.
+function running() {
+	let connection = ubus.connect();
+	let service = connection?.call('service', 'list', { name: 'einat' })?.einat;
+
+	connection?.disconnect();
+
+	return length(filter(values(service?.instances ?? {}), (instance) => instance.running)) > 0;
+}
+
+// addresses(ifname): the device's IPv4 addresses. A PPP session's address has
+// no prefix of its own: ip shows it as "inet <local> peer <remote>/32".
+function addresses(ifname) {
+	let listed = run(`ip -4 addr show dev ${quoted(ifname)}`);
+
+	return map(match(listed, /inet ([0-9.]+(\/[0-9]+)?)/g) ?? [], (address) => address[1]);
+}
+
+// attached(ifname): the tcx programs einat puts on the WAN device, as its
+// health check reads them.
+function attached(ifname) {
+	let programs = run(`bpftool net show dev ${quoted(ifname)}`);
+
+	return {
+		ingress: index(programs, ' tcx/ingress ingress_rev_snat ') >= 0,
+		egress: index(programs, ' tcx/egress egress_snat ') >= 0
+	};
+}
+
+const methods = {
+	// einat's state on the WAN device.
+	status: {
+		call: function() {
+			let config = cursor().get_all('einat', 'config') ?? {};
+			let ifname = match(config.ifname ?? '', DEVICE) ? config.ifname : null;
+			let found = {
+				enabled: config.enabled == '1',
+				running: running(),
+				ifname,
+				ports: config.ports,
+				mark: config.inbound_mark,
+				device: ifname != null && access(`/sys/class/net/${ifname}`),
+				addresses: [],
+				ingress: false,
+				egress: false
+			};
+
+			if (found.device)
+				found = { ...found, addresses: addresses(ifname), ...attached(ifname) };
+
+			return found;
+		}
+	}
+};
+
+return { 'luci.einat': methods };
