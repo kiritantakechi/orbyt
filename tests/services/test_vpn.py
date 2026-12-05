@@ -51,7 +51,7 @@ DEFAULTS = {"hostname": "", "routes": [], "exit_node": False, "accept_routes": F
 # The settings a login from the page keeps, the name the page's own.
 PAGE_SETTINGS = {**DEFAULTS, "hostname": "page-login", "routes": [LAN_PREFIX]}
 # Where a login from the page writes its auth key while it runs.
-LOGIN_KEYS = "/tmp/luci-orbyt-tailscale-*.key"  # noqa: S108 (on the router)
+LOGIN_KEYS = "/tmp/luci-orbyt-tailscale-*.key"  # noqa: S108 # on the router
 
 
 @pytest.fixture(scope="module")

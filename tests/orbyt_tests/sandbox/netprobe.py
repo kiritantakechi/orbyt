@@ -277,7 +277,7 @@ def _listening(family: socket.AddressFamily, port: int) -> socket.socket:
     sock.setsockopt(socket.IPPROTO_TCP, TCP_SAVE_SYN, 1)
     sock.bind(("", port))
     sock.listen()
-    sock.setblocking(False)  # noqa: FBT003
+    sock.setblocking(False)  # noqa: FBT003 # the socket API's flag
     return sock
 
 
@@ -300,7 +300,7 @@ def _answering(
             sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
     if not raw:
         sock.bind(("", port))
-    sock.setblocking(False)  # noqa: FBT003
+    sock.setblocking(False)  # noqa: FBT003 # the socket API's flag
     return sock
 
 

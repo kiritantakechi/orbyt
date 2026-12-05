@@ -33,7 +33,7 @@ def _settings(
     reviewers: int = 1,
     branches: tuple[str, ...] = ("main", "bump/*"),
     has_push: bool = True,
-) -> Any:  # noqa: ANN401 (JSON)
+) -> Any:  # noqa: ANN401 # JSON
     """Return the API's answers for a repository the pipeline needs.
 
     ``has_push`` says whether the bump's push token is among its

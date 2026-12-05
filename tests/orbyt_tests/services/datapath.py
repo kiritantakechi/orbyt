@@ -132,7 +132,7 @@ NATIVE_API_PORT = 9527
 # The status native_api returns for no answer at all, which curl prints
 # as 000.
 NO_ANSWER = 0
-NATIVE_API_TOKEN = "orbyt-test-native-api-token-0123456789"  # noqa: S105 (the tests' own)
+NATIVE_API_TOKEN = "orbyt-test-native-api-token-0123456789"  # noqa: S105 # the tests' own
 NATIVE_API = f"""
 experimental {{
     native_api {{
