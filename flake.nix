@@ -330,8 +330,8 @@
       );
 
       # quality:  the code standards (qualityShell).
-      # build:    quality plus, on Linux, the build environment; CI's build jobs, which
-      #           then never build the emulator.
+      # build:    quality plus, on Linux, the build environment; CI's build jobs,
+      #           which then never build the emulator.
       # default:  quality plus, on Linux, the build and test environments.
       devShells =
         forSystems linuxSystems (
