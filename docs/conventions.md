@@ -51,6 +51,17 @@ require_linux; tree=$(workdir_tree); ensure_fhs build "$@"   # only the guards i
 - Scripts must be executable. The library modules under `scripts/lib/` are sourced, not executed, and are not executable; their first two lines are `# <module>: ...` and `# Usage: ...`.
 - The exit status of a command substitution must not be swallowed (shellcheck's `check-extra-masked-returns`): assign it to a variable first, then use the variable.
 - POSIX sh has no local variables. Variable names used inside a function must not clash with the caller's; when isolation is needed, use a subshell.
+- A script's own constants are named in capitals and set before it reads its arguments (`CHECKS` in `check.sh`, `FORMATTERS` in `fmt.sh`).
+
+## Shell style
+
+What the scripts and modules under `scripts/` say one way:
+
+- **Failing and reporting.** A script fails with `die <text>` and says what it does or found with `info <text>`, both on standard error. What a check found goes as a second argument, one finding a line, which both print indented below the text: `die "defconfig dropped or changed these seed lines:" "${missing}"`.
+- **Printing a value** takes `printf '%s\n'`; `echo` prints fixed text only, since `echo` treats a value that starts with `-` or holds a backslash differently from shell to shell.
+- **A flag** that a script keeps for itself holds `0` or `1` and is tested with `-eq`; a value from outside, an argument, a variable of the environment or a setting, is compared as the string it is.
+- **An order that matters**, a list that is printed, compared or checksummed, comes from `LC_ALL=C sort`, so that every host sorts alike; the awk programs beside the modules run under `LC_ALL=C` too.
+- **A suppression says why**, here and in every other file: a shellcheck directive, a `noqa` or a `ty: ignore` gives its reason after a second `#` on its line, or in the comment above it when the line cannot hold it. Of a run of the same directive, as on an init script's `START`, `STOP` and `USE_PROCD`, the first gives it.
 
 ## Naming
 
@@ -68,9 +79,9 @@ The scripts' shared functions live in `scripts/lib/`, one module per domain. A s
 
 | Module | Domain |
 |---|---|
-| `core` | The repository's place (`REPO_DIR`), messages (`die`, `info`), `use` and `loaded_modules`, the host and environment guards (`require_linux`, `require_root`, `ensure_fhs`), the build tree (`workdir_tree`), a script's scratch directory (`scratch_dir`), the build's job count (`build_jobs`), the repository's files (`repo_files`, `format_files`), the tests' virtual environment, the quality tools' prelude |
+| `core` | The repository's place (`REPO_DIR`), messages (`die`, `info`, and `message`, which both print through), `use` and `loaded_modules`, the host and environment guards (`require_linux`, `require_root`, `ensure_fhs`), the build tree (`workdir_tree`), a script's scratch directory (`scratch_dir`), the build's job count (`build_jobs`), the repository's files (`repo_files`, `format_files`), the tests' virtual environment, the quality tools' prelude |
 | `boards` | The board descriptions (`BOARDS_DIR`, `board_ids`, `board_field`, `require_board`) and the table of them the A/B hooks read |
-| `tree` | The build tree's files: links into it, files written only when they change, the one path a pattern names (`sole_path`), its configuration and the packages it no longer builds, and moving its checkout |
+| `tree` | The build tree's files: links into it, files written only when they change, the one path a pattern names (`sole_path`), its configuration, read as its option lines (`config_options`), and the packages it no longer builds, and moving its checkout |
 | `seeds` | A configuration composed from a profile's and a board's seeds; the LAN's address and subnet, which the system seed sets |
 | `cache` | The compiler caches the tree links to: running them, their statistics and their trimming |
 | `toolchain` | What a toolchain was built with, which part of it its record no longer names, and the stages of a build that built any of it |
@@ -94,6 +105,16 @@ A uci-defaults script runs at every slot's first boot, over a configuration an u
 - **A batch of defaults** applies once to a configuration: it leaves at once when its marker under `/etc` exists, writes the marker last, and keep.d carries the marker through upgrades (`91-orbyt-datapath`, `92-orbyt-services`, `95-orbyt-lan-services`, `96-orbyt-port-mapping`).
 
 A package's own defaults ship with the package (`80-orbyt-data`, `82-orbyt-sync`); the image's `files/` hold its policy for upstream packages. A default never edits another package's file in place: what a package offers no option for, a patch to that package states.
+
+## Device code
+
+The code that runs on the router, in busybox's shell, in ucode and as procd's init scripts, says these things one way:
+
+- **A command fails one way**: a shell command with its `die`, a ucode program with its `fail(message)`, each naming the command on standard error and leaving with status 1. Busybox has one `echo`, which prints values there as well.
+- **Structured data is ucode's**: JSON, a manifest or what ubus answers is read in ucode, never with jsonfilter, jshn or the package manager's files (`forbidden-patterns`).
+- **A ucode program or module** starts with `'use strict';` after its header comment (but the metrics exporter's collectors, fragments that it runs in its own scope), names its fixed values, paths, patterns and limits, in capitals with `const` and its variables with `let`, and writes strings in single quotes and arrays with a space inside the brackets (`[ 'reboot' ]`), as LuCI's own code does. Above every function, a comment names it with its arguments and says what it does: `// fail(message): say what went wrong, and stop.`
+- **An init script** names itself and its purpose on the line after the shebang, then sets `START`, `STOP` and `USE_PROCD`, in that order.
+- **A package whose installed files change** moves up one `PKG_RELEASE` in the same change, so that the version on the router tells which files it holds; a LuCI package takes its version from luci.mk.
 
 ## Test harness layers
 
