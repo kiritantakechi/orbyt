@@ -16,8 +16,8 @@
         "aarch64-linux"
       ];
       darwinSystems = [
-        "aarch64-darwin"
         "x86_64-darwin"
+        "aarch64-darwin"
       ];
       forSystems =
         systems: f:
@@ -175,6 +175,10 @@
           patches = (old.patches or [ ]) ++ nixpkgs.lib.filesystem.listFilesRecursive ./patches/pebble;
         });
 
+      # The release signing tools (r4s-release-pipeline D2), which the sign job
+      # runs and the tests sign with.
+      signTools = pkgs: import ./nix/sign-tools.nix { inherit pkgs; };
+
       # System tests: emulator, image extraction, network sandbox peers (the
       # emulated ISP and internet, the services' peers), and the shared libraries
       # that uv-managed Python and manylinux wheels expect in an FHS layout. The
@@ -230,7 +234,7 @@
           # the release pipeline (r4s-release-pipeline D7): the signing tools the
           # sign job uses, the tests signing with keys of their own; the private
           # configuration's tools, and a secret scanner for its history
-          (import ./nix/sign-tools.nix { inherit pkgs; })
+          (signTools pkgs)
           sops
           age
           gitleaks
@@ -307,11 +311,14 @@
     {
       packages = forSystems linuxSystems (
         pkgs: unstable:
-        environmentsFor pkgs unstable
+        let
+          environments = environmentsFor pkgs unstable;
+        in
+        environments
         // {
-          default = (environmentsFor pkgs unstable).orbyt-build-fhs;
-          # The release signing tools (r4s-release-pipeline D2): `nix run .#sign-tools`.
-          sign-tools = import ./nix/sign-tools.nix { inherit pkgs; };
+          default = environments.orbyt-build-fhs;
+          # `nix run .#sign-tools`
+          sign-tools = signTools pkgs;
           # What the jobs that emulate take and no binary cache holds, the tests'
           # patched QEMU and Pebble: CI builds it once per run and hands it to
           # them (tooling-hygiene D3).
@@ -322,7 +329,7 @@
         }
       );
 
-      # quality: the code standards (qualityShell).
+      # quality:  the code standards (qualityShell).
       # build:    quality plus, on Linux, the build environment; CI's build jobs, which
       #           then never build the emulator.
       # default:  quality plus, on Linux, the build and test environments.
