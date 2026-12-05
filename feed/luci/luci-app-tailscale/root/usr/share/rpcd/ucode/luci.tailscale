@@ -1,0 +1,353 @@
+// luci.tailscale: the backend of Tailscale's page in the web interface
+// (web-pages D4, D9; luci-apps D3). The page reads status and acts through
+// operations named after the tailscale command they run: login (tailscale up
+// with a login), logout, up, down and set. Each runs Tailscale's own CLI as an
+// administrator would over SSH, with arguments checked here against their
+// form: none takes a command, a path or a file's contents. A call runs inside
+// rpcd, which serves no other call meanwhile, so a login and a logout, which
+// wait on the control server, run detached, their output in the system log
+// under tailscale, and the page follows them through the state it reads.
+'use strict';
+
+import { glob, open, popen, readfile } from 'fs';
+import * as ubus from 'ubus';
+
+// The system log's lines the page shows of Tailscale.
+const LOG_LINES = 5;
+// What tailscale prints when it has no daemon to ask.
+const TAILSCALE_DOWN = /failed to connect to local tailscaled/;
+// The states of a node that is not logged in.
+const LOGGED_OUT = [ 'NoState', 'NeedsLogin' ];
+// The auth key of a login from the page, in a file of its own that root alone
+// reads while the login runs; never on a command line.
+const TAILSCALE_KEY = '/tmp/luci-tailscale';
+// How long a login waits for the node to connect: a login through a link waits
+// for the administrator to open it. A new login replaces one that waits.
+const LOGIN_TIMEOUT = '10m';
+// How long a connect waits; the node goes on connecting after it.
+const UP_TIMEOUT = 5;
+const HOSTNAME = /^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)?$/;
+const ROUTE = /^([0-9]{1,3}\.){3}[0-9]{1,3}\/[0-9]{1,2}$|^[0-9A-Fa-f:]+\/[0-9]{1,3}$/;
+// The default routes, which the exit node's setting advertises.
+const EXIT_ROUTES = [ '0.0.0.0/0', '::/0' ];
+const SERVER = /^(https?:\/\/[A-Za-z0-9.-]+(:[0-9]+)?(\/[A-Za-z0-9._~\/-]*)?)?$/;
+// An auth key: printable characters, no space, at most AUTH_KEY_LENGTH of
+// them. The length is counted apart: musl's patterns repeat at most 255 times.
+const AUTH_KEY = /^[[:graph:]]*$/;
+const AUTH_KEY_LENGTH = 512;
+
+// --- What every operation uses
+
+// quoted(word): a word for the shell, in single quotes.
+function quoted(word) {
+	return `'${replace(word, "'", "'\\''")}'`;
+}
+
+// run(command): a command line's exit status and its output, both streams.
+function run(command) {
+	let process = popen(`${command} 2>&1`);
+	let output = process?.read('all') ?? '';
+	let status = process?.close() ?? -1;
+
+	return { status, output: trim(output) };
+}
+
+// output(command): what a command prints on its standard output alone, its
+// diagnostics left out: the JSON a tool prints, which a warning would break.
+function output(command) {
+	let process = popen(`${command} 2>/dev/null`);
+	let text = process?.read('all') ?? '';
+
+	process?.close();
+
+	return text;
+}
+
+// detached(command): start a command that outlives the call, without input,
+// its output to the system log under tailscale.
+function detached(command) {
+	system(`( ${command} ) </dev/null 2>&1 | logger -t tailscale >/dev/null 2>&1 &`);
+}
+
+// answered(found, failure): an operation's answer to a command it ran: ok when
+// the command succeeded, otherwise the failure, with what the command said.
+function answered(found, failure) {
+	return found.status == 0 ? { ok: true } : { error: failure, output: found.output };
+}
+
+// parsed(text): a JSON value, or null for text that is none.
+function parsed(text) {
+	try {
+		return json(text);
+	}
+	catch (e) {
+		return null;
+	}
+}
+
+// processes(command): the processes that run tailscale's command (up,
+// logout), by their IDs.
+function processes(command) {
+	let found = [];
+
+	for (let path in glob('/proc/[0-9]*/cmdline')) {
+		let words = split(rtrim(readfile(path) ?? '', '\0'), '\0');
+		let program = words[0] ?? '';
+
+		if ((program == 'tailscale' || substr(program, -10) == '/tailscale') && words[1] == command)
+			push(found, split(path, '/')[2]);
+	}
+
+	return found;
+}
+
+// logged(): the system log's last lines written under tailscale, the page's
+// logins' and logouts'; blank ones left out. logread picks them out in its own
+// pattern's grammar, POSIX's basic one.
+function logged() {
+	let lines = filter(split(run(`logread -e '^tailscale\\(\\[[0-9]*\\]\\)\\{0,1\\}: .*[^[:space:]]'`).output, '\n'), length);
+
+	return slice(lines, -LOG_LINES);
+}
+
+// --- Tailscale
+
+// tailscale_status(): tailscaled's state, as tailscale status prints it; null
+// when tailscaled does not answer.
+function tailscale_status() {
+	return parsed(output('tailscale status --json'));
+}
+
+// logged_in(status): whether the node is logged in, connected or not.
+function logged_in(status) {
+	return status != null && !(status.BackendState in LOGGED_OUT);
+}
+
+// tailscale_settings(): the node's settings that the page edits, from
+// tailscale get, as set takes them.
+function tailscale_settings() {
+	let got = parsed(output('tailscale get --json')) ?? {};
+
+	return {
+		hostname: got.hostname ?? '',
+		routes: filter(split(got['advertise-routes'] ?? '', ','), length),
+		exit_node: got['advertise-exit-node'] === true,
+		accept_routes: got['accept-routes'] === true
+	};
+}
+
+// tailscale_flags(settings): the settings as tailscale set and up take them.
+function tailscale_flags(settings) {
+	return join(' ', [
+		`--hostname=${quoted(settings.hostname)}`,
+		`--advertise-routes=${quoted(join(',', settings.routes))}`,
+		`--advertise-exit-node=${settings.exit_node}`,
+		`--accept-routes=${settings.accept_routes}`
+	]);
+}
+
+// settings_valid(settings): whether settings from the page are valid ones: a
+// DNS label or nothing for the name, routes other than the default ones.
+function settings_valid(settings) {
+	return type(settings.hostname) == 'string' && match(settings.hostname, HOSTNAME) &&
+		type(settings.routes) == 'array' && length(settings.routes) <= 32 &&
+		length(filter(settings.routes, (route) => type(route) != 'string' || !match(route, ROUTE) || route in EXIT_ROUTES)) == 0 &&
+		type(settings.exit_node) == 'bool' && type(settings.accept_routes) == 'bool';
+}
+
+// secret(path, text): write text to a new file only root reads; false when it
+// cannot, or when the file is there already.
+function secret(path, text) {
+	let file = open(path, 'wx', 0o600);
+	let written = file?.write(`${text}\n`);
+
+	file?.close();
+
+	return written != null;
+}
+
+// lan_prefix(): the LAN's IPv4 prefix, which the settings offer to advertise;
+// null while the LAN has no address.
+function lan_prefix() {
+	let connection = ubus.connect();
+	let address = connection?.call('network.interface.lan', 'status')?.['ipv4-address']?.[0];
+
+	connection?.disconnect();
+
+	let bytes = address ? iptoarr(address.address) : null;
+
+	if (!bytes)
+		return null;
+
+	for (let i = 0; i < 4; i++)
+		bytes[i] &= (0xff00 >> min(8, max(0, address.mask - 8 * i))) & 0xff;
+
+	return `${arrtoip(bytes)}/${address.mask}`;
+}
+
+// node(found): what the page shows of a node, the router's or a peer: the
+// routes it serves and whether it may be an exit node, as the tailnet's
+// administrator approved them.
+function node(found) {
+	return {
+		name: found.HostName,
+		dns: rtrim(found.DNSName ?? '', '.'),
+		addresses: found.TailscaleIPs ?? [],
+		os: found.OS,
+		online: found.Online,
+		seen: found.LastSeen,
+		address: found.CurAddr,
+		relay: found.Relay,
+		routes: filter(found.PrimaryRoutes ?? [], (route) => !(route in EXIT_ROUTES)),
+		exit_node: found.ExitNodeOption,
+		expiry: found.KeyExpiry
+	};
+}
+
+// tailscale_ready(logged): the failure of an operation on tailscaled while it
+// does not run, while the node is logged in or out against what the operation
+// needs (logged), or while a logout runs; null when it may go on.
+function tailscale_ready(logged) {
+	let status = tailscale_status();
+
+	if (!status)
+		return { error: 'stopped' };
+
+	if (logged_in(status) != logged)
+		return { error: logged ? 'logged_out' : 'logged_in' };
+
+	if (length(processes('logout')))
+		return { error: 'running' };
+
+	return null;
+}
+
+const methods = {
+	// The node, its peers and its settings.
+	status: {
+		call: function() {
+			let status = tailscale_status();
+
+			if (!status) {
+				let said = run('tailscale status').output;
+
+				return { running: false, error: match(said, TAILSCALE_DOWN) ? null : said };
+			}
+
+			return {
+				running: true,
+				state: status.BackendState,
+				logged_in: logged_in(status),
+				login_url: length(status.AuthURL) ? status.AuthURL : null,
+				log: logged(),
+				tailnet: status.CurrentTailnet?.Name,
+				self: logged_in(status) && status.Self ? node(status.Self) : null,
+				health: status.Health ?? [],
+				peers: map(values(status.Peer ?? {}), node),
+				settings: tailscale_settings(),
+				lan: lan_prefix()
+			};
+		}
+	},
+
+	// A login through a link or with an auth key.
+	login: {
+		args: { server: '', key: '' },
+		call: function(request) {
+			let server = request.args.server ?? '', key = request.args.key ?? '';
+			let refused = tailscale_ready(false);
+
+			if (refused)
+				return refused;
+
+			if (type(server) != 'string' || !match(server, SERVER))
+				return { error: 'login' };
+
+			if (type(key) != 'string' || !match(key, AUTH_KEY) || length(key) > AUTH_KEY_LENGTH)
+				return { error: 'login' };
+
+			// As the configuration push logs in (docs/ops.md), with the
+			// settings the node has: DNS stays dnsmasq's.
+			let flags = [ '--reset', '--force-reauth', tailscale_flags(tailscale_settings()), '--accept-dns=false', `--timeout=${LOGIN_TIMEOUT}` ];
+
+			if (length(server))
+				push(flags, `--login-server=${quoted(server)}`);
+
+			let waiting = processes('up');
+
+			if (length(waiting))
+				run(`kill ${join(' ', waiting)}`);
+
+			let command = `tailscale up ${join(' ', flags)}`;
+
+			if (length(key)) {
+				let file = `${TAILSCALE_KEY}-${join('', clock())}.key`;
+
+				if (!secret(file, key))
+					return { error: 'login' };
+
+				command += ` --auth-key=file:${file}; rm -f ${file}`;
+			}
+
+			detached(command);
+
+			return { ok: true };
+		}
+	},
+
+	logout: {
+		call: function() {
+			let refused = tailscale_ready(true);
+
+			if (refused)
+				return refused;
+
+			detached('tailscale logout');
+
+			return { ok: true };
+		}
+	},
+
+	up: {
+		call: function() {
+			let refused = tailscale_ready(true);
+
+			if (refused)
+				return refused;
+
+			// A bare tailscale up connects with the settings as they are, and
+			// waits for the node to connect: no longer than a moment here.
+			let found = run(`timeout ${UP_TIMEOUT} tailscale up`);
+			let state = tailscale_status()?.BackendState;
+
+			return state != null && state != 'Stopped' ? { ok: true } : { error: 'up', output: found.output };
+		}
+	},
+
+	down: {
+		call: function() {
+			let refused = tailscale_ready(true);
+
+			return refused ?? answered(run('tailscale down'), 'down');
+		}
+	},
+
+	// The name, the advertised routes, the exit node offer and the routes'
+	// acceptance.
+	set: {
+		args: { hostname: '', routes: [], exit_node: false, accept_routes: false },
+		call: function(request) {
+			let settings = request.args;
+
+			if (!tailscale_status())
+				return { error: 'stopped' };
+
+			if (!settings_valid(settings))
+				return { error: 'settings' };
+
+			return answered(run(`tailscale set ${tailscale_flags(settings)}`), 'set');
+		}
+	}
+};
+
+return { 'luci.tailscale': methods };

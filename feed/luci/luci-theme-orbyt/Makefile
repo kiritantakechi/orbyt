@@ -12,6 +12,9 @@ PKG_LICENSE:=Apache-2.0
 LUCI_TITLE:=orbyt theme
 LUCI_DEPENDS:=+luci-base
 LUCI_PKGARCH:=all
+# The translations' package is named after the theme's catalogue,
+# luci-i18n-theme-orbyt-*: luci-i18n-orbyt-* is luci-app-orbyt's (luci-apps D5).
+LUCI_BASENAME:=theme-orbyt
 # The stylesheet ships as written: luci.mk minifies CSS with csstidy, whose
 # CSS 2.1 rules do not know color-mix(), :is() or media features of today.
 LUCI_MINIFY_CSS:=0

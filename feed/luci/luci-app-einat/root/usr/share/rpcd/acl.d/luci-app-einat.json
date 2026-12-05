@@ -1,0 +1,14 @@
+{
+  "luci-app-einat": {
+    "description": "Grant access to einat",
+    "read": {
+      "ubus": {
+        "luci.einat": [ "status" ]
+      },
+      "uci": [ "einat" ]
+    },
+    "write": {
+      "uci": [ "einat" ]
+    }
+  }
+}
