@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any, cast
 import pytest
 
 from orbyt_tests import spec
-from orbyt_tests.device.pages import BACKEND, page_answer
+from orbyt_tests.device.pages import LUCI_ORBYT, page_answer
 from orbyt_tests.device.paths import scratch
 from orbyt_tests.device.storage import MOUNT
 from orbyt_tests.model.poll import until
@@ -307,7 +307,7 @@ def test_the_network_s_dns_outlives_a_service_s_container(pod: Online) -> None:
 
 def _shown(router: Router) -> dict[str, Any]:
     """Return the app Pod as the containers' page shows it."""
-    shown = page_answer(router, "pods")
+    shown = page_answer(router, LUCI_ORBYT, "pods")
     assert shown["mounted"] is True
     (found,) = [found for found in shown["pods"] if found["name"] == app.POD]
     return found
@@ -339,7 +339,7 @@ def test_a_pod_stopped_and_started_from_the_page(pod: Online) -> None:
     router = pod.router
     app.wait_running(router)
     named = {"name": app.POD}
-    assert page_answer(router, "pod_stop", named) == {"ok": True}
+    assert page_answer(router, LUCI_ORBYT, "pod_stop", named) == {"ok": True}
     until(
         lambda: app.running(router) is None,
         timeout=app.START_TIMEOUT,
@@ -348,13 +348,13 @@ def test_a_pod_stopped_and_started_from_the_page(pod: Online) -> None:
     stopped = _shown(router)
     assert stopped["state"] != "Running"
     assert [container["state"] for container in stopped["containers"]] == ["exited"]
-    assert page_answer(router, "pod_start", named) == {"ok": True}
+    assert page_answer(router, LUCI_ORBYT, "pod_start", named) == {"ok": True}
     app.wait_running(router)
     assert _fetch(pod.client(), f"http://{app.ADDRESS}/") == f"{app.POD}\n"
     # A Pod neither declared nor known to podman is refused, a path too.
     for operation in ("pod_start", "pod_stop", "pod_restart"):
         for name in ("../web", "missing"):
-            answer = page_answer(router, operation, {"name": name})
+            answer = page_answer(router, LUCI_ORBYT, operation, {"name": name})
             assert answer == {"error": "pod"}, (operation, name)
 
 
@@ -367,16 +367,18 @@ def test_a_pod_s_logs_and_declaration_from_the_page(pod: Online) -> None:
     router.run(f"podman exec {app.CONTAINER} sh -c 'echo {line} >/proc/1/fd/1'")
 
     def shown_logs() -> str | None:
-        logs = str(page_answer(router, "pod_logs", {"name": app.POD})["logs"])
+        logs = str(
+            page_answer(router, LUCI_ORBYT, "pod_logs", {"name": app.POD})["logs"]
+        )
         return logs if line in logs else None
 
     until(shown_logs, timeout=30, what="the line in the Pod's logs on the page")
-    declared = page_answer(router, "pod_declaration", {"name": app.POD})
+    declared = page_answer(router, LUCI_ORBYT, "pod_declaration", {"name": app.POD})
     on_disk = router.run(f"cat {app.PODS}/{app.POD}.yaml")
     assert declared["declaration"].strip() == on_disk
     assert declared["options"].strip() == f"--ip={app.ADDRESS}"
     # No operation of the page takes a declaration to write.
-    assert '"declaration":' not in router.run(f"ubus -v list {BACKEND}")
+    assert '"declaration":' not in router.run(f"ubus -v list {LUCI_ORBYT}")
 
 
 @spec(

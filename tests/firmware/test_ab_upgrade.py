@@ -15,7 +15,7 @@ from orbyt_tests.device.ab import (
     slot,
     slot_sha256,
 )
-from orbyt_tests.device.pages import page_answer
+from orbyt_tests.device.pages import LUCI_ORBYT, page_answer
 from orbyt_tests.device.paths import UPGRADE_IMAGE, scratch
 from orbyt_tests.model.boards import load_all
 from orbyt_tests.model.image import DEFAULT_HOSTNAME
@@ -298,7 +298,7 @@ def _status(router: Router) -> dict[str, str]:
 def test_the_slots_page_shows_the_slot_status(router: Router) -> None:
     running = slot(router)
     setenv(router, boot_slot=running, upgrade_available=1, bootcount=TRIAL_BOOT)
-    shown = page_answer(router, "slots")
+    shown = page_answer(router, LUCI_ORBYT, "slots")
     status = _status(router)
     assert (shown["slot"], shown["other"]) == (status["slot"], other(running))
     assert shown["state"] == "trial"
@@ -312,7 +312,7 @@ def test_the_slots_page_shows_the_slot_status(router: Router) -> None:
         assert status["health"].startswith(f"{checked['result']} at "), status
         assert status["health"].endswith(f" (failed: {failed})" if failed else "")
     setenv(router, boot_slot=running, upgrade_available=0, bootcount=0)
-    assert page_answer(router, "slots")["state"] == "confirmed"
+    assert page_answer(router, LUCI_ORBYT, "slots")["state"] == "confirmed"
     assert _status(router)["state"] == "confirmed"
 
 
@@ -323,7 +323,7 @@ def test_a_switch_from_the_page_boots_the_other_slot_on_trial(
     router.upgrade(upgrade_image)
     _confirmed(router, "b")
     previous_boot = router.boot_id()
-    assert page_answer(router, "slot_switch") == {"ok": True}
+    assert page_answer(router, LUCI_ORBYT, "slot_switch") == {"ok": True}
     router.wait_rebooted(previous_boot)
     assert slot(router) == "a"
     # Confirmed after its trial: the switch made it the trial slot.
@@ -335,8 +335,8 @@ def test_no_switch_from_the_page_without_the_environment(router: Router) -> None
     previous_boot = router.boot_id()
     router.run(f"mv {FW_ENV} {FW_ENV_ASIDE}")
     try:
-        assert page_answer(router, "slots")["state"] == "unknown"
-        assert page_answer(router, "slot_switch") == {"error": "unknown"}
+        assert page_answer(router, LUCI_ORBYT, "slots")["state"] == "unknown"
+        assert page_answer(router, LUCI_ORBYT, "slot_switch") == {"error": "unknown"}
         # Nothing started that would reboot; the pattern's brackets keep
         # it from matching the shell that runs it.
         assert router.returncode("pgrep -f '[o]rbyt-slot switch' >/dev/null") != 0
@@ -347,7 +347,7 @@ def test_no_switch_from_the_page_without_the_environment(router: Router) -> None
     finally:
         router.run(f"mv {FW_ENV_ASIDE} {FW_ENV}")
     assert router.boot_id() == previous_boot
-    assert page_answer(router, "slots")["state"] in {"confirmed", "trial"}
+    assert page_answer(router, LUCI_ORBYT, "slots")["state"] in {"confirmed", "trial"}
 
 
 @spec(

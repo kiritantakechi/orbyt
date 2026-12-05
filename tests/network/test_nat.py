@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from orbyt_tests import spec
-from orbyt_tests.device.pages import page_answer
+from orbyt_tests.device.pages import LUCI_EINAT, page_answer
 from orbyt_tests.device.paths import health_check
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox.isp import RESOLVER
@@ -152,7 +152,7 @@ def einat_restored(online: Online) -> Iterator[Online]:
 @spec(CAPABILITY, "The NAT in the web interface", "The NAT's page")
 def test_the_nat_page_shows_einat_on_the_wan(online: Online) -> None:
     _einat_attached(online)
-    shown = page_answer(online.router, "nat")
+    shown = page_answer(online.router, LUCI_EINAT, "status")
     assert (shown["enabled"], shown["running"]) == (True, True)
     assert (shown["ifname"], shown["device"]) == (WAN_DEVICE, True)
     assert (shown["ingress"], shown["egress"]) == (True, True)
