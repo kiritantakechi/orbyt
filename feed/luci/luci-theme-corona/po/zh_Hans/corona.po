@@ -6,17 +6,17 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: themes/luci-theme-orbyt/ucode/template/themes/orbyt/header.ut
-msgctxt "orbyt"
+#: themes/luci-theme-corona/ucode/template/themes/corona/header.ut
+msgctxt "corona"
 msgid "Appearance"
 msgstr "外观"
 
-#: themes/luci-theme-orbyt/ucode/template/themes/orbyt/header.ut
-msgctxt "orbyt"
+#: themes/luci-theme-corona/ucode/template/themes/corona/header.ut
+msgctxt "corona"
 msgid "Dark"
 msgstr "深色"
 
-#: themes/luci-theme-orbyt/ucode/template/themes/orbyt/header.ut
-msgctxt "orbyt"
+#: themes/luci-theme-corona/ucode/template/themes/corona/header.ut
+msgctxt "corona"
 msgid "Light"
 msgstr "浅色"

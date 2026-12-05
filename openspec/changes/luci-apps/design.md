@@ -4,7 +4,7 @@
 
 - web-pages D1 put the image's pages in one package, `luci-app-orbyt-pages`: six pages, one shared module (`orbyt/page.js`), one menu file, one ACL group, one rpcd backend (`luci.orbyt`) and one catalogue (`orbyt-pages`). Four of the pages are Orbyt's own tools' (orbyt-ab, orbyt-sync, orbyt-data, orbyt-containers); two drive programs from outside, Tailscale and einat. D1 named one app per tool as the alternative, and turned it down for the copies of the shared module it would take.
 - LuCI's own apps (`openwrt/luci`'s `applications/`) are one package for each software, `luci-app-<software>`, built with `luci.mk`. Each holds its views under `view/<software>/`, its menu entries in `menu.d/luci-app-<software>.json`, one ACL group of the package's name in `acl.d/luci-app-<software>.json`, where it needs one an rpcd backend `luci.<software>` (luci-app-upnp's `luci.upnp`), and its catalogue `po/*/<software>.po`; it depends on the software it drives. A view draws with LuCI's `form`, `ui` and `dom` and needs no other app.
-- `luci.mk` names an app's translations package after the package's name without `luci-<type>-` (`LUCI_BASENAME`, set with `?=`): `luci-app-orbyt` and `luci-theme-orbyt` would both make `luci-i18n-orbyt-zh-cn`. A catalogue's file, and the `.lmo` installed from it, is named after the `.po` file: the theme's is `theme-orbyt`.
+- `luci.mk` names an app's translations package after the package's name without `luci-<type>-` (`LUCI_BASENAME`, set with `?=`): `luci-app-orbyt` and `luci-theme-orbyt` would both make `luci-i18n-orbyt-zh-cn`. A catalogue's file, and the `.lmo` installed from it, is named after the `.po` file: the theme's was `theme-orbyt`.
 - The luci feed has no `luci-app-tailscale` and no `luci-app-einat`; its `luci-app-tailscale-community` is not taken (web-pages D9).
 - The image's other pages, the feeds' apps (QoS, honk, DDNS and the rest), are each such an app already.
 
@@ -49,11 +49,15 @@ Alternative considered: the shared parts in a library package that the three app
 
 ### D5: The catalogues and the translations' packages
 
-Each app's catalogue holds its own strings, scanned from its files by LuCI's scanner (`build/i18n-scan.pl`) and merged with the translations of `orbyt-pages`: a string two apps show has the same translation in both, which LuCI merges as one. The theme sets `LUCI_BASENAME:=theme-orbyt`, so that its translations are `luci-i18n-theme-orbyt-zh-cn`, after its catalogue `theme-orbyt`, and `luci-i18n-orbyt-zh-cn` is Orbyt's app's.
+Each app's catalogue holds its own strings, scanned from its files by LuCI's scanner (`build/i18n-scan.pl`) and merged with the translations of `orbyt-pages`: a string two apps show has the same translation in both, which LuCI merges as one.
+
+The theme takes a name of its own, Corona (the maintainer's choice, 2026-12-05): `luci-theme-corona`, every part of it named after it as a LuCI theme's are: `/luci-static/corona`, `themes/corona/`, `menu-corona.js`, `view/corona/sysauth.js`, `luci.themes.Corona`, and the catalogue `corona` with its strings' context. luci.mk's own `LUCI_BASENAME` then names its translations `luci-i18n-corona-zh-cn`, and `luci-i18n-orbyt-zh-cn` is Orbyt's app's. Orbyt's mark and name in the theme's header stay: they are the firmware's (web-theme, "Orbyt's mark"), not the theme's.
+
+Alternative considered: `luci-theme-orbyt` setting `LUCI_BASENAME:=theme-orbyt`, a translations package named by hand where every LuCI package's is luci.mk's.
 
 ### D6: Selected beside their software
 
-`config/datapath.seed` selects `luci-app-einat` after `einat`, as it does `luci-app-honk` and `luci-app-qosify`; `config/services.seed` selects `luci-app-tailscale` after `tailscale`, and `luci-app-orbyt` where `luci-app-orbyt-pages` was. `scripts/image-audit.sh` checks that the image holds each app.
+`config/datapath.seed` selects `luci-app-einat` after `einat`, as it does `luci-app-honk` and `luci-app-qosify`; `config/services.seed` selects `luci-app-tailscale` after `tailscale`, and `luci-app-orbyt` where `luci-app-orbyt-pages` was. `scripts/image-audit.sh` checks that the image holds each app. `config/system.seed` selects `luci-theme-corona` where it selected `luci-theme-orbyt`.
 
 ### D7: Tests
 

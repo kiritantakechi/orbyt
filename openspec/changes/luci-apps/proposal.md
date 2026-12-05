@@ -13,7 +13,7 @@ web-pages put every page the image added to the web interface in one package, `l
   - QoS keeps the feeds' own app, `luci-app-qosify`.
 - **No app uses another**: Tailscale's and einat's views draw with LuCI's own widgets directly, in the same markup, order and refresh as before; `orbyt.page` stays the module of Orbyt's own app. The pages look and act as they did.
 - **Backends named after their software**: an app of one page reads `status` and acts by its command's verb (`luci.tailscale`'s `login`, `logout`, `up`, `down`, `set`); `luci.orbyt` keeps its operations. Tailscale's login writes its auth key to `/tmp/luci-tailscale-*.key`.
-- **The theme's translations** are packaged as `luci-i18n-theme-orbyt-*`, after its catalogue, so that `luci-i18n-orbyt-*` is Orbyt's app's.
+- **The theme takes a name of its own**, Corona: `luci-theme-corona`, every part of it named after it, so that luci.mk names its translations `luci-i18n-corona-*` itself and `luci-i18n-orbyt-*` is Orbyt's app's.
 - **Each app selected beside its software** (`config/datapath.seed`, `config/services.seed`) and checked in the image (`scripts/image-audit.sh`).
 - **The rule written down**: the web-pages spec gains the requirement, `docs/conventions.md` a section on LuCI apps, `docs/services.md` names the apps.
 
@@ -29,8 +29,8 @@ None.
 
 ## Impact
 
-- `feed/luci/luci-app-orbyt-pages` becomes `feed/luci/luci-app-orbyt`, `feed/luci/luci-app-tailscale` and `feed/luci/luci-app-einat`; `feed/luci/luci-theme-orbyt/Makefile` names its translations' package.
-- `config/datapath.seed`, `config/services.seed`, `scripts/image-audit.sh`.
-- Tests: `tests/firmware/test_web_pages.py` for each app, the backends by name in `tests/orbyt_tests/device/pages.py` and the pages' scenarios of their capabilities' modules.
+- `feed/luci/luci-app-orbyt-pages` becomes `feed/luci/luci-app-orbyt`, `feed/luci/luci-app-tailscale` and `feed/luci/luci-app-einat`; `feed/luci/luci-theme-orbyt` becomes `feed/luci/luci-theme-corona`.
+- `config/datapath.seed`, `config/services.seed`, `config/system.seed`, `scripts/image-audit.sh`.
+- Tests: `tests/firmware/test_web_pages.py` for each app, the theme's name in `tests/firmware/test_web_theme.py` and `tests/network/test_qos.py`, the backends by name in `tests/orbyt_tests/device/pages.py` and the pages' scenarios of their capabilities' modules.
 - `docs/conventions.md`, `docs/services.md`.
-- A router upgraded to an image with the apps has the same pages at the same places but Tailscale's and the NAT's, whose addresses become `admin/vpn/tailscale` and `admin/network/einat`; nothing on the router migrates.
+- A router upgraded to an image with the apps has the same pages at the same places but Tailscale's and the NAT's, whose addresses become `admin/vpn/tailscale` and `admin/network/einat`. Its theme becomes Corona on the first boot, as the theme does wherever it first arrives; LuCI's settings keep the entry `luci.themes.Orbyt`, of a theme no longer installed, until it is deleted. Nothing else on the router migrates.

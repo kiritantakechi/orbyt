@@ -205,7 +205,7 @@ by = "2026-11-23, the browser emulating a dark preference and nothing stored: th
 capability = "firmware/web-theme"
 requirement = "Light and dark"
 scenario = "Dark pinned in a light browser"
-by = "2026-11-23, the browser emulating a light preference: Dark pinned with the switch on the interfaces page, then the firewall page opened: prefers-color-scheme light, the key luci-theme-orbyt stored as dark, data-darkmode true, the ground #040d1a, the mark's stops in their dark inks"
+by = "2026-11-23, the browser emulating a light preference: Dark pinned with the switch on the interfaces page, then the firewall page opened: prefers-color-scheme light, the key luci-theme-orbyt (luci-theme-corona since luci-apps) stored as dark, data-darkmode true, the ground #040d1a, the mark's stops in their dark inks"
 
 [[scenario]]
 capability = "firmware/web-theme"

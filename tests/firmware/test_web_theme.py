@@ -24,11 +24,11 @@ if TYPE_CHECKING:
     from orbyt_tests.device.router import Router
 
 CAPABILITY = "firmware/web-theme"
-THEME_DIR = FEED_DIR / "luci" / "luci-theme-orbyt"
+THEME_DIR = FEED_DIR / "luci" / "luci-theme-corona"
 EXCEPTIONS = Path(__file__).with_name("web-theme-exceptions.toml")
-THEME = "/luci-static/orbyt"
+THEME = "/luci-static/corona"
 STOCK = "/luci-static/bootstrap"
-DEFAULTS = "/rom/etc/uci-defaults/31_luci-theme-orbyt"
+DEFAULTS = "/rom/etc/uci-defaults/31_luci-theme-corona"
 # What loads a resource, in markup, in a stylesheet and in a script,
 # when it names another host: a scheme's // or a scheme-relative //.
 # Links (<a href>) load nothing.
@@ -136,7 +136,7 @@ def test_an_upgrade_that_brings_the_theme_makes_it_the_default(router: Router) -
     # theme chosen, the image's unknown. The first boot of the new image
     # runs its uci-defaults.
     router.run(
-        f"uci -q delete luci.themes.Orbyt; uci set luci.main.mediaurlbase={STOCK}"
+        f"uci -q delete luci.themes.Corona; uci set luci.main.mediaurlbase={STOCK}"
         f" && uci commit luci && sh {DEFAULTS}"
     )
     assert router.run("uci get luci.main.mediaurlbase") == THEME
