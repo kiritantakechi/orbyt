@@ -4,20 +4,20 @@ The router's services beyond routing (r4s-services): a USB SSD as the data disk,
 
 ## The web interface
 
-LuCI, at `http://10.0.0.1` from the LAN, wears the image's own theme, `luci-theme-orbyt`: Orbyt's mark and name, LuCI's pending changes, a light/dark switch and logout in a header across the page, the menu in a sidebar of text entries, the page's place as a breadcrumb, and each section as a flat panel (white with a mint second ground in light, night navy in dark, emerald as the one action color). The switch's Automatic follows the browser's light or dark setting; Light and Dark pin one in that browser. Below 1024 pixels the menu becomes a drawer behind the menu button, and below 800 the switch and logout join it; below 600, tables become stacked rows. LuCI's own icons (devices, ports, signal strength) are drawn in the theme's line icons, in the accent color when up and faint when down; its realtime graphs, firewall zone colors and status colors follow the light or dark mode. The theme loads nothing from outside the router.
+LuCI, at `http://10.0.0.1` from the LAN, wears the image's own theme, Corona (`luci-theme-corona`): Orbyt's mark and name, LuCI's pending changes, a light/dark switch and logout in a header across the page, the menu in a sidebar of text entries, the page's place as a breadcrumb, and each section as a flat panel (white with a mint second ground in light, night navy in dark, emerald as the one action color). The switch's Automatic follows the browser's light or dark setting; Light and Dark pin one in that browser. Below 1024 pixels the menu becomes a drawer behind the menu button, and below 800 the switch and logout join it; below 600, tables become stacked rows. LuCI's own icons (devices, ports, signal strength) are drawn in the theme's line icons, in the accent color when up and faint when down; its realtime graphs, firewall zone colors and status colors follow the light or dark mode. The theme loads nothing from outside the router.
 
 The theme becomes LuCI's default once: on a fresh install, and on the first boot of an upgrade that brings it. Any later choice stays across upgrades: LuCI's stock theme, bootstrap, is still installed and selectable under System › System › Language and Style › Design.
 
-The image's own tools have pages of their own, each in one order: its state first, kept current while the page is open, then what it can do, then its settings.
+The image's own pages come as LuCI's own do, one app for each software: `luci-app-orbyt` for Orbyt's own tools, `luci-app-einat` and `luci-app-tailscale` for the programs they are named after. Each page is in one order: its state first, kept current while the page is open, then what it can do, then its settings.
 
-| Page | Shows and does |
-|---|---|
-| System → Boot slots | the running slot, confirmed or on trial, and the last health check; the switch to the other slot; the health check's time limits |
-| System → Release updates | the running system, the local repository's releases and the last sync; a sync now, an upgrade to the current release; the channel and the releases kept |
-| Services → Data disk | the disk, its use, its snapshots; snapshots now; the USB disks, one set up as the data disk or an existing one taken in |
-| Services → Containers | each Pod, its containers and address; start, stop, restart, its logs and its declaration; the declarations played again |
-| Network → Full-cone NAT | einat on the WAN and its public address; its interface and public port range |
-| VPN → Tailscale | the node, its routes and exit node with the tailnet's approval, its peers; a login through a link or with an auth key, a logout, a disconnect and a connect; its name, advertised routes, exit node offer and acceptance of other nodes' routes |
+| Page | App | Shows and does |
+|---|---|---|
+| System → Boot slots | `luci-app-orbyt` | the running slot, confirmed or on trial, and the last health check; the switch to the other slot; the health check's time limits |
+| System → Release updates | `luci-app-orbyt` | the running system, the local repository's releases and the last sync; a sync now, an upgrade to the current release; the channel and the releases kept |
+| Services → Data disk | `luci-app-orbyt` | the disk, its use, its snapshots; snapshots now; the USB disks, one set up as the data disk or an existing one taken in |
+| Services → Containers | `luci-app-orbyt` | each Pod, its containers and address; start, stop, restart, its logs and its declaration; the declarations played again |
+| Network → Full-cone NAT | `luci-app-einat` | einat on the WAN and its public address; its interface and public port range |
+| VPN → Tailscale | `luci-app-tailscale` | the node, its routes and exit node with the tailnet's approval, its peers; a login through a link or with an auth key, a logout, a disconnect and a connect; its name, advertised routes, exit node offer and acceptance of other nodes' routes |
 
 A page asks before what cannot be undone: a switch of slot and an upgrade reboot the router, and a disk's set-up erases it, after its name is typed again; a logout asks too. What the configuration push alone writes, the Pods' declarations, the pages show and do not change (`docs/ops.md`). qosify's own page, Network → qosify, draws its traffic classes in the theme's colors. The pages are in Simplified Chinese when the web interface is.
 

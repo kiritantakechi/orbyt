@@ -4,7 +4,8 @@
 # (acme-certificates D1), Cloudflare's tunnel connector (cloudflare-tunnel D1),
 # each LAN device's traffic counted and a terminal in the web interface
 # (lan-services D1), ports mapped on a LAN host's request (upnp-pcp D1), and
-# our own tools for them, with their pages in the web interface (web-pages D1).
+# our own tools for them. Each comes with its LuCI app, Orbyt's own tools with
+# theirs, luci-app-orbyt (luci-apps D1).
 # usb-storage is built into the kernel already; UAS comes as a module.
 # blockd tells procd of each mount: the mount triggers of the services that wait
 # for the data disk fire on its notifications.
@@ -24,6 +25,7 @@ CONFIG_PACKAGE_kmod-wireguard=y
 CONFIG_PACKAGE_wireguard-tools=y
 CONFIG_PACKAGE_luci-proto-wireguard=y
 CONFIG_PACKAGE_tailscale=y
+CONFIG_PACKAGE_luci-app-tailscale=y
 CONFIG_PACKAGE_prometheus-node-exporter-ucode=y
 CONFIG_PACKAGE_ddns-scripts=y
 CONFIG_PACKAGE_ddns-scripts-cloudflare=y
@@ -42,4 +44,4 @@ CONFIG_PACKAGE_luci-app-upnp=y
 CONFIG_PACKAGE_orbyt-data=y
 CONFIG_PACKAGE_orbyt-containers=y
 CONFIG_PACKAGE_orbyt-metrics=y
-CONFIG_PACKAGE_luci-app-orbyt-pages=y
+CONFIG_PACKAGE_luci-app-orbyt=y

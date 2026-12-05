@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from orbyt_tests import spec
-from orbyt_tests.device.pages import page_answer
+from orbyt_tests.device.pages import LUCI_TAILSCALE, page_answer
 from orbyt_tests.model.poll import until
 from orbyt_tests.model.repository import REPO_DIR
 from orbyt_tests.sandbox.net import LAN_PREFIX, PROXIED_TARGET, PROXY, ROUTER_ADDRESS
@@ -51,7 +51,7 @@ DEFAULTS = {"hostname": "", "routes": [], "exit_node": False, "accept_routes": F
 # The settings a login from the page keeps, the name the page's own.
 PAGE_SETTINGS = {**DEFAULTS, "hostname": "page-login", "routes": [LAN_PREFIX]}
 # Where a login from the page writes its auth key while it runs.
-LOGIN_KEYS = "/tmp/luci-orbyt-tailscale-*.key"  # noqa: S108 # on the router
+LOGIN_KEYS = "/tmp/luci-tailscale-*.key"  # noqa: S108 # on the router
 
 
 @pytest.fixture(scope="module")
@@ -63,7 +63,7 @@ def remote(proxy: Online, lan_host: Netns) -> Online:
 
 @spec(CAPABILITY, "Tailscale's state in the web interface", "A node not logged in")
 def test_the_tailscale_page_says_the_node_is_not_logged_in(remote: Online) -> None:
-    shown = page_answer(remote.router, "tailscale")
+    shown = page_answer(remote.router, LUCI_TAILSCALE, "status")
     assert (shown["running"], shown["state"], shown["logged_in"]) == (
         True,
         "NeedsLogin",
@@ -77,13 +77,13 @@ def test_the_tailscale_page_says_the_node_is_not_logged_in(remote: Online) -> No
 
 def _logged_in(router: Router) -> dict[str, Any] | None:
     """Return Tailscale's page once the node is logged in, connected."""
-    shown = page_answer(router, "tailscale")
+    shown = page_answer(router, LUCI_TAILSCALE, "status")
     return shown if shown["logged_in"] and shown["state"] == "Running" else None
 
 
 def _logged_out(router: Router) -> bool:
     """Return whether the node is logged out."""
-    return not page_answer(router, "tailscale")["logged_in"]
+    return not page_answer(router, LUCI_TAILSCALE, "status")["logged_in"]
 
 
 @spec(CAPABILITY, "Tailscale from the web interface", "Logged in and out from the page")
@@ -93,17 +93,17 @@ def test_a_node_logged_in_and_out_from_the_page(trusted_ca: Online) -> None:
     # tailscaled loads the trusted CAs once: after the test CA came.
     router.run("/etc/init.d/tailscale restart")
     until(
-        lambda: page_answer(router, "tailscale")["running"],
+        lambda: page_answer(router, LUCI_TAILSCALE, "status")["running"],
         timeout=BIND_TIMEOUT,
         what="tailscaled",
     )
-    assert page_answer(router, "tailscale_set", PAGE_SETTINGS) == {"ok": True}
+    assert page_answer(router, LUCI_TAILSCALE, "set", PAGE_SETTINGS) == {"ok": True}
     try:
         # Through a link, which the tailnet's administrator opens.
         login = {"server": HEADSCALE_URL, "key": ""}
-        assert page_answer(router, "tailscale_login", login) == {"ok": True}
+        assert page_answer(router, LUCI_TAILSCALE, "login", login) == {"ok": True}
         url = until(
-            lambda: page_answer(router, "tailscale")["login_url"],
+            lambda: page_answer(router, LUCI_TAILSCALE, "status")["login_url"],
             timeout=BIND_TIMEOUT,
             what="the login link",
         )
@@ -113,22 +113,26 @@ def test_a_node_logged_in_and_out_from_the_page(trusted_ca: Online) -> None:
         )
         assert shown["self"]["name"] == PAGE_SETTINGS["hostname"]
         assert shown["settings"] == PAGE_SETTINGS
-        assert page_answer(router, "tailscale_login", login) == {"error": "logged_in"}
-        assert page_answer(router, "tailscale_logout") == {"ok": True}
+        assert page_answer(router, LUCI_TAILSCALE, "login", login) == {
+            "error": "logged_in"
+        }
+        assert page_answer(router, LUCI_TAILSCALE, "logout") == {"ok": True}
         until(lambda: _logged_out(router), timeout=BIND_TIMEOUT, what="the logout")
         # With an auth key, at once; the key in no file afterwards and
         # never in the log.
         key = preauth_key(network)
         login = {"server": HEADSCALE_URL, "key": key}
-        assert page_answer(router, "tailscale_login", login) == {"ok": True}
+        assert page_answer(router, LUCI_TAILSCALE, "login", login) == {"ok": True}
         until(lambda: _logged_in(router), timeout=BIND_TIMEOUT, what="the key's login")
         assert router.returncode(f"ls {LOGIN_KEYS}") != 0
         assert key not in router.run("logread")
         # What is not a control server's address is refused.
-        assert page_answer(router, "tailscale_logout") == {"ok": True}
+        assert page_answer(router, LUCI_TAILSCALE, "logout") == {"ok": True}
         until(lambda: _logged_out(router), timeout=BIND_TIMEOUT, what="the logout")
         refused = {"server": "file:///etc/passwd", "key": ""}
-        assert page_answer(router, "tailscale_login", refused) == {"error": "login"}
+        assert page_answer(router, LUCI_TAILSCALE, "login", refused) == {
+            "error": "login"
+        }
     finally:
         if not _logged_out(router):
             router.run("tailscale logout")
@@ -178,7 +182,7 @@ def test_tailnet_reaches_the_lan(remote: Online, tailnet: Tailnet) -> None:
 
 def _online_peer(router: Router) -> dict[str, Any] | None:
     """Return ts-peer as Tailscale's page shows it, once online."""
-    peers = page_answer(router, "tailscale")["peers"]
+    peers = page_answer(router, LUCI_TAILSCALE, "status")["peers"]
     found = [peer for peer in peers if peer["name"] == PEER_NAME]
     return found[0] if found and found[0]["online"] else None
 
@@ -188,7 +192,7 @@ def test_the_tailscale_page_shows_the_node_and_its_peer(
     remote: Online, tailnet: Tailnet
 ) -> None:
     router = remote.router
-    shown = page_answer(router, "tailscale")
+    shown = page_answer(router, LUCI_TAILSCALE, "status")
     assert (shown["running"], shown["state"], shown["logged_in"]) == (
         True,
         "Running",
@@ -270,11 +274,11 @@ def test_tailscale_marks_are_registered(remote: Online, tailnet: Tailnet) -> Non
 def test_the_settings_from_the_page(remote: Online, tailnet: Tailnet) -> None:
     del tailnet  # logged in, its settings the harness's
     router = remote.router
-    before = page_answer(router, "tailscale")["settings"]
+    before = page_answer(router, LUCI_TAILSCALE, "status")["settings"]
     changed = {**before, "hostname": "orbyt", "accept_routes": True}
     try:
-        assert page_answer(router, "tailscale_set", changed) == {"ok": True}
-        assert page_answer(router, "tailscale")["settings"] == changed
+        assert page_answer(router, LUCI_TAILSCALE, "set", changed) == {"ok": True}
+        assert page_answer(router, LUCI_TAILSCALE, "status")["settings"] == changed
         got = json.loads(router.run("tailscale get --json"))
         assert (got["hostname"], got["accept-routes"]) == ("orbyt", True)
         # A default route (the exit node's setting advertises those)
@@ -283,11 +287,11 @@ def test_the_settings_from_the_page(remote: Online, tailnet: Tailnet) -> None:
             {**before, "routes": [LAN_PREFIX, "0.0.0.0/0"]},
             {**before, "hostname": "two words"},
         ):
-            answer = page_answer(router, "tailscale_set", refused)
+            answer = page_answer(router, LUCI_TAILSCALE, "set", refused)
             assert answer == {"error": "settings"}, refused
     finally:
-        page_answer(router, "tailscale_set", before)
-    assert page_answer(router, "tailscale")["settings"] == before
+        page_answer(router, LUCI_TAILSCALE, "set", before)
+    assert page_answer(router, LUCI_TAILSCALE, "status")["settings"] == before
 
 
 @spec(
@@ -299,9 +303,9 @@ def test_disconnected_and_connected_from_the_page(
     remote: Online, tailnet: Tailnet
 ) -> None:
     router = remote.router
-    assert page_answer(router, "tailscale_down") == {"ok": True}
+    assert page_answer(router, LUCI_TAILSCALE, "down") == {"ok": True}
     try:
-        shown = page_answer(router, "tailscale")
+        shown = page_answer(router, LUCI_TAILSCALE, "status")
         assert (shown["state"], shown["logged_in"]) == ("Stopped", True)
         until(
             lambda: not tailnet.reachable(),
@@ -309,7 +313,7 @@ def test_disconnected_and_connected_from_the_page(
             what="the router out of the tailnet",
         )
     finally:
-        connected = page_answer(router, "tailscale_up")
+        connected = page_answer(router, LUCI_TAILSCALE, "up")
     assert connected == {"ok": True}
     until(tailnet.reachable, timeout=BIND_TIMEOUT, what="the router in the tailnet")
-    assert page_answer(router, "tailscale")["state"] == "Running"
+    assert page_answer(router, LUCI_TAILSCALE, "status")["state"] == "Running"

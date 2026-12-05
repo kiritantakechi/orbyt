@@ -143,3 +143,13 @@ Every shell library module and every harness module reads top-down, in this orde
 4. its functions, each helper before the first function that calls it, so that a reader meets nothing undefined.
 
 Operations that come in pairs are named and placed alike: `toolchain-pack` and `toolchain-unpack`, `workdir-mount` and `workdir-unmount`, `read_json` and `write_json`, `trust_ca` and `trust_keys`. A name says what a function returns or does, in its domain's words. What a change replaces goes in the same change, without an alias for the old name.
+
+## LuCI apps
+
+The image's own pages come as LuCI's own apps do (firmware/web-pages, luci-apps D1):
+
+- **One app for each software** a page drives, `feed/luci/luci-app-<software>`, with that software's pages alone, and depending on the software; Orbyt's own tools share one, `luci-app-orbyt`, whose pages each show where their tool is installed. A page for a new tool of Orbyt's goes in `luci-app-orbyt`; a page for a program from outside goes in an app of its own, unless the feeds already have one, as qosify's.
+- **Every part named after the software**: the menu entries in `menu.d/luci-app-<software>.json`, the ACL group of the package's name in `acl.d/luci-app-<software>.json`, the rpcd backend `luci.<software>`, the views under `view/<software>/`, a module of the app's own under `<software>/`, the catalogue `po/templates/<software>.pot` and `po/zh_Hans/<software>.po`. An app of one page has the menu entry `admin/<menu>/<software>` and the view `<software>/<software>`; its backend reads `status` and acts by the verb of the command it runs.
+- **No app uses another**: not its module, its backend or its grant. A view draws with LuCI's own widgets and markup, in the order of the image's other pages (state, operations, settings), without a style of its own.
+- **The catalogue** is LuCI's scanner's (`build/i18n-scan.pl` of the luci feed, run on the app as `applications/luci-app-<software>`), merged into the app's `.po` with `msgmerge --no-wrap -N`, its header kept. A string several apps show has the same translation in each.
+- **The theme** follows the same rule under its own name, Corona: `luci-theme-corona`, its files under `luci-static/corona/` and `themes/corona/`, `menu-corona.js`, `view/corona/sysauth.js`, `luci.themes.Corona`, the catalogue `corona`, so that luci.mk names its translations `luci-i18n-corona-*` with no `LUCI_BASENAME` set by hand (luci-apps D5). Orbyt's mark and name in its header are the firmware's, not the theme's.

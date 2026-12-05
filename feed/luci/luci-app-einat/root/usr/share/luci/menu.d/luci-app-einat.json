@@ -1,0 +1,14 @@
+{
+  "admin/network/einat": {
+    "title": "Full-cone NAT",
+    "order": 61,
+    "action": {
+      "type": "view",
+      "path": "einat/einat"
+    },
+    "depends": {
+      "acl": [ "luci-app-einat" ],
+      "uci": { "einat": true }
+    }
+  }
+}

@@ -1,0 +1,359 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: zh_Hans\n"
+"MIME-Version: 1.0\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:395
+msgid "Accept routes"
+msgstr "接受路由"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:327
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:338
+msgid "Addresses"
+msgstr "地址"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:328
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:385
+msgid "Advertised routes"
+msgstr "通告的路由"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:235
+msgid "Approved"
+msgstr "已批准"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:282
+msgid "Auth key"
+msgstr "认证密钥"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:201
+msgid "Cancel"
+msgstr "取消"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:356
+msgid "Connect"
+msgstr "连接"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:217
+msgid "Connected"
+msgstr "已连接"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:220
+msgid "Connecting"
+msgstr "正在连接"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:355
+msgid "Connection"
+msgstr "连接"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:281
+msgid "Control server"
+msgstr "控制服务器"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:270
+msgid "Directly, at %s"
+msgstr "直连，地址 %s"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:357
+msgid "Disconnect"
+msgstr "断开连接"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:226
+msgid "Disconnected"
+msgstr "已断开"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:358
+msgid "Disconnected, the node stays logged in and leaves the tailnet until it connects again, after a reboot too."
+msgstr "断开后节点仍保持登录，但会离开 tailnet，直到再次连接；重启后也保持断开。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:330
+msgid "Does not expire"
+msgstr "不过期"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:281
+msgid "Empty for Tailscale's; another, such as Headscale, by its address."
+msgstr "留空则使用 Tailscale 官方的；其他控制服务器（如 Headscale）请填写其地址。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:332
+msgid "Error"
+msgstr "错误"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:329
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:340
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:393
+msgid "Exit node"
+msgstr "出口节点"
+
+#: applications/luci-app-tailscale/root/usr/share/rpcd/acl.d/luci-app-tailscale.json:3
+msgid "Grant access to Tailscale"
+msgstr "授予访问 Tailscale 的权限"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:330
+msgid "Key expiry"
+msgstr "密钥到期"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:390
+msgid "LAN (%s)"
+msgstr "LAN（%s）"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:383
+msgid "Letters, digits and hyphens, at most 63"
+msgstr "字母、数字和连字符，最多 63 个"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:283
+msgid "Log in"
+msgstr "登录"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:279
+msgid "Log in to a tailnet"
+msgstr "登录到 tailnet"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:353
+msgid "Log in…"
+msgstr "登录…"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:293
+msgid "Log out of the tailnet"
+msgstr "登出 tailnet"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:291
+msgid "Log out of the tailnet?"
+msgstr "要登出 tailnet 吗？"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:352
+msgid "Log out…"
+msgstr "登出…"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:324
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:351
+msgid "Login"
+msgstr "登录"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:354
+msgid "Logs the node in to a tailnet, or out of it."
+msgstr "将节点登录到 tailnet，或从中登出。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:381
+msgid "Name"
+msgstr "名称"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:347
+msgid "No peer."
+msgstr "没有对端。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:326
+msgid "Node"
+msgstr "节点"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:241
+msgid "None"
+msgstr "无"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:222
+msgid "Not logged in"
+msgstr "未登录"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:251
+msgid "Not offered"
+msgstr "未提供"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:251
+msgid "Offered"
+msgstr "已提供"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:393
+msgid "Offers the router to the tailnet as an exit node, for its peers' internet traffic. The tailnet's administrator approves it."
+msgstr "把路由器作为出口节点提供给 tailnet，承载对端的互联网流量。需由 tailnet 管理员批准。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:264
+msgid "Offline"
+msgstr "离线"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:264
+msgid "Online"
+msgstr "在线"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:257
+msgid "Open the login page"
+msgstr "打开登录页面"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:350
+msgid "Operations"
+msgstr "操作"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:282
+msgid "Optional. Written to a file only root reads while the login runs, then removed."
+msgstr "可选。登录期间写入仅 root 可读的文件，登录结束后删除。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:338
+msgid "Peer"
+msgstr "对端"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:337
+msgid "Peers"
+msgstr "对端"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:338
+msgid "Reached"
+msgstr "连接方式"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:119
+msgid "Recent messages"
+msgstr "最近消息"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:410
+msgid "Save & Apply"
+msgstr "保存并应用"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:338
+msgid "Seen"
+msgstr "最后在线"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:378
+msgid "Settings"
+msgstr "设置"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:321
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:323
+msgid "State"
+msgstr "状态"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:338
+msgid "System"
+msgstr "系统"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:325
+msgid "Tailnet"
+msgstr "Tailnet"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:318
+#: applications/luci-app-tailscale/root/usr/share/luci/menu.d/luci-app-tailscale.json:3
+msgid "Tailscale"
+msgstr "Tailscale"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:319
+msgid "Tailscale connects the router to a tailnet: its peers reach the router, and through it the routes it advertises, such as the LAN; the router can be their exit node to the internet."
+msgstr "Tailscale 把路由器接入一个 tailnet：对端可以访问路由器，并经由它访问它通告的路由（例如 LAN）；路由器还可以充当它们访问互联网的出口节点。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:36
+msgid "Tailscale refused the settings."
+msgstr "Tailscale 拒绝了这些设置。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:34
+msgid "The control server or the auth key is not valid."
+msgstr "控制服务器或认证密钥无效。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:391
+msgid "The exit node's setting advertises the default routes"
+msgstr "默认路由由出口节点设置通告"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:284
+msgid "The login link appears on this page in a moment."
+msgstr "登录链接稍后会显示在本页面上。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:386
+msgid "The networks the tailnet reaches through the router, such as the LAN, %s. The tailnet's administrator approves each."
+msgstr "tailnet 经由路由器访问的网络，例如 LAN（%s）。每条路由需由 tailnet 管理员批准。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:387
+msgid "The networks the tailnet reaches through the router. The tailnet's administrator approves each."
+msgstr "tailnet 经由路由器访问的网络。每条路由需由 tailnet 管理员批准。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:37
+msgid "The node did not connect."
+msgstr "节点未能连接。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:38
+msgid "The node did not disconnect."
+msgstr "节点未能断开。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:297
+msgid "The node is connecting."
+msgstr "节点正在连接。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:301
+msgid "The node is disconnected."
+msgstr "节点已断开。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:31
+msgid "The node is logged in already."
+msgstr "节点已登录。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:284
+msgid "The node is logging in."
+msgstr "节点正在登录。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:33
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:293
+msgid "The node is logging out."
+msgstr "节点正在登出。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:347
+msgid "The node is not in a tailnet."
+msgstr "节点不在任何 tailnet 中。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:32
+msgid "The node is not logged in."
+msgstr "节点未登录。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:292
+msgid "The node leaves the tailnet: its peers no longer reach the router or the routes it advertises, and its settings go back to Tailscale's defaults. Logging in again takes a link or an auth key."
+msgstr "节点将离开 tailnet：对端无法再访问路由器及其通告的路由，节点设置恢复为 Tailscale 的默认值。再次登录需要登录链接或认证密钥。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:379
+msgid "The node's settings in Tailscale, applied at once. A login keeps them; the configuration push's login sets them anew."
+msgstr "节点在 Tailscale 中的设置，保存后立即生效。从本页登录会保留这些设置；配置推送的登录会重新设置它们。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:172
+msgid "The operation failed."
+msgstr "操作失败。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:395
+msgid "The router takes the routes other nodes advertise, and reaches their networks through the tailnet."
+msgstr "路由器接受其他节点通告的路由，经由 tailnet 访问它们的网络。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:381
+msgid "The router's name in the tailnet; empty for its hostname."
+msgstr "路由器在 tailnet 中的名称；留空则使用主机名。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:421
+msgid "The settings are applied."
+msgstr "设置已生效。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:35
+msgid "The settings are not valid."
+msgstr "设置无效。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:272
+msgid "Through the relay %s"
+msgstr "经中继 %s"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:235
+msgid "Waiting for approval"
+msgstr "等待批准"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:222
+msgid "Waiting for the login"
+msgstr "等待登录"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:224
+msgid "Waiting for the tailnet's administrator to approve the node"
+msgstr "等待 tailnet 管理员批准该节点"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:331
+msgid "Warnings"
+msgstr "警告"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:280
+msgid "Without an auth key, this page shows a link to log in through, for an administrator of the tailnet to open. With a key, the node logs in at once. The node keeps its settings below."
+msgstr "不填认证密钥时，本页面会显示一个登录链接，由 tailnet 的管理员打开完成登录；填写密钥则立即登录。节点会保留下方的设置。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:213
+msgid "tailscaled is not running"
+msgstr "tailscaled 未运行"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:30
+msgid "tailscaled is not running."
+msgstr "tailscaled 未运行。"

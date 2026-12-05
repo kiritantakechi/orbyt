@@ -1,0 +1,99 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: zh_Hans\n"
+"MIME-Version: 1.0\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:84
+msgid "Disabled"
+msgstr "已禁用"
+
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:119
+msgid "Enable"
+msgstr "启用"
+
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:103
+#: applications/luci-app-einat/root/usr/share/luci/menu.d/luci-app-einat.json:3
+msgid "Full-cone NAT"
+msgstr "全锥形 NAT"
+
+#: applications/luci-app-einat/root/usr/share/rpcd/acl.d/luci-app-einat.json:3
+msgid "Grant access to einat"
+msgstr "授予访问 einat 的权限"
+
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:111
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:143
+msgid "Inbound mark"
+msgstr "入站标记"
+
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:107
+msgid "NAT"
+msgstr "NAT"
+
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:94
+msgid "Not attached to %s"
+msgstr "未挂接到 %s"
+
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:84
+msgid "Not running"
+msgstr "未运行"
+
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:109
+msgid "Public address"
+msgstr "公网地址"
+
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:110
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:127
+msgid "Public ports"
+msgstr "公网端口"
+
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:117
+msgid "Settings"
+msgstr "设置"
+
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:106
+msgid "State"
+msgstr "状态"
+
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:122
+msgid "The device einat translates on: the PPPoE session's, pppoe-wan."
+msgstr "einat 进行转换的设备：PPPoE 会话的设备 pppoe-wan。"
+
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:144
+msgid "The mark einat sets on what it translates back inward. The firewall accepts exactly those packets, and the mark allocation table reserves it: it is not changed here."
+msgstr "einat 给反向转换回内网的数据包打上的标记。防火墙恰好放行这些数据包，标记分配表也预留了它：此处不可修改。"
+
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:128
+msgid "The range einat hands out, first-last. It must stay clear of the router's own ports, %d-%d. Port mapping's limits were written from this range at the first boot: after a change, set them anew under Services → UPnP IGD & PCP."
+msgstr "einat 分配的端口范围，格式为 起始-结束。它必须避开路由器自身使用的端口 %d-%d。端口映射的范围限制是首次启动时按此范围写入的：修改后请到 服务 → UPnP IGD & PCP 重新设置。"
+
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:138
+msgid "The range overlaps the router's own ports, %d-%d"
+msgstr "该范围与路由器自身使用的端口 %d-%d 重叠"
+
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:93
+msgid "Translating on %s"
+msgstr "正在 %s 上转换"
+
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:135
+msgid "Two ports from 1024 to 65535, first-last"
+msgstr "两个 1024 到 65535 之间的端口，格式为 起始-结束"
+
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:108
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:122
+msgid "WAN device"
+msgstr "WAN 设备"
+
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:87
+msgid "Waiting for %s"
+msgstr "等待 %s"
+
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:90
+msgid "Waiting for the WAN to connect"
+msgstr "等待 WAN 连接"
+
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:104
+msgid "einat translates the LAN's IPv4 TCP, UDP and ICMP on the WAN as full-cone NAT: a host that has sent from a port is reached at the public port einat gave it, by anyone. Other protocols, and everything while einat is stopped, go through the firewall's masquerade."
+msgstr "einat 在 WAN 上以全锥形 NAT 转换 LAN 的 IPv4 TCP、UDP 和 ICMP：主机从某个端口发出过数据后，任何人都能通过 einat 分配给它的公网端口访问它。其他协议，以及 einat 停止期间的所有流量，都走防火墙的地址伪装。"

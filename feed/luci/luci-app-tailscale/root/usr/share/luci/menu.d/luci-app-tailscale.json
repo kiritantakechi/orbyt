@@ -1,0 +1,13 @@
+{
+  "admin/vpn/tailscale": {
+    "title": "Tailscale",
+    "order": 60,
+    "action": {
+      "type": "view",
+      "path": "tailscale/tailscale"
+    },
+    "depends": {
+      "acl": [ "luci-app-tailscale" ]
+    }
+  }
+}

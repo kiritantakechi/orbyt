@@ -24,7 +24,7 @@ import pytest
 
 from orbyt_tests import spec
 from orbyt_tests.device.ab import boot_area_sha256, other, slot, slot_sha256
-from orbyt_tests.device.pages import page_answer
+from orbyt_tests.device.pages import LUCI_ORBYT, page_answer
 from orbyt_tests.device.paths import CRONTAB, scratch
 from orbyt_tests.device.storage import MOUNT, wait_mounted
 from orbyt_tests.device.trust import trust_ca, trust_keys
@@ -569,7 +569,7 @@ def _settled(router: Router) -> dict[str, Any] | None:
 
     None while one does.
     """
-    shown = page_answer(router, "releases")
+    shown = page_answer(router, LUCI_ORBYT, "releases")
     return None if shown["syncing"] else shown
 
 
@@ -580,7 +580,7 @@ def test_the_releases_page_shows_the_local_repository(
     del data_disk  # the local repository's place
     router = stand_in.router
     current = stand_in.synced()
-    shown = page_answer(router, "releases")
+    shown = page_answer(router, LUCI_ORBYT, "releases")
     assert (shown["mounted"], shown["current"]) == (True, current)
     assert sorted(release["tag"] for release in shown["releases"]) == sorted(
         stand_in.kept()
@@ -596,7 +596,7 @@ def test_a_sync_from_the_page(stand_in: Releases, data_disk: Disk) -> None:
     router = stand_in.router
     stand_in.synced()
     tag = stand_in.publish()
-    assert page_answer(router, "release_sync") == {"ok": True}
+    assert page_answer(router, LUCI_ORBYT, "release_sync") == {"ok": True}
     until(
         lambda: stand_in.current() == tag,
         timeout=SYNC_TIMEOUT,
@@ -637,10 +637,12 @@ def test_an_upgrade_from_the_page(
     router = stand_in.router
     stand_in.synced()
     running = slot(router)
-    checked = page_answer(router, "release_check")
+    checked = page_answer(router, LUCI_ORBYT, "release_check")
     assert checked["ok"] is True, checked
     previous_boot = router.boot_id()
-    assert page_answer(router, "release_upgrade", {"keep": True}) == {"ok": True}
+    assert page_answer(router, LUCI_ORBYT, "release_upgrade", {"keep": True}) == {
+        "ok": True
+    }
     router.wait_rebooted(previous_boot, timeout=UPGRADE_TIMEOUT)
     stand_in.online.reconnected()
     wait_mounted(router)
