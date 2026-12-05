@@ -11,7 +11,7 @@ set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
 
-bump=
+bump=0
 if [ "${1:-}" = --bump-pull-request ]; then
 	bump=1
 	shift
@@ -20,7 +20,7 @@ fi
 system_test=$1 sign=$2 drill=$3
 
 info "system-test: ${system_test}, sign: ${sign}, drill: ${drill}"
-if [ -n "${bump}" ]; then
+if [ "${bump}" -eq 1 ]; then
 	info "a bump's pull request builds nothing: its branch's push run reports the drills"
 	exit 0
 fi

@@ -11,7 +11,7 @@
 source_commit() (
 	commit=$(git -C "$1" rev-parse HEAD)
 	changes=$(git -C "$1" status --porcelain)
-	echo "${commit}${changes:+-dirty}"
+	printf '%s\n' "${commit}${changes:+-dirty}"
 )
 
 # manifest_write <dir> [<list>]: write <dir>/manifest.json, the object on the

@@ -7,12 +7,12 @@ set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
 
-formatters='shfmt nixfmt ruff-format'
+FORMATTERS='shfmt nixfmt ruff-format'
 requested=$*
 for name in ${requested}; do
-	case " ${formatters} " in
+	case " ${FORMATTERS} " in
 		*" ${name} "*) ;;
-		*) die "unknown formatter '${name}' (formatters: ${formatters})" ;;
+		*) die "unknown formatter '${name}' (formatters: ${FORMATTERS})" ;;
 	esac
 done
 

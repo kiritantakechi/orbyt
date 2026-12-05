@@ -20,8 +20,8 @@ time_log() (
 # solo time (the seconds it ran alone, which only a faster stage would shorten).
 time_report() (
 	[ -d "$1" ] || die "time_report: no build tree at $1"
-	[ -s "$2" ] || return 0
-	[ -f "$1/scripts/build-time-report.pl" ] || return 0
+	[ -s "$2" ] || exit 0
+	[ -f "$1/scripts/build-time-report.pl" ] || exit 0
 	info "build time (${2##*/})"
 	perl "$1/scripts/build-time-report.pl" -n 15 "$2"
 )

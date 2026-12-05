@@ -13,7 +13,7 @@ ccache_run() (
 	[ -d "$1" ] || die "ccache_run: no build tree at $1"
 	tree=$1
 	shift
-	grep -qx 'CONFIG_CCACHE=y' "${tree}/.config" || return 0
+	grep -qx 'CONFIG_CCACHE=y' "${tree}/.config" || exit 0
 	ccache="${tree}/staging_dir/host/bin/ccache"
 	[ -x "${ccache}" ] || die "the configuration selects ccache, and the tree has built none (${ccache})"
 	CCACHE_DIR="${tree}/.ccache" "${ccache}" "$@"
@@ -26,7 +26,7 @@ sccache_run() (
 	[ -d "$1" ] || die "sccache_run: no build tree at $1"
 	tree=$1
 	shift
-	grep -qx 'CONFIG_RUST_SCCACHE=y' "${tree}/.config" || return 0
+	grep -qx 'CONFIG_RUST_SCCACHE=y' "${tree}/.config" || exit 0
 	command -v sccache >/dev/null || die "the configuration selects sccache, and the environment has none"
 	SCCACHE_DIR="${tree}/.sccache" sccache "$@"
 )
@@ -58,14 +58,14 @@ go_cache_compiled() (
 		-exec awk -v start="$2" '$5 / 1e9 >= start && $4 > 0 { print $3 }' {} + |
 		while read -r output; do
 			head -c 8 "${cache}/$(printf %.2s "${output}")/${output}-d" 2>/dev/null |
-				grep -qx 'go index' || echo "${output}"
+				grep -qx 'go index' || printf '%s\n' "${output}"
 		done | wc -l | tr -d ' '
 )
 
 # trim_unused <directory> <time>: remove the files of <directory> not modified
 # after <time>, seconds since the epoch.
 trim_unused() (
-	[ -d "$1/" ] || return 0
+	[ -d "$1/" ] || exit 0
 	find "$1/" -type f ! -newermt "@$2" -delete
 )
 

@@ -32,7 +32,7 @@ ub_warnings() (
 # other packages from it. The kernel is the target's, built with flags of its own,
 # and has no package metadata.
 image_logs() (
-	awk -f "${REPO_DIR}/scripts/lib/image-logs.awk" "$1" "$2"
+	LC_ALL=C awk -f "${REPO_DIR}/scripts/lib/image-logs.awk" "$1" "$2"
 )
 
 # warnings_harvest <logs> <records> <time_log>: record the UB-indicative warnings

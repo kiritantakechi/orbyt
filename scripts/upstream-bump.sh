@@ -60,7 +60,7 @@ for name in ${names}; do
 			head -n "${SUMMARY}" || true
 		printf '```\n'
 	} >"${scratch}/${name}.log"
-	echo "| ${name} | \`${old}\` | \`${head}\` |" >>"${scratch}/table"
+	printf "| %s | \`%s\` | \`%s\` |\n" "${name}" "${old}" "${head}" >>"${scratch}/table"
 	moved="${moved} ${name}"
 done
 

@@ -7,7 +7,7 @@
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
-use seeds toolchain
+use seeds toolchain tree
 
 profile=${1:-dev}
 
@@ -30,12 +30,11 @@ langs=$(git -C "${tree}/feeds/packages" rev-parse HEAD:lang/golang HEAD:lang/rus
 build_files=$(git -C "${tree}" rev-parse HEAD:rules.mk HEAD:include HEAD:scripts)
 # The board-neutral configuration of the profile, as toolchain-build.sh composes
 # it: every seed of the profile and every board's device (board-model D2). Its
-# options alone, set or not set, as merge-seeds.awk reads them: a comment of a
-# seed changes no tool.
+# options alone (config_options): a comment of a seed changes no tool.
 scratch_dir orbyt-toolchain-key
 configuration="${scratch}/configuration"
 compose_seeds "${tree}" "${profile}" "" "${configuration}"
-seed=$(grep -E '^(CONFIG_[^= ]+=|# CONFIG_[^ ]+ is not set$)' "${configuration}" | sha256sum)
+seed=$(config_options "${configuration}" | sha256sum)
 # The target and subtarget the configuration selects, by their makefiles, which
 # name what the toolchain is built for: the architecture, the CPU type, the
 # features and the kernel version, whose headers the toolchain carries

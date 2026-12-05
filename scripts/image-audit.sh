@@ -30,9 +30,9 @@ case "${image}" in
 	*.gz)
 		# Images with fwtool metadata after the gzip stream make gzip report
 		# "trailing garbage ignored" with exit status 2, which is expected.
-		rc=0
-		gzip -dc "${image}" >"${scratch}/disk.img" 2>/dev/null || rc=$?
-		[ "${rc}" -eq 0 ] || [ "${rc}" -eq 2 ] || die "cannot decompress ${image}"
+		status=0
+		gzip -dc "${image}" >"${scratch}/disk.img" 2>/dev/null || status=$?
+		[ "${status}" -eq 0 ] || [ "${status}" -eq 2 ] || die "cannot decompress ${image}"
 		;;
 	*) cp "${image}" "${scratch}/disk.img" ;;
 esac
@@ -48,7 +48,14 @@ dd if="${scratch}/disk.img" of="${scratch}/root.erofs" bs=512 skip="${root_start
 root="${scratch}/root"
 
 failed=0
-pass() { printf 'ok    %s\n' "$*"; }
+
+# pass <finding>: report a finding that holds.
+pass() {
+	printf 'ok    %s\n' "$*"
+}
+
+# fail <finding>: report one that does not, and carry on, so that one run
+# reports them all.
 fail() {
 	printf 'FAIL  %s\n' "$*"
 	failed=1
@@ -86,7 +93,11 @@ esac
 
 upx=$(find "${root}" -type f \( -path '*/bin/*' -o -path '*/sbin/*' -o -path '*/lib/*' \) \
 	-exec grep -l 'UPX!' {} + 2>/dev/null || true)
-if [ -z "${upx}" ]; then pass "no UPX-packed executables"; else fail "UPX-packed files: ${upx}"; fi
+if [ -z "${upx}" ]; then
+	pass "no UPX-packed executables"
+else
+	fail "UPX-packed files: ${upx}"
+fi
 
 # einat uses its aya loader only: no libbpf or libelf behind it.
 needed=$(readelf -d "${root}/usr/bin/einat" 2>/dev/null |
@@ -98,7 +109,11 @@ case "${needed}" in
 esac
 
 root_hash=$(awk -F: '$1 == "root" { print $2 }' "${root}/etc/shadow")
-if [ -z "${root_hash}" ]; then pass "no preset root password"; else fail "root has a password hash"; fi
+if [ -z "${root_hash}" ]; then
+	pass "no preset root password"
+else
+	fail "root has a password hash"
+fi
 
 address=$(lan_address)
 if grep -qsF "${address}" "${root}/etc/board.d/99-lan-ip"; then

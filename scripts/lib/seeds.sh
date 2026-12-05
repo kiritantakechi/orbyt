@@ -23,8 +23,8 @@ profile_seeds() (
 build_name() (
 	seeds=$(profile_seeds "$2") || exit
 	case "${seeds}" in
-		*"|"*) echo "$1_$2" ;;
-		*) echo "$1" ;;
+		*"|"*) printf '%s\n' "$1_$2" ;;
+		*) printf '%s\n' "$1" ;;
 	esac
 )
 
@@ -33,7 +33,7 @@ build_name() (
 # that line stands: a later seed's line replaces an earlier one, and the
 # composition holds one line per option. Comments and blank lines stay.
 merge_seeds() (
-	awk -f "${REPO_DIR}/scripts/lib/merge-seeds.awk" "$@"
+	LC_ALL=C awk -f "${REPO_DIR}/scripts/lib/merge-seeds.awk" "$@"
 )
 
 # compose_seeds <tree> <profile> <board> <output>: the profile's seed files in
@@ -72,7 +72,7 @@ compose_seeds() (
 			EOF
 			for id in ${ids}; do
 				device=$(board_field "${id}" .device)
-				echo "CONFIG_TARGET_DEVICE_rockchip_armv8_DEVICE_${device}=y"
+				printf 'CONFIG_TARGET_DEVICE_rockchip_armv8_DEVICE_%s=y\n' "${device}"
 			done
 		} >"${output}"
 		exit 0
