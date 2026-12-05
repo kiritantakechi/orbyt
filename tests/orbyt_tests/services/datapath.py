@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from functools import partial
 from typing import TYPE_CHECKING, Any, Self, cast
 
+from orbyt_tests.device.arguments import command_lines
 from orbyt_tests.device.paths import health_check
 from orbyt_tests.device.router import REACHABLE_TIMEOUT
 from orbyt_tests.model.poll import until
@@ -73,9 +74,10 @@ EINAT_RULE = re.compile(r"ubus:einat\[\w+\] (nat|rule) \d+")
 LAN_CLIENTS = ("client-a", "client-b")
 # What a failure's report shows of the datapath (failure-diagnostics
 # D3): each LAN client's addresses and routes, the router's WAN and its
-# log, honk's log without its debug lines (the test configuration turns
-# them on, and they bury the rest), the kernel's storage messages (a
-# full or failing overlay shows there), the ISP's log.
+# log with the firewall's reloads, honk's log without its debug lines
+# (the test configuration turns them on, and they bury the rest), the
+# kernel's storage messages (a full or failing overlay shows there), the
+# ISP's log.
 CLIENT_STATE = (
     ("ip", "addr", "show", "dev", "eth0"),
     ("ip", "-4", "route"),
@@ -84,7 +86,7 @@ CLIENT_STATE = (
 ROUTER_STATE = (
     "ifstatus wan",
     "ifstatus wan6",
-    "logread | grep -e pppd -e odhcp6c -e odhcpd -e netifd | tail -n 40",
+    "logread | grep -e pppd -e odhcp6c -e odhcpd -e netifd -e firewall | tail -n 60",
     "logread -e honk | grep -v ' DEBUG ' | tail -n 40",
     "dmesg | grep -iE 'f2fs|mmc|I/O error|no space' | tail -n 20",
 )
@@ -106,6 +108,20 @@ WAN_STATE = (
 # router that is slow to answer would never see one through if asked
 # more often.
 RENEW_INTERVAL = 30.0
+# How long wan6 stays up, settled, before the datapath counts as up.
+# After a dial, wan6 went down and up once more 1 to 4 s after it first
+# came up, settled already: odhcp6c started its DHCPv6 exchange over.
+# The router then has no IPv6 route out, and the firewall reloads after
+# it (runs 46993273102, 47042870890, 47518900393).
+WAN6_STEADY = 10
+# netifd runs the hotplug handlers of interface events one event at a
+# time, under this command line. After a dial the firewall reloads for
+# wan and for every change of wan6, and each reload restarts miniupnpd,
+# whose chains stay empty until it has read its leases back.
+IFACE_HOTPLUG = "/sbin/hotplug-call iface"
+# Polls in a row that find none of them: netifd starts the next event's
+# handlers as soon as the last ones end.
+QUIET_POLLS = 3
 
 # honk in the tests: the socks5 exit on the emulated internet is the
 # only node; PROXIED_TARGET goes through it, and so does the Releases
@@ -268,18 +284,30 @@ def interface(router: Router, name: str) -> dict[str, Any]:
 def wan6_settled(status: dict[str, Any]) -> bool:
     """Return whether wan6 holds the delegated prefix and a WAN address.
 
-    The address is odhcp6c's, in the prefix the ISP advertises. odhcp6c
-    starts its DHCPv6 exchange over when an advertisement brings a
-    prefix it has not seen: if the ISP's comes after the delegation,
-    wan6 goes down and up again, and odhcpd takes the LAN's default
-    route away meanwhile. odhcp6c reports the address first when it is
-    bound after that restart, so with it wan6 has settled.
+    The address is odhcp6c's, in the prefix the ISP advertises.
     """
     advertised = ipaddress.IPv6Network(WAN_PREFIX)
     return bool(status.get("ipv6-prefix")) and any(
         ipaddress.IPv6Address(entry["address"]) in advertised
         for entry in status.get("ipv6-address", ())
     )
+
+
+def wan6_steady(status: dict[str, Any]) -> bool:
+    """Return whether wan6 has settled and been up WAN6_STEADY s.
+
+    Settled is not enough: wan6 can go down and up once more after it
+    settled, and its uptime starts again with that.
+    """
+    return wan6_settled(status) and int(status.get("uptime", 0)) >= WAN6_STEADY
+
+
+def iface_hotplug_running(lines: str) -> bool:
+    """Return whether an interface event's hotplug handlers run.
+
+    ``lines`` is every process's command line, one a line.
+    """
+    return any(IFACE_HOTPLUG in line for line in lines.splitlines())
 
 
 def _usable_addresses(shown: str) -> tuple[str, str] | None:
@@ -472,8 +500,8 @@ class Online:
         """Wait until the datapath and the LAN clients are up.
 
         That is einat and qosify on pppoe-wan, the delegated prefix and
-        wan6's address from the ISP's advertisement, and the LAN
-        clients.
+        wan6's address from the ISP's advertisement, held WAN6_STEADY s,
+        the handlers of the interface events done, and the LAN clients.
         """
         start = time.monotonic()
         until(
@@ -495,10 +523,12 @@ class Online:
             what="einat's firewall rules",
         )
         until(
-            lambda: wan6_settled(interface(self.router, "wan6")),
+            lambda: wan6_steady(interface(self.router, "wan6")),
             timeout=ONLINE_TIMEOUT,
-            what="delegated prefix and the ISP's advertisement",
+            what=f"delegated prefix and the ISP's advertisement for {WAN6_STEADY} s",
+            notes=lambda: [self.router.run("ifstatus wan6")],
         )
+        self._wait_hotplug()
         for name in LAN_CLIENTS:
             until(
                 lambda n=name: self._lan_ready(n),
@@ -506,6 +536,30 @@ class Online:
                 what=f"{name} addresses and routes",
                 every=3,
             )
+
+    def _wait_hotplug(self) -> None:
+        """Wait until no interface event's hotplug handlers run.
+
+        That is QUIET_POLLS polls in a row, a second apart.
+        """
+        quiet = 0
+
+        def done() -> bool:
+            nonlocal quiet
+            running = iface_hotplug_running(command_lines(self.router))
+            quiet = 0 if running else quiet + 1
+            return quiet >= QUIET_POLLS
+
+        until(
+            done,
+            timeout=ONLINE_TIMEOUT,
+            what="the interface events' hotplug handlers done",
+            notes=lambda: [
+                line
+                for line in command_lines(self.router).splitlines()
+                if IFACE_HOTPLUG in line
+            ],
+        )
 
     def _lan_ready(self, name: str) -> bool:
         """Return whether a LAN client is ready.
