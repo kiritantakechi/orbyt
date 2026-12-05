@@ -1,7 +1,7 @@
 {#
-	luci-theme-orbyt: the login, as a card on the canvas (orbyt-theme D2,
+	luci-theme-corona: the login, as a card on the canvas (orbyt-theme D2,
 	D4): the lockup with the mark above the form. The form is LuCI's, its fields
-	and the authentication plugins' included; the view (view/orbyt/sysauth.js)
+	and the authentication plugins' included; the view (view/corona/sysauth.js)
 	focuses the password and shows LuCI's spinner on submit.
 	Licensed under the Apache License 2.0, as LuCI.
 -#}
@@ -10,7 +10,7 @@
 
 <main class="login">
 	<form method="post" class="login-card cbi-map" id="login">
-		{% include('themes/orbyt/lockup', { link: false }) %}
+		{% include('themes/corona/lockup', { link: false }) %}
 		<h1 class="login-title">{{ _('Log in') }}</h1>
 
 		{% if (auth_message): %}
@@ -79,7 +79,7 @@
 <div id="view" hidden>
 	<script>
 		L.require('ui').then(function(ui) {
-			ui.instantiateView('orbyt.sysauth');
+			ui.instantiateView('corona.sysauth');
 		});
 	</script>
 </div>

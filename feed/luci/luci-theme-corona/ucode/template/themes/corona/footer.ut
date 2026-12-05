@@ -1,5 +1,5 @@
 {#
-	luci-theme-orbyt: closes the shell the header opened, with LuCI's and the
+	luci-theme-corona: closes the shell the header opened, with LuCI's and the
 	distribution's versions as links, and loads the menu (orbyt-theme D2).
 	Licensed under the Apache License 2.0, as LuCI.
 -#}
@@ -17,7 +17,7 @@
 				</footer>
 			</div>
 		</div>
-		<script>L.require('menu-orbyt')</script>
+		<script>L.require('menu-corona')</script>
 		{% endif %}
 	</body>
 </html>

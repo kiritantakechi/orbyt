@@ -14,7 +14,7 @@
 
   Verify: the backend answers `status` under stand-ins for procd, ip and bpftool; the view parses.
 
-- [x] 1.4 The catalogues scanned from each app's files with LuCI's scanner and merged with `orbyt-pages`' translations; the grants' descriptions translated. The theme's translations' package named after its catalogue (D5).
+- [x] 1.4 The catalogues scanned from each app's files with LuCI's scanner and merged with `orbyt-pages`' translations; the grants' descriptions translated. The theme renamed Corona, every part of it after its name, so that luci.mk names its translations' package (D5).
 
   Verify: every catalogue passes `msgfmt -c` with no string untranslated.
 

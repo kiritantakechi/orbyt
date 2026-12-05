@@ -60,7 +60,7 @@ LONG_DEVICE = "fourteen-chars"
 # color its classes, its own and the image's theme's.
 STATUS_COMMAND = "/usr/sbin/qosify-status"
 QOSIFY_CSS = "/luci-static/resources/view/qosify/qosify.css"
-THEME_CSS = "/luci-static/orbyt/cascade.css"
+THEME_CSS = "/luci-static/corona/cascade.css"
 # A rule's selector and body, and a custom property's declaration: the
 # body's last one has no semicolon once LuCI's build has minified it.
 RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")

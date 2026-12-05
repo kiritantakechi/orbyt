@@ -1,7 +1,7 @@
 {#
-	luci-theme-orbyt: the page's shell (orbyt-theme D2): the
+	luci-theme-corona: the page's shell (orbyt-theme D2): the
 	header with the lockup, LuCI's indicators and the light/dark switch, the sidebar,
-	filled by menu-orbyt.js, the page's place, and #maincontent. A blank page (the
+	filled by menu-corona.js, the page's place, and #maincontent. A blank page (the
 	login) gets none of it. Licensed under the Apache License 2.0, as LuCI.
 -#}
 
@@ -24,7 +24,7 @@
 			(function () {
 				var root = document.documentElement;
 				var query = window.matchMedia('(prefers-color-scheme: dark)');
-				var key = 'luci-theme-orbyt';
+				var key = 'luci-theme-corona';
 				var pinned = null;
 
 				try { pinned = localStorage.getItem(key); } catch (e) {}
@@ -38,7 +38,7 @@
 				query.addEventListener('change', apply);
 				apply();
 
-				window.orbytTheme = function (choice) {
+				window.coronaTheme = function (choice) {
 					pinned = (choice === 'light' || choice === 'dark') ? choice : null;
 					try {
 						if (pinned) localStorage.setItem(key, pinned);
@@ -69,16 +69,16 @@
 				<button class="icon-btn menu-toggle" id="menu-toggle" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="{{ _('Menu') }}">
 					<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
 				</button>
-				{% include('themes/orbyt/lockup', { link: true }) %}
+				{% include('themes/corona/lockup', { link: true }) %}
 				<div class="spacer"></div>
 				<div id="indicators"></div>
 				{# Bare strings are luci-base's, in all its languages. luci-base has no
 					plain Light, Dark or Appearance, so these come from the theme's own
-					catalog (po/), under the context orbyt. #}
-				<div class="segmented" id="theme-switch" role="group" aria-label="{{ _('Appearance', 'orbyt') }}">
+					catalog (po/), under the context corona. #}
+				<div class="segmented" id="theme-switch" role="group" aria-label="{{ _('Appearance', 'corona') }}">
 					<button type="button" data-choice="auto">{{ _('Automatic') }}</button>
-					<button type="button" data-choice="light">{{ _('Light', 'orbyt') }}</button>
-					<button type="button" data-choice="dark">{{ _('Dark', 'orbyt') }}</button>
+					<button type="button" data-choice="light">{{ _('Light', 'corona') }}</button>
+					<button type="button" data-choice="dark">{{ _('Dark', 'corona') }}</button>
 				</div>
 			</header>
 
