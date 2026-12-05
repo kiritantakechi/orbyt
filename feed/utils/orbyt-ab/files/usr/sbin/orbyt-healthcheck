@@ -17,9 +17,14 @@ import * as ubus from 'ubus';
 import { RESULT, seconds, setenv, slot, time_setting, variables } from 'orbyt.ab';
 
 const CHECKS = '/etc/healthcheck.d';
+// The time limits, in seconds, where /etc/config/orbyt-ab sets none.
+const TOTAL = 300;
+const INTERVAL = 10;
+const TIMEOUT = 30;
 
+// log(level, message): a line of the system log, at a syslog level.
 function log(level, message) {
-	system(['logger', '-t', 'orbyt-healthcheck', '-p', `daemon.${level}`, message]);
+	system([ 'logger', '-t', 'orbyt-healthcheck', '-p', `daemon.${level}`, message ]);
 }
 
 // listening(port, address): a TCP socket listens on the port, on that IPv4
@@ -29,7 +34,7 @@ function listening(port, address) {
 	let wanted = sprintf('%02X%02X%02X%02X', octets[3], octets[2], octets[1], octets[0]);
 	let local_port = sprintf('%04X', port);
 
-	for (let table in ['/proc/net/tcp', '/proc/net/tcp6']) {
+	for (let table in [ '/proc/net/tcp', '/proc/net/tcp6' ]) {
 		for (let line in split(readfile(table) ?? '', '\n')) {
 			let fields = split(trim(line), /\s+/);
 			let local = split(fields[1] ?? '', ':');
@@ -49,7 +54,7 @@ function listening(port, address) {
 // executable in /etc/healthcheck.d, which gets the per-check time limit and
 // passes by exiting 0.
 function run_checks(timeout, environment) {
-	let failed = environment ? [] : ['environment'];
+	let failed = environment ? [] : [ 'environment' ];
 	let connection = ubus.connect(null, 5);
 	let lan = connection?.call('network.interface.lan', 'status');
 	let address = lan?.['ipv4-address']?.[0]?.address;
@@ -73,13 +78,15 @@ function run_checks(timeout, environment) {
 
 		// A check killed at its time limit returns -9 (SIGKILL), one that fails
 		// its exit status: anything but 0 fails it.
-		if (access(check, 'x') && system([check], timeout * 1000) != 0)
+		if (access(check, 'x') && system([ check ], timeout * 1000) != 0)
 			push(failed, name);
 	}
 
 	return failed;
 }
 
+// record(running, result, failed): this boot's result, which orbyt-slot shows
+// and the trial watchdog waits for.
 function record(running, result, failed) {
 	writefile(RESULT, sprintf('%J\n', { time: time(), slot: running, result: result, failed: failed }));
 }
@@ -94,7 +101,7 @@ function confirm(running, environment) {
 	let now = variables();
 
 	if (!now) {
-		record(running, 'fail', ['environment']);
+		record(running, 'fail', [ 'environment' ]);
 		log('err', `slot ${running} passed its trial boot, but the U-Boot environment cannot be read again: it stays on trial`);
 	}
 	else if (now.boot_slot != environment.boot_slot || now.upgrade_available != '1') {
@@ -107,14 +114,14 @@ function confirm(running, environment) {
 	}
 	else {
 		// Healthy, but still on trial: U-Boot counts the next boots.
-		record(running, 'fail', ['confirm']);
+		record(running, 'fail', [ 'confirm' ]);
 		log('err', `slot ${running} passed its trial boot, but writing the U-Boot environment failed: it stays on trial`);
 	}
 }
 
-let total = time_setting('healthcheck', 'total', 300);
-let interval = time_setting('healthcheck', 'interval', 10);
-let timeout = time_setting('healthcheck', 'timeout', 30);
+let total = time_setting('healthcheck', 'total', TOTAL);
+let interval = time_setting('healthcheck', 'interval', INTERVAL);
+let timeout = time_setting('healthcheck', 'timeout', TIMEOUT);
 let running = slot();
 // Read once: whether this boot is a trial does not change while it runs. One
 // that cannot be read leaves the trial state unknown, so it never reboots.
@@ -137,7 +144,7 @@ if (length(failed)) {
 
 	if (trial) {
 		log('err', `slot ${running} failed its trial boot: ${join(' ', failed)}; rebooting`);
-		system(['reboot']);
+		system([ 'reboot' ]);
 	}
 	else
 		log('err', `slot ${running} is unhealthy: ${join(' ', failed)}`);

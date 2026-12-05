@@ -14,11 +14,13 @@ import { RESULT, other, setenv, slot, variables } from 'orbyt.ab';
 // uboot/orbyt-ab.config): U-Boot reads no bootlimit from the stored environment.
 const BOOTLIMIT = 3;
 
+// fail(message): say what went wrong, and stop.
 function fail(message) {
 	warn(`orbyt-slot: ${message}\n`);
 	exit(1);
 }
 
+// usage(): print the usage, and stop as a misuse does.
 function usage() {
 	warn('usage: orbyt-slot status [--json] | orbyt-slot switch\n');
 	exit(2);
@@ -77,6 +79,7 @@ function described(found) {
 	return sprintf('slot: %s\nstate: %s\nhealth: %s\n', found.slot, condition, checked);
 }
 
+// status(format): print the state, described or as JSON (--json).
 function status(format) {
 	let found = state();
 
@@ -99,7 +102,7 @@ function switch_slot() {
 		fail('writing the U-Boot environment failed');
 
 	printf('slot %s is the trial slot now; rebooting\n', target);
-	system(['reboot']);
+	system([ 'reboot' ]);
 }
 
 switch (ARGV[0]) {

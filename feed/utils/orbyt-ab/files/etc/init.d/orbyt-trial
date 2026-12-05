@@ -1,5 +1,6 @@
 #!/bin/sh /etc/rc.common
-# Give a trial boot its deadline, before any other boot script can hold it off.
+# orbyt-trial: give a trial boot its deadline, before any other boot script can
+# hold it off.
 
 # shellcheck disable=SC2034 # read by /etc/rc.common
 START=00

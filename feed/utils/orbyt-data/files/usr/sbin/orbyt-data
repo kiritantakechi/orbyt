@@ -97,6 +97,8 @@ name() {
 	echo "orbyt-data: ${device} (UUID ${uuid}) is the data disk, at ${ORBYT_DATA}"
 }
 
+# init <device>: erase a USB disk, once its full name is typed again, into the
+# data disk's filesystem and subvolumes, and name it as the data disk.
 init() {
 	device=$1
 	usb "${device}"
@@ -131,6 +133,8 @@ adopt() {
 	name "${device}"
 }
 
+# status: the data disk's device and mount options and its subvolumes, or that
+# it is not mounted.
 status() {
 	mount=$(grep "${ORBYT_DATA_MOUNT}" /proc/mounts) || {
 		echo "not mounted"

@@ -15,6 +15,7 @@
 import { access, writefile } from 'fs';
 import { RESULT, seconds, slot, time_setting, variables } from 'orbyt.ab';
 
+// The deadline, in seconds, where /etc/config/orbyt-ab sets none.
 const DEADLINE = 900;
 
 // log(priority, message): a line of the kernel log, at a syslog priority.
@@ -45,4 +46,4 @@ if (access(RESULT) || !on_trial(variables(), running))
 	exit(0);
 
 log(3, `slot ${running}: no health check decided its trial boot by ${deadline} s; rebooting`);
-system(['reboot']);
+system([ 'reboot' ]);
