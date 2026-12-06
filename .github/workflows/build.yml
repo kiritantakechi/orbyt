@@ -386,7 +386,9 @@ jobs:
           - name: services
             paths: storage services
           - name: release
-            paths: release ops
+            paths: release
+          - name: ops
+            paths: ops
     env:
       BOARD: ${{ matrix.board }}
     steps:
@@ -440,9 +442,11 @@ jobs:
           if-no-files-found: error
 
       # The router's serial console over the whole run: what it did while a
-      # failing test waited, which the report cannot show.
+      # failing test waited, which the report cannot show. A job past its time
+      # limit is cancelled, not failed, and its tests are killed before pytest
+      # writes the report: the console is then all there is.
       - name: Console log
-        if: failure()
+        if: failure() || cancelled()
         uses: actions/upload-artifact@v7
         with:
           name: system-test-console-${{ matrix.board }}-${{ matrix.suite.name }}
@@ -563,8 +567,9 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
 
+      # As system-test's: also when the job ran out of time.
       - name: Console log
-        if: failure()
+        if: failure() || cancelled()
         uses: actions/upload-artifact@v7
         with:
           name: drill-console-${{ matrix.board }}
