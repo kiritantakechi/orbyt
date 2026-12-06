@@ -36,7 +36,7 @@
 
 ## 4. Verification
 
-- [ ] 4.1 The pull request's run: the image with the three apps, and the system suites on both boards.
+- [x] 4.1 The pull request's run: the image with the three apps, and the system suites on both boards.
 
   Verify: every job passes.
 
