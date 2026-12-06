@@ -216,8 +216,9 @@ function owned(name) {
 	}
 }
 
-// The paths a service's push changes: save them, absent ones as absent, and put
-// them back as they were, removing what the push added.
+// save(name): keep a copy of each path the service's push changes, an absent
+// one as absent, for restore to put back as it was, removing what the push
+// added.
 function save(name) {
 	let saved = `${SAVED}/${name}`;
 
