@@ -271,16 +271,15 @@ jobs:
         # Its recipe's dependencies are this job's steps before it.
         run: nix develop .#build -c just --no-deps build "$BOARD" ci
 
-      - name: Restore emulator
-        id: emulator
-        uses: actions/cache/restore@v6
+      # The image's packages against what the datapath and the services
+      # leave in and out, read offline with the tree's tools, which only
+      # this job has.
+      - name: Image audit
+        run: nix develop .#build -c just image-audit "$ORBYT_WORKDIR"/out/"$BOARD"/ci/targets/*-factory.img.gz
+
+      - uses: ./.github/actions/emulator
         with:
           key: ${{ needs.host-toolchain.outputs.emulator }}
-          path: ${{ runner.temp }}/emulator
-
-      - name: Import emulator
-        if: steps.emulator.outputs.cache-hit == 'true'
-        run: nix develop .#quality -c just emulator-unpack "$RUNNER_TEMP/emulator"
 
       - uses: ./.github/actions/uv-cache
 
@@ -403,16 +402,9 @@ jobs:
           name: firmware-unsigned-${{ matrix.board }}
           path: ${{ env.ORBYT_WORKDIR }}/out/${{ matrix.board }}/ci
 
-      - name: Restore emulator
-        id: emulator
-        uses: actions/cache/restore@v6
+      - uses: ./.github/actions/emulator
         with:
           key: ${{ needs.host-toolchain.outputs.emulator }}
-          path: ${{ runner.temp }}/emulator
-
-      - name: Import emulator
-        if: steps.emulator.outputs.cache-hit == 'true'
-        run: nix develop .#quality -c just emulator-unpack "$RUNNER_TEMP/emulator"
 
       - name: Host environment
         run: |
@@ -534,16 +526,9 @@ jobs:
           name: firmware-signed
           path: ${{ env.ORBYT_WORKDIR }}/signed
 
-      - name: Restore emulator
-        id: emulator
-        uses: actions/cache/restore@v6
+      - uses: ./.github/actions/emulator
         with:
           key: ${{ needs.host-toolchain.outputs.emulator }}
-          path: ${{ runner.temp }}/emulator
-
-      - name: Import emulator
-        if: steps.emulator.outputs.cache-hit == 'true'
-        run: nix develop .#quality -c just emulator-unpack "$RUNNER_TEMP/emulator"
 
       - id: uv-cache
         uses: ./.github/actions/uv-cache
