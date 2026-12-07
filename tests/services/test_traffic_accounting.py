@@ -18,7 +18,7 @@ import pytest
 from orbyt_tests import spec
 from orbyt_tests.sandbox.net import DIRECT_TARGET, LAN_PREFIX, PROXIED_TARGET, PROXY
 from orbyt_tests.services import accounting
-from orbyt_tests.services.accounting import Count
+from orbyt_tests.services.accounting import Count, Transfer
 
 if TYPE_CHECKING:
     from orbyt_tests.services.datapath import Online
@@ -49,36 +49,31 @@ def counted(proxy: Online) -> Online:
     return proxy
 
 
-def _within(counted_bytes: int, size: int) -> bool:
-    """Tell whether a count is a transfer's size and its headers."""
-    return size <= counted_bytes <= size * (1 + accounting.HEADERS)
-
-
-def _download(counted: Online, family: int) -> tuple[int, Count]:
-    """Download over one family; return its size and what it counted."""
+def _download(counted: Online, family: int) -> tuple[Transfer, Count]:
+    """Download over one family; return it and what it counted."""
     router = counted.router
     address = counted.addresses()[family]
     before = accounting.counts(router)
-    size = accounting.transfer(
+    moved = accounting.transfer(
         counted.client(), DIRECT_TARGET[family], address, download=True
     )
-    more = accounting.wait_counted(router, address, before, least=Count(received=size))
-    return size, more
+    least = Count(received=moved.received)
+    return moved, accounting.wait_counted(router, address, before, least=least)
 
 
 @spec(CAPABILITY, "Each LAN device's forwarded traffic counted", "A download over IPv4")
 def test_a_download_over_ipv4_is_counted(counted: Online) -> None:
-    size, more = _download(counted, 0)
-    assert _within(more.received, size), (size, more)
+    moved, more = _download(counted, 0)
+    assert moved.holds(more.received), (moved, more)
     # The other direction carried its acknowledgements alone.
-    assert more.sent < size * ELSE, (size, more)
+    assert more.sent < moved.received * ELSE, (moved, more)
 
 
 @spec(CAPABILITY, "Each LAN device's forwarded traffic counted", "A download over IPv6")
 def test_a_download_over_ipv6_is_counted(counted: Online) -> None:
-    size, more = _download(counted, 1)
-    assert _within(more.received, size), (size, more)
-    assert more.sent < size * ELSE, (size, more)
+    moved, more = _download(counted, 1)
+    assert moved.holds(more.received), (moved, more)
+    assert more.sent < moved.received * ELSE, (moved, more)
 
 
 @spec(CAPABILITY, "Each LAN device's forwarded traffic counted", "An upload")
@@ -86,12 +81,13 @@ def test_an_upload_is_counted(counted: Online) -> None:
     router = counted.router
     address = counted.addresses()[0]
     before = accounting.counts(router)
-    size = accounting.transfer(
+    moved = accounting.transfer(
         counted.client(), DIRECT_TARGET[0], address, download=False
     )
-    more = accounting.wait_counted(router, address, before, least=Count(sent=size))
-    assert _within(more.sent, size), (size, more)
-    assert more.received < size * ELSE, (size, more)
+    least = Count(sent=moved.received)
+    more = accounting.wait_counted(router, address, before, least=least)
+    assert moved.holds(more.sent), (moved, more)
+    assert more.received < moved.received * ELSE, (moved, more)
 
 
 @spec(
@@ -117,7 +113,7 @@ def test_a_proxied_download_is_counted_for_no_one(counted: Online) -> None:
     # current for everything the daemon sees.
     mark = accounting.transfer(
         client, DIRECT_TARGET[0], address, download=True, size=MARK
-    )
+    ).received
     accounting.wait_counted(router, address, before, least=Count(received=mark))
     accounting.wait_refreshed(ended)
     after = accounting.counts(router)
@@ -144,9 +140,9 @@ def test_a_killed_daemon_is_back_and_counts(counted: Online) -> None:
     router.run(f"kill -9 {old}")
     accounting.wait_running(router, old=old)
     back = accounting.counts(router).get(address, Count())
-    assert back.since(start).received >= kept, (start, back)
-    size, more = _download(counted, 0)
-    assert _within(more.received, size), (size, more)
+    assert back.since(start).received >= kept.received, (start, back)
+    moved, more = _download(counted, 0)
+    assert moved.holds(more.received), (moved, more)
 
 
 @spec(CAPABILITY, "The counts in the web interface", "The pages and their data")
@@ -161,10 +157,11 @@ def test_the_pages_are_in_the_web_interface(counted: Online) -> None:
     # The page's data holds the device, by its address, after a
     # transfer of its own.
     address = counted.addresses()[0]
-    size, _ = _download(counted, 0)
+    moved, _ = _download(counted, 0)
     shown = json.loads(router.run(PAGE_DATA))
     ip, received = (shown["columns"].index(name) for name in ("ip", "rx_bytes"))
-    assert sum(row[received] for row in shown["data"] if row[ip] == address) >= size
+    listed = sum(row[received] for row in shown["data"] if row[ip] == address)
+    assert listed >= moved.received
 
 
 @spec(CAPABILITY, "Counts kept through restarts and upgrades", "On the upgrade's list")

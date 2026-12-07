@@ -59,6 +59,25 @@ class Count:
         return Count(self.received - before.received, self.sent - before.sent)
 
 
+@dataclass(frozen=True, slots=True)
+class Transfer:
+    """What an iperf3 test's sender wrote and its receiver read.
+
+    The receiver stops reading when the test ends, while the sender's
+    last writes may still be on their way: in an upload, the client's
+    queue to the router. What the router forwarded lies between the
+    two, and a count of it, taken while the last of it still crosses,
+    may too.
+    """
+
+    sent: int
+    received: int
+
+    def holds(self, counted: int) -> bool:
+        """Tell whether a count is this transfer and its headers."""
+        return self.received <= counted <= self.sent * (1 + HEADERS)
+
+
 def counts(router: Router) -> dict[str, Count]:
     """Return the period's counts by address, as LuCI's page reads."""
     shown = json.loads(router.run(COUNTS))
@@ -111,12 +130,11 @@ def subnets(command: Sequence[str]) -> set[str]:
 
 def transfer(
     client: Netns, target: str, source: str, *, download: bool, size: int = SIZE
-) -> int:
+) -> Transfer:
     """Move ``size`` bytes between ``client`` and ``target``.
 
-    The client's end is its address ``source``. Return the bytes iperf3
-    counted as received, which is a little more than was asked for: it
-    sends whole blocks.
+    The client's end is its address ``source``. Return what iperf3's
+    two ends counted.
 
     Not for a target the proxy takes. honk keeps a tunnel ready to a
     destination that two connections went to, as an iperf3 test's two
@@ -130,7 +148,11 @@ def transfer(
         *(("--reverse",) if download else ()),
         timeout=TRANSFER_TIMEOUT,
     )
-    return cast("int", json.loads(done)["end"]["sum_received"]["bytes"])
+    end = json.loads(done)["end"]
+    return Transfer(
+        sent=cast("int", end["sum_sent"]["bytes"]),
+        received=cast("int", end["sum_received"]["bytes"]),
+    )
 
 
 def download(client: Netns, target: str, source: str, *, size: int = SIZE) -> int:
