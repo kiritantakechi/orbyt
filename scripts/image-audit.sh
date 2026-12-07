@@ -6,7 +6,8 @@
 # belongs in a container (qBittorrent, Qt, libtorrent). No image but the ubsan
 # profile's holds orbyt-ubsan-probe (toolchain-o3 D5), and that one is not for release.
 # Reads the image offline: partition 2 (slot A's root) is extracted with the tree's
-# fsck.erofs and the package database is queried with the tree's apk.
+# fsck.erofs and the package database is queried with the tree's apk. CI's
+# firmware job runs it on each board's factory image, after the build.
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"

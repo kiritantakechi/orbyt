@@ -60,6 +60,23 @@ def _step(job: dict[str, Any], name: str) -> dict[str, Any]:
     return next(step for step in job["steps"] if step.get("name") == name)
 
 
+def _runs(job: dict[str, Any]) -> list[str]:
+    """Return the commands a job runs, in order.
+
+    A step that uses one of the repository's own actions runs that
+    action's commands in its place.
+    """
+    runs: list[str] = []
+    for step in job.get("steps", []):
+        action = step.get("uses", "")
+        if action.startswith("./.github/actions/"):
+            steps = _workflow(REPO_DIR / action / "action.yml")["runs"]["steps"]
+            runs += [inner.get("run", "") for inner in steps]
+        else:
+            runs.append(step.get("run", ""))
+    return runs
+
+
 @spec(CAPABILITY, "Image and kmods under one manifest", "Complete manifest")
 def test_the_manifest_describes_the_build(
     router: Router, build_output: Path, manifest: Manifest
@@ -456,7 +473,7 @@ def test_every_job_that_emulates_takes_the_run_s_emulator(tmp_path: Path) -> Non
     # run's before its first use of it.
     emulating = []
     for name, job in jobs.items():
-        runs = [step.get("run", "") for step in job.get("steps", [])]
+        runs = _runs(job)
         uses = [index for index, run in enumerate(runs) if "nix develop -c" in run]
         if not uses:
             continue
