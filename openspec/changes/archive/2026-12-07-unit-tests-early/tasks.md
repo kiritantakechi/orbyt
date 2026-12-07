@@ -17,7 +17,9 @@
 
 ## 2. Integration (design D4)
 
-- [ ] 2.1 A green `check` run with the step, and a green build whose `system` suites run the scenario's test.
+- [x] 2.1 A green `check` run with the step, and a green build whose `system` suites run the scenario's test.
+
+  Verified: check run 47870119836 (its "Unit tests" step passed) and build run 47870120005 on b7c1c26, every job green; both boards' `system` suites passed `tests/testing/test_harness.py`.
 
 ## Workflow follow-up
 
