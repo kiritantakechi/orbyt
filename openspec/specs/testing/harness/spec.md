@@ -144,3 +144,10 @@ A test that reads the build tree, rather than the build's outputs, SHALL be mark
 #### Scenario: The system suite on CI
 - **WHEN** CI's system suite runs the build tests against a board's downloaded outputs
 - **THEN** the tests that need the tree are deselected, not skipped, and the firmware job has run them against the tree
+
+### Requirement: Unit tests that need no build
+CI SHALL run the unit tests that need no build in the check workflow, on every push and pull request, before any build. A unit test that needs a build's emulator files, the build tree or the test environment SHALL carry a mark that says so, set by its fixtures where they say it, and the check workflow SHALL deselect those tests by their marks. A test of a build run without the emulator's files SHALL fail at its setup, naming how it is run.
+
+#### Scenario: The unit tests in the check workflow
+- **WHEN** a commit is pushed or a pull request is opened
+- **THEN** the check workflow runs every unit test without those marks, and the tests whose fixtures read a build's emulator files are among the marked
