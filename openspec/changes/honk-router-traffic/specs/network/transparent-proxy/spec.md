@@ -13,11 +13,11 @@
 ## ADDED Requirements
 
 ### Requirement: Bind the LAN side and the WAN
-honk SHALL bind br-lan, plus podman0 and tailscale0 when they exist, as the LAN side, and the interface that carries the IPv4 default route as the WAN, and no other interface. An interface to bind that appears after honk starts, a redial's new WAN among them, SHALL be bound within 60 seconds of appearing, also while honk is still starting or reloading.
+honk SHALL bind br-lan, plus podman0 and tailscale0 when they exist, as the LAN side, with the ports of the bridges among them, and the interface that carries the IPv4 default route as the WAN, and no other interface: not the Ethernet port PPPoE runs on. An interface to bind that appears after honk starts, a redial's new WAN among them, SHALL be bound within 60 seconds of appearing, also while honk is still starting or reloading.
 
 #### Scenario: Check programs on each interface
-- **WHEN** honk is running and the BPF programs attached to br-lan and pppoe-wan are inspected
-- **THEN** br-lan has honk's LAN programs, and pppoe-wan has honk's WAN programs
+- **WHEN** honk is running and the BPF programs attached to each interface are inspected
+- **THEN** br-lan has honk's LAN programs and pppoe-wan its WAN programs, and no interface but the LAN side, its bridges' ports and pppoe-wan has any, the WAN's Ethernet port none
 
 #### Scenario: Container bridge appears after the proxy
 - **WHEN** honk is already running and only then podman0 is created
@@ -40,7 +40,7 @@ Traffic the router's own processes send out of the WAN SHALL be split by honk's 
 
 #### Scenario: Router accesses a direct target
 - **WHEN** a command on the router accesses a target that the rules classify as direct
-- **THEN** the target sees the router's WAN address as the source
+- **THEN** the target sees an address of the router's own as the source: over IPv4 its WAN address, over IPv6 one of its global addresses
 
 #### Scenario: Check the cgroup programs
 - **WHEN** honk is running and the BPF programs attached to the cgroup2 root are inspected
