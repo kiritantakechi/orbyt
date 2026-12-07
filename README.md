@@ -79,3 +79,12 @@ Profiles, in `config/profiles`: `dev` for local builds, `ci` for the release bui
 Behavior is specified before it is built. Each capability has a spec under `openspec/specs`, whose every scenario has one system test that names it with an `@spec` marker, or an entry in `tests/verified-elsewhere.toml` naming the build or CI step that verifies it; `spec-coverage` fails on a scenario with neither. A change is proposed under `openspec/changes/<name>` (proposal, design, tasks and the specs' deltas), implemented, and archived into the specs.
 
 Every change passes `just check`, which runs the same checks locally and in CI; `just fmt` applies the formatters. Pull requests run `check`, and `build` when they change more than documentation; `main` requires `check` and `upgrade-drill` ([docs/ci.md](docs/ci.md)). After a merge on GitHub, `main` goes to Codeberg as a fast-forward.
+
+## Licence
+
+Orbyt's code is under two licences, by where it runs.
+
+- **The code that goes into the firmware** is under the GNU General Public License version 2 only ([LICENSES/GPL-2.0-only.txt](LICENSES/GPL-2.0-only.txt)): `files/`, `uboot/`, `config/` and `feed/`. Its device scripts load OpenWrt's shell libraries (`/lib/functions.sh`, `rc.common`, procd's) and its package Makefiles OpenWrt's make files, which OpenWrt licenses under the GPL version 2 only; code under the GPL version 3 cannot join them.
+- **Everything else**, the build and release scripts, the tests, the Nix files, the CI workflows, the specs and the documentation, is under the GNU General Public License version 3 only ([LICENSE](LICENSE)).
+
+Within `feed/`, the LuCI apps and theme (`feed/luci/`) are Apache-2.0 ([LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt)), as LuCI is, and the software of other authors that Orbyt packages (honk, doona, einat, bpf-linker, the zsh plugins) keeps its own licence, which its package's `PKG_LICENSE` names. Each patch under `patches/` changes another project's code and is under that code's licence.

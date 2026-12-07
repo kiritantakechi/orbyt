@@ -31,3 +31,14 @@ indent_size = 4
 # (upstream style), so the indentation style is left open.
 [Makefile]
 indent_style = unset
+
+# The licences' texts, as their authors publish them.
+[LICENSE]
+indent_style = unset
+trim_trailing_whitespace = unset
+insert_final_newline = unset
+
+[LICENSES/**]
+indent_style = unset
+trim_trailing_whitespace = unset
+insert_final_newline = unset
