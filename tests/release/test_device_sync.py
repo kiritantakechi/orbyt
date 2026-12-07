@@ -17,6 +17,7 @@ import itertools
 import shutil
 import subprocess
 import tarfile
+import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -37,6 +38,7 @@ from orbyt_tests.model.trees import linked_copy, replace
 from orbyt_tests.sandbox import releases
 from orbyt_tests.sandbox.internet import RELEASES
 from orbyt_tests.sandbox.net import DIRECT_TARGET, PROXIED_TARGET, PROXY
+from orbyt_tests.services.datapath import as_lifeline
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -67,12 +69,16 @@ SYNC_OUT = scratch("sync-out")
 SYNC_STATUS = scratch("sync-status")
 # The checksums a release's manifest lists, written out to be checked.
 SUMS = scratch("sync-sums")
-# How long podman may take to bring up the container's bridge.
-BRIDGE_TIMEOUT = 120
-# What the router logged around a failed sync: the container's fetch
-# goes through podman's network and honk, either of which can refuse it
-# (EPERM).
-SYNC_LOG = "logread | grep -E 'orbyt-sync|podman|netavark|honk' | tail -n 40"
+# What the sync says while it waits for honk to hold the WAN.
+WAITING = "orbyt-sync: waiting for honk to hold the WAN"
+# How long the waiting sync is watched for a request: a sync that did
+# not wait sends its first at once.
+WATCHED = 5
+# How long honk may take to start and hold the WAN.
+START_TIMEOUT = 120
+# What the router logged around a failed sync: its fetch goes through
+# honk, which can refuse it.
+SYNC_LOG = "logread | grep -E 'orbyt-sync|honk' | tail -n 40"
 # Release names that are no plain file name, as a misbehaving service
 # could give.
 NOT_FILE_NAMES = ("..", "r1/../..", "it's")
@@ -221,8 +227,13 @@ def test_sync_goes_through_the_proxy(
     router = stand_in.router
     tag = stand_in.publish()
     with isp.blocking(RELEASES[1]):
-        direct = f"uclient-fetch -q -T 10 -O /dev/null https://{RELEASES[0]}/repos/{REPOSITORY}"
-        assert router.returncode(f"{direct}/releases") != 0
+        # The router's direct path: a lifeline's, which honk's rules
+        # send direct.
+        direct = (
+            f"{as_lifeline(router, 'ntpd')} -q -T 10 -O /dev/null"
+            f" https://{RELEASES[0]}/repos/{REPOSITORY}/releases"
+        )
+        assert router.returncode(direct) != 0
         ok, said = stand_in.sync()
     assert ok, said
     assert f"{tag} is current" in said
@@ -240,14 +251,17 @@ def test_the_sync_waits_for_the_proxy(
         # honk stays enabled, its datapath gone until it starts again.
         router.run("/etc/init.d/honk stop")
         try:
+            router.run(f"rm -f {SYNC_OUT} {SYNC_STATUS}")
             router.detach(f"orbyt-sync >{SYNC_OUT} 2>&1; echo $? >{SYNC_STATUS}")
             until(
-                lambda: router.returncode("ip link show podman0") == 0,
-                timeout=BRIDGE_TIMEOUT,
-                what="the sync's container on podman0",
+                lambda: WAITING in (router.try_run(f"cat {SYNC_OUT}") or ""),
+                timeout=START_TIMEOUT,
+                what="the sync waiting for honk",
             )
-            # The container waits on a bridge honk does not hold.
-            assert router.returncode(f"test -e {LOCAL}/.incoming/ready") != 0
+            # The sync waits for the WAN honk does not hold yet, and
+            # asks nothing meanwhile.
+            time.sleep(WATCHED)
+            assert router.returncode(f"test -e {SYNC_STATUS}") != 0
             assert releases.downloads(stand_in.root, REPOSITORY, tag) == []
         finally:
             router.run("/etc/init.d/honk start")

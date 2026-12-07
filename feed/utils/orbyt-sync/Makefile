@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=orbyt-sync
 PKG_VERSION:=1
-PKG_RELEASE:=5
+PKG_RELEASE:=6
 
 PKG_MAINTAINER:=kiritantakechi <kiritantakechi@gmail.com>
 PKG_LICENSE:=GPL-2.0-only
@@ -13,16 +13,16 @@ define Package/orbyt-sync
   SECTION:=utils
   CATEGORY:=Utilities
   TITLE:=Local repository of releases, and upgrades from it
-  DEPENDS:=+orbyt-data +podman +flock +usign +ucert +ucode +ucode-mod-fs +ucode-mod-uclient +ucode-mod-uloop
+  DEPENDS:=+orbyt-data +flock +usign +ucert +ucode +ucode-mod-fs +ucode-mod-uclient +ucode-mod-uloop
   PKGARCH:=all
 endef
 
 define Package/orbyt-sync/description
   The device side of r4s-release-pipeline (D4): orbyt-sync fetches the newest
-  release through a container on podman's network, so honk routes it like the
-  LAN's traffic, into /mnt/data/repo, and activates it only once its signed
-  manifest, its files and its package indexes verify. apk installs from that
-  repository; orbyt-update upgrades to its image.
+  release into /mnt/data/repo, with the router's own traffic, which honk routes
+  by its rules, and activates it only once its signed manifest, its files and
+  its package indexes verify. apk installs from that repository; orbyt-update
+  upgrades to its image.
 endef
 
 define Package/orbyt-sync/conffiles

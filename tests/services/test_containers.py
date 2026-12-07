@@ -43,9 +43,8 @@ if TYPE_CHECKING:
 
 CAPABILITY = "services/containers"
 STORAGE = f"{MOUNT}/containers/storage"
-# How long orbyt-sync may take to give up on a release service it cannot
-# reach.
-SYNC_TIMEOUT = 300
+# How long the Pods' service may take to start the Pods and end.
+APPLY_TIMEOUT = 300
 EXPOSED_PORT = 8080
 FIREWALL_TIMEOUT = 30
 # Nothing of an app may be in the image (the app containers' spec).
@@ -281,21 +280,23 @@ def test_a_declaration_that_cannot_start_keeps_no_other_down(pod: Online) -> Non
 
 @spec(
     CAPABILITY,
-    "A container restarted after a service's container ended",
-    "A service's container ended",
+    "A container restarted after the service that started it ended",
+    "The Pods' service ended",
 )
-def test_the_network_s_dns_outlives_a_service_s_container(pod: Online) -> None:
+def test_the_network_s_dns_outlives_the_pods_service(pod: Online) -> None:
     router = pod.router
     app.wait_running(router)
-    # orbyt-sync runs a container on podman's network, and ends with it;
-    # procd then kills what is left in the service's cgroup. Nothing can
-    # be fetched here.
-    router.run("/etc/init.d/orbyt-sync restart")
+    # The Pods' service stops the Pods, and with the last container on
+    # podman's network its DNS server goes; it starts them again, the
+    # DNS server with them, and ends: procd then kills what is left in
+    # the service's cgroup.
+    router.run("/etc/init.d/orbyt-containers restart")
     until(
-        lambda: not router.pids("orbyt-sync"),
-        timeout=SYNC_TIMEOUT,
-        what="orbyt-sync ended",
+        lambda: not router.pids("orbyt-containers"),
+        timeout=APPLY_TIMEOUT,
+        what="orbyt-containers ended",
     )
+    app.wait_running(router)
     router.run(f"podman pod stop {app.POD} >/dev/null", timeout=120)
     router.run(f"podman pod start {app.POD} >/dev/null", timeout=120)
     app.wait_running(router)

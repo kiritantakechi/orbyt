@@ -1,12 +1,11 @@
 #!/bin/sh
 # orbyt-sync: keep the local repository of releases (r4s-release-pipeline D4).
 # Usage: orbyt-sync [--candidate]
-# A container on podman's network, so that honk routes its traffic as it does
-# the LAN's, fetches the newest release of the channel (orbyt-sync.main.channel,
-# or --candidate for pre-releases too) into /mnt/data/repo/.incoming/<tag>: the
-# asset set of the router's device, which upstream names after the board name
-# (board-model D10). The container gets the router's own programs read-only and
-# only that directory to write, and nothing it fetches is trusted: the release
+# fetch downloads the newest release of the channel (orbyt-sync.main.channel, or
+# --candidate for pre-releases too) into /mnt/data/repo/.incoming/<tag>, with the
+# router's own traffic, which honk routes by its rules (honk-router-traffic D5):
+# the asset set of the router's device, which upstream names after the board
+# name (board-model D10). Nothing it fetches is trusted: the release
 # becomes current only once its manifest's signature verifies with
 # /etc/usign/keys, the manifest is of a build for the router's device and lists
 # its upgrade image and its indexes, these match it, and every index verifies
@@ -26,8 +25,8 @@ REPO="${ORBYT_DATA}/repo"
 FETCH=/usr/libexec/orbyt-sync/fetch
 MANIFEST=/usr/libexec/orbyt-sync/manifest
 LOCK=/var/lock/orbyt-sync.lock
-# The container's root: mount points only, for the router's programs.
-MOUNTS="bin lib usr/bin usr/lib usr/libexec/orbyt-sync etc/ssl"
+# How long the first request waits for honk to hold the WAN.
+DATAPATH_SECONDS=120
 
 die() {
 	echo "orbyt-sync: $*" >&2
@@ -61,35 +60,30 @@ flock 9
 tagged=$(mktemp)
 trap 'rm -rf "${REPO:?}/.incoming"/* "${REPO:?}/.verified" "${tagged}"' EXIT
 
-mkdir -p "${REPO}/.incoming" "${REPO}/releases" "${REPO}/.root/tmp" \
-	"${REPO}/.root/releases" "${REPO}/.root/incoming"
-set --
-for mount in ${MOUNTS}; do
-	mkdir -p "${REPO}/.root/${mount}"
-	set -- "$@" --volume "/${mount}:/${mount}:ro"
-done
-# --rootfs takes the first argument after the options as the container's root.
-podman run --rm --network podman "$@" \
-	--volume "${REPO}/releases:/releases:ro" --volume "${REPO}/.incoming:/incoming" \
-	--rootfs "${REPO}/.root" "${FETCH}" "${api}" "${repository}" "${channel}" "${device}" \
-	/releases /incoming >"${tagged}" &
-container=$!
-# The container's first request waits for the word that the datapath holds the
-# bridge podman makes for it (firmware-hygiene D3): podman makes podman0 when the
-# container starts, and honk takes a device over only once it exists. Without
-# honk, nothing holds the bridge and nothing is waited for.
+mkdir -p "${REPO}/.incoming" "${REPO}/releases"
+# The root of the container earlier releases fetched in.
+rm -rf "${REPO:?}/.root"
+# No request leaves before the datapath that routes it: while honk is enabled,
+# the first waits for honk's programs on the WAN, which honk binds once the
+# default route is there, and none leaves if they do not come.
 if /etc/init.d/honk enabled 2>/dev/null; then
 	# shellcheck source=../../../../../net/honk/files/honk.sh
 	. /lib/functions/honk.sh
+	waited=0
 	# shellcheck disable=SC2310 # a predicate: its status is its answer
-	until honk_holds podman0 || ! kill -0 "${container}" 2>/dev/null; do
+	until wan=$(honk_wan) && honk_holds "${wan}" wan; do
+		[ "${waited}" -gt 0 ] || echo "orbyt-sync: waiting for honk to hold the WAN" >&2
+		[ "${waited}" -lt "${DATAPATH_SECONDS}" ] ||
+			die "honk holds no WAN: no release is fetched, the current one stays"
 		sleep 1
+		waited=$((waited + 1))
 	done
 fi
-: >"${REPO}/.incoming/ready"
-wait "${container}" || die "fetching the ${channel} release failed; the current release stays"
+"${FETCH}" "${api}" "${repository}" "${channel}" "${device}" "${REPO}/releases" \
+	"${REPO}/.incoming" >"${tagged}" ||
+	die "fetching the ${channel} release failed; the current release stays"
 tag=$(cat "${tagged}")
-# The tag the container printed names a directory: a plain file name, never . or ..
+# The tag fetch printed names a directory: a plain file name, never . or ..
 case "${tag}" in
 	'' | [!A-Za-z0-9]* | *[!A-Za-z0-9._-]*) die "the release name '${tag}' is no plain file name" ;;
 	*) ;;
@@ -98,14 +92,12 @@ release="${REPO}/releases/${tag}"
 
 if [ ! -d "${release}" ]; then
 	incoming="${REPO}/.incoming/${tag}"
-	# The release takes shape where the container cannot reach, from what is
-	# verified there: copies of the manifest and its signature, as what the
-	# container left may be a link it could point elsewhere later; then only what
-	# the manifest names.
+	# The release takes shape apart from what was downloaded, of what verifies
+	# alone: the manifest and its signature, then only what the manifest names.
 	verified="${REPO}/.verified"
 	rm -rf "${verified}"
 	mkdir -p "${verified}/targets"
-	cp "${incoming}/manifest.json" "${incoming}/manifest.json.sig" "${verified}/" ||
+	mv "${incoming}/manifest.json" "${incoming}/manifest.json.sig" "${verified}/" ||
 		die "${tag}: the manifest is incomplete"
 	usign -V -q -m "${verified}/manifest.json" -x "${verified}/manifest.json.sig" \
 		-P /etc/usign/keys || die "${tag}: manifest.json is not signed by a trusted key"
