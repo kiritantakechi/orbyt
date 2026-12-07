@@ -9,11 +9,13 @@
 # each stage, the host's and each board's. A compiler cache's stage is its key without the settings
 # hash and the run, the last two fields, so that a board id with a hyphen is one
 # stage (release-integrity D6). A run on the default branch also deletes every
-# cache of a branch that no longer exists or that is merged into it, as the
-# compare API finds it behind the default branch or identical (build-integrity
-# D6), and of a pull request that is closed. Caches go by id or by ref, never by
-# key alone, which other refs' caches may share. A cache GitHub evicted
-# meanwhile is gone either way.
+# cache of a branch that no longer exists or that is merged into it, and of a
+# pull request that is closed. A branch is merged when the compare API finds it
+# behind the default branch or identical (build-integrity D6), or when a merged
+# pull request's head is the branch's head: a rebase or squash merge writes new
+# commits on the default branch and leaves the branch diverged from it. Caches
+# go by id or by ref, never by key alone, which other refs' caches may share. A
+# cache GitHub evicted meanwhile is gone either way.
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
@@ -55,21 +57,28 @@ done
 
 default=$(gh api "repos/${GH_REPO}" --jq .default_branch)
 [ "${GITHUB_REF}" = "refs/heads/${default}" ] || exit 0
-branches=$(gh api --paginate "repos/${GH_REPO}/branches" --jq '.[].name')
+# Each branch as its name and its head, one a line.
+branches=$(gh api --paginate "repos/${GH_REPO}/branches" --jq '.[] | "\(.name) \(.commit.sha)"')
 refs=$(gh cache list --limit 1000 --json ref --jq '[.[].ref] | unique | .[]')
 for ref in ${refs}; do
 	case "${ref}" in
 		"refs/heads/${default}") continue ;;
 		refs/heads/*)
 			name=${ref#refs/heads/}
-			if printf '%s\n' "${branches}" | grep -Fqx -- "${name}"; then
+			head=$(printf '%s\n' "${branches}" | awk -v name="${name}" '$1 == name { print $2 }')
+			if [ -z "${head}" ]; then
+				why="deleted"
+			else
 				status=$(gh api "repos/${GH_REPO}/compare/${default}...${name}" --jq .status)
 				case "${status}" in
 					behind | identical) why="merged into ${default}" ;;
-					*) continue ;;
+					*)
+						merged=$(gh api "repos/${GH_REPO}/pulls" -X GET -f state=closed -f per_page=100 \
+							-f "head=${GH_REPO%%/*}:${name}" --jq '.[] | select(.merged_at != null) | .head.sha')
+						printf '%s\n' "${merged}" | grep -Fqx -- "${head}" || continue
+						why="merged into ${default} by its pull request"
+						;;
 				esac
-			else
-				why="deleted"
 			fi
 			;;
 		refs/pull/*/merge)

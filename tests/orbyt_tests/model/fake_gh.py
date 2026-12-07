@@ -5,21 +5,33 @@ scripts/cache-prune.sh and scripts/release-publish.sh (build-integrity
 D5, D6; release-integrity D6; release-freshness D2) as GitHub's API
 would for the repository a JSON file describes: its caches, which it
 deletes as they are deleted, so that a test reads which are left; its
-branches and their heads; how two commits compare. A release it is
+branches and their heads; the heads of the pull requests merged from
+each branch; how two commits compare. A release it is
 asked to create it records instead, its arguments in gh.args beside the
 file. ``orbyt_tests.model.github`` installs it as gh, which runs it
 with the repository's file, then gh's arguments.
 """
 
+import itertools
 import json
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
+# When the stand-in's pull requests were merged: any time will do.
+MERGED_AT = "2026-01-01T00:00:00Z"
+
 
 def _option(args: list[str], name: str) -> str | None:
     return args[args.index(name) + 1] if name in args else None
+
+
+def _fields(args: list[str]) -> dict[str, str]:
+    """Return the fields a call passes with -f, by name."""
+    return dict(
+        value.split("=", 1) for flag, value in itertools.pairwise(args) if flag == "-f"
+    )
 
 
 def _answer(args: list[str], value: object) -> None:
@@ -47,7 +59,22 @@ def _api(github: dict[str, Any], args: list[str]) -> None:
         size = sum(cache["size"] for cache in github["caches"])
         _answer(args, {"active_caches_size_in_bytes": size})
     elif path == f"{base}/branches":
-        _answer(args, [{"name": name} for name in github["branches"]])
+        heads = github["heads"]
+        _answer(
+            args,
+            [
+                {"name": name, "commit": {"sha": heads.get(name, github["head"])}}
+                for name in github["branches"]
+            ],
+        )
+    elif path == f"{base}/pulls" and _fields(args).get("state") == "closed":
+        # A branch's closed pull requests (head=owner:branch), of which
+        # the repository describes the merged ones.
+        branch = _fields(args)["head"].split(":", 1)[1]
+        merged = github["merged"].get(branch, [])
+        _answer(
+            args, [{"merged_at": MERGED_AT, "head": {"sha": sha}} for sha in merged]
+        )
     elif path.startswith(f"{base}/git/ref/heads/"):
         name = path.removeprefix(f"{base}/git/ref/heads/")
         _answer(args, {"object": {"sha": github["heads"].get(name, github["head"])}})
