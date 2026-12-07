@@ -28,15 +28,26 @@ from orbyt_tests.model.outputs import (
 # The signed build's upgrade image, among its files.
 SIGNED_UPGRADE = "targets/*-sysupgrade.tar.gz"
 SIGNED_ENV = "ORBYT_SIGNED"
+# The emulator's files, which scripts/test.sh makes and names.
+EMULATION_ENV = "ORBYT_EMU_DIR"
 
 
 @pytest.fixture(scope="session")
 def emulation_dir() -> Path:
     """Return the directory emu-prepare made from the image under test.
 
-    scripts/test.sh passes it in.
+    scripts/test.sh passes it in; a test run without it fails at once,
+    saying where it runs (unit-tests-early D3).
     """
-    return Path(os.environ["ORBYT_EMU_DIR"])
+    directory = os.environ.get(EMULATION_ENV, "")
+    if not directory:
+        pytest.fail(
+            f"{EMULATION_ENV} is not set: a test of a build runs under"
+            " 'just test <board> [profile]'; 'just unit-test' runs the unit"
+            " tests that need none",
+            pytrace=False,
+        )
+    return Path(directory)
 
 
 @pytest.fixture(scope="session")

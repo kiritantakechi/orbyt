@@ -1,5 +1,6 @@
 # Code standards (r4s-build-foundation D12) on every push and pull request:
-# `just check` with the quality devShell. No paths filter, so documentation-only
+# `just check` with the quality devShell, then the unit tests that need no build
+# (`just unit-test`, unit-tests-early D1). No paths filter, so documentation-only
 # changes are checked as well. The whole history is fetched because gitleaks
 # scans it. Weekly, github-audit reads back the settings the release pipeline
 # relies on (r4s-release-pipeline D7), which no push changes.
@@ -49,6 +50,11 @@ jobs:
         # has its one test (or is verified elsewhere), which build.yml's
         # system-test runs.
         run: nix develop .#quality -c just check
+
+      # The unit tests that need no build, hours before the build's
+      # system suite runs them all (unit-tests-early D1).
+      - name: Unit tests
+        run: nix develop .#quality -c just unit-test
 
       - if: always() && steps.uv-cache.outputs.cache-hit != 'true'
         uses: ./.github/actions/uv-cache

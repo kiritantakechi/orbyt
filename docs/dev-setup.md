@@ -103,7 +103,7 @@ Notes:
 
 - Commands that need an FHS environment enter it themselves; you do not need to enter it manually. Build-related commands enter `orbyt-build-fhs`; tests and `env-report` enter `orbyt-test-fhs` (which contains all the tools of the build environment).
 - Running these commands directly on macOS fails immediately with a hint and creates no directories.
-- `just check` and `just fmt` run on any host; see `docs/conventions.md` for the rules.
+- `just check` and `just fmt` run on any host; see `docs/conventions.md` for the rules. `just unit-test` runs the unit tests that need no build, in seconds, on any Linux host; `just test` runs them all.
 - Keep the tests off the work volume: `ORBYT_TESTDIR`, by default `~/.cache/orbyt/test`, is a directory on the VM's own disk. The loop-mounted volume reaches its SSD through the host, and a flush there waits until the host has written everything it holds for the volume, a minute for a gigabyte. ext4 flushes with every journal commit, so a test's burst of writes stalls every writer on the volume for seconds, the emulator with its disks too, and the router then misses its network deadlines. The VM's own disk flushes the same gigabyte in half a second. `scripts/workdir-mount.sh` also has the loop device use direct I/O, so the VM does not cache the volume a second time, and small dirty-page limits in the VM (`vm.dirty_bytes` of 256 MB, `vm.dirty_background_bytes` of 64 MB, in `/etc/nixos/configuration.nix`) keep writes from piling up in it.
 - Run one heavy job on the VM at a time: a build, or one board's tests.
 

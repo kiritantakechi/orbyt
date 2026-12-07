@@ -23,6 +23,10 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
+# Network namespaces, and the sandbox's dnsmasq and openssl
+# (unit-tests-early D2).
+pytestmark = pytest.mark.test_environment
+
 # How long the servers of a test may take to listen.
 LISTEN_TIMEOUT = 10
 SERVER = ("192.0.2.200", "2001:db8:1::200")
