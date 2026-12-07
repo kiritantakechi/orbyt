@@ -56,6 +56,11 @@ image-audit image:
 test board profile="dev" *args:
     scripts/test.sh "$@"
 
+# Run the unit tests that need no build (any Linux host)
+[group('test')]
+unit-test *args:
+    scripts/unit-test.sh "$@"
+
 # Open the host kernel's PPP to the test sandbox, after each VM restart (root)
 [group('test')]
 sandbox-prepare:

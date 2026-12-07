@@ -19,6 +19,10 @@ from orbyt_tests.model.repository import REPO_DIR
 if TYPE_CHECKING:
     from pathlib import Path
 
+# The script enters orbyt-build-fhs, which orbyt-test-fhs satisfies
+# (unit-tests-early D2).
+pytestmark = pytest.mark.test_environment
+
 SCRIPT = REPO_DIR / "scripts" / "toolchain-key.sh"
 # The target and subtarget the profiles' configuration selects
 # (config/target.seed).

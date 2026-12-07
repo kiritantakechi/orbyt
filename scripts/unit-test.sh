@@ -1,0 +1,18 @@
+#!/bin/sh
+# unit-test: run the unit tests that need no build.
+# Usage: scripts/unit-test.sh [pytest args]
+# tests/unit without the tests that need a build's emulator files, the build
+# tree or orbyt-test-fhs, which only 'just test' provides (unit-tests-early
+# D1, D2): with the tools of the quality devShell, on any Linux host, and on
+# NixOS inside orbyt-test-fhs (quality_prelude). CI's check job runs it on
+# every push and pull request, before any build.
+set -eu
+# shellcheck source=scripts/lib/core.sh
+. "$(dirname -- "$0")/lib/core.sh"
+
+# The marks of what 'just test' alone can run (tests/orbyt_tests/model/markers.py).
+DESELECTED='not emulation and not test_environment and not build_tree'
+
+quality_prelude "$@"
+cd tests
+exec uv run --locked pytest unit -m "${DESELECTED}" -p no:cacheprovider "$@"

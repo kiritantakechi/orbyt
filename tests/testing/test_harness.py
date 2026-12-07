@@ -496,6 +496,50 @@ def test_ci_runs_the_build_tree_tests_where_the_tree_is() -> None:
     assert names.index("Build firmware") < names.index("Build tree tests")
 
 
+# What just unit-test deselects: the marks of what only just test runs
+# (unit-tests-early D2), as scripts/unit-test.sh names them.
+UNIT_TEST = REPO_DIR / "scripts" / "unit-test.sh"
+NEEDS_BUILD = ("emulation", "test_environment", "build_tree")
+# A collection run inside a test run writes no cache of its own.
+COLLECT = ("-p", "no:cacheprovider")
+
+
+def _collected(*args: str) -> set[str]:
+    """Return the tests pytest collects from tests/ with ``args``."""
+    result = subprocess.run(
+        [sys.executable, "-m", "pytest", "--collect-only", "-q", *COLLECT, *args],
+        cwd=TESTS_DIR,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return {line for line in result.stdout.splitlines() if "::" in line}
+
+
+@spec(
+    CAPABILITY, "Unit tests that need no build", "The unit tests in the check workflow"
+)
+def test_the_check_workflow_runs_the_unit_tests_that_need_no_build() -> None:
+    workflow = REPO_DIR / ".github" / "workflows" / "check.yml"
+    jobs = cast("dict[str, Any]", yaml.safe_load(workflow.read_text()))["jobs"]
+    runs = [step.get("run", "") for step in jobs["check"]["steps"]]
+    # In the job main's rules require, after the code standards, with no
+    # build before it.
+    assert runs.index("nix develop .#quality -c just check") < runs.index(
+        "nix develop .#quality -c just unit-test"
+    )
+    (selection,) = re.findall(
+        r"^DESELECTED='([^']*)'$", UNIT_TEST.read_text(), re.MULTILINE
+    )
+    assert selection == " and ".join(f"not {mark}" for mark in NEEDS_BUILD)
+    early = _collected("unit", "-m", selection)
+    assert early
+    assert not early & _collected("unit", "-m", " or ".join(NEEDS_BUILD))
+    # A module whose fixtures read a build's emulator files is marked by
+    # them, with no mark of its own.
+    assert _collected("unit/test_releases.py") <= _collected("unit", "-m", "emulation")
+
+
 # A detached command that ends without the reboot the harness then waits
 # for.
 NEVER_REBOOTING = "this command ends without a reboot"
