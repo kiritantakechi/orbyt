@@ -1230,6 +1230,18 @@ What the patch does: honk writes 2 only when the interface's `accept_ra` is not 
 
 Verification log: 2026-12-07, in the cloud: honk-core's sysctl tests pass with the patch (6, the new `accept_ra_of_zero_is_left_alone` among them). On the emulated routers, network/transparent-proxy's test reads `accept_ra` on `pppoe-wan` while honk holds it, and the WAN's routes.
 
+### honk: pooled connections from a lost address dropped
+
+Patch: `feed/net/honk/patches/011-pool-drop-connections-from-an-address-the-host-no-longer-has.patch`, for daeuniverse/honk.
+
+Problem: honk keeps connections to its nodes in a pool: bare ones, connected to the node, for 60 s after their last use, and ready ones, whose handshake to a target is done, for 30 s. A connection keeps the local address it was dialed from. Once the host loses that address, the connection sends nothing more: the kernel finds no route from that source and only retransmits. The socket shows neither an error nor the node's close, so honk's checks before reuse keep it, and the flow that takes it waits out its timeout; a ready entry skips the handshake, so the flow's own request goes into it.
+
+Why it matters here: every PPPoE redial gives `pppoe-wan` a new address, and the first proxied flows after it, the LAN's and, since honk-router-traffic, the router's own, could stall. PR run 47833075294 showed it on the R4S: the router's fetch of a proxied target shortly after a redial failed, and no connection for it reached the node (network/transparent-proxy, "The WAN after a redial").
+
+What the patch does: on the network change honk's interface watcher reports, when a bound interface's addresses or the default route change, the pool drops every connection, bare or ready, whose local address is not among the host's (`getifaddrs`). A connection whose address cannot be read stays, and so does every one when the host's addresses cannot be read. Unit tests cover the drop and the read; the outbound design, in English and both Chinese pages, says when connections go.
+
+Verification log: 2026-12-07, in the cloud: honk-core's pool tests pass with the patch (39, the two new ones among them), and its control-plane tests pass but for two of the UDP endpoint that fail there without the patch too. On the emulated routers, the redial test fetches a proxied target from the router twice before the redial, so that a ready connection is pooled, and once right after.
+
 ## Prepared for upstream, not carried
 
 ### EROFS compression algorithm
