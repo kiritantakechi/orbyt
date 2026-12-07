@@ -141,7 +141,8 @@ def _endpoint(
     router = Router.__new__(Router)
     requests: list[dict[str, object]] = []
 
-    def http(path: str, *, data: bytes) -> tuple[int, str]:
+    def http(path: str, *, data: bytes, timeout: float) -> tuple[int, str]:
+        del timeout  # test_a_call_waits_as_long_as_it_is_told
         assert path == "/ubus"
         requests.append(json.loads(data))
         return HTTPStatus.OK, json.dumps(answer)
@@ -165,6 +166,21 @@ def test_a_call_answers_ubus_s_status_and_data(
             "params": ["f" * 32, "luci.orbyt", "slots", {}],
         }
     ]
+
+
+def test_a_call_waits_as_long_as_it_is_told(monkeypatch: pytest.MonkeyPatch) -> None:
+    router = Router.__new__(Router)
+    waited: list[float] = []
+
+    def http(path: str, *, data: bytes, timeout: float) -> tuple[int, str]:
+        del path, data
+        waited.append(timeout)
+        return HTTPStatus.OK, json.dumps({"jsonrpc": "2.0", "id": 1, "result": [0]})
+
+    monkeypatch.setattr(router, "http", http)
+    router.ubus("f" * 32, "luci.orbyt", "release_check")
+    router.ubus("f" * 32, "luci.orbyt", "release_check", timeout=120)
+    assert waited == [30, 120]
 
 
 def test_a_call_without_data_answers_its_status(
