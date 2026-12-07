@@ -27,7 +27,7 @@
 
 ### D1: honk binds the default route's interface
 
-The firmware's settings say `wan_interface: auto`. honk then binds pppoe-wan while it carries the default route, binds the new pppoe-wan a redial makes, and binds nothing while there is no default route. The router's TCP and UDP out of the WAN are routed by the same rules as the LAN's, after the firmware's own (D2): a proxied connection is taken into honk and dialed through the node, a direct one leaves as before. Connections that come in from the WAN to the router are answered direct: honk's `wan_ingress` records them, and its `wan_egress` passes their replies.
+The firmware's settings say `wan_interface: auto`. honk then binds pppoe-wan while it carries the default route, binds the new pppoe-wan a redial makes, and binds nothing while there is no default route. On the LAN side it binds a bridge's ports with the bridge, as it did before; the Ethernet port PPPoE runs on is no LAN-side port and stays unbound. The router's TCP and UDP out of the WAN are routed by the same rules as the LAN's, after the firmware's own (D2): a proxied connection is taken into honk and dialed through the node, a direct one leaves as before. Connections that come in from the WAN to the router are answered direct: honk's `wan_ingress` records them, and its `wan_egress` passes their replies.
 
 Alternatives considered: `wan_interface: pppoe-wan` (the PPPoE device's name; `auto` names whatever carries the default route, the same route the router's traffic takes); a TPROXY rule in the firewall's output chain with policy routing (a second datapath beside honk's, which the maintainer asked not to patch in).
 

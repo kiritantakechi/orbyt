@@ -25,7 +25,6 @@ import pytest
 from orbyt_tests import spec
 from orbyt_tests.device.router import SSH_PORT
 from orbyt_tests.model.poll import until
-from orbyt_tests.sandbox.isp import WAN_PREFIX
 from orbyt_tests.sandbox.net import DIRECT_TARGET, PROXIED_TARGET, PROXY, WAN_DEVICE
 from orbyt_tests.sandbox.netprobe import HTTP_PORT, PORT
 from orbyt_tests.services import app
@@ -66,8 +65,12 @@ if TYPE_CHECKING:
 
 CAPABILITY = "network/transparent-proxy"
 BIND_TIMEOUT = 60
-# The interfaces honk may bind: the LAN side, and the WAN, pppoe-wan.
-BINDABLE = {"br-lan", "podman0", "tailscale0", WAN_DEVICE}
+# The LAN side honk binds; it binds the ports of a bridge with it.
+LAN_SIDE = ("br-lan", "podman0", "tailscale0")
+BRIDGE_PORTS = (
+    "for root in br-lan podman0;"
+    " do ls /sys/class/net/$root/brif 2>/dev/null; done; true"
+)
 # The port the WireGuard interface listens on once it is changed.
 MOVED_PORT = WG_PORT + 1
 # honk's word that it has applied a reload of its configuration.
@@ -163,6 +166,20 @@ def _fetched(router: Router, address: str, command: str = "uclient-fetch") -> An
     return json.loads(router.run(f"{command} -qO- http://{host}:{HTTP_PORT}/"))
 
 
+def _own_ipv6(router: Router) -> set[ipaddress.IPv6Address]:
+    """Return the router's global IPv6 addresses.
+
+    netifd's routes out each name a source prefix, the WAN's or the
+    delegated one, so the kernel picks a source by RFC 6724's rules
+    without an outgoing interface: the WAN's address or br-lan's.
+    """
+    shown = router.run("ip -6 -o addr show scope global")
+    return {
+        ipaddress.IPv6Address(address)
+        for address in re.findall(r"\binet6 ([0-9a-f:]+)/", shown)
+    }
+
+
 def _log_mark(router: Router) -> str:
     """Write a mark of the test's into the router's log; return it."""
     mark = f"orbyt-test-{uuid.uuid4().hex[:12]}"
@@ -185,19 +202,23 @@ def _init(router: Router, session: str, action: str) -> None:
 
 
 @spec(CAPABILITY, "Bind the LAN side and the WAN", "Check programs on each interface")
-def test_honk_binds_the_lan_and_the_wan(proxy: Online) -> None:
+def test_honk_binds_the_lan_and_the_wan(proxy: Online, board: Board) -> None:
     router = proxy.router
     assert hooks(router, "br-lan") == PROXY_HOOKS_L2
     wan = hooks(router, WAN_DEVICE)
     assert wan_holds(wan, EINAT, QOSIFY, PROXY_WAN_HOOKS), wan
-    # The default route's device, which honk takes for its WAN, and no
-    # device beside those it binds: not the Ethernet port PPPoE runs on.
+    # The default route's device, which honk takes for its WAN.
     assert router.run(". /lib/functions/honk.sh && honk_wan") == WAN_DEVICE
+    # No device beside those: the LAN side with its bridges' ports, and
+    # pppoe-wan, never the Ethernet port PPPoE runs on.
     shown = router.run("bpftool net show")
-    bound = set(
-        re.findall(r"^(\S+)\(\d+\) tcx/\w+ (?:lan|wan)_\w+_l[23] ", shown, re.MULTILINE)
+    bound = re.findall(
+        r"^(\S+)\(\d+\) tcx/\w+ (lan|wan)_\w+_l[23] ", shown, re.MULTILINE
     )
-    assert {"br-lan", WAN_DEVICE} <= bound <= BINDABLE, shown
+    lan_side = {*LAN_SIDE, *router.run(BRIDGE_PORTS).split()}
+    assert {name for name, side in bound if side == "lan"} <= lan_side, shown
+    assert {name for name, side in bound if side == "wan"} == {WAN_DEVICE}, shown
+    assert board.wan.device not in {name for name, _ in bound}, shown
 
 
 @spec(
@@ -232,10 +253,8 @@ def test_router_traffic_to_a_proxied_target_goes_through_the_node(
 def test_router_traffic_to_a_direct_target_goes_direct(proxy: Online) -> None:
     router = proxy.router
     assert _fetched(router, DIRECT_TARGET[0])["address"] == proxy.wan_address
-    # Over IPv6 from the WAN's own address, which odhcp6c took from the
-    # ISP's advertisement.
     seen = ipaddress.IPv6Address(_fetched(router, DIRECT_TARGET[1])["address"])
-    assert seen in ipaddress.IPv6Network(WAN_PREFIX), seen
+    assert seen in _own_ipv6(router), seen
 
 
 @spec(CAPABILITY, "Bind the LAN side and the WAN", "The WAN after a redial")
@@ -302,7 +321,7 @@ def test_the_wan_s_ipv6_stays_odhcp6c_s(proxy: Online) -> None:
     # alone, as odhcp6c reported them, which carry the router out.
     assert router.run("ip -6 route show proto ra") == ""
     seen = ipaddress.IPv6Address(_fetched(router, DIRECT_TARGET[1])["address"])
-    assert seen in ipaddress.IPv6Network(WAN_PREFIX), seen
+    assert seen in _own_ipv6(router), seen
 
 
 @spec(
