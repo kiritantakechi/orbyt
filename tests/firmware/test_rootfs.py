@@ -27,8 +27,12 @@ if TYPE_CHECKING:
 
 CAPABILITY = "firmware/rootfs"
 # Digest of every file of the read-only root, independent of the overlay
-# above it.
+# above it. It reads and decompresses the whole image, after a reboot
+# with none of it cached; on a runner 1.4 times slower than usual that
+# took longer than the harness's default 60 s (run 47845638802), so it
+# has room for one 1.8 times slower and more.
 ROM_DIGEST = "find /rom -xdev -type f | sort | xargs sha256sum | sha256sum"
+ROM_DIGEST_TIMEOUT = 180
 # The SoC's boot ROM reads the loader (DRAM setup and SPL) from sector
 # 64 of the boot disk, and SPL reads the U-Boot FIT from sector 16384.
 LOADER_SECTOR, UBOOT_SECTOR = 64, 16384
@@ -103,13 +107,13 @@ def test_overlay_is_compressed_f2fs(router: Router) -> None:
 
 @spec(CAPABILITY, "Factory reset clears only the writable layer", "Factory reset")
 def test_factory_reset_only_clears_the_overlay(router: Router) -> None:
-    rom = router.run(ROM_DIGEST)
+    rom = router.run(ROM_DIGEST, timeout=ROM_DIGEST_TIMEOUT)
     router.run("uci set system.@system[0].hostname=changed && uci commit system")
     router.run("touch /root/user-file && sync")
     router.reboot("firstboot -y && reboot")
     assert router.run("uci get system.@system[0].hostname") == DEFAULT_HOSTNAME
     assert router.returncode("[ -e /root/user-file ]") != 0
-    assert router.run(ROM_DIGEST) == rom
+    assert router.run(ROM_DIGEST, timeout=ROM_DIGEST_TIMEOUT) == rom
     assert _mount(router, "/overlay")[1] == "f2fs"
 
 
