@@ -45,6 +45,9 @@ class Repository:
     # Each branch's head commit, by its name; HEAD for a branch it does
     # not name.
     heads: dict[str, str] = field(default_factory=dict)
+    # The heads of the pull requests merged from each branch, by its
+    # name: a branch merged by rebase or squash is diverged from main.
+    merged: dict[str, list[str]] = field(default_factory=dict)
     # How two commits compare, by the compare API's path for them
     # (compared): its status and the files between them.
     changes: dict[str, dict[str, object]] = field(default_factory=dict)

@@ -141,16 +141,30 @@ def test_the_commit_a_build_names(tmp_path: Path, change: str) -> None:
     assert result.stdout == f"{commit}{'-dirty' if dirty else ''}\n"
 
 
+# A commit a branch moved to after its pull request merged.
+MOVED_ON = "c" * 40
+
+
 @spec(CAPABILITY, "Caches of ended branches deleted", "A merged branch")
 def test_main_deletes_merged_branches_caches(tmp_path: Path) -> None:
     compare = {
         "merged": "behind",
         "identical": "identical",
+        # Merged by rebase or squash: new commits on main, so the branch
+        # is diverged from it, and its head is its pull request's.
+        "rebased": "diverged",
+        # Its pull request merged by rebase, then a commit more: a
+        # branch still in use.
+        "moved-on": "diverged",
         "ahead": "ahead",
         "diverged": "diverged",
     }
     repository = Repository(
-        branches=["main", *compare], compare=compare, pulls={"1": "open"}
+        branches=["main", *compare],
+        compare=compare,
+        pulls={"1": "open"},
+        heads={"moved-on": MOVED_ON},
+        merged={"rebased": [HEAD], "moved-on": [HEAD]},
     )
     for branch in (*compare, "deleted"):
         repository.cache(f"refs/heads/{branch}", f"dl-{branch}")
@@ -161,12 +175,13 @@ def test_main_deletes_merged_branches_caches(tmp_path: Path) -> None:
         tmp_path, repository, "cache-prune.sh", "toolchain-1", ref=MAIN
     )
     assert result.returncode == 0, result.stderr
-    # A branch merged into main, or one deleted, keeps no cache; the
-    # others stay.
+    # A branch merged into main, however it was merged, or one deleted,
+    # keeps no cache; the others stay.
     assert sorted(ref for ref, _ in left) == [
         "refs/heads/ahead",
         "refs/heads/diverged",
         MAIN,
+        "refs/heads/moved-on",
         "refs/pull/1/merge",
     ]
 
