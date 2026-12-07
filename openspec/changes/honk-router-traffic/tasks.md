@@ -1,6 +1,6 @@
 # Tasks
 
-## 1. honk (design D1 to D4, D6)
+## 1. honk (design D1 to D4, D6, D8)
 
 - [x] 1.1 The init's settings give honk `wan_interface: auto`; its entry routes the lifelines direct ahead of the configuration: `pname(udhcpc, odhcp6c, ntpd)`, `pname(tailscaled, cloudflared)`, and UDP from each WireGuard interface's `listen_port`; a change of the network configuration reloads honk, and so does the config push's reload of the network.
 
@@ -18,6 +18,10 @@
 
   Verify: `honk_wan` under a stand-in `ip` picks the lowest metric's device, and prints nothing without a default route.
 
+- [x] 1.5 Patch 011: on a network change, honk's connection pool drops the connections whose local address the host no longer has; honk's outbound design follows.
+
+  Verify: honk-core's pool tests pass, the two new ones among them; the redial test of network/transparent-proxy fetches a proxied target from the router right after the redial, with a pooled connection from the old address.
+
 ## 2. The release sync (design D5)
 
 - [x] 2.1 `orbyt-sync` runs `fetch` on the router, after waiting up to 120 s for honk's WAN programs while honk is enabled, and says that it waits; the container, `repo/.root`, the readiness file and the dependency on podman go.
@@ -30,7 +34,7 @@
 
   Verify: `just check` passes, spec-coverage counting every new scenario covered; the unit tests pass.
 
-- [x] 3.2 `docs/ops.md` (what honk's rules route), `docs/services.md`, `docs/release-flow.md`, `docs/patches.md` (patches 009 and 010; the podman and netavark patches' reasons without the sync's container); the configuration templates' comments.
+- [x] 3.2 `docs/ops.md` (what honk's rules route), `docs/services.md`, `docs/release-flow.md`, `docs/patches.md` (patches 009, 010 and 011; the podman and netavark patches' reasons without the sync's container); the configuration templates' comments.
 
   Verify: `just check` passes.
 

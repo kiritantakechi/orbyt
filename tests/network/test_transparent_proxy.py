@@ -259,6 +259,13 @@ def test_router_traffic_to_a_direct_target_goes_direct(proxy: Online) -> None:
 
 @spec(CAPABILITY, "Bind the LAN side and the WAN", "The WAN after a redial")
 def test_honk_binds_the_new_wan_after_a_redial(proxy: Online) -> None:
+    # A second flow to the target within a minute has honk pool a ready
+    # connection to it through the node, from the session's address. The
+    # redial takes that address away; honk drops the connection (honk
+    # patch 011) rather than hand it to the next flow, which waited out
+    # its timeout on it. A slow redial may outlast the pool's 30 s.
+    for _ in range(2):
+        assert _fetched(proxy.router, PROXIED_TARGET[0])["address"] == PROXY[0]
     proxy.redial()
     # Online waits for honk's WAN programs on the new pppoe-wan beside
     # einat's and qosify's, and times the wait from the new session.

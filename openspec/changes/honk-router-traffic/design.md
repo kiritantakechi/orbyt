@@ -83,6 +83,12 @@ honk's check also requires its WAN programs on the default route's interface, wh
 - services/containers: the network's DNS outlives the Pods' own service, which starts the Pods and ends.
 - The datapath helpers wait for honk on pppoe-wan wherever honk runs (a dial, a redial, honk's start).
 
+### D8: honk drops pooled connections from an address the host lost (honk patch 011)
+
+honk keeps connections to its nodes in a pool: bare ones, connected to the node, for 60 s, and ready ones, whose handshake to a target is done, for 30 s after their last use. A connection keeps the local address it was dialed from. A redial gives pppoe-wan a new address, and a pooled connection from the old one sends nothing more: the kernel finds no route from that source and only retransmits, while the socket shows neither an error nor the node's close, so honk's checks before reuse keep it. The first flow that took it, the router's or the LAN's, waited out its timeout (PR run 47833075294, R4S: the router's fetch of a proxied target shortly after a redial failed). On the network change its interface watcher reports, honk now drops every pooled connection whose local address the host no longer has (`getifaddrs`); one whose address cannot be read stays. honk's outbound design (English and Chinese) says so; unit tests cover the drop.
+
+Alternatives considered: restarting honk on every redial (drops every flow and the DNS cache for a pool's sake); disabling the pool (`HONK_POOL_DISABLE`: a round trip more for every proxied flow); a check of the local address at each reuse (a syscall per flow for an event that comes with a notice of its own).
+
 ## Risks / Trade-offs
 
 - [honk's `wan_ingress` runs for every packet the WAN receives, forwarded ones too: a parse and a flow-state lookup each] → the cost of taking the router's own traffic. The emulator's suites show behaviour, not throughput; the maintainer measures on a board.
@@ -91,4 +97,4 @@ honk's check also requires its WAN programs on the default route's interface, wh
 - [With ingress shaping configured and qosify's classifier first, qosify hands the WAN's packets to its ifb before honk's `wan_ingress` sees them] → honk then learns no inbound UDP flow to the router, and the replies to such a flow follow the rules; the router's own UDP servers (WireGuard, Tailscale) go direct by D2 whatever.
 - [`pname()` without kernel argv capture falls back to the thread's name] → the lifelines' names are their processes' thread names too.
 - [A WAN that is an Ethernet device present at boot, a DHCP WAN, keeps the kernel's `accept_ra` of 1, which honk raises to 2 as upstream does] → Orbyt's WAN is PPPoE (r4s-ebpf-datapath D7), whose device every dial makes anew with the default of 0; a DHCP WAN would need its own line in the sysctl file.
-- [Patches 009 and 010 change documented upstream behaviour] → each in the form upstream could take, with its tests and documents; `Pending` until the maintainer decides.
+- [Patches 009, 010 and 011 change documented upstream behaviour] → each in the form upstream could take, with its tests and documents; `Pending` until the maintainer decides.

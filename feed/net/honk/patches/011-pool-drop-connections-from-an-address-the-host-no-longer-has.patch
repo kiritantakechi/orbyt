@@ -1,0 +1,243 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Tue, 8 Dec 2026 00:30:00 +0800
+Subject: [PATCH] pool: drop connections from an address the host no longer has
+
+A pooled connection keeps the local address it was dialed from. Once
+the host loses that address, as a PPPoE client does at every redial
+when the new session brings a new one, the connection sends nothing
+more: the kernel finds no route from that source and only retransmits.
+The socket reports neither an error nor the peer's close, so the checks
+before reuse keep it, and a flow that takes it, a Ready entry above all,
+whose handshake is skipped, waits out its timeout. Ready entries live
+30 s after their last use and Bare ones 60 s, so the first proxied
+flows after a redial can stall.
+
+On a network change, which the interface watcher reports when a bound
+interface's addresses or the default route change, the pool now drops
+every entry, Bare or Ready, whose local address is not among the
+host's (getifaddrs). An entry whose local address cannot be read stays,
+and so does every entry when the host's addresses cannot be read. Unit
+tests cover the drop and the read of the host's addresses; the
+outbound design, in English and both Chinese pages, says when entries
+go.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ crates/honk-core/src/control/runtime.rs |   8 ++
+ crates/honk-core/src/pool.rs            | 107 +++++++++++++++++++++++-
+ doc/en/design/outbound.md               |   6 ++
+ doc/zh-TW/design/outbound.md            |   5 ++
+ doc/zh/design/outbound.md               |   5 ++
+ 5 files changed, 130 insertions(+), 1 deletion(-)
+
+diff --git a/crates/honk-core/src/control/runtime.rs b/crates/honk-core/src/control/runtime.rs
+index ff4e1e9..07e3862 100644
+--- a/crates/honk-core/src/control/runtime.rs
++++ b/crates/honk-core/src/control/runtime.rs
+@@ -481,6 +481,14 @@ impl ControlPlane {
+                 });
+             }
+             ControlCommand::NetworkChanged => {
++                // A pooled connection from an address the host has lost, the
++                // previous PPPoE session's after a redial, sends nothing more.
++                match tokio::task::spawn_blocking(crate::pool::host_addresses).await {
++                    Ok(Some(owned)) => {
++                        self.connection_pool.drop_unowned(&owned);
++                    }
++                    _ => debug!("pooled connections kept: the host's addresses are unreadable"),
++                }
+                 let _reload = self.reload_lock.lock().await;
+                 let current = self.config.read().await.clone();
+                 let client_subnet_auto = matches!(
+diff --git a/crates/honk-core/src/pool.rs b/crates/honk-core/src/pool.rs
+index f833aee..906e811 100644
+--- a/crates/honk-core/src/pool.rs
++++ b/crates/honk-core/src/pool.rs
+@@ -41,9 +41,10 @@
+ //! unchanged, and warm claims remain one per in-flight dial without a separate
+ //! cardinality cap.
+ 
++use nix::sys::socket::SockaddrStorage;
+ use parking_lot::Mutex;
+ use std::collections::{HashMap, HashSet};
+-use std::net::SocketAddr;
++use std::net::{IpAddr, SocketAddr};
+ use std::os::fd::AsRawFd;
+ use std::sync::Arc;
+ use std::sync::atomic::{AtomicU64, Ordering};
+@@ -183,6 +184,27 @@ pub struct ReadyPoolMetrics {
+     pub entries: u64,
+ }
+ 
++/// The IP of a socket address, an IPv4-mapped IPv6 address as IPv4.
++fn ip_of(address: &SockaddrStorage) -> Option<IpAddr> {
++    let ip = if let Some(v4) = address.as_sockaddr_in() {
++        IpAddr::V4(v4.ip())
++    } else {
++        IpAddr::V6(address.as_sockaddr_in6()?.ip())
++    };
++    Some(ip.to_canonical())
++}
++
++/// The host's addresses, as [`ConnectionPool::drop_unowned`] takes them;
++/// `None` when they cannot be read.
++pub(crate) fn host_addresses() -> Option<HashSet<IpAddr>> {
++    let addresses = nix::ifaddrs::getifaddrs().ok()?;
++    Some(
++        addresses
++            .filter_map(|ifa| ifa.address.as_ref().and_then(ip_of))
++            .collect(),
++    )
++}
++
+ fn is_bare_tcp_stream_usable(stream: &TcpStream) -> bool {
+     if !matches!(
+         nix::sys::socket::getsockopt(stream, nix::sys::socket::sockopt::SocketError),
+@@ -551,6 +573,56 @@ impl ConnectionPool {
+         drop(removed);
+     }
+ 
++    /// Drop every pooled stream whose local address is not among `owned`,
++    /// the host's addresses ([`host_addresses`]); return how many.
++    ///
++    /// A connection dialed from an address the host has lost since (a PPPoE
++    /// session's before a redial, a DHCP lease's before a new one) sends
++    /// nothing more: the kernel finds no route from that source and only
++    /// retransmits, while the socket reports neither an error nor the peer's
++    /// close, so the liveness probes keep it, and a flow that took it would
++    /// wait out its timeout. A stream whose local address cannot be read
++    /// stays.
++    pub(crate) fn drop_unowned(&self, owned: &HashSet<IpAddr>) -> usize {
++        let mut removed = Vec::new();
++        let mut state = self.state.lock();
++        let PoolState {
++            entries,
++            total,
++            ready_targets,
++            ..
++        } = &mut *state;
++        entries.retain(|key, list| {
++            let before = removed.len();
++            removed.extend(list.extract_if(.., |entry| {
++                Self::local_ip(entry).is_some_and(|ip| !owned.contains(&ip))
++            }));
++            *total -= (removed.len() - before) as u64;
++            if list.is_empty() {
++                PoolState::decrement_ready_target(ready_targets, key);
++                false
++            } else {
++                true
++            }
++        });
++        drop(state);
++        let count = removed.len();
++        drop(removed);
++        if count > 0 {
++            debug!("Dropped {count} pooled connections from addresses the host no longer has");
++        }
++        count
++    }
++
++    /// The local address a pooled stream was dialed from.
++    fn local_ip(entry: &TimedStream) -> Option<IpAddr> {
++        let fd = match &entry.stream {
++            PooledStream::Bare(tcp) => tcp.as_raw_fd(),
++            PooledStream::Ready(stream) => stream.raw_fd()?,
++        };
++        ip_of(&nix::sys::socket::getsockname::<SockaddrStorage>(fd).ok()?)
++    }
++
+     pub(crate) fn clear(&self) {
+         let mut state = self.state.lock();
+         let removed = std::mem::take(&mut state.entries);
+@@ -1114,6 +1186,39 @@ mod tests {
+         assert!(!pool.note_target(generation, &other));
+     }
+ 
++    #[test]
++    fn host_addresses_hold_the_loopback() {
++        let owned = host_addresses().expect("the host's addresses");
++        assert!(owned.contains(&IpAddr::from([127, 0, 0, 1])));
++    }
++
++    /// A pooled stream from an address the host no longer has goes, bare
++    /// or ready; one from an address it has stays.
++    #[tokio::test]
++    async fn drop_unowned_drops_the_streams_of_a_lost_address() {
++        let pool = ConnectionPool::new();
++        let addr = spawn_hold_open_listener().await;
++        let bare = addr.to_string();
++        assert!(
++            pool.deposit_tcp(&bare, TcpStream::connect(addr).await.unwrap())
++                .await
++        );
++        let generation = 1;
++        let ready = ConnectionPool::ready_key(generation, Uuid::from_u128(1), addr, None);
++        let tcp = TcpStream::connect(addr).await.unwrap();
++        pool.deposit_ready(generation, &ready, make_ready_stream(tcp, addr))
++            .await;
++        pool.check_invariants();
++
++        let loopback = HashSet::from([IpAddr::from([127, 0, 0, 1])]);
++        assert_eq!(pool.drop_unowned(&loopback), 0);
++        pool.check_invariants();
++        assert_eq!(pool.drop_unowned(&HashSet::new()), 2);
++        pool.check_invariants();
++        assert!(pool.acquire_tcp(&bare).await.is_none());
++        assert!(pool.acquire_ready(&ready).await.is_none());
++    }
++
+     /// Phase 5: ready deposits stop at the per-node target cardinality.
+     #[tokio::test]
+     async fn test_ready_target_cardinality_cap() {
+diff --git a/doc/en/design/outbound.md b/doc/en/design/outbound.md
+index 11122fc..5c16538 100644
+--- a/doc/en/design/outbound.md
++++ b/doc/en/design/outbound.md
+@@ -142,6 +142,12 @@ Bare-TCP keys remain proxy-server addresses. A health purge removes that
+ address's bare entries, and only the ready entries of the current generation's
+ matching identity.
+ 
++A network change removes every pooled entry, bare or ready, whose local address
++the host no longer has. A connection from a lost address, such as the previous
++PPPoE session's after a redial, sends nothing more: the kernel finds no route
++from that source and only retransmits, while the socket shows neither an error
++nor the peer's close, so the checks before reuse would keep it.
++
+ A bare entry has completed only the proxy-server TCP connect. Before reuse, the
+ pool rejects any queued inbound byte, including a fatal TLS alert. Protocol and
+ TLS setup have not started, so no server byte can be valid yet. There is no SNI
+diff --git a/doc/zh-TW/design/outbound.md b/doc/zh-TW/design/outbound.md
+index be324c1..18ef53b 100644
+--- a/doc/zh-TW/design/outbound.md
++++ b/doc/zh-TW/design/outbound.md
+@@ -135,6 +135,11 @@ generation 與被撥號時的 generation 一致，才能取出。reload 發布
+ 態保持不變。Bare-TCP 仍以代理伺服器位址為 key。節點失效時，清除該位址的 bare 連
+ 接，但只清除目前 generation 中屬於該節點身分的 ready 連線。
+ 
++網路變化時，pool 清除本機已不再擁有其本地位址的所有連線，bare 和 ready 都一樣。
++來自已失去位址的連線（例如 PPPoE 重撥後上一個工作階段的連線）不能再送出任何資料：
++核心找不到從該來源位址出去的路由，只會不斷重傳，而 socket 既不報錯，也看不到對端
++關閉，因此複用前的檢查會保留它。
++
+ Bare entry 只完成了到代理伺服器的 TCP connect。複用它之前，pool 會拒絕任何已經排
+ 隊的入站位元組，包括 fatal TLS alert。此時協定和 TLS 建立都還沒開始，伺服器不可能
+ 發出有效位元組。這個 socket 不做 SNI 或 alert 特判，也不重試握手。Ready entry 已經
+diff --git a/doc/zh/design/outbound.md b/doc/zh/design/outbound.md
+index 8e2e691..f66ce81 100644
+--- a/doc/zh/design/outbound.md
++++ b/doc/zh/design/outbound.md
+@@ -135,6 +135,11 @@ generation 与被拨号时的 generation 一致，才能取出。reload 发布
+ 态保持不变。Bare-TCP 仍以代理服务器地址为 key。节点失效时，清除该地址的 bare 连
+ 接，但只清除当前 generation 中属于该节点身份的 ready 连接。
+ 
++网络变化时，pool 清除本机已不再拥有其本地地址的所有连接，bare 和 ready 都一样。
++来自已失去地址的连接（例如 PPPoE 重拨后上一会话的连接）不能再发送任何数据：内核
++找不到从该源地址出去的路由，只会不断重传，而 socket 既不报错，也看不到对端关闭，
++所以复用前的检查会保留它。
++
+ Bare entry 只完成了到代理服务器的 TCP connect。复用它之前，pool 会拒绝任何已经排
+ 队的入站字节，包括 fatal TLS alert。此时协议和 TLS 建立都还没开始，服务端不可能
+ 发出有效字节。这个 socket 不做 SNI 或 alert 特判，也不重试握手。Ready entry 已经
