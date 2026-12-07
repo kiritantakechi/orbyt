@@ -1,7 +1,7 @@
 #!/bin/sh /etc/rc.common
-# honk: the proxy, bound to the LAN side only (honk-datapath D4, D5). START and
-# STOP come before the rest: rpcd's rc list reads them only near the top of the
-# file.
+# honk: the proxy, bound to the LAN side and the WAN (honk-datapath D4, D5;
+# honk-router-traffic D1, D2). START and STOP come before the rest: rpcd's rc
+# list reads them only near the top of the file.
 # shellcheck disable=SC2034 # read by /etc/rc.common
 START=99
 # shellcheck disable=SC2034
@@ -13,11 +13,13 @@ USE_PROCD=1
 # in a copy of the configuration's directory, /var/run/honk, readable by root
 # alone: honk resolves includes from the entry's directory, so the
 # configuration's own includes resolve as they do in its directory. The entry
-# routes the DNS of private addresses natively, then includes the configuration
-# and, last, the firmware's settings, which honk takes over the configuration's:
-# the interfaces to bind, the data directory, honk's DNS listener and the native
-# API's token mode. The directory is made anew beside the running one, checked
-# by honk, and only then put in its place, under /var/lock/honk.lock.
+# routes the DNS of private addresses natively and the router's lifelines
+# direct, then includes the configuration and, last, the firmware's settings,
+# which honk takes over the configuration's: the interfaces to bind, the data
+# directory, honk's DNS listener and the native API's token mode. The directory
+# is made anew beside the running one, checked by honk, and only then put in its
+# place, under /var/lock/honk.lock. A change of the network configuration, where
+# the WireGuard ports are, reloads honk.
 #
 # honk's data directory (its state database, subscriptions and geodata) is on
 # the data disk while that is mounted and writable, and in RAM otherwise: honk
@@ -58,6 +60,17 @@ state_dir() {
 	fi
 }
 
+# wireguard_ports: the UDP ports the network configuration's WireGuard
+# interfaces listen on, as a list of honk's ("51820, 51821"); nothing without.
+wireguard_ports() {
+	uci -q show network |
+		sed -n "s/^network\.\([^.]*\)\.proto='wireguard'$/\1/p" |
+		while read -r name; do
+			uci -q get "network.${name}.listen_port"
+		done | grep -E '^[0-9]+$' | sort -nu |
+		awk '{ printf "%s%s", (NR > 1 ? ", " : ""), $0 }'
+}
+
 # write_entry <configuration file> <directory> [make]: make <directory>, a copy
 # of the file's directory with the firmware's entry and settings in it; make
 # makes honk's data directory on the data disk, as the service does.
@@ -75,10 +88,19 @@ write_entry() {
 	done
 	{
 		echo "# Written by /etc/init.d/honk; edit ${file} instead."
-		# DNS to a private address stays native: dnsmasq answers the LAN, and
-		# podman's resolver its containers (honk-datapath D4). Rules match in
-		# order, the entry's first.
-		printf 'routing {\n\tdip(geoip: private) && dport(53) -> direct(must)\n}\n'
+		# Rules match in order, the entry's first. DNS to a private address
+		# stays native: dnsmasq answers the LAN, and podman's resolver its
+		# containers (honk-datapath D4). The router's lifelines go direct
+		# whatever the configuration says (honk-router-traffic D2): its DHCP
+		# clients and its time sync keep it online and on time, the Tailscale
+		# daemon and the tunnel's connector keep it reachable while the proxy is
+		# not, and so does WireGuard, the kernel's, by its ports.
+		printf 'routing {\n\tdip(geoip: private) && dport(53) -> direct(must)\n'
+		printf '\tpname(udhcpc, odhcp6c, ntpd) -> direct(must)\n'
+		printf '\tpname(tailscaled, cloudflared) -> direct(must)\n'
+		ports=$(wireguard_ports)
+		[ -z "${ports}" ] || printf '\tl4proto(udp) && sport(%s) -> direct(must)\n' "${ports}"
+		printf '}\n'
 		# honk merges the included files in order, and takes a setting from
 		# the last that has it.
 		printf 'include {\n\t%s\n\t%s\n}\n' "${file##*/}" "${SETTINGS_NAME}"
@@ -89,8 +111,9 @@ write_entry() {
 		echo "# Written by /etc/init.d/honk: the firmware's settings."
 		printf 'global {\n'
 		printf '\tlan_interface: %s\n' "${lan}"
-		# No WAN interface: the router's own traffic stays direct.
-		printf "\twan_interface: ''\n"
+		# The WAN is the default route's interface: the router's own traffic
+		# goes by the rules too.
+		printf '\twan_interface: auto\n'
 		printf "\tdata_dir: '%s'\n" "${state}"
 		printf '}\n'
 		printf "dns {\n\tbind: '127.0.0.1:5353'\n}\n"
@@ -195,7 +218,7 @@ move_state() {
 }
 
 service_triggers() {
-	procd_add_reload_trigger "${CONF}"
+	procd_add_reload_trigger "${CONF}" network
 	procd_add_action_mount_trigger move_state "${STATE_DISK}"
 	procd_add_action_unmount_trigger move_state "${STATE_DISK}"
 }

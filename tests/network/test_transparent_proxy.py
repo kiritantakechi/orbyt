@@ -1,47 +1,61 @@
-"""network/transparent-proxy: honk on the LAN side, splitting by rule.
+"""network/transparent-proxy: honk on the LAN side and the WAN.
 
-honk splits traffic by rule into direct and proxied. It runs with the
-test configuration (orbyt_tests.services.datapath.PROXY_CONFIG): the
-socks5 exit on the emulated internet is its only node, PROXIED_TARGET
-goes through it, everything else goes direct.
+honk splits traffic by rule into direct and proxied, the LAN's and the
+router's own. It runs with the test configuration
+(orbyt_tests.services.datapath.PROXY_CONFIG): the socks5 exit on the
+emulated internet is its only node, PROXIED_TARGET goes through it,
+everything else goes direct. The router's lifelines go direct under a
+configuration that proxies everything.
 """
 
+import ipaddress
 import json
 import re
 import signal
 import subprocess
 import sys
 import time
+import uuid
 from contextlib import contextmanager
 from http import HTTPStatus
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
 from orbyt_tests import spec
 from orbyt_tests.device.router import SSH_PORT
 from orbyt_tests.model.poll import until
+from orbyt_tests.sandbox.isp import WAN_PREFIX
 from orbyt_tests.sandbox.net import DIRECT_TARGET, PROXIED_TARGET, PROXY, WAN_DEVICE
 from orbyt_tests.sandbox.netprobe import HTTP_PORT, PORT
 from orbyt_tests.services import app
 from orbyt_tests.services.datapath import (
+    EINAT,
+    LIFELINES,
     NATIVE_API,
     NATIVE_API_PORT,
     NO_ANSWER,
     PROXIED,
     PROXY_CONFIG,
     PROXY_HEALTHCHECK,
+    PROXY_HOLDS_WAN,
     PROXY_HOOKS_L2,
     PROXY_NFQUEUE_TABLE,
+    PROXY_PROGRAMS_LEFT,
     PROXY_RELEASE,
     PROXY_TIMEOUT,
+    PROXY_WAN_HOOKS,
+    QOSIFY,
+    as_lifeline,
     hooks,
     native_api,
     proxy_config,
     proxy_pid,
     proxy_start,
     wait_proxy,
+    wan_holds,
 )
+from orbyt_tests.services.vpn import WG_PORT, WireGuard
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Iterator
@@ -52,6 +66,18 @@ if TYPE_CHECKING:
 
 CAPABILITY = "network/transparent-proxy"
 BIND_TIMEOUT = 60
+# The interfaces honk may bind: the LAN side, and the WAN, pppoe-wan.
+BINDABLE = {"br-lan", "podman0", "tailscale0", WAN_DEVICE}
+# The port the WireGuard interface listens on once it is changed.
+MOVED_PORT = WG_PORT + 1
+# honk's word that it has applied a reload of its configuration.
+RELOAD_APPLIED = re.compile(r"SIGHUP reload (?:request \d+ )?applied")
+# The change of the network configuration that reload_config, which
+# LuCI's apply runs, reports to procd.
+NETWORK_CHANGED = (
+    'ubus call service event \'{"type": "config.change",'
+    ' "data": {"package": "network"}}\''
+)
 # The LAN connections to the router that must all be answered: one a
 # second to each service at each address, for a minute (honk #456
 # refused some of them).
@@ -120,6 +146,36 @@ def proxy_restored(proxy: Online) -> Iterator[Online]:
     proxy_start(proxy.router)
 
 
+@pytest.fixture
+def proxy_everything(proxy_restored: Online) -> Online:
+    """Run honk with rules that send every target through the proxy."""
+    proxy_start(proxy_restored.router, proxy_config(fallback="proxy"))
+    return proxy_restored
+
+
+def _fetched(router: Router, address: str, command: str = "uclient-fetch") -> Any:  # noqa: ANN401 # JSON
+    """Return what the target at ``address`` saw of the router's fetch.
+
+    ``command`` fetches; the target answers with the address and port it
+    saw the connection come from.
+    """
+    host = f"[{address}]" if ":" in address else address
+    return json.loads(router.run(f"{command} -qO- http://{host}:{HTTP_PORT}/"))
+
+
+def _log_mark(router: Router) -> str:
+    """Write a mark of the test's into the router's log; return it."""
+    mark = f"orbyt-test-{uuid.uuid4().hex[:12]}"
+    router.run(f"logger -t orbyt-test {mark}")
+    return mark
+
+
+def _reload_applied_since(router: Router, mark: str) -> bool:
+    """Return whether honk has applied a reload since ``mark``."""
+    _, found, after = router.run("logread").partition(mark)
+    return bool(found) and RELOAD_APPLIED.search(after) is not None
+
+
 def _init(router: Router, session: str, action: str) -> None:
     """Run an action of honk's init script as daeuniverse's LuCI."""
     status, reply = router.ubus(
@@ -128,30 +184,130 @@ def _init(router: Router, session: str, action: str) -> None:
     assert status == 0, (status, reply)
 
 
-@spec(CAPABILITY, "Bind LAN-side interfaces only", "Check programs on each interface")
-def test_honk_binds_only_the_lan(proxy: Online) -> None:
-    assert hooks(proxy.router, "br-lan") == PROXY_HOOKS_L2
-    wan = hooks(proxy.router, WAN_DEVICE)
-    honk = re.compile(r"^(lan|wan)_(ingress|egress)_l[23]$|^dae0")
-    assert not any(honk.match(name) for names in wan.values() for name in names), wan
+@spec(CAPABILITY, "Bind the LAN side and the WAN", "Check programs on each interface")
+def test_honk_binds_the_lan_and_the_wan(proxy: Online) -> None:
+    router = proxy.router
+    assert hooks(router, "br-lan") == PROXY_HOOKS_L2
+    wan = hooks(router, WAN_DEVICE)
+    assert wan_holds(wan, EINAT, QOSIFY, PROXY_WAN_HOOKS), wan
+    # The default route's device, which honk takes for its WAN, and no
+    # device beside those it binds: not the Ethernet port PPPoE runs on.
+    assert router.run(". /lib/functions/honk.sh && honk_wan") == WAN_DEVICE
+    shown = router.run("bpftool net show")
+    bound = set(
+        re.findall(r"^(\S+)\(\d+\) tcx/\w+ (?:lan|wan)_\w+_l[23] ", shown, re.MULTILINE)
+    )
+    assert {"br-lan", WAN_DEVICE} <= bound <= BINDABLE, shown
 
 
-@spec(CAPABILITY, "Router-originated traffic goes direct", "Check the cgroup programs")
+@spec(
+    CAPABILITY, "Router-originated traffic split by rule", "Check the cgroup programs"
+)
 def test_honk_s_cgroup_programs_leave_the_router_s_sockets_alone(proxy: Online) -> None:
     tree = proxy.router.run("bpftool cgroup tree /sys/fs/cgroup")
     attached = set(
         re.findall(r"^\d+\s+(\S+)\s+\S+\s+(\S+)\s*$", tree, flags=re.MULTILINE)
     )
     assert attached == CGROUP_PROGRAMS, tree
-    body = proxy.router.run(
-        f"uclient-fetch -qO- http://{PROXIED_TARGET[0]}:{HTTP_PORT}/"
-    )
-    assert json.loads(body)["address"] == proxy.wan_address
 
 
 @spec(
     CAPABILITY,
-    "Bind LAN-side interfaces only",
+    "Router-originated traffic split by rule",
+    "Router accesses a proxied target",
+)
+def test_router_traffic_to_a_proxied_target_goes_through_the_node(
+    proxy: Online,
+) -> None:
+    router = proxy.router
+    for target, node in zip(PROXIED_TARGET, PROXY, strict=True):
+        assert _fetched(router, target)["address"] == node, target
+
+
+@spec(
+    CAPABILITY,
+    "Router-originated traffic split by rule",
+    "Router accesses a direct target",
+)
+def test_router_traffic_to_a_direct_target_goes_direct(proxy: Online) -> None:
+    router = proxy.router
+    assert _fetched(router, DIRECT_TARGET[0])["address"] == proxy.wan_address
+    # Over IPv6 from the WAN's own address, which odhcp6c took from the
+    # ISP's advertisement.
+    seen = ipaddress.IPv6Address(_fetched(router, DIRECT_TARGET[1])["address"])
+    assert seen in ipaddress.IPv6Network(WAN_PREFIX), seen
+
+
+@spec(CAPABILITY, "Bind the LAN side and the WAN", "The WAN after a redial")
+def test_honk_binds_the_new_wan_after_a_redial(proxy: Online) -> None:
+    proxy.redial()
+    # Online waits for honk's WAN programs on the new pppoe-wan beside
+    # einat's and qosify's, and times the wait from the new session.
+    assert proxy.recovery <= BIND_TIMEOUT
+    assert _fetched(proxy.router, PROXIED_TARGET[0])["address"] == PROXY[0]
+
+
+@spec(
+    CAPABILITY,
+    "The router's lifelines go direct",
+    "Lifelines under a configuration that proxies everything",
+)
+def test_the_router_s_lifelines_go_direct(proxy_everything: Online) -> None:
+    online = proxy_everything
+    router = online.router
+    # Everything else goes through the node, the direct target too.
+    assert _fetched(router, DIRECT_TARGET[0])["address"] == PROXY[0]
+    for name in LIFELINES:
+        seen = _fetched(router, DIRECT_TARGET[0], as_lifeline(router, name))
+        assert seen["address"] == online.wan_address, name
+    # WireGuard, the kernel's, by its port: the router dials wg-peer.
+    with WireGuard.connect(online, (), router_dials=True) as tunnel:
+        assert tunnel.router_endpoint() == f"{online.wan_address}:{WG_PORT}"
+
+
+@spec(CAPABILITY, "The router's lifelines go direct", "A WireGuard listen port changed")
+def test_a_changed_wireguard_port_goes_direct(proxy_everything: Online) -> None:
+    online = proxy_everything
+    router = online.router
+    # The new port with the interface down, as LuCI's apply reports it:
+    # honk reloads with the new port before a packet leaves from it. A
+    # flow honk has decided keeps its route.
+    mark = _log_mark(router)
+    router.uci(
+        f"set network.wg0.listen_port='{MOVED_PORT}'\nset network.wg0.disabled='1'",
+        "network",
+    )
+    router.run(NETWORK_CHANGED)
+    until(
+        lambda: _reload_applied_since(router, mark),
+        timeout=PROXY_TIMEOUT,
+        what="honk's reload after the network's change",
+    )
+    entry = router.run("cat /var/run/honk/orbyt-entry.dae")
+    assert f"sport({MOVED_PORT})" in entry, entry
+    with WireGuard.connect(online, (), router_dials=True) as tunnel:
+        assert tunnel.router_endpoint() == f"{online.wan_address}:{MOVED_PORT}"
+
+
+@spec(
+    CAPABILITY,
+    "The WAN's IPv6 stays its DHCPv6 client's",
+    "IPv6 on the WAN honk holds",
+)
+def test_the_wan_s_ipv6_stays_odhcp6c_s(proxy: Online) -> None:
+    router = proxy.router
+    assert router.returncode(PROXY_HOLDS_WAN) == 0
+    assert router.run(f"cat /proc/sys/net/ipv6/conf/{WAN_DEVICE}/accept_ra") == "0"
+    # No route the kernel took from an advertisement, anywhere: netifd's
+    # alone, as odhcp6c reported them, which carry the router out.
+    assert router.run("ip -6 route show proto ra") == ""
+    seen = ipaddress.IPv6Address(_fetched(router, DIRECT_TARGET[1])["address"])
+    assert seen in ipaddress.IPv6Network(WAN_PREFIX), seen
+
+
+@spec(
+    CAPABILITY,
+    "Bind the LAN side and the WAN",
     "Container bridge appears after the proxy",
 )
 def test_container_bridge_is_bound_when_it_appears(proxy: Online) -> None:
@@ -173,7 +329,7 @@ def test_container_bridge_is_bound_when_it_appears(proxy: Online) -> None:
 
 @spec(
     CAPABILITY,
-    "Bind LAN-side interfaces only",
+    "Bind the LAN side and the WAN",
     "Container bridge appears while the proxy starts",
 )
 def test_container_bridge_is_bound_when_it_appears_as_honk_starts(
@@ -225,18 +381,6 @@ def test_no_answer_is_older_than_its_connection(proxy: Online) -> None:
         assert seen["address"] == PROXY[0]
         ages.append((connecting - cast("int", seen["answered"])) / 1e9)
     assert max(ages) < ANSWERED_SLACK, ages
-
-
-@spec(
-    CAPABILITY,
-    "Router-originated traffic goes direct",
-    "Router accesses an external address",
-)
-def test_router_traffic_goes_direct(proxy: Online) -> None:
-    body = proxy.router.run(
-        f"uclient-fetch -qO- http://{PROXIED_TARGET[0]}:{HTTP_PORT}/"
-    )
-    assert json.loads(body)["address"] == proxy.wan_address
 
 
 @spec(
@@ -360,14 +504,30 @@ def test_turning_honk_off_stops_it(proxy_restored: Online) -> None:
 @spec(CAPABILITY, "Fall back to direct when stopped", "Stop the proxy")
 def test_stopping_honk_falls_back_to_direct(proxy_restored: Online) -> None:
     online = proxy_restored
-    online.router.run("/etc/init.d/honk stop")
+    router = online.router
+    router.run("/etc/init.d/honk stop")
     until(
-        lambda: not hooks(online.router, "br-lan"),
+        lambda: router.returncode(PROXY_PROGRAMS_LEFT) != 0,
         timeout=PROXY_TIMEOUT,
-        what="honk's programs gone",
+        what="honk's programs gone, on br-lan and the WAN",
     )
     for target in (DIRECT_TARGET[0], PROXIED_TARGET[0]):
         assert online.client().probe("tcp", target)["address"] == online.wan_address
+        assert _fetched(router, target)["address"] == online.wan_address
+
+
+@spec(CAPABILITY, "Register a health check", "Programs missing from the WAN")
+def test_health_check_fails_without_honk_on_the_wan(proxy_restored: Online) -> None:
+    router = proxy_restored.router
+    assert router.returncode(PROXY_HEALTHCHECK) == 0
+    # honk running, its LAN programs in place, one of its WAN programs
+    # detached.
+    shown = router.run(f"bpftool net show dev {WAN_DEVICE}")
+    (link,) = re.findall(r" wan_egress_l3 prog_id \d+ link_id (\d+)", shown)
+    router.run(f"bpftool link detach id {link}")
+    assert proxy_pid(router)
+    assert hooks(router, "br-lan") == PROXY_HOOKS_L2
+    assert router.returncode(PROXY_HEALTHCHECK) != 0
 
 
 @spec(CAPABILITY, "Register a health check", "Proxy not running")

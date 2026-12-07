@@ -1,7 +1,8 @@
-# honk (honk-datapath D1-D8): the eBPF transparent proxy, bound to the
-# LAN side, built from source. Its eBPF object is built first, with the host
-# rustc (build-std, admitted by RUSTC_BOOTSTRAP) and bpf-linker, which links the
-# same LLVM; honk-core embeds it (patch 001) and doona, the web UI (D3).
+# honk (honk-datapath D1-D8, honk-router-traffic): the eBPF transparent proxy,
+# bound to the LAN side and the WAN, built from source. Its eBPF object is built
+# first, with the host rustc (build-std, admitted by RUSTC_BOOTSTRAP) and
+# bpf-linker, which links the same LLVM; honk-core embeds it (patch 001) and
+# doona, the web UI (D3).
 # daeuniverse's feed has a honk package of its own; this one replaces it.
 
 include $(TOPDIR)/rules.mk
@@ -9,7 +10,7 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=honk
 # apk spells the beta prerelease with _beta; HONK_TAG is the upstream tag.
 PKG_VERSION:=0.1.0_beta7
-PKG_RELEASE:=2
+PKG_RELEASE:=3
 HONK_TAG:=v0.1.0-beta.7
 
 PKG_SOURCE:=$(PKG_NAME)-$(patsubst v%,%,$(HONK_TAG)).tar.gz
@@ -38,7 +39,7 @@ define Package/honk
   SECTION:=net
   CATEGORY:=Network
   SUBMENU:=Web Servers/Proxies
-  TITLE:=Transparent proxy in eBPF, bound to the LAN side
+  TITLE:=Transparent proxy in eBPF, for the LAN and the router
   URL:=https://github.com/daeuniverse/honk
   DEPENDS:=@(aarch64||x86_64) $(RUST_ARCH_DEPENDS) +libstdcpp +orbyt-data \
     +flock +bpftool \
@@ -50,8 +51,9 @@ endef
 define Package/honk/description
   honk splits traffic by rules in the kernel with eBPF: direct traffic never
   leaves the kernel, proxied traffic goes to its nodes. Orbyt binds it to
-  br-lan, podman0 and tailscale0 only, and never to a WAN interface. Its web
-  UI, doona, is served by its native API once the configuration enables it.
+  br-lan, podman0 and tailscale0, and to the WAN that carries the default
+  route, so that the router's own traffic goes by its rules too. Its web UI,
+  doona, is served by its native API once the configuration enables it.
 endef
 
 define Package/honk/conffiles
@@ -104,13 +106,14 @@ HONK_START:=$(shell sed -n 's/^START=//p' ./files/init)
 HONK_STOP:=$(shell sed -n 's/^STOP=//p' ./files/init)
 
 define Package/honk/install
-	$(INSTALL_DIR) $(1)/usr/bin $(1)/usr/libexec $(1)/etc/config $(1)/etc/honk $(1)/etc/init.d $(1)/etc/healthcheck.d $(1)/lib/functions $(1)/lib/upgrade/keep.d
+	$(INSTALL_DIR) $(1)/usr/bin $(1)/usr/libexec $(1)/etc/config $(1)/etc/honk $(1)/etc/init.d $(1)/etc/healthcheck.d $(1)/etc/sysctl.d $(1)/lib/functions $(1)/lib/upgrade/keep.d
 	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/bin/honk-core $(1)/usr/bin/
 	$(INSTALL_BIN) ./files/honk-start $(1)/usr/libexec/honk-start
 	$(INSTALL_CONF) ./files/uci-config $(1)/etc/config/honk
 	$(INSTALL_CONF) ./files/config.dae $(1)/etc/honk/config.dae
 	$(INSTALL_BIN) ./files/init $(1)/etc/init.d/honk
 	$(INSTALL_BIN) ./files/healthcheck $(1)/etc/healthcheck.d/50-honk
+	$(INSTALL_DATA) ./files/sysctl.conf $(1)/etc/sysctl.d/20-honk.conf
 	$(INSTALL_DATA) ./files/honk.sh $(1)/lib/functions/honk.sh
 	printf '%s\n' /etc/honk/ /etc/rc.d/S$(HONK_START)honk /etc/rc.d/K$(HONK_STOP)honk \
 		>$(1)/lib/upgrade/keep.d/honk

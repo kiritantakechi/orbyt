@@ -1,8 +1,9 @@
 #!/bin/sh
 # honk's check for orbyt-healthcheck (honk-datapath D6): while honk starts
-# at boot, it runs, and its LAN programs sit on every LAN-side interface that
-# exists. There is nothing to check while it is disabled, as it stays until a
-# configuration is pushed.
+# at boot, it runs, its LAN programs sit on every LAN-side interface that
+# exists, and its WAN programs on the default route's interface, if there is
+# one (honk-router-traffic D6). There is nothing to check while it is disabled,
+# as it stays until a configuration is pushed.
 # shellcheck source=honk.sh
 . /lib/functions/honk.sh
 /etc/init.d/honk enabled || exit 0
@@ -11,3 +12,5 @@ for interface in ${HONK_LAN}; do
 	[ -e "/sys/class/net/${interface}" ] || continue
 	honk_holds "${interface}" || exit 1
 done
+wan=$(honk_wan)
+[ -z "${wan}" ] || honk_holds "${wan}" wan

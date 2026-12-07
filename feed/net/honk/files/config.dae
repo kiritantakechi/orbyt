@@ -3,10 +3,12 @@
 # the private config repository, and config-push installs it.
 #
 # /etc/init.d/honk runs it inside an entry that adds the interfaces to bind
-# (lan_interface), honk's DNS listener (127.0.0.1:5353, which dnsmasq forwards
-# to) and the native DNS of private addresses, so neither lan_interface nor
-# wan_interface belongs here. The native API stays off until the pushed
-# configuration enables it with a token.
+# (lan_interface, and wan_interface, the default route's), honk's DNS listener
+# (127.0.0.1:5353, which dnsmasq forwards to), the native DNS of private
+# addresses and the router's lifelines, which go direct whatever the rules say,
+# so neither lan_interface nor wan_interface belongs here. The rules route the
+# router's own traffic as they route the LAN's. The native API stays off until
+# the pushed configuration enables it with a token.
 
 global {
 	log_level: info

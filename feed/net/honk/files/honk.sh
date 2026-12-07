@@ -10,14 +10,30 @@ HONK_CGROUP=/sys/fs/cgroup/services/honk
 # bridge and the tailnet's device.
 HONK_LAN="br-lan podman0 tailscale0"
 
-# honk_holds <device>: whether honk's LAN programs sit on the device, on ingress
-# and egress: lan_<direction>_l2 on a bridge, _l3 on a device without link layer.
+# honk_holds <device> [lan|wan]: whether honk's programs of that side (the LAN
+# by default) sit on the device, on ingress and egress: <side>_<direction>_l2 on
+# a device with Ethernet headers, _l3 on one without (pppoe-wan, tailscale0).
 honk_holds() {
 	honk_programs=$(bpftool net show dev "$1" 2>/dev/null) || return 1
 	for honk_direction in ingress egress; do
 		echo "${honk_programs}" |
-			grep -q -E " tcx/${honk_direction} lan_${honk_direction}_l[23] " || return 1
+			grep -q -E " tcx/${honk_direction} ${2:-lan}_${honk_direction}_l[23] " || return 1
 	done
+}
+
+# honk_wan: the device of the lowest-metric IPv4 default route, which honk binds
+# as its WAN (wan_interface: auto, honk-router-traffic D1); nothing without one.
+honk_wan() {
+	ip -4 route show default 2>/dev/null | awk '
+		{
+			device = ""; metric = 0
+			for (i = 1; i < NF; i++) {
+				if ($i == "dev") device = $(i + 1)
+				if ($i == "metric") metric = $(i + 1)
+			}
+		}
+		device != "" && (best == "" || metric < lowest) { best = device; lowest = metric }
+		END { if (best != "") print best }'
 }
 
 # honk_big_cores: the CPUs of the highest capacity, which are the big cores of a

@@ -1206,6 +1206,30 @@ Verification log: 2026-11-29, honk-core's unit tests on the VM (aarch64 Linux, t
 
 2026-12-03, refreshed on v0.1.0-beta.7: the code hunks are unchanged; the outbound design page's paragraph follows beta.7's wording, and the new zh-TW page gets it too. In 001's run, the pool's 37 tests pass.
 
+### honk: a WAN egress pass continues the tcx chain
+
+Patch: `feed/net/honk/patches/009-ebpf-a-WAN-egress-pass-continues-the-tcx-chain.patch`, for daeuniverse/honk.
+
+Problem: honk's `wan_egress` program runs after the route lookup, on what the router itself sends out of the WAN. Its direct verdict, and its guard for honk's own sockets and for classified packets, returned `TC_ACT_OK`, which ends the tcx chain: a program attached after honk's on the same hook never saw those packets, nor did any legacy `clsact` filter. Its other passes (forwarded, multicast, VLAN-tagged, unparsed) already returned `NEXT`.
+
+Why it matters here: honk binds the WAN since honk-router-traffic, beside qosify, whose egress classifier attaches to tcx after the programs already there (patch 0034), or to `clsact` on a kernel without tcx. Which of the two attaches first changes with every restart of either and with every redial, which makes `pppoe-wan` anew. With honk first, qosify would classify none of the router's direct traffic and none of honk's connections to its nodes (network/tc-hook-order, "Pass-through returns continue the chain").
+
+What the patch does: on the WAN egress the mark honk writes steers no route, as the route was chosen before the hook ran, so ending the chain protects nothing there. The direct verdict and the guard now return `TC_ACT_UNSPEC`, TCX's `NEXT`, and the direct verdict still writes its mark. Before routing, on the LAN ingress, a mark-bearing pass still ends the chain: there the mark is what steers the packet. The routing tests expect `NEXT` from `wan_egress` for a direct verdict and for a packet with honk's socket mark or the classified mark; the datapath design, in English and both Chinese pages, says why `wan_egress` is the exception.
+
+Verification log: 2026-12-07, in the cloud: honk-ebpf's objects, normal and routing-test, build with the patch (Rust 1.100.0, bpf-linker 0.11 on LLVM 23), and honk-core's tests compile against them. The routing tests run the programs with `BPF_PROG_TEST_RUN` as root and could not run there: the cloud's VM refuses the EXT programs of the routing slots (`BPF_PROG_LOAD`: `Operation not permitted`). On the emulated routers, network/tc-hook-order's test of the router's direct traffic on the WAN egress counts qosify's runs with honk attached before it.
+
+### honk: a WAN's accept_ra of 0 left alone
+
+Patch: `feed/net/honk/patches/010-sysctl-leave-a-WAN-s-accept_ra-of-0-alone.patch`, for daeuniverse/honk.
+
+Problem: honk pins `net.ipv6.conf.all.forwarding` to 1, with which the kernel ignores router advertisements on an interface whose `accept_ra` is 1, so it writes `accept_ra=2` on every WAN root to keep an RA-learned default route, and writes it again a second later. On an interface at 0 the kernel takes no advertisement with forwarding or without it, and the 0 says that user space handles them.
+
+Why it matters here: on OpenWrt, odhcp6c reads the WAN's advertisements itself and netifd installs what it reports. honk binds `pppoe-wan` since honk-router-traffic; at 2 the kernel would configure the WAN beside them, with addresses and a default route of its own. The firmware sets `net.ipv6.conf.default.accept_ra=0` (`/etc/sysctl.d/20-honk.conf`), which `pppoe-wan` takes at every dial (network/transparent-proxy, "The WAN's IPv6 stays its DHCPv6 client's").
+
+What the patch does: honk writes 2 only when the interface's `accept_ra` is not 0, or cannot be read; a 0 is left as it is. A unit test covers the choice, and the global reference, in English and both Chinese pages, says when honk writes.
+
+Verification log: 2026-12-07, in the cloud: honk-core's sysctl tests pass with the patch (6, the new `accept_ra_of_zero_is_left_alone` among them). On the emulated routers, network/transparent-proxy's test reads `accept_ra` on `pppoe-wan` while honk holds it, and the WAN's routes.
+
 ## Prepared for upstream, not carried
 
 ### EROFS compression algorithm
