@@ -112,11 +112,18 @@ def pod(app_pod: Online, data_disk: Disk) -> Online:
 
 
 @pytest.fixture
-def spare(emulator: Emulator, tmp_path: Path) -> Iterator[Disk]:
-    """Provide a second blank disk, pulled out after the test."""
+def spare(emulator: Emulator, module_router: Router, tmp_path: Path) -> Iterator[Disk]:
+    """Provide a second blank disk, pulled out after the test.
+
+    The router has let it go before the next test plugs its own in,
+    which could otherwise take the old block device for the new one
+    (test-fidelity D8).
+    """
     disk = Disk.blank(emulator, tmp_path, "spare")
     yield disk
-    disk.unplug()
+    if disk.port is not None:
+        disk.unplug()
+        removed(module_router, disk)
 
 
 @pytest.fixture(scope="module")
