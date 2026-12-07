@@ -463,12 +463,15 @@ class Router:
         path: str,
         method: str,
         arguments: Mapping[str, object] | None = None,
+        *,
+        timeout: float = 30,
     ) -> tuple[int, dict[str, Any]]:
         """Call ``path``'s ``method`` in ``session`` as LuCI's pages do.
 
-        The call goes to the web server's ubus endpoint. Return ubus's
-        status and the reply's data, empty when it has none; a call the
-        session may not make returns ACCESS_DENIED.
+        The call goes to the web server's ubus endpoint, which must
+        answer within ``timeout``. Return ubus's status and the reply's
+        data, empty when it has none; a call the session may not make
+        returns ACCESS_DENIED.
         """
         request = {
             "jsonrpc": "2.0",
@@ -476,7 +479,9 @@ class Router:
             "method": "call",
             "params": [session, path, method, dict(arguments or {})],
         }
-        status, body = self.http("/ubus", data=json.dumps(request).encode())
+        status, body = self.http(
+            "/ubus", data=json.dumps(request).encode(), timeout=timeout
+        )
         if status != HTTPStatus.OK:
             msg = f"the ubus endpoint answered {status} to {path} {method}: {body}"
             raise AssertionError(msg)

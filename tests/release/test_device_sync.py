@@ -97,6 +97,11 @@ OUTSIDE = "/etc/shadow"
 # a time of the operator's.
 SYNC_DEFAULTS = "/rom/etc/uci-defaults/82-orbyt-sync"
 UNLOGGED = "7 3 * * * /usr/sbin/orbyt-sync"
+# The page's check answers once sysupgrade has checked the whole image,
+# its signature and its contents. Under emulation that took longer than
+# a web call's usual 30 s in run 47847020464, on a runner of the usual
+# speed.
+CHECK_TIMEOUT = 120
 # How long an upgrade from the page may take to write the slot and boot
 # it, and the trial boot to be confirmed.
 UPGRADE_TIMEOUT = 900
@@ -651,7 +656,7 @@ def test_an_upgrade_from_the_page(
     router = stand_in.router
     stand_in.synced()
     running = slot(router)
-    checked = page_answer(router, LUCI_ORBYT, "release_check")
+    checked = page_answer(router, LUCI_ORBYT, "release_check", timeout=CHECK_TIMEOUT)
     assert checked["ok"] is True, checked
     previous_boot = router.boot_id()
     assert page_answer(router, LUCI_ORBYT, "release_upgrade", {"keep": True}) == {

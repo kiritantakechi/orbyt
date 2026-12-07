@@ -23,14 +23,18 @@ def page_answer(
     backend: str,
     operation: str,
     arguments: Mapping[str, object] | None = None,
+    *,
+    timeout: float = 30,
 ) -> dict[str, Any]:
     """Return what an app's ``backend`` answers a page's ``operation``.
 
     The call is made as a logged-in administrator's page makes it, and
-    ubus must take it.
+    ubus must take it within ``timeout``.
     """
     session = router.luci_session()
-    status, answer = router.ubus(session, backend, operation, arguments)
+    status, answer = router.ubus(
+        session, backend, operation, arguments, timeout=timeout
+    )
     if status != 0:
         msg = f"ubus refused {backend} {operation}: {status} {answer}"
         raise AssertionError(msg)
