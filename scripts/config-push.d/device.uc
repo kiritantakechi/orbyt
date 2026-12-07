@@ -373,7 +373,11 @@ function reload(name) {
 			` ${trim(readfile(TAILSCALE_OPTIONS) ?? '')} --timeout=60s`);
 
 	case 'network':
-		return run('/etc/init.d/network reload');
+		// honk's rules hold the WireGuard interfaces' ports (honk-router-traffic
+		// D2): its trigger on the network configuration fires on the change
+		// reload_config reports, which this reload does not. A stopped honk
+		// stays stopped.
+		return run('/etc/init.d/network reload') && run('/etc/init.d/honk reload');
 
 	default:
 		return run('reload_config');

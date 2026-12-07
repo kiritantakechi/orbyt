@@ -28,6 +28,18 @@ sops ~/orbyt-config/honk/config.dae.enc
 
 Nothing goes in as plain text: the `.gitignore` keeps out `*.dec` and `*.plain`, and gitleaks finds nothing in the history (`gitleaks git ~/orbyt-config`).
 
+### What honk's rules route
+
+honk's rules route the router's own traffic as they route the LAN's (honk-router-traffic): honk holds the interface of the default route, `pppoe-wan`, and a connection the router opens to a target the rules send through the proxy leaves through it, `orbyt-sync`'s downloads, apk, the DDNS updater and ACME's client among them. Its own connections, to its nodes and DNS upstreams, never come back to it. The firmware's rules come before the configuration's, and send direct whatever it says what keeps the router online and reachable while the proxy is not:
+
+| Direct | Why |
+|---|---|
+| `udhcpc`, `odhcp6c`, `ntpd` | its addresses and its clock, which TLS to the nodes needs |
+| `tailscaled`, `cloudflared` | remote access to the router that does not depend on the proxy |
+| UDP from each WireGuard interface's `listen_port` | WireGuard is the kernel's, with no process to name; a change of the network configuration reloads honk with the new ports |
+
+A configuration whose rules send everything through a node that is down cuts the router off from all but these, as it does the LAN; stopping honk sends everything direct. Connections that come in from the WAN to the router are answered direct.
+
 ### honk's native API
 
 honk's native API (and doona, its web UI) is off unless the configuration turns it on, and the push takes it only with a static token: `password_auth` lets the first visitor create the administrator, `allow_anonymous_loopback` needs no credential at all, and `config_write` would let the API change a configuration whose canonical copy is this repository. A push that sets any of them, in any spelling honk reads as true (`true`, `yes`, `1`, `on`, in any case), or that sets a blank `secret`, fails before the router changes. On the router the firmware's settings, which honk takes last, turn the three off whatever the configuration says, so an edit in LuCI's editor cannot turn them on either. honk listens where `listen` says; fw4 rejects input from `wan`, `podman` and `tailscale`, so only the LAN reaches it.

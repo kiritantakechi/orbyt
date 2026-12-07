@@ -1,0 +1,287 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Mon, 7 Dec 2026 21:03:34 +0800
+Subject: [PATCH] ebpf: a WAN egress pass continues the tcx chain
+
+wan_egress runs after the route lookup, on packets the host sends out
+of the WAN. Its direct verdict, and its guard for honk's own sockets
+and classified packets, returned TC_ACT_OK, which ends the tcx chain:
+a program attached after honk's on the same hook, and every legacy
+clsact filter, never saw those packets. A QoS classifier on the WAN,
+such as qosify, which attaches its egress program to tcx after the
+programs already there, or to clsact on a kernel without tcx, then
+classified none of the host's direct traffic and none of honk's
+connections to its nodes, whichever of the two attached first: honk
+re-attaches on a restart and at every new WAN device, a PPPoE redial.
+
+On the WAN egress the mark honk writes steers no route: the route was
+chosen before the hook ran. Ending the chain protects nothing there,
+so these passes now return TC_ACT_UNSPEC, TCX's NEXT, as the hook's
+other passes (forwarded, multicast, VLAN-tagged, unparsed) already do.
+The direct verdict still writes its mark, an explicit zero among them.
+Before routing, on the LAN ingress, a mark-bearing pass keeps ending
+the chain: there the mark is what steers the packet.
+
+The routing tests expect NEXT from wan_egress for a direct verdict and
+for a packet that carries honk's socket mark or the classified mark;
+the datapath design, in both languages, says why wan_egress is the
+exception.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ .../ebpf/real/routing/tests/dns_ownership.rs  |  3 ++
+ .../tests/dns_ownership/datagram_fragments.rs |  2 +-
+ .../tests/dns_ownership/direct_mode.rs        | 11 ++----
+ .../real/routing/tests/dns_ownership/tcx.rs   | 36 +++++++++----------
+ .../real/routing/tests/dns_ownership/trace.rs |  3 +-
+ crates/honk-ebpf/src/action.rs                |  3 +-
+ crates/honk-ebpf/src/egress.rs                | 13 ++++---
+ doc/en/design/datapath.md                     |  2 +-
+ doc/zh-TW/design/datapath.md                  |  2 +-
+ doc/zh/design/datapath.md                     |  2 +-
+ 10 files changed, 40 insertions(+), 37 deletions(-)
+
+diff --git a/crates/honk-core/src/ebpf/real/routing/tests/dns_ownership.rs b/crates/honk-core/src/ebpf/real/routing/tests/dns_ownership.rs
+index 8468f86..bddd869 100644
+--- a/crates/honk-core/src/ebpf/real/routing/tests/dns_ownership.rs
++++ b/crates/honk-core/src/ebpf/real/routing/tests/dns_ownership.rs
+@@ -513,8 +513,11 @@ fn dns_direct_must_marks_keep_lan_native_and_reroute_wan_v4_v6_tcp_udp() {
+                     IpAddr::V6(_) => format!("2001:db9::{:x}", index + 2).parse().unwrap(),
+                 };
+                 let redirected = wan && mark != 0;
++                // After routing, a WAN egress pass continues the chain.
+                 let expected_verdict = if redirected {
+                     TC_ACT_REDIRECT
++                } else if wan {
++                    TC_ACT_UNSPEC
+                 } else {
+                     TC_ACT_OK
+                 };
+diff --git a/crates/honk-core/src/ebpf/real/routing/tests/dns_ownership/datagram_fragments.rs b/crates/honk-core/src/ebpf/real/routing/tests/dns_ownership/datagram_fragments.rs
+index acd435f..fa76f13 100644
+--- a/crates/honk-core/src/ebpf/real/routing/tests/dns_ownership/datagram_fragments.rs
++++ b/crates/honk-core/src/ebpf/real/routing/tests/dns_ownership/datagram_fragments.rs
+@@ -173,7 +173,7 @@ fn later_fragments_of_a_redirected_or_dropped_datagram_are_dropped() {
+             );
+             assert_eq!(
+                 verdict(&backend, side, &fragment(src, dst, 444, id, true)),
+-                TC_ACT_OK,
++                pass,
+                 "{context}: accepted first fragment"
+             );
+             assert_eq!(
+diff --git a/crates/honk-core/src/ebpf/real/routing/tests/dns_ownership/direct_mode.rs b/crates/honk-core/src/ebpf/real/routing/tests/dns_ownership/direct_mode.rs
+index 296e0f2..fe307f6 100644
+--- a/crates/honk-core/src/ebpf/real/routing/tests/dns_ownership/direct_mode.rs
++++ b/crates/honk-core/src/ebpf/real/routing/tests/dns_ownership/direct_mode.rs
+@@ -51,7 +51,8 @@ fn direct_mode_normalizes_nonmust_proxy_in_lan_and_wan_tcp_udp() {
+                 let (expected_verdict, expected_mark) = match (must, wan) {
+                     (true, _) => (TC_ACT_SHOT, None),
+                     (false, false) => (TC_ACT_OK, Some(CLASSIFIED_MARK)),
+-                    (false, true) => (TC_ACT_OK, Some(0)),
++                    // After routing, a WAN egress pass continues the chain.
++                    (false, true) => (TC_ACT_UNSPEC, Some(0)),
+                 };
+                 let before_handoff =
+                     flow_count::<TuplesKey, RoutingHandoffEntry>(&backend, "ROUTING_HANDOFF_MAP");
+@@ -78,8 +79,6 @@ fn direct_mode_normalizes_nonmust_proxy_in_lan_and_wan_tcp_udp() {
+                     let context = format!("{side} {label} {destination} must={must}");
+                     let expected = if must && label == "TCP following" {
+                         TC_ACT_REDIRECT
+-                    } else if wan && label == "TCP following" {
+-                        TC_ACT_UNSPEC
+                     } else {
+                         expected_verdict
+                     };
+@@ -166,11 +165,7 @@ fn rule_direct_prefix_offload_preserves_global_handoffs() {
+                                 "{context}"
+                             );
+                         } else {
+-                            let expected = if wan && protocol == IPPROTO_TCP && tcp_flags == 0x10 {
+-                                TC_ACT_UNSPEC
+-                            } else {
+-                                TC_ACT_OK
+-                            };
++                            let expected = if wan { TC_ACT_UNSPEC } else { TC_ACT_OK };
+                             assert_eq!(result.verdict, expected, "{context}");
+                             assert_eq!(
+                                 result.mark,
+diff --git a/crates/honk-core/src/ebpf/real/routing/tests/dns_ownership/tcx.rs b/crates/honk-core/src/ebpf/real/routing/tests/dns_ownership/tcx.rs
+index 3e2542d..de46c86 100644
+--- a/crates/honk-core/src/ebpf/real/routing/tests/dns_ownership/tcx.rs
++++ b/crates/honk-core/src/ebpf/real/routing/tests/dns_ownership/tcx.rs
+@@ -233,35 +233,35 @@ fn pure_passes_continue_tcx_without_changing_marks() {
+             for name in ["lan_egress_l3", "wan_egress_l3"] {
+                 assert_next(&backend, name, "", &special, input);
+             }
+-            let result = run(
+-                &backend,
+-                "wan_egress_l3",
+-                &bytes,
+-                SkbInput {
+-                    mark: DAE_BYPASS_MARK,
+-                    ..Default::default()
+-                },
+-            );
+-            assert_eq!((result.verdict, result.mark), (TC_ACT_OK, DAE_BYPASS_MARK));
++            // honk's own traffic leaves the WAN as it is and continues the chain.
++            let own = SkbInput {
++                mark: DAE_BYPASS_MARK,
++                ..Default::default()
++            };
++            assert_next(&backend, "wan_egress_l3", "own", &bytes, own);
+         }
+         let (src, dst, _) = PEERS[0];
+         let bytes = packet(src, dst, IPPROTO_UDP, 46101, 443, 0, 0);
+-        for (name, mark) in [
+-            ("lan_ingress_l2", CLASSIFIED_MARK | USER_MARK),
+-            ("lan_ingress_l2", pack_nfqueue_mark(123).unwrap()),
+-            ("wan_egress_l2", DAE_BYPASS_MARK),
+-            ("wan_egress_l2", CLASSIFIED_MARK | USER_MARK),
+-        ] {
++        // Before routing, a mark-bearing pass ends the chain.
++        for mark in [CLASSIFIED_MARK | USER_MARK, pack_nfqueue_mark(123).unwrap()] {
+             let result = run(
+                 &backend,
+-                name,
++                "lan_ingress_l2",
+                 &bytes,
+                 SkbInput {
+                     mark,
+                     ..Default::default()
+                 },
+             );
+-            assert_eq!((result.verdict, result.mark), (TC_ACT_OK, mark), "{name}");
++            assert_eq!((result.verdict, result.mark), (TC_ACT_OK, mark));
++        }
++        // After routing, on the WAN egress, it continues the chain.
++        for mark in [DAE_BYPASS_MARK, CLASSIFIED_MARK | USER_MARK] {
++            let input = SkbInput {
++                mark,
++                ..Default::default()
++            };
++            assert_next(&backend, "wan_egress_l2", "mark-bearing", &bytes, input);
+         }
+     });
+ }
+diff --git a/crates/honk-core/src/ebpf/real/routing/tests/dns_ownership/trace.rs b/crates/honk-core/src/ebpf/real/routing/tests/dns_ownership/trace.rs
+index 796a853..c51339a 100644
+--- a/crates/honk-core/src/ebpf/real/routing/tests/dns_ownership/trace.rs
++++ b/crates/honk-core/src/ebpf/real/routing/tests/dns_ownership/trace.rs
+@@ -542,7 +542,8 @@ fn marked_direct_must_wan_redirects_capture_tcp_and_udp_witnesses() {
+                     if redirected {
+                         TC_ACT_REDIRECT
+                     } else {
+-                        TC_ACT_OK
++                        // An unmarked direct pass continues the chain.
++                        TC_ACT_UNSPEC
+                     }
+                 );
+                 if redirected && port == 53 && protocol == IPPROTO_UDP {
+diff --git a/crates/honk-ebpf/src/action.rs b/crates/honk-ebpf/src/action.rs
+index 32401e8..1e9e555 100644
+--- a/crates/honk-ebpf/src/action.rs
++++ b/crates/honk-ebpf/src/action.rs
+@@ -9,7 +9,8 @@ use core::ffi::c_long;
+ /// Verdict carrier for TC program bodies.
+ pub type Verdict = Result<c_long, c_long>;
+ 
+-// TCX continues only on UNSPEC; OK terminates the chain for mark-bearing ownership.
++// TCX continues only on UNSPEC; OK terminates the chain for mark-bearing
++// ownership before routing. On WAN egress, after routing, passes continue.
+ pub const TC_ACT_OK: c_long = 0;
+ pub const TC_ACT_SHOT: c_long = 2;
+ pub const TC_ACT_REDIRECT: c_long = 7;
+diff --git a/crates/honk-ebpf/src/egress.rs b/crates/honk-ebpf/src/egress.rs
+index fcd9b3d..85dc0ec 100644
+--- a/crates/honk-ebpf/src/egress.rs
++++ b/crates/honk-ebpf/src/egress.rs
+@@ -42,7 +42,7 @@ use crate::{
+     },
+ };
+ 
+-use crate::action::{TC_ACT_OK, TC_ACT_SHOT, TC_ACT_UNSPEC, Verdict, flatten};
++use crate::action::{TC_ACT_SHOT, TC_ACT_UNSPEC, Verdict, flatten};
+ 
+ /// Ingress ifindex for locally-generated packets (not from any interface).
+ const NOWHERE_IFINDEX: u32 = 0;
+@@ -379,10 +379,11 @@ fn do_tproxy_wan_egress_tcp(
+     }
+ 
+     // Egress runs after route lookup: a nonzero direct mark needs a fresh
+-    // userspace dial, including terminal DNS rules.
++    // userspace dial, including terminal DNS rules. A routed packet's mark
++    // steers nothing: the chain continues to the device's later programs.
+     if outbound == OUTBOUND_DIRECT && mark == 0 && (!dns || must) {
+         ctx.set_mark(mark);
+-        return Err(TC_ACT_OK);
++        return Err(TC_ACT_UNSPEC);
+     } else if outbound == OUTBOUND_BLOCK {
+         return Err(TC_ACT_SHOT);
+     }
+@@ -489,9 +490,10 @@ fn fast_path_decision(
+     incarnation: u64,
+ ) -> Verdict {
+     let dns = tuples.five.dst_port == 53;
++    // As for TCP: the direct verdict continues the chain.
+     if outbound == OUTBOUND_DIRECT && mark == 0 && (!dns || must) {
+         ctx.set_mark(mark);
+-        return Err(TC_ACT_OK);
++        return Err(TC_ACT_UNSPEC);
+     } else if outbound == OUTBOUND_BLOCK {
+         return Err(TC_ACT_SHOT);
+     }
+@@ -830,11 +832,12 @@ fn do_tproxy_wan_egress(ctx: &TcContext, link_h_len: u32) -> Verdict {
+     // Global socket marks match exactly. Final userspace direct sockets carry
+     // the same classified flag as native/NFQUEUE direct packets, independent
+     // of cookie/PID availability. Pending queue tokens are never this bypass.
++    // honk's own traffic leaves as it is, and the chain continues.
+     let mark = skb_mark(ctx);
+     if (param.dae_socket_mark != 0 && mark == param.dae_socket_mark)
+         || mark & SKB_MARK_RESERVED_MASK == CLASSIFIED_MARK
+     {
+-        return Err(TC_ACT_OK);
++        return Err(TC_ACT_UNSPEC);
+     }
+     // TCP fence/expiry refusal happens inside conntrack and its post-miss check.
+     if pkt.l4proto != IPPROTO_TCP && crate::contrack::tuple_unavailable(&pkt.tuples.five) {
+diff --git a/doc/en/design/datapath.md b/doc/en/design/datapath.md
+index 54fd49c..0c8c9e1 100644
+--- a/doc/en/design/datapath.md
++++ b/doc/en/design/datapath.md
+@@ -62,7 +62,7 @@ For intercepted LAN TCP and non-DNS UDP on a bond, `REDIRECT_TRACK` captures the
+ 
+ On Linux 6.12+, honk creates interface hooks as FD-owned TCX BPF links, appended after any other TCX programs; startup, rebind and shutdown drop only owned links. honk neither creates nor deletes `clsact` qdiscs or legacy filters on physical interfaces; remove unwanted leftovers manually. Startup recreates the stale `dae0`/`dae0peer` pair. Kernel options are listed in [Getting started](../how-to-start.md#kernel-configuration).
+ 
+-Mark-preserving, unguarded passes return `TC_ACT_UNSPEC` (`-1`, TCX `NEXT`), including reverse refresh and DNS skip, so subsequent TCX programs can run. `TC_ACT_PIPE` is not continuation on the floor kernel. Mark writers return `TC_ACT_OK` (`0`, TCX `PASS`) and terminate the chain; an explicit WAN zero counts as a write. The same applies to LAN classified and pending ownership guards, and to the WAN exact socket-mark and classified guards.
++Mark-preserving, unguarded passes return `TC_ACT_UNSPEC` (`-1`, TCX `NEXT`), including reverse refresh and DNS skip, so subsequent TCX programs can run. `TC_ACT_PIPE` is not continuation on the floor kernel. Mark writers return `TC_ACT_OK` (`0`, TCX `PASS`) and terminate the chain, as do the LAN classified and pending ownership guards. `wan_egress` is the exception: its packets are already routed, so the mark it writes steers no route. Its direct verdict writes the mark (an explicit zero counts as a write) and returns `NEXT`, as do its exact socket-mark and classified guards. Later TCX programs and legacy `clsact` filters on the WAN, such as a QoS classifier, therefore see the host's direct traffic and honk's own connections. A later program that takes host traffic must honor honk's socket mark itself.
+ 
+ Frames that belong to another device also continue with `NEXT`, so later TCX programs and legacy `clsact`/`cls_bpf` filters on the same device see them:
+ 
+diff --git a/doc/zh-TW/design/datapath.md b/doc/zh-TW/design/datapath.md
+index f47d75d..3a35126 100644
+--- a/doc/zh-TW/design/datapath.md
++++ b/doc/zh-TW/design/datapath.md
+@@ -60,7 +60,7 @@ LAN TCP 與非 DNS UDP 在 bond 上被攔截時，`REDIRECT_TRACK` 記下 master
+ 
+ 在 Linux 6.12+ 上，honk 把介面 hook 建成 FD 持有的 TCX BPF link，排在既有 TCX 程式之後。啟動、重新繫結和關閉只釋放自己的 link。honk 不會建立或刪除實體介面上的 `clsact` qdisc 和舊式 filter；用不到的遺留項請手動刪除。啟動時 honk 重建遺留的 `dae0`/`dae0peer` 對。核心選項見[開始使用](../how-to-start.md#核心設定)。
+ 
+-不寫 mark、也不受所有權 guard 保護的直通出口返回 `TC_ACT_UNSPEC`（`-1`，在 TCX 等同 `NEXT`），讓後續的 TCX 程式繼續執行；反向重新整理和跳過 DNS 都屬於這類出口。在最低支援的核心上，`TC_ACT_PIPE` 不能當作繼續動作。會寫 mark 的路徑返回 `TC_ACT_OK`（`0`，在 TCX 等同 `PASS`），鏈到此為止；這類路徑包括明確寫零的 WAN 路徑，以及 LAN classified/pending 和 WAN 精確 socket-mark/classified 的所有權 guard。
++不寫 mark、也不受所有權 guard 保護的直通出口返回 `TC_ACT_UNSPEC`（`-1`，在 TCX 等同 `NEXT`），讓後續的 TCX 程式繼續執行；反向重新整理和跳過 DNS 都屬於這類出口。在最低支援的核心上，`TC_ACT_PIPE` 不能當作繼續動作。會寫 mark 的路徑返回 `TC_ACT_OK`（`0`，在 TCX 等同 `PASS`），鏈到此為止；LAN classified/pending 的所有權 guard 也是如此。`wan_egress` 例外：它看到的封包已完成路由，寫入的 mark 不再影響路由。它的直連判決照樣寫 mark（明確寫零也算寫），然後返回 `NEXT`；精確 socket-mark/classified 的所有權 guard 同樣返回 `NEXT`。如此 WAN 上後續的 TCX 程式和傳統 `clsact` 過濾器（例如 QoS 分類器）能看到主機的直連流量和 honk 自己的連線。後續若有接管主機流量的程式，須自行辨識 honk 的 socket mark。
+ 
+ 屬於其他裝置的訊框同樣以 `NEXT` 繼續，因此同一裝置上排在後面的 TCX 程式以及 legacy `clsact`/`cls_bpf` 過濾器都能看到它們：
+ 
+diff --git a/doc/zh/design/datapath.md b/doc/zh/design/datapath.md
+index a93af70..0d6a0f9 100644
+--- a/doc/zh/design/datapath.md
++++ b/doc/zh/design/datapath.md
+@@ -60,7 +60,7 @@ LAN TCP 与非 DNS UDP 在 bond 上被拦截时，`REDIRECT_TRACK` 记下 master
+ 
+ 在 Linux 6.12+ 上，honk 把接口 hook 建成 FD 持有的 TCX BPF link，排在已有 TCX 程序之后。启动、重绑定和关闭只释放自己的 link。honk 不会创建或删除物理接口上的 `clsact` qdisc 和旧式 filter；遗留项如果不需要，请手动删除。启动时 honk 重建遗留的 `dae0`/`dae0peer` 对。内核选项见[开始使用](../how-to-start.md#内核配置)。
+ 
+-不写 mark、也不受所有权 guard 保护的直通出口返回 `TC_ACT_UNSPEC`，值为 `-1`，在 TCX 里等同 `NEXT`，让后面的 TCX 程序继续运行；反向刷新和跳过 DNS 都属于这类出口。在最低支持的内核上，`TC_ACT_PIPE` 不能当作继续动作。写 mark 的路径返回 `TC_ACT_OK`，值为 `0`，在 TCX 里等同 `PASS`，链到此为止；这类路径包括显式写零的 WAN 路径，以及 LAN classified/pending 和 WAN 精确 socket-mark/classified 的所有权 guard。
++不写 mark、也不受所有权 guard 保护的直通出口返回 `TC_ACT_UNSPEC`，值为 `-1`，在 TCX 里等同 `NEXT`，让后面的 TCX 程序继续运行；反向刷新和跳过 DNS 都属于这类出口。在最低支持的内核上，`TC_ACT_PIPE` 不能当作继续动作。写 mark 的路径返回 `TC_ACT_OK`，值为 `0`，在 TCX 里等同 `PASS`，链到此为止；LAN classified/pending 的所有权 guard 也是如此。`wan_egress` 例外：它看到的包已经完成路由，写入的 mark 不再影响路由。它的直连判决照样写 mark（显式写零也算写），然后返回 `NEXT`；精确 socket-mark/classified 的所有权 guard 同样返回 `NEXT`。这样 WAN 上后面的 TCX 程序和传统 `clsact` 过滤器（例如 QoS 分类器）能看到主机的直连流量和 honk 自己的连接。后面若有接管主机流量的程序，须自行识别 honk 的 socket mark。
+ 
+ 属于其他设备的帧同样以 `NEXT` 继续，因此同一设备上排在后面的 TCX 程序以及 legacy `clsact`/`cls_bpf` 过滤器都能看到它们：
+ 

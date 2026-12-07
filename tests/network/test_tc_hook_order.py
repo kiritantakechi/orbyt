@@ -1,7 +1,8 @@
 """network/tc-hook-order: who attaches where and owns which mark bits.
 
 The emulator tests run with honk on, so all three components hold their
-hooks: einat and then qosify on tcx on pppoe-wan, honk alone on br-lan.
+hooks: on pppoe-wan einat first on tcx, then qosify and honk's WAN
+programs in the order they attached; honk alone on br-lan.
 """
 
 import json
@@ -16,16 +17,18 @@ from orbyt_tests import spec
 from orbyt_tests.model.poll import until
 from orbyt_tests.model.repository import REPO_DIR
 from orbyt_tests.sandbox.net import DIRECT_TARGET, WAN_DEVICE
-from orbyt_tests.sandbox.netprobe import BIG
+from orbyt_tests.sandbox.netprobe import BIG, HTTP_PORT
 from orbyt_tests.services import qos
 from orbyt_tests.services.datapath import (
     EINAT,
     PROXY_HOOKS_L2,
+    PROXY_WAN_HOOKS,
+    QOSIFY,
     QOSIFY_CLSACT,
-    WAN,
     hooks,
     tc_programs,
     wait_proxy,
+    wan_holds,
 )
 
 if TYPE_CHECKING:
@@ -39,15 +42,20 @@ CAPABILITY = "network/tc-hook-order"
 MARKS_CHECK = REPO_DIR / "scripts" / "marks.sh"
 # The bit honk keeps for its own sockets (config/marks.tsv).
 PROXY_BIT = "0x00000100"
-# pppoe-wan when qosify falls back to clsact: einat on tcx, qosify's
-# filters after.
-FALLBACK = {**EINAT, **QOSIFY_CLSACT}
+# pppoe-wan's components, and when qosify falls back to clsact: einat
+# and honk on tcx, qosify's filters after.
+WAN_COMPONENTS = (EINAT, QOSIFY, PROXY_WAN_HOOKS)
+FALLBACK = (EINAT, PROXY_WAN_HOOKS, QOSIFY_CLSACT)
 SETTLE = 60
 # The ICMP test's pings: so many in so short a time that their replies
 # stand out from the WAN's background traffic, a few packets a second,
 # which a quiet window as long shows (test-fidelity D4).
 PINGS = 200
 PING_INTERVAL = 0.01
+# The router's own fetches from the direct target, and the packets each
+# sends out at least: its SYN, its request and its FIN.
+FETCHES = 30
+FETCH_PACKETS = 3
 
 
 def _filters(router: Router) -> str:
@@ -66,10 +74,10 @@ def _running_anew(router: Router, process: str, old: str) -> bool:
 
 
 def _in_order(router: Router) -> bool:
-    return (hooks(router, WAN_DEVICE), _filters(router), hooks(router, "br-lan")) == (
-        WAN,
-        "",
-        PROXY_HOOKS_L2,
+    return (
+        wan_holds(hooks(router, WAN_DEVICE), *WAN_COMPONENTS)
+        and _filters(router) == ""
+        and hooks(router, "br-lan") == PROXY_HOOKS_L2
     )
 
 
@@ -107,7 +115,7 @@ def without_tcx(proxy: Online, internet_zone: Online) -> Iterator[Online]:
     _set_tcx(router, "0")
     try:
         until(
-            lambda: hooks(router, WAN_DEVICE) == FALLBACK,
+            lambda: wan_holds(hooks(router, WAN_DEVICE), *FALLBACK),
             timeout=SETTLE,
             what="qosify on clsact",
         )
@@ -118,8 +126,9 @@ def without_tcx(proxy: Online, internet_zone: Online) -> Iterator[Online]:
 
 
 @spec(CAPABILITY, "Programs and order on the WAN port", "Check the WAN port")
-def test_wan_port_runs_einat_then_qosify(proxy: Online) -> None:
-    assert hooks(proxy.router, WAN_DEVICE) == WAN
+def test_wan_port_runs_einat_then_qosify_and_honk(proxy: Online) -> None:
+    shown = hooks(proxy.router, WAN_DEVICE)
+    assert wan_holds(shown, *WAN_COMPONENTS), shown
     assert _filters(proxy.router) == ""
 
 
@@ -158,6 +167,37 @@ def test_icmp_reply_reaches_qosify_and_the_host(proxy: Online) -> None:
         assert _qosify_runs(router, "ingress") - before >= replies
     finally:
         router.run("sysctl -qw kernel.bpf_stats_enabled=0")
+
+
+@spec(
+    CAPABILITY,
+    "Pass-through returns continue the chain",
+    "The router's direct traffic on WAN egress",
+)
+def test_the_router_s_direct_traffic_reaches_qosify_after_honk(
+    proxy: Online,
+) -> None:
+    router = proxy.router
+    # qosify attaches after the programs already there: started anew, it
+    # comes after honk's.
+    old = router.run("pidof qosify || true")
+    router.run("/etc/init.d/qosify restart")
+    until(
+        lambda: _running_anew(router, "qosify", old) and _in_order(router),
+        timeout=SETTLE,
+        what="qosify anew, after honk",
+    )
+    after_honk = [*EINAT["tcx/egress"], *PROXY_WAN_HOOKS["tcx/egress"]]
+    assert hooks(router, WAN_DEVICE)["tcx/egress"] == [*after_honk, "qosify_classify"]
+    # qosify gives the direct target's traffic the Voice class, which
+    # cake counts: a packet counts only where qosify's classifier ran
+    # for it, after honk's program passed it.
+    with qos.rules(router, f"{DIRECT_TARGET[0]}\tvoice"):
+        assert hooks(router, WAN_DEVICE)["tcx/egress"][:2] == after_honk
+        before = qos.voice_packets(router)
+        fetch = f"uclient-fetch -qO /dev/null http://{DIRECT_TARGET[0]}:{HTTP_PORT}/"
+        router.run(f"for i in $(seq {FETCHES}); do {fetch} || exit 1; done")
+        assert qos.voice_packets(router) - before >= FETCHES * FETCH_PACKETS
 
 
 @spec(CAPABILITY, "Pass-through returns continue the chain", "Fragmented UDP reply")
@@ -217,7 +257,8 @@ def test_overlapping_mark_is_reported(tmp_path: Path) -> None:
 @spec(CAPABILITY, "Programs and order on the WAN port", "Kernel without tcx")
 def test_qosify_falls_back_to_clsact(without_tcx: Online) -> None:
     router = without_tcx.router
-    assert hooks(router, WAN_DEVICE) == FALLBACK
+    shown = hooks(router, WAN_DEVICE)
+    assert wan_holds(shown, *FALLBACK), shown
     with qos.rules(router, f"dns:{qos.VOICE_NAMES}\tvoice"):
         before = qos.voice_packets(router)
         qos.send_by_name(without_tcx, 20)

@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any, Self, cast
 
 from orbyt_tests.model import process
 from orbyt_tests.model.poll import until
-from orbyt_tests.sandbox.internet import HEADSCALE
+from orbyt_tests.sandbox.internet import HEADSCALE, WG_PEER
 from orbyt_tests.sandbox.net import LAN_PREFIX
 
 if TYPE_CHECKING:
@@ -58,10 +58,16 @@ class WireGuard:
 
     @classmethod
     @contextmanager
-    def connect(cls, online: Online, routes: Sequence[str]) -> Generator[Self]:
+    def connect(
+        cls, online: Online, routes: Sequence[str], *, router_dials: bool = False
+    ) -> Generator[Self]:
         """Key both ends and bring the tunnel up for the context.
 
-        wg-peer routes ``routes`` through it.
+        wg-peer routes ``routes`` through it. wg-peer dials the router,
+        as a remote device does; with ``router_dials`` the router dials
+        wg-peer, as one end of a link between sites does, from its
+        listen port, and wg-peer learns where the router is from the
+        handshake.
 
         The context's end takes wg-peer's tunnel down again, as does a
         failure on the way, so that the session's namespace holds none
@@ -70,13 +76,19 @@ class WireGuard:
         """
         router_private, router_public = key_pair()
         peer_private, peer_public = key_pair()
+        dialed = (
+            f"\nset network.wg_peer.endpoint_host='{WG_PEER[0]}'"
+            f"\nset network.wg_peer.endpoint_port='{WG_PORT}'"
+            "\nset network.wg_peer.persistent_keepalive='5'"
+        )
         online.router.uci(
             f"set network.wg0.private_key='{router_private}'\n"
             "set network.wg0.disabled='0'\n"
             "set network.wg_peer=wireguard_wg0\n"
             "set network.wg_peer.description='wg-peer'\n"
             f"set network.wg_peer.public_key='{peer_public}'\n"
-            f"add_list network.wg_peer.allowed_ips='{WG_ADDRESSES[1]}/32'",
+            f"add_list network.wg_peer.allowed_ips='{WG_ADDRESSES[1]}/32'"
+            + (dialed if router_dials else ""),
             "network",
         )
         online.router.run("/etc/init.d/network reload")
@@ -87,15 +99,20 @@ class WireGuard:
         peer.run("ip", "link", "add", "wg0", "type", "wireguard")
         tunnel = cls(peer)
         try:
-            peer.run(
-                *("wg", "set", "wg0", "private-key", str(key), "peer", router_public),
-                *(
-                    "endpoint",
-                    f"{online.wan_address}:{WG_PORT}",
-                    "allowed-ips",
-                    "0.0.0.0/0",
-                ),
+            # The dialed end listens where the other dials it; the
+            # dialing end keeps the tunnel alive.
+            listen: tuple[str, ...] = ("listen-port", str(WG_PORT))
+            dial: tuple[str, ...] = (
+                *("endpoint", f"{online.wan_address}:{WG_PORT}"),
                 *("persistent-keepalive", "5"),
+            )
+            if router_dials:
+                dial = ()
+            else:
+                listen = ()
+            peer.run(
+                *("wg", "set", "wg0", *listen, "private-key", str(key)),
+                *("peer", router_public, *dial, "allowed-ips", "0.0.0.0/0"),
             )
             peer.run("ip", "addr", "add", f"{WG_ADDRESSES[1]}/24", "dev", "wg0")
             peer.run("ip", "link", "set", "wg0", "up")
@@ -115,6 +132,11 @@ class WireGuard:
             yield tunnel
         finally:
             peer.run("ip", "link", "del", "wg0")
+
+    def router_endpoint(self) -> str:
+        """Return the router's address:port as wg-peer last saw it."""
+        (line,) = self.peer.run("wg", "show", "wg0", "endpoints").splitlines()
+        return line.split()[1]
 
     def handshaken(self) -> bool:
         """Return whether wg-peer has handshaken with the router."""

@@ -1,0 +1,114 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Mon, 7 Dec 2026 21:03:52 +0800
+Subject: [PATCH] sysctl: leave a WAN's accept_ra of 0 alone
+
+honk pins net.ipv6.conf.all.forwarding to 1, and with forwarding on
+the kernel ignores router advertisements on an interface whose
+accept_ra is 1. So honk writes accept_ra=2 on every WAN root, to keep
+an RA-learned default route. On an interface whose accept_ra is 0 the
+kernel takes no advertisement with forwarding or without it: the pin
+takes nothing away, and the 0 is someone's choice to handle
+advertisements in user space. OpenWrt's odhcp6c does: it reads the
+WAN's advertisements itself, and netifd installs the addresses and
+routes it reports. Raising such an interface to 2 makes the kernel
+configure the WAN beside it, with addresses and a default route of
+its own.
+
+Write 2 only when the interface's accept_ra is not 0, or cannot be
+read; a value of 0 is left as it is. A unit test covers the choice,
+and the global reference, in both languages, says when honk writes.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ crates/honk-core/src/sysctl.rs | 25 +++++++++++++++++++++++--
+ doc/en/reference/global.md     |  2 +-
+ doc/zh-TW/reference/global.md  |  2 +-
+ doc/zh/reference/global.md     |  2 +-
+ 4 files changed, 26 insertions(+), 5 deletions(-)
+
+diff --git a/crates/honk-core/src/sysctl.rs b/crates/honk-core/src/sysctl.rs
+index 5938d80..c4b3847 100644
+--- a/crates/honk-core/src/sysctl.rs
++++ b/crates/honk-core/src/sysctl.rs
+@@ -78,9 +78,22 @@ pub(crate) fn require_off(key: &str, optional: bool) -> anyhow::Result<()> {
+ /// all.forwarding=1 pin: with the stock accept_ra=1 the kernel drops RAs
+ /// once forwarding is on, and networkd's userspace RA disables itself the
+ /// same way — either path lets the SLAAC default route expire (#46).
++/// An interface at accept_ra=0 has no RA reception the pin could take away:
++/// its owner handles RAs, or wants none, and the value is left alone.
+ #[cfg(feature = "ebpf")]
+ pub(crate) fn enable_wan_accept_ra(ifname: &str) -> anyhow::Result<()> {
+-    set_device_sysctl("ipv6", ifname, "accept_ra", "2")
++    let (key, path) = device_sysctl_target("ipv6", ifname, "accept_ra")?;
++    if !raises_accept_ra(std::fs::read_to_string(&path).ok().as_deref()) {
++        return Ok(());
++    }
++    set_sysctl_at(&key, "2", &path)
++}
++
++/// Whether a WAN's accept_ra, read as `current`, is raised to 2: unless it
++/// is 0. An unreadable value is written, as before.
++#[cfg(feature = "ebpf")]
++fn raises_accept_ra(current: Option<&str>) -> bool {
++    current.is_none_or(|value| value.trim() != "0")
+ }
+ 
+ /// Disable reverse-path filtering on the first existing, non-refused resolved LAN name.
+@@ -91,7 +104,15 @@ pub(crate) fn disable_rp_filter(ifname: &str) -> anyhow::Result<()> {
+ 
+ #[cfg(all(test, feature = "ebpf"))]
+ mod tests {
+-    use super::device_sysctl_target;
++    use super::{device_sysctl_target, raises_accept_ra};
++
++    #[test]
++    fn accept_ra_of_zero_is_left_alone() {
++        assert!(!raises_accept_ra(Some("0\n")));
++        assert!(raises_accept_ra(Some("1\n")));
++        assert!(raises_accept_ra(Some("2\n")));
++        assert!(raises_accept_ra(None));
++    }
+ 
+     #[test]
+     fn dotted_interface_name_stays_one_path_segment() {
+diff --git a/doc/en/reference/global.md b/doc/en/reference/global.md
+index eeeae07..3bd16e6 100644
+--- a/doc/en/reference/global.md
++++ b/doc/en/reference/global.md
+@@ -152,7 +152,7 @@ Explicit values must be 1–255 printable ASCII bytes without spaces, even when
+ 
+ Compatibility switch for automatic sysctl setup. The runtime does not branch on this field; the real datapath applies its fixed best-effort sysctl setup.
+ 
+-That setup pins `net.ipv6.conf.all.forwarding=1`. It therefore writes `net.ipv6.conf.<wan>.accept_ra=2` for every WAN root interface, including one that is also a LAN interface. The write happens as soon as the interface appears in the interface topology, at startup or later, without waiting for its hooks or for the link to come up. A SLAAC/RA-learned IPv6 default route therefore survives the forwarding pin.
++That setup pins `net.ipv6.conf.all.forwarding=1`. It therefore writes `net.ipv6.conf.<wan>.accept_ra=2` for every WAN root interface, including one that is also a LAN interface, unless the interface's `accept_ra` is 0. At 0 the kernel takes no RA with or without forwarding, so the pin takes nothing away; the interface's owner, such as an administrator or a user-space client like odhcp6c, handles RAs, and honk leaves the value alone. The write happens as soon as the interface appears in the interface topology, at startup or later, without waiting for its hooks or for the link to come up. A SLAAC/RA-learned IPv6 default route therefore survives the forwarding pin.
+ 
+ The setup also writes `net.ipv4.conf.<lan>.rp_filter=0` for the first resolved LAN name that exists and is not refused, as configured and not canonicalized.
+ 
+diff --git a/doc/zh-TW/reference/global.md b/doc/zh-TW/reference/global.md
+index 765f127..2a31ff6 100644
+--- a/doc/zh-TW/reference/global.md
++++ b/doc/zh-TW/reference/global.md
+@@ -152,7 +152,7 @@ TCP syslog 接收端：數字 IP 加連接埠，例如 `192.0.2.10:514` 或 `[20
+ 
+ 自動設定 sysctl 的相容開關。執行期不再依該欄位分支；真實資料路徑一律執行固定的 best-effort sysctl 設定。
+ 
+-該設定會把 `net.ipv6.conf.all.forwarding` 固定為 1，因此會為每個 WAN 根介面寫入 `net.ipv6.conf.<wan>.accept_ra=2`，包括同時作為 LAN 的介面。介面出現在網卡拓撲中時就會立即寫入，無論是啟動時已存在或之後才出現；寫入不等待該介面的 hook，也不要求連結 UP。這樣一來，SLAAC/RA 學到的 IPv6 預設路由不會因為 forwarding 被固定而過期消失。
++該設定會把 `net.ipv6.conf.all.forwarding` 固定為 1，因此會為每個 WAN 根介面寫入 `net.ipv6.conf.<wan>.accept_ra=2`，包括同時作為 LAN 的介面；介面的 `accept_ra` 為 0 時除外。為 0 時，不論是否轉送，核心都不接收 RA，固定 forwarding 不會讓它失去什麼；RA 由介面的管理者處理，例如管理員或 odhcp6c 這樣的使用者空間用戶端，honk 不改這個值。介面出現在網卡拓撲中時就會立即寫入，無論是啟動時已存在或之後才出現；寫入不等待該介面的 hook，也不要求連結 UP。這樣一來，SLAAC/RA 學到的 IPv6 預設路由不會因為 forwarding 被固定而過期消失。
+ 
+ 該設定還會為第一個已解析、存在且未被拒絕的 LAN 名稱寫入 `net.ipv4.conf.<lan>.rp_filter=0`，依設定原樣寫入，不做正規化。
+ 
+diff --git a/doc/zh/reference/global.md b/doc/zh/reference/global.md
+index 8449de0..2e49c88 100644
+--- a/doc/zh/reference/global.md
++++ b/doc/zh/reference/global.md
+@@ -152,7 +152,7 @@ TCP syslog 接收端：数字 IP 加端口，例如 `192.0.2.10:514` 或 `[2001:
+ 
+ 自动配置 sysctl 的兼容开关。运行时不再按该字段分支；真实数据路径总会执行固定的 best-effort sysctl 设置。
+ 
+-该设置把 `net.ipv6.conf.all.forwarding` 固定为 1，因此会为每个 WAN 根接口写入 `net.ipv6.conf.<wan>.accept_ra=2`，包括同时作为 LAN 的接口。接口出现在网卡拓扑中时立即写入，启动时存在还是之后才出现都一样；写入不等待该接口的 hook，也不要求链路 UP。这样，SLAAC/RA 学来的 IPv6 默认路由不会因为 forwarding 被固定而过期消失。
++该设置把 `net.ipv6.conf.all.forwarding` 固定为 1，因此会为每个 WAN 根接口写入 `net.ipv6.conf.<wan>.accept_ra=2`，包括同时作为 LAN 的接口；接口的 `accept_ra` 为 0 时除外。为 0 时，不论是否转发，内核都不接收 RA，固定 forwarding 不会让它失去什么；RA 由接口的管理者处理，例如管理员或 odhcp6c 这样的用户态客户端，honk 不改这个值。接口出现在网卡拓扑中时立即写入，启动时存在还是之后才出现都一样；写入不等待该接口的 hook，也不要求链路 UP。这样，SLAAC/RA 学来的 IPv6 默认路由不会因为 forwarding 被固定而过期消失。
+ 
+ 该设置还会为第一个已解析、存在且未被拒绝的 LAN 名称写入 `net.ipv4.conf.<lan>.rp_filter=0`，按配置原样写入，不做规范化。
+ 

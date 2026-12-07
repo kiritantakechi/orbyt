@@ -3,8 +3,9 @@
 ``Online`` is the router with its dial-up credentials pushed: its PPP
 session at the ISP, its WAN address, the LAN clients with their
 addresses, and a redial. The rest reads the datapath's state on the
-router: which programs sit on which tc hook of a device (``hooks``), and
-the configuration the transparent proxy, honk, runs with in the tests.
+router: which programs sit on which tc hook of a device (``hooks``,
+``wan_holds``), and the configuration the transparent proxy, honk, runs
+with in the tests.
 """
 
 import ipaddress
@@ -19,7 +20,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Any, Self, cast
 
 from orbyt_tests.device.arguments import command_lines
-from orbyt_tests.device.paths import health_check
+from orbyt_tests.device.paths import health_check, scratch
 from orbyt_tests.device.router import REACHABLE_TIMEOUT
 from orbyt_tests.model.poll import until
 from orbyt_tests.model.repository import feed_variable
@@ -53,7 +54,8 @@ QOSIFY_CLSACT = {
     "clsact/ingress": ["qosify_ingress_ip"],
     "clsact/egress": ["qosify_egress_ip"],
 }
-# pppoe-wan's programs in run order: einat's first, then qosify's.
+# pppoe-wan's programs in run order while honk is off: einat's first,
+# then qosify's.
 WAN = {hook: [*EINAT[hook], *QOSIFY[hook]] for hook in EINAT}
 # einat's public ports (its UCI default).
 EINAT_PORTS = range(20000, 30000)
@@ -61,6 +63,24 @@ EINAT_PORTS = range(20000, 30000)
 # without Ethernet headers (tailscale0).
 PROXY_HOOKS_L2 = {"tcx/ingress": ["lan_ingress_l2"], "tcx/egress": ["lan_egress_l2"]}
 PROXY_HOOKS_L3 = {"tcx/ingress": ["lan_ingress_l3"], "tcx/egress": ["lan_egress_l3"]}
+# honk's WAN programs on pppoe-wan, the default route's device, which
+# has no Ethernet headers (honk-router-traffic D1).
+PROXY_WAN_HOOKS = {"tcx/ingress": ["wan_ingress_l3"], "tcx/egress": ["wan_egress_l3"]}
+# Whether honk's WAN programs sit on the device of the router's default
+# route, if there is one: honk's own test, which its health check runs.
+PROXY_HOLDS_WAN = (
+    ". /lib/functions/honk.sh && wan=$(honk_wan)"
+    ' && { [ -z "$wan" ] || honk_holds "$wan" wan; }'
+)
+# Whether any of honk's programs is left on a device.
+PROXY_PROGRAMS_LEFT = (
+    "bpftool net show"
+    " | grep -q -E ' tcx/(ingress|egress) (lan|wan)_(ingress|egress)_l[23] '"
+)
+# The router's lifelines, which honk's rules send direct whatever the
+# configuration says (honk-router-traffic D2), by the names of their
+# processes.
+LIFELINES = ("udhcpc", "odhcp6c", "ntpd", "tailscaled", "cloudflared")
 # honk's own nftables table: the NFQUEUE hook of ambiguous LAN UDP.
 PROXY_NFQUEUE_TABLE = "inet honk_nfqueue"
 # honk's check for orbyt-healthcheck.
@@ -173,14 +193,20 @@ QUEUE_OWNED = (
 )
 
 
-def proxy_config(proxied: Sequence[str] = PROXIED, domains: Sequence[str] = ()) -> str:
+def proxy_config(
+    proxied: Sequence[str] = PROXIED,
+    domains: Sequence[str] = (),
+    *,
+    fallback: str = "direct",
+) -> str:
     """Return honk's test configuration, proxying ``proxied``.
 
     ``proxied`` (addresses) go through the proxy.
     ``domains`` (and their subdomains) go through the proxy too. A
     domain rule leaves the route of a new direct UDP flow open until
     honk has seen its first packet, which waits in honk's queue
-    (NFQUEUE) for honk's decision.
+    (NFQUEUE) for honk's decision. The rest goes the ``fallback`` way:
+    "proxy" sends everything through the proxy.
     """
     addresses = ", ".join(
         f"'{address}'" if ":" in address else address for address in proxied
@@ -217,7 +243,7 @@ dns {{
 }}
 
 routing {{
-    {rule}fallback: direct
+    {rule}fallback: {fallback}
 }}
 """
 
@@ -274,6 +300,51 @@ def hooks(router: Router, device: str) -> dict[str, list[str]]:
     for program in tc_programs(router, device):
         found[program["kind"]].append(program["name"])
     return dict(found)
+
+
+def wan_holds(shown: dict[str, list[str]], *components: dict[str, list[str]]) -> bool:
+    """Return whether a device holds ``components``' programs alone.
+
+    ``shown`` is the device's programs by hook (``hooks``). On each hook
+    einat's program, if einat is among ``components``, runs first, and
+    the others' after it in either order (network/tc-hook-order): qosify
+    and honk attach after the programs already there, so their order is
+    the order they came in.
+    """
+    wanted: dict[str, list[str]] = defaultdict(list)
+    for component in components:
+        for hook, names in component.items():
+            wanted[hook] += names
+    if shown.keys() != wanted.keys():
+        return False
+    for hook, names in shown.items():
+        first = EINAT.get(hook, []) if EINAT in components else []
+        if names[: len(first)] != first or sorted(names) != sorted(wanted[hook]):
+            return False
+    return True
+
+
+def wan_datapath(router: Router) -> tuple[dict[str, list[str]], ...]:
+    """Return what pppoe-wan should hold now.
+
+    That is einat's and qosify's programs, and honk's WAN programs while
+    honk runs.
+    """
+    return (EINAT, QOSIFY, PROXY_WAN_HOOKS) if proxy_pid(router) else (EINAT, QOSIFY)
+
+
+def as_lifeline(router: Router, name: str) -> str:
+    """Return the path of uclient-fetch under a lifeline's name.
+
+    honk names a process after its command, so what the command fetches
+    is that lifeline's traffic: direct, whatever honk's configuration
+    says (honk-router-traffic D2). It is the router's direct path where
+    the rules send the target through the proxy.
+    """
+    directory = scratch("lifeline")
+    path = f"{directory}/{name}"
+    router.run(f'mkdir -p {directory} && ln -sf "$(command -v uclient-fetch)" {path}')
+    return path
 
 
 def interface(router: Router, name: str) -> dict[str, Any]:
@@ -488,8 +559,9 @@ class Online:
 
         The old session has ended.
 
-        ``recovery`` is then how long einat and qosify took to attach to
-        the new pppoe-wan, counted from the session coming up.
+        ``recovery`` is then how long einat, qosify and a running honk
+        took to attach to the new pppoe-wan, counted from the session
+        coming up.
         """
         previous = self.session
         self.session = _wait_session(self.router, self.isp, previous)
@@ -499,15 +571,18 @@ class Online:
     def wait_datapath(self) -> None:
         """Wait until the datapath and the LAN clients are up.
 
-        That is einat and qosify on pppoe-wan, the delegated prefix and
-        wan6's address from the ISP's advertisement, held WAN6_STEADY s,
-        the handlers of the interface events done, and the LAN clients.
+        That is einat and qosify on pppoe-wan, and honk's WAN programs
+        while honk runs, the delegated prefix and wan6's address from
+        the ISP's advertisement, held WAN6_STEADY s, the handlers of the
+        interface events done, and the LAN clients.
         """
         start = time.monotonic()
         until(
-            lambda: hooks(self.router, WAN_DEVICE) == WAN,
+            lambda: wan_holds(
+                hooks(self.router, WAN_DEVICE), *wan_datapath(self.router)
+            ),
             timeout=ONLINE_TIMEOUT,
-            what="einat and qosify on pppoe-wan",
+            what="einat, qosify and a running honk on pppoe-wan",
             notes=lambda: [
                 f"{WAN_DEVICE} holds {hooks(self.router, WAN_DEVICE)}",
                 self.router.run(WAN_STATE),
@@ -630,11 +705,11 @@ def wait_proxy(router: Router, *, replacing: str = "") -> None:
 
     The process ``replacing`` does not count.
 
-    That is its programs on br-lan, its NFQUEUE table and its own
-    binding of the queue: a honk that is stopping keeps its programs on
-    br-lan for a while, a new one installs its table a moment after its
-    programs, and a honk that was killed leaves its table behind
-    (fail-closed) without a queue.
+    That is its programs on br-lan and on the WAN, if the router has a
+    default route, its NFQUEUE table and its own binding of the queue: a
+    honk that is stopping keeps its programs for a while, a new one
+    installs its table a moment after its programs, and a honk that was
+    killed leaves its table behind (fail-closed) without a queue.
     """
 
     def up() -> bool:
@@ -643,12 +718,13 @@ def wait_proxy(router: Router, *, replacing: str = "") -> None:
             pid not in {"", replacing}
             and " " not in pid
             and hooks(router, "br-lan") == PROXY_HOOKS_L2
+            and router.returncode(PROXY_HOLDS_WAN) == 0
             and router.returncode(f"nft list table {PROXY_NFQUEUE_TABLE} >/dev/null")
             == 0
             and router.returncode(f"pid={pid}; {QUEUE_OWNED}") == 0
         )
 
-    until(up, timeout=PROXY_TIMEOUT, what="honk's datapath on br-lan")
+    until(up, timeout=PROXY_TIMEOUT, what="honk's datapath on br-lan and the WAN")
 
 
 def proxy_start(router: Router, config: str = PROXY_CONFIG) -> None:
@@ -667,17 +743,17 @@ def proxy_start(router: Router, config: str = PROXY_CONFIG) -> None:
 def proxy_stop(router: Router) -> None:
     """Stop and disable honk; return once it is gone.
 
-    Gone is its process and its programs on br-lan, which a honk that
-    is stopping keeps for a while.
+    Gone is its process and its programs, on br-lan and the WAN, which
+    a honk that is stopping keeps for a while.
     """
     router.run("/etc/init.d/honk stop && /etc/init.d/honk disable")
     until(
-        lambda: not proxy_pid(router) and not hooks(router, "br-lan"),
+        lambda: not proxy_pid(router) and router.returncode(PROXY_PROGRAMS_LEFT) != 0,
         timeout=PROXY_TIMEOUT,
         what="honk gone",
         notes=lambda: [
             f"honk-core: {proxy_pid(router) or 'none'}",
-            f"br-lan holds {hooks(router, 'br-lan')}",
+            router.run("bpftool net show"),
             router.run('ubus call service list \'{"name": "honk"}\'; true'),
         ],
     )
