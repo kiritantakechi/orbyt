@@ -20,10 +20,12 @@ if TYPE_CHECKING:
 
 POD = "web"
 CONTAINER = f"{POD}-httpd"
-ADDRESS = "10.88.0.10"
+# The Pod's fixed address on podman's network, 10.0.10.0/24 (the image's
+# /etc/containers/networks/podman.json).
+ADDRESS = "10.0.10.10"
 # The router's address on podman's network, where the network's resolver
 # (aardvark-dns) answers.
-GATEWAY = "10.88.0.1"
+GATEWAY = "10.0.10.1"
 PODS = f"{MOUNT}/containers/pods"
 WWW = f"{MOUNT}/containers/www"
 START_TIMEOUT = 180
