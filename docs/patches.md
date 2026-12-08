@@ -742,7 +742,7 @@ Problem: the updater's functions put a service's password among a process's argu
 
 Why it matters here: the Cloudflare API token that updates the WAN's records may edit the zone's DNS, and services/dynamic-dns requires that it appear in no process's arguments (dynamic-dns D4).
 
-What the patch does: `urlencode` gives awk the string in its environment (`ENVIRON`), which only root can read, and the same awk masks the password in a log line, replacing it as it is written. A password with a backslash is thereby encoded as it is, where `-v` interpreted escapes, and one with a character special to `sed` is masked. `PKG_RELEASE` goes to 2.
+What the patch does: `urlencode` gives awk the string in its environment (`ENVIRON`), which only root can read, and the same awk masks the password in a log line, replacing it as it is written. A password with a backslash is thereby encoded as it is, where `-v` interpreted escapes, and one with a character special to `sed` is masked. `PKG_RELEASE` goes to 3.
 
 Verification log: 2026-11-28, on the emulated R4S, awk and sed recording their arguments through an update (`tests/services/test_dynamic_dns.py`, "No process's arguments"): before the patch awk's arguments held the token, as `-v str=<token>`.
 
@@ -754,21 +754,9 @@ Problem: the Cloudflare provider puts the API token, or the account's e-mail add
 
 Why it matters here: as for patch 0019: the token must be in no process's arguments (dynamic-dns D5).
 
-What the patch does: before each request the provider writes the headers to `<run directory>/<section>.hdr`, readable by root alone, cURL reads them from it (`--header @file`, cURL 7.55), and the provider removes the file after the request. The command line it logs names the file. An updater killed during a request leaves the file, root's alone on the run directory's tmpfs, until its next request writes it anew. `PKG_RELEASE` goes to 3.
+What the patch does: before each request the provider writes the headers to `<run directory>/<section>.hdr`, readable by root alone, cURL reads them from it (`--header @file`, cURL 7.55), and the provider removes the file after the request. The command line it logs names the file. An updater killed during a request leaves the file, root's alone on the run directory's tmpfs, until its next request writes it anew. `PKG_RELEASE` goes to 4.
 
 Verification log: 2026-11-28, on the emulated R4S, the stand-in for Cloudflare's API holding its answer (the same test): before the patch cURL's command line held the token while the request waited.
-
-### ddns-scripts: a changed configuration taken at a reload
-
-Patch: `patches/packages/0021-ddns-scripts-take-a-changed-configuration-at-a-reload.patch`, for openwrt/packages.
-
-Problem: an updater reads its section's options once, as it starts, and procd restarts an instance on a reload only when its definition changed: the command line, which names the section alone. A password, a domain or an interval changed in `/etc/config/ddns` and applied by a reload, as LuCI's Save & Apply and `reload_config` apply it, changes nothing until the service is restarted.
-
-Why it matters here: the config push and LuCI both apply the configuration by a reload, and services/dynamic-dns requires that a changed configuration take effect (dynamic-dns D6).
-
-What the patch does: the init script names `/etc/config/ddns` as each instance's file, so procd restarts the instances on a reload once the file changed. `PKG_RELEASE` goes to 4.
-
-Verification log: 2026-11-28, on the emulated R4S: before the patch both updaters ran on with their process ids twenty seconds after a token's change and `reload_config`, and "A new token" saw no request with the new token within a minute.
 
 ### acme-acmesh: the request headers off curl's command line
 
@@ -999,18 +987,6 @@ Why it matters here: the image's connector writes no log file (`patches/packages
 What the patch does: the page is LuCI's own view of a service's lines in the system log (`tools.views.LogreadBox`), as luci-app-acme's log page is, with that view's filters in place of the page's own; the ACL reads the log in place of the file.
 
 Verification log: 2026-11-28, on the emulated R4S: `ubus call file read` of a 200 kB file gave its content, of a 300 kB file "Operation not supported". With the patch, in a browser on the emulated R4S, the Log tab showed the connector's 66 lines of the system log, each of its tag, with LuCI's filters above them.
-
-### luci-app-cloudflared: the tunnels page says why it lists none
-
-Patch: `patches/luci/0004-luci-app-cloudflared-say-why-no-tunnel-is-listed.patch`, for openwrt/luci.
-
-Problem: the tunnels page runs `cloudflared tunnel list` and throws when the command fails. It always fails without the account's certificate, which a remotely managed tunnel, run with a token as Cloudflare recommends, does not have: the page opens LuCI's error dialog with the command's raw output and shows "Loading view" for good.
-
-Why it matters here: the image's tunnel is a remotely managed one (cloudflare-tunnel D7), so the page would never show anything else.
-
-What the patch does: a failed listing is rendered in the page: the pointer to Cloudflare's dashboard, where such a tunnel is listed, in the string the configuration page already has and its translations, and the command's error below it.
-
-Verification log: 2026-11-28, in a browser on the emulated R4S with the connector running on a token: before the patch the page showed the error dialog over "Loading view"; with the patched view in its place it showed its heading, the pointer with its link, in Simplified Chinese, and cloudflared's "Error locating origin cert" below, no dialog.
 
 ### luci-app-ttyd: the terminal page follows its scheme
 
