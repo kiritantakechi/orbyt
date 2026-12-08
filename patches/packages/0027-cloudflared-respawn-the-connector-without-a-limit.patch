@@ -29,7 +29,7 @@ diff --git a/net/cloudflared/Makefile b/net/cloudflared/Makefile
 @@ -6,7 +6,7 @@
  
  PKG_NAME:=cloudflared
- PKG_VERSION:=2026.10.7
+ PKG_VERSION:=2026.12.0
 -PKG_RELEASE:=3
 +PKG_RELEASE:=4
  
