@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 WG_PORT = 51820
 # The router's and wg-peer's addresses in the tunnel
 # (92-orbyt-services).
-WG_ADDRESSES = ("10.9.0.1", "10.9.0.2")
+WG_ADDRESSES = ("10.0.80.1", "10.0.80.2")
 HEADSCALE_URL = f"https://{HEADSCALE[0]}"
 TAILNET_USER = "orbyt"
 ROUTER_ROUTES = (LAN_PREFIX, "0.0.0.0/0", "::/0")

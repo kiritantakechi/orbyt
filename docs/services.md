@@ -87,7 +87,7 @@ podman runs app containers (qBittorrent and the like, never in the image), with 
 
 ### Declare a Pod
 
-Each app is a Kubernetes Pod in `/mnt/data/containers/pods/<name>.yaml`, named `<name>`. The `orbyt-containers` service plays every declaration with `podman kube play` once the data disk is mounted (at boot, or when it is plugged in), and replays one only when it has changed since; an unchanged Pod is started as it is. Every Pod joins podman's network `podman` (10.88.0.0/16 on `podman0`). More options of `podman kube play` go into `<name>.options` next to it, such as a fixed address:
+Each app is a Kubernetes Pod in `/mnt/data/containers/pods/<name>.yaml`, named `<name>`. The `orbyt-containers` service plays every declaration with `podman kube play` once the data disk is mounted (at boot, or when it is plugged in), and replays one only when it has changed since; an unchanged Pod is started as it is. Every Pod joins podman's network `podman`: 10.0.10.0/24 on `podman0`, the router 10.0.10.1, as the image's `/etc/containers/networks/podman.json` sets it in place of podman's 10.88.0.0/16, so that the router's networks are all 10.0.x.0/24 (the LAN 10.0.0.0/24, WireGuard 10.0.80.0/24). More options of `podman kube play` go into `<name>.options` next to it, such as a fixed address:
 
 ```yaml
 # /mnt/data/containers/pods/torrent.yaml
@@ -115,7 +115,7 @@ spec:
 ```
 
 ```sh
-echo --ip=10.88.0.20 >/mnt/data/containers/pods/torrent.options
+echo --ip=10.0.10.20 >/mnt/data/containers/pods/torrent.options
 /etc/init.d/orbyt-containers restart
 ```
 
@@ -130,7 +130,7 @@ set firewall.torrent.name='torrent'
 set firewall.torrent.src='wan'
 set firewall.torrent.src_dport='51413'
 set firewall.torrent.dest='podman'
-set firewall.torrent.dest_ip='10.88.0.20'
+set firewall.torrent.dest_ip='10.0.10.20'
 set firewall.torrent.dest_port='51413'
 set firewall.torrent.proto='tcp udp'
 commit firewall
@@ -138,7 +138,7 @@ EOF
 /etc/init.d/firewall reload
 ```
 
-The LAN reaches containers at their addresses directly, e.g. `http://10.88.0.20:8080/`.
+The LAN reaches containers at their addresses directly, e.g. `http://10.0.10.20:8080/`.
 
 ## File sharing
 
@@ -158,7 +158,7 @@ More shares go under `/mnt/data/shares` in `/etc/config/ksmbd` (or LuCI's Networ
 
 Two ways in, each an fw4 zone of its own that forwards to `lan` and `wan` and rejects input to the router itself (so SMB, SSH and LuCI stay LAN-only).
 
-- **WireGuard** (`wg0`, in the kernel, UDP 51820, the router is 10.9.0.1/24): the image carries the interface disabled and no keys. The config push writes the private key and the peers (`network.wg0.private_key`, sections `wireguard_wg0`) and sets `network.wg0.disabled=0`. Its traffic bypasses honk: it goes out direct, and so do its own packets, from its `listen_port` (`docs/ops.md`).
+- **WireGuard** (`wg0`, in the kernel, UDP 51820, the router is 10.0.80.1/24): the image carries the interface disabled and no keys. The config push writes the private key and the peers (`network.wg0.private_key`, sections `wireguard_wg0`) and sets `network.wg0.disabled=0`. Its traffic bypasses honk: it goes out direct, and so do its own packets, from its `listen_port` (`docs/ops.md`).
 - **Tailscale** (`tailscale0`, nftables mode, UDP 41641): log in once with the LAN as a subnet route; the router can also be an exit node. Its traffic goes through honk like the LAN's; `tailscaled`'s own connections go direct. Log in from VPN → Tailscale: through the link the page shows, or with an auth key, to Tailscale or to another control server such as Headscale; then advertise the LAN and offer the exit node under the page's settings, and approve both in the tailnet's admin console. Over SSH it is:
 
 ```sh
