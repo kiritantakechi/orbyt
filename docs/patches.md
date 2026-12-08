@@ -1012,6 +1012,18 @@ What the patch does: the backend reads a rule with or without its counter.
 
 Verification log: 2026-11-29, on the emulated R4S, before the patch: with a mapping of TCP port 40008 in force, its rule in `upnp_prerouting` with a counter, `ubus call luci.upnp get_status` listed no rule for it (the module's page test failed on that). The patched pattern, run under ucode on a rule with a counter and on one without, reads the protocol, both ports and the address of each. With the patch, on the image: `get_status` lists the mapping with its ports and the host's address ("The page and its mappings").
 
+### luci-app-cloudflared: the tunnels page's notes in Simplified Chinese
+
+Patch: `patches/luci/0007-luci-app-cloudflared-the-tunnels-page-s-notes-in-Sim.patch`, for openwrt/luci: the template's part for a pull request, the translations for LuCI's Weblate, where LuCI takes them alone.
+
+Problem: the tunnels page says why it lists no tunnel in one of two notes, one for a tunnel run on a token, which has no origin certificate, and one for any other failure, with "unknown error" where the command said nothing (luci 5d57d29). The template has none of the three strings yet, so a page in Simplified Chinese shows them in English.
+
+Why it matters here: the image's tunnel runs on a token (cloudflare-tunnel D7), so the page shows the first note every time it opens, and services/cloudflare-tunnel requires the tunnel's pages in Simplified Chinese when that is the interface's language.
+
+What the patch does: the three strings go into the template, as `build/i18n-scan.pl` finds them, and into the zh_Hans catalogue with their translations, in the terms the catalogue already uses (源站证书, 令牌, the “配置” tab).
+
+Verification log: 2026-12-09: `msgfmt -c` accepts both files, and LuCI's `po2lmo` compiles the catalogue with the three translations in it.
+
 ## The daeuniverse series
 
 ### luci-lib-daeuniverse: BusyBox's timeout
