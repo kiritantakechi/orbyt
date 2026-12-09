@@ -17,7 +17,8 @@
 # As it is, without a node, everything goes direct, in the kernel. The lines
 # under "With nodes" split traffic for the mainland: uncomment them once the
 # node section or a subscription holds nodes. The native API (honk's web UI)
-# stays off; docs/ops.md turns it on, with a token.
+# stays off; docs/ops.md turns it on, with a token. honk fetches the geodata
+# those lines read (geoip: cn, geosite: cn) only while the native API is on.
 
 global {
 	log_level: info
