@@ -1,0 +1,6 @@
+# The upload rate cake shapes the WAN to (network/qos): about 90 % of the
+# line's own upload, so that the queue forms in the router, where cake keeps it
+# short and fair, rather than in the ISP's equipment. qosify's 100mbit holds
+# until it is set: it caps a faster line and does nothing for a slower one.
+# Measure the upload from the LAN with a speed test, and set the rate here.
+set qosify.wan.bandwidth_up='100mbit'
