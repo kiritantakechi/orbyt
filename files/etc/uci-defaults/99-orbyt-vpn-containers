@@ -1,0 +1,28 @@
+#!/bin/sh
+# The VPNs' devices reach the containers, as the LAN's do (services/containers):
+# the wg and tailscale zones of 92-orbyt-services forward to lan and wan, and
+# the LAN alone forwarded to podman, so a WireGuard peer or a tailnet device
+# reached every host of the LAN but no container. A forwarding from each zone
+# to podman, as 92 gives the LAN, and nothing back: the containers still open
+# nothing towards the LAN or the VPNs. A tailnet device reaches them through
+# the router as its exit node, or through a subnet route for 10.0.10.0/24 that
+# the owner advertises beside the LAN's. Once: /etc/orbyt-vpn-containers marks
+# it, and keep.d carries the marker through upgrades. Its own batch, as
+# 98-orbyt-vpn-dns: an upgrade carries the earlier batches' markers over, and
+# this one reaches the routers they ran on. A zone the configuration does not
+# have gets no forwarding; podman's zone comes from its package's defaults,
+# which may run after this one, as with 92's from the LAN.
+[ -e /etc/orbyt-vpn-containers ] && exit 0
+
+for zone in wg tailscale; do
+	type=$(uci -q get "firewall.${zone}") || continue
+	[ "${type}" = zone ] || continue
+	uci -q batch <<-EOF
+		set firewall.${zone}_podman=forwarding
+		set firewall.${zone}_podman.src='${zone}'
+		set firewall.${zone}_podman.dest='podman'
+	EOF
+done
+uci -q commit firewall
+touch /etc/orbyt-vpn-containers
+exit 0

@@ -12,9 +12,10 @@
 #    for an unknown user, in ksmbd's template: patches/packages/0015);
 #  - WireGuard: wg0 in a zone of its own, off until the config push brings its
 #    keys; Tailscale: tailscale0 in a zone of its own; both forward to lan and
-#    wan, and their own input is rejected, as wan's. The LAN also reaches the
-#    tailnet, whose devices it may route to through subnet routes; a WireGuard
-#    peer is a remote device that only answers (services/vpn);
+#    wan (and to podman, 99-orbyt-vpn-containers), and their own input is
+#    rejected, as wan's. The LAN also reaches the tailnet, whose devices it may
+#    route to through subnet routes; a WireGuard peer is a remote device that
+#    only answers (services/vpn);
 #  - the node exporter listens on the LAN.
 [ -e /etc/orbyt-services ] && exit 0
 # shellcheck source=../../../feed/utils/orbyt-data/files/lib/functions/orbyt-data.sh
