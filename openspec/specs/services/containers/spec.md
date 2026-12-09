@@ -88,3 +88,14 @@ The web interface SHALL show each declared Pod, whether it runs, its containers 
 #### Scenario: A Pod's logs and declaration
 - **WHEN** the administrator opens a Pod's logs and its declaration from the page
 - **THEN** the page shows its containers' recent output and the declaration as the data disk holds it, and offers no way to change it
+
+### Requirement: Reached from the LAN and the VPNs
+A container SHALL be reachable at its address on the container network from the LAN, from WireGuard devices and from tailnet devices (through the router as their exit node, or through a subnet route for that network), as a LAN host is. Containers MUST NOT open connections to the LAN.
+
+#### Scenario: WireGuard device reaches a container
+- **WHEN** a WireGuard device routes a container's address through its tunnel and opens it
+- **THEN** the container answers
+
+#### Scenario: Tailnet device reaches a container
+- **WHEN** a tailnet device uses this router as its exit node and opens a container's address
+- **THEN** the container answers

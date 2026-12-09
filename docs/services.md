@@ -83,7 +83,7 @@ reboot
 
 ## Containers
 
-podman runs app containers (qBittorrent and the like, never in the image), with crun and netavark. Their storage is on the data disk. Its bridge `podman0` is the fw4 zone `podman`: out to `wan` and in from `lan`, never to `lan`. podman writes no firewall rules of its own (netavark's `firewall_driver = "none"`): containers leave through einat like the LAN, or masquerade when einat is off. honk treats their traffic as it treats the LAN's.
+podman runs app containers (qBittorrent and the like, never in the image), with crun and netavark. Their storage is on the data disk. Its bridge `podman0` is the fw4 zone `podman`: out to `wan`, in from `lan`, `wg` and `tailscale`, never to them. podman writes no firewall rules of its own (netavark's `firewall_driver = "none"`): containers leave through einat like the LAN, or masquerade when einat is off. honk treats their traffic as it treats the LAN's.
 
 ### Declare a Pod
 
@@ -138,7 +138,7 @@ EOF
 /etc/init.d/firewall reload
 ```
 
-The LAN reaches containers at their addresses directly, e.g. `http://10.0.10.20:8080/`.
+The LAN and the VPNs' devices reach containers at their addresses directly, e.g. `http://10.0.10.20:8080/`; a tailnet device through the router as its exit node, or through 10.0.10.0/24 advertised as a subnet route (VPN below).
 
 ## File sharing
 
@@ -156,13 +156,13 @@ More shares go under `/mnt/data/shares` in `/etc/config/ksmbd` (or LuCI's Networ
 
 ## VPN
 
-Two ways in, each an fw4 zone of its own that forwards to `lan` and `wan` and rejects input to the router itself but DNS (so SMB, SSH and LuCI stay LAN-only): its zone takes TCP and UDP port 53 and nothing else (`98-orbyt-vpn-dns`), and the router answers the LAN's names (`client.lan`) as it does on the LAN.
+Two ways in, each an fw4 zone of its own that forwards to `lan`, `podman` and `wan` and rejects input to the router itself but DNS (so SMB, SSH and LuCI stay LAN-only): its zone takes TCP and UDP port 53 and nothing else (`98-orbyt-vpn-dns`), and the router answers the LAN's names (`client.lan`) as it does on the LAN. A VPN's device reaches the containers at their addresses on podman's network (10.0.10.0/24), as a LAN host does (`99-orbyt-vpn-containers`); the containers open nothing towards either.
 
-- **WireGuard** (`wg0`, in the kernel, UDP 51820, the router is 10.0.80.1/24): the image carries the interface disabled and no keys. The config push writes the private key and the peers (`network.wg0.private_key`, sections `wireguard_wg0`) and sets `network.wg0.disabled=0`. A peer asks the router's DNS at 10.0.80.1. Its traffic goes through honk like the LAN's and the tailnet's, split by the same rules; WireGuard's own packets, from its `listen_port`, go direct (`docs/ops.md`).
-- **Tailscale** (`tailscale0`, nftables mode, UDP 41641): log in once with the LAN as a subnet route; the router can also be an exit node. Its traffic goes through honk like the LAN's; `tailscaled`'s own connections go direct. Log in from VPN → Tailscale: through the link the page shows, or with an auth key, to Tailscale or to another control server such as Headscale; then advertise the LAN and offer the exit node under the page's settings, and approve both in the tailnet's admin console. Over SSH it is:
+- **WireGuard** (`wg0`, in the kernel, UDP 51820, the router is 10.0.80.1/24): the image carries the interface disabled and no keys. The config push writes the private key and the peers (`network.wg0.private_key`, sections `wireguard_wg0`) and sets `network.wg0.disabled=0`. A peer asks the router's DNS at 10.0.80.1. Its traffic goes through honk like the LAN's and the tailnet's, split by the same rules; WireGuard's own packets, from its `listen_port`, go direct (`docs/ops.md`). A peer that sends everything through the tunnel lists `0.0.0.0/0, ::/0` as the router's `AllowedIPs`: wg0 has no IPv6 address, so the peer's IPv6 is dropped rather than leaving beside the tunnel, outside honk.
+- **Tailscale** (`tailscale0`, nftables mode, UDP 41641): log in once with the LAN as a subnet route; the router can also be an exit node. Its traffic goes through honk like the LAN's; `tailscaled`'s own connections go direct. Log in from VPN → Tailscale: through the link the page shows, or with an auth key, to Tailscale or to another control server such as Headscale; then advertise the LAN (and podman's network, 10.0.10.0/24, for the containers) and offer the exit node under the page's settings, and approve them in the tailnet's admin console. Over SSH it is:
 
 ```sh
-tailscale up --advertise-routes=10.0.0.0/24 --advertise-exit-node --accept-dns=false
+tailscale up --advertise-routes=10.0.0.0/24,10.0.10.0/24 --advertise-exit-node --accept-dns=false
 ```
 
 The page's login keeps the node's settings and leaves Tailscale's DNS off: dnsmasq answers the LAN. A tailnet device asks the router's DNS at 10.0.0.1, through the subnet route: name it in the tailnet's DNS settings as the nameserver of the domain `lan` (split DNS), and the LAN's names resolve there too. The configuration push can log in instead (`docs/ops.md`).

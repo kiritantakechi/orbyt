@@ -40,6 +40,7 @@ if TYPE_CHECKING:
     from orbyt_tests.sandbox.net import Netns
     from orbyt_tests.sandbox.netprobe import Seen
     from orbyt_tests.services.datapath import Online
+    from orbyt_tests.services.vpn import Tailnet, WireGuard
 
 CAPABILITY = "services/containers"
 STORAGE = f"{MOUNT}/containers/storage"
@@ -47,6 +48,8 @@ STORAGE = f"{MOUNT}/containers/storage"
 APPLY_TIMEOUT = 300
 EXPOSED_PORT = 8080
 FIREWALL_TIMEOUT = 30
+# How long ts-peer may take to send through its new exit node.
+EXIT_NODE_TIMEOUT = 60
 # Nothing of an app may be in the image (the app containers' spec).
 NATIVE_APPS = ("qbittorrent", "libtorrent", "qt6", "qt5", "qtbase")
 # podman commands started at once, how many each runs in a row, and how
@@ -401,6 +404,36 @@ def test_no_native_apps(pod: Online) -> None:
     installed = [line.split()[0] for line in listed]
     assert "podman" in {name.rsplit("-", 2)[0] for name in installed}
     assert not [name for name in installed if name.startswith(NATIVE_APPS)]
+
+
+@spec(
+    CAPABILITY,
+    "Reached from the LAN and the VPNs",
+    "WireGuard device reaches a container",
+)
+def test_wireguard_reaches_the_containers(pod: Online, wireguard: WireGuard) -> None:
+    del pod  # serving
+    # The app's page at the Pod's own address, as the LAN fetches it.
+    assert _fetch(wireguard.peer, f"http://{app.ADDRESS}/") == f"{app.POD}\n"
+
+
+@spec(
+    CAPABILITY,
+    "Reached from the LAN and the VPNs",
+    "Tailnet device reaches a container",
+)
+def test_tailnet_reaches_the_containers(pod: Online, tailnet: Tailnet) -> None:
+    del pod  # serving
+    tailnet.use_exit_node(on=True)
+    try:
+        page = until(
+            lambda: _fetch(tailnet.peer, f"http://{app.ADDRESS}/"),
+            timeout=EXIT_NODE_TIMEOUT,
+            what="the app's page through the exit node",
+        )
+        assert page == f"{app.POD}\n"
+    finally:
+        tailnet.use_exit_node(on=False)
 
 
 @spec(
