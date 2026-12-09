@@ -974,6 +974,18 @@ What the patch does: `lws_service()` is called until the server is asked to exit
 
 Verification log: 2026-12-01, on the host, ttyd 1.7.7 with OpenWrt's patch and 0036's, built against libwebsockets 5.1.0 with libuv and OpenSSL, its static library first, as ttyd's CMake takes it: without the patch, ttyd exits with status 0 at once and its page never answers; with it, it serves its page and `/token` (HTTP 200), uses no CPU time while idle for 6 s, and exits with status 0 on SIGTERM.
 
+### miniupnpd: no PCP pinhole to a port below 1024
+
+Patch: `patches/packages/0038-miniupnpd-no-PCP-pinhole-to-a-port-below-1024.patch` (adds the package patch `100-pcpserver-no-pinhole-below-1024.patch`), for miniupnp/miniupnp, carried by openwrt/packages until then.
+
+Problem: a PCP MAP request over IPv6 asks for a pinhole, and miniupnpd opens it to whatever port the request names: its permission rules are for IPv4 alone ("IPv6 permission handling (for the time being, we just assume anyone on IPv6 is a good guy)", at the top of `pcpserver.c`), and `CreatePCPMap_FW()` passes the port to `upnp_add_inboundpinhole()` unchecked. A LAN host, or a program on it, opens SSH, SMB or any other well-known port of its own address to the internet. The same daemon's IGD2 `AddPinhole` refuses an internal port below 1024 (`PinholeVerification()`), as IGD2 recommends for a control point that is not authenticated.
+
+Why it matters here: network/port-mapping keeps a host off the ports below 1024 by the IPv4 rules of `96-orbyt-port-mapping`; over IPv6 the same host could open them, so what a host may open depended on the address family it asked over.
+
+What the patch does: a pinhole to an internal port below 1024, a wildcard 0 among them, is refused with `NOT_AUTHORIZED`, before an existing one is looked up, as `AddPinhole` refuses it. Ports from 1024 up are opened as before; IPv4 mappings are unchanged. `PKG_RELEASE` goes to 4.
+
+Verification log: 2026-12-09, in the cloud, whose kernel has no IPv6, so no daemon ran there: miniupnpd 2.3.11's source (the release tarball, `PKG_HASH` matched), configured with the package's options, defines `ENABLE_PCP`, `ENABLE_IPV6` and so `ENABLE_UPNPPINHOLE`, and the patched `pcpserver.c` compiles with `-Wall -Wextra` and no warning. On the image: "A low port by PCP".
+
 ## The luci series
 
 ### luci-base: the host tools built in the host build directory

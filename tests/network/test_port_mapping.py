@@ -209,6 +209,20 @@ def test_a_pinhole_by_pcp_lets_a_port_in(mapper: Mapper) -> None:
     assert mapping.dialed(online, HTTP_PORT, address=own) != "accepted"
 
 
+@spec(CAPABILITY, "An IPv6 host opens a port of its own", "A low port by PCP")
+def test_a_pinhole_below_1024_is_refused(mapper: Mapper) -> None:
+    online = mapper.online
+    own = online.addresses()[1]
+    # The host serves HTTP_PORT, below 1024, on its IPv6 address too.
+    refused = mapping.ask(
+        mapper.host,
+        *("pcp-map", online.router_addresses()[1], "--protocol", "tcp"),
+        *("--internal", str(HTTP_PORT), "--external", str(HTTP_PORT)),
+    )
+    assert refused["result"] == mapping.PCP_NOT_AUTHORIZED, refused
+    assert mapping.dialed(online, HTTP_PORT, address=own) != "accepted"
+
+
 @spec(CAPABILITY, "Asked from the LAN alone", "From the WAN")
 def test_the_internet_cannot_ask(mapper: Mapper) -> None:
     online = mapper.online

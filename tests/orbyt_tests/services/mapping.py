@@ -27,6 +27,8 @@ CONFIG = "upnpd"
 HTTP_PORT = 5000
 # UPnP's error for a request the daemon's rules do not allow.
 NOT_AUTHORIZED = 606
+# PCP's result for the same (RFC 6887, section 7.4).
+PCP_NOT_AUTHORIZED = 2
 STARTED_TIMEOUT = 60
 CARRIED_TIMEOUT = 90
 # The mappings' rules, one a line.
