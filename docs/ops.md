@@ -2,6 +2,16 @@
 
 The router's own configuration and secrets live in a private repository of their own, encrypted, and reach the router with `config-push` (r4s-release-pipeline D6). The image carries none of them, so a new slot gets them from the upgrade's backup and a new router gets them from a push.
 
+## A new router
+
+1. Write the factory image to the board's boot disk ([migration-single-to-ab.md](migration-single-to-ab.md), step 2) and boot it. It answers at 10.0.0.1 and hands the LAN 10.0.0.100 to 10.0.0.249; the WAN has no PPPoE account until the push brings one.
+2. From a computer on a LAN port, open `http://10.0.0.1`. root has no password yet: set one under System → Administration → Router Password, and add the public half of the key the push logs in with under SSH-Keys on the same page. Once the push is through, SSH takes that key alone (`uci/dropbear.uci.tmpl`).
+3. Plug in the USB SSD and set it up as the data disk under Services → Data disk, or with `orbyt-data init` ([services.md](services.md)).
+4. Make the private repository (below) and put the router's own settings in it: the PPPoE account and the other secrets, the upload rate in `uci/qosify.uci.tmpl`, honk's nodes in `honk/config.dae.enc`.
+5. Push it (Pushing, below). The WAN dials, and honk starts, now and at every boot.
+
+Back up the age key (below) as soon as `config-init` has made it.
+
 ## The private repository
 
 `just config-init` makes it: a git repository, outside this one, with the skeleton of `scripts/config-init.d`.
@@ -16,7 +26,7 @@ export ORBYT_CONFIG_DIR=~/orbyt-config
 | `.sops.yaml` | the age recipient every file is encrypted for |
 | `secrets/secrets.enc.yaml` | the credentials, encrypted: `pppoe.username`, `pppoe.password`, `wireguard.private_key`, `tailscale.auth_key`, `tailscale.login_server`, `smb.users` (a list of `name` and `password`), `cloudflare.api_token`, `cloudflare.tunnel_token` |
 | `honk/*.dae.enc` | honk's configuration, encrypted, since its nodes, subscriptions and native API token are secrets: `config.dae.enc`, and any file it includes. It starts as the image's template (below). Never `lan_interface`, `wan_interface` or `data_dir`: the firmware sets them, and its values win. The native API only in token mode, and never writing the configuration (below) |
-| `uci/<config>.uci.tmpl` | uci batches; `@path@` is the secret at that path, e.g. `set network.wan.password='@pppoe.password@'`. `network.uci.tmpl` holds the PPPoE account and WireGuard's key, `ddns.uci.tmpl` the two dynamic DNS services, off until their records are named, `acme.uci.tmpl` the router's certificate, off until it is named, `cloudflared.uci.tmpl` the connector to a Cloudflare Tunnel, off until the tunnel is made (`docs/services.md`), `system.uci.tmpl` the time zone, Asia/Taipei, which the log's times and the daily jobs follow (without it the router keeps UTC) |
+| `uci/<config>.uci.tmpl` | uci batches; `@path@` is the secret at that path, e.g. `set network.wan.password='@pppoe.password@'`. `network.uci.tmpl` holds the PPPoE account and WireGuard's key, `ddns.uci.tmpl` the two dynamic DNS services, off until their records are named, `acme.uci.tmpl` the router's certificate, off until it is named, `cloudflared.uci.tmpl` the connector to a Cloudflare Tunnel, off until the tunnel is made (`docs/services.md`), `dropbear.uci.tmpl` SSH by key alone, `qosify.uci.tmpl` the upload rate cake shapes the WAN to, qosify's 100mbit until it is set to about 90 % of the line's measured upload, `system.uci.tmpl` the time zone, Asia/Taipei, which the log's times and the daily jobs follow (without it the router keeps UTC) |
 | `pods/*.yaml` | Pod declarations, and a `<pod>.options` beside one where it needs them |
 
 Edit an encrypted file with sops, which decrypts it into a temporary file for the editor and encrypts it again, and commit as usual:
@@ -35,7 +45,7 @@ The image's `/etc/honk/config.dae` and the private repository's first `honk/conf
 - `bootstrap_resolver`, a resolver honk reaches direct for its nodes' names: the router's own resolver is dnsmasq, which asks honk first.
 - A `dns` section with a resolver of the mainland, `alidns`, always direct, where honk's built-in default would be the same server left implicit.
 - `dip(geoip: private) -> direct(must)` as the first rule: the LAN, the containers, WireGuard, the tailnet and every other private address stay direct whatever the rules after it say.
-- `dial_mode` and `check_interval` at honk's defaults, the two settings most often tuned.
+- `dial_mode: domain++` (honk's default is `domain`): a connection honk takes in is routed again by the domain sniffed from it (TLS SNI or HTTP Host), unchecked against what the domain resolves to, and a node dials the domain. Domain rules then hold for a client that resolved the name elsewhere, through DNS over HTTPS for one, and a node resolves the name where it is. A rule's `direct(must)`, and what the kernel keeps direct, is never sniffed. `check_interval`, how often each node's health is checked, at honk's default.
 - An empty `node` section and a group `proxy` of every node, which drops a new connection while no node answers (`final: direct` sends it direct instead).
 
 The lines under "With nodes", commented, split traffic for the mainland: the mainland's addresses and names direct, the rest through the nodes, and the names the mainland's resolvers answer falsely asked through them. Declare the nodes (or a subscription) and uncomment those lines in place of the two `fallback` lines they name. `geoip: cn` and `geosite: cn` are honk's geodata, which the image does not ship: until honk has fetched it (`docs/services.md`), those rules match nothing and the mainland's traffic goes through the nodes too.

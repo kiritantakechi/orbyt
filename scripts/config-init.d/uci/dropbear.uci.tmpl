@@ -1,0 +1,6 @@
+# SSH takes a key only, never a password: config-push logs in with one, which
+# is in /etc/dropbear/authorized_keys before the first push (docs/ops.md, "A
+# new router"). root's password still logs in to the web interface, where
+# System → Administration → SSH-Keys adds a key and this can be turned back.
+set dropbear.@dropbear[0].PasswordAuth='off'
+set dropbear.@dropbear[0].RootPasswordAuth='off'

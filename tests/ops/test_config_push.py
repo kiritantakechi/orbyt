@@ -57,7 +57,7 @@ FIRMWARE_SETTINGS = "Proxy user config cannot set the firmware's settings"
 FIRMWARE_SETTINGS_REFUSAL = (
     "lan_interface, wan_interface and data_dir are the firmware's"
 )
-SERVICES = ("honk", "network", "smb", "system", "tailscale")
+SERVICES = ("dropbear", "honk", "network", "qosify", "smb", "system", "tailscale")
 # The processes the services' reloads restart: honk's, the WAN's pppd,
 # the SMB server's and tailscaled.
 RESTARTED = ("honk-core", "pppd", "ksmbd.mountd", "tailscaled")
@@ -750,6 +750,7 @@ def test_the_configuration_survives_an_upgrade(
     zone, offset = TIME_ZONE
     assert router.run("uci get system.@system[0].zonename") == zone
     assert router.run("date +%z") == offset
+    assert router.run("uci get dropbear.@dropbear[0].PasswordAuth") == "off"
     assert _proxy_sha256(router) == hashlib.sha256(PROXY_CONFIG.encode()).hexdigest()
     assert router.returncode("/etc/init.d/honk enabled") == 0
     wait_proxy(router)

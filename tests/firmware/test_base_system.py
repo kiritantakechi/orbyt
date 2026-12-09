@@ -124,6 +124,8 @@ def test_upgrade_keeps_the_lan_address(router: Router, upgrade_image: Path) -> N
 def test_a_fresh_install_is_named_orbyt(router: Router) -> None:
     assert router.run("uci get system.@system[0].hostname") == DEFAULT_HOSTNAME
     assert router.run("cat /proc/sys/kernel/hostname") == DEFAULT_HOSTNAME
+    # The SMB server's description, which Windows shows by the share.
+    assert router.run("uci get ksmbd.@globals[0].description") == "Orbyt"
     assert 'NAME="Orbyt"' in router.run("cat /etc/os-release").splitlines()
     assert "DISTRIB_ID='Orbyt'" in router.run("cat /etc/openwrt_release").splitlines()
     assert "Orbyt" in router.run("cat /etc/banner")

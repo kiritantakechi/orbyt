@@ -64,6 +64,8 @@ def drill_configuration(
         # The skeleton's time zone, and the clock in it.
         "uci get system.@system[0].zonename": zone,
         "date +%z": offset,
+        # SSH by key alone, as the skeleton has it.
+        "uci get dropbear.@dropbear[0].PasswordAuth": "off",
         "sha256sum </etc/honk/config.dae": f"{proxy_sha256}  -",
         # honk is on by its init script's links, which keep.d carries.
         "/etc/init.d/honk enabled && echo enabled": "enabled",

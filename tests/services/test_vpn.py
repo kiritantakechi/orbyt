@@ -191,6 +191,20 @@ def test_tailnet_reaches_the_lan(remote: Online, tailnet: Tailnet) -> None:
     assert remote.router.returncode("test -e /rom/etc/tailscale/tailscaled.state") != 0
 
 
+@spec(
+    CAPABILITY,
+    "Tailscale networking",
+    "Resolve a LAN name through the subnet route",
+)
+def test_tailnet_resolves_lan_names(remote: Online, tailnet: Tailnet) -> None:
+    # dnsmasq answers it at the router's LAN address, which the subnet
+    # route reaches, by the name the host gave with its lease.
+    ipv4, _ = remote.addresses("client-a")
+    assert tailnet.peer.probe(
+        "resolve", "client-a.lan", "--server", ROUTER_ADDRESS
+    ) == {"rcode": 0, "answers": [ipv4]}
+
+
 def _online_peer(router: Router) -> dict[str, Any] | None:
     """Return ts-peer as Tailscale's page shows it, once online."""
     peers = page_answer(router, LUCI_TAILSCALE, "status")["peers"]

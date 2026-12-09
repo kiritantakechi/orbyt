@@ -23,9 +23,12 @@ global {
 	# honk resolves its nodes' names here, direct: dnsmasq, which the router
 	# asks otherwise, asks honk first.
 	bootstrap_resolver: '223.5.5.5:53'
-	# A connection's domain, sniffed, routes it once the domain's addresses
-	# hold its destination; domain++ routes by the sniffed domain unchecked.
-	dial_mode: domain
+	# A connection honk takes in is routed again by its sniffed domain (TLS
+	# SNI or HTTP Host), unchecked against what the domain resolves to, and
+	# a node dials the domain: domain rules hold for a client that resolved
+	# the name elsewhere, and a node resolves it where it is. What a rule
+	# sends direct(must) or the kernel keeps direct is never sniffed.
+	dial_mode: domain++
 	# How often each node's health is checked.
 	check_interval: 30s
 }

@@ -156,16 +156,16 @@ More shares go under `/mnt/data/shares` in `/etc/config/ksmbd` (or LuCI's Networ
 
 ## VPN
 
-Two ways in, each an fw4 zone of its own that forwards to `lan` and `wan` and rejects input to the router itself (so SMB, SSH and LuCI stay LAN-only), WireGuard's DNS apart.
+Two ways in, each an fw4 zone of its own that forwards to `lan` and `wan` and rejects input to the router itself but DNS (so SMB, SSH and LuCI stay LAN-only): its zone takes TCP and UDP port 53 and nothing else (`98-orbyt-vpn-dns`), and the router answers the LAN's names (`client.lan`) as it does on the LAN.
 
-- **WireGuard** (`wg0`, in the kernel, UDP 51820, the router is 10.0.80.1/24): the image carries the interface disabled and no keys. The config push writes the private key and the peers (`network.wg0.private_key`, sections `wireguard_wg0`) and sets `network.wg0.disabled=0`. A peer may ask the router's DNS at 10.0.80.1, which answers the LAN's names (`client.lan`) as it does on the LAN: its zone takes DNS, TCP and UDP port 53, and nothing else (`98-orbyt-vpn-dns`). Its traffic bypasses honk: it goes out direct, and so do its own packets, from its `listen_port` (`docs/ops.md`).
+- **WireGuard** (`wg0`, in the kernel, UDP 51820, the router is 10.0.80.1/24): the image carries the interface disabled and no keys. The config push writes the private key and the peers (`network.wg0.private_key`, sections `wireguard_wg0`) and sets `network.wg0.disabled=0`. A peer asks the router's DNS at 10.0.80.1. Its traffic bypasses honk: it goes out direct, and so do its own packets, from its `listen_port` (`docs/ops.md`).
 - **Tailscale** (`tailscale0`, nftables mode, UDP 41641): log in once with the LAN as a subnet route; the router can also be an exit node. Its traffic goes through honk like the LAN's; `tailscaled`'s own connections go direct. Log in from VPN → Tailscale: through the link the page shows, or with an auth key, to Tailscale or to another control server such as Headscale; then advertise the LAN and offer the exit node under the page's settings, and approve both in the tailnet's admin console. Over SSH it is:
 
 ```sh
 tailscale up --advertise-routes=10.0.0.0/24 --advertise-exit-node --accept-dns=false
 ```
 
-The page's login keeps the node's settings and leaves Tailscale's DNS off: dnsmasq answers the LAN. The configuration push can log in instead (`docs/ops.md`).
+The page's login keeps the node's settings and leaves Tailscale's DNS off: dnsmasq answers the LAN. A tailnet device asks the router's DNS at 10.0.0.1, through the subnet route: name it in the tailnet's DNS settings as the nameserver of the domain `lan` (split DNS), and the LAN's names resolve there too. The configuration push can log in instead (`docs/ops.md`).
 
 Tailscale marks its packets with bits of `0x00ff0000`, which `config/marks.tsv` reserves for it.
 

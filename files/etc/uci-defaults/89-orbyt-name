@@ -1,0 +1,15 @@
+#!/bin/sh
+# The image's name where a package's default names OpenWrt (orbyt-brand D3):
+# the hostname, while the configuration holds the one base-files generates, and
+# the SMB server's description, which Windows shows beside the share, while it
+# holds ksmbd's. A name an administrator chose stays.
+if hostname=$(uci -q get system.@system[0].hostname) && [ "${hostname}" = OpenWrt ]; then
+	uci set system.@system[0].hostname='orbyt'
+	uci commit system
+fi
+if description=$(uci -q get ksmbd.@globals[0].description) &&
+	[ "${description}" = 'Ksmbd on OpenWrt' ]; then
+	uci set ksmbd.@globals[0].description='Orbyt'
+	uci commit ksmbd
+fi
+exit 0

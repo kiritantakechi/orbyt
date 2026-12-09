@@ -17,11 +17,15 @@ The firmware SHALL provide in-kernel WireGuard so that remote devices can connec
 - **THEN** it gets the host's LAN address
 
 ### Requirement: Tailscale networking
-The firmware SHALL provide Tailscale and SHALL be able to advertise the LAN subnet as a subnet route. Tailscale's firewall rules SHALL use nftables. Authentication credentials MUST NOT be preset in the image.
+The firmware SHALL provide Tailscale and SHALL be able to advertise the LAN subnet as a subnet route, and the router SHALL answer the DNS queries of the tailnet's devices at its LAN address, for the LAN's names too. Tailscale's firewall rules SHALL use nftables. Authentication credentials MUST NOT be preset in the image.
 
 #### Scenario: Reach the LAN via subnet route
 - **WHEN** another device in the tailnet accesses a host on the LAN
 - **THEN** the access succeeds through this router's subnet route
+
+#### Scenario: Resolve a LAN name through the subnet route
+- **WHEN** another device in the tailnet asks the router's LAN address, through the subnet route, for the name of a LAN host
+- **THEN** it gets the host's LAN address
 
 ### Requirement: Relation to the transparent proxy
 Traffic entering through Tailscale SHALL be split by honk according to the rules, the same as LAN traffic. Traffic entering through WireGuard SHALL go direct, bypassing the proxy.
