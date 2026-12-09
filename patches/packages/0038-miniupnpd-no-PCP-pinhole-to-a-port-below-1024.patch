@@ -1,0 +1,74 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Thu, 10 Dec 2026 05:10:00 +0800
+Subject: [PATCH] miniupnpd: no PCP pinhole to a port below 1024
+
+A PCP MAP request over IPv6 opens a pinhole to the client's port with
+no check of the port: miniupnpd applies its permission rules to IPv4
+alone, so a LAN host opens any port of its own address to the
+internet, a well-known one among them. Its IGD2 AddPinhole refuses a
+port below 1024, as IGD2 recommends.
+
+Add a patch that refuses a PCP pinhole below 1024 with NOT_AUTHORIZED,
+as AddPinhole does. The patch is meant for miniupnpd upstream.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ net/miniupnpd/Makefile                        |  2 +-
+ .../100-pcpserver-no-pinhole-below-1024.patch | 33 +++++++++++++++++++
+ 2 files changed, 34 insertions(+), 1 deletion(-)
+ create mode 100644 net/miniupnpd/patches/100-pcpserver-no-pinhole-below-1024.patch
+
+diff --git a/net/miniupnpd/Makefile b/net/miniupnpd/Makefile
+index f6dbebb..d063d54 100644
+--- a/net/miniupnpd/Makefile
++++ b/net/miniupnpd/Makefile
+@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=miniupnpd
+ PKG_VERSION:=2.3.11
+-PKG_RELEASE:=3
++PKG_RELEASE:=4
+ 
+ PKG_SOURCE_URL:=https://github.com/miniupnp/miniupnp/releases/download/miniupnpd_$(subst .,_,$(PKG_VERSION))
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+diff --git a/net/miniupnpd/patches/100-pcpserver-no-pinhole-below-1024.patch b/net/miniupnpd/patches/100-pcpserver-no-pinhole-below-1024.patch
+new file mode 100644
+index 0000000..e445f49
+--- /dev/null
++++ b/net/miniupnpd/patches/100-pcpserver-no-pinhole-below-1024.patch
+@@ -0,0 +1,33 @@
++From: kiritantakechi <kiritantakechi@gmail.com>
++Subject: [PATCH] pcpserver: no pinhole to a port below 1024
++
++A MAP request over IPv6 opens a pinhole in the firewall to the client's
++port, and nothing checks which port: the permission rules only apply to
++IPv4 (the TODO at the top of the file), so a client opens any port of
++its own address to the internet, a well-known one among them. An
++IGD2 AddPinhole is refused for such a port (PinholeVerification()), as
++IGD2 recommends for an unauthenticated control point.
++
++Refuse a PCP pinhole to an internal port below 1024 with NOT_AUTHORIZED,
++as AddPinhole does.
++
++Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++---
++--- a/pcpserver.c
+++++ b/pcpserver.c
++@@ -1016,6 +1016,15 @@ static int CreatePCPMap_FW(pcp_info_t *p
++ 	int uid;
++ 	int r;
++ 	char desc[64];
+++	/* As for an IGD2 pinhole (PinholeVerification() in upnpsoap.c),
+++	 * the internal port must be 1024 or above: a wildcard (0) or a
+++	 * well-known port is not opened on a client's request. */
+++	if (pcp_msg_info->int_port < 1024) {
+++		syslog(LOG_INFO, "PCP MAP: client %s is not authorized to open "
+++		       "a pinhole to port %hu, below 1024",
+++		       pcp_msg_info->mapped_str, pcp_msg_info->int_port);
+++		return PCP_ERR_NOT_AUTHORIZED;
+++	}
++ 	/* first check if pinhole already exists */
++ 	uid = upnp_find_inboundpinhole(NULL, 0,
++ 					pcp_msg_info->mapped_str,
