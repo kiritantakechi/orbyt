@@ -41,4 +41,4 @@
 ## 4. Verification
 
 - [x] 4.1 The pull request's run: the image with the patched honk, and the system suites on both boards. Build run 47869671808 on fee1a87 passed every job at the first attempt (2026-12-07); run 47833075294 on 7f59a12 had failed only network, on three test assumptions and on what patch 011 fixes.
-- [ ] 4.2 At archive: the Purpose of network/transparent-proxy says honk binds the WAN too (archive does not rewrite a Purpose).
+- [x] 4.2 At archive: the Purpose of network/transparent-proxy says honk binds the WAN too (archive does not rewrite a Purpose). Archived 2026-12-09, with the Purpose rewritten and the added requirements moved to where those they replace stood.

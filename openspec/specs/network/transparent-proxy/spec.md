@@ -1,16 +1,16 @@
 # network/transparent-proxy Specification
 
 ## Purpose
-Provide rule-based transparent proxying for the LAN, containers, and overlay-network devices: direct traffic is forwarded entirely in the kernel, and router-originated traffic does not go through the proxy.
+Provide rule-based transparent proxying for the LAN, containers, overlay-network devices and the router itself: honk binds the LAN side and the WAN, direct traffic is forwarded entirely in the kernel, and the router's lifelines go direct whatever the rules say.
 
 ## Requirements
 
-### Requirement: Bind LAN-side interfaces only
-honk SHALL bind only br-lan, plus podman0 and tailscale0 when they exist. honk MUST NOT attach programs to any WAN interface. A bound interface that appears after honk starts SHALL be bound within 60 seconds of appearing, also while honk is still starting or reloading.
+### Requirement: Bind the LAN side and the WAN
+honk SHALL bind br-lan, plus podman0 and tailscale0 when they exist, as the LAN side, with the ports of the bridges among them, and the interface that carries the IPv4 default route as the WAN, and no other interface: not the Ethernet port PPPoE runs on. An interface to bind that appears after honk starts, a redial's new WAN among them, SHALL be bound within 60 seconds of appearing, also while honk is still starting or reloading.
 
 #### Scenario: Check programs on each interface
-- **WHEN** honk is running and the BPF programs attached to br-lan and pppoe-wan are inspected
-- **THEN** br-lan has honk programs, and pppoe-wan has no honk programs at all
+- **WHEN** honk is running and the BPF programs attached to each interface are inspected
+- **THEN** br-lan has honk's LAN programs and pppoe-wan its WAN programs, and no interface but the LAN side, its bridges' ports and pppoe-wan has any, the WAN's Ethernet port none
 
 #### Scenario: Container bridge appears after the proxy
 - **WHEN** honk is already running and only then podman0 is created
@@ -19,6 +19,10 @@ honk SHALL bind only br-lan, plus podman0 and tailscale0 when they exist. honk M
 #### Scenario: Container bridge appears while the proxy starts
 - **WHEN** podman0 is created right after honk was started anew, before honk is ready
 - **THEN** within 60 seconds honk programs appear on podman0
+
+#### Scenario: The WAN after a redial
+- **WHEN** honk is running and PPPoE redials
+- **THEN** within 60 seconds of the new session honk's WAN programs are on the new pppoe-wan, and the router's traffic to a proxied target leaves through the proxy node again
 
 ### Requirement: Rule-based traffic splitting
 Traffic from bound interfaces SHALL be split by honk's rules:
@@ -33,16 +37,31 @@ Traffic from bound interfaces SHALL be split by honk's rules:
 - **WHEN** a LAN client accesses a target that the rules classify as proxied
 - **THEN** the connection succeeds, and the target sees the proxy node's egress address as the source
 
-### Requirement: Router-originated traffic goes direct
-Traffic originated by the router's own processes MUST NOT be proxied through honk. On the cgroup2 root honk SHALL attach only its `sock_ops` program, which acts only on sockets in honk's own network namespace, and its socket-identity programs, which record the process that owns a socket and allow every socket operation; honk MUST NOT redirect, mark or refuse the router's own sockets.
+### Requirement: Router-originated traffic split by rule
+Traffic the router's own processes send out of the WAN SHALL be split by honk's rules as the LAN's is, after the router's lifelines. On the cgroup2 root honk SHALL attach only its `sock_ops` program, which acts only on sockets in honk's own network namespace, and its socket-identity programs, which record the process that owns a socket and allow every socket operation.
 
-#### Scenario: Router accesses an external address
-- **WHEN** a command on the router accesses an external address that the rules would otherwise classify as proxied
-- **THEN** the target sees the router's WAN address as the source
+#### Scenario: Router accesses a proxied target
+- **WHEN** a command on the router accesses a target that the rules classify as proxied
+- **THEN** the target sees the proxy node's egress address as the source
+
+#### Scenario: Router accesses a direct target
+- **WHEN** a command on the router accesses a target that the rules classify as direct
+- **THEN** the target sees an address of the router's own as the source: over IPv4 its WAN address, over IPv6 one of its global addresses
 
 #### Scenario: Check the cgroup programs
 - **WHEN** honk is running and the BPF programs attached to the cgroup2 root are inspected
-- **THEN** honk's programs there are its `sock_ops` program and its socket-identity programs on socket creation, `connect` and `sendmsg`, and nothing else; the router's own connections go out direct
+- **THEN** honk's programs there are its `sock_ops` program and its socket-identity programs on socket creation, `connect` and `sendmsg`, and nothing else
+
+### Requirement: The router's lifelines go direct
+Whatever the configuration's rules say, the traffic of the router's DHCP clients, its time sync, its Tailscale daemon and its Cloudflare tunnel's connector SHALL go direct, and so SHALL the traffic from the UDP port each WireGuard interface of the network configuration listens on, so that the router stays online, on time and reachable while the proxy is not.
+
+#### Scenario: Lifelines under a configuration that proxies everything
+- **WHEN** honk runs with rules that send every target through the proxy, and each lifeline's process, and the WireGuard interface's listen port, reach an external target
+- **THEN** the target sees the router's WAN address as the source of each
+
+#### Scenario: A WireGuard listen port changed
+- **WHEN** the WireGuard interface's listen port is changed in the network configuration while honk runs with rules that send every target through the proxy
+- **THEN** traffic from the new port goes direct
 
 ### Requirement: Cover both IPv4 and IPv6
 Splitting SHALL apply to both the IPv4 and the IPv6 traffic of the LAN.
@@ -50,6 +69,13 @@ Splitting SHALL apply to both the IPv4 and the IPv6 traffic of the LAN.
 #### Scenario: Access a proxied target over IPv6
 - **WHEN** a LAN client accesses a target that the rules classify as proxied, over IPv6
 - **THEN** the traffic leaves through the proxy node
+
+### Requirement: The WAN's IPv6 stays its DHCPv6 client's
+Binding the WAN SHALL NOT turn on the kernel's own handling of router advertisements there: the WAN's IPv6 addresses and routes SHALL be those its DHCPv6 client configures.
+
+#### Scenario: IPv6 on the WAN honk holds
+- **WHEN** honk holds pppoe-wan and wan6 is up
+- **THEN** pppoe-wan's `accept_ra` is 0, and the kernel has added no route from a router advertisement there
 
 ### Requirement: Optional CPU pinning
 honk SHALL be placed by the scheduler by default. An option SHALL pin it to the board's big cores instead: the CPUs with the highest capacity. These are the Cortex-A72 cores cpu4-5 on the NanoPi R4S, and the Cortex-A76 cores cpu4-7 on the NanoPi R6S.
@@ -82,17 +108,21 @@ honk's configuration SHALL be editable in LuCI, and saving it SHALL hot-reload h
 - **THEN** honk stops, no honk programs remain on the bound interfaces, and honk does not start at the next boot
 
 ### Requirement: Fall back to direct when stopped
-When honk stops or crashes, the honk programs on bound interfaces SHALL be removed, and LAN traffic SHALL fall back to direct forwarding by the kernel.
+When honk stops or crashes, the honk programs on bound interfaces SHALL be removed, and the traffic of the LAN and of the router SHALL fall back to direct forwarding by the kernel.
 
 #### Scenario: Stop the proxy
 - **WHEN** the honk service is stopped
-- **THEN** LAN clients can still reach external networks, and all traffic goes direct
+- **THEN** LAN clients and the router can still reach external networks, and all their traffic goes direct
 
 ### Requirement: Register a health check
-honk SHALL register a check with the health check: the check passes only when honk is running and its programs are attached to every bound interface that currently exists.
+honk SHALL register a check with the health check: the check passes only when honk is running and its programs are attached to every bound interface that currently exists, the WAN among them.
 
 #### Scenario: Proxy not running
 - **WHEN** the health check runs while the honk process is not running
+- **THEN** the honk check fails
+
+#### Scenario: Programs missing from the WAN
+- **WHEN** honk runs and one of its programs is detached from pppoe-wan
 - **THEN** the honk check fails
 
 ### Requirement: The router stays reachable from bound interfaces

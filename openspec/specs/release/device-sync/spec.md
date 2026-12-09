@@ -6,7 +6,7 @@ Defines how the router syncs release artifacts through the proxy to a local repo
 ## Requirements
 
 ### Requirement: Sync through the proxy
-The router SHALL run a sync container that downloads release artifacts to `/mnt/data/repo`. Its traffic passes through the container bridge and is routed by honk according to rules, so it does not depend on whether router-originated traffic can reach GitHub directly.
+The router SHALL download release artifacts to `/mnt/data/repo` with its own traffic, which honk routes according to rules as it routes the LAN's, so the sync does not depend on whether the router can reach GitHub directly. The download SHALL run on the router itself, in no container.
 
 #### Scenario: Router cannot reach GitHub directly
 - **WHEN** direct connections from the router to the Releases service are blocked and a sync is triggered
@@ -89,11 +89,11 @@ A device SHALL download, verify and activate only the asset set of its own board
 - **THEN** the sync fails, and apk and the upgrade command still see the previous complete release
 
 ### Requirement: The sync waits for its datapath
-When the transparent proxy is enabled, the sync SHALL send its first request only once the proxy holds the container bridge, so that no request leaves before the datapath that routes it. A request that fails in transit SHALL be retried a bounded number of times, and the sync SHALL report a release it could not download as failed, without activating anything.
+When the transparent proxy is enabled, the sync SHALL send its first request only once the proxy holds the WAN interface, so that no request leaves before the datapath that routes it, and SHALL fail without a request if the proxy does not hold it within 120 seconds. A request that fails in transit SHALL be retried a bounded number of times, and the sync SHALL report a release it could not download as failed, without activating anything.
 
 #### Scenario: The sync starts before the proxy
-- **WHEN** the data disk is mounted while the transparent proxy has not yet attached to the container bridge
-- **THEN** the sync sends no request until the proxy holds the bridge, and then downloads the release through the proxy
+- **WHEN** a sync starts while the transparent proxy is enabled but has not yet attached to the WAN interface
+- **THEN** the sync sends no request until the proxy holds the WAN interface, and then downloads the release through the proxy
 
 ### Requirement: Releases in the web interface
 The web interface SHALL show the running system, the local repository's current release and the releases it keeps, whether a sync runs and how the last ended. It SHALL offer a sync and an upgrade to the current release, which behave as the sync and upgrade commands do, and the channel and the number of releases kept as settings. Without the data disk it SHALL say that there is no local repository.
