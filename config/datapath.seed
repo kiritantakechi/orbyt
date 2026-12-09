@@ -1,9 +1,10 @@
-# The eBPF datapath (r4s-ebpf-datapath, honk-datapath): honk on the LAN side,
-# einat on the WAN, with the tc classifier, the veth pair honk falls back to
-# without netkit, and the NFQUEUE honk holds ambiguous UDP in; qosify shapes WAN
-# egress with cake. Each comes with its LuCI app (web-pages D8, luci-apps D1).
-# The health checks read tcx with bpftool, which honk and einat depend on. honk
-# ships disabled until a configuration is pushed (openwrt 0046).
+# The eBPF datapath (r4s-ebpf-datapath, honk-datapath, honk-router-traffic):
+# honk on the LAN side and the WAN, einat on the WAN, with the tc classifier,
+# the veth pair honk falls back to without netkit, and the NFQUEUE honk holds
+# ambiguous UDP in; qosify shapes WAN egress with cake. Each comes with its
+# LuCI app (web-pages D8, luci-apps D1). The health checks read tcx with
+# bpftool, which honk and einat depend on. honk ships disabled until a
+# configuration is pushed (openwrt 0046).
 CONFIG_PACKAGE_kmod-sched-core=y
 CONFIG_PACKAGE_kmod-sched-bpf=y
 CONFIG_PACKAGE_kmod-sched-cake=y

@@ -80,7 +80,7 @@ PROXY_PROGRAMS_LEFT = (
 # The router's lifelines, which honk's rules send direct whatever the
 # configuration says (honk-router-traffic D2), by the names of their
 # processes.
-LIFELINES = ("udhcpc", "odhcp6c", "ntpd", "tailscaled", "cloudflared")
+LIFELINES = ("udhcpc", "odhcp6c", "ntpd", "dnsmasq", "tailscaled", "cloudflared")
 # honk's own nftables table: the NFQUEUE hook of ambiguous LAN UDP.
 PROXY_NFQUEUE_TABLE = "inet honk_nfqueue"
 # honk's check for orbyt-healthcheck.

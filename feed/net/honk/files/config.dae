@@ -1,19 +1,82 @@
-# honk's configuration: nodes, groups, routing and DNS upstreams, in dae's syntax
-# as honk reads it. The image carries only this template; the real one lives in
-# the private config repository, and config-push installs it.
+# honk's configuration, in dae's syntax as honk reads it (docs/ops.md). The
+# image installs this template as /etc/honk/config.dae, and config-init starts
+# the private configuration repository with it: the nodes go there, never into
+# the image, and config-push installs that copy.
 #
-# /etc/init.d/honk runs it inside an entry that adds the interfaces to bind
-# (lan_interface, and wan_interface, the default route's), honk's DNS listener
-# (127.0.0.1:5353, which dnsmasq forwards to), the native DNS of private
-# addresses and the router's lifelines, which go direct whatever the rules say,
-# so neither lan_interface nor wan_interface belongs here. The rules route the
-# router's own traffic as they route the LAN's. The native API stays off until
-# the pushed configuration enables it with a token.
+# /etc/init.d/honk runs it inside an entry of its own, which adds what is the
+# firmware's (honk-datapath D4; honk-router-traffic D1, D2): the interfaces to
+# bind (lan_interface, br-lan, podman0 and tailscale0, and wan_interface, the
+# default route's), the data directory (data_dir), honk's DNS listener on
+# 127.0.0.1:5353, which dnsmasq asks first, and the native API's token mode;
+# so none of lan_interface, wan_interface and data_dir belongs here. The
+# entry's rules come first: DNS to a private address goes to its server, and
+# the router's lifelines go direct whatever the rules here say. Apart from
+# them, these rules route the router's own traffic as they route the LAN's.
+#
+# As it is, without a node, everything goes direct, in the kernel. The lines
+# under "With nodes" split traffic for the mainland: uncomment them once the
+# node section or a subscription holds nodes. The native API (honk's web UI)
+# stays off; docs/ops.md turns it on, with a token.
 
 global {
 	log_level: info
+	# honk resolves its nodes' names here, direct: dnsmasq, which the router
+	# asks otherwise, asks honk first.
+	bootstrap_resolver: '223.5.5.5:53'
+	# A connection's domain, sniffed, routes it once the domain's addresses
+	# hold its destination; domain++ routes by the sniffed domain unchecked.
+	dial_mode: domain
+	# How often each node's health is checked.
+	check_interval: 30s
+}
+
+# The nodes, each a share link under a name of its own (docs/ops.md lists the
+# schemes honk reads).
+node {
+	# hk-1: 'ss://<method:password in base64>@hk-1.example.com:8388'
+}
+
+# A provider's nodes, fetched daily, under the names the provider gives them.
+# subscription {
+#	provider: 'https://provider.example.com/subscription'
+# }
+
+group {
+	# Every node, the one of the lowest average latency chosen. While no
+	# node answers, honk drops the new connections the group would carry;
+	# "final: direct" sends them direct instead.
+	proxy {
+		policy: min_moving_avg
+	}
+}
+
+dns {
+	upstream {
+		# A resolver of the mainland, always reached direct.
+		alidns: 'udp://223.5.5.5:53' -> direct
+		# With nodes: a resolver abroad, through them, for the names the
+		# mainland's resolvers answer falsely.
+		# googledns: 'tcp+udp://8.8.8.8:53' -> proxy
+	}
+	routing {
+		request {
+			# With nodes, in place of the fallback below: the mainland's
+			# names to alidns, the rest to googledns.
+			# qname(geosite: cn) -> alidns
+			# fallback: googledns
+			fallback: alidns
+		}
+	}
 }
 
 routing {
+	# The router's own networks (the LAN, the containers, WireGuard, the
+	# tailnet) and every other private address stay direct.
+	dip(geoip: private) -> direct(must)
+	# With nodes, in place of the fallback below: the mainland direct, the
+	# rest through the nodes.
+	# dip(geoip: cn) -> direct
+	# domain(geosite: cn) -> direct
+	# fallback: proxy
 	fallback: direct
 }
