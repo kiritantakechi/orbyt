@@ -11,10 +11,11 @@ test pushes what it changed and discards it after.
 
 import hashlib
 import json
+import re
 import shlex
 import subprocess
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -89,8 +90,9 @@ TAILSCALE = "/usr/sbin/tailscale"
 TAILSCALE_ARGUMENTS = scratch("tailscale-arguments")
 ADDUSER = "/usr/sbin/ksmbd.adduser"
 ADDUSER_ARGUMENTS = scratch("adduser-arguments")
-# An auth key headscale refuses.
-REFUSED_KEY = "tskey-auth-refused-0000"
+# An auth key headscale refuses: any it did not issue. Not shaped like
+# Tailscale's own keys, which secret scanners look for.
+REFUSED_KEY = "orbyt-test-refused-key"
 # A docroot uhttpd refuses to start with.
 NO_DOCROOT = "/nonexistent"
 # A command procd runs ahead of uhttpd's reload, for longer than a
@@ -100,6 +102,16 @@ AHEAD = "orbyt-test-ahead"
 AHEAD_SECONDS = 30
 # A group honk's configuration routes to and no group block declares.
 MISSING_GROUP = "no-such-group"
+# config-push's line for a service it pushed.
+PUSHED_LINE = re.compile(r"^==> (\S+): pushed$", re.MULTILINE)
+# A daemon that ends three seconds after it starts, which procd starts
+# again a second later, for ever (respawn: threshold, timeout, retries,
+# none meaning no limit).
+FLAPPING = "orbyt-test-flapping"
+FLAPPING_INSTANCE = {
+    "command": ["/bin/sh", "-c", "sleep 3"],
+    "respawn": ["3600", "1", "0"],
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,6 +122,8 @@ class Pushed:
     repository: ConfigRepository
     identity: Path
     wireguard_key: str
+    # What the first push, of every service, said on standard error.
+    first: str = ""
 
     @property
     def router(self) -> Router:
@@ -248,7 +262,7 @@ def pushed(
     # The push does not wait for the certificate; the tests start once
     # its issuance is over.
     _wait_issued(online.router)
-    yield result
+    yield replace(result, first=first.stderr)
     clear(network)
     cloudflare_edge.forget(network.layout.cloudflare_edge)
 
@@ -315,6 +329,16 @@ def test_a_repeated_push_restarts_nothing(pushed: Pushed) -> None:
     for service in SERVICES:
         assert f"{service}: unchanged" in result.stderr
     assert _state(router) == before
+
+
+@spec(CAPABILITY, "The network and honk pushed first", "A push of every service")
+def test_the_network_and_honk_are_pushed_first(pushed: Pushed) -> None:
+    order = PUSHED_LINE.findall(pushed.first)
+    assert order[:2] == ["network", "honk"], order
+    assert order[2:] == sorted(order[2:]), order
+    # The WAN was up for the services after them: the certificate the
+    # fixture waited for among them.
+    assert "the WAN is not up" not in pushed.first, pushed.first
 
 
 @spec(CAPABILITY, "SSH key authentication only", "A push that restarts the SSH server")
@@ -616,6 +640,28 @@ def test_a_service_that_stops_is_put_back(pushed: Pushed) -> None:
         timeout=TAILSCALE_TIMEOUT,
         what="uhttpd running",
     )
+
+
+@spec(CAPABILITY, "Every reloaded service checked", "A daemon that restarts by itself")
+def test_a_daemon_restarting_by_itself_fails_no_push(pushed: Pushed) -> None:
+    router, repository = pushed.router, pushed.repository
+    service = {"name": FLAPPING, "instances": {"flapping": FLAPPING_INSTANCE}}
+    router.run(f"ubus call service set {shlex.quote(json.dumps(service))}")
+    # honk's push restarts honk, and waits until every other daemon ran
+    # on unrestarted: the flapping one never does.
+    repository.write_proxy("config", f"{PROXY_CONFIG}# Pushed again.\n")
+    try:
+        result = pushed.push()
+    finally:
+        router.run(f'ubus call service delete \'{{"name": "{FLAPPING}"}}\'')
+        repository.discard()
+        restored = pushed.push()
+    assert result.returncode == 0, result.stderr
+    assert "honk: pushed" in result.stderr, result.stderr
+    assert f"{FLAPPING}/flapping: restarting by themselves" in result.stderr, (
+        result.stderr
+    )
+    assert restored.returncode == 0, restored.stderr
 
 
 @spec(
