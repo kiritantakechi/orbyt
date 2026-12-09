@@ -92,11 +92,13 @@ write_entry() {
 		# stays native: dnsmasq answers the LAN, and podman's resolver its
 		# containers (honk-datapath D4). The router's lifelines go direct
 		# whatever the configuration says (honk-router-traffic D2): its DHCP
-		# clients and its time sync keep it online and on time, the Tailscale
-		# daemon and the tunnel's connector keep it reachable while the proxy is
-		# not, and so does WireGuard, the kernel's, by its ports.
+		# clients and its time sync keep it online and on time, and dnsmasq's
+		# queries to the WAN's resolvers are its DNS while honk's does not
+		# answer; the Tailscale daemon and the tunnel's connector keep it
+		# reachable while the proxy is not, and so does WireGuard, the
+		# kernel's, by its ports.
 		printf 'routing {\n\tdip(geoip: private) && dport(53) -> direct(must)\n'
-		printf '\tpname(udhcpc, odhcp6c, ntpd) -> direct(must)\n'
+		printf '\tpname(udhcpc, odhcp6c, ntpd, dnsmasq) -> direct(must)\n'
 		printf '\tpname(tailscaled, cloudflared) -> direct(must)\n'
 		ports=$(wireguard_ports)
 		[ -z "${ports}" ] || printf '\tl4proto(udp) && sport(%s) -> direct(must)\n' "${ports}"

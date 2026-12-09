@@ -15,7 +15,7 @@ export ORBYT_CONFIG_DIR=~/orbyt-config
 |---|---|
 | `.sops.yaml` | the age recipient every file is encrypted for |
 | `secrets/secrets.enc.yaml` | the credentials, encrypted: `pppoe.username`, `pppoe.password`, `wireguard.private_key`, `tailscale.auth_key`, `tailscale.login_server`, `smb.users` (a list of `name` and `password`), `cloudflare.api_token`, `cloudflare.tunnel_token` |
-| `honk/*.dae.enc` | honk's configuration, encrypted, since its nodes, subscriptions and native API token are secrets: `config.dae.enc`, and any file it includes. Never `lan_interface`, `wan_interface` or `data_dir`: the firmware sets them, and its values win. The native API only in token mode, and never writing the configuration (below) |
+| `honk/*.dae.enc` | honk's configuration, encrypted, since its nodes, subscriptions and native API token are secrets: `config.dae.enc`, and any file it includes. It starts as the image's template (below). Never `lan_interface`, `wan_interface` or `data_dir`: the firmware sets them, and its values win. The native API only in token mode, and never writing the configuration (below) |
 | `uci/<config>.uci.tmpl` | uci batches; `@path@` is the secret at that path, e.g. `set network.wan.password='@pppoe.password@'`. `network.uci.tmpl` holds the PPPoE account and WireGuard's key, `ddns.uci.tmpl` the two dynamic DNS services, off until their records are named, `acme.uci.tmpl` the router's certificate, off until it is named, `cloudflared.uci.tmpl` the connector to a Cloudflare Tunnel, off until the tunnel is made (`docs/services.md`) |
 | `pods/*.yaml` | Pod declarations, and a `<pod>.options` beside one where it needs them |
 
@@ -28,6 +28,18 @@ sops ~/orbyt-config/honk/config.dae.enc
 
 Nothing goes in as plain text: the `.gitignore` keeps out `*.dec` and `*.plain`, and gitleaks finds nothing in the history (`gitleaks git ~/orbyt-config`).
 
+### honk's template
+
+The image's `/etc/honk/config.dae` and the private repository's first `honk/config.dae.enc` are one file, `feed/net/honk/files/config.dae`, which `honk check` takes as it is. Without a node it sends everything direct, in the kernel, as the router does without honk. It holds the parts a configuration needs on this router:
+
+- `bootstrap_resolver`, a resolver honk reaches direct for its nodes' names: the router's own resolver is dnsmasq, which asks honk first.
+- A `dns` section with a resolver of the mainland, `alidns`, always direct, where honk's built-in default would be the same server left implicit.
+- `dip(geoip: private) -> direct(must)` as the first rule: the LAN, the containers, WireGuard, the tailnet and every other private address stay direct whatever the rules after it say.
+- `dial_mode` and `check_interval` at honk's defaults, the two settings most often tuned.
+- An empty `node` section and a group `proxy` of every node, which drops a new connection while no node answers (`final: direct` sends it direct instead).
+
+The lines under "With nodes", commented, split traffic for the mainland: the mainland's addresses and names direct, the rest through the nodes, and the names the mainland's resolvers answer falsely asked through them. Declare the nodes (or a subscription) and uncomment those lines in place of the two `fallback` lines they name. `geoip: cn` and `geosite: cn` are honk's geodata, which the image does not ship: until honk has fetched it (`docs/services.md`), those rules match nothing and the mainland's traffic goes through the nodes too.
+
 ### What honk's rules route
 
 honk's rules route the router's own traffic as they route the LAN's (honk-router-traffic): honk holds the interface of the default route, `pppoe-wan`, and a connection the router opens to a target the rules send through the proxy leaves through it, `orbyt-sync`'s downloads, apk, the DDNS updater and ACME's client among them. Its own connections, to its nodes and DNS upstreams, never come back to it. The firmware's rules come before the configuration's, and send direct whatever it says what keeps the router online and reachable while the proxy is not:
@@ -35,6 +47,7 @@ honk's rules route the router's own traffic as they route the LAN's (honk-router
 | Direct | Why |
 |---|---|
 | `udhcpc`, `odhcp6c`, `ntpd` | its addresses and its clock, which TLS to the nodes needs |
+| `dnsmasq` | its queries to the WAN's resolvers, which it asks after honk: the router's DNS while honk's does not answer |
 | `tailscaled`, `cloudflared` | remote access to the router that does not depend on the proxy |
 | UDP from each WireGuard interface's `listen_port` | WireGuard is the kernel's, with no process to name; a change of the network configuration reloads honk with the new ports |
 
@@ -42,7 +55,7 @@ A configuration whose rules send everything through a node that is down cuts the
 
 ### honk's native API
 
-honk's native API (and doona, its web UI) is off unless the configuration turns it on, and the push takes it only with a static token: `password_auth` lets the first visitor create the administrator, `allow_anonymous_loopback` needs no credential at all, and `config_write` would let the API change a configuration whose canonical copy is this repository. A push that sets any of them, in any spelling honk reads as true (`true`, `yes`, `1`, `on`, in any case), or that sets a blank `secret`, fails before the router changes. On the router the firmware's settings, which honk takes last, turn the three off whatever the configuration says, so an edit in LuCI's editor cannot turn them on either. honk listens where `listen` says; fw4 rejects input from `wan`, `podman` and `tailscale`, so only the LAN reaches it.
+honk's native API (and doona, its web UI) is off unless the configuration turns it on, and the push takes it only with a static token: `password_auth` lets the first visitor create the administrator, `allow_anonymous_loopback` needs no credential at all, and `config_write` would let the API change a configuration whose canonical copy is this repository. A push that sets any of them, in any spelling honk reads as true (`true`, `yes`, `1`, `on`, in any case), or that sets a blank `secret`, fails before the router changes. On the router the firmware's settings, which honk takes last, turn the three off whatever the configuration says, so an edit in LuCI's editor cannot turn them on either. honk listens where `listen` says; fw4 rejects input from `wan`, `podman`, `wg` and `tailscale`, so only the LAN reaches it.
 
 ```dae
 experimental {
@@ -71,7 +84,7 @@ honk reads dae's syntax, but not all of it alike (as the version `feed/net/honk`
 ## Pushing
 
 ```sh
-just config-push 192.168.1.1 --identity ~/.ssh/orbyt
+just config-push 10.0.0.1 --identity ~/.ssh/orbyt
 ```
 
 The push logs in as root with that key (or the agent's), never with a password. Put the key's public half in the router's `/etc/dropbear/authorized_keys` first (LuCI: System, Administration, SSH-Keys). Then:

@@ -4,11 +4,13 @@
 # The repository config-push reads ($ORBYT_CONFIG_DIR), made from config-init.d:
 # .sops.yaml naming the age recipient, secrets/secrets.enc.yaml (credentials,
 # encrypted), honk/*.dae.enc (honk's configuration, encrypted: its nodes,
-# subscriptions and native API token are secrets), uci/*.uci.tmpl (uci batches,
-# filled in from the secrets at push time) and pods/ (Pod declarations). The age
-# key comes from $SOPS_AGE_KEY_FILE (~/.config/sops/age/keys.txt by default) and
-# is created there if missing: back it up offline (docs/ops.md), as nothing
-# decrypts the secrets without it. Nothing is committed in plain text.
+# subscriptions and native API token are secrets; config.dae.enc starts as the
+# image's template, feed/net/honk/files/config.dae), uci/*.uci.tmpl (uci
+# batches, filled in from the secrets at push time) and pods/ (Pod
+# declarations). The age key comes from $SOPS_AGE_KEY_FILE
+# (~/.config/sops/age/keys.txt by default) and is created there if missing:
+# back it up offline (docs/ops.md), as nothing decrypts the secrets without it.
+# Nothing is committed in plain text.
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
@@ -25,8 +27,9 @@ if [ ! -f "${key}" ]; then
 fi
 recipient=$(age-keygen -y "${key}")
 
-mkdir -p "${repo}/pods"
-cp -R "${skeleton}/secrets" "${skeleton}/honk" "${skeleton}/uci" "${repo}/"
+mkdir -p "${repo}/pods" "${repo}/honk"
+cp -R "${skeleton}/secrets" "${skeleton}/uci" "${repo}/"
+cp "${REPO_DIR}/feed/net/honk/files/config.dae" "${repo}/honk/config.dae"
 cp "${skeleton}/gitignore" "${repo}/.gitignore"
 sed "s/@recipient@/${recipient}/" "${skeleton}/sops.yaml" >"${repo}/.sops.yaml"
 touch "${repo}/pods/.keep"

@@ -71,6 +71,8 @@ BRIDGE_PORTS = (
     "for root in br-lan podman0;"
     " do ls /sys/class/net/$root/brif 2>/dev/null; done; true"
 )
+# honk's configuration as the image installs it: a template.
+TEMPLATE = "/rom/etc/honk/config.dae"
 # The port the WireGuard interface listens on once it is changed.
 MOVED_PORT = WG_PORT + 1
 # honk's word that it has applied a reload of its configuration.
@@ -501,12 +503,18 @@ def test_luci_save_hot_reloads(proxy_restored: Online) -> None:
 def test_image_carries_only_a_template(proxy: Online) -> None:
     router = proxy.router
     assert PROXY_RELEASE in router.run("honk-core --version")
-    template = router.run("cat /rom/etc/honk/config.dae")
-    sections = set(re.findall(r"^(\w+)\s*\{", template, re.MULTILINE))
-    assert sections <= {"global", "routing"}, sections
-    assert "://" not in template
-    assert "native_api" not in template
-    assert "secret" not in template
+    template = router.run(f"cat {TEMPLATE}")
+    # What honk reads of it: its comments hold the examples, a node's
+    # share link and a subscription among them.
+    code = (line.split("#", 1)[0].rstrip() for line in template.splitlines())
+    read = "\n".join(line for line in code if line)
+    sections = set(re.findall(r"^(\w+)\s*\{", read, re.MULTILINE))
+    assert sections <= {"global", "node", "group", "dns", "routing"}, sections
+    assert re.search(r"^node\s*\{\s*\}", read, re.MULTILINE), read
+    assert "native_api" not in read
+    assert "secret" not in read
+    # honk takes it as it is, in the entry its service would run it in.
+    assert router.returncode(f"/etc/init.d/honk check {TEMPLATE}") == 0
     # The image ships honk disabled: no rc.d link of its own.
     assert "honk" not in router.run("ls /rom/etc/rc.d")
 
