@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from orbyt_tests.sandbox.net import LAN_PREFIX, PROXIED_TARGET
+from orbyt_tests.sandbox.net import DIRECT_TARGET, LAN_PREFIX, PROXIED_TARGET
 from orbyt_tests.services.vpn import Tailnet, WireGuard
 
 if TYPE_CHECKING:
@@ -36,11 +36,13 @@ def lan_host(network: Network) -> Iterator[Netns]:
 
 @pytest.fixture(scope="module")
 def wireguard(online: Online) -> Iterator[WireGuard]:
-    """Connect wg-peer, routing the LAN and the proxied target.
+    """Connect wg-peer, routing the LAN and both targets.
 
-    Both go through the tunnel.
+    The LAN, the proxied target and the direct target all go through
+    the tunnel.
     """
-    with WireGuard.connect(online, [LAN_PREFIX, f"{PROXIED_TARGET[0]}/32"]) as tunnel:
+    routes = [LAN_PREFIX, f"{PROXIED_TARGET[0]}/32", f"{DIRECT_TARGET[0]}/32"]
+    with WireGuard.connect(online, routes) as tunnel:
         yield tunnel
 
 

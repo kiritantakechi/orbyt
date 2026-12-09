@@ -96,6 +96,23 @@ def test_external_names_go_through_honk(proxy: Online) -> None:
 
 @spec(
     CAPABILITY,
+    "External domains resolved by the proxy",
+    "Query an external domain over TCP",
+)
+def test_external_names_go_through_honk_over_tcp(proxy: Online) -> None:
+    # dnsmasq asks its server over TCP what it was asked over TCP: honk
+    # answers it there too, where a refusal would send dnsmasq on to the
+    # WAN's resolvers.
+    name = _fresh()
+    seen = proxy.client().probe(
+        "resolve", name, "--server", proxy.router.address, "--tcp"
+    )
+    assert seen == {"rcode": 0, "answers": [DIRECT_TARGET[0]]}
+    assert _cached(proxy, name)
+
+
+@spec(
+    CAPABILITY,
     "DNS to private addresses reaches its server",
     "Query the router while the proxy runs",
 )

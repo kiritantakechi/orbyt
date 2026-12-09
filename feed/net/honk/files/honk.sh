@@ -7,12 +7,13 @@
 # procd runs honk's instance in services/honk/honk, below this service cgroup.
 HONK_CGROUP=/sys/fs/cgroup/services/honk
 # The LAN side, which honk binds as each device appears: br-lan, the container
-# bridge and the tailnet's device.
-HONK_LAN="br-lan podman0 tailscale0"
+# bridge, the tailnet's device and WireGuard's.
+HONK_LAN="br-lan podman0 tailscale0 wg0"
 
 # honk_holds <device> [lan|wan]: whether honk's programs of that side (the LAN
 # by default) sit on the device, on ingress and egress: <side>_<direction>_l2 on
-# a device with Ethernet headers, _l3 on one without (pppoe-wan, tailscale0).
+# a device with Ethernet headers, _l3 on one without (pppoe-wan, tailscale0,
+# wg0).
 honk_holds() {
 	honk_programs=$(bpftool net show dev "$1" 2>/dev/null) || return 1
 	for honk_direction in ingress egress; do

@@ -66,7 +66,7 @@ if TYPE_CHECKING:
 CAPABILITY = "network/transparent-proxy"
 BIND_TIMEOUT = 60
 # The LAN side honk binds; it binds the ports of a bridge with it.
-LAN_SIDE = ("br-lan", "podman0", "tailscale0")
+LAN_SIDE = ("br-lan", "podman0", "tailscale0", "wg0")
 BRIDGE_PORTS = (
     "for root in br-lan podman0;"
     " do ls /sys/class/net/$root/brif 2>/dev/null; done; true"

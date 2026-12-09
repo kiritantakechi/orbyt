@@ -5,8 +5,8 @@ The tests also show how each passes honk, and Tailscale's page.
 wg-peer connects over WireGuard and routes the LAN and the proxied
 target through its tunnel; ts-peer is a tailnet node that takes the LAN
 through the router's subnet route and, when asked, the router as its
-exit node. honk is on: tailnet traffic is split by its rules, WireGuard
-traffic goes direct. Tailscale's page is its backend's operations,
+exit node. honk is on: tailnet and WireGuard traffic alike are split by
+its rules. Tailscale's page is its backend's operations,
 called as the page calls them: the router logged in and out through
 them before the tailnet joins, its settings changed and its connection
 taken down and up again after.
@@ -23,7 +23,13 @@ from orbyt_tests import spec
 from orbyt_tests.device.pages import LUCI_TAILSCALE, page_answer
 from orbyt_tests.model.poll import until
 from orbyt_tests.model.repository import REPO_DIR
-from orbyt_tests.sandbox.net import LAN_PREFIX, PROXIED_TARGET, PROXY, ROUTER_ADDRESS
+from orbyt_tests.sandbox.net import (
+    DIRECT_TARGET,
+    LAN_PREFIX,
+    PROXIED_TARGET,
+    PROXY,
+    ROUTER_ADDRESS,
+)
 from orbyt_tests.services.datapath import PROXY_HOOKS_L3, hooks
 from orbyt_tests.services.vpn import (
     HEADSCALE_URL,
@@ -172,10 +178,16 @@ def test_wireguard_resolves_lan_names(remote: Online, wireguard: WireGuard) -> N
     "Relation to the transparent proxy",
     "WireGuard device reaches the internet",
 )
-def test_wireguard_goes_direct(remote: Online, wireguard: WireGuard) -> None:
-    # The proxied target is one honk would proxy for the LAN.
+def test_wireguard_is_split_by_honk(remote: Online, wireguard: WireGuard) -> None:
+    until(
+        lambda: hooks(remote.router, "wg0") == PROXY_HOOKS_L3,
+        timeout=BIND_TIMEOUT,
+        what="honk on wg0",
+    )
+    # The targets honk proxies and sends direct for the LAN.
+    assert wireguard.peer.probe("tcp", PROXIED_TARGET[0])["address"] == PROXY[0]
     assert (
-        wireguard.peer.probe("tcp", PROXIED_TARGET[0])["address"] == remote.wan_address
+        wireguard.peer.probe("tcp", DIRECT_TARGET[0])["address"] == remote.wan_address
     )
 
 

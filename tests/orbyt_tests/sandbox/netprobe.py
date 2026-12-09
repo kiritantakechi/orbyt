@@ -29,7 +29,8 @@ the first line a TCP server that speaks first sends (SSH's banner);
 ``tls`` whether a TLS server's certificate verifies against a root for
 a name, with the certificate's serial and the status of a ``GET``;
 ``listen`` the first datagram it receives; ``send`` the port it sent
-from; ``resolve`` the answers of a DNS server; ``solicit-prefix`` what a
+from; ``resolve`` the answers of a DNS server, over UDP or TCP;
+``solicit-prefix`` what a
 DHCPv6 server offers for prefix delegation; ``solicit-router`` that it
 asked the routers on a link for an advertisement, as a host does when it
 attaches; ``inject`` the size of the Ethernet frame it put on a segment,
@@ -89,6 +90,8 @@ TCP_OPTION_HEAD = 2
 # Room for the packet information of a received datagram.
 ANCILLARY = socket.CMSG_SPACE(64)
 DNS_HEADER = struct.Struct("!HHHHHH")
+# The length before each DNS message over TCP (RFC 1035, 4.2.2).
+DNS_LENGTH = struct.Struct("!H")
 DNS_TYPES = {"A": 1, "AAAA": 28, "TXT": 16, "SRV": 33}
 DNS_OFFSET = 0x3FFF
 # An SRV record's priority, weight and port, before its target.
@@ -606,10 +609,35 @@ def _record_data(kind: str, message: bytes, offset: int, length: int) -> str:
     return socket.inet_ntop(family, data)
 
 
-def resolve(name: str, server: str, kind: str, *, port: int = 53) -> Seen:
+def _receive(sock: socket.socket, size: int) -> bytes:
+    """Return the next ``size`` bytes ``sock`` receives."""
+    received = b""
+    while len(received) < size:
+        chunk = sock.recv(size - len(received))
+        if not chunk:
+            raise ConnectionResetError
+        received += chunk
+    return received
+
+
+def _exchange_tcp(query: bytes, address: tuple[str, int]) -> bytes:
+    """Send ``query`` over TCP and return the answer.
+
+    Each message goes with its length before it.
+    """
+    timeout = RESOLVE_WAIT * RESOLVE_ATTEMPTS
+    with socket.create_connection(address, timeout=timeout) as sock:
+        sock.sendall(DNS_LENGTH.pack(len(query)) + query)
+        (length,) = DNS_LENGTH.unpack(_receive(sock, DNS_LENGTH.size))
+        return _receive(sock, length)
+
+
+def resolve(
+    name: str, server: str, kind: str, *, port: int = 53, tcp: bool = False
+) -> Seen:
     """Ask ``server`` for the ``kind`` records of ``name``.
 
-    Return the rcode and answers.
+    Over UDP, or TCP with ``tcp``. Return the rcode and answers.
     """
     ident = os.getpid() & 0xFFFF
     question = b"".join(
@@ -617,9 +645,12 @@ def resolve(name: str, server: str, kind: str, *, port: int = 53) -> Seen:
     )
     query = DNS_HEADER.pack(ident, 0x0100, 1, 0, 0, 0) + question + b"\0"
     query += struct.pack("!HH", DNS_TYPES[kind], 1)
-    with socket.socket(_family(server), socket.SOCK_DGRAM) as sock:
-        sock.settimeout(RESOLVE_WAIT)
-        message = _exchange(sock, query, (server, port))
+    if tcp:
+        message = _exchange_tcp(query, (server, port))
+    else:
+        with socket.socket(_family(server), socket.SOCK_DGRAM) as sock:
+            sock.settimeout(RESOLVE_WAIT)
+            message = _exchange(sock, query, (server, port))
     _, flags, questions, count, _, _ = DNS_HEADER.unpack_from(message)
     offset = DNS_HEADER.size
     for _ in range(questions):
@@ -938,11 +969,12 @@ def main() -> None:
     )
     command(
         "resolve",
-        lambda a: resolve(a.name, a.server, a.type, port=a.port),
+        lambda a: resolve(a.name, a.server, a.type, port=a.port, tcp=a.tcp),
         ("name", {}),
         ("--server", {"required": True}),
         ("--port", {"type": int, "default": 53}),
         ("--type", {"default": "A"}),
+        ("--tcp", {"action": "store_true"}),
     )
     command("solicit-prefix", lambda a: solicit_prefix(a.interface), ("interface", {}))
     command("solicit-router", lambda a: solicit_router(a.interface), ("interface", {}))

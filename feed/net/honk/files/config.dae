@@ -5,13 +5,14 @@
 #
 # /etc/init.d/honk runs it inside an entry of its own, which adds what is the
 # firmware's (honk-datapath D4; honk-router-traffic D1, D2): the interfaces to
-# bind (lan_interface, br-lan, podman0 and tailscale0, and wan_interface, the
-# default route's), the data directory (data_dir), honk's DNS listener on
-# 127.0.0.1:5353, which dnsmasq asks first, and the native API's token mode;
-# so none of lan_interface, wan_interface and data_dir belongs here. The
-# entry's rules come first: DNS to a private address goes to its server, and
-# the router's lifelines go direct whatever the rules here say. Apart from
-# them, these rules route the router's own traffic as they route the LAN's.
+# bind (lan_interface, br-lan, podman0, tailscale0 and wg0, and wan_interface,
+# the default route's), the data directory (data_dir), honk's DNS listener on
+# 127.0.0.1:5353, UDP and TCP, which dnsmasq asks first, and the native API's
+# token mode; so none of lan_interface, wan_interface and data_dir belongs
+# here. The entry's rules come first: DNS to a private address goes to its
+# server, and the router's lifelines go direct whatever the rules here say.
+# Apart from them, these rules route the router's own traffic as they route
+# the LAN's.
 #
 # As it is, without a node, everything goes direct, in the kernel. The lines
 # under "With nodes" split traffic for the mainland: uncomment them once the
