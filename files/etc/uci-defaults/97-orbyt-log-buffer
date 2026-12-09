@@ -1,0 +1,11 @@
+#!/bin/sh
+# logd's buffer in memory: 1 MiB. While log_buffer_size is unset, the log
+# service sizes the buffer by log_size, the size the log file on the data disk
+# rotates at (64 MiB, 92-orbyt-services), and logd would keep as much in memory
+# as the file holds. Only filled in while unset, as zram's (90-orbyt-zram), so
+# a config-preserving upgrade keeps an administrator's value and brings this
+# one to a router that had none.
+uci -q get system.@system[0].log_buffer_size >/dev/null ||
+	uci -q set system.@system[0].log_buffer_size=1024
+uci -q commit system
+exit 0

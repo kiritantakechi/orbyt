@@ -227,6 +227,15 @@ def test_logs_survive_reboot(rebooted: str, pod: Online) -> None:
     assert router.run("uci get system.@system[0].log_size") == "65536"
 
 
+@spec(CAPABILITY, "Persistent logs on the data disk", "The log kept in memory")
+def test_the_log_in_memory_stays_small(pod: Online) -> None:
+    router = pod.router
+    # logd's buffer, in KiB, which it would otherwise size by log_size.
+    assert router.run("uci get system.@system[0].log_buffer_size") == "1024"
+    command = router.run("tr '\\0' ' ' </proc/$(pidof logd)/cmdline").split()
+    assert command[command.index("-S") + 1] == "1024", command
+
+
 @spec(CAPABILITY, "Periodic read-only snapshots", "Manual snapshot")
 def test_manual_snapshot(pod: Online) -> None:
     router = pod.router

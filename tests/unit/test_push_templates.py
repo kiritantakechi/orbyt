@@ -82,3 +82,11 @@ def test_a_service_s_batch_is_its_template_named_and_on(
     assert any(secret in line for line in lines)
     assert any(line.endswith(".enabled='1'") for line in lines)
     assert not any(line.endswith(".enabled='0'") for line in lines)
+
+
+def test_the_skeleton_s_time_zone_is_the_one_the_tests_expect() -> None:
+    # The push tests and the upgrade drill check the zone and the
+    # clock's offset after an upgrade, by config.TIME_ZONE.
+    zone, _ = config.TIME_ZONE
+    lines = config.batch(config.skeleton("system"), {}).splitlines()
+    assert f"set system.@system[0].zonename='{zone}'" in lines

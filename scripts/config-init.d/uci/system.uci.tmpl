@@ -1,0 +1,6 @@
+# The router's time zone, which the log's times and the daily jobs follow (the
+# snapshots at 03:17, the release sync at 04:43): zonename names it for the web
+# interface, timezone is its POSIX rule, which the system takes. Without them
+# the router keeps UTC. honk takes a new zone at its next start.
+set system.@system[0].zonename='Asia/Taipei'
+set system.@system[0].timezone='CST-8'

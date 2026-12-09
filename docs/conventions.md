@@ -101,8 +101,8 @@ The scripts' shared functions live in `scripts/lib/`, one module per domain. A s
 
 A uci-defaults script runs at every slot's first boot, over a configuration an upgrade carried over too, so each default says when it applies, in one of two ways:
 
-- **A default for one option** applies only while the option holds its package's value or none, as the hostname and zram's do, and as ddns-scripts' example services and the ACME wrapper's example certificates go while they hold their placeholders: no marker, nothing to keep.
-- **A batch of defaults** applies once to a configuration: it leaves at once when its marker under `/etc` exists, writes the marker last, and keep.d carries the marker through upgrades (`91-orbyt-datapath`, `92-orbyt-services`, `95-orbyt-lan-services`, `96-orbyt-port-mapping`).
+- **A default for one option** applies only while the option holds its package's value or none, as the hostname, zram's options and logd's buffer do, and as ddns-scripts' example services and the ACME wrapper's example certificates go while they hold their placeholders: no marker, nothing to keep.
+- **A batch of defaults** applies once to a configuration: it leaves at once when its marker under `/etc` exists, writes the marker last, and keep.d carries the marker through upgrades (`91-orbyt-datapath`, `92-orbyt-services`, `95-orbyt-lan-services`, `96-orbyt-port-mapping`, `98-orbyt-vpn-dns`).
 
 A package's own defaults ship with the package (`80-orbyt-data`, `82-orbyt-sync`); the image's `files/` hold its policy for upstream packages. A default never edits another package's file in place: what a package offers no option for, a patch to that package states.
 

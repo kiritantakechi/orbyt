@@ -27,6 +27,7 @@ from orbyt_tests.sandbox.net import LAN_PREFIX, PROXIED_TARGET, PROXY, ROUTER_AD
 from orbyt_tests.services.datapath import PROXY_HOOKS_L3, hooks
 from orbyt_tests.services.vpn import (
     HEADSCALE_URL,
+    WG_ADDRESSES,
     clear,
     preauth_key,
     register,
@@ -154,6 +155,16 @@ def test_wireguard_reaches_the_lan(remote: Online, wireguard: WireGuard) -> None
     # has. (OpenSSL's own configuration names a CA's key file, an
     # option of the same name.)
     assert remote.router.returncode("grep -rqs private_key /rom/etc/config") != 0
+
+
+@spec(CAPABILITY, "WireGuard remote access", "Remote device resolves a LAN name")
+def test_wireguard_resolves_lan_names(remote: Online, wireguard: WireGuard) -> None:
+    # dnsmasq answers it at the router's end of the tunnel, by the name
+    # the host gave with its lease.
+    ipv4, _ = remote.addresses("client-a")
+    assert wireguard.peer.probe(
+        "resolve", "client-a.lan", "--server", WG_ADDRESSES[0]
+    ) == {"rcode": 0, "answers": [ipv4]}
 
 
 @spec(

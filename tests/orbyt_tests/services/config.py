@@ -33,6 +33,9 @@ TEMPLATES = SCRIPTS / "config-init.d" / "uci"
 DROPPED = re.compile(r"\s*(#|$)")
 PLACEHOLDER = re.compile(r"@(?P<path>[a-z0-9_.]+)@")
 PUSH_TIMEOUT = 900
+# The skeleton's time zone (uci/system.uci.tmpl): its name, and the
+# offset from UTC the router's clock then shows.
+TIME_ZONE = ("Asia/Taipei", "+0800")
 
 
 def skeleton(config: str) -> str:

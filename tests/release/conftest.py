@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from orbyt_tests.sandbox.isp import LOGIN
-from orbyt_tests.services.config import ConfigRepository
+from orbyt_tests.services.config import TIME_ZONE, ConfigRepository
 from orbyt_tests.services.datapath import PROXY_CONFIG
 from orbyt_tests.services.drill import Drill
 from orbyt_tests.services.vpn import key_pair
@@ -56,10 +56,14 @@ def drill_configuration(
     if pushed.returncode != 0:
         pytest.fail(f"the configuration's push failed:\n{pushed.stderr}")
     proxy_sha256 = hashlib.sha256(PROXY_CONFIG.encode()).hexdigest()
+    zone, offset = TIME_ZONE
     return {
         "uci get network.wan.username": user,
         "uci get network.wan.password": password,
         "uci get network.wg0.private_key": private,
+        # The skeleton's time zone, and the clock in it.
+        "uci get system.@system[0].zonename": zone,
+        "date +%z": offset,
         "sha256sum </etc/honk/config.dae": f"{proxy_sha256}  -",
         # honk is on by its init script's links, which keep.d carries.
         "/etc/init.d/honk enabled && echo enabled": "enabled",
