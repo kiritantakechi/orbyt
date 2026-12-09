@@ -2,3 +2,12 @@
 set network.wan.username='@pppoe.username@'
 set network.wan.password='@pppoe.password@'
 set network.wg0.private_key='@wireguard.private_key@'
+# WireGuard stays off until it has a peer. Each remote device is a section of
+# its own, with its public key and its address in the tunnel (10.0.80.0/24, the
+# router 10.0.80.1); the device dials the WAN's address, UDP 51820, the one port
+# the firewall opens for it, and may ask 10.0.80.1 for names:
+# set network.phone=wireguard_wg0
+# set network.phone.description='phone'
+# set network.phone.public_key='<the device's public key>'
+# add_list network.phone.allowed_ips='10.0.80.2/32'
+# set network.wg0.disabled='0'

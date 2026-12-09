@@ -28,7 +28,7 @@ from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox import cloudflare, cloudflare_edge
 from orbyt_tests.sandbox.isp import LOGIN
 from orbyt_tests.services import certs, ddns, tunnel
-from orbyt_tests.services.config import ConfigRepository
+from orbyt_tests.services.config import TIME_ZONE, ConfigRepository
 from orbyt_tests.services.datapath import (
     NATIVE_API,
     NATIVE_API_TOKEN,
@@ -57,7 +57,7 @@ FIRMWARE_SETTINGS = "Proxy user config cannot set the firmware's settings"
 FIRMWARE_SETTINGS_REFUSAL = (
     "lan_interface, wan_interface and data_dir are the firmware's"
 )
-SERVICES = ("honk", "network", "smb", "tailscale")
+SERVICES = ("honk", "network", "smb", "system", "tailscale")
 # The processes the services' reloads restart: honk's, the WAN's pppd,
 # the SMB server's and tailscaled.
 RESTARTED = ("honk-core", "pppd", "ksmbd.mountd", "tailscaled")
@@ -747,6 +747,9 @@ def test_the_configuration_survives_an_upgrade(
     assert router.run("uci get network.wan.username") == user
     assert router.run("uci get network.wan.password") == password
     assert router.run("uci get network.wg0.private_key") == pushed.wireguard_key
+    zone, offset = TIME_ZONE
+    assert router.run("uci get system.@system[0].zonename") == zone
+    assert router.run("date +%z") == offset
     assert _proxy_sha256(router) == hashlib.sha256(PROXY_CONFIG.encode()).hexdigest()
     assert router.returncode("/etc/init.d/honk enabled") == 0
     wait_proxy(router)

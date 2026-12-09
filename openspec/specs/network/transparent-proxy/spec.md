@@ -53,7 +53,7 @@ Traffic the router's own processes send out of the WAN SHALL be split by honk's 
 - **THEN** honk's programs there are its `sock_ops` program and its socket-identity programs on socket creation, `connect` and `sendmsg`, and nothing else
 
 ### Requirement: The router's lifelines go direct
-Whatever the configuration's rules say, the traffic of the router's DHCP clients, its time sync, its Tailscale daemon and its Cloudflare tunnel's connector SHALL go direct, and so SHALL the traffic from the UDP port each WireGuard interface of the network configuration listens on, so that the router stays online, on time and reachable while the proxy is not.
+Whatever the configuration's rules say, the traffic of the router's DHCP clients, its time sync, its DNS forwarder, its Tailscale daemon and its Cloudflare tunnel's connector SHALL go direct, and so SHALL the traffic from the UDP port each WireGuard interface of the network configuration listens on, so that the router stays online, on time, resolving names and reachable while the proxy is not.
 
 #### Scenario: Lifelines under a configuration that proxies everything
 - **WHEN** honk runs with rules that send every target through the proxy, and each lifeline's process, and the WireGuard interface's listen port, reach an external target
@@ -101,7 +101,7 @@ honk's configuration SHALL be editable in LuCI, and saving it SHALL hot-reload h
 
 #### Scenario: Inspect the image
 - **WHEN** the honk config in the firmware image is inspected
-- **THEN** it contains only a template without subscriptions, node information or a native API token, and the template leaves the native API off
+- **THEN** it contains only a template without subscriptions, node information or a native API token, the template leaves the native API off, and honk's check of the template, as its service would run it, passes
 
 #### Scenario: Turn the proxy off
 - **WHEN** honk runs, it is stopped in LuCI, and its start-at-boot switch is turned off there

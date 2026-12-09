@@ -1,0 +1,24 @@
+#!/bin/sh
+# WireGuard's peers ask the router's DNS (services/vpn): the wg zone of
+# 92-orbyt-services rejects its input, as wan's does, so a peer reached the
+# LAN's hosts by address only. The rule opens port 53, TCP and UDP, as podman's
+# package does for its zone, and nothing else; dnsmasq answers wg0's subnet, a
+# local one. Once: /etc/orbyt-vpn-dns marks it, and keep.d carries the marker
+# through upgrades. Its own batch, as dynamic DNS's (93-orbyt-ddns): an upgrade
+# carries the earlier batches' markers over, and this one reaches the routers
+# they ran on. A configuration without that zone is left as it is.
+[ -e /etc/orbyt-vpn-dns ] && exit 0
+type=$(uci -q get firewall.wg) || exit 0
+[ "${type}" = zone ] || exit 0
+
+uci -q batch <<-EOF
+	set firewall.wg_dns=rule
+	set firewall.wg_dns.name='Allow-DNS-wg'
+	set firewall.wg_dns.src='wg'
+	set firewall.wg_dns.proto='tcp udp'
+	set firewall.wg_dns.dest_port='53'
+	set firewall.wg_dns.target='ACCEPT'
+EOF
+uci -q commit firewall
+touch /etc/orbyt-vpn-dns
+exit 0
