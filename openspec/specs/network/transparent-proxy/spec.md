@@ -6,7 +6,7 @@ Provide rule-based transparent proxying for the LAN, containers, overlay-network
 ## Requirements
 
 ### Requirement: Bind the LAN side and the WAN
-honk SHALL bind br-lan, plus podman0 and tailscale0 when they exist, as the LAN side, with the ports of the bridges among them, and the interface that carries the IPv4 default route as the WAN, and no other interface: not the Ethernet port PPPoE runs on. An interface to bind that appears after honk starts, a redial's new WAN among them, SHALL be bound within 60 seconds of appearing, also while honk is still starting or reloading.
+honk SHALL bind br-lan, plus podman0, tailscale0 and wg0 when they exist, as the LAN side, with the ports of the bridges among them, and the interface that carries the IPv4 default route as the WAN, and no other interface: not the Ethernet port PPPoE runs on. An interface to bind that appears after honk starts, a redial's new WAN among them, SHALL be bound within 60 seconds of appearing, also while honk is still starting or reloading.
 
 #### Scenario: Check programs on each interface
 - **WHEN** honk is running and the BPF programs attached to each interface are inspected

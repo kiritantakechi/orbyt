@@ -61,7 +61,7 @@ WAN = {hook: [*EINAT[hook], *QOSIFY[hook]] for hook in EINAT}
 # einat's public ports (its UCI default).
 EINAT_PORTS = range(20000, 30000)
 # honk's LAN programs on a bridge (br-lan, podman0), and on a device
-# without Ethernet headers (tailscale0).
+# without Ethernet headers (tailscale0, wg0).
 PROXY_HOOKS_L2 = {"tcx/ingress": ["lan_ingress_l2"], "tcx/egress": ["lan_egress_l2"]}
 PROXY_HOOKS_L3 = {"tcx/ingress": ["lan_ingress_l3"], "tcx/egress": ["lan_egress_l3"]}
 # honk's WAN programs on pppoe-wan, the default route's device, which

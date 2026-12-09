@@ -28,15 +28,15 @@ The firmware SHALL provide Tailscale and SHALL be able to advertise the LAN subn
 - **THEN** it gets the host's LAN address
 
 ### Requirement: Relation to the transparent proxy
-Traffic entering through Tailscale SHALL be split by honk according to the rules, the same as LAN traffic. Traffic entering through WireGuard SHALL go direct, bypassing the proxy.
+Traffic entering through Tailscale or through WireGuard SHALL be split by honk according to the rules, the same as LAN traffic.
 
 #### Scenario: Tailnet device reaches a proxied target
 - **WHEN** a tailnet device uses this router as its exit node and accesses a target that the rules send through the proxy
 - **THEN** the traffic leaves through the proxy node
 
 #### Scenario: WireGuard device reaches the internet
-- **WHEN** a WireGuard device accesses the internet through the router
-- **THEN** the source address seen externally is the router's WAN address
+- **WHEN** a WireGuard device routes through its tunnel a target that the rules send through the proxy, and one that they send direct
+- **THEN** the proxied target sees the proxy node's egress address, and the direct target the router's WAN address
 
 ### Requirement: Mark bit registration
 The packet mark bits that Tailscale uses SHALL be registered in the mark allocation table and MUST NOT overlap with those of other components.

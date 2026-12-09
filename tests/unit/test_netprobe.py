@@ -242,6 +242,11 @@ def test_resolve_returns_the_records(client: Netns, kind: str, family: int) -> N
     assert seen == {"rcode": 0, "answers": [SERVER[family]]}
 
 
+def test_resolve_over_tcp_returns_the_records(client: Netns) -> None:
+    seen = client.probe("resolve", "probe.example.net", "--server", SERVER[0], "--tcp")
+    assert seen == {"rcode": 0, "answers": [SERVER[0]]}
+
+
 def test_resolve_reports_an_unknown_name(client: Netns) -> None:
     seen = client.probe("resolve", "missing.example.net", "--server", SERVER[0])
     assert seen["answers"] == []

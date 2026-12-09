@@ -89,8 +89,8 @@ write_entry() {
 	{
 		echo "# Written by /etc/init.d/honk; edit ${file} instead."
 		# Rules match in order, the entry's first. DNS to a private address
-		# stays native: dnsmasq answers the LAN, and podman's resolver its
-		# containers (honk-datapath D4). The router's lifelines go direct
+		# stays native: dnsmasq answers the LAN and the VPNs' devices, and
+		# podman's resolver its containers (honk-datapath D4). The router's lifelines go direct
 		# whatever the configuration says (honk-router-traffic D2): its DHCP
 		# clients and its time sync keep it online and on time, and dnsmasq's
 		# queries to the WAN's resolvers are its DNS while honk's does not
@@ -118,7 +118,9 @@ write_entry() {
 		printf '\twan_interface: auto\n'
 		printf "\tdata_dir: '%s'\n" "${state}"
 		printf '}\n'
-		printf "dns {\n\tbind: '127.0.0.1:5353'\n}\n"
+		# DNS over UDP and over TCP alike: dnsmasq asks again over TCP for an
+		# answer too long for UDP.
+		printf "dns {\n\tbind: 'tcp+udp://127.0.0.1:5353'\n}\n"
 		# The native API, if the configuration enables it, in token mode alone and
 		# never writing the configuration (honk-datapath D8): honk takes each of
 		# these from the last file that sets it, and then refuses an API without
