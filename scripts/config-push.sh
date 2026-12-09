@@ -17,7 +17,7 @@
 # uci batch on a copy of its configuration. Then each service whose files
 # changed since its last push (a hash on the router) is written, reloaded and
 # checked, and put back as it was if it does not come back, which fails the
-# push. SSH authenticates with a key only (--identity, or the agent's); a
+# push: the network's first, honk's next, then the others. SSH authenticates with a key only (--identity, or the agent's); a
 # password is never tried. The files are root's alone here and on the router,
 # and the router's copy goes however the push ends (device-integrity D8).
 set -eu
@@ -181,7 +181,13 @@ router ucode - validate <"${device}" ||
 info "the configuration validates"
 
 router ucode - hashes <"${device}" >"${scratch}/pushed"
-status=0
+# The services whose files changed since their last push, in the order they are
+# pushed (first-push D1): the network's first, as a new router dials only now,
+# and honk's next, the router's DNS and its route out; then the others, which
+# reach the internet through both, in name order.
+first=
+second=
+others=
 for service in "${new}"/*/; do
 	service=${service%/}
 	name=${service##*/}
@@ -190,6 +196,20 @@ for service in "${new}"/*/; do
 		info "${name}: unchanged"
 		continue
 	fi
+	case "${name}" in
+		network) first="${name} " ;;
+		honk) second="${name} " ;;
+		*) others="${others}${name} " ;;
+	esac
+done
+changed="${first}${second}${others}"
+status=0
+if [ -n "${changed}" ]; then
+	# shellcheck disable=SC2310 # router's status is ssh's alone
+	router ucode - unsteady <"${device}" ||
+		die "cannot watch the daemons on ${host}; ${host} is unchanged"
+fi
+for name in ${changed}; do
 	# shellcheck disable=SC2310 # router's status is ssh's alone
 	if router ucode - apply "${name}" <"${device}"; then
 		info "${name}: pushed"

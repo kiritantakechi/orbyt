@@ -1,6 +1,6 @@
 // The router's half of config-push (r4s-release-pipeline D6, device-modernization D3),
 // sent over SSH for every push, so the router never runs a stale copy.
-// Usage: ucode - validate | hashes | apply <service>   (in /tmp/orbyt-push)
+// Usage: ucode - validate | hashes | unsteady | apply <service>   (in /tmp/orbyt-push)
 // config-push uploads each service's new files to /tmp/orbyt-push/new/<service>:
 //  validate      checks them without touching the configuration: honk's with
 //                honk's own check of the entry its service would write around
@@ -9,10 +9,14 @@
 //                and refuses beside uncommitted changes to the packages they
 //                change (push-isolation D1, D2);
 //  hashes        prints the hash of each service as last pushed;
+//  unsteady      watches the daemons before any service is pushed, and keeps
+//                those that restart by themselves meanwhile, which no service's
+//                push is held to (first-push D3);
 //  apply <name>  saves what the service has now, writes the new files, reloads
 //                the service and waits for it to come back; if a file cannot be
 //                written, the reload fails or it does not come back, puts the
-//                saved files back, reloads it again and fails.
+//                saved files back, reloads it again and fails. After the
+//                network's, it waits a while for the WAN (first-push D2).
 // What a service's push changes is saved whole, Tailscale's state and the SMB
 // users included, and a service is back once procd has run what the change
 // queued, its own check passes and every daemon that ran before runs on,
@@ -39,6 +43,12 @@ const KSMBD_CONF = '/var/etc/ksmbd/ksmbd.conf';
 const QUEUE_WAIT = 300;
 const WAIT = 60;
 const STEP = 2;
+// Seconds the daemons are watched for before a push, three times procd's
+// default respawn delay, and where those that restarted meanwhile are kept.
+const WATCH = 15;
+const UNSTEADY = `${PUSH}/unsteady`;
+// Seconds the WAN has to come up in after the network's push.
+const WAN_WAIT = 60;
 
 // failed(message): say what went wrong, and go on; false.
 function failed(message) {
@@ -418,6 +428,46 @@ function daemons() {
 	return found;
 }
 
+// unsteady(): the unsteady command: watch the daemons for WATCH seconds, and
+// keep in UNSTEADY those that stopped, started or restarted meanwhile, saying
+// which. procd starts a daemon that keeps ending again and again, as it does
+// cloudflared while the WAN is down; no push made it so, and a push that held
+// a service to it would fail and put back a service that came back
+// (first-push D3).
+function unsteady() {
+	let last = daemons(), found = {};
+
+	for (let waited = 0; waited < WATCH; waited += STEP) {
+		sleep(STEP * 1000);
+
+		let now = daemons();
+
+		for (let daemon in uniq([ ...keys(last), ...keys(now) ]))
+			if ((daemon in last) != (daemon in now) || last[daemon] != now[daemon])
+				found[daemon] = true;
+
+		last = now;
+	}
+
+	let names = sort(keys(found));
+
+	if (writefile(UNSTEADY, join('', map(names, (name) => `${name}\n`))) == null)
+		fail('cannot keep the daemons that restart by themselves');
+
+	if (length(names))
+		failed(`${join(' ', names)}: restarting by themselves before the push, so no service's push` +
+			' is held to them');
+}
+
+// steady(found): the daemons found, but those unsteady saw restart by
+// themselves before the push.
+function steady(found) {
+	for (let daemon in split(readfile(UNSTEADY) ?? '', '\n'))
+		delete found[daemon];
+
+	return found;
+}
+
 // quiet(before): the seconds the daemons (before) may take to show a change
 // procd has acted on: the longest one of them takes to stop before it starts
 // again, at most twice its term_timeout (a jailed instance's), and a check's time.
@@ -534,16 +584,38 @@ function settle(name, before) {
 	return failed(`${name}: ${join('; ', holding)}`);
 }
 
+// online(): wait until the WAN is up, for at most WAN_WAIT: a new PPPoE account
+// dials once the network's push is in, and the services pushed after it reach
+// the internet through it. A WAN that stays down is said, and fails nothing:
+// the network came back (first-push D2). A router without a WAN that starts on
+// its own has none to wait for.
+function online() {
+	for (let waited = 0; waited <= WAN_WAIT; waited += STEP) {
+		let wan = ubus_call('network.interface.wan', 'status');
+
+		if (!wan?.autostart || wan.up)
+			return;
+
+		sleep(STEP * 1000);
+	}
+
+	failed(`network: the WAN is not up after ${WAN_WAIT} s; a service pushed after it that needs the internet` +
+		' may not come back');
+}
+
 // apply(name): the apply command: the service's new files in place, or its
 // previous ones back; fails unless the new ones came back.
 function apply(name) {
-	let before = daemons();
+	let before = steady(daemons());
 
 	save(name);
 
 	if (write(name) && reload(name) && settle(name, before)) {
 		mkdir(STATE);
 		writefile(`${STATE}/${name}`, readfile(`${NEW}/${name}.sha256`) ?? '');
+
+		if (name == 'network')
+			online();
 
 		return;
 	}
@@ -565,10 +637,14 @@ case 'hashes':
 	hashes();
 	break;
 
+case 'unsteady':
+	unsteady();
+	break;
+
 case 'apply':
 	apply(ARGV[1]);
 	break;
 
 default:
-	fail('usage: validate | hashes | apply <service>');
+	fail('usage: validate | hashes | unsteady | apply <service>');
 }
