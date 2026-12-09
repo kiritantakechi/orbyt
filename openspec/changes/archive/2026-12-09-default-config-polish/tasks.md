@@ -38,6 +38,10 @@
 
   Verify: `just check` passes; config-init writes both into a scratch repository.
 
+- [x] 3.3 procd's instance parameter `keep_descendants` (patch 0058, which adds procd's 106) and dropbear's init setting it (patch 0059), with their write-ups in `docs/patches.md`; the scenario "A push that restarts the SSH server" in ops/config-push and its test (design D10).
+
+  Verify: the series applies; procd's `service/instance.c` compiles; config-push's suite pushes the skeleton in one push, and the new test passes on both boards.
+
 ## 4. The tests and the documents
 
 - [x] 4.1 The tests: dnsmasq among `LIFELINES`; the image test reads the template as honk does and runs the init's check on it; logd's buffer; the SMB server's description; a WireGuard peer resolves a LAN name at 10.0.80.1, a tailnet device at 10.0.0.1; the `dropbear`, `qosify` and `system` services in config-push's repeated push, and the zone and SSH's password logins after an upgrade there and in the upgrade drill.

@@ -72,9 +72,17 @@ Alternatives considered: a rule per zone in 92-orbyt-services, which made the zo
 
 ### D9: SSH by key alone
 
-`scripts/config-init.d/uci/dropbear.uci.tmpl` sets `PasswordAuth` and `RootPasswordAuth` off. A router reaches the private repository's first push only through SSH with a key (config-push uses no password), so the key is in `authorized_keys` before the template takes effect, and the push that applies it is already logged in: dropbear's reload restarts the listener and leaves its sessions. root's password still opens the web interface, where the key can be changed. Kept out of the image: a router that is flashed and not yet given a key would lock its owner out of SSH.
+`scripts/config-init.d/uci/dropbear.uci.tmpl` sets `PasswordAuth` and `RootPasswordAuth` off. A router reaches the private repository's first push only through SSH with a key (config-push uses no password), so the key is in `authorized_keys` before the template takes effect, and the push that applies it is already logged in: dropbear's reload restarts the listener, and the sessions stay, the push's among them (D10). root's password still opens the web interface, where the key can be changed. Kept out of the image: a router that is flashed and not yet given a key would lock its owner out of SSH.
 
 The tests: the repeated push lists `dropbear`; after an upgrade, config-push's test and the upgrade drill find `PasswordAuth` off.
+
+### D10: dropbear's sessions outlive its restarts
+
+Since procd's "service: clean up descendant processes for non-jail instances" (2026-10-15, in the pinned procd), an instance's exit kills every process in its cgroup, and dropbear's sessions are its children: the push that turned password logins off lost its own session at dropbear's restart, and the services after it went unpushed (run 48290797563, the R6S's `ops`). The fault is procd's, which gives a server whose sessions are its children no way to keep them, so the fix is there: procd's instance parameter `keep_descendants` leaves the processes an instance leaves in its cgroup, as systemd's `KillMode=process` does for sshd (patch 0058, meant for procd upstream), and dropbear's init sets it (patch 0059), which is what the init meant: it stops the listener alone and closes the sessions at shutdown. A jailed instance's still go.
+
+Rejected: running the push's device half apart from its SSH session and polling for the result, which works around procd for one tool and leaves every other session ending at a restart; dropping `dropbear.uci.tmpl`, which drops the owner's choice.
+
+The tests: config-push's suite pushes the skeleton, dropbear's settings among it, in one push, and a push that restarts dropbear goes on in its session while another session stays open (ops/config-push, "A push that restarts the SSH server").
 
 ## Risks / Trade-offs
 
@@ -82,4 +90,5 @@ The tests: the repeated push lists `dropbear`; after an upgrade, config-push's t
 - The DNS rules open dnsmasq to every WireGuard peer and every tailnet device the subnet route reaches, as the LAN's hosts are. They are the owner's devices; a tailnet shared with others is narrowed by Tailscale's ACLs.
 - The upload rate in the skeleton is qosify's default until the owner sets it; a push of the unedited template changes nothing on the router. → The template's comment and `docs/ops.md` say how to measure and set it.
 - SSH by key alone: an owner who loses the key reaches the router through the web interface with the password, or through the serial console. → `docs/ops.md` says where the key is added.
+- Sessions that outlive dropbear's restarts also outlive `/etc/init.d/dropbear stop`, as they did before procd killed them; shutdown closes them (`killall dropbear`), and `/etc/init.d/dropbear killclients` closes them on demand.
 - A private repository made before the change keeps its own honk configuration and has no time zone, upload rate or SSH template. → `docs/ops.md` describes the templates, and their lines can be copied.

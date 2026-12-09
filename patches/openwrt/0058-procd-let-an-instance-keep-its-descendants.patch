@@ -1,0 +1,199 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Thu, 10 Dec 2026 00:40:00 +0800
+Subject: [PATCH] procd: let an instance keep its descendants
+
+Since procd's "service: clean up descendant processes for non-jail
+instances", an instance's exit kills every process in its cgroup, on a
+restart too. dropbear's sessions are its children, in its cgroup: a
+restart of dropbear, as a change to its configuration brings, ends
+every SSH session, the one that made the change among them. The init
+script had kept them on purpose: it stops the listener alone and closes
+the sessions only at shutdown.
+
+Carry the procd patch that adds the instance parameter
+keep_descendants, which leaves the processes an instance leaves in its
+cgroup alone, as systemd's KillMode=process does for sshd, and let
+procd_set_param set it. The procd patch is meant for procd upstream.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ package/system/procd/Makefile                 |   2 +-
+ package/system/procd/files/procd.sh           |   2 +-
+ ...let-an-instance-keep-its-descendants.patch | 140 ++++++++++++++++++
+ 3 files changed, 142 insertions(+), 2 deletions(-)
+ create mode 100644 package/system/procd/patches/106-instance-let-an-instance-keep-its-descendants.patch
+
+diff --git a/package/system/procd/Makefile b/package/system/procd/Makefile
+index 14d0d20..d535c04 100644
+--- a/package/system/procd/Makefile
++++ b/package/system/procd/Makefile
+@@ -8,7 +8,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=procd
+-PKG_RELEASE:=13
++PKG_RELEASE:=14
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/procd.git
+diff --git a/package/system/procd/files/procd.sh b/package/system/procd/files/procd.sh
+index 4760002..c7b4067 100644
+--- a/package/system/procd/files/procd.sh
++++ b/package/system/procd/files/procd.sh
+@@ -269,7 +269,7 @@ _procd_set_param() {
+ 		extroot|overlaydir|tmpoverlaysize|vrf|workdir)
+ 			json_add_string "$type" "$1"
+ 		;;
+-		stdout|stderr|no_new_privs)
++		stdout|stderr|no_new_privs|keep_descendants)
+ 			json_add_boolean "$type" "$1"
+ 		;;
+ 	esac
+diff --git a/package/system/procd/patches/106-instance-let-an-instance-keep-its-descendants.patch b/package/system/procd/patches/106-instance-let-an-instance-keep-its-descendants.patch
+new file mode 100644
+index 0000000..e5cefd8
+--- /dev/null
++++ b/package/system/procd/patches/106-instance-let-an-instance-keep-its-descendants.patch
+@@ -0,0 +1,140 @@
++From: kiritantakechi <kiritantakechi@gmail.com>
++Subject: [PATCH] instance: let an instance keep its descendants
++
++Since "service: clean up descendant processes for non-jail instances",
++procd kills every process in an instance's cgroup once the instance's
++process exits, on a restart too. A server whose sessions are processes
++of its own, as dropbear's, loses all of them whenever it restarts: a
++change to its configuration made over SSH ends the session that made
++it, before that session can see the change through.
++
++Add the instance parameter keep_descendants: the processes an instance
++leaves in its cgroup stay when its process exits, when procd kills it
++after its term timeout and when the instance goes, as systemd's
++KillMode=process keeps sshd's sessions. A jailed instance's still go.
++
++Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++---
++ service/instance.c | 32 +++++++++++++++++++++++++++++---
++ service/instance.h |  1 +
++ 2 files changed, 30 insertions(+), 3 deletions(-)
++
++diff --git a/service/instance.c b/service/instance.c
++index 1fc8648..6651b7b 100644
++--- a/service/instance.c
+++++ b/service/instance.c
++@@ -84,6 +84,7 @@ enum {
++ 	INSTANCE_ATTR_TMPOVERLAYSIZE,
++ 	INSTANCE_ATTR_BUNDLE,
++ 	INSTANCE_ATTR_WATCHDOG,
+++	INSTANCE_ATTR_KEEP_DESCENDANTS,
++ 	__INSTANCE_ATTR_MAX
++ };
++ 
++@@ -122,6 +123,7 @@ static const struct blobmsg_policy instance_attr[__INSTANCE_ATTR_MAX] = {
++ 	[INSTANCE_ATTR_TMPOVERLAYSIZE] = { "tmpoverlaysize", BLOBMSG_TYPE_STRING },
++ 	[INSTANCE_ATTR_BUNDLE] = { "bundle", BLOBMSG_TYPE_STRING },
++ 	[INSTANCE_ATTR_WATCHDOG] = { "watchdog", BLOBMSG_TYPE_ARRAY },
+++	[INSTANCE_ATTR_KEEP_DESCENDANTS] = { "keep_descendants", BLOBMSG_TYPE_BOOL },
++ };
++ 
++ enum {
++@@ -826,6 +828,19 @@ instance_remove_cgroup(const char *service, const char *instance)
++ 	instance_rmdir_cgroup(service, instance);
++ }
++ 
+++/*
+++ * Whether the processes the instance's own process leaves in its cgroup are
+++ * killed with it. They are unless the instance keeps its descendants, as a
+++ * server whose sessions are its children and outlive it: dropbear's, whose
+++ * every session, the one that restarts it among them, would otherwise end
+++ * with each restart. A jailed instance's always are.
+++ */
+++static bool
+++instance_kills_descendants(struct service_instance *in)
+++{
+++	return in->has_cgroup && (in->has_jail || !in->keep_descendants);
+++}
+++
++ static void
++ instance_free_stdio(struct service_instance *in)
++ {
++@@ -1295,7 +1310,7 @@ instance_timeout(struct uloop_timeout *t)
++ 	if (in->halt) {
++ 		LOG("Instance %s::%s pid %d not stopped on SIGTERM, sending SIGKILL instead\n",
++ 				in->srv->name, in->name, in->proc.pid);
++-		if (in->has_cgroup)
+++		if (instance_kills_descendants(in))
++ 			instance_kill_cgroup(in->srv->name, in->name);
++ 
++ 		instance_signal(in, SIGKILL);
++@@ -1532,7 +1547,7 @@ instance_exit(struct uloop_process *p, int ret)
++ 
++ 	service_event("instance.stop", in->srv->name, in->name);
++ 
++-	if (!in->has_cgroup) {
+++	if (!instance_kills_descendants(in)) {
++ 		instance_exit_done(in);
++ 		return;
++ 	}
++@@ -1715,6 +1730,9 @@ instance_config_changed(struct service_instance *in, struct service_instance *in
++ 	if (in->no_new_privs != in_new->no_new_privs)
++ 		return true;
++ 
+++	if (in->keep_descendants != in_new->keep_descendants)
+++		return true;
+++
++ 	if (string_changed(in->jail.name, in_new->jail.name))
++ 		return true;
++ 
++@@ -2175,6 +2193,9 @@ instance_config_parse(struct service_instance *in)
++ 	if (tb[INSTANCE_ATTR_NO_NEW_PRIVS])
++ 		in->no_new_privs = blobmsg_get_bool(tb[INSTANCE_ATTR_NO_NEW_PRIVS]);
++ 
+++	if (tb[INSTANCE_ATTR_KEEP_DESCENDANTS])
+++		in->keep_descendants = blobmsg_get_bool(tb[INSTANCE_ATTR_KEEP_DESCENDANTS]);
+++
++ 	if (!in->trace && tb[INSTANCE_ATTR_SECCOMP])
++ 		in->seccomp = strdup(blobmsg_get_string(tb[INSTANCE_ATTR_SECCOMP]));
++ 
++@@ -2369,6 +2390,7 @@ instance_config_move(struct service_instance *in, struct service_instance *in_sr
++ 	in->syslog_facility = in_src->syslog_facility;
++ 	in->require_jail = in_src->require_jail;
++ 	in->no_new_privs = in_src->no_new_privs;
+++	in->keep_descendants = in_src->keep_descendants;
++ 	in->immediately = in_src->immediately;
++ 	in->uid = in_src->uid;
++ 	in->pw_gid = in_src->pw_gid;
++@@ -2510,8 +2532,10 @@ instance_free(struct service_instance *in)
++ 	instance_cgroup_wait_stop(in);
++ 	trigger_del(in);
++ 	watch_del(in);
++-	if (in->has_cgroup)
+++	if (instance_kills_descendants(in))
++ 		instance_remove_cgroup(in->srv->name, in->name);
+++	else if (in->has_cgroup)
+++		instance_rmdir_cgroup(in->srv->name, in->name);
++ 
++ 	instance_config_cleanup(in);
++ 	free(in->config);
++@@ -2703,6 +2727,8 @@ void instance_dump(struct blob_buf *b, struct service_instance *in, int verbose)
++ 
++ 	if (in->no_new_privs)
++ 		blobmsg_add_u8(b, "no_new_privs", true);
+++	if (in->keep_descendants)
+++		blobmsg_add_u8(b, "keep_descendants", true);
++ 
++ 	if (in->seccomp)
++ 		blobmsg_add_string(b, "seccomp", in->seccomp);
++diff --git a/service/instance.h b/service/instance.h
++index 5b24e95..8de4cbb 100644
++--- a/service/instance.h
+++++ b/service/instance.h
++@@ -100,6 +100,7 @@ struct service_instance {
++ 	bool require_jail;
++ 	bool immediately;
++ 	bool no_new_privs;
+++	bool keep_descendants;
++ 	struct jail jail;
++ 	char *seccomp;
++ 	char *seccomp_mode;

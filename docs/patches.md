@@ -580,6 +580,30 @@ What the patch does: the init script reloads on `acme.issue` as on `acme.renew`.
 
 Verification log: 2026-11-28, on the emulated R4S, before the patch: with `cert` and `key` at the links and nothing in their place, an issuance made the links, and uhttpd, its process unchanged, served the pair it had loaded until `/etc/init.d/uhttpd reload`, after which it served the issued certificate. With the patch a LAN client is served the issued certificate within a minute of the issuance, no reload between ("Served once issued"), and the renewed one after a renewal.
 
+### procd: an instance that keeps its descendants
+
+Patch: `patches/openwrt/0058-procd-let-an-instance-keep-its-descendants.patch` (adds the procd patch `package/system/procd/patches/106-instance-let-an-instance-keep-its-descendants.patch`), for procd and openwrt/openwrt.
+
+Problem: since procd's "service: clean up descendant processes for non-jail instances" (2026-10-15), an instance's exit kills every process in its cgroup, on a restart too, and nothing lets an instance keep them. A server whose sessions are its children, as dropbear's, loses every session whenever it restarts: a change to its configuration made over SSH ends the session that made it.
+
+Why it matters here: config-push applies the private configuration over SSH, service by service, and checks each one after its reload (ops/config-push); the skeleton turns password logins off (`dropbear.uci.tmpl`), which restarts dropbear, and the push ended there, with the services after it never pushed (patch 0059).
+
+What the patch does: procd takes the instance parameter `keep_descendants`, and `procd_set_param` sets it. The processes such an instance leaves in its cgroup stay when its process exits, when procd kills it after its term timeout and when the instance goes, as systemd's `KillMode=process` keeps sshd's sessions; its next run joins the cgroup they are in (patch 0047). A jailed instance's still go. `PKG_RELEASE` goes to 14.
+
+Verification log: 2026-12-10, the series applies and procd's `service/instance.c` compiles; before the patch the R6S's push of the skeleton ended at dropbear (run 48290797563, `ops`: "Connection to 10.0.0.1 closed by remote host"), and the configuration push's suite, whose push changes dropbear's settings, is the patch's check.
+
+### dropbear: the sessions outlive a restart
+
+Patch: `patches/openwrt/0059-dropbear-keep-the-sessions-when-the-server-restarts.patch`, for openwrt/openwrt.
+
+Problem: dropbear's sessions are its children, in its instance's cgroup, and procd kills them when the instance's process exits (patch 0058): every restart of dropbear, as a change to its configuration brings, ends every SSH session. The init script means to stop the listener alone, and closes the sessions at shutdown (`shutdown()`).
+
+Why it matters here: the configuration push turns password logins off over SSH (ops/config-push, the skeleton's `dropbear.uci.tmpl`), and the reload it brings ended the push's own session before the push could check dropbear and go on to the next service.
+
+What the patch does: the init script sets `keep_descendants` on dropbear's instance (patch 0058). `PKG_RELEASE` goes to 5.
+
+Verification log: 2026-12-10, the series applies; the configuration push's suite, which turns password logins off over the push's own SSH session, is the patch's check (run 48290797563 failed there without it).
+
 ## The packages series
 
 ### ksmbd-tools: shares on a disk that is not mounted

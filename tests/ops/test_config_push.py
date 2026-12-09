@@ -317,6 +317,31 @@ def test_a_repeated_push_restarts_nothing(pushed: Pushed) -> None:
     assert _state(router) == before
 
 
+@spec(CAPABILITY, "SSH key authentication only", "A push that restarts the SSH server")
+def test_a_push_that_restarts_ssh_keeps_the_sessions(pushed: Pushed) -> None:
+    router, repository = pushed.router, pushed.repository
+    template = repository.template("dropbear")
+    skeleton = template.read_text(encoding="utf-8")
+    listener = router.pids("dropbear")
+    with router.session() as session:
+        # A setting on dropbear's command line: procd restarts it.
+        template.write_text(f"{skeleton}set dropbear.@dropbear[0].MaxAuthTries='4'\n")
+        repository.commit("SSH: four tries")
+        try:
+            result = pushed.push()
+        finally:
+            template.write_text(skeleton)
+            repository.commit("SSH as the skeleton has it")
+        assert result.returncode == 0, result.stderr
+        assert "dropbear: pushed" in result.stderr
+        # Every service after dropbear's was pushed in the same push.
+        assert result.stderr.rstrip().endswith(f"pushed to {router.address}")
+        assert router.pids("dropbear") != listener
+        assert session.answers()
+    restored = pushed.push()
+    assert restored.returncode == 0, restored.stderr
+
+
 @spec(
     CAPABILITY, "Validate before changing the device", "A configuration that validates"
 )
