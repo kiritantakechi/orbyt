@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Thu, 10 Dec 2026 00:45:00 +0800
+Subject: [PATCH] dropbear: keep the sessions when the server restarts
+
+procd kills every process an instance leaves in its cgroup when the
+instance's process exits, and dropbear's sessions are its children: a
+restart, as a change to dropbear's configuration brings, ended every
+SSH session, the one that made the change among them, which never saw
+the change through. The init script means to stop the listener alone
+and to close the sessions at shutdown (shutdown()).
+
+Have procd keep the instance's descendants (keep_descendants, procd
+patch 0058).
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ package/network/services/dropbear/Makefile            | 2 +-
+ package/network/services/dropbear/files/dropbear.init | 4 ++++
+ 2 files changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/package/network/services/dropbear/Makefile b/package/network/services/dropbear/Makefile
+index aa1390a..71c39ba 100644
+--- a/package/network/services/dropbear/Makefile
++++ b/package/network/services/dropbear/Makefile
+@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=dropbear
+ PKG_VERSION:=2026.94
+-PKG_RELEASE:=4
++PKG_RELEASE:=5
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.bz2
+ PKG_SOURCE_URL:= \
+diff --git a/package/network/services/dropbear/files/dropbear.init b/package/network/services/dropbear/files/dropbear.init
+index 49035ad..725201a 100755
+--- a/package/network/services/dropbear/files/dropbear.init
++++ b/package/network/services/dropbear/files/dropbear.init
+@@ -372,6 +372,10 @@ dropbear_instance()
+ 	[ "${mdns}" -ne 0 ] && procd_add_mdns "ssh" "tcp" "$Port" "daemon=dropbear"
+ 	[ -n "${vrf}" ] && procd_set_param vrf "${vrf}"
+ 	procd_set_param respawn
++	# The sessions are the server's children, in its cgroup: they outlive
++	# its restarts, as a change to the configuration brings, and end at
++	# shutdown.
++	procd_set_param keep_descendants 1
+ 	procd_close_instance
+ }
+ 

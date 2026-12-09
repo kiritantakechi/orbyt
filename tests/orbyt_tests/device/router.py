@@ -7,6 +7,7 @@ snapshot.
 
 import json
 import re
+import select
 import shlex
 import socket
 import subprocess
@@ -91,6 +92,8 @@ NULL_SESSION = "0" * 32
 # What the endpoint answers a call its session may not make: the
 # JSON-RPC error of uhttpd's ubus plugin.
 ACCESS_DENIED = -32002
+# How long an open session has to echo a line back.
+ECHO_TIMEOUT = 10.0
 
 
 def _port_open(address: str, port: int) -> bool:
@@ -123,6 +126,28 @@ class Instance:
     command: tuple[str, ...]
     # How often procd started it again after it ended.
     respawns: int
+
+
+class Session:
+    """A session of its own on the router, which echoes its input."""
+
+    def __init__(self, process: subprocess.Popen[str]) -> None:
+        """Wrap the ssh client that runs the session."""
+        self._process = process
+
+    def answers(self, timeout: float = ECHO_TIMEOUT) -> bool:
+        """Return whether the session echoes a line back in time."""
+        stdin, stdout = self._process.stdin, self._process.stdout
+        if stdin is None or stdout is None or self._process.poll() is not None:
+            return False
+        line = "still here\n"
+        try:
+            stdin.write(line)
+            stdin.flush()
+        except BrokenPipeError:
+            return False
+        ready, _, _ = select.select([stdout], [], [], timeout)
+        return bool(ready) and stdout.readline() == line
 
 
 class Router:
@@ -252,6 +277,24 @@ class Router:
         except subprocess.CalledProcessError, subprocess.TimeoutExpired:
             return False
         return True
+
+    @contextmanager
+    def session(self) -> Generator[Session]:
+        """Open an SSH session apart from labgrid's; end it on leaving.
+
+        The session runs cat, which echoes what it is sent.
+        """
+        with subprocess.Popen(
+            [*self._ssh(), "cat"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+        ) as process:
+            try:
+                yield Session(process)
+            finally:
+                process.kill()
 
     def login(self, script: str, *, timeout: float = LOGIN_TIMEOUT) -> str:
         """Log in interactively, type ``script``; return the output.
