@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any, Self, cast
 from orbyt_tests.device.arguments import command_lines
 from orbyt_tests.device.paths import health_check, scratch
 from orbyt_tests.device.router import REACHABLE_TIMEOUT
+from orbyt_tests.device.storage import MOUNT
 from orbyt_tests.model.poll import until
 from orbyt_tests.model.repository import feed_variable
 from orbyt_tests.sandbox.internet import RELEASES
@@ -72,6 +73,12 @@ PROXY_HOLDS_WAN = (
     ". /lib/functions/honk.sh && wan=$(honk_wan)"
     ' && { [ -z "$wan" ] || honk_holds "$wan" wan; }'
 )
+# honk's state database, in its data directory on the data disk or in
+# RAM (/var/lib/honk, which the kernel names by /var's target, /tmp).
+PROXY_STATE = {
+    "data disk": f"{MOUNT}/honk/state/honk.db",
+    "RAM": scratch("lib/honk/state/honk.db"),
+}
 # Whether any of honk's programs is left on a device.
 PROXY_PROGRAMS_LEFT = (
     "bpftool net show"
@@ -725,6 +732,44 @@ def wait_proxy(router: Router, *, replacing: str = "") -> None:
         )
 
     until(up, timeout=PROXY_TIMEOUT, what="honk's datapath on br-lan and the WAN")
+
+
+def proxy_state(router: Router) -> str | None:
+    """Return where the running honk keeps its state.
+
+    The place is told by the database honk holds open.
+    """
+    files = router.run('pid=$(pidof honk-core) && ls -l "/proc/${pid}/fd" || true')
+    return next(
+        (place for place, path in PROXY_STATE.items() if f"-> {path}" in files), None
+    )
+
+
+def proxy_triggered(router: Router) -> list[dict[str, object]]:
+    """Return procd's trigger commands for honk yet to end.
+
+    The data disk's mount and unmount queue them (move_state).
+    """
+    return [
+        command
+        for command in router.trigger_commands()
+        if "/etc/init.d/honk" in str(command["command"])
+    ]
+
+
+def proxy_on(router: Router, place: str) -> None:
+    """Wait until honk has set up its datapath.
+
+    Its state must be in ``place``, with no restart of it queued: the
+    data disk's mount and unmount restart honk through procd's
+    triggers, which may run after the mount or the unmount shows.
+    """
+    until(
+        lambda: proxy_state(router) == place and not proxy_triggered(router),
+        timeout=PROXY_TIMEOUT,
+        what=f"honk with its state in {place}",
+    )
+    wait_proxy(router)
 
 
 def proxy_start(router: Router, config: str = PROXY_CONFIG) -> None:

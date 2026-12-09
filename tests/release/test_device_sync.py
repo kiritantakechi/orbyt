@@ -38,7 +38,7 @@ from orbyt_tests.model.trees import linked_copy, replace
 from orbyt_tests.sandbox import releases
 from orbyt_tests.sandbox.internet import RELEASES
 from orbyt_tests.sandbox.net import DIRECT_TARGET, PROXIED_TARGET, PROXY
-from orbyt_tests.services.datapath import as_lifeline
+from orbyt_tests.services.datapath import as_lifeline, proxy_on
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -201,6 +201,25 @@ def stand_in(
     root = proxy.network.layout.releases
     yield Releases(proxy, assembled, root)
     shutil.rmtree(root / REPOSITORY, ignore_errors=True)
+
+
+@pytest.fixture(scope="module")
+def data_disk(stand_in: Releases, data_disk: Disk) -> Disk:
+    """Plug in the data disk; return it once its mount's work is done.
+
+    The mount restarts honk onto the disk and starts a sync of its own,
+    through procd's triggers, which may run after the mount shows: a
+    test's sync during the restart loses honk's datapath halfway (run
+    48290797563), and one after the mount's own waits for its lock.
+    """
+    router = stand_in.router
+    proxy_on(router, "data disk")
+    until(
+        lambda: not router.trigger_commands() and not router.pids("orbyt-sync"),
+        timeout=SYNC_TIMEOUT,
+        what="the mount's sync done",
+    )
+    return data_disk
 
 
 @spec(

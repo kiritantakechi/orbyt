@@ -47,9 +47,11 @@ from orbyt_tests.sandbox.net import DIRECT_NAME, DIRECT_TARGET, PROXIED_TARGET, 
 from orbyt_tests.services import app
 from orbyt_tests.services.datapath import (
     PROXY_TIMEOUT,
+    proxy_on,
     proxy_pid,
     proxy_start,
     proxy_stop,
+    proxy_triggered,
     wait_proxy,
 )
 
@@ -82,12 +84,6 @@ HEALTHCHECK = (
     "uci set orbyt-ab.healthcheck.total=30 && uci set orbyt-ab.healthcheck.interval=3"
     " && uci commit orbyt-ab && orbyt-healthcheck"
 )
-# honk's state database, in its data directory on the data disk or in
-# RAM (/var/lib/honk, which the kernel names by /var's target, /tmp).
-PROXY_STATE = {
-    "data disk": f"{MOUNT}/honk/state/honk.db",
-    "RAM": scratch("lib/honk/state/honk.db"),
-}
 
 
 def _disk_in(online: Online, disk: Disk) -> Online:
@@ -153,30 +149,6 @@ def _services(router: Router) -> dict[str, bool]:
         "file sharing": router.returncode("pidof ksmbd.mountd >/dev/null") == 0,
         "persistent log": router.returncode(f"test -e {LOG}") == 0,
     }
-
-
-def _proxy_state(router: Router) -> str | None:
-    """Return where the running honk keeps its state.
-
-    The place is told by the database honk holds open.
-    """
-    files = router.run('pid=$(pidof honk-core) && ls -l "/proc/${pid}/fd" || true')
-    return next(
-        (place for place, path in PROXY_STATE.items() if f"-> {path}" in files), None
-    )
-
-
-def _proxy_on(router: Router, place: str) -> None:
-    """Wait until honk has set up its datapath.
-
-    Its state must be in ``place``.
-    """
-    until(
-        lambda: _proxy_state(router) == place,
-        timeout=PROXY_TIMEOUT,
-        what=f"honk with its state in {place}",
-    )
-    wait_proxy(router)
 
 
 def _kept(router: Router) -> dict[str, list[str]]:
@@ -423,7 +395,7 @@ def test_the_proxy_keeps_its_state_in_ram_without_the_data_disk(
     without_disk: Online,
 ) -> None:
     router = without_disk.router
-    _proxy_on(router, "RAM")
+    proxy_on(router, "RAM")
     assert without_disk.client().probe("tcp", PROXIED_TARGET[0])["address"] == PROXY[0]
     assert boot_disk_entries(router) == []
 
@@ -594,7 +566,7 @@ def test_the_proxy_s_state_follows_the_data_disk(
 ) -> None:
     del proxy  # honk on, with its state where the disk is
     router = pod.router
-    _proxy_on(router, "data disk")
+    proxy_on(router, "data disk")
     announce(router, data_disk, "remove")
     try:
         until(
@@ -602,22 +574,13 @@ def test_the_proxy_s_state_follows_the_data_disk(
             timeout=PLUG_TIMEOUT,
             what=f"{MOUNT} unmounted",
         )
-        _proxy_on(router, "RAM")
+        proxy_on(router, "RAM")
         assert boot_disk_entries(router) == []
     finally:
         announce(router, data_disk, "add")
         wait_mounted(router)
-    _proxy_on(router, "data disk")
+    proxy_on(router, "data disk")
     assert pod.client().probe("tcp", PROXIED_TARGET[0])["address"] == PROXY[0]
-
-
-def _proxy_triggered(router: Router) -> list[dict[str, object]]:
-    """Return procd's trigger commands for honk yet to end."""
-    return [
-        command
-        for command in router.trigger_commands()
-        if "/etc/init.d/honk" in str(command["command"])
-    ]
 
 
 @spec(
@@ -630,7 +593,7 @@ def test_a_proxy_stopped_as_the_disk_goes_stays_stopped(
 ) -> None:
     del proxy  # honk on, with its state where the disk is
     router = pod.router
-    _proxy_on(router, "data disk")
+    proxy_on(router, "data disk")
     # honk held still, as a honk slow to shut down is: procd's stop of
     # it waits for its term timeout, through procd's run of the
     # unmount's command.
@@ -640,14 +603,14 @@ def test_a_proxy_stopped_as_the_disk_goes_stays_stopped(
         # honk's restart off the disk queued, and honk stopped before
         # procd has run it.
         until(
-            lambda: _proxy_triggered(router),
+            lambda: proxy_triggered(router),
             timeout=PLUG_TIMEOUT,
             every=0.2,
             what="honk's trigger command for the unmount",
         )
         proxy_stop(router)
         until(
-            lambda: not _proxy_triggered(router),
+            lambda: not proxy_triggered(router),
             timeout=PROXY_TIMEOUT,
             what="honk's trigger commands run",
         )
