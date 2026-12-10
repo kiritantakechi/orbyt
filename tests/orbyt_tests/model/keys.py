@@ -20,6 +20,7 @@ from orbyt_tests.model.outputs import MANIFEST_FILE, Manifest
 from orbyt_tests.model.repository import REPO_DIR
 
 RELEASE_SIGN = REPO_DIR / "scripts" / "release-sign.sh"
+RELEASE_KEYS = REPO_DIR / "scripts" / "release-keys.sh"
 APK_KEYS = Path("etc/apk/keys")
 FIRMWARE_KEYS = Path("etc/usign/keys")
 
@@ -59,6 +60,17 @@ class Keys:
         fingerprint = _run("usign", "-F", "-p", public)
         shutil.copy(public, directory / "keyring" / FIRMWARE_KEYS / fingerprint)
         return cls(apk, firmware, directory / "keyring")
+
+    @classmethod
+    def by_maintainer(cls, directory: Path) -> Self:
+        """Make the keys as the maintainer does, with release-keys.sh.
+
+        The private keys go into ``directory``/keys, the public halves
+        into the keyring ``directory``/keyring.
+        """
+        keys, keyring = directory / "keys", directory / "keyring"
+        _run(RELEASE_KEYS, keys, "--keyring", keyring)
+        return cls(keys / "release-apk.key", keys / "release-fw.key", keyring)
 
     @property
     def fingerprint(self) -> str:

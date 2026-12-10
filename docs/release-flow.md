@@ -64,13 +64,13 @@ A dev image (`just build <board> dev`) requires signed upgrades as well; it trus
 Once, in this order. Each step is the maintainer's; `just github-audit` reads back what GitHub holds.
 
 1. **GitHub.** The `release-signing` environment with the maintainer as required reviewer and `main` and `bump/*` as its only deployment branches; a ruleset on main that requires the checks `check` and `upgrade-drill` (administrators may bypass it); and the repository secret `BUMP_PUSH_TOKEN`, a fine-grained personal access token of the maintainer for this repository only, with read and write access to Contents and Pull requests and nothing else (no Workflows, no Administration). Note its expiry date and renew it before then: an expired token makes the bump's push fail, and `just github-audit` sees only that the secret exists. Workflows need not be allowed to create pull requests (Settings, Actions, General); the bump no longer opens its own with the workflow's token.
-2. **The release keys**, on the maintainer's own machine:
+2. **The release keys**, on the maintainer's own machine, Linux or macOS, in the quality shell (`nix develop`), signed in to GitHub with `gh`:
 
    ```sh
    just release-keys ~/orbyt-release-keys --upload
    ```
 
-   It makes the apk key (EC P-256) and the firmware key (usign) in that new directory, puts their public halves into `feed/utils/orbyt-keyring/files`, and with `--upload` stores the private halves as the environment's secrets `RELEASE_APK_KEY` and `RELEASE_FW_KEY`. Back the directory up offline, then delete it; commit the public keys.
+   It makes the apk key (EC P-256) and the firmware key (usign's format) in that new directory, with OpenSSL alone, puts their public halves into `feed/utils/orbyt-keyring/files`, and with `--upload` stores the private halves as the environment's secrets `RELEASE_APK_KEY` and `RELEASE_FW_KEY`, replacing any there. Back the directory up offline, then delete it; commit the public keys, and remove any key no router needs (keys that never signed a release a router runs).
 3. **Signing on.** The repository variable `RELEASE_SIGNING` set to `enabled` (Settings, Secrets and variables, Actions, Variables). Until then `sign` and what follows are skipped.
 4. **The first stable release** is the first run of main after that: approve it, and it is drilled from this build and published.
 

@@ -180,6 +180,27 @@ def test_only_the_files_the_manifest_lists_are_signed(
     assert held == listed.keys() | SIGNING
 
 
+@spec(
+    CAPABILITY,
+    "Release keys made on the maintainer's workstation",
+    "Keys made for a release",
+)
+def test_the_maintainer_s_keys_sign_a_release(
+    build_output: Path, tmp_path: Path
+) -> None:
+    keys = Keys.by_maintainer(tmp_path / "made")
+    # Signing verifies every signature with the keyring.
+    build = linked_copy(build_output, tmp_path / "build")
+    signed = sign(build, tmp_path / "signed", keys)
+    assert (signed / f"{MANIFEST_FILE}.sig").is_file()
+    # One key of each kind; devices know the firmware key by its
+    # fingerprint.
+    assert [key.name for key in (keys.keyring / FIRMWARE_KEYS).iterdir()] == [
+        keys.fingerprint
+    ]
+    assert len(list((keys.keyring / APK_KEYS).iterdir())) == 1
+
+
 def _verified(router: Router, index: Path) -> bool:
     """Return whether the router's apk trusts ``index``'s signature."""
     router.put(index, ON_ROUTER)
