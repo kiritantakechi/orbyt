@@ -48,8 +48,8 @@ STORAGE = f"{MOUNT}/containers/storage"
 APPLY_TIMEOUT = 300
 EXPOSED_PORT = 8080
 FIREWALL_TIMEOUT = 30
-# How long ts-peer may take to send through its new exit node.
-EXIT_NODE_TIMEOUT = 60
+# How long ts-peer may take to send through its new subnet route.
+ROUTE_TIMEOUT = 60
 # Nothing of an app may be in the image (the app containers' spec).
 NATIVE_APPS = ("qbittorrent", "libtorrent", "qt6", "qt5", "qtbase")
 # podman commands started at once, how many each runs in a row, and how
@@ -424,16 +424,15 @@ def test_wireguard_reaches_the_containers(pod: Online, wireguard: WireGuard) -> 
 )
 def test_tailnet_reaches_the_containers(pod: Online, tailnet: Tailnet) -> None:
     del pod  # serving
-    tailnet.use_exit_node(on=True)
-    try:
+    # Through podman's network as a subnet route: the router as an exit
+    # node keeps its own networks from the tailnet.
+    with tailnet.serving(app.NETWORK):
         page = until(
             lambda: _fetch(tailnet.peer, f"http://{app.ADDRESS}/"),
-            timeout=EXIT_NODE_TIMEOUT,
-            what="the app's page through the exit node",
+            timeout=ROUTE_TIMEOUT,
+            what="the app's page through the subnet route",
         )
-        assert page == f"{app.POD}\n"
-    finally:
-        tailnet.use_exit_node(on=False)
+    assert page == f"{app.POD}\n"
 
 
 @spec(

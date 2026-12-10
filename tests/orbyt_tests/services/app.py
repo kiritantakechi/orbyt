@@ -20,8 +20,9 @@ if TYPE_CHECKING:
 
 POD = "web"
 CONTAINER = f"{POD}-httpd"
-# The Pod's fixed address on podman's network, 10.0.10.0/24 (the image's
-# /etc/containers/networks/podman.json).
+# podman's network (the image's /etc/containers/networks/podman.json)
+# and the Pod's fixed address on it.
+NETWORK = "10.0.10.0/24"
 ADDRESS = "10.0.10.10"
 # The router's address on podman's network, where the network's resolver
 # (aardvark-dns) answers.
