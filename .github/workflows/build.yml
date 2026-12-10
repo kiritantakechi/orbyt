@@ -60,11 +60,10 @@ defaults:
     # bash -eo pipefail: a failing command inside a pipe (e.g. | tee) fails the step.
     shell: bash
 
-env:
-  ORBYT_WORKDIR: /mnt/orbyt
-  # The runner's large disk holds the tests' files as well.
-  ORBYT_TESTDIR: /mnt/orbyt
-
+# The work volume, ORBYT_WORKDIR on /mnt, exists only on a runner that
+# scripts/runner-prepare.sh prepared, so only the jobs that prepare their runner
+# name it (build/ci "The work volume only where a job makes it"); the others,
+# sign and publish among them, keep their scratch files in the runner's /tmp.
 jobs:
   host-toolchain:
     # Not in a bump pull request's run: every job after it is skipped with it.
@@ -79,6 +78,8 @@ jobs:
       key: ${{ steps.key.outputs.key }}
       boards: ${{ steps.boards.outputs.boards }}
       emulator: ${{ steps.emulator-key.outputs.key }}
+    env:
+      ORBYT_WORKDIR: /mnt/orbyt
     steps:
       - uses: actions/checkout@v7
 
@@ -210,6 +211,7 @@ jobs:
         board: ${{ fromJSON(needs.host-toolchain.outputs.boards) }}
     env:
       BOARD: ${{ matrix.board }}
+      ORBYT_WORKDIR: /mnt/orbyt
     steps:
       - uses: actions/checkout@v7
 
@@ -390,6 +392,9 @@ jobs:
             paths: ops
     env:
       BOARD: ${{ matrix.board }}
+      ORBYT_WORKDIR: /mnt/orbyt
+      # The runner's large disk holds the tests' files as well.
+      ORBYT_TESTDIR: /mnt/orbyt
     steps:
       - uses: actions/checkout@v7
 
@@ -509,6 +514,8 @@ jobs:
         board: ${{ fromJSON(needs.host-toolchain.outputs.boards) }}
     env:
       BOARD: ${{ matrix.board }}
+      ORBYT_WORKDIR: /mnt/orbyt
+      ORBYT_TESTDIR: /mnt/orbyt
     steps:
       - uses: actions/checkout@v7
 
