@@ -165,9 +165,16 @@ class Ddns:
         self.router.run("/etc/init.d/ddns restart")
 
     def settled(self) -> bool:
-        """Return whether each updater waits for its next check."""
-        waiting = self.router.run(f"ls {RUN}").split()
-        return all(f"{name}.nextcheck" in waiting for name in SERVICES)
+        """Return whether each updater waits for its next check.
+
+        Each service's mark is tested by its name, not looked for in a
+        listing: busybox's ls fails when a file goes between its reading
+        the directory and its looking at each entry, as an updater's
+        ``<service>.dat`` does when the updater exits (a reload, a
+        restart).
+        """
+        marks = " && ".join(f"[ -e {RUN}/{name}.nextcheck ]" for name in SERVICES)
+        return self.router.returncode(marks) == 0
 
     def wait_settled(self) -> None:
         """Wait until each updater has done its round and waits."""
