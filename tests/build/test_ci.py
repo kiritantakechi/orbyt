@@ -2,9 +2,10 @@
 
 And the workflows: main's runs delete the caches of merged branches and
 closed pull requests, branch runs save caches only within the quota's
-room, the system test jobs run every test module once, and runs cancel
-only what a newer commit superseded. The cache scripts run against a
-stand-in gh (orbyt_tests.model.github); the rest reads .github/.
+room, the system test jobs run every test module once, runs cancel only
+what a newer commit superseded, and only the jobs that prepare their
+runner name the work volume. The cache scripts run against a stand-in gh
+(orbyt_tests.model.github); the rest reads .github/.
 """
 
 import itertools
@@ -38,6 +39,8 @@ NIX = REPO_DIR / ".github" / "actions" / "nix" / "action.yml"
 IMAGES = ("targets/*-factory.img.gz", "targets/*-sysupgrade.tar.gz")
 KMODS = "targets/packages/packages.adb"
 MIB = 1024 * 1024
+# The work volume's variables, which runner-prepare.sh makes real.
+WORK_VOLUME = ("ORBYT_WORKDIR", "ORBYT_TESTDIR")
 # How a test names a document it reads: the path "docs", then its name.
 DOCUMENT = re.compile(r'"docs"\s*/\s*"([^"]+)"')
 
@@ -494,3 +497,38 @@ def test_every_job_that_emulates_takes_the_run_s_emulator(tmp_path: Path) -> Non
     )
     assert result.returncode == 0, result.stderr
     assert sorted(key for _, key in left) == ["emulator-new", "toolchain-1"]
+
+
+def _prepares_its_runner(job: dict[str, Any]) -> bool:
+    """Return whether a job prepares its runner.
+
+    Preparing the runner makes the work volume.
+    """
+    return any(
+        step.get("uses") == "./.github/actions/nix"
+        and step.get("with", {}).get("prepare-runner") is True
+        for step in job.get("steps", [])
+    )
+
+
+@spec(
+    CAPABILITY,
+    "The work volume only where a job makes it",
+    "A job that does not prepare its runner",
+)
+def test_only_a_job_that_prepares_its_runner_names_the_work_volume() -> None:
+    # The sign job of run 48556483777 had ORBYT_WORKDIR from the
+    # workflow, with no work volume behind it, and release-sign stopped
+    # at its first scratch directory.
+    prepared = []
+    for path in WORKFLOWS.glob("*.yml"):
+        workflow = _workflow(path)
+        assert not set(workflow.get("env", {})) & set(WORK_VOLUME), path.name
+        for name, job in workflow["jobs"].items():
+            text = yaml.safe_dump(job)
+            names = any(variable in text for variable in WORK_VOLUME)
+            assert names == _prepares_its_runner(job), f"{path.name}: {name}"
+            if names:
+                assert "ORBYT_WORKDIR" in job.get("env", {}), f"{path.name}: {name}"
+                prepared.append(name)
+    assert sorted(prepared) == ["drill", "firmware", "host-toolchain", "system-test"]
