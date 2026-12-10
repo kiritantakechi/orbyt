@@ -7,7 +7,10 @@ does. ``WireGuard`` gives the router's wg0 its key and wg-peer as its
 one peer, whose end is a wireguard link of the host kernel in wg-peer's
 namespace. ``Tailnet`` logs the router and ts-peer into headscale with a
 preauth key; the router advertises the LAN and itself as an exit node,
-and headscale approves both, as an administrator would.
+and headscale approves both, as an administrator would. Another of the
+router's networks reaches the tailnet only as a subnet route of its own
+(``Tailnet.serving``): tailscaled keeps the networks of the exit node's
+own interfaces out of the default routes, as a guest network would.
 """
 
 import json
@@ -35,7 +38,7 @@ WG_PORT = 51820
 WG_ADDRESSES = ("10.0.80.1", "10.0.80.2")
 HEADSCALE_URL = f"https://{HEADSCALE[0]}"
 TAILNET_USER = "orbyt"
-ROUTER_ROUTES = (LAN_PREFIX, "0.0.0.0/0", "::/0")
+EXIT_ROUTES = ("0.0.0.0/0", "::/0")
 TAILSCALE_TIMEOUT = 120
 HANDSHAKE_TIMEOUT = 60
 
@@ -198,6 +201,18 @@ def _user(network: Network) -> dict[str, Any]:
     return user
 
 
+def _approve(network: Network, prefixes: Sequence[str]) -> None:
+    """Approve the router's routes: ``prefixes`` and its exit node.
+
+    The approval replaces the one before: a route left out is withdrawn.
+    """
+    _headscale(
+        network,
+        *("nodes", "approve-routes", f"--identifier={_node(network, 'router')}"),
+        f"--routes={','.join((*prefixes, *EXIT_ROUTES))}",
+    )
+
+
 def preauth_key(network: Network) -> str:
     """Return a new reusable preauth key of the tailnet's user.
 
@@ -283,16 +298,7 @@ class Tailnet:
             ),
             timeout=TAILSCALE_TIMEOUT,
         )
-        _headscale(
-            online.network,
-            *(
-                "nodes",
-                "approve-routes",
-                "--identifier",
-                str(_node(online.network, "router")),
-            ),
-            f"--routes={','.join(ROUTER_ROUTES)}",
-        )
+        _approve(online.network, (LAN_PREFIX,))
         tailnet = cls(
             online.network, online.router, online.router.run("tailscale ip -4")
         )
@@ -331,6 +337,36 @@ class Tailnet:
         except subprocess.CalledProcessError:
             return False
         return True
+
+    @contextmanager
+    def serving(self, prefix: str) -> Generator[None]:
+        """Have the router serve ``prefix`` too, for the context.
+
+        The router advertises it, headscale approves it, and the context
+        starts once ts-peer routes it; the router serves the LAN alone
+        again at its end, a failure on the way included.
+        """
+        self._advertise((LAN_PREFIX, prefix))
+        try:
+            until(
+                lambda: prefix in self.peer.run("ip", "route", "show", "table", "52"),
+                timeout=TAILSCALE_TIMEOUT,
+                what=f"the route to {prefix} at ts-peer",
+                notes=lambda: [
+                    self.peer_tailscale("status"),
+                    json.dumps(_headscale(self.network, "nodes", "list-routes")),
+                ],
+            )
+            yield
+        finally:
+            self._advertise((LAN_PREFIX,))
+
+    def _advertise(self, prefixes: Sequence[str]) -> None:
+        # tailscale set keeps the exit node offered.
+        self.router.run(
+            shlex.join(["tailscale", "set", f"--advertise-routes={','.join(prefixes)}"])
+        )
+        _approve(self.network, prefixes)
 
     def use_exit_node(self, *, on: bool) -> None:
         """Have ts-peer send its internet traffic through the router.

@@ -11,6 +11,6 @@
 ## 2. Documents and tests
 
 - [x] 2.1 `docs/services.md`, `docs/conventions.md`, 92's comment.
-- [x] 2.2 `tests/services/test_containers.py`: a WireGuard peer fetches the app's page at its address; a tailnet device does, through the router as its exit node. The `wireguard` fixture routes the app's address.
+- [x] 2.2 `tests/services/test_containers.py`: a WireGuard peer fetches the app's page at its address; a tailnet device does, through 10.0.10.0/24 as a subnet route of the router (`Tailnet.serving`; the exit node keeps the router's own networks out). The `wireguard` fixture routes the app's address.
 
   Verify: `just check` passes; `openspec validate --all --strict` passes; the services suites pass in CI.

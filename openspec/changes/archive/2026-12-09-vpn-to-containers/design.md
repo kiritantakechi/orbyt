@@ -4,7 +4,7 @@
 
 - 92-orbyt-services makes the `wg` and `tailscale` zones (input and forward REJECT) with forwardings to `lan` and `wan`, and `lan_podman`; podman's package makes the `podman` zone (input and forward REJECT, forwarding to `wan`, DNS allowed), in a uci-defaults script that may run after Orbyt's.
 - 98-orbyt-vpn-dns is the pattern for a default that upgraded routers need too: its own marker, kept by keep.d, and a rule only for each zone that exists.
-- Tailscale reaches a container's address through the router as exit node (the default routes) or through a subnet route for 10.0.10.0/24, which only the owner can advertise and the tailnet's administrator approve.
+- Tailscale reaches a container's address through a subnet route for 10.0.10.0/24, which only the owner can advertise and the tailnet's administrator approve. The router as exit node does not: tailscaled takes the networks of the exit node's own interfaces out of the default routes it serves (`shrinkDefaultRoute`, a "guest wifi"), so a packet for 10.0.10.0/24 that comes by them is rejected by its filter.
 
 ## Goals / Non-Goals
 

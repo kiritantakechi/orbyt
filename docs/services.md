@@ -138,7 +138,7 @@ EOF
 /etc/init.d/firewall reload
 ```
 
-The LAN and the VPNs' devices reach containers at their addresses directly, e.g. `http://10.0.10.20:8080/`; a tailnet device through the router as its exit node, or through 10.0.10.0/24 advertised as a subnet route (VPN below).
+The LAN and the VPNs' devices reach containers at their addresses directly, e.g. `http://10.0.10.20:8080/`; a tailnet device through 10.0.10.0/24 advertised as a subnet route (VPN below). The router as its exit node does not take it there: Tailscale's exit node keeps the networks of its own interfaces out of the default routes, as a guest network would, so each of them reaches the tailnet only as a route of its own.
 
 ## File sharing
 
