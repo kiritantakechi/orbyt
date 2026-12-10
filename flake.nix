@@ -41,6 +41,8 @@
           gitleaks
           # releases and the checks of the repository's GitHub settings
           gh
+          # the release keys (scripts/release-keys.sh), on Linux and macOS
+          openssl
           # the private configuration: secrets encrypted to an age key
           sops
           age

@@ -81,10 +81,10 @@ check *names:
 fmt *names:
     scripts/fmt.sh "$@"
 
-# Create release keys: public halves into orbyt-keyring, --upload the private (maintainer)
+# Create release keys (Linux or macOS): public halves into orbyt-keyring, --upload the private (maintainer)
 [group('release')]
 release-keys directory *args:
-    nix run .#sign-tools -- scripts/release-keys.sh "$@"
+    scripts/release-keys.sh "$@"
 
 # Sign one build's outputs for release with the pinned signing tools (no build tools)
 [group('release')]
