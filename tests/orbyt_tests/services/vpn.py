@@ -41,6 +41,10 @@ TAILNET_USER = "orbyt"
 EXIT_ROUTES = ("0.0.0.0/0", "::/0")
 TAILSCALE_TIMEOUT = 120
 HANDSHAKE_TIMEOUT = 60
+# What succeeds once the firewall forwards what comes through wg0: fw4
+# jumps to the wg zone's chain only from a device the zone has, and wg0
+# is the zone's only once the reload for its ifup has run.
+WG_FORWARDED = "nft list chain inet fw4 forward | grep -qF 'jump forward_wg '"
 
 
 def _wg(*args: str, key: str | None = None) -> str:
@@ -71,6 +75,9 @@ class WireGuard:
         wg-peer, as one end of a link between sites does, from its
         listen port, and wg-peer learns where the router is from the
         handshake.
+
+        The context starts once the router's firewall forwards what
+        comes through the tunnel.
 
         The context's end takes wg-peer's tunnel down again, as does a
         failure on the way, so that the session's namespace holds none
@@ -131,6 +138,15 @@ class WireGuard:
                     f"wg-peer:\n{peer.run('wg', 'show', 'wg0')}",
                     f"router:\n{online.router.run('wg show wg0; ifstatus wg0')}",
                 ],
+            )
+            # The handshake can come before the firewall's reload for
+            # wg0's ifup, which forwards nothing from the tunnel until
+            # it has run (run 48680771492, R4S services).
+            until(
+                lambda: online.router.returncode(WG_FORWARDED) == 0,
+                timeout=HANDSHAKE_TIMEOUT,
+                what="the firewall's rules for wg0",
+                notes=lambda: [online.router.run("nft list chain inet fw4 forward")],
             )
             yield tunnel
         finally:
