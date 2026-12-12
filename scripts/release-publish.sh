@@ -1,6 +1,6 @@
 #!/bin/sh
 # release-publish: assemble every board's signed build into one release and publish it (r4s-release-pipeline D3, board-model D10).
-# Usage: scripts/release-publish.sh <signed> <release> [--boards <id>,...] [--prerelease] [--run <number>] [--upload]
+# Usage: scripts/release-publish.sh <signed> <release> [--boards <id>,...] [--lock <file>] [--upload]
 # <signed> holds each board's signed build, release-sign's output, in a directory
 # named after the board: every board of boards/, or exactly those --boards names,
 # so that no board's devices are left without their set. <release> receives the
@@ -8,27 +8,29 @@
 # name; its package repository as apk lays it out (the feeds and the target's
 # kmods) and its manifest.json with the signature, named after its device
 # (<device>-repo.tar, <device>-manifest.json, <device>-manifest.json.sig);
-# SHA256SUMS of all these; and release.json: the tag, whether it is a candidate
-# (--prerelease), the notes, the boards and the assets. The images are links to
-# the signed builds' where the file system allows. The tag is
-# r<date>-<openwrt>-<run>, the run being $GITHUB_RUN_NUMBER
-# unless --run names it. Nothing is assembled unless every image and index of a
-# board matches its manifest, and every board was built from the same sources
-# (upstream.lock, patches, upstream commit and this repository's commit), so a
-# release never mixes builds; the notes name the lock the builds were made from,
-# which the checkout's must be. --upload then creates the release on GitHub (gh
-# release create), tagged on the commit that was built, which must be clean and,
-# in CI, still current for the branch it publishes from (GITHUB_REF): its head,
-# or a commit the head is past by documentation alone; a run its branch has moved
-# past by a change the build reads never publishes (release-integrity D1,
-# release-freshness D2). A candidate never becomes the latest release.
+# SHA256SUMS of all these; and release.json: the tag, whether it is a candidate,
+# the notes, the boards and the assets. The images are links to the signed
+# builds' where the file system allows. What the release is, its manifests say,
+# as they were signed (release-chain-hardening D5): a candidate is a
+# pre-release, and the tag is r<date>-<openwrt>-<sequence>. Nothing is assembled
+# unless every image and index of a board matches its manifest, and every board
+# was built from the same sources (upstream.lock, patches, upstream commit and
+# this repository's commit) and signed as the same release, so a release never
+# mixes builds; the notes name the lock the builds were made from, which the
+# checkout's (or --lock's) must be. --upload then creates the release on GitHub
+# (gh release create), tagged on the commit that was built, which must be clean
+# and, in CI, still current for the branch it publishes from (GITHUB_REF): its
+# head, or a commit the head is past by documentation alone; a run its branch
+# has moved past by a change the build reads never publishes (release-integrity
+# D1, release-freshness D2). A stable release comes from main alone, and only a
+# stable release becomes the latest.
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
 use boards manifest runs upstream
 
 usage() {
-	die "usage: release-publish <signed> <release> [--boards <id>,...] [--prerelease] [--run <number>] [--upload]"
+	die "usage: release-publish <signed> <release> [--boards <id>,...] [--lock <file>] [--upload]"
 }
 
 # place <file> <directory>: put <file> into <directory> as a link, or as a copy
@@ -42,8 +44,6 @@ signed=$1
 release=$2
 shift 2
 wanted=$(board_ids)
-prerelease=false
-run=${GITHUB_RUN_NUMBER:-local}
 upload=0
 while [ "$#" -gt 0 ]; do
 	case "$1" in
@@ -52,10 +52,9 @@ while [ "$#" -gt 0 ]; do
 			wanted=$(printf '%s\n' "$2" | tr ',' '\n')
 			shift
 			;;
-		--prerelease) prerelease=true ;;
-		--run)
+		--lock)
 			[ "$#" -ge 2 ] || usage
-			run=$2
+			LOCK_FILE=$2
 			shift
 			;;
 		--upload) upload=1 ;;
@@ -63,6 +62,7 @@ while [ "$#" -gt 0 ]; do
 	esac
 	shift
 done
+[ -f "${LOCK_FILE}" ] || die "no lock file ${LOCK_FILE}"
 [ ! -e "${release}" ] || die "${release} exists already"
 
 scratch_dir orbyt-release
@@ -95,7 +95,7 @@ asked=$(printf '%s\n' "${wanted}" | LC_ALL=C sort | tr '\n' ' ')
 [ "${held}" = "${asked}" ] ||
 	die "the release is of ${asked% }, but ${signed} holds the builds of ${held% }"
 
-# The boards' builds come from the same sources.
+# The boards' builds come from the same sources, and were signed as one release.
 first=${boards%% *}
 for board in ${boards}; do
 	for field in upstream_lock_sha256 patches_sha256 openwrt_head commit; do
@@ -104,17 +104,28 @@ for board in ${boards}; do
 		[ "${theirs}" = "${ours}" ] ||
 			die "${first} and ${board} were built from different sources: their ${field} differs"
 	done
+	ours=$(jq -c .release "${signed}/${first}/manifest.json")
+	theirs=$(jq -c .release "${signed}/${board}/manifest.json")
+	[ "${theirs}" = "${ours}" ] ||
+		die "${first} and ${board} were signed as different releases: ${ours} and ${theirs}"
 done
+release_check "${signed}/${first}/manifest.json"
+channel=$(jq -r .release.channel "${signed}/${first}/manifest.json")
+sequence=$(jq -r .release.sequence "${signed}/${first}/manifest.json")
+case "${channel}" in
+	candidate) prerelease=true ;;
+	*) prerelease=false ;;
+esac
 
-# The notes name the checkout's lock: the one the builds were made from.
+# The notes name the lock the builds were made from.
 checkout_lock=$(lock_sha256)
 built_lock=$(jq -r .upstream_lock_sha256 "${signed}/${first}/manifest.json")
 [ "${checkout_lock}" = "${built_lock}" ] ||
-	die "the checkout's upstream.lock is not the one the builds were made from"
+	die "${LOCK_FILE} is not the upstream.lock the builds were made from"
 openwrt=$(lock_field openwrt sha)
 today=$(date -u +%Y%m%d)
 short=$(printf %.7s "${openwrt}")
-tag="r${today}-${short}-${run}"
+tag="r${today}-${short}-${sequence}"
 mkdir -p "${release}"
 for board in ${boards}; do
 	build="${signed}/${board}"
@@ -165,6 +176,12 @@ case "${commit}" in
 esac
 if [ -n "${GITHUB_REF:-}" ]; then
 	branch=${GITHUB_REF#refs/heads/}
+	case "${branch}" in
+		main) expected=stable ;;
+		*) expected=candidate ;;
+	esac
+	[ "${channel}" = "${expected}" ] ||
+		die "${branch} publishes ${expected} releases, and its builds are signed as ${channel}"
 	head=$(superseding_head "${GITHUB_REPOSITORY:?}" "${commit}" "${branch}") || exit 1
 	[ -z "${head}" ] ||
 		die "${branch} has moved from ${commit} to ${head}: the newer run publishes"

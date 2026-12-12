@@ -1,0 +1,22 @@
+# Newer commits of the actions the workflows and the repository's own actions
+# pin (release-chain-hardening D1): one pull request a week for all of them,
+# and only for a release out for a week, so that a release pulled soon after
+# it came out never reaches a pin. Each is a change like any other: its own
+# build and checks run before it merges.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/*
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: ci

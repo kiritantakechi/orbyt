@@ -279,6 +279,14 @@ requirement = "Every signing requires manual approval"
 scenario = "No approval"
 by = "the release-signing environment's required reviewers; scripts/github-audit.sh reads them back (check.yml, weekly)"
 
+# release/publishing: the repository's rulesets, which GitHub enforces.
+
+[[scenario]]
+capability = "release/publishing"
+requirement = "Main and the release tags do not move"
+scenario = "The repository's rules"
+by = "main's ruleset and the release tags' ruleset; scripts/github-audit.sh reads them back (check.yml, weekly), tests/unit/test_github_audit.py"
+
 # quality/undefined-behavior: the collection of a build's warnings, on logs a unit
 # test writes.
 

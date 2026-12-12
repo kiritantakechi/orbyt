@@ -1,3 +1,22 @@
-# Plain text never goes in: sops decrypts into temporary directories only.
-*.dec
-*.plain
+# Only what config-push reads is ever committed (release-chain-hardening D7):
+# the secrets, honk's files and the Pods encrypted, the uci templates, the Pods'
+# options, the router's host key and the files that say how. Anything else, a
+# decrypted copy above all, stays out until it is named here.
+/*
+!/.gitignore
+!/.sops.yaml
+!/known_hosts
+!/secrets/
+/secrets/*
+!/secrets/*.enc.yaml
+!/honk/
+/honk/*
+!/honk/*.dae.enc
+!/uci/
+/uci/*
+!/uci/*.uci.tmpl
+!/pods/
+/pods/*
+!/pods/.keep
+!/pods/*.yaml.enc
+!/pods/*.options

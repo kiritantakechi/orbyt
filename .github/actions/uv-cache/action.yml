@@ -18,7 +18,7 @@ runs:
   steps:
     - id: restore
       if: inputs.save != 'true'
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           ~/.cache/uv
@@ -30,7 +30,7 @@ runs:
       run: nix develop .#quality -c uv cache prune --ci
 
     - if: inputs.save == 'true'
-      uses: actions/cache/save@v6
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           ~/.cache/uv

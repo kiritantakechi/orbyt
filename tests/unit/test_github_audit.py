@@ -28,6 +28,31 @@ if [ "${3:-}" = --jq ]; then jq -r "$4" "${file}"; else cat "${file}"; fi
 """
 
 
+RELEASE_TAGS = "refs/tags/r*"
+TAG_RULESET = 7
+
+
+def _tag_ruleset(
+    *,
+    enforcement: str = "active",
+    include: tuple[str, ...] = (RELEASE_TAGS,),
+    exclude: tuple[str, ...] = (),
+    rules: tuple[str, ...] = ("deletion", "update", "non_fast_forward"),
+) -> dict[str, Any]:
+    """Return the API's answers for the repository's one tag ruleset."""
+    base = f"repos/{REPOSITORY}/rulesets"
+    return {
+        base: [{"id": TAG_RULESET, "target": "tag", "enforcement": enforcement}],
+        f"{base}/{TAG_RULESET}": {
+            "name": "release tags",
+            "conditions": {
+                "ref_name": {"include": list(include), "exclude": list(exclude)}
+            },
+            "rules": [{"type": rule} for rule in rules],
+        },
+    }
+
+
 def _settings(
     *,
     reviewers: int = 1,
@@ -44,6 +69,7 @@ def _settings(
     secrets = {f"{base}/actions/secrets/{name}": {"name": name} for name in names}
     return {
         **secrets,
+        **_tag_ruleset(),
         f"{base}/actions/secrets": {
             "total_count": len(names),
             "secrets": [{"name": name} for name in names],
@@ -68,7 +94,9 @@ def _settings(
                         {"context": "upgrade-drill"},
                     ]
                 },
-            }
+            },
+            {"type": "deletion"},
+            {"type": "non_fast_forward"},
         ],
     }
 
@@ -118,11 +146,57 @@ def test_a_repository_without_approval_fails(
 
 def test_a_main_that_does_not_wait_for_the_drill_fails(tmp_path: Path) -> None:
     answers = _settings()
-    (rules,) = answers[f"repos/{REPOSITORY}/rules/branches/main"]
-    rules["parameters"]["required_status_checks"] = [{"context": "check"}]
+    checks, *_ = answers[f"repos/{REPOSITORY}/rules/branches/main"]
+    checks["parameters"]["required_status_checks"] = [{"context": "check"}]
     result = _audit(tmp_path, answers)
     assert result.returncode != 0
     assert "FAIL  main does not require upgrade-drill" in result.stdout
+
+
+@pytest.mark.parametrize("rule", ["deletion", "non_fast_forward"])
+def test_a_main_that_can_be_deleted_or_rewritten_fails(
+    tmp_path: Path, rule: str
+) -> None:
+    answers = _settings()
+    path = f"repos/{REPOSITORY}/rules/branches/main"
+    answers[path] = [entry for entry in answers[path] if entry["type"] != rule]
+    result = _audit(tmp_path, answers)
+    assert result.returncode != 0
+    assert f"FAIL  main's rules lack {rule}" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "ruleset",
+    [
+        {},
+        _tag_ruleset(enforcement="evaluate"),
+        _tag_ruleset(include=("refs/tags/v*",)),
+        _tag_ruleset(exclude=("refs/tags/r2026*",)),
+        _tag_ruleset(rules=("deletion",)),
+        _tag_ruleset(rules=("update",)),
+    ],
+    ids=["none", "evaluated", "other tags", "an exclusion", "movable", "deletable"],
+)
+def test_release_tags_that_can_move_fail(
+    tmp_path: Path, ruleset: dict[str, Any]
+) -> None:
+    answers = {
+        path: answer
+        for path, answer in _settings().items()
+        if not path.startswith(f"repos/{REPOSITORY}/rulesets")
+    }
+    result = _audit(tmp_path, answers | ruleset)
+    assert result.returncode != 0
+    assert (
+        f"FAIL  no active tag ruleset keeps the release tags ({RELEASE_TAGS})"
+        in result.stdout
+    )
+
+
+def test_a_ruleset_of_every_tag_keeps_the_release_tags(tmp_path: Path) -> None:
+    result = _audit(tmp_path, _settings() | _tag_ruleset(include=("~ALL",)))
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "ok    the release tags (refs/tags/r*) can be neither moved" in result.stdout
 
 
 def test_a_bump_without_its_push_token_fails(tmp_path: Path) -> None:

@@ -16,7 +16,7 @@ import os
 import re
 import subprocess
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Self
+from typing import TYPE_CHECKING, Any, Self, cast
 
 from orbyt_tests.model import git, process
 from orbyt_tests.model.repository import REPO_DIR
@@ -114,6 +114,19 @@ class ConfigRepository:
         """
         self._encrypt("secrets/secrets.enc.yaml", json.dumps(secrets).encode())
 
+    def read_secrets(self) -> dict[str, Any]:
+        """Return the secrets as committed, decrypted."""
+        return cast(
+            "dict[str, Any]",
+            json.loads(
+                process.run(
+                    *("sops", "decrypt", "--output-type", "json"),
+                    self.directory / "secrets" / "secrets.enc.yaml",
+                    env=self.environment(),
+                )
+            ),
+        )
+
     def write_proxy(self, name: str, text: str) -> None:
         """Replace a file of honk's configuration."""
         self._encrypt(f"honk/{name}.dae.enc", text.encode())
@@ -131,8 +144,23 @@ class ConfigRepository:
         git.run(self.directory, "reset", "-q", "--hard")
         git.run(self.directory, "clean", "-q", "-d", "--force")
 
-    def push(self, host: str, identity: Path) -> subprocess.CompletedProcess[str]:
-        """Run config-push against ``host`` with ``identity``."""
+    def trust(self, host: str) -> None:
+        """Pin ``host``'s SSH host key, with config-trust.
+
+        A router the tests boot anew has a new key: they pin it before
+        every push, as an administrator does once.
+        """
+        process.run(SCRIPTS / "config-trust.sh", host, env=self.environment())
+
+    def push(
+        self, host: str, identity: Path, *, trust: bool = True
+    ) -> subprocess.CompletedProcess[str]:
+        """Run config-push against ``host`` with ``identity``.
+
+        ``trust`` pins ``host``'s key first.
+        """
+        if trust:
+            self.trust(host)
         return subprocess.run(
             [SCRIPTS / "config-push.sh", host, "--identity", identity],
             capture_output=True,

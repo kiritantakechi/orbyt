@@ -16,13 +16,16 @@ from typing import Self
 
 from orbyt_tests.model import process
 from orbyt_tests.model.data import read_json
-from orbyt_tests.model.outputs import MANIFEST_FILE, Manifest
+from orbyt_tests.model.outputs import MANIFEST_FILE, Manifest, Stamp
 from orbyt_tests.model.repository import REPO_DIR
 
 RELEASE_SIGN = REPO_DIR / "scripts" / "release-sign.sh"
 RELEASE_KEYS = REPO_DIR / "scripts" / "release-keys.sh"
 APK_KEYS = Path("etc/apk/keys")
 FIRMWARE_KEYS = Path("etc/usign/keys")
+# The release the tests sign a build as: stable, numbered so that older
+# releases than it can be signed too.
+RELEASE = Stamp(channel="stable", sequence=100)
 
 
 def _run(*command: str | Path) -> str:
@@ -115,16 +118,23 @@ class Keys:
                 shutil.copy(key, self.keyring / anchors / key.name)
 
 
-def sign(build: Path, signed: Path, keys: Keys, board: str | None = None) -> Path:
+def sign(
+    build: Path,
+    signed: Path,
+    keys: Keys,
+    board: str | None = None,
+    release: Stamp = RELEASE,
+) -> Path:
     """Sign ``build``'s outputs into ``signed``; return ``signed``.
 
     release-sign.sh does the signing, as of ``board``, by default the
-    one the build's manifest names.
+    one the build's manifest names, as ``release``.
     """
     if board is None:
         board = read_json(build / MANIFEST_FILE, Manifest).board
     _run(
         *(RELEASE_SIGN, build, signed, "--board", board),
+        *("--channel", release.channel, "--sequence", str(release.sequence)),
         *("--apk-key", keys.apk, "--fw-key", keys.firmware, "--keyring", keys.keyring),
     )
     return signed

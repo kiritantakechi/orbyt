@@ -88,6 +88,8 @@ ROOT_ONLY = (ROOT_ALONE[0], "drwx------")
 # the name they run under, and where the arguments of their runs are
 # recorded.
 TAILSCALE = "/usr/sbin/tailscale"
+# Where a push keeps Tailscale's auth key until its login.
+TAILSCALE_KEY = "/etc/orbyt-config/tailscale.key"
 TAILSCALE_ARGUMENTS = scratch("tailscale-arguments")
 ADDUSER = "/usr/sbin/ksmbd.adduser"
 ADDUSER_ARGUMENTS = scratch("adduser-arguments")
@@ -535,8 +537,10 @@ def test_secrets_on_the_device_are_root_s(pushed: Pushed) -> None:
     # group nor others write to it.
     mode, _, owner = router.run("ls -ldn /var/run/").split()[:3]
     assert (owner, mode[5], mode[8]) == ("0", "-", "-"), (mode, owner)
-    files = router.run("ls /etc/honk/* /etc/orbyt-config/tailscale.key").split()
+    files = router.run("ls /etc/honk/*").split()
     assert {router.listed(file)[0] for file in files} == {ROOT_ONLY[0]}
+    # Tailscale's key served its login, which tailscaled keeps: it went.
+    assert router.returncode(f"[ -e {TAILSCALE_KEY} ]") != 0
     # The key reaches tailscale in its file, and no command line sampled
     # holds it.
     assert "--auth-key=file:" in router.run(f"cat {TAILSCALE_ARGUMENTS}")
@@ -792,6 +796,148 @@ def test_no_password_login(pushed: Pushed, tmp_path: Path) -> None:
     assert (_state(router), router.run(passwords)) == before
 
 
+def _refused_with_pin(
+    pushed: Pushed, key: Path | None
+) -> subprocess.CompletedProcess[str]:
+    """Push with ``key`` pinned as the router's host key, or none.
+
+    The push must fail and change nothing; the router's own key is
+    pinned again afterwards.
+    """
+    router = pushed.router
+    known_hosts = pushed.repository.directory / "known_hosts"
+    before = _state(router)
+    if key is None:
+        known_hosts.unlink()
+    else:
+        public = key.with_name(f"{key.name}.pub").read_text(encoding="utf-8")
+        kind, value, *_ = public.split()
+        known_hosts.write_text(f"router {kind} {value}\n", encoding="utf-8")
+    try:
+        result = pushed.repository.push(router.address, pushed.identity, trust=False)
+    finally:
+        pushed.repository.trust(router.address)
+    assert result.returncode != 0
+    assert _state(router) == before
+    return result
+
+
+@spec(
+    CAPABILITY,
+    "Only the router whose host key is pinned",
+    "A router whose host key is not the pinned one",
+)
+def test_a_router_of_another_host_key_is_refused(
+    pushed: Pushed, tmp_path: Path
+) -> None:
+    other = tmp_path / "other"
+    subprocess.run(
+        ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", other], check=True
+    )
+    result = _refused_with_pin(pushed, other)
+    assert "Host key verification failed" in result.stderr, result.stderr
+    assert f"cannot log in to {pushed.router.address}" in result.stderr
+
+
+@spec(CAPABILITY, "Only the router whose host key is pinned", "No host key pinned")
+def test_a_push_without_a_pinned_host_key_is_refused(pushed: Pushed) -> None:
+    result = _refused_with_pin(pushed, None)
+    assert "holds no host key of the router" in result.stderr, result.stderr
+    assert f"just config-trust {pushed.router.address}" in result.stderr
+
+
+@spec(
+    CAPABILITY,
+    "Values for a shell or an account in their form",
+    "A value that would reach a shell or an account",
+)
+@pytest.mark.parametrize(
+    ("secrets", "refusal"),
+    [
+        pytest.param(
+            {"tailscale": {"login_server": f"{HEADSCALE_URL} --exit-node=100.64.0.9"}},
+            "tailscale.login_server is no https URL",
+            id="login server with an option",
+        ),
+        pytest.param(
+            {"tailscale": {"login_server": "http://headscale.test"}},
+            "tailscale.login_server is no https URL",
+            id="login server over http",
+        ),
+        pytest.param(
+            {"smb": {"users": [{"name": "share:0:0", "password": "secret"}]}},
+            "smb.users: a name is lowercase letters",
+            id="share user with passwd fields",
+        ),
+        pytest.param(
+            {"smb": {"users": [{"name": "share", "password": "one\nother 1"}]}},
+            "a password is a line of its own",
+            id="password of two lines",
+        ),
+    ],
+)
+def test_a_value_for_a_shell_or_an_account_is_refused(
+    pushed: Pushed, secrets: dict[str, dict[str, object]], refusal: str
+) -> None:
+    router = pushed.router
+    before = _state(router)
+    written = pushed.repository.read_secrets()
+    for section, values in secrets.items():
+        written[section] = written.get(section, {}) | values
+    pushed.repository.write_secrets(written)
+    try:
+        result = pushed.push()
+    finally:
+        pushed.repository.discard()
+    assert result.returncode != 0
+    assert refusal in result.stderr, result.stderr
+    assert _state(router) == before
+
+
+@spec(
+    CAPABILITY,
+    "Share users are accounts of their own",
+    "A share user named as a system account",
+)
+def test_a_system_account_is_no_share_user(pushed: Pushed) -> None:
+    router = pushed.router
+    accounts = router.run(
+        "cat /etc/passwd /etc/group /etc/ksmbd/ksmbdpwd.db | sha256sum"
+    )
+    # Only the share users change: the other services stay as pushed.
+    written = pushed.repository.read_secrets()
+    written["smb"]["users"].append({"name": "network", "password": "taken-over-1"})
+    pushed.repository.write_secrets(written)
+    try:
+        result = pushed.push()
+    finally:
+        pushed.repository.discard()
+    _assert_put_back(result, "smb")
+    assert "smb: network is a system account, not a share user" in result.stderr
+    assert (
+        router.run("cat /etc/passwd /etc/group /etc/ksmbd/ksmbdpwd.db | sha256sum")
+        == accounts
+    )
+
+
+@spec(CAPABILITY, "Secrets committed encrypted", "A Pod in plain text")
+def test_a_pod_in_plain_text_is_refused(pushed: Pushed) -> None:
+    router = pushed.router
+    before = _state(router)
+    (pushed.repository.directory / "pods" / "app.yaml").write_text(
+        "apiVersion: v1\nkind: Pod\nmetadata:\n  name: app\n", encoding="utf-8"
+    )
+    try:
+        result = pushed.push()
+    finally:
+        pushed.repository.discard()
+    assert result.returncode != 0
+    assert "pods/app.yaml is in plain text: encrypt it as pods/app.yaml.enc" in (
+        result.stderr
+    )
+    assert _state(router) == before
+
+
 def _tailscale_running(router: Router) -> bool:
     status = router.run("tailscale status --json 2>/dev/null || true")
     state: object = json.loads(status).get("BackendState") if status else None
@@ -841,8 +987,9 @@ def test_the_configuration_survives_an_upgrade(
         router.returncode(f"grep -q '^{SHARE_USER['name']}:' /etc/ksmbd/ksmbdpwd.db")
         == 0
     )
-    # The new slot knows what was pushed: pushing again changes nothing.
-    again = pushed.push()
+    # The new slot knows what was pushed, and keeps the router's host
+    # key: pushing again, to the key pinned before, changes nothing.
+    again = pushed.repository.push(router.address, pushed.identity, trust=False)
     assert again.returncode == 0, again.stderr
     for service in SERVICES:
         assert f"{service}: unchanged" in again.stderr

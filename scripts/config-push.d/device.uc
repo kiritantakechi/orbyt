@@ -24,7 +24,7 @@
 // commands it runs report on standard error: standard output is the hashes'.
 'use strict';
 
-import { glob, lsdir, lstat, mkdir, open, popen, readfile, stat, writefile } from 'fs';
+import { glob, lsdir, lstat, mkdir, open, popen, readfile, stat, unlink, writefile } from 'fs';
 import * as ubus from 'ubus';
 import { cursor } from 'uci';
 
@@ -38,6 +38,8 @@ const TAILSCALE_OPTIONS = `${STATE}/tailscale.options`;
 const TAILSCALE_LOGIN = `${STATE}/tailscale.login`;
 const PODS = '/mnt/data/containers/pods';
 const KSMBD_CONF = '/var/etc/ksmbd/ksmbd.conf';
+// The user and group id of every share user.
+const SHARE_ID = '1000';
 // Seconds procd has to run what a change queued, a service then has to come
 // back in, and between two of its checks.
 const QUEUE_WAIT = 300;
@@ -168,9 +170,11 @@ function hashes() {
 		printf('%s %s\n', name, trim(readfile(`${STATE}/${name}`) ?? '') || 'none');
 }
 
-// has_entry(file, name): the passwd-style file has an entry for name.
-function has_entry(file, name) {
-	return length(filter(split(readfile(file) ?? '', '\n'), (line) => index(line, `${name}:`) == 0)) > 0;
+// entry_of(file, name): the passwd-style file's entry for name, its fields, or null.
+function entry_of(file, name) {
+	let entry = filter(split(readfile(file) ?? '', '\n'), (line) => index(line, `${name}:`) == 0)[0];
+
+	return entry != null ? split(entry, ':') : null;
 }
 
 // append(file, line): add a line to the end of the file; false if it cannot.
@@ -331,12 +335,17 @@ function write(name) {
 				continue;
 
 			let user = entry[1], password = entry[2];
+			let account = entry_of('/etc/passwd', user), group = entry_of('/etc/group', user);
 
-			if (!has_entry('/etc/passwd', user) &&
-				!append('/etc/passwd', `${user}:x:1000:1000::/var:/bin/false`))
+			// A share user is an account and a group of its own, as an earlier
+			// push made them: never the system's (release-chain-hardening D6).
+			if ((account && account[2] != SHARE_ID) || (group && group[2] != SHARE_ID))
+				return failed(`smb: ${user} is a system account, not a share user`);
+
+			if (!account && !append('/etc/passwd', `${user}:x:${SHARE_ID}:${SHARE_ID}::/var:/bin/false`))
 				return false;
 
-			if (!has_entry('/etc/group', user) && !append('/etc/group', `${user}:x:1000:`))
+			if (!group && !append('/etc/group', `${user}:x:${SHARE_ID}:`))
 				return false;
 
 			if (!adduser(user, password))
@@ -609,6 +618,11 @@ function apply(name) {
 	if (write(name) && reload(name) && settle(name, before)) {
 		mkdir(STATE);
 		writefile(`${STATE}/${name}`, readfile(`${NEW}/${name}.sha256`) ?? '');
+
+		// Tailscale's auth key served its login, which tailscaled keeps: no
+		// restart and no later push needs it (release-chain-hardening D6).
+		if (name == 'tailscale')
+			unlink(TAILSCALE_KEY);
 
 		if (name == 'network')
 			online();

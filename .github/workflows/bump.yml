@@ -33,11 +33,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      # Its credentials push the branch. Without the secret the workflow's token
-      # checks out, enough to find that upstream has not moved.
-      - uses: actions/checkout@v7
+      # The workflow's token checks out and stays out of the checkout: only the
+      # step that pushes sees BUMP_PUSH_TOKEN (release-chain-hardening D3).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          token: ${{ secrets.BUMP_PUSH_TOKEN || github.token }}
+          persist-credentials: false
 
       - uses: ./.github/actions/nix
 

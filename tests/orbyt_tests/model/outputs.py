@@ -12,7 +12,7 @@ strict about unknown fields and types (``orbyt_tests.model.data``).
 
 import hashlib
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, PlainSerializer
 from pydantic_core import PydanticCustomError
@@ -54,11 +54,22 @@ class _Record(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
 
+class Stamp(_Record):
+    """The release a manifest was signed as.
+
+    That is its channel and its sequence, which grows with every release
+    (release-chain-hardening D5).
+    """
+
+    channel: Literal["stable", "candidate"]
+    sequence: Annotated[int, Field(ge=1)]
+
+
 class Manifest(_Record):
     """A build's manifest.
 
     It records which board was built, from what, with which flags, and
-    its files.
+    its files; a signed one, the release it was signed as.
     """
 
     board: str
@@ -78,6 +89,7 @@ class Manifest(_Record):
     kernel_version: str
     vermagic: str
     files: dict[str, Sha256]
+    release: Stamp | None = None
 
 
 class EmulationSource(_Record):

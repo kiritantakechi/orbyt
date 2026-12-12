@@ -1,12 +1,14 @@
-# Nix for every job (release-integrity D3): the Determinate installer of one
-# known release, so that what runs with the release keys, and every build, gets
-# the Nix of a known version. A newer installer is a change of source-tag here.
-# It enables nix-command and flakes in /etc/nix/nix.conf itself.
+# Nix for every job (release-integrity D3, release-chain-hardening D1): the
+# release of Nix that cachix/install-nix-action names, its installer checked
+# against the SHA-256 the action carries, from the action's commit alone. The
+# commit is the pin: Dependabot proposes a newer one, and a newer Nix is a
+# change of that one line. The installer enables nix-command and flakes, and
+# trusts the runner's user, whose emulator import (emulator-unpack) needs it.
 # A job that builds or emulates prepares the runner first, before Nix is
 # installed, so that the script runs directly rather than through just
 # (tooling-hygiene D2).
 name: Nix
-description: Install Nix with the pinned Determinate installer.
+description: Install the pinned release of Nix.
 inputs:
   prepare-runner:
     description: Prepare the runner for builds and the emulator first (scripts/runner-prepare.sh).
@@ -18,6 +20,7 @@ runs:
       shell: bash
       run: scripts/runner-prepare.sh
 
-    - uses: DeterminateSystems/nix-installer-action@v23
+    - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
       with:
-        source-tag: v3.23.3
+        # The boards' emulator has no use for KVM.
+        enable_kvm: false

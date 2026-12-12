@@ -121,6 +121,11 @@ github-audit *args:
 config-init directory:
     scripts/config-init.sh "$@"
 
+# Pin a router's SSH host key in the private configuration ($ORBYT_CONFIG_DIR)
+[group('ops')]
+config-trust host:
+    scripts/config-trust.sh "$@"
+
 # Push the private configuration ($ORBYT_CONFIG_DIR) to a router over SSH
 [group('ops')]
 config-push host *args:

@@ -3,9 +3,10 @@
 And the workflows: main's runs delete the caches of merged branches and
 closed pull requests, branch runs save caches only within the quota's
 room, the system test jobs run every test module once, runs cancel only
-what a newer commit superseded, and only the jobs that prepare their
-runner name the work volume. The cache scripts run against a stand-in gh
-(orbyt_tests.model.github); the rest reads .github/.
+what a newer commit superseded, only the jobs that prepare their runner
+name the work volume, every action is pinned to a commit, and no
+checkout keeps a credential. The cache scripts run against a stand-in
+gh (orbyt_tests.model.github); the rest reads .github/.
 """
 
 import itertools
@@ -35,7 +36,15 @@ if TYPE_CHECKING:
 CAPABILITY = "build/ci"
 WORKFLOWS = REPO_DIR / ".github" / "workflows"
 WORKFLOW = WORKFLOWS / "build.yml"
-NIX = REPO_DIR / ".github" / "actions" / "nix" / "action.yml"
+ACTIONS = REPO_DIR / ".github" / "actions"
+NIX = ACTIONS / "nix" / "action.yml"
+DEPENDABOT = REPO_DIR / ".github" / "dependabot.yml"
+# A step's action, and what follows it on its line.
+USES = re.compile(r"\buses:\s*(?P<action>\S+)(?P<comment>.*)$")
+# An action at a full commit (release-chain-hardening D1), and the
+# comment that names its release.
+PINNED = re.compile(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}")
+RELEASE_COMMENT = re.compile(r"\s+# v\d+(\.\d+)*")
 IMAGES = ("targets/*-factory.img.gz", "targets/*-sysupgrade.tar.gz")
 KMODS = "targets/packages/packages.adb"
 MIB = 1024 * 1024
@@ -398,8 +407,10 @@ def test_every_job_installs_the_one_pinned_nix() -> None:
         for step in yaml.safe_load(NIX.read_text(encoding="utf-8"))["runs"]["steps"]
         if "uses" in step
     ]
-    assert installer["uses"].startswith("DeterminateSystems/nix-installer-action@")
-    assert re.fullmatch(r"v\d+\.\d+\.\d+", installer["with"]["source-tag"])
+    # Its commit names the release of Nix and the installer's SHA-256
+    # (every action is pinned to a commit: below).
+    assert installer["uses"].startswith("cachix/install-nix-action@")
+    assert not {"install_url", "install_sha256"} & set(installer.get("with", {}))
     for path in WORKFLOWS.glob("*.yml"):
         for name, job in _workflow(path)["jobs"].items():
             steps = job.get("steps", [])
@@ -409,6 +420,52 @@ def test_every_job_installs_the_one_pinned_nix() -> None:
             )
             runs_nix = any(re.search(r"\bnix\b", step.get("run", "")) for step in steps)
             assert runs_nix == ("./.github/actions/nix" in uses), f"{path.name}: {name}"
+
+
+def _action_files() -> list[Path]:
+    """Return the workflows and the repository's own actions."""
+    return [*sorted(WORKFLOWS.glob("*.yml")), *sorted(ACTIONS.glob("*/action.yml"))]
+
+
+@spec(CAPABILITY, "Every action pinned to a commit", "Actions the workflows use")
+def test_every_action_is_pinned_to_a_commit() -> None:
+    pinned = []
+    for path in _action_files():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            used = USES.search(line)
+            if used is None or used["action"].startswith("./"):
+                continue
+            # A full commit, and the release it is, for the reader and
+            # for Dependabot.
+            assert PINNED.fullmatch(used["action"]), f"{path.name}: {line.strip()}"
+            assert RELEASE_COMMENT.fullmatch(used["comment"]), f"{path.name}: {line}"
+            pinned.append(path)
+    assert pinned
+    # Dependabot proposes newer commits for the workflows' actions and
+    # for those of the repository's own actions alike.
+    config = yaml.safe_load(DEPENDABOT.read_text(encoding="utf-8"))
+    (actions,) = [
+        update
+        for update in config["updates"]
+        if update["package-ecosystem"] == "github-actions"
+    ]
+    assert set(actions["directories"]) == {"/", "/.github/actions/*"}
+    assert actions["cooldown"]["default-days"] >= 7
+
+
+@spec(CAPABILITY, "No credential left in a checkout", "Checkouts of the workflows")
+def test_no_checkout_keeps_a_credential() -> None:
+    checkouts = [
+        (f"{path.name}: {name}", step)
+        for path in WORKFLOWS.glob("*.yml")
+        for name, job in _workflow(path)["jobs"].items()
+        for step in job.get("steps", [])
+        if step.get("uses", "").startswith("actions/checkout@")
+    ]
+    assert checkouts
+    for where, step in checkouts:
+        assert step["with"]["persist-credentials"] is False, where
+        assert "token" not in step["with"], where
 
 
 def _modules(path: Path) -> list[Path]:

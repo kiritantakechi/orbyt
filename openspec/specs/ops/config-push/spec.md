@@ -6,18 +6,22 @@ Defines how runtime configuration and secrets are stored, and how they are pushe
 ## Requirements
 
 ### Requirement: Secrets committed encrypted
-Secrets in the private config repository (PPPoE credentials, honk's subscriptions, nodes and native API token, WireGuard private keys, the Tailscale auth key, SMB user credentials, the Cloudflare API token, the Cloudflare Tunnel token) SHALL be committed in encrypted form. Plaintext SHALL appear only temporarily, in memory or in a temporary directory on the workstation performing the push, and on the device.
+Secrets in the private config repository (PPPoE credentials, honk's subscriptions, nodes and token, WireGuard keys, the Tailscale auth key, SMB credentials, Cloudflare's tokens) and the Pods' declarations SHALL be committed encrypted, and the repository SHALL ignore every file the push does not read. Plaintext SHALL appear only for a while, in memory or a temporary directory of the workstation that pushes, never on its work volume, and on the device.
 
 #### Scenario: Scan the private repository
 - **WHEN** the full history of the private config repository is checked with a secret scanner
 - **THEN** no plaintext secrets are found
 
+#### Scenario: A Pod in plain text
+- **WHEN** a Pod's declaration is in the private repository unencrypted
+- **THEN** the push stops before it changes the device, naming the file to encrypt
+
 ### Requirement: Secrets on the device for root alone
-On the device, the files a push writes for a secret outside the uci configuration (its upload, honk's configuration, Tailscale's auth key) SHALL be readable by root alone, and no secret SHALL appear on a command line; the push's temporary files SHALL be gone once the push ends, however it ends.
+On the device, the files a push writes for a secret outside the uci configuration (its upload, honk's configuration) SHALL be readable by root alone, and no secret SHALL appear on a command line. Tailscale's auth key SHALL be gone once its login succeeded, and the push's temporary files once the push ends, however it ends.
 
 #### Scenario: Secrets on the device
 - **WHEN** a push with a honk configuration, a Tailscale login, SMB users, a dynamic DNS service, a certificate and a tunnel has ended, successfully or not
-- **THEN** the push's temporary files were readable by root alone while they were there and are gone, honk's files and Tailscale's auth key are readable by root alone, no process was started with the Tailscale auth key, an SMB user's password, the Cloudflare API token or the tunnel's token among its arguments, the certificate's issuance and the tunnel's connector included, and each SMB user logs in with the password pushed
+- **THEN** the push's temporary files were readable by root alone while they were there and are gone, honk's files are readable by root alone, Tailscale's auth key is gone, no process was started with the Tailscale auth key, an SMB user's password, the Cloudflare API token or the tunnel's token among its arguments, the certificate's issuance and the tunnel's connector included, and each SMB user logs in with the password pushed
 
 ### Requirement: Repeatable push results
 Pushing the same configuration repeatedly SHALL produce the same result, and MUST NOT restart services whose configuration has not changed.
@@ -81,6 +85,17 @@ Pushes SHALL connect to the device with SSH key authentication and MUST NOT use 
 - **WHEN** a push changes a setting of the device's SSH server that restarts it, while another SSH session to the device is open
 - **THEN** the push goes on in its own session and pushes every service after the SSH server's, and the other session stays open
 
+### Requirement: Only the router whose host key is pinned
+The push tool SHALL connect to the router only when it presents the SSH host key pinned in the private repository. With another key, or with none pinned, the push MUST stop before it sends anything, and without a pinned key it SHALL name the command that pins one.
+
+#### Scenario: A router whose host key is not the pinned one
+- **WHEN** a push runs with a host key pinned other than the router's
+- **THEN** it stops before it sends anything, and the device is unchanged
+
+#### Scenario: No host key pinned
+- **WHEN** a push runs with no host key pinned
+- **THEN** it stops before it connects, naming `just config-trust` with the router's address
+
 ### Requirement: The proxy's native API only with a token
 The push tool MUST reject a honk configuration that enables the native API in any mode other than static-token mode, or that allows configuration writes through it, in every spelling honk takes a setting in, and one that sets a blank token.
 
@@ -121,6 +136,20 @@ The push tool SHALL validate all configuration to be pushed, including the honk 
 #### Scenario: A configuration that validates
 - **WHEN** a configuration with UCI changes, its secrets among them, validates, and the push finds every service unchanged
 - **THEN** the device holds no uncommitted UCI change, and none of the pushed secrets is in a file of the device's UCI change directory
+
+### Requirement: Values for a shell or an account in their form
+Before it changes the device, the push tool SHALL refuse a value that reaches a shell or an account unless it has its form: Tailscale's login server an `https` URL of letters, digits and `.:/_~-`, a share user's name a system user name, and each password a single non-empty line.
+
+#### Scenario: A value that would reach a shell or an account
+- **WHEN** a push names a login server with a shell's characters, a share user whose name is no user name, or a password over two lines
+- **THEN** it stops before it changes the device, naming the value's form
+
+### Requirement: Share users are accounts of their own
+A share user SHALL be an account of its own, with the shares' user and group ID. A push that names an existing account of the system, such as a service's, as a share user MUST leave that account unchanged and fail, its share configuration restored.
+
+#### Scenario: A share user named as a system account
+- **WHEN** a push names a system account, such as `network`, as an SMB user
+- **THEN** the account is unchanged, the push fails naming it, and the share configuration is restored
 
 ### Requirement: The network and honk pushed first
 A push SHALL apply the network's configuration before any other service's, and honk's next, then the others; after the network's, it SHALL wait up to a minute for the WAN to come up, so that every service after them reaches the internet over the WAN and through honk, as it will after the push. A WAN that does not come up SHALL be reported, and SHALL NOT fail the push.

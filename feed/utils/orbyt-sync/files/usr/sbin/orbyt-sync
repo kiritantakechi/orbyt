@@ -9,12 +9,14 @@
 # becomes current only once its manifest's signature verifies with
 # /etc/usign/keys, the manifest is of a build for the router's device and lists
 # its upgrade image and its indexes, these match it, and every index verifies
-# with /etc/apk/keys. The release is made of what was verified alone: the
-# manifest, the image it names and the package repository, whose archive may
-# hold regular files and directories under packages/ and targets/packages/ and
-# nothing else; it is on the disk before it becomes current (device-integrity
-# D3). The newest releases (orbyt-sync.main.keep) stay; apk installs from current
-# and orbyt-update upgrades to its image.
+# with /etc/apk/keys. Nor does a release the manifest was not signed for: one of
+# another channel, or one older than the current release, kept on the disk or
+# not (release-chain-hardening D5). The release is made of what was verified
+# alone: the manifest, the image it names and the package repository, whose
+# archive may hold regular files and directories under packages/ and
+# targets/packages/ and nothing else; it is on the disk before it becomes
+# current (device-integrity D3). The newest releases (orbyt-sync.main.keep)
+# stay; apk installs from current and orbyt-update upgrades to its image.
 set -eu
 # shellcheck source=../../../../orbyt-data/files/lib/functions/orbyt-data.sh
 . /lib/functions/orbyt-data.sh
@@ -37,6 +39,15 @@ die() {
 # (firmware-hygiene D5).
 setting() {
 	uci -q get "orbyt-sync.main.$1" || die "orbyt-sync.main.$1 is not set"
+}
+
+# admit <manifest.json>: go on only if the release may become current: signed
+# as a release of the channel, none older than the current one.
+admit() {
+	current="${REPO}/current/manifest.json"
+	[ -f "${current}" ] || current=
+	"${MANIFEST}" admit "$1" "${device}" "${channel}" ${current:+"${current}"} ||
+		die "${tag} is not taken on the ${channel} channel; the current release stays"
 }
 
 # shellcheck disable=SC2310 # a predicate: its status is its answer
@@ -101,6 +112,7 @@ if [ ! -d "${release}" ]; then
 		die "${tag}: the manifest is incomplete"
 	usign -V -q -m "${verified}/manifest.json" -x "${verified}/manifest.json.sig" \
 		-P /etc/usign/keys || die "${tag}: manifest.json is not signed by a trusted key"
+	admit "${verified}/manifest.json"
 	image=$("${MANIFEST}" image "${verified}/manifest.json" "${device}") ||
 		die "${tag}: manifest.json does not describe a release for ${device}"
 	if [ ! -f "${incoming}/${image}" ] || [ -L "${incoming}/${image}" ]; then
@@ -146,6 +158,8 @@ if [ ! -d "${release}" ]; then
 	# directory, which no later sync checks again, short of its files.
 	sync
 	mv "${verified}" "${release}"
+else
+	admit "${release}/manifest.json"
 fi
 
 sync

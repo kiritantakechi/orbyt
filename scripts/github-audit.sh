@@ -5,7 +5,10 @@
 #  - the release-signing environment waits for a reviewer's approval before any
 #    job that uses it runs, and only main and bump/* may deploy to it;
 #  - main's rules require the checks check and upgrade-drill, so no bump is
-#    merged unless its candidate passed the drill;
+#    merged unless its candidate passed the drill, and forbid deleting main and
+#    every push to it that is not a fast-forward;
+#  - an active tag ruleset forbids moving or deleting the release tags, r*
+#    (release-chain-hardening D8);
 #  - the secret BUMP_PUSH_TOKEN exists, the token the weekly bump pushes and
 #    opens its pull request with, so that the branch's build runs (its name only:
 #    no one reads a secret's value). Reading the repository's secrets needs
@@ -21,6 +24,9 @@ ENVIRONMENT=release-signing
 # The branches that may deploy to it, as gh lists them: sorted, one line.
 BRANCHES="bump/* main"
 CHECKS="check upgrade-drill"
+# What main's rules forbid, by the rules' types.
+FORBIDDEN="deletion non_fast_forward"
+RELEASE_TAGS='refs/tags/r*'
 PUSH_SECRET=BUMP_PUSH_TOKEN
 
 repository=${1:-$(github_repository)}
@@ -59,15 +65,42 @@ else
 	fi
 fi
 
-required=$(gh api "repos/${repository}/rules/branches/main" \
-	--jq '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context] | join(" ")' \
-	2>/dev/null) || required=
+rules=$(gh api "repos/${repository}/rules/branches/main" 2>/dev/null) || rules='[]'
+required=$(printf '%s' "${rules}" |
+	jq -r '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context] | join(" ")')
 for check in ${CHECKS}; do
 	case " ${required} " in
 		*" ${check} "*) pass "main requires ${check}" ;;
 		*) fail "main does not require ${check}" ;;
 	esac
 done
+types=$(printf '%s' "${rules}" | jq -r '[.[].type] | join(" ")')
+for rule in ${FORBIDDEN}; do
+	case " ${types} " in
+		*" ${rule} "*) pass "main's rules include ${rule}" ;;
+		*) fail "main's rules lack ${rule}" ;;
+	esac
+done
+
+# The release tags: an active tag ruleset that names them, excludes nothing,
+# and forbids both moving (update) and deleting them.
+rulesets=$(gh api "repos/${repository}/rulesets" \
+	--jq '.[] | select(.target == "tag" and .enforcement == "active") | .id' 2>/dev/null) || rulesets=
+protected=
+for id in ${rulesets}; do
+	protected=$(gh api "repos/${repository}/rulesets/${id}" 2>/dev/null |
+		jq -r --arg tags "${RELEASE_TAGS}" '
+			select((.conditions.ref_name.include | any(. == $tags or . == "~ALL"))
+				and (.conditions.ref_name.exclude // [] | length == 0)
+				and ([.rules[].type] as $types | all("deletion", "update"; IN($types[]))))
+			| .name') || protected=
+	[ -z "${protected}" ] || break
+done
+if [ -n "${protected}" ]; then
+	pass "the release tags (${RELEASE_TAGS}) can be neither moved nor deleted (ruleset ${protected})"
+else
+	fail "no active tag ruleset keeps the release tags (${RELEASE_TAGS}) from being moved or deleted"
+fi
 
 # The secret itself, or else the list of secrets: readable, it lacks the secret.
 if gh api "repos/${repository}/actions/secrets/${PUSH_SECRET}" >/dev/null 2>&1; then
