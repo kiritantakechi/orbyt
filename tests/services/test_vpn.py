@@ -283,7 +283,9 @@ def _probe_or_none(peer: Netns, host: str) -> dict[str, object] | None:
 @spec(CAPABILITY, "Mark bit registration", "Check the allocation table")
 def test_tailscale_marks_are_registered(remote: Online, tailnet: Tailnet) -> None:
     del tailnet  # logged in: its firewall rules are in place
-    rows = [line.split("\t") for line in MARKS.read_text().splitlines()[1:]]
+    rows = [
+        line.split("\t") for line in MARKS.read_text(encoding="utf-8").splitlines()[1:]
+    ]
     (mask,) = (int(row[0], 16) for row in rows if row[1] == "tailscale")
     subprocess.run([MARKS_CHECK], check=True, capture_output=True)
     # The marks tailscaled's own nftables rules set and match lie within

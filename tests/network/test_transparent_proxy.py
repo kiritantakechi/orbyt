@@ -437,7 +437,7 @@ def test_luci_save_hot_reloads(proxy_restored: Online) -> None:
     pings = subprocess.Popen(
         online.client().argv("ping", "-i", "0.1", "-W", "1", DIRECT_TARGET[0]),
         stdout=subprocess.PIPE,
-        text=True,
+        encoding="utf-8",
     )
     try:
         # The edit LuCI makes, then its save: the proxied target now

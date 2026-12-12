@@ -49,7 +49,7 @@ def test_patch_queue_leaves_target_mk_alone() -> None:
     changed = {
         line.split()[3].removeprefix("b/")
         for patch in PATCHES.glob("*.patch")
-        for line in patch.read_text().splitlines()
+        for line in patch.read_text(encoding="utf-8").splitlines()
         if line.startswith("diff --git ")
     }
     assert changed

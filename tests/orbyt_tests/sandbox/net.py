@@ -694,9 +694,10 @@ class Network(AbstractContextManager["Network"]):
         home.mkdir(parents=True)
         etc.mkdir()
         (etc / "passwd").write_text(
-            f"root:x:0:0::{home}:/bin/sh\nnobody:x:0:0::/var/empty:/bin/false\n"
+            f"root:x:0:0::{home}:/bin/sh\nnobody:x:0:0::/var/empty:/bin/false\n",
+            encoding="utf-8",
         )
-        (etc / "group").write_text("root:x:0:\nnogroup:x:0:\n")
+        (etc / "group").write_text("root:x:0:\nnogroup:x:0:\n", encoding="utf-8")
         isp.configure(etc / "ppp", self.layout.namespace("isp"))
         internet.configure(self.layout)
         for name in ("passwd", "group", "ppp", "hosts"):

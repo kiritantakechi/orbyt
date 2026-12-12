@@ -119,7 +119,7 @@ def test_the_manifest_describes_the_build(
     index = subprocess.run(
         ["apk", "adbdump", build_output / KMODS],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=True,
     ).stdout
     kernels = set(re.findall(r"kernel=([^\s\"']+)", index))
@@ -147,8 +147,8 @@ def test_the_commit_a_build_names(tmp_path: Path, change: str) -> None:
     repository = tmp_path / "repository"
     repository.mkdir()
     git.run(repository, "init", "-q")
-    (repository / ".gitignore").write_text("ignored\n")
-    (repository / "tracked").write_text("committed\n")
+    (repository / ".gitignore").write_text("ignored\n", encoding="utf-8")
+    (repository / "tracked").write_text("committed\n", encoding="utf-8")
     git.run(repository, "add", ".")
     git.run(
         repository,
@@ -162,7 +162,7 @@ def test_the_commit_a_build_names(tmp_path: Path, change: str) -> None:
     )
     commit = git.run(repository, "rev-parse", "HEAD")
     for name in written:
-        (repository / name).write_text("written\n")
+        (repository / name).write_text("written\n", encoding="utf-8")
     if staged:
         git.run(repository, "add", *written)
     result = library("manifest", 'source_commit "$1"', str(repository))
@@ -508,7 +508,7 @@ def test_the_drill_check_decides_from_the_results() -> None:
         result = subprocess.run(
             [REPO_DIR / "scripts" / "drill-check.sh", system_test, sign, drill],
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
         )
         drilled = drill == "success" or sign == drill == "skipped"

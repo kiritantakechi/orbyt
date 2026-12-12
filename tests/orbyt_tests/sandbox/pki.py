@@ -85,7 +85,8 @@ def issue(directory: Path, names: Sequence[str], addresses: Sequence[str]) -> Pk
     )
     extensions = directory / "server.ext"
     extensions.write_text(
-        f"subjectAltName={alternatives}\nextendedKeyUsage=serverAuth\n"
+        f"subjectAltName={alternatives}\nextendedKeyUsage=serverAuth\n",
+        encoding="utf-8",
     )
     _openssl(
         "req", *key, "-keyout", pki.key, "-out", directory / "server.csr",

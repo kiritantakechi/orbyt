@@ -69,7 +69,8 @@ def configure(layout: Layout) -> pki.Pki:
     inet.mkdir(parents=True, exist_ok=True)
     (layout.etc / "hosts").write_text(
         "127.0.0.1 localhost\n::1 localhost\n"
-        + "".join(f"{address} {name}\n" for name, address in SERVERS)
+        + "".join(f"{address} {name}\n" for name, address in SERVERS),
+        encoding="utf-8",
     )
     # JSON is YAML too: both servers read YAML configuration files.
     registry = {
@@ -84,11 +85,11 @@ def configure(layout: Layout) -> pki.Pki:
             },
         },
     }
-    (inet / "registry.yml").write_text(json.dumps(registry, indent=1))
+    (inet / "registry.yml").write_text(json.dumps(registry, indent=1), encoding="utf-8")
     # skopeo wants a signature policy; the sandbox's own test images are
     # unsigned.
     (inet / "policy.json").write_text(
-        json.dumps({"default": [{"type": "insecureAcceptAnything"}]})
+        json.dumps({"default": [{"type": "insecureAcceptAnything"}]}), encoding="utf-8"
     )
     headscale = {
         "server_url": f"https://{HEADSCALE[0]}",
@@ -124,7 +125,9 @@ def configure(layout: Layout) -> pki.Pki:
         "unix_socket": str(inet / "headscale.sock"),
         "unix_socket_permission": "0770",
     }
-    (inet / "headscale.yaml").write_text(json.dumps(headscale, indent=1))
+    (inet / "headscale.yaml").write_text(
+        json.dumps(headscale, indent=1), encoding="utf-8"
+    )
     # Pebble serves ACME on the HTTPS port; the ports it would validate
     # HTTP-01 and TLS-ALPN-01 on are the standard ones, which no test
     # uses.
@@ -146,5 +149,5 @@ def configure(layout: Layout) -> pki.Pki:
             },
         }
     }
-    (inet / "pebble.json").write_text(json.dumps(pebble, indent=1))
+    (inet / "pebble.json").write_text(json.dumps(pebble, indent=1), encoding="utf-8")
     return certificates

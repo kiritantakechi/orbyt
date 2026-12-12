@@ -40,7 +40,7 @@ def test_keys_sign_and_their_keyring_verifies(tmp_path: Path, index: Path) -> No
     )
 
     message = tmp_path / "message"
-    message.write_text("signed")
+    message.write_text("signed", encoding="utf-8")
     subprocess.run(["usign", "-S", "-m", message, "-s", keys.firmware], check=True)
     assert (
         _returncode(

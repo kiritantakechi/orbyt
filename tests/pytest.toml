@@ -20,3 +20,11 @@ testpaths = ["."]
 norecursedirs = [".*", "__pycache__"]
 python_files = ["test_*.py"]
 junit_family = "xunit2"
+# Every text I/O of the tests names its encoding: their Python warns where one
+# does not (PYTHONWARNDEFAULTENCODING, scripts/lib/core.sh), an error in the
+# tests' own modules, the harness's and every suite's, and nothing in their
+# dependencies'. The last matching line wins.
+filterwarnings = [
+    "ignore::EncodingWarning",
+    'error::EncodingWarning:(conftest|orbyt_tests|build|firmware|network|ops|quality|release|services|storage|testing|unit)(\.|$)',
+]

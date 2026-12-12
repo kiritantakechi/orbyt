@@ -168,7 +168,7 @@ class ConfigRepository:
         return subprocess.run(
             [SCRIPTS / "config-push.sh", host, "--identity", identity],
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
             env=self.environment(),
             timeout=PUSH_TIMEOUT,

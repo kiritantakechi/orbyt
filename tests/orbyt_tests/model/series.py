@@ -35,16 +35,18 @@ class Series:
         self.patches = root / "patches"
         self.repo.mkdir()
         self.git("init", "-q")
-        (self.repo / ".gitignore").write_text("*.o\n")
+        (self.repo / ".gitignore").write_text("*.o\n", encoding="utf-8")
         for name in ("a", "b", "c"):
-            (self.repo / f"{name}.txt").write_text(f"{name}\none\ntwo\n")
+            (self.repo / f"{name}.txt").write_text(
+                f"{name}\none\ntwo\n", encoding="utf-8"
+            )
         self.git("add", ".")
         self.git("commit", "-q", "-m", "base")
         self.base = self.git("rev-parse", "HEAD")
-        (self.repo / "a.txt").write_text("a\none\ntwo, patched\n")
+        (self.repo / "a.txt").write_text("a\none\ntwo, patched\n", encoding="utf-8")
         self.git("commit", "-q", "-a", "-m", "patch a")
-        (self.repo / "b.txt").write_text("b\none\ntwo, patched\n")
-        (self.repo / "d.txt").write_text("d\n")
+        (self.repo / "b.txt").write_text("b\none\ntwo, patched\n", encoding="utf-8")
+        (self.repo / "d.txt").write_text("d\n", encoding="utf-8")
         self.git("add", "d.txt")
         self.git("commit", "-q", "-a", "-m", "patch b")
         self.git("format-patch", "-q", "-2", "-o", str(self.patches))

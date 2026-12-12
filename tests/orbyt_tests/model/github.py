@@ -78,7 +78,7 @@ def install(directory: Path, repository: Repository) -> Path:
     directory.mkdir(exist_ok=True)
     described = directory / "github.json"
     command = shlex.join([sys.executable, "-I", "-m", FAKE_GH, str(described)])
-    (directory / "gh").write_text(f'#!/bin/sh\nexec {command} "$@"\n')
+    (directory / "gh").write_text(f'#!/bin/sh\nexec {command} "$@"\n', encoding="utf-8")
     (directory / "gh").chmod(0o755)
     described.write_text(
         json.dumps({"repository": REPOSITORY, "head": HEAD, **asdict(repository)}),
@@ -101,7 +101,7 @@ def run_script(
     result = subprocess.run(
         [SCRIPTS / script, *args],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
         env={
             **os.environ,
