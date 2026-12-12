@@ -67,16 +67,16 @@ loaded_modules() (
 	done
 )
 
-# Fail before anything touches the filesystem when the host cannot build:
-# BTF (pahole) and mold are unavailable on macOS hosts.
+# require_linux: fail before anything touches the filesystem when the host
+# cannot build: BTF (pahole) and mold are unavailable on macOS hosts.
 require_linux() (
 	os=$(uname -s)
 	[ "${os}" = Linux ] ||
 		die "builds run only on Linux; use the OrbStack NixOS VM or CI (see docs/dev-setup.md)"
 )
 
-# Fail unless the script runs as root, which mounting the work volume and
-# preparing the host for the sandbox need.
+# require_root: fail unless the script runs as root, which mounting the work
+# volume and preparing the host for the sandbox need.
 require_root() (
 	uid=$(id -u)
 	[ "${uid}" -eq 0 ] || die "run as root"
@@ -113,6 +113,7 @@ scratch_dir() {
 		die "cannot make a scratch directory in ${scratch_root}"
 	# shellcheck disable=SC2064 # the directory as it is now
 	trap "${2:+$2; }rm -rf '${scratch}'" EXIT
+	trap 'exit 129' HUP
 	trap 'exit 130' INT
 	trap 'exit 143' TERM
 }

@@ -172,6 +172,12 @@ def test_a_wrong_password_gets_no_shell(served: Online) -> None:
         router.run(f"cp -p {SHADOW_KEPT} {SHADOW} && rm {SHADOW_KEPT}")
 
 
+def _verified(online: Online, port: int, certificate: Path) -> dict[str, object] | None:
+    """Return what a LAN client sees at ``port`` once it verifies."""
+    seen = terminal.served_certificate(online, port, certificate)
+    return seen if seen["verified"] else None
+
+
 @spec(
     CAPABILITY,
     "Served as the web interface is",
@@ -198,12 +204,6 @@ def test_a_tls_instance_serves_the_web_server_s_certificate(
             terminal.PORT,
             terminal.TLS_PORT,
         }
-
-
-def _verified(online: Online, port: int, certificate: Path) -> dict[str, object] | None:
-    """Return what a LAN client sees at ``port`` once it verifies."""
-    seen = terminal.served_certificate(online, port, certificate)
-    return seen if seen["verified"] else None
 
 
 @spec(CAPABILITY, "Served as the web interface is", "A new certificate")

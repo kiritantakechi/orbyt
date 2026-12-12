@@ -17,6 +17,7 @@ use upstream
 
 SUMMARY=50
 
+# usage: fail, naming the arguments the script takes.
 usage() {
 	die "usage: upstream-bump <description> [--lock <file>] [--source <name>]"
 }

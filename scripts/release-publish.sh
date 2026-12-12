@@ -29,6 +29,7 @@ set -eu
 . "$(dirname -- "$0")/lib/core.sh"
 use boards manifest runs upstream
 
+# usage: fail, naming the arguments the script takes.
 usage() {
 	die "usage: release-publish <signed> <release> [--boards <id>,...] [--lock <file>] [--upload]"
 }

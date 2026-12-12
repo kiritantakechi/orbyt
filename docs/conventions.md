@@ -15,8 +15,9 @@ The "Check name" column in the table below uses the names that `scripts/check.sh
 | All text: UTF-8, LF, final newline, no trailing whitespace, indent style (`.editorconfig`) | `editorconfig-checker` | — |
 | No secrets in history or in files about to be committed | `gitleaks` | — |
 | Build steps must not execute or apply downloaded content, and must not modify upstream files in place with `sed -i` | `forbidden-patterns` | — |
-| Script skeleton, and one-to-one naming between scripts and just recipes | `skeleton` | — |
+| Script skeleton, and one-to-one naming between scripts and just recipes; a comment naming every shell function; an init script's opening (see Device code) | `skeleton` | — |
 | Shell library: every script and module loads the modules whose functions it calls, and every library function has a caller | `modules` | — |
+| A module's functions in order: each defined before the first function that calls it, in the tests' Python and in the scripts and modules (see Order and naming in a module) | `order` | — |
 | Packet marks of the configuration templates against `config/marks.tsv` | `marks` | — |
 | Board descriptions against their schema (`boards/*.json`) | `board-schema` | — |
 | Python format (`tests/`) | `ruff-format` | `ruff format` |
@@ -61,6 +62,9 @@ What the scripts and modules under `scripts/` say one way:
 - **Printing a value** takes `printf '%s\n'`; `echo` prints fixed text only, since `echo` treats a value that starts with `-` or holds a backslash differently from shell to shell.
 - **A flag** that a script keeps for itself holds `0` or `1` and is tested with `-eq`; a value from outside, an argument, a variable of the environment or a setting, is compared as the string it is.
 - **An order that matters**, a list that is printed, compared or checksummed, comes from `LC_ALL=C sort`, so that every host sorts alike; the awk programs beside the modules run under `LC_ALL=C` too.
+- **A function** is introduced by a comment whose first line names it, then its arguments and what it does: `# die <text> [lines]: fail with an error`.
+- **Options** that all take a value are read in one loop that checks each has its value first, `[ "$#" -ge 2 ] || usage`, and shifts both (`upstream-bump.sh`); a flag among them shifts alone, and an option beside it checks its value in its own branch (`release-publish.sh`).
+- **A signal** ends a script that cleans up on its way out as it would end a shell: `HUP` with 129, `INT` with 130, `TERM` with 143 (`scratch_dir`).
 - **A suppression says why**, here and in every other file: a shellcheck directive, a `noqa` or a `ty: ignore` gives its reason after a second `#` on its line, or in the comment above it when the line cannot hold it. Of a run of the same directive, as on an init script's `START`, `STOP` and `USE_PROCD`, the first gives it.
 
 ## Naming
@@ -81,14 +85,14 @@ The scripts' shared functions live in `scripts/lib/`, one module per domain. A s
 |---|---|
 | `core` | The repository's place (`REPO_DIR`), messages (`die`, `info`, and `message`, which both print through), `use` and `loaded_modules`, the host and environment guards (`require_linux`, `require_root`, `ensure_fhs`), the build tree (`workdir_tree`), a script's scratch directory (`scratch_dir`), the build's job count (`build_jobs`), the repository's files (`repo_files`, `format_files`), the tests' virtual environment, the quality tools' prelude |
 | `boards` | The board descriptions (`BOARDS_DIR`, `board_ids`, `board_field`, `require_board`) and the table of them the A/B hooks read |
-| `tree` | The build tree's files: links into it, files written only when they change, the one path a pattern names (`sole_path`), its configuration, read as its option lines (`config_options`), and the packages it no longer builds, and moving its checkout |
+| `tree` | The build tree's files: links into it, files written only when they change, the one path a pattern names (`sole_path`), a value its makefiles evaluate (`makefile_value`), its configuration, read as its option lines (`config_options`), and the packages it no longer builds, and moving its checkout |
 | `seeds` | A configuration composed from a profile's and a board's seeds; the LAN's address and subnet, which the system seed sets |
 | `cache` | The compiler caches the tree links to: running them, their statistics and their trimming |
 | `toolchain` | What a toolchain was built with, which part of it its record no longer names, and the stages of a build that built any of it |
 | `timing` | A build's time log, and the report of where its time went |
 | `warnings` | The UB-indicative warnings (`UB_WARNINGS`): read from a build's logs, recorded, and gathered for an image |
 | `upstream` | The sources pinned in `upstream.lock` (`LOCK_FILE`), fetched and patched |
-| `manifest` | A build's manifest: the commit it was built from, its writer and its facts, and the check and checksums of the files it lists |
+| `manifest` | A build's manifest: the commit it was built from, its writer, its facts and the compiler flags it records (`manifest_flags`), and the check and checksums of the files it lists |
 | `runs` | Which changes run the build workflow, read from the workflow's own path list, and which commits a newer run supersedes |
 | `github` | The GitHub repository the scripts talk to: CI's, or the clone's own |
 
@@ -113,7 +117,7 @@ The code that runs on the router, in busybox's shell, in ucode and as procd's in
 - **A command fails one way**: a shell command with its `die`, a ucode program with its `fail(message)`, each naming the command on standard error and leaving with status 1. Busybox has one `echo`, which prints values there as well.
 - **Structured data is ucode's**: JSON, a manifest or what ubus answers is read in ucode, never with jsonfilter, jshn or the package manager's files (`forbidden-patterns`).
 - **A ucode program or module** starts with `'use strict';` after its header comment (but the metrics exporter's collectors, fragments that it runs in its own scope), names its fixed values, paths, patterns and limits, in capitals with `const` and its variables with `let`, and writes strings in single quotes and arrays with a space inside the brackets (`[ 'reboot' ]`), as LuCI's own code does. Above every function, a comment names it with its arguments and says what it does: `// fail(message): say what went wrong, and stop.`
-- **An init script** names itself and its purpose on the line after the shebang, then sets `START`, `STOP` and `USE_PROCD`, in that order.
+- **An init script** names itself and its purpose on the line after the shebang, then sets `START`, `STOP` if the service stops, and `USE_PROCD`, in that order, within its first eleven lines: rpcd's list of services reads no further, and says nothing of whether a service runs when it finds no `USE_PROCD` there. What more its header has to say, and what it sources, follows them.
 - **A package whose installed files change** moves up one `PKG_RELEASE` in the same change, so that the version on the router tells which files it holds; a LuCI package takes its version from luci.mk.
 
 ## Test harness layers
@@ -139,12 +143,12 @@ Every text I/O of the tests names its encoding, `encoding="utf-8"`, and a proces
 
 ## Order and naming in a module
 
-Every shell library module and every harness module reads top-down, in this order:
+Every script and module of the shell, every harness module and every test module reads top-down, in this order:
 
 1. what it is for: its header comment, or its docstring;
 2. what it depends on: its `use` line, or its imports;
 3. its constants;
-4. its functions, each helper before the first function that calls it, so that a reader meets nothing undefined.
+4. its functions, each helper before the first function that calls it, so that a reader meets nothing undefined; `order` fails on one that comes after its caller.
 
 A harness module's constants cannot be written to, since its threads share them: a mapping is a `frozendict`, a set a `frozenset`, a sequence a tuple, and a function that takes one reads it as a `Mapping`. A record is a dataclass with `slots=True`, frozen unless the test fills it in as it goes.
 

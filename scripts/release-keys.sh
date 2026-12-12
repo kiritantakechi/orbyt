@@ -28,6 +28,7 @@ ENVIRONMENT=release-signing
 # follows (RFC 8410), as printf's octal escapes.
 ED25519_PKCS8='\060\056\002\001\000\060\005\006\003\053\145\160\004\042\004\040'
 
+# usage: fail, naming the arguments the script takes.
 usage() {
 	die "usage: release-keys <directory> [--upload] [--keyring <dir>]"
 }
@@ -114,9 +115,11 @@ firmware_key() (
 	printf 'etc/usign/keys/%s\n' "${id}"
 )
 
-# Until the keys are in place, a failure takes everything made with it.
 complete=0
 trusted=
+# finish: until the keys are in place (complete), a failure takes everything
+# made with it: the directory and the trust anchors put in the keyring
+# (trusted).
 finish() {
 	[ "${complete}" -eq 0 ] || return 0
 	rm -rf "${directory}"
@@ -125,7 +128,9 @@ finish() {
 	done
 }
 trap finish EXIT
-trap 'exit 1' HUP INT TERM
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 umask 077
 mkdir -p "${directory}"

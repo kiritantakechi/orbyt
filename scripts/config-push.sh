@@ -33,6 +33,7 @@ set -eu
 use seeds
 umask 077
 
+# usage: fail, naming the arguments the script takes.
 usage() {
 	die "usage: config-push <host> [--identity <key>]"
 }
@@ -41,11 +42,14 @@ usage() {
 host=$1
 shift
 identity=
-case "$#:${1:-}" in
-	0:) ;;
-	2:--identity) identity=$2 ;;
-	*) usage ;;
-esac
+while [ "$#" -gt 0 ]; do
+	[ "$#" -ge 2 ] || usage
+	case "$1" in
+		--identity) identity=$2 ;;
+		*) usage ;;
+	esac
+	shift 2
+done
 config=${ORBYT_CONFIG_DIR:-}
 [ -n "${config}" ] && [ -d "${config}" ] || die "ORBYT_CONFIG_DIR does not name the configuration repository"
 known_hosts="${config}/known_hosts"

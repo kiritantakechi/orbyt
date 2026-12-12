@@ -61,6 +61,7 @@ runtime-evaluated-base-classes = ["pydantic.BaseModel"]
 "orbyt_tests/model/boards.py" = ["T201"]
 "orbyt_tests/model/coverage.py" = ["T201"]
 "orbyt_tests/model/lib_check.py" = ["T201"]
+"orbyt_tests/model/order_check.py" = ["T201"]
 
 [format]
 preview = false

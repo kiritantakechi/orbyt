@@ -345,6 +345,11 @@ def wan_holds(
     return True
 
 
+def proxy_pid(router: Router) -> str:
+    """Return the pid of the running honk, or an empty string."""
+    return router.run("pidof honk-core || true")
+
+
 def wan_datapath(router: Router) -> tuple[Mapping[str, list[str]], ...]:
     """Return what pppoe-wan should hold now.
 
@@ -714,11 +719,6 @@ class Online:
             _part("ISP pppd log", partial(self.isp.log, ISP_LOG_LINES)),
         ]
         return "\n".join(parts)
-
-
-def proxy_pid(router: Router) -> str:
-    """Return the pid of the running honk, or an empty string."""
-    return router.run("pidof honk-core || true")
 
 
 def wait_proxy(router: Router, *, replacing: str = "") -> None:

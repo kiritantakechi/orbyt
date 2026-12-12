@@ -7,7 +7,10 @@ set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
 
-CHECKS='shfmt shellcheck nixfmt actionlint editorconfig-checker gitleaks forbidden-patterns skeleton modules marks board-schema ruff-format ruff-check ty tach spec-coverage'
+CHECKS='shfmt shellcheck nixfmt actionlint editorconfig-checker gitleaks forbidden-patterns skeleton modules order marks board-schema ruff-format ruff-check ty tach spec-coverage'
+# rpcd's list of services reads an init script's START, STOP and USE_PROCD from
+# its first lines alone (rc.c), as many as this.
+RC_SETTINGS_LINES=11
 requested=$*
 for name in ${requested}; do
 	case " ${CHECKS} " in
@@ -73,8 +76,10 @@ complain() {
 	status=1
 }
 
-# skeleton: every script follows the skeleton of r4s-build-foundation D12, and scripts and just
-# recipes pair up one to one by name.
+# skeleton: every script follows the skeleton of r4s-build-foundation D12, and
+# scripts and just recipes pair up one to one by name; a comment that names
+# each of their functions introduces it; an init script names itself and sets
+# what rpcd reads where rpcd reads it.
 skeleton() {
 	status=0
 	recipes=$(just --summary)
@@ -118,6 +123,57 @@ skeleton() {
 		[ "${recipe}" = default ] || [ -f "scripts/${recipe}.sh" ] ||
 			complain "recipe ${recipe} has no script scripts/${recipe}.sh"
 	done
+	# A function of the scripts and modules: the first line of the comment above
+	# it is '# <name> [args]: ...'.
+	for where in scripts/*.sh scripts/lib/*.sh; do
+		unnamed=$(awk '
+			/^[a-z_][a-z0-9_]*\(\) [({]$/ {
+				name = substr($0, 1, index($0, "(") - 1)
+				if (index(first " ", "# " name " ") != 1 && index(first, "# " name ":") != 1)
+					print name
+			}
+			/^#/ {
+				if (first == "")
+					first = $0
+				next
+			}
+			{ first = "" }
+		' "${where}")
+		for name in ${unnamed}; do
+			complain "${name}() needs a comment above it that starts '# ${name}', its arguments and what it does"
+		done
+	done
+	# An init script: its name and purpose on the line after the shebang, then
+	# START, STOP if it stops at all, and USE_PROCD, where rpcd reads them.
+	for where in $(printf '%s\n' "${files}" | grep -E '^(feed|files)/'); do
+		shebang=$(sed -n 1p "${where}")
+		[ "${shebang}" = '#!/bin/sh /etc/rc.common' ] || continue
+		name=${where##*/}
+		if [ "${name}" = init ]; then
+			name=${where%/files/init}
+			name=${name##*/}
+		fi
+		purpose=$(sed -n 2p "${where}")
+		case "${purpose}" in
+			"# ${name}: "*) ;;
+			*) complain "line 2 must be '# ${name}: <purpose>'" ;;
+		esac
+		settings=$(awk -v lines="${RC_SETTINGS_LINES}" '
+			/^(START|STOP|USE_PROCD)=/ {
+				name = substr($0, 1, index($0, "=") - 1)
+				order = order " " name
+				if (NR > lines)
+					late = late " " name
+			}
+			END {
+				if (order != " START USE_PROCD" && order != " START STOP USE_PROCD")
+					print "sets" order ", not START, STOP if it stops, and USE_PROCD in that order"
+				if (late != "")
+					print "sets" late " past line " lines ", where rpcd no longer reads"
+			}
+		' "${where}")
+		[ -z "${settings}" ] || complain "${settings}"
+	done
 	return "${status}"
 }
 
@@ -152,6 +208,8 @@ run() {
 	run skeleton skeleton
 	# The shell library: every script loads what it calls, and no function is dead.
 	run modules uv run --directory tests --locked lib-check
+	# Every module reads top-down: a function before the first that calls it.
+	run order uv run --directory tests --locked order-check
 	run marks "${REPO_DIR}/scripts/marks.sh"
 	run board-schema uv run --directory tests --locked board-schema
 	run ruff-format uv run --directory tests --locked ruff format --check

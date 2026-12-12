@@ -5,16 +5,16 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=einat
 PKG_VERSION:=0.2.0
-PKG_RELEASE:=2
+PKG_RELEASE:=3
 
 PKG_SOURCE:=einat-ebpf-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/EHfive/einat-ebpf/tar.gz/refs/tags/v$(PKG_VERSION)?
 PKG_HASH:=9ce37e1415bced8d9ba8676894faa6f5535c4a884fceedb7fcdd0da54f5682a6
 PKG_BUILD_DIR:=$(BUILD_DIR)/einat-ebpf-$(PKG_VERSION)
 
+PKG_MAINTAINER:=kiritantakechi <kiritantakechi@gmail.com>
 PKG_LICENSE:=GPL-2.0-or-later GPL-2.0-only
 PKG_LICENSE_FILES:=LICENSE
-PKG_MAINTAINER:=kiritantakechi <kiritantakechi@gmail.com>
 
 # libbpf only for the BPF helper headers of the BPF object: the loader is Aya.
 PKG_BUILD_DEPENDS:=rust/host libbpf bpf-headers

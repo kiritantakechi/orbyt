@@ -15,6 +15,21 @@ source_commit() (
 	printf '%s\n' "${commit}${changes:+-dirty}"
 )
 
+# manifest_files_check <manifest.json>: fail unless the manifest lists files, each
+# by a plain path inside its build with its sha256 (release-integrity D2). A
+# plain path has no leading slash, no empty, . or .. component, and nothing but
+# letters, digits and ._+~- between its slashes, so that a script may read,
+# copy and sign a file by its name and stays inside the build.
+manifest_files_check() (
+	jq -e '
+		.files | type == "object" and length > 0 and all(
+			to_entries[];
+			(.key | test("\\A[A-Za-z0-9._+~-]+(/[A-Za-z0-9._+~-]+)*\\z")
+				and (split("/") | all(. != "." and . != "..")))
+			and (.value | type == "string" and test("\\A[0-9a-f]{64}\\z")))
+	' "$1" >/dev/null || die "$1 lists a file that is no plain path inside its build, or no sha256 of one"
+)
+
 # manifest_write <dir> [<list>]: write <dir>/manifest.json, the object on the
 # standard input with files the sha256 of each file <list> names, one path in
 # <dir> on each line, or of every file in <dir> but the manifest itself, and
@@ -58,21 +73,6 @@ manifest_fact() (
 # which name the directories of the machine that built it.
 manifest_flags() (
 	tr ' ' '\n' | grep -v -e '-prefix-map=' -e '^$' | paste -sd ' ' -
-)
-
-# manifest_files_check <manifest.json>: fail unless the manifest lists files, each
-# by a plain path inside its build with its sha256 (release-integrity D2). A
-# plain path has no leading slash, no empty, . or .. component, and nothing but
-# letters, digits and ._+~- between its slashes, so that a script may read,
-# copy and sign a file by its name and stays inside the build.
-manifest_files_check() (
-	jq -e '
-		.files | type == "object" and length > 0 and all(
-			to_entries[];
-			(.key | test("\\A[A-Za-z0-9._+~-]+(/[A-Za-z0-9._+~-]+)*\\z")
-				and (split("/") | all(. != "." and . != "..")))
-			and (.value | type == "string" and test("\\A[0-9a-f]{64}\\z")))
-	' "$1" >/dev/null || die "$1 lists a file that is no plain path inside its build, or no sha256 of one"
 )
 
 # release_check <manifest.json>: fail unless the manifest names the release it

@@ -229,6 +229,15 @@ def test_manual_snapshot(pod: Online) -> None:
     assert set(router.run("orbyt-snap list").splitlines()) >= set(taken)
 
 
+def _documented_restore() -> str:
+    """Return docs/services.md's commands for restoring a file."""
+    text = SERVICES_DOC.read_text(encoding="utf-8")
+    section = text.split("### Restore a file from a snapshot", 1)[1]
+    block = re.search(r"```sh\n(.*?)```", section, re.DOTALL)
+    assert block is not None
+    return str(block.group(1))
+
+
 @spec(CAPABILITY, "Periodic read-only snapshots", "Restore a file from a snapshot")
 def test_restore_a_file(pod: Online) -> None:
     router = pod.router
@@ -242,15 +251,6 @@ def test_restore_a_file(pod: Online) -> None:
     router.run(f"rm {path}")
     router.run(commands)
     assert router.run(f"cat {path}") == content
-
-
-def _documented_restore() -> str:
-    """Return docs/services.md's commands for restoring a file."""
-    text = SERVICES_DOC.read_text(encoding="utf-8")
-    section = text.split("### Restore a file from a snapshot", 1)[1]
-    block = re.search(r"```sh\n(.*?)```", section, re.DOTALL)
-    assert block is not None
-    return str(block.group(1))
 
 
 @spec(CAPABILITY, "The data disk in the web interface", "The data disk's page")

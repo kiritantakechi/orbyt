@@ -592,6 +592,12 @@ def test_secrets_on_the_device_are_root_s(pushed: Pushed) -> None:
     assert entry == _pwddb_entry(router, reference, added), entry
 
 
+def _tailscale_running(router: Router) -> bool:
+    status = router.run("tailscale status --json 2>/dev/null || true")
+    state: object = json.loads(status).get("BackendState") if status else None
+    return state == "Running"
+
+
 @spec(CAPABILITY, "A failed service's configuration restored", "Tailscale login fails")
 def test_a_refused_tailscale_login_is_put_back(pushed: Pushed) -> None:
     router = pushed.router
@@ -949,12 +955,6 @@ def test_a_pod_in_plain_text_is_refused(pushed: Pushed) -> None:
         result.stderr
     )
     assert _state(router) == before
-
-
-def _tailscale_running(router: Router) -> bool:
-    status = router.run("tailscale status --json 2>/dev/null || true")
-    state: object = json.loads(status).get("BackendState") if status else None
-    return state == "Running"
 
 
 @spec(
