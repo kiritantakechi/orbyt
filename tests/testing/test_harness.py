@@ -324,28 +324,34 @@ class _TomlFile:
 
 # Every data file the tests read (module-boundaries D7), a real one of
 # each.
-DATA_FILES = {
-    "board description": _JsonFile(
-        BOARDS_DIR / "r4s.json", lambda p: read_json(p, Description)
-    ),
-    "verified elsewhere": _TomlFile(
-        TESTS_DIR / "verified-elsewhere.toml", "scenario", VerifiedElsewhere
-    ),
-    "reviewed warnings": _TomlFile(
-        TESTS_DIR / "reviewed-warnings.toml", "warning", Review
-    ),
-    "manifest": _JsonFile(FIXTURES / "manifest.json", lambda p: read_json(p, Manifest)),
-    "warnings report": _JsonFile(
-        FIXTURES / "warnings.json", lambda p: list(read_json(p, list[Diagnostic]))
-    ),
-    "emulation source": _JsonFile(
-        FIXTURES / "source.json", lambda p: read_json(p, EmulationSource)
-    ),
-    "toolchain record": _JsonFile(
-        FIXTURES / "orbyt-toolchain.json", lambda p: read_json(p, ToolchainRecord)
-    ),
-    "release": _JsonFile(FIXTURES / "release.json", lambda p: read_json(p, Release)),
-}
+DATA_FILES = frozendict(
+    {
+        "board description": _JsonFile(
+            BOARDS_DIR / "r4s.json", lambda p: read_json(p, Description)
+        ),
+        "verified elsewhere": _TomlFile(
+            TESTS_DIR / "verified-elsewhere.toml", "scenario", VerifiedElsewhere
+        ),
+        "reviewed warnings": _TomlFile(
+            TESTS_DIR / "reviewed-warnings.toml", "warning", Review
+        ),
+        "manifest": _JsonFile(
+            FIXTURES / "manifest.json", lambda p: read_json(p, Manifest)
+        ),
+        "warnings report": _JsonFile(
+            FIXTURES / "warnings.json", lambda p: list(read_json(p, list[Diagnostic]))
+        ),
+        "emulation source": _JsonFile(
+            FIXTURES / "source.json", lambda p: read_json(p, EmulationSource)
+        ),
+        "toolchain record": _JsonFile(
+            FIXTURES / "orbyt-toolchain.json", lambda p: read_json(p, ToolchainRecord)
+        ),
+        "release": _JsonFile(
+            FIXTURES / "release.json", lambda p: read_json(p, Release)
+        ),
+    }
+)
 
 
 @spec(CAPABILITY, "One schema per data file", "Malformed data file")

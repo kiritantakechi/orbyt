@@ -15,7 +15,7 @@ The tests' Python follows the 3.15 style standard (python-style), but four thing
 - grpcio and grpcio-reflection stay out of the lock (`exclude-dependencies`).
 - ruff 0.17.7 and ty 1.4.0, ty's two new name checks for Enum and NamedTuple; `uv lock` takes no release younger than a week, but the tools pinned with `==`.
 - pytest's `strict = true`; it loads the plugins the tests name and no other, so neither labgrid's nor tach's.
-- The modules' constant mappings and sets are `frozendict` and `frozenset`; every dataclass has slots.
+- The modules' constant mappings, sets and lists are `frozendict`, `frozenset` and tuples; every dataclass has slots.
 
 ## Capabilities
 
@@ -29,6 +29,7 @@ None.
 
 ## Impact
 
-- `tests/`: `pyproject.toml`, `uv.lock`, `pytest.toml`, `ty.toml`, 53 modules for their encodings (261 calls), 25 for their constants, 6 dataclasses; a quality test for the encoding rule.
+- `tests/`: `pyproject.toml`, `uv.lock`, `pytest.toml`, `ty.toml`, 53 modules for their encodings (261 calls), 27 for their constants, 6 dataclasses; a quality test for the encoding rule.
 - `scripts/lib/core.sh`: `use_tests_venv` exports `PYTHONWARNDEFAULTENCODING=1`.
+- `docs/conventions.md`: the encoding rule under the test harness, and immutable constants and slotted records under a module's order.
 - CI: the first check on the new lock builds only tach from source, no longer grpcio.

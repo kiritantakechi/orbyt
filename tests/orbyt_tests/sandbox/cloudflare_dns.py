@@ -38,7 +38,7 @@ QUESTION = struct.Struct("!HH")
 ANSWER = struct.Struct("!HHHIH")
 # The answer's name: a pointer to the question's, after the header.
 QUESTION_NAME = 0xC000 | HEADER.size
-TYPES: dict[int, RecordType] = {1: "A", 28: "AAAA", 16: "TXT"}
+TYPES: frozendict[int, RecordType] = frozendict({1: "A", 28: "AAAA", 16: "TXT"})
 IN = 1
 RESPONSE, AUTHORITATIVE, RECURSION_DESIRED = 0x8000, 0x0400, 0x0100
 NAME_ERROR, REFUSED, NOT_IMPLEMENTED = 3, 5, 4

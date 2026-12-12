@@ -40,16 +40,16 @@ from orbyt_tests.services.datapath import (
 from orbyt_tests.services.vpn import HEADSCALE_URL, clear, key_pair, preauth_key
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Iterator
+    from collections.abc import Generator, Iterator, Mapping
     from pathlib import Path
 
     from orbyt_tests.device.router import Router
     from orbyt_tests.services.datapath import Online
 
 CAPABILITY = "ops/config-push"
-SHARE_USER = {"name": "pushed", "password": "pushed-secret-1"}
+SHARE_USER = frozendict({"name": "pushed", "password": "pushed-secret-1"})
 # A share user a later push adds, so that it writes the SMB users again.
-ADDED_SHARE_USER = {"name": "added", "password": "added-secret-2"}
+ADDED_SHARE_USER = frozendict({"name": "added", "password": "added-secret-2"})
 # An address the LAN cannot come up with (netifd: INVALID_ADDRESS).
 BAD_LAN_ADDRESS = "10.0.0.300/24"
 # The requirement on honk's settings that the firmware sets, and
@@ -111,10 +111,12 @@ PUSHED_LINE = re.compile(r"^==> (\S+): pushed$", re.MULTILINE)
 # again a second later, for ever (respawn: threshold, timeout, retries,
 # none meaning no limit).
 FLAPPING = "orbyt-test-flapping"
-FLAPPING_INSTANCE = {
-    "command": ["/bin/sh", "-c", "sleep 3"],
-    "respawn": ["3600", "1", "0"],
-}
+FLAPPING_INSTANCE = frozendict(
+    {
+        "command": ["/bin/sh", "-c", "sleep 3"],
+        "respawn": ["3600", "1", "0"],
+    }
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -153,7 +155,7 @@ def _state(router: Router) -> dict[str, str]:
 def _secrets(
     pushed: Pushed,
     auth_key: str,
-    share_users: tuple[dict[str, str], ...] = (SHARE_USER,),
+    share_users: tuple[Mapping[str, str], ...] = (SHARE_USER,),
     token: str = ddns.TOKEN,
     tunnel_token: str = tunnel.TOKEN,
 ) -> dict[str, object]:

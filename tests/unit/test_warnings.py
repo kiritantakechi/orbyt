@@ -369,12 +369,14 @@ def test_a_compiled_package_without_a_log_fails(tmp_path: Path) -> None:
     assert "no log of package/lost" in result.stderr
 
 
-PACKED = {
-    "package": "ppp",
-    "option": "-Waddress-of-packed-member",
-    "file": "pptp.c",
-    "function": "pptp_start_client",
-}
+PACKED = frozendict(
+    {
+        "package": "ppp",
+        "option": "-Waddress-of-packed-member",
+        "file": "pptp.c",
+        "function": "pptp_start_client",
+    }
+)
 
 
 def _review(**fields: object) -> Review:

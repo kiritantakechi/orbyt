@@ -129,13 +129,15 @@ def test_the_manifest_describes_the_build(
 
 # A checkout's change since its commit: the files written, whether they
 # are staged, and whether the commit a build names is then -dirty.
-CHANGES = {
-    "clean": ((), False, False),
-    "an untracked file": (("new",), False, True),
-    "an ignored file": (("ignored",), False, False),
-    "a tracked file changed": (("tracked",), False, True),
-    "a change staged": (("tracked",), True, True),
-}
+CHANGES = frozendict(
+    {
+        "clean": ((), False, False),
+        "an untracked file": (("new",), False, True),
+        "an ignored file": (("ignored",), False, False),
+        "a tracked file changed": (("tracked",), False, True),
+        "a change staged": (("tracked",), True, True),
+    }
+)
 
 
 @spec(

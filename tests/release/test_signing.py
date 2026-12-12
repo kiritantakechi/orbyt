@@ -42,13 +42,14 @@ INDEX = "targets/packages/packages.adb"
 ON_ROUTER = scratch("packages.adb")
 # The only actions the sign job may use: the checkout, the pinned Nix
 # and the artifacts.
-SIGN_ACTIONS = {"actions/checkout", "./.github/actions/nix"} | {
-    f"actions/{verb}-artifact" for verb in ("download", "upload")
-}
+SIGN_ACTIONS = frozenset(
+    {"actions/checkout", "./.github/actions/nix"}
+    | {f"actions/{verb}-artifact" for verb in ("download", "upload")}
+)
 # A board of boards/.
 BOARD = load_all()[0].id
 # What signing adds to a build's files.
-SIGNING = {MANIFEST_FILE, f"{MANIFEST_FILE}.sig", "SHA256SUMS"}
+SIGNING = frozenset({MANIFEST_FILE, f"{MANIFEST_FILE}.sig", "SHA256SUMS"})
 # The code the sign job runs: main's, a bump branch's run included
 # (release-chain-hardening D2).
 MAIN_CODE = "${{ github.ref == 'refs/heads/main' && github.sha || 'refs/heads/main' }}"
