@@ -274,14 +274,6 @@ function = "mdb_get"
 reason = "n is req's first member, so &req.n is &req, and addattr_l bounds every write by maxlen == sizeof (req); bridge, the only program with mdb_*, is not in the image."
 reviewed = 2026-10-05
 
-[[warning]]
-package = "iproute2"
-option = "-Wstringop-overflow"
-file = "lib/libnetlink.c"
-function = "mdb_modify"
-reason = "n is req's first member, so &req.n is &req, and addattr_l bounds every write by maxlen == sizeof (req); bridge, the only program with mdb_*, is not in the image."
-reviewed = 2026-10-05
-
 # libgcrypt 1.12.4
 [[warning]]
 package = "libgcrypt"
@@ -318,15 +310,6 @@ function = "f2fs_build_file"
 reason = "update_largest_extent keeps ext.len > 0 implying fofs and blk are set: cur_ext's fields are set together when len goes from 0 to 1, largest_ext is only a copy of such a cur_ext, and every read of fofs or blk is under len > 0."
 reviewed = 2026-10-05
 
-# ncurses 6.6
-[[warning]]
-package = "ncurses"
-option = "-Wmaybe-uninitialized"
-file = "ncurses/base/lib_getch.c"
-function = "_nc_wgetch"
-reason = "_nc_wgetch has returned ERR if win or its screen is NULL, so recur_wgetnstr reaches wgetnstr, which NUL-terminates buf on every return after its (!win || !str) guard, within MAXCOLUMNS-1 characters."
-reviewed = 2026-10-05
-
 # podman 6.1.2, its vendored SQLite 3.53.4
 [[warning]]
 package = "podman"
@@ -335,6 +318,23 @@ file = "vendor/github.com/mattn/go-sqlite3/sqlite3-binding.c"
 function = "sqlite3ColumnSetColl"
 reason = "COLFLAG_HASTYPE is set only together with a non-NULL zCnName that holds \"name\\0type\\0\", so the second sqlite3Strlen30 never sees a NULL name; a NULL name arises only after an allocation failure, where the parser stops."
 reviewed = 2026-10-05
+
+# ucode 2026-10-28, its digest module with libmd 1.2.0
+[[warning]]
+package = "ucode"
+option = "-Wstringop-overread"
+file = "src/sha1.c"
+function = "SHA1Pad"
+reason = "SHA1Pad's updates are of 1 and 8 bytes, so the bulk loop of SHA1Update does not run (i = 64 - j >= 1 makes i + 63 < len false for len <= 8 when j + len > 63), and SHA1Transform only reads context->buffer."
+reviewed = 2026-12-12
+
+[[warning]]
+package = "ucode"
+option = "-Wstringop-overread"
+file = "src/sha1.c"
+function = "SHA1Final"
+reason = "SHA1Final's only update is SHA1Pad's, of 1 and 8 bytes, so the bulk loop of SHA1Update does not run (i = 64 - j >= 1 makes i + 63 < len false for len <= 8 when j + len > 63), and SHA1Transform only reads context->buffer."
+reviewed = 2026-12-12
 
 # util-linux 2.42.2
 [[warning]]

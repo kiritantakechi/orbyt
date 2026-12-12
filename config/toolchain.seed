@@ -5,6 +5,11 @@ CONFIG_GCC_USE_VERSION_15=y
 CONFIG_USE_LTO=y
 CONFIG_USE_GC_SECTIONS=y
 CONFIG_USE_MOLD=y
+# Target packages bind the calls their shared libraries make to their own
+# exported functions at build time (-fno-semantic-interposition, openwrt patch
+# 0060), as GCC does in a program; the toolchain's libraries keep them
+# replaceable (package-tuning D2).
+CONFIG_USE_NO_SEMANTIC_INTERPOSITION=y
 # Target packages build at -O3 (docs/optimization.md). TARGET_CFLAGS is
 # TARGET_OPTIMIZATION, then EXTRA_OPTIMIZATION (rules.mk), so the -O3 here wins
 # over the target's default -Os. Each board's seed puts its big.LITTLE -mcpu
