@@ -288,12 +288,14 @@ def test_no_secret_in_the_history(pushed: Pushed, tmp_path: Path) -> None:
 
     repository = pushed.repository
     assert leaks(repository.directory) is None
-    # The scanner does find a secret that went in plain.
+    # The scanner does find a secret that went in plain, forced past the
+    # .gitignore, which keeps out every file it does not name.
     plain = ConfigRepository(tmp_path / "plain", repository.age_key)
     git.run(tmp_path, "clone", "-q", str(repository.directory), str(plain.directory))
     (plain.directory / "secrets" / "pppoe.yaml").write_text(
         f"password: '{PLAIN_SECRET}'\n"
     )
+    git.run(plain.directory, "add", "--force", "secrets/pppoe.yaml")
     plain.commit("a secret in plain text")
     assert leaks(plain.directory) is not None
 

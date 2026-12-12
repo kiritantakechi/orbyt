@@ -734,6 +734,25 @@ def wait_proxy(router: Router, *, replacing: str = "") -> None:
     until(up, timeout=PROXY_TIMEOUT, what="honk's datapath on br-lan and the WAN")
 
 
+def wait_proxy_gone(router: Router) -> None:
+    """Wait until honk is gone.
+
+    That is its process and its programs, on br-lan and the WAN: procd
+    stops honk in the background, and a honk that is stopping keeps its
+    programs for a while.
+    """
+    until(
+        lambda: not proxy_pid(router) and router.returncode(PROXY_PROGRAMS_LEFT) != 0,
+        timeout=PROXY_TIMEOUT,
+        what="honk gone",
+        notes=lambda: [
+            f"honk-core: {proxy_pid(router) or 'none'}",
+            router.run("bpftool net show"),
+            router.run('ubus call service list \'{"name": "honk"}\'; true'),
+        ],
+    )
+
+
 def proxy_state(router: Router) -> str | None:
     """Return where the running honk keeps its state.
 
@@ -786,19 +805,6 @@ def proxy_start(router: Router, config: str = PROXY_CONFIG) -> None:
 
 
 def proxy_stop(router: Router) -> None:
-    """Stop and disable honk; return once it is gone.
-
-    Gone is its process and its programs, on br-lan and the WAN, which
-    a honk that is stopping keeps for a while.
-    """
+    """Stop and disable honk; return once it is gone."""
     router.run("/etc/init.d/honk stop && /etc/init.d/honk disable")
-    until(
-        lambda: not proxy_pid(router) and router.returncode(PROXY_PROGRAMS_LEFT) != 0,
-        timeout=PROXY_TIMEOUT,
-        what="honk gone",
-        notes=lambda: [
-            f"honk-core: {proxy_pid(router) or 'none'}",
-            router.run("bpftool net show"),
-            router.run('ubus call service list \'{"name": "honk"}\'; true'),
-        ],
-    )
+    wait_proxy_gone(router)
