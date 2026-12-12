@@ -70,10 +70,12 @@ CLASS_COLOR = "--qos-c-"
 CLASS_COLORS = 13
 # The theme's selectors for the page's colors, light and dark, and its
 # own tokens for either mode.
-THEME_MODES = {
-    "light": (":root #qos-app", ":root"),
-    "dark": (':root[data-darkmode="true"] #qos-app', ':root[data-darkmode="true"]'),
-}
+THEME_MODES = frozendict(
+    {
+        "light": (":root #qos-app", ":root"),
+        "dark": (':root[data-darkmode="true"] #qos-app', ':root[data-darkmode="true"]'),
+    }
+)
 LONG_VLAN = 4001
 LONG_IFB = f"ifb-{LONG_DEVICE[:2]}{LONG_DEVICE[-9:]}"
 

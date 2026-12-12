@@ -64,12 +64,14 @@ done
 # One file of each kind, so that a check that finds no files fails: a
 # template, one that starts with a template block, a module and a script
 # by its interpreter line.
-UCODE_KINDS = {
-    "/usr/share/firewall4/templates/ruleset.uc",
-    "/usr/share/ucode/node-exporter/metrics.uc",
-    "/usr/share/ucode/orbyt/ab.uc",
-    "/usr/libexec/orbyt-sync/fetch",
-}
+UCODE_KINDS = frozenset(
+    {
+        "/usr/share/firewall4/templates/ruleset.uc",
+        "/usr/share/ucode/node-exporter/metrics.uc",
+        "/usr/share/ucode/orbyt/ab.uc",
+        "/usr/libexec/orbyt-sync/fetch",
+    }
+)
 
 
 def _report(output: str) -> str:

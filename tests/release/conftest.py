@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from orbyt_tests.model.keys import Keys
     from orbyt_tests.services.datapath import Online
 
-SHARE_USER = {"name": "drill", "password": "drill-secret-1"}
+SHARE_USER = frozendict({"name": "drill", "password": "drill-secret-1"})
 
 
 @pytest.fixture(scope="module")

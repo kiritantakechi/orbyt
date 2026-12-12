@@ -54,9 +54,13 @@ BIND_TIMEOUT = 60
 PEER_NAME = "ts-peer"
 # The settings Tailscale's page shows of a node that never logged in:
 # Tailscale's defaults.
-DEFAULTS = {"hostname": "", "routes": [], "exit_node": False, "accept_routes": False}
+DEFAULTS = frozendict(
+    {"hostname": "", "routes": [], "exit_node": False, "accept_routes": False}
+)
 # The settings a login from the page keeps, the name the page's own.
-PAGE_SETTINGS = {**DEFAULTS, "hostname": "page-login", "routes": [LAN_PREFIX]}
+PAGE_SETTINGS = frozendict(
+    {**DEFAULTS, "hostname": "page-login", "routes": [LAN_PREFIX]}
+)
 # Where a login from the page writes its auth key while it runs.
 LOGIN_KEYS = "/tmp/luci-tailscale-*.key"  # noqa: S108 # on the router
 

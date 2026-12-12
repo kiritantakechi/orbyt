@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 RULES = "/etc/qosify/90-test.conf"
 # The kinds of addresses qosify learns from DNS replies: as its dump
 # names them, and as its remove method takes them.
-LEARNT = {"ipv4_addr": "ipv4", "ipv6_addr": "ipv6"}
+LEARNT = frozendict({"ipv4_addr": "ipv4", "ipv6_addr": "ipv6"})
 # Names a test's dns: rule can send to a class. Every name under
 # any.example.net resolves on the emulated internet, so each can be one
 # no cache has seen.
