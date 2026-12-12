@@ -56,6 +56,7 @@ def _tag_ruleset(
 def _settings(
     *,
     reviewers: int = 1,
+    admins_bypass: bool = False,
     branches: tuple[str, ...] = ("main", "bump/*"),
     has_push: bool = True,
 ) -> Any:  # noqa: ANN401 # JSON
@@ -75,12 +76,13 @@ def _settings(
             "secrets": [{"name": name} for name in names],
         },
         f"{base}/environments/release-signing": {
+            "can_admins_bypass": admins_bypass,
             "protection_rules": [
                 {
                     "type": "required_reviewers",
                     "reviewers": [{"type": "User"}] * reviewers,
                 }
-            ]
+            ],
         },
         f"{base}/environments/release-signing/deployment-branch-policies": {
             "branch_policies": [{"name": name} for name in branches]
@@ -129,12 +131,16 @@ def test_a_repository_set_up_passes(tmp_path: Path) -> None:
     [
         (_settings(reviewers=0), "release-signing runs without a reviewer's approval"),
         (
+            _settings(admins_bypass=True),
+            "release-signing's approval may be bypassed by administrators",
+        ),
+        (
             _settings(branches=("main", "bump/*", "*")),
             "release-signing deploys from '* bump/* main'",
         ),
         ({}, "no environment release-signing"),
     ],
-    ids=["no reviewer", "any branch", "no environment"],
+    ids=["no reviewer", "administrators bypass", "any branch", "no environment"],
 )
 def test_a_repository_without_approval_fails(
     tmp_path: Path, answers: dict[str, Any], finding: str

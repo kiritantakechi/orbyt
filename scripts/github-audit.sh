@@ -3,7 +3,8 @@
 # Usage: scripts/github-audit.sh [owner/repository]
 # Settings, not code, so they are read back from GitHub (gh api):
 #  - the release-signing environment waits for a reviewer's approval before any
-#    job that uses it runs, and only main and bump/* may deploy to it;
+#    job that uses it runs, which no administrator may bypass, and only main and
+#    bump/* may deploy to it;
 #  - main's rules require the checks check and upgrade-drill, so no bump is
 #    merged unless its candidate passed the drill, and forbid deleting main and
 #    every push to it that is not a fast-forward;
@@ -55,6 +56,11 @@ else
 		pass "${ENVIRONMENT} waits for one of ${reviewers} reviewer(s)"
 	else
 		fail "${ENVIRONMENT} runs without a reviewer's approval"
+	fi
+	if printf '%s' "${environment}" | jq -e '.can_admins_bypass == false' >/dev/null; then
+		pass "${ENVIRONMENT}'s approval is bypassed by no administrator"
+	else
+		fail "${ENVIRONMENT}'s approval may be bypassed by administrators"
 	fi
 	policies=$(gh api "repos/${repository}/environments/${ENVIRONMENT}/deployment-branch-policies" \
 		--jq '[.branch_policies[].name] | sort | join(" ")' 2>/dev/null) || policies=
