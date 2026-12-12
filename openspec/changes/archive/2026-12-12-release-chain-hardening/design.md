@@ -15,7 +15,7 @@
 - A router takes no release older than its own, nor a candidate on the stable channel, whatever the Releases page says.
 
 **Non-Goals:**
-- Settings outside this repository (Cloudflare's token scopes, Codeberg's tokens): `docs/ops.md` and `docs/release-flow.md` say what to set.
+- Settings outside this repository (the scope of Cloudflare's token): `docs/services.md` says what to set.
 - A second signature or a transparency log: the release keys stay the root of trust.
 
 ## Decisions

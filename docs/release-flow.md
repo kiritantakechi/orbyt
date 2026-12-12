@@ -14,7 +14,7 @@ main: the same pipeline -> sign (approval) -> upgrade-drill -> publish (the stab
 router: orbyt-sync (daily, through honk) -> /mnt/data/repo/current -> apk, orbyt-update
 ```
 
-GitHub runs the pipeline and holds the releases; the repository itself lives on Codeberg (codeberg.org/kiritan/orbyt), and GitHub (github.com/kiritantakechi/orbyt) mirrors it.
+The repository, its pipeline and its releases are all on GitHub (github.com/kiritantakechi/orbyt).
 
 ## Step by step
 
@@ -25,21 +25,9 @@ GitHub runs the pipeline and holds the releases; the repository itself lives on 
 3. **The signing approval.** `sign` waits for the maintainer: GitHub asks for a review of the `release-signing` deployment in the run's page (Review deployments, then Approve and deploy). Before approving, check that the run is of the branch and commit you expect (the run's page names both), read what that commit changes against main (for a bump, `upstream.lock` and any patch refreshed), and that the system tests passed. `sign` then checks out main's code, whichever branch it signs, and runs the pinned signing tools (`nix run .#sign-tools`) on every board's unsigned artifacts and nothing else, all in this one approval; the keys exist only in that environment, and no branch's scripts, flake or actions run with them. Each artifact is signed as the board it is named after, whose manifest must say so; every file the manifest lists must match it, and only those files are passed on. Every manifest is signed as a release: its channel, `stable` on main and `candidate` elsewhere, and its sequence, the run's number, which grows with every run of `build.yml`.
 4. **The upgrade drill.** For each board, `drill` boots the board's latest stable release in the emulator (this build itself before the first one), pushes a test configuration with `config-push`, syncs the signed candidate with `orbyt-sync --candidate`, upgrades with `orbyt-update` and waits for the health check to confirm the new slot. The configuration must still be there. A candidate that is never confirmed is rolled back by U-Boot, and that board's drill fails. The check `upgrade-drill` passes only when the system tests and every board's drill passed; on a pull request, where nothing is signed and no drill runs, the system tests alone decide it, except for a bump's, whose check is its branch's run's.
 5. **The candidate.** `publish`, with main's code too, makes the drilled candidate a pre-release, as its manifests were signed: routers on the candidate channel get it, the others do not, however the Release is marked later. A release carries each board's set: the factory and upgrade images, whose names carry the board's OpenWrt device (`friendlyarm_nanopi-r4s`, `friendlyarm_nanopi-r6s`), and the package repository, the manifest and its signature named after it (`<device>-repo.tar`, `<device>-manifest.json`, `<device>-manifest.json.sig`). One `SHA256SUMS` covers every asset. Boards built from different sources, or from different commits of this repository, are never published together, and the notes name the lock the builds were made from, read from the commit built. Nor are boards signed as different releases, or a channel from a branch that does not publish it: main publishes stable releases alone. A release is tagged on the commit that was built, and only while that commit is current for its branch: the branch holds it, or has moved past it by commits that change only files `build.yml` does not run for, as documentation commits do, which start no run of their own (`scripts/lib/runs.sh` holds `build.yml`'s `paths` for the scripts). A run its branch has moved past by a change the build reads, a re-run among them, publishes nothing: the newer run does.
-6. **The merge.** main's rules let the pull request merge only after `check` and `upgrade-drill` passed. Merge it on GitHub, then bring main to Codeberg (below).
+6. **The merge.** main's rules let the pull request merge only after `check` and `upgrade-drill` passed.
 7. **The stable release.** The push to main runs the pipeline again: another approval, another drill, and `publish` makes it the latest stable release, tagged `r<date>-<openwrt commit>-<sequence>`. Its notes name the upstream commits, the patch queue's hash and the kernel.
 8. **The router.** At 04:43 every day, in the router's time zone, `orbyt-sync` fetches its board's set of the newest stable release into the data disk, through honk, whose rules route the router's own traffic as they do the LAN's; `orbyt-update` upgrades to it when you choose.
-
-### Bringing main to Codeberg
-
-A merge on GitHub leaves Codeberg behind. Fetch it and push it on, before anything else goes to main:
-
-```sh
-git fetch github main
-git merge --ff-only github/main
-git push codeberg main
-```
-
-Anything pushed to main goes to both remotes, Codeberg first.
 
 ## On the router
 

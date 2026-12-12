@@ -2,7 +2,7 @@
 
 Orbyt is an OpenWrt firmware for the FriendlyElec NanoPi R4S and R6S. It is built from pinned upstream sources and a reviewed patch series, tested by booting the shipped image in an emulator, and released signed, after each board's upgrade from the last stable release has been drilled.
 
-The repository lives on Codeberg ([codeberg.org/kiritan/orbyt](https://codeberg.org/kiritan/orbyt)); GitHub ([github.com/kiritantakechi/orbyt](https://github.com/kiritantakechi/orbyt)) mirrors it and runs CI and releases.
+The repository lives on GitHub ([github.com/kiritantakechi/orbyt](https://github.com/kiritantakechi/orbyt)), which also runs its CI and holds its releases.
 
 ## What the firmware does
 
@@ -78,7 +78,7 @@ Profiles, in `config/profiles`: `dev` for local builds, `ci` for the release bui
 
 Behavior is specified before it is built. Each capability has a spec under `openspec/specs`, whose every scenario has one system test that names it with an `@spec` marker, or an entry in `tests/verified-elsewhere.toml` naming the build or CI step that verifies it; `spec-coverage` fails on a scenario with neither. A change is proposed under `openspec/changes/<name>` (proposal, design, tasks and the specs' deltas), implemented, and archived into the specs.
 
-Every change passes `just check`, which runs the same checks locally and in CI; `just fmt` applies the formatters. Pull requests run `check`, and `build` when they change more than documentation; `main` requires `check` and `upgrade-drill` ([docs/ci.md](docs/ci.md)). After a merge on GitHub, `main` goes to Codeberg as a fast-forward.
+Every change passes `just check`, which runs the same checks locally and in CI; `just fmt` applies the formatters. Pull requests run `check`, and `build` when they change more than documentation; `main` requires `check` and `upgrade-drill` ([docs/ci.md](docs/ci.md)).
 
 ## Licence
 
