@@ -38,10 +38,10 @@ Pebble 2.10 asks its resolver over TCP alone (its #540), and the ISP's resolver 
 ### D5. Verified where the tools run
 
 - The dev shells evaluate for every system the flake offers; `just check` and the unit tests pass with 26.11's quality tools.
-- The R4S builds in the cloud from a cold tree: the host tools, the toolchain, the host packages (Rust, Go, bpf-linker, doona) and the image, with GCC 16 and Python 3.14 on the host.
+- The host stage builds from a cold tree with GCC 16 and Python 3.14 on the host: the host tools, the cross toolchain and the host packages (Rust, Go, bpf-linker, doona). CI's `host-toolchain` job does it: a cloud session's container does not last a three-hour build.
 - CI on the branch builds the host stage anew and then both boards, and runs every suite.
 
 ## Risks / Trade-offs
 
-- [GCC 16 on the host] A host tool or host package that builds with GCC 15 may not with 16 (new diagnostics as errors, a newer default C++ standard). → The cloud build finds it before CI; a fix goes in `patches/` with its write-up, as any other.
+- [GCC 16 on the host] A host tool or host package that builds with GCC 15 may not with 16 (new diagnostics as errors, a newer default C++ standard). → CI's host stage finds it before any board builds; a fix goes in `patches/` with its write-up, as any other. None was needed.
 - [Intel Macs] A maintainer on an Intel Mac loses the native quality shell. → The Linux VM that builds also runs the checks.

@@ -28,9 +28,9 @@
 
   Verify: both pass.
 
-- [ ] 2.3 Build the R4S in the cloud from a cold tree.
+- [x] 2.3 Build the host stage with GCC 16 from a cold tree.
 
-  Verify: the host tools, the toolchain, the host packages and the image build.
+  Verify: CI's `host-toolchain` (run 48908024535) builds the host tools, the cross toolchain and Go's and Rust's anew. A cloud build compiled every host tool, then its container was recycled.
 
 - [ ] 2.4 CI on the branch.
 
