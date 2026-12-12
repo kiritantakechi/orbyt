@@ -105,7 +105,7 @@ def without_patch(patches: dict[str, str | None], titles: dict[str, str]) -> lis
 def repository_patches() -> dict[str, str | None]:
     """Return every patch file of the repository and its status."""
     return {
-        path: upstream_status((REPO_DIR / path).read_text())
+        path: upstream_status((REPO_DIR / path).read_text(encoding="utf-8"))
         for path in sorted(repository_files("*.patch", "*.diff"))
     }
 

@@ -29,7 +29,7 @@ from orbyt_tests.services import app
 from orbyt_tests.services.datapath import (
     NATIVE_API,
     PROXY_CONFIG,
-    PROXY_HOOKS_L2,
+    PROXY_LAN_L2,
     hooks,
     native_api,
     proxy_start,
@@ -162,7 +162,7 @@ def test_containers_resolve_through_their_network(app_pod: Online) -> None:
     # honk binds the container bridge, and passes its DNS to a private
     # address.
     until(
-        lambda: hooks(router, "podman0") == PROXY_HOOKS_L2,
+        lambda: hooks(router, "podman0") == PROXY_LAN_L2,
         timeout=60,
         what="honk on podman0",
     )

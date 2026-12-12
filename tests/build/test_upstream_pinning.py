@@ -49,12 +49,20 @@ def test_every_patch_states_its_status() -> None:
 
 @spec(CAPABILITY, WRITE_UP, "Patch meant for upstream without a write-up")
 def test_patches_meant_for_upstream_have_their_write_ups() -> None:
-    assert without_write_up(repository_patches(), write_ups(DOC.read_text())) == []
+    assert (
+        without_write_up(
+            repository_patches(), write_ups(DOC.read_text(encoding="utf-8"))
+        )
+        == []
+    )
 
 
 @spec(CAPABILITY, WRITE_UP, "Write-up without a patch")
 def test_every_write_up_names_its_patch() -> None:
-    assert without_patch(repository_patches(), write_ups(DOC.read_text())) == []
+    assert (
+        without_patch(repository_patches(), write_ups(DOC.read_text(encoding="utf-8")))
+        == []
+    )
 
 
 @spec(
@@ -63,7 +71,7 @@ def test_every_write_up_names_its_patch() -> None:
     "A write-up without a section",
 )
 def test_every_write_up_has_its_sections() -> None:
-    doc = DOC.read_text()
+    doc = DOC.read_text(encoding="utf-8")
     assert misshapen(doc) == []
     broken = doc.replace("\nWhy it matters here: ", "\nWhy: ", 1)
     assert any(
@@ -80,7 +88,7 @@ def test_the_series_commit_ignores_the_user_s_git_configuration(tmp_path: Path) 
     series = Series(tmp_path)
     # A third patch, whose line ends in a blank: whitespace that apply
     # would fix.
-    (series.repo / "c.txt").write_text("c\none\ntwo, patched \n")
+    (series.repo / "c.txt").write_text("c\none\ntwo, patched \n", encoding="utf-8")
     series.git("commit", "-q", "-a", "-m", "patch c")
     series.git(
         "format-patch", "-q", "-1", "--start-number", "3", "-o", str(series.patches)
@@ -91,7 +99,7 @@ def test_the_series_commit_ignores_the_user_s_git_configuration(tmp_path: Path) 
     head = series.head
     files = {path.name: path.read_bytes() for path in series.files()}
     configuration = tmp_path / "gitconfig"
-    configuration.write_text(USER_CONFIGURATION)
+    configuration.write_text(USER_CONFIGURATION, encoding="utf-8")
     own = series.apply({**os.environ, "GIT_CONFIG_GLOBAL": str(configuration)})
     assert own.returncode == 0, own.stderr
     assert series.head == head

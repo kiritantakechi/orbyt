@@ -1,6 +1,6 @@
 # Code standards
 
-Every rule is enforced by `just check`; the `check` workflow in CI runs the same command and fails if it does not pass. `just fmt` does the formatting and maps one-to-one onto the format checks in `just check`. Both commands run on macOS and Linux, with the tools provided by `nix develop .#quality`; on NixOS they automatically run inside `orbyt-test-fhs`, because the Python tools that uv installs are generic Linux binaries.
+Every rule is enforced by `just check`; the `check` workflow in CI runs the same command and fails if it does not pass. `just fmt` does the formatting and maps one-to-one onto the format checks in `just check`. Both commands run on Linux and on macOS on Apple silicon (Nixpkgs builds nothing for Intel Macs since 26.11), with the tools provided by `nix develop .#quality`; on NixOS they automatically run inside `orbyt-test-fhs`, because the Python tools that uv installs are generic Linux binaries.
 
 ## Rules and checks
 
@@ -135,6 +135,8 @@ A test waits for a condition with `model.poll.until`, whose probe answers with c
 
 What every service's tests ask of the router, the router answers once, in `device`: a service's instances as procd lists them (`Router.instances`, `Router.pids`), a batch of settings applied and committed, or reverted when uci refuses a line of it (`Router.uci`), a file's mode and owner (`Router.listed`), the system log's lines of one writer (`Router.log`), every process's arguments (`device.arguments.command_lines`), and a path in its scratch directory (`device.paths.scratch`). A service's module adds what is that service's alone: its names, its template's batch (`services.config.batch`), its waits.
 
+Every text I/O of the tests names its encoding, `encoding="utf-8"`, and a process's takes it in place of `text=True`: the interpreter's default is the locale's once UTF-8 mode is off. The tests' Python warns of a call that names none (`PYTHONWARNDEFAULTENCODING`, which `use_tests_venv` sets), and `tests/pytest.toml` makes that warning an error in the tests' own modules, so the test that makes the call fails.
+
 ## Order and naming in a module
 
 Every shell library module and every harness module reads top-down, in this order:
@@ -143,6 +145,8 @@ Every shell library module and every harness module reads top-down, in this orde
 2. what it depends on: its `use` line, or its imports;
 3. its constants;
 4. its functions, each helper before the first function that calls it, so that a reader meets nothing undefined.
+
+A harness module's constants cannot be written to, since its threads share them: a mapping is a `frozendict`, a set a `frozenset`, a sequence a tuple, and a function that takes one reads it as a `Mapping`. A record is a dataclass with `slots=True`, frozen unless the test fills it in as it goes.
 
 Operations that come in pairs are named and placed alike: `toolchain-pack` and `toolchain-unpack`, `workdir-mount` and `workdir-unmount`, `read_json` and `write_json`, `trust_ca` and `trust_keys`. A name says what a function returns or does, in its domain's words. What a change replaces goes in the same change, without an alias for the old name.
 

@@ -24,11 +24,13 @@ if TYPE_CHECKING:
     import subprocess
 
 WORKFLOW = REPO_DIR / ".github" / "workflows" / "build.yml"
-PROFILES = [
+PROFILES = tuple(
     line.split(":")[0]
-    for line in (REPO_DIR / "config" / "profiles").read_text().splitlines()
+    for line in (REPO_DIR / "config" / "profiles")
+    .read_text(encoding="utf-8")
+    .splitlines()
     if line and not line.startswith("#")
-]
+)
 
 
 def _missing_lines(tmp_path: Path, wanted: str, actual: str) -> list[str]:
@@ -36,8 +38,8 @@ def _missing_lines(tmp_path: Path, wanted: str, actual: str) -> list[str]:
 
     It looks for the lines of ``wanted``.
     """
-    (tmp_path / "wanted").write_text(wanted)
-    (tmp_path / "actual").write_text(actual)
+    (tmp_path / "wanted").write_text(wanted, encoding="utf-8")
+    (tmp_path / "actual").write_text(actual, encoding="utf-8")
     result = library(
         "tree", 'missing_config_lines "$1" "$2"', "wanted", "actual", cwd=tmp_path
     )
@@ -75,16 +77,18 @@ CONFIG_PACKAGE_orbyt-keyring=y
 # the kernel's, which is in neither file; and two left by earlier
 # builds, a kmod no longer selected and a library under its earlier ABI
 # version.
-APKS = {
-    "targets/packages/kernel-6.18.55~6fcccb57-r1.apk": False,
-    "targets/packages/kmod-dummy-6.18.55-r1.apk": False,
-    "targets/packages/kmod-gone-6.18.52-r1.apk": True,
-    "packages/base/libjson-c5-0.19-r3.apk": False,
-    "packages/base/libjson-c4-0.18-r1.apk": True,
-    "packages/base/libsqlite3-0-3.50.4-r1.apk": False,
-    "packages/base/resolveip-2.apk": False,
-    "packages/luci/luci-i18n-base-zh-cn-26.297.60563~4bfd110.apk": False,
-}
+APKS = frozendict(
+    {
+        "targets/packages/kernel-6.18.55~6fcccb57-r1.apk": False,
+        "targets/packages/kmod-dummy-6.18.55-r1.apk": False,
+        "targets/packages/kmod-gone-6.18.52-r1.apk": True,
+        "packages/base/libjson-c5-0.19-r3.apk": False,
+        "packages/base/libjson-c4-0.18-r1.apk": True,
+        "packages/base/libsqlite3-0-3.50.4-r1.apk": False,
+        "packages/base/resolveip-2.apk": False,
+        "packages/luci/luci-i18n-base-zh-cn-26.297.60563~4bfd110.apk": False,
+    }
+)
 SELECTED = """\
 CONFIG_PACKAGE_kmod-dummy=m
 # CONFIG_PACKAGE_kmod-gone is not set
@@ -137,8 +141,8 @@ def _stale(tmp_path: Path, apks: list[str]) -> subprocess.CompletedProcess[str]:
 
     The output directory is under ``tmp_path``.
     """
-    (tmp_path / "config").write_text(SELECTED)
-    (tmp_path / "packageinfo").write_text(PACKAGEINFO)
+    (tmp_path / "config").write_text(SELECTED, encoding="utf-8")
+    (tmp_path / "packageinfo").write_text(PACKAGEINFO, encoding="utf-8")
     for apk in apks:
         (tmp_path / "bin" / apk).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / "bin" / apk).touch()
@@ -190,7 +194,7 @@ def test_trim_keeps_what_the_build_used(tmp_path: Path) -> None:
     for name, mtime in entries.items():
         entry = tree / name
         entry.parent.mkdir(parents=True, exist_ok=True)
-        entry.write_text(name)
+        entry.write_text(name, encoding="utf-8")
         os.utime(entry, (mtime, mtime))
     (tree / ".config").touch()
     result = library("cache", 'compiler_cache_trim "$1" "$2"', str(tree), str(start))
@@ -247,7 +251,8 @@ def test_toolchain_stages_name_what_only_toolchain_build_builds(tmp_path: Path) 
                 (9, "begin", "compile", "package/feeds/orbyt/einat"),
                 (10, "begin", "compile", "target/linux"),
             )
-        )
+        ),
+        encoding="utf-8",
     )
     result = library("toolchain", 'toolchain_stages "$1"', str(log))
     assert result.returncode == 0, result.stderr
@@ -283,12 +288,12 @@ def test_an_unchanged_link_keeps_its_time(tmp_path: Path) -> None:
 
 def test_an_unchanged_file_keeps_its_time(tmp_path: Path) -> None:
     file = tmp_path / "file"
-    file.write_text("same\n")
+    file.write_text("same\n", encoding="utf-8")
     os.utime(file, (OLD, OLD))
     _tree('printf "same\\n" | update_file "$1"', str(file))
     assert file.stat().st_mtime == OLD
     _tree('printf "other\\n" | update_file "$1"', str(file))
-    assert file.read_text() == "other\n"
+    assert file.read_text(encoding="utf-8") == "other\n"
     assert file.stat().st_mtime > OLD
     assert sorted(path.name for path in tmp_path.iterdir()) == ["file"]
 
@@ -298,12 +303,12 @@ def test_an_unchanged_configuration_keeps_its_time(tmp_path: Path) -> None:
     # configuration.
     tree = tmp_path / "openwrt"
     (tree / "tmp").mkdir(parents=True)
-    (tree / "Makefile").write_text("defconfig:\n\t@:\n")
+    (tree / "Makefile").write_text("defconfig:\n\t@:\n", encoding="utf-8")
     config = tree / ".config"
     seed = tmp_path / "seed"
 
     def configure(text: str) -> float:
-        seed.write_text(text)
+        seed.write_text(text, encoding="utf-8")
         _tree('configure_tree "$1" "$2"', str(tree), str(seed))
         return config.stat().st_mtime
 
@@ -335,7 +340,8 @@ def test_go_cache_counts_what_go_compiled(tmp_path: Path) -> None:
         entry = cache / action / f"{action_id}-a"
         entry.parent.mkdir(parents=True, exist_ok=True)
         entry.write_text(
-            f"v1 {action_id} {output_id} {size:20d} {created * 10**9:20d}\n"
+            f"v1 {action_id} {output_id} {size:20d} {created * 10**9:20d}\n",
+            encoding="utf-8",
         )
         if data is not None:
             (cache / output).mkdir(exist_ok=True)
@@ -360,7 +366,7 @@ def _compose(profile: str, board: str, tmp_path: Path) -> str:
         "seeds", 'compose_seeds "$@"', str(tree), profile, board, str(output)
     )
     assert result.returncode == 0, result.stderr
-    return output.read_text()
+    return output.read_text(encoding="utf-8")
 
 
 def _options(seed: str) -> list[str]:
@@ -379,9 +385,12 @@ def _options(seed: str) -> list[str]:
 def test_a_later_seed_replaces_an_earlier_line(tmp_path: Path) -> None:
     # The later seed's line stands where it stands; comments stay.
     (tmp_path / "a.seed").write_text(
-        '# a\nCONFIG_A=y\n# CONFIG_B is not set\nCONFIG_C="-O2"\nCONFIG_D=m\n'
+        '# a\nCONFIG_A=y\n# CONFIG_B is not set\nCONFIG_C="-O2"\nCONFIG_D=m\n',
+        encoding="utf-8",
     )
-    (tmp_path / "b.seed").write_text('# b\nCONFIG_B=y\nCONFIG_C="-O3"\n')
+    (tmp_path / "b.seed").write_text(
+        '# b\nCONFIG_B=y\nCONFIG_C="-O3"\n', encoding="utf-8"
+    )
     result = awk_program("merge-seeds.awk", "a.seed", "b.seed", cwd=tmp_path)
     assert result.returncode == 0, result.stderr
     assert (
@@ -392,8 +401,12 @@ def test_a_later_seed_replaces_an_earlier_line(tmp_path: Path) -> None:
 
 def test_a_seed_appends_to_a_string_option(tmp_path: Path) -> None:
     # The appended text joins the value so far, where the append stands.
-    (tmp_path / "a.seed").write_text('CONFIG_C="-O2 -pipe"\nCONFIG_D=m\n')
-    (tmp_path / "b.seed").write_text('# b\nCONFIG_C+=" -fsanitize=undefined"\n')
+    (tmp_path / "a.seed").write_text(
+        'CONFIG_C="-O2 -pipe"\nCONFIG_D=m\n', encoding="utf-8"
+    )
+    (tmp_path / "b.seed").write_text(
+        '# b\nCONFIG_C+=" -fsanitize=undefined"\n', encoding="utf-8"
+    )
     result = awk_program("merge-seeds.awk", "a.seed", "b.seed", cwd=tmp_path)
     assert result.returncode == 0, result.stderr
     assert (
@@ -402,8 +415,10 @@ def test_a_seed_appends_to_a_string_option(tmp_path: Path) -> None:
 
 
 def test_a_name_with_a_plus_is_no_append(tmp_path: Path) -> None:
-    (tmp_path / "a.seed").write_text("# CONFIG_PACKAGE_g++ is not set\n")
-    (tmp_path / "b.seed").write_text("CONFIG_PACKAGE_g++=y\n")
+    (tmp_path / "a.seed").write_text(
+        "# CONFIG_PACKAGE_g++ is not set\n", encoding="utf-8"
+    )
+    (tmp_path / "b.seed").write_text("CONFIG_PACKAGE_g++=y\n", encoding="utf-8")
     result = awk_program("merge-seeds.awk", "a.seed", "b.seed", cwd=tmp_path)
     assert result.returncode == 0, result.stderr
     assert result.stdout == "CONFIG_PACKAGE_g++=y\n"
@@ -411,8 +426,8 @@ def test_a_name_with_a_plus_is_no_append(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("earlier", ["", "CONFIG_C=y\n", "# CONFIG_C is not set\n"])
 def test_an_append_to_no_string_value_fails(earlier: str, tmp_path: Path) -> None:
-    (tmp_path / "a.seed").write_text(earlier)
-    (tmp_path / "b.seed").write_text('CONFIG_C+=" -O3"\n')
+    (tmp_path / "a.seed").write_text(earlier, encoding="utf-8")
+    (tmp_path / "b.seed").write_text('CONFIG_C+=" -O3"\n', encoding="utf-8")
     result = awk_program("merge-seeds.awk", "a.seed", "b.seed", cwd=tmp_path)
     assert result.returncode != 0
     assert "CONFIG_C appends to no string value" in result.stderr
@@ -596,7 +611,7 @@ def test_a_scratch_directory_goes_with_its_shell(tmp_path: Path) -> None:
     assert scratch.name.startswith("orbyt-test.")
     assert not scratch.exists()
     assert "went on" not in result.stdout
-    assert (tmp_path / "left").read_text() == "left\n"
+    assert (tmp_path / "left").read_text(encoding="utf-8") == "left\n"
 
 
 def test_a_scratch_directory_is_on_the_work_volume(tmp_path: Path) -> None:
@@ -622,7 +637,7 @@ def test_the_manifest_lists_its_directory_s_files(tmp_path: Path) -> None:
     (build / "targets").mkdir(parents=True)
     (build / "targets" / "image.img.gz").write_bytes(b"image")
     (build / "diffconfig").write_bytes(b"config")
-    (build / "manifest.json").write_text("{}")
+    (build / "manifest.json").write_text("{}", encoding="utf-8")
 
     def sha256(data: bytes) -> str:
         return hashlib.sha256(data).hexdigest()
@@ -633,14 +648,14 @@ def test_the_manifest_lists_its_directory_s_files(tmp_path: Path) -> None:
         str(build),
     )
     assert result.returncode == 0, result.stderr
-    assert json.loads((build / "manifest.json").read_text()) == {
+    assert json.loads((build / "manifest.json").read_text(encoding="utf-8")) == {
         "board": "r4s",
         "files": {
             "diffconfig": sha256(b"config"),
             "targets/image.img.gz": sha256(b"image"),
         },
     }
-    (tmp_path / "list").write_text("targets/image.img.gz\n")
+    (tmp_path / "list").write_text("targets/image.img.gz\n", encoding="utf-8")
     result = library(
         "manifest",
         'manifest_write "$1" "$2" <"$1/manifest.json"',
@@ -648,7 +663,7 @@ def test_the_manifest_lists_its_directory_s_files(tmp_path: Path) -> None:
         str(tmp_path / "list"),
     )
     assert result.returncode == 0, result.stderr
-    assert json.loads((build / "manifest.json").read_text()) == {
+    assert json.loads((build / "manifest.json").read_text(encoding="utf-8")) == {
         "board": "r4s",
         "files": {"targets/image.img.gz": sha256(b"image")},
     }
@@ -661,8 +676,10 @@ def test_a_release_s_manifest_is_written_whole(tmp_path: Path) -> None:
     build.mkdir()
     (build / "image.img.gz").write_bytes(b"image")
     listed = {f"packages/package-{number}.apk": "0" * 64 for number in range(40000)}
-    (tmp_path / "manifest.json").write_text(json.dumps({"files": listed}))
-    (tmp_path / "list").write_text("image.img.gz\n")
+    (tmp_path / "manifest.json").write_text(
+        json.dumps({"files": listed}), encoding="utf-8"
+    )
+    (tmp_path / "list").write_text("image.img.gz\n", encoding="utf-8")
     result = library(
         "manifest",
         'manifest_write "$1" "$2" <"$3"',
@@ -671,7 +688,7 @@ def test_a_release_s_manifest_is_written_whole(tmp_path: Path) -> None:
         str(tmp_path / "manifest.json"),
     )
     assert result.returncode == 0, result.stderr
-    assert json.loads((build / "manifest.json").read_text()) == {
+    assert json.loads((build / "manifest.json").read_text(encoding="utf-8")) == {
         "files": {"image.img.gz": hashlib.sha256(b"image").hexdigest()}
     }
 
@@ -691,11 +708,11 @@ def test_a_fact_the_build_did_not_leave_fails(tmp_path: Path) -> None:
     read = 'manifest_fact "$1" "kernel version"'
     for contents in (None, ""):
         if contents is not None:
-            fact.write_text(contents)
+            fact.write_text(contents, encoding="utf-8")
         result = library("manifest", read, str(fact))
         assert result.returncode != 0
         assert f"the build left no kernel version in {fact}" in result.stderr
-    fact.write_text("6.18.60~hash-r1")
+    fact.write_text("6.18.60~hash-r1", encoding="utf-8")
     result = library("manifest", read, str(fact))
     assert (result.returncode, result.stdout) == (0, "6.18.60~hash-r1")
 
@@ -720,12 +737,12 @@ def test_a_selected_compiler_cache_that_is_missing_fails(
 ) -> None:
     tree = tmp_path / "openwrt"
     tree.mkdir()
-    (tree / ".config").write_text("")
+    (tree / ".config").write_text("", encoding="utf-8")
     env = _environment(PATH=_bin(tmp_path, "sh", "dirname", "grep"))
     run = f'{command} "$1" --version'
     result = library("cache", run, str(tree), env=env)
     assert (result.returncode, result.stdout) == (0, ""), result.stderr
-    (tree / ".config").write_text(f"{option}=y\n")
+    (tree / ".config").write_text(f"{option}=y\n", encoding="utf-8")
     result = library("cache", run, str(tree), env=env)
     assert result.returncode != 0
     assert "the configuration selects" in result.stderr
@@ -735,7 +752,7 @@ def test_a_first_build_starts_without_its_ccache(tmp_path: Path) -> None:
     # ccache is one of the tree's tools, which its first build builds.
     tree = tmp_path / "openwrt"
     tree.mkdir()
-    (tree / ".config").write_text("CONFIG_CCACHE=y\n")
+    (tree / ".config").write_text("CONFIG_CCACHE=y\n", encoding="utf-8")
     result = library("cache", 'compiler_cache_start "$1"', str(tree))
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip().isdigit()

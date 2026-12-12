@@ -81,7 +81,7 @@ def test_tcx_program_attaches(router: Router, tmp_path: Path) -> None:
             str(program),
         ],
         input=TCX_SOURCE,
-        text=True,
+        encoding="utf-8",
         check=True,
     )
     router.put(program, BPF_OBJECT)
@@ -184,7 +184,7 @@ def test_only_bbr3_patches_the_kernel() -> None:
     changed = {
         line.split()[3].removeprefix("b/")
         for patch in PATCHES.glob("*.patch")
-        for line in patch.read_text().splitlines()
+        for line in patch.read_text(encoding="utf-8").splitlines()
         if line.startswith("diff --git ")
     }
     kernel = {path for path in changed if KERNEL_PATCH_DIR.match(path)}

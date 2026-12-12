@@ -2,7 +2,7 @@
 # runner-prepare: prepare a GitHub-hosted Ubuntu runner for builds and tests.
 # Usage: scripts/runner-prepare.sh   (CI only; uses sudo)
 #  - allow unprivileged user namespaces, which bubblewrap (the Nix FHS
-#    environments) and the test sandbox need; Ubuntu 24.04 restricts them;
+#    environments) and the test sandbox need, which Ubuntu restricts;
 #  - open PPP and WireGuard to the test sandbox (sandbox-prepare.sh);
 #  - make room on the root disk and create $ORBYT_WORKDIR on /mnt.
 set -eu

@@ -49,11 +49,11 @@ def test_the_wait_ends_on_the_new_server_s_answer(
             raise answer
         return answer
 
+    monkeypatch.setattr(Certs, "router", property(lambda _: router))
     monkeypatch.setattr(Certs, "http", http)
     monkeypatch.setattr(poll.time, "sleep", lambda _: None)
-    held = Certs(
-        cast("Online", SimpleNamespace(router=router)), Path(), Path(), (), (0, {})
-    )
+    # The wait asks the router and the web server alone, both stood in.
+    held = Certs(cast("Online", object()), Path(), Path(), (), (0, {}))
     assert held.wait_answering() == FORBIDDEN
     assert asked == [certs.WEB_SERVICE] * 4
     # No request went to the old server, or while none ran.

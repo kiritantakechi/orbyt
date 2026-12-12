@@ -48,6 +48,6 @@ def replace(path: Path, content: bytes | str) -> None:
     """
     path.unlink()
     if isinstance(content, str):
-        path.write_text(content)
+        path.write_text(content, encoding="utf-8")
     else:
         path.write_bytes(content)

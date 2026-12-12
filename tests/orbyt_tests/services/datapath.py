@@ -38,7 +38,7 @@ from orbyt_tests.sandbox.net import (
 from orbyt_tests.sandbox.netprobe import HTTP_PORT
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
     from orbyt_tests.device.router import Router
     from orbyt_tests.sandbox.isp import Isp, Session
@@ -47,26 +47,36 @@ if TYPE_CHECKING:
 ONLINE_TIMEOUT = 180
 PROXY_TIMEOUT = 120
 # The programs of each component, as bpftool names them.
-EINAT = {"tcx/ingress": ["ingress_rev_snat"], "tcx/egress": ["egress_snat"]}
-QOSIFY = {"tcx/ingress": ["qosify_classify"], "tcx/egress": ["qosify_classify"]}
+EINAT = frozendict({"tcx/ingress": ["ingress_rev_snat"], "tcx/egress": ["egress_snat"]})
+QOSIFY = frozendict(
+    {"tcx/ingress": ["qosify_classify"], "tcx/egress": ["qosify_classify"]}
+)
 # qosify without tcx (its option tcx set to 0): cls_bpf filters under
 # clsact, which bpftool shows by the filters' names.
-QOSIFY_CLSACT = {
-    "clsact/ingress": ["qosify_ingress_ip"],
-    "clsact/egress": ["qosify_egress_ip"],
-}
+QOSIFY_CLSACT = frozendict(
+    {
+        "clsact/ingress": ["qosify_ingress_ip"],
+        "clsact/egress": ["qosify_egress_ip"],
+    }
+)
 # pppoe-wan's programs in run order while honk is off: einat's first,
 # then qosify's.
-WAN = {hook: [*EINAT[hook], *QOSIFY[hook]] for hook in EINAT}
+WAN = frozendict({hook: [*EINAT[hook], *QOSIFY[hook]] for hook in EINAT})
 # einat's public ports (its UCI default).
 EINAT_PORTS = range(20000, 30000)
 # honk's LAN programs on a bridge (br-lan, podman0), and on a device
 # without Ethernet headers (tailscale0, wg0).
-PROXY_HOOKS_L2 = {"tcx/ingress": ["lan_ingress_l2"], "tcx/egress": ["lan_egress_l2"]}
-PROXY_HOOKS_L3 = {"tcx/ingress": ["lan_ingress_l3"], "tcx/egress": ["lan_egress_l3"]}
+PROXY_LAN_L2 = frozendict(
+    {"tcx/ingress": ["lan_ingress_l2"], "tcx/egress": ["lan_egress_l2"]}
+)
+PROXY_LAN_L3 = frozendict(
+    {"tcx/ingress": ["lan_ingress_l3"], "tcx/egress": ["lan_egress_l3"]}
+)
 # honk's WAN programs on pppoe-wan, the default route's device, which
 # has no Ethernet headers (honk-router-traffic D1).
-PROXY_WAN_HOOKS = {"tcx/ingress": ["wan_ingress_l3"], "tcx/egress": ["wan_egress_l3"]}
+PROXY_WAN = frozendict(
+    {"tcx/ingress": ["wan_ingress_l3"], "tcx/egress": ["wan_egress_l3"]}
+)
 # Whether honk's WAN programs sit on the device of the router's default
 # route, if there is one: honk's own test, which its health check runs.
 PROXY_HOLDS_WAN = (
@@ -75,10 +85,12 @@ PROXY_HOLDS_WAN = (
 )
 # honk's state database, in its data directory on the data disk or in
 # RAM (/var/lib/honk, which the kernel names by /var's target, /tmp).
-PROXY_STATE = {
-    "data disk": f"{MOUNT}/honk/state/honk.db",
-    "RAM": scratch("lib/honk/state/honk.db"),
-}
+PROXY_STATE = frozendict(
+    {
+        "data disk": f"{MOUNT}/honk/state/honk.db",
+        "RAM": scratch("lib/honk/state/honk.db"),
+    }
+)
 # Whether any of honk's programs is left on a device.
 PROXY_PROGRAMS_LEFT = (
     "bpftool net show"
@@ -278,7 +290,7 @@ def native_api(
             f"http://{address}:{NATIVE_API_PORT}{path}",
         ),
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
     )
     body, _, status = result.stdout.rpartition("\n")
@@ -309,7 +321,9 @@ def hooks(router: Router, device: str) -> dict[str, list[str]]:
     return dict(found)
 
 
-def wan_holds(shown: dict[str, list[str]], *components: dict[str, list[str]]) -> bool:
+def wan_holds(
+    shown: Mapping[str, list[str]], *components: Mapping[str, list[str]]
+) -> bool:
     """Return whether a device holds ``components``' programs alone.
 
     ``shown`` is the device's programs by hook (``hooks``). On each hook
@@ -331,13 +345,13 @@ def wan_holds(shown: dict[str, list[str]], *components: dict[str, list[str]]) ->
     return True
 
 
-def wan_datapath(router: Router) -> tuple[dict[str, list[str]], ...]:
+def wan_datapath(router: Router) -> tuple[Mapping[str, list[str]], ...]:
     """Return what pppoe-wan should hold now.
 
     That is einat's and qosify's programs, and honk's WAN programs while
     honk runs.
     """
-    return (EINAT, QOSIFY, PROXY_WAN_HOOKS) if proxy_pid(router) else (EINAT, QOSIFY)
+    return (EINAT, QOSIFY, PROXY_WAN) if proxy_pid(router) else (EINAT, QOSIFY)
 
 
 def as_lifeline(router: Router, name: str) -> str:
@@ -472,7 +486,7 @@ def _part(title: str, read: Callable[[], str | None]) -> str:
     return f"--- {title}\n{'(no answer)' if shown is None else shown}"
 
 
-@dataclass
+@dataclass(slots=True)
 class Online:
     """The router dialed in at the ISP, its LAN clients configured."""
 
@@ -724,7 +738,7 @@ def wait_proxy(router: Router, *, replacing: str = "") -> None:
         return (
             pid not in {"", replacing}
             and " " not in pid
-            and hooks(router, "br-lan") == PROXY_HOOKS_L2
+            and hooks(router, "br-lan") == PROXY_LAN_L2
             and router.returncode(PROXY_HOLDS_WAN) == 0
             and router.returncode(f"nft list table {PROXY_NFQUEUE_TABLE} >/dev/null")
             == 0

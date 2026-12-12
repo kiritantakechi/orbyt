@@ -884,7 +884,6 @@ fieldset legend {
 	height: 1em;
 	background: var(--faint);
 	mask: var(--help-icon) center/cover no-repeat;
-	-webkit-mask: var(--help-icon) center/cover no-repeat;
 }
 
 .cbi-value-error input,
@@ -1046,7 +1045,6 @@ textarea[readonly] {
 
 select:not([multiple]) {
 	appearance: none;
-	-webkit-appearance: none;
 	padding-right: 30px;
 	background-image: linear-gradient(45deg, transparent 50%, var(--faint) 50%),
 		linear-gradient(135deg, var(--faint) 50%, transparent 50%);
@@ -1060,7 +1058,6 @@ input[type="radio"] {
 	--bd-color: var(--line-strong);
 
 	appearance: none;
-	-webkit-appearance: none;
 	position: relative;
 	display: inline-block;
 	width: 20px;
@@ -1125,7 +1122,6 @@ input[type="checkbox"]:checked::after {
 
 	background: var(--accent-ink);
 	mask: var(--checkmark-icon) center/cover no-repeat;
-	-webkit-mask: var(--checkmark-icon) center/cover no-repeat;
 }
 
 input[type="radio"]:checked::after {
@@ -2379,7 +2375,6 @@ body.modal-overlay-active #modal_overlay {
 	height: 18px;
 	background: var(--on-color, var(--accent));
 	mask: var(--spinner-icon) center/cover no-repeat;
-	-webkit-mask: var(--spinner-icon) center/cover no-repeat;
 }
 
 @keyframes flash {
@@ -2664,7 +2659,6 @@ img:is([src*="/luci-static/resources/icons/"], [src*="/luci-static/resources/cbi
 	max-width: none;
 	object-position: -99999px 0;
 	background-color: var(--glyph-ink, var(--accent));
-	-webkit-mask: var(--glyph, url(icons/generic.svg)) center / contain no-repeat;
 	mask: var(--glyph, url(icons/generic.svg)) center / contain no-repeat;
 }
 

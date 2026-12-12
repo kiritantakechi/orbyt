@@ -40,14 +40,14 @@ PORT = 5351
 # How often a request is sent, and how long each answer is waited for.
 ATTEMPTS = 3
 WAIT = 2.0
-PROTOCOLS = {"udp": socket.IPPROTO_UDP, "tcp": socket.IPPROTO_TCP}
+PROTOCOLS = frozendict({"udp": socket.IPPROTO_UDP, "tcp": socket.IPPROTO_TCP})
 
 # NAT-PMP: a request is its version, 0, and an opcode: 0 asks for the
 # external address, 1 maps UDP and 2 TCP. An answer's opcode is the
 # request's plus 128.
 NATPMP_VERSION = 0
 NATPMP_ADDRESS = 0
-NATPMP_OPCODES = {"udp": 1, "tcp": 2}
+NATPMP_OPCODES = frozendict({"udp": 1, "tcp": 2})
 NATPMP_ANSWERED = 128
 # Version, opcode, reserved, internal port, external port, lifetime.
 NATPMP_MAP = struct.Struct("!BBHHHI")

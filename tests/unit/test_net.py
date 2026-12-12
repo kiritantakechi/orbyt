@@ -21,38 +21,40 @@ if TYPE_CHECKING:
 
 # namespace -> (addresses on eth1 for isp / eth0 otherwise, default
 # gateways)
-INTERNET = {
-    "isp": (
-        (
-            "203.0.113.1/24",
-            "198.51.100.1/24",
-            "2001:db8:ffff::1/64",
-            "2001:db8:53::1/64",
+INTERNET = frozendict(
+    {
+        "isp": (
+            (
+                "203.0.113.1/24",
+                "198.51.100.1/24",
+                "2001:db8:ffff::1/64",
+                "2001:db8:53::1/64",
+            ),
+            (),
         ),
-        (),
-    ),
-    "inet": (
-        (
-            "203.0.113.53/24",
-            "203.0.113.10/24",
-            "203.0.113.20/24",
-            "2001:db8:ffff::53/64",
+        "inet": (
+            (
+                "203.0.113.53/24",
+                "203.0.113.10/24",
+                "203.0.113.20/24",
+                "2001:db8:ffff::53/64",
+            ),
+            ("203.0.113.1", "2001:db8:ffff::1"),
         ),
-        ("203.0.113.1", "2001:db8:ffff::1"),
-    ),
-    "proxy": (
-        ("198.51.100.53/24", "2001:db8:53::53/64"),
-        ("198.51.100.1", "2001:db8:53::1"),
-    ),
-    "wg-peer": (
-        ("203.0.113.60/24", "2001:db8:ffff::60/64"),
-        ("203.0.113.1", "2001:db8:ffff::1"),
-    ),
-    "ts-peer": (
-        ("203.0.113.70/24", "2001:db8:ffff::70/64"),
-        ("203.0.113.1", "2001:db8:ffff::1"),
-    ),
-}
+        "proxy": (
+            ("198.51.100.53/24", "2001:db8:53::53/64"),
+            ("198.51.100.1", "2001:db8:53::1"),
+        ),
+        "wg-peer": (
+            ("203.0.113.60/24", "2001:db8:ffff::60/64"),
+            ("203.0.113.1", "2001:db8:ffff::1"),
+        ),
+        "ts-peer": (
+            ("203.0.113.70/24", "2001:db8:ffff::70/64"),
+            ("203.0.113.1", "2001:db8:ffff::1"),
+        ),
+    }
+)
 
 
 @pytest.mark.parametrize("name", INTERNET)
@@ -66,6 +68,16 @@ def test_internet_hosts_have_their_addresses_and_routes(
     for gateway, family in zip(gateways, ("-4", "-6"), strict=False):
         route = network[name].run("ip", family, "route", "show", "default").split()
         assert route[:3] == ["default", "via", gateway]
+
+
+@pytest.mark.parametrize("name", INTERNET)
+def test_internet_hosts_see_their_own_links_in_sysfs(
+    network: Network, name: str
+) -> None:
+    # tailscaled on ts-peer opens its TUN's queues under /sys/class/net.
+    shown = network[name].run("ip", "-o", "link", "show")
+    links = {line.split(": ")[1].split("@")[0] for line in shown.splitlines()}
+    assert set(network[name].run("ls", "/sys/class/net").split()) == links
 
 
 def test_isp_forwards_between_internet_hosts(network: Network) -> None:

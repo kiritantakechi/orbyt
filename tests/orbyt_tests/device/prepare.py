@@ -66,7 +66,9 @@ class BootDisk:
 
 # An SD card as small as an image must fit, and an eMMC as large as the
 # boards'.
-BOOT_DISKS = {"sd": BootDisk("sd-card", 4 << 30), "emmc": BootDisk("emmc", 32 << 30)}
+BOOT_DISKS = frozendict(
+    {"sd": BootDisk("sd-card", 4 << 30), "emmc": BootDisk("emmc", 32 << 30)}
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -256,7 +258,9 @@ def prepare(build: Build, root: Path) -> Path:
         shutil.rmtree(directory, ignore_errors=True)
         work.rename(directory)
     description = machine.description(directory)
-    (directory / TARGET_FILE).write_text(yaml.safe_dump(description, sort_keys=False))
+    (directory / TARGET_FILE).write_text(
+        yaml.safe_dump(description, sort_keys=False), encoding="utf-8"
+    )
     return directory
 
 

@@ -289,7 +289,7 @@ class Router:
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
-            text=True,
+            encoding="utf-8",
         ) as process:
             try:
                 yield Session(process)
@@ -311,7 +311,7 @@ class Router:
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
-            text=True,
+            encoding="utf-8",
         ) as session:
             stdin, stdout = session.stdin, session.stdout
             if stdin is None or stdout is None:

@@ -119,7 +119,7 @@ def test_the_manifest_describes_the_build(
     index = subprocess.run(
         ["apk", "adbdump", build_output / KMODS],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=True,
     ).stdout
     kernels = set(re.findall(r"kernel=([^\s\"']+)", index))
@@ -129,13 +129,15 @@ def test_the_manifest_describes_the_build(
 
 # A checkout's change since its commit: the files written, whether they
 # are staged, and whether the commit a build names is then -dirty.
-CHANGES = {
-    "clean": ((), False, False),
-    "an untracked file": (("new",), False, True),
-    "an ignored file": (("ignored",), False, False),
-    "a tracked file changed": (("tracked",), False, True),
-    "a change staged": (("tracked",), True, True),
-}
+CHANGES = frozendict(
+    {
+        "clean": ((), False, False),
+        "an untracked file": (("new",), False, True),
+        "an ignored file": (("ignored",), False, False),
+        "a tracked file changed": (("tracked",), False, True),
+        "a change staged": (("tracked",), True, True),
+    }
+)
 
 
 @spec(
@@ -147,8 +149,8 @@ def test_the_commit_a_build_names(tmp_path: Path, change: str) -> None:
     repository = tmp_path / "repository"
     repository.mkdir()
     git.run(repository, "init", "-q")
-    (repository / ".gitignore").write_text("ignored\n")
-    (repository / "tracked").write_text("committed\n")
+    (repository / ".gitignore").write_text("ignored\n", encoding="utf-8")
+    (repository / "tracked").write_text("committed\n", encoding="utf-8")
     git.run(repository, "add", ".")
     git.run(
         repository,
@@ -162,7 +164,7 @@ def test_the_commit_a_build_names(tmp_path: Path, change: str) -> None:
     )
     commit = git.run(repository, "rev-parse", "HEAD")
     for name in written:
-        (repository / name).write_text("written\n")
+        (repository / name).write_text("written\n", encoding="utf-8")
     if staged:
         git.run(repository, "add", *written)
     result = library("manifest", 'source_commit "$1"', str(repository))
@@ -427,6 +429,17 @@ def _action_files() -> list[Path]:
     return [*sorted(WORKFLOWS.glob("*.yml")), *sorted(ACTIONS.glob("*/action.yml"))]
 
 
+def _dependabot(ecosystem: str) -> dict[str, Any]:
+    """Return what Dependabot updates of one package ecosystem."""
+    config = yaml.safe_load(DEPENDABOT.read_text(encoding="utf-8"))
+    (update,) = [
+        update
+        for update in config["updates"]
+        if update["package-ecosystem"] == ecosystem
+    ]
+    return cast("dict[str, Any]", update)
+
+
 @spec(CAPABILITY, "Every action pinned to a commit", "Actions the workflows use")
 def test_every_action_is_pinned_to_a_commit() -> None:
     pinned = []
@@ -443,14 +456,22 @@ def test_every_action_is_pinned_to_a_commit() -> None:
     assert pinned
     # Dependabot proposes newer commits for the workflows' actions and
     # for those of the repository's own actions alike.
-    config = yaml.safe_load(DEPENDABOT.read_text(encoding="utf-8"))
-    (actions,) = [
-        update
-        for update in config["updates"]
-        if update["package-ecosystem"] == "github-actions"
-    ]
+    actions = _dependabot("github-actions")
     assert set(actions["directories"]) == {"/", "/.github/actions/*"}
     assert actions["cooldown"]["default-days"] >= 7
+
+
+@spec(CAPABILITY, "The locks proposed weekly", "Dependabot's updates of the locks")
+def test_the_locks_are_proposed_weekly() -> None:
+    # The flake's inputs and the tests' packages move as the actions do:
+    # once a week, in one pull request each, what has been out a week.
+    for ecosystem, directory in (("nix", "/"), ("uv", "/tests")):
+        update = _dependabot(ecosystem)
+        assert update["directory"] == directory, ecosystem
+        assert update["schedule"]["interval"] == "weekly", ecosystem
+        assert update["cooldown"]["default-days"] >= 7, ecosystem
+        (group,) = update["groups"].values()
+        assert group["patterns"] == ["*"], ecosystem
 
 
 @spec(CAPABILITY, "No credential left in a checkout", "Checkouts of the workflows")
@@ -508,7 +529,7 @@ def test_the_drill_check_decides_from_the_results() -> None:
         result = subprocess.run(
             [REPO_DIR / "scripts" / "drill-check.sh", system_test, sign, drill],
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
         )
         drilled = drill == "success" or sign == drill == "skipped"

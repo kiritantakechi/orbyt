@@ -52,7 +52,7 @@ def run(
             command,
             check=True,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             timeout=timeout,
             input=stdin,
             env=env,

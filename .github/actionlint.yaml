@@ -1,0 +1,6 @@
+# actionlint 1.7.12, the newest, knows GitHub's hosted runners up to
+# ubuntu-24.04; ubuntu-26.04 is generally available since 2026-09-17. It stays
+# here until actionlint lists it itself.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04

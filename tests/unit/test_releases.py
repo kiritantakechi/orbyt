@@ -106,7 +106,7 @@ def test_a_silent_client_holds_up_no_one(network: Network, published: Path) -> N
     silent = subprocess.Popen(
         network["inet"].argv(sys.executable, "-c", SILENT, RELEASES[1]),
         stdout=subprocess.PIPE,
-        text=True,
+        encoding="utf-8",
     )
     try:
         assert silent.stdout is not None

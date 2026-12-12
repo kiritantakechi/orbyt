@@ -41,7 +41,7 @@ FAILING_CHECK = health_check("99-drill-fails")
 # upgrades with them: shortened, honk's start on CI's runners outlasted
 # them, and the trial rolled back although nothing was wrong (the false
 # rollback D5 warns of).
-FAILING_HEALTH_LIMITS = {"total": 20, "interval": 5, "timeout": 5}
+FAILING_HEALTH_LIMITS = frozendict({"total": 20, "interval": 5, "timeout": 5})
 # A limit as the image sets it.
 IMAGE_HEALTH_LIMIT = "$(uci -c /rom/etc/config get orbyt-ab.healthcheck.{name})"
 SYNC_TIMEOUT = 600
@@ -92,7 +92,7 @@ def _status(router: Router) -> dict[str, str]:
     return dict(line.split(": ", 1) for line in listed.splitlines() if ": " in line)
 
 
-@dataclass
+@dataclass(slots=True)
 class Drill:
     """A drill of one candidate on the router of ``online``.
 

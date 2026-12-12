@@ -30,7 +30,7 @@ from orbyt_tests.sandbox.net import (
     PROXY,
     ROUTER_ADDRESS,
 )
-from orbyt_tests.services.datapath import PROXY_HOOKS_L3, hooks
+from orbyt_tests.services.datapath import PROXY_LAN_L3, hooks
 from orbyt_tests.services.vpn import (
     HEADSCALE_URL,
     WG_ADDRESSES,
@@ -54,9 +54,13 @@ BIND_TIMEOUT = 60
 PEER_NAME = "ts-peer"
 # The settings Tailscale's page shows of a node that never logged in:
 # Tailscale's defaults.
-DEFAULTS = {"hostname": "", "routes": [], "exit_node": False, "accept_routes": False}
+DEFAULTS = frozendict(
+    {"hostname": "", "routes": [], "exit_node": False, "accept_routes": False}
+)
 # The settings a login from the page keeps, the name the page's own.
-PAGE_SETTINGS = {**DEFAULTS, "hostname": "page-login", "routes": [LAN_PREFIX]}
+PAGE_SETTINGS = frozendict(
+    {**DEFAULTS, "hostname": "page-login", "routes": [LAN_PREFIX]}
+)
 # Where a login from the page writes its auth key while it runs.
 LOGIN_KEYS = "/tmp/luci-tailscale-*.key"  # noqa: S108 # on the router
 
@@ -180,7 +184,7 @@ def test_wireguard_resolves_lan_names(remote: Online, wireguard: WireGuard) -> N
 )
 def test_wireguard_is_split_by_honk(remote: Online, wireguard: WireGuard) -> None:
     until(
-        lambda: hooks(remote.router, "wg0") == PROXY_HOOKS_L3,
+        lambda: hooks(remote.router, "wg0") == PROXY_LAN_L3,
         timeout=BIND_TIMEOUT,
         what="honk on wg0",
     )
@@ -257,7 +261,7 @@ def test_the_tailscale_page_shows_the_node_and_its_peer(
 )
 def test_tailnet_is_split_by_honk(remote: Online, tailnet: Tailnet) -> None:
     until(
-        lambda: hooks(remote.router, "tailscale0") == PROXY_HOOKS_L3,
+        lambda: hooks(remote.router, "tailscale0") == PROXY_LAN_L3,
         timeout=BIND_TIMEOUT,
         what="honk on tailscale0",
     )
@@ -283,7 +287,9 @@ def _probe_or_none(peer: Netns, host: str) -> dict[str, object] | None:
 @spec(CAPABILITY, "Mark bit registration", "Check the allocation table")
 def test_tailscale_marks_are_registered(remote: Online, tailnet: Tailnet) -> None:
     del tailnet  # logged in: its firewall rules are in place
-    rows = [line.split("\t") for line in MARKS.read_text().splitlines()[1:]]
+    rows = [
+        line.split("\t") for line in MARKS.read_text(encoding="utf-8").splitlines()[1:]
+    ]
     (mask,) = (int(row[0], 16) for row in rows if row[1] == "tailscale")
     subprocess.run([MARKS_CHECK], check=True, capture_output=True)
     # The marks tailscaled's own nftables rules set and match lie within

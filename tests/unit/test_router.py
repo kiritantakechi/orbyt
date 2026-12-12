@@ -18,25 +18,27 @@ from orbyt_tests.device.router import ACCESS_DENIED, NULL_SESSION, Instance, Rou
 
 # What procd lists of a service with one instance that runs, started
 # again twice, and one that has ended.
-LISTED = {
-    "ttyd": {
-        "instances": {
-            "ttyd.ttyd": {
-                "running": True,
-                "pid": 4711,
-                "command": ["/usr/bin/ttyd", "-i", "br-lan", "/bin/login"],
-                "term_timeout": 5,
-                "respawn_count": 2,
-            },
-            "ttyd.tls": {
-                "running": False,
-                "command": ["/usr/bin/ttyd", "-p", "7682", "/bin/login"],
-                "term_timeout": 5,
-                "exit_code": 1,
-            },
+LISTED = frozendict(
+    {
+        "ttyd": {
+            "instances": {
+                "ttyd.ttyd": {
+                    "running": True,
+                    "pid": 4711,
+                    "command": ["/usr/bin/ttyd", "-i", "br-lan", "/bin/login"],
+                    "term_timeout": 5,
+                    "respawn_count": 2,
+                },
+                "ttyd.tls": {
+                    "running": False,
+                    "command": ["/usr/bin/ttyd", "-p", "7682", "/bin/login"],
+                    "term_timeout": 5,
+                    "exit_code": 1,
+                },
+            }
         }
     }
-}
+)
 
 
 def _router(

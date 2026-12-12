@@ -33,5 +33,5 @@ def root(network: Network) -> Path:
         f"{MANAGEMENT}/roots/0",
     )
     file = network.layout.pki.directory / ROOT
-    file.write_text(pem)
+    file.write_text(pem, encoding="utf-8")
     return file

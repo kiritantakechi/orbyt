@@ -30,21 +30,23 @@ IMAGES = (
 def _option(name: str) -> int:
     """Return a numeric option of orbyt-ab's shipped configuration."""
     found = re.search(
-        rf"^\toption {name} '(\d+)'$", AB_CONFIG.read_text(), re.MULTILINE
+        rf"^\toption {name} '(\d+)'$",
+        AB_CONFIG.read_text(encoding="utf-8"),
+        re.MULTILINE,
     )
     assert found is not None, name
     return int(found[1])
 
 
 def test_the_trial_deadline_falls_back_to_the_shipped_one() -> None:
-    trial = (AB / "usr" / "sbin" / "orbyt-trial").read_text()
+    trial = (AB / "usr" / "sbin" / "orbyt-trial").read_text(encoding="utf-8")
     found = re.search(r"^const DEADLINE = (\d+);$", trial, re.MULTILINE)
     assert found is not None
     assert int(found[1]) == _option("deadline")
 
 
 def test_the_health_check_falls_back_to_the_shipped_limits() -> None:
-    check = (AB / "usr" / "sbin" / "orbyt-healthcheck").read_text()
+    check = (AB / "usr" / "sbin" / "orbyt-healthcheck").read_text(encoding="utf-8")
     constants = dict(re.findall(r"^const ([A-Z]+) = (\d+);$", check, re.MULTILINE))
     fallbacks = dict(
         re.findall(r"time_setting\('healthcheck', '(\w+)', ([A-Z]+)\)", check)
@@ -55,11 +57,11 @@ def test_the_health_check_falls_back_to_the_shipped_limits() -> None:
 
 
 def test_the_slot_status_states_u_boot_s_boot_limit() -> None:
-    status = (AB / "usr" / "sbin" / "orbyt-slot").read_text()
+    status = (AB / "usr" / "sbin" / "orbyt-slot").read_text(encoding="utf-8")
     stated = re.search(r"^const BOOTLIMIT = (\d+);$", status, re.MULTILINE)
     built = re.search(
         r"^CONFIG_BOOTCOUNT_BOOTLIMIT=(\d+)$",
-        (UBOOT / "orbyt-ab.config").read_text(),
+        (UBOOT / "orbyt-ab.config").read_text(encoding="utf-8"),
         re.MULTILINE,
     )
     assert stated is not None
@@ -70,7 +72,7 @@ def test_the_slot_status_states_u_boot_s_boot_limit() -> None:
 
 def test_the_slots_partitions_agree() -> None:
     # U-Boot: slot b boots from 3 and 4, any other from 1 and 2.
-    environment = (UBOOT / "orbyt-ab.env").read_text()
+    environment = (UBOOT / "orbyt-ab.env").read_text(encoding="utf-8")
     u_boot = re.search(
         r'test "\$\{boot_slot\}" = b; then\s+'
         r"setenv orbyt_bp (\d); setenv orbyt_rp (\d);\s+else\s+"
@@ -81,7 +83,7 @@ def test_the_slots_partitions_agree() -> None:
     b_boot, b_root, a_boot, a_root = map(int, u_boot.groups())
     assert {"a": (a_boot, a_root), "b": (b_boot, b_root)} == SLOT_PARTITIONS
     # The upgrade's shell: the same, slot by slot.
-    shell = (AB / "lib" / "functions" / "orbyt-ab.sh").read_text()
+    shell = (AB / "lib" / "functions" / "orbyt-ab.sh").read_text(encoding="utf-8")
     cases = {
         which: (int(boot), int(root))
         for which, boot, root in re.findall(
@@ -90,7 +92,7 @@ def test_the_slots_partitions_agree() -> None:
     }
     assert {"a": cases["a"], "b": cases["*"]} == SLOT_PARTITIONS
     # The image: a boot and a root partition for slot A, then slot B.
-    images = IMAGES.read_text()
+    images = IMAGES.read_text(encoding="utf-8")
     sizes = re.findall(r'-p "\$\{(BOOT|ROOT)SIZE\}m"', images)
     assert sizes == ["BOOT", "ROOT", "BOOT", "ROOT"]
     assert "for slot in A B; do" in images
@@ -108,13 +110,13 @@ def test_ci_leaves_out_the_kmods_the_kernel_cannot_build() -> None:
     left_out = set(
         re.findall(
             r"^# (CONFIG_\w+) is not set$",
-            (CONFIG / "kernel.config").read_text(),
+            (CONFIG / "kernel.config").read_text(encoding="utf-8"),
             re.MULTILINE,
         )
     )
     kmods = {}
     for definitions in (tree / "package" / "kernel" / "linux" / "modules").glob("*.mk"):
-        text = definitions.read_text().replace("\\\n", " ")
+        text = definitions.read_text(encoding="utf-8").replace("\\\n", " ")
         for name, body in re.findall(
             r"^define KernelPackage/(\S+)\n(.*?)^endef", text, re.MULTILINE | re.DOTALL
         ):
@@ -124,7 +126,7 @@ def test_ci_leaves_out_the_kmods_the_kernel_cannot_build() -> None:
     excluded = set(
         re.findall(
             r"^# CONFIG_PACKAGE_kmod-(\S+) is not set$",
-            (CONFIG / "ci.seed").read_text(),
+            (CONFIG / "ci.seed").read_text(encoding="utf-8"),
             re.MULTILINE,
         )
     )

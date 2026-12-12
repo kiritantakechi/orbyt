@@ -40,7 +40,9 @@ def _answer(args: list[str], value: object) -> None:
     if jq is None:
         print(json.dumps(value))  # noqa: T201 # gh's answer
     else:
-        subprocess.run(["jq", "-r", jq], input=json.dumps(value), text=True, check=True)
+        subprocess.run(
+            ["jq", "-r", jq], input=json.dumps(value), encoding="utf-8", check=True
+        )
 
 
 def _caches(github: dict[str, Any], ref: str | None) -> list[dict[str, Any]]:
@@ -93,7 +95,7 @@ def main(described: Path, args: list[str]) -> None:
 
     What the call changes goes back to the file.
     """
-    github = json.loads(described.read_text())
+    github = json.loads(described.read_text(encoding="utf-8"))
     match args[:2]:
         case ["cache", "list"]:
             _answer(args, _caches(github, _option(args, "--ref")))
@@ -110,10 +112,10 @@ def main(described: Path, args: list[str]) -> None:
             _api(github, args)
         case ["release", "create"]:
             text = "".join(f"{arg}\n" for arg in args)
-            described.with_name("gh.args").write_text(text)
+            described.with_name("gh.args").write_text(text, encoding="utf-8")
         case _:
             sys.exit(f"unexpected gh {args}")
-    described.write_text(json.dumps(github))
+    described.write_text(json.dumps(github), encoding="utf-8")
 
 
 if __name__ == "__main__":

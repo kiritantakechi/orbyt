@@ -20,8 +20,10 @@ client-c ── br-lan2 ─ LAN │        │   (a second LAN port)
 ``inet`` runs netprobe, dns and iperf3; ``proxy`` is the socks5 exit.
 
 A namespace is held by a ``sleep`` process started with ``unshare
---net``; commands enter it with ``nsenter``. No named namespaces, so no
-/run/netns and no real root are needed.
+--net``; commands enter it with ``nsenter``, each with a mount namespace
+of its own whose /sys is the namespace's sysfs, as ``ip netns exec``
+gives one. No named namespaces, so no /run/netns and no real root are
+needed.
 """
 
 import itertools
@@ -59,6 +61,20 @@ DAEMON_READY_TIMEOUT = 30
 DAEMON_SETTLE = 0.5
 # How long a new namespace's holder may take to unshare.
 NAMESPACE_TIMEOUT = 5
+# What a command in a namespace runs under: a mount namespace of its own
+# with the namespace's sysfs on /sys, so that /sys/class/net lists the
+# namespace's links (wireguard-go's multiqueue TUN, tailscaled's, opens
+# its queues there). The command keeps the process, so a signal to it
+# reaches the command.
+OWN_SYSFS = (
+    "unshare",
+    "--mount",
+    "--",
+    "sh",
+    "-c",
+    'mount -t sysfs sysfs /sys && exec "$@"',
+    "sh",
+)
 # The emulated internet: probe targets the tests route differently
 # (direct or through the proxy), the ISP's resolver, and the socks5
 # exit.
@@ -529,7 +545,7 @@ class Netns(AbstractContextManager["Netns"]):
 
     def argv(self, *command: str) -> list[str]:
         """Prefix a command line to run it inside this namespace."""
-        return ["nsenter", f"--net={self.path}", "--", *command]
+        return ["nsenter", f"--net={self.path}", "--", *OWN_SYSFS, *command]
 
     def run(self, *command: str, timeout: float = 30) -> str:
         """Run a command inside the namespace; return its output.
@@ -678,9 +694,10 @@ class Network(AbstractContextManager["Network"]):
         home.mkdir(parents=True)
         etc.mkdir()
         (etc / "passwd").write_text(
-            f"root:x:0:0::{home}:/bin/sh\nnobody:x:0:0::/var/empty:/bin/false\n"
+            f"root:x:0:0::{home}:/bin/sh\nnobody:x:0:0::/var/empty:/bin/false\n",
+            encoding="utf-8",
         )
-        (etc / "group").write_text("root:x:0:\nnogroup:x:0:\n")
+        (etc / "group").write_text("root:x:0:\nnogroup:x:0:\n", encoding="utf-8")
         isp.configure(etc / "ppp", self.layout.namespace("isp"))
         internet.configure(self.layout)
         for name in ("passwd", "group", "ppp", "hosts"):

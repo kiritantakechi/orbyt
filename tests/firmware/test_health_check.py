@@ -14,6 +14,8 @@ from orbyt_tests.device.router import BOOT_ID
 from orbyt_tests.model.poll import until
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from orbyt_tests.device.router import Router
 
 CAPABILITY = "firmware/health-check"
@@ -22,13 +24,11 @@ FAILING = scratch("demo-fails")
 # twice. A test sets them without committing them: they hold for the
 # health check it runs, which reads the changes in /tmp/.uci, and the
 # boot it reboots into checks with the image's limits.
-LIMITS = {"total": 6, "interval": 3, "timeout": 3}
-QUICK = " && ".join(
-    f"uci set orbyt-ab.healthcheck.{name}={value}" for name, value in LIMITS.items()
-)
-# Limits long enough for a check that fails after the clock was set,
-# then passes.
-SLOW = {"total": 60, "interval": 3, "timeout": 3}
+QUICK_LIMITS = frozendict({"total": 6, "interval": 3, "timeout": 3})
+# Limits long enough for a check to fail for a few rounds and then
+# pass: a service that comes up late, a clock set forward, a switch
+# written meanwhile.
+SLOW_LIMITS = frozendict({"total": 60, "interval": 3, "timeout": 3})
 DAY = 86400
 # A directory ahead of the system's on PATH, holding a U-Boot tool that
 # fails.
@@ -43,7 +43,14 @@ DEMO_RUNS = scratch("demo-runs")
 # keeps.
 FAILURES = "/root/demo-failures"
 # Ports an administrator's configuration moves the web interface to.
-MOVED_WEB = {"listen_http": 20080, "listen_https": 20443}
+MOVED_WEB = frozendict({"listen_http": 20080, "listen_https": 20443})
+
+
+def _set_limits(limits: Mapping[str, int]) -> str:
+    """Return the commands that set the health check's ``limits``."""
+    return " && ".join(
+        f"uci set orbyt-ab.healthcheck.{name}={value}" for name, value in limits.items()
+    )
 
 
 def _check(router: Router, broken: str | None = None) -> dict[str, object]:
@@ -59,7 +66,7 @@ def _check(router: Router, broken: str | None = None) -> dict[str, object]:
             f" && chmod +x {BROKEN}/{broken}"
         )
         path = f"PATH={BROKEN}:$PATH "
-    router.run(f"{QUICK} && {path}orbyt-healthcheck", timeout=120)
+    router.run(f"{_set_limits(QUICK_LIMITS)} && {path}orbyt-healthcheck", timeout=120)
     return cast("dict[str, object]", json.loads(router.run(f"cat {HEALTH_RESULT}")))
 
 
@@ -155,7 +162,7 @@ def test_trial_failure_reboots(router: Router) -> None:
         f"[ ! -e {FAILING} ] || {{ cat {BOOT_ID} >>{FAILURES}; exit 1; }}",
     )
     previous_boot = router.boot_id()
-    router.detach(f"{QUICK} && orbyt-healthcheck")
+    router.detach(f"{_set_limits(QUICK_LIMITS)} && orbyt-healthcheck")
     router.wait_rebooted(previous_boot)
     # The check failed in the boot that rebooted, as often as the limits
     # let it try, and in no other; the slot on trial boots again.
@@ -180,19 +187,16 @@ def test_a_service_up_after_the_check_began_passes(router: Router) -> None:
     running = slot(router)
     setenv(router, boot_slot=running, upgrade_available=1, bootcount=0)
     _register(router, "late", f"echo ran >>{LATE_RUNS}; [ -e {LATE_UP} ]")
-    limits = " && ".join(
-        f"uci set orbyt-ab.healthcheck.{name}={value}" for name, value in SLOW.items()
-    )
-    router.detach(f"{limits} && orbyt-healthcheck")
+    router.detach(f"{_set_limits(SLOW_LIMITS)} && orbyt-healthcheck")
     # The service comes up once the health check has found it down.
     until(
         lambda: router.try_run(f"cat {LATE_RUNS}"),
-        timeout=SLOW["total"],
+        timeout=SLOW_LIMITS["total"],
         what="the health check's first run of the late check",
     )
     router.run(f"touch {LATE_UP}")
     confirmed = f"slot {running} passed its trial boot and is confirmed"
-    router.wait_logged(confirmed, by="orbyt-healthcheck", timeout=SLOW["total"])
+    router.wait_logged(confirmed, by="orbyt-healthcheck", timeout=SLOW_LIMITS["total"])
     # It ran once at least with the service down, then once with it up.
     assert len(router.run(f"cat {LATE_RUNS}").split()) > 1
     assert getenv(router, "upgrade_available") == "0"
@@ -204,11 +208,8 @@ def test_a_clock_set_forward_does_not_end_a_trial(router: Router) -> None:
     setenv(router, boot_slot=running, upgrade_available=1, bootcount=0)
     router.run(f"touch {FAILING}")
     _register(router, "demo", f"echo run >>{DEMO_RUNS}; [ ! -e {FAILING} ]")
-    limits = " && ".join(
-        f"uci set orbyt-ab.healthcheck.{name}={value}" for name, value in SLOW.items()
-    )
     previous_boot = router.boot_id()
-    router.detach(f"{limits} && orbyt-healthcheck")
+    router.detach(f"{_set_limits(SLOW_LIMITS)} && orbyt-healthcheck")
     until(
         lambda: (
             router.returncode("pgrep -f /usr/sbin/orbyt-healthcheck >/dev/null") == 0
@@ -223,12 +224,12 @@ def test_a_clock_set_forward_does_not_end_a_trial(router: Router) -> None:
     failed = len((router.try_run(f"cat {DEMO_RUNS}") or "").split())
     until(
         lambda: len((router.try_run(f"cat {DEMO_RUNS}") or "").split()) >= failed + 2,
-        timeout=SLOW["total"],
+        timeout=SLOW_LIMITS["total"],
         what="two more failing rounds of the check",
     )
     router.run(f"rm {FAILING}")
     confirmed = f"slot {running} passed its trial boot and is confirmed"
-    router.wait_logged(confirmed, by="orbyt-healthcheck", timeout=SLOW["total"])
+    router.wait_logged(confirmed, by="orbyt-healthcheck", timeout=SLOW_LIMITS["total"])
     assert router.boot_id() == previous_boot
 
 
@@ -243,11 +244,8 @@ def test_a_switch_written_during_the_checks_stays(router: Router) -> None:
     setenv(router, boot_slot=running, upgrade_available=1, bootcount=0)
     router.run(f"touch {FAILING}")
     _register(router, "demo", f"[ ! -e {FAILING} ]")
-    limits = " && ".join(
-        f"uci set orbyt-ab.healthcheck.{name}={value}" for name, value in SLOW.items()
-    )
     previous_boot = router.boot_id()
-    router.detach(f"{limits} && orbyt-healthcheck")
+    router.detach(f"{_set_limits(SLOW_LIMITS)} && orbyt-healthcheck")
     until(
         lambda: (
             router.returncode("pgrep -f /usr/sbin/orbyt-healthcheck >/dev/null") == 0
@@ -260,7 +258,7 @@ def test_a_switch_written_during_the_checks_stays(router: Router) -> None:
     setenv(router, boot_slot=other, upgrade_available=1, bootcount=0)
     router.run(f"rm {FAILING}")
     left = f"left the switch to slot {other} in place"
-    router.wait_logged(left, by="orbyt-healthcheck", timeout=SLOW["total"])
+    router.wait_logged(left, by="orbyt-healthcheck", timeout=SLOW_LIMITS["total"])
     assert (getenv(router, "boot_slot"), getenv(router, "upgrade_available")) == (
         other,
         "1",

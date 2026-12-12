@@ -5,6 +5,7 @@ and its DNS (cloudflare_dns), and with them the ACME certificate
 authority that validates against that DNS (Pebble).
 """
 
+import itertools
 import json
 import subprocess
 from typing import TYPE_CHECKING
@@ -62,7 +63,7 @@ def _curl(
             f"{API}{path}",
         ),
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
     )
 
@@ -138,7 +139,7 @@ def test_a_held_request_is_logged_and_answered_after(
                 f"{API}/zones?name=example.com",
             ),
             stdout=subprocess.PIPE,
-            text=True,
+            encoding="utf-8",
         )
         try:
             until(
@@ -155,9 +156,17 @@ def test_a_held_request_is_logged_and_answered_after(
     assert json.loads(answer)["success"] is True
 
 
-def _resolved(network: Network, name: str, kind: str, server: str) -> dict[str, object]:
-    """Ask ``server`` from the emulated internet, as Pebble does."""
-    return network["inet"].probe("resolve", name, "--server", server, "--type", kind)
+def _resolved(
+    network: Network, name: str, kind: str, server: str, *, tcp: bool = True
+) -> dict[str, object]:
+    """Ask ``server`` from the emulated internet, as Pebble does.
+
+    Pebble asks over TCP; ``tcp=False`` asks over UDP.
+    """
+    over = ("--tcp",) if tcp else ()
+    return network["inet"].probe(
+        "resolve", name, "--server", server, "--type", kind, *over
+    )
 
 
 def test_dns_cf_s_calls_are_answered_as_cloudflare_s(
@@ -206,8 +215,10 @@ def test_dns_cf_s_calls_are_answered_as_cloudflare_s(
 def test_the_zone_s_records_resolve(network: Network, account: Path) -> None:
     del account  # requested for its records
     for kind, address in (("A", "192.0.2.1"), ("AAAA", "2001:db8::1")):
-        for server in (CLOUDFLARE_NS, RESOLVER[0]):
-            assert _resolved(network, "host.example.com", kind, server) == {
+        for server, tcp in itertools.product(
+            (CLOUDFLARE_NS, RESOLVER[0]), (True, False)
+        ):
+            assert _resolved(network, "host.example.com", kind, server, tcp=tcp) == {
                 "rcode": 0,
                 "answers": [address],
             }

@@ -64,7 +64,11 @@ HANG = "/etc/uci-defaults/95-orbyt-test-hang"
 
 def _names(env_file: Path) -> set[str]:
     """Return the variables an environment source file defines."""
-    return set(re.findall(r"^([A-Za-z_]\w*)=", env_file.read_text(), re.MULTILINE))
+    return set(
+        re.findall(
+            r"^([A-Za-z_]\w*)=", env_file.read_text(encoding="utf-8"), re.MULTILINE
+        )
+    )
 
 
 def _trial(router: Router) -> None:
@@ -99,7 +103,7 @@ def _config(path: Path) -> dict[str, str]:
     """Return the options a Kconfig configuration sets."""
     return dict(
         line.split("=", 1)
-        for line in path.read_text().splitlines()
+        for line in path.read_text(encoding="utf-8").splitlines()
         if line.startswith("CONFIG_")
     )
 
@@ -411,7 +415,7 @@ def test_watchdog_resets_a_hung_userspace(router: Router) -> None:
 def test_watchdog_chain_configuration(
     build_output: Path, emulation_dir: Path, tmp_path: Path
 ) -> None:
-    uboot = (build_output / "u-boot.config").read_text().splitlines()
+    uboot = (build_output / "u-boot.config").read_text(encoding="utf-8").splitlines()
     for line in (
         "CONFIG_WDT=y",
         "CONFIG_WATCHDOG_AUTOSTART=y",
@@ -419,7 +423,7 @@ def test_watchdog_chain_configuration(
         "CONFIG_DESIGNWARE_WATCHDOG=y",
     ):
         assert line in uboot, line
-    kernel = (build_output / "kernel.config").read_text().splitlines()
+    kernel = (build_output / "kernel.config").read_text(encoding="utf-8").splitlines()
     for line in ("CONFIG_DW_WATCHDOG=y", "CONFIG_WATCHDOG_HANDLE_BOOT_ENABLED=y"):
         assert line in kernel, line
     binary, _ = _board_uboot(emulation_dir, tmp_path)
