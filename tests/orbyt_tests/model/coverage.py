@@ -106,6 +106,9 @@ def collect_tests(tests_dir: Path = TESTS_DIR) -> list[TestRef]:
                 *(
                     "--collect-only",
                     "-qq",
+                    # The plugins named here alone, as the tests' own
+                    # configuration has it, in a tree without that too.
+                    "--disable-plugin-autoload",
                     "-p",
                     "no:cacheprovider",
                     "-p",

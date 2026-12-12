@@ -18,9 +18,9 @@ spec-coverage = "orbyt_tests.model.coverage:main"
 
 [dependency-groups]
 dev = [
-    "ruff==0.17.6",
+    "ruff==0.17.7",
     "tach==0.35.3",
-    "ty==1.0.0",
+    "ty==1.4.0",
 ]
 
 [build-system]
@@ -30,6 +30,14 @@ build-backend = "uv_build"
 [tool.uv]
 # Python comes from uv itself, pinned by .python-version, never from the host.
 python-preference = "only-managed"
+# A lock takes no release younger than a week, but the tools pinned with ==,
+# each pin a reviewed choice: what they depend on still waits the week.
+exclude-newer = "7 days"
+exclude-newer-package = { pytest = false, ruff = false, tach = false, ty = false }
+# labgrid's coordinator client alone needs grpc, and the tests use no
+# coordinator (pytest.toml): grpcio, which ships no free-threaded wheel and
+# would build from source for every lock, stays out.
+exclude-dependencies = ["grpcio", "grpcio-reflection"]
 
 [tool.uv.build-backend]
 module-name = "orbyt_tests"

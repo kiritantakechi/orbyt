@@ -1,19 +1,22 @@
 # pytest configuration of the system tests (r4s-build-foundation D13).
 [pytest]
-minversion = "9.1"
+minversion = "9.2"
 addopts = [
-    "--strict-markers",
-    "--strict-config",
     "--import-mode=importlib",
+    # pytest loads the plugins named here and no installed package's by
+    # itself. labgrid's would load its coordinator's client, and with it grpc,
+    # which the tests' environment leaves out (pyproject.toml): the tests take
+    # labgrid's drivers alone and their target from the device layer
+    # (python-style D1). tach's picks tests by the files a branch changed,
+    # which no suite asks for, and runs git at every start.
+    "--disable-plugin-autoload",
     "-p", "orbyt_tests.model.markers",
-    # labgrid's plugin imports its coordinator's client, and with it grpc, whose
-    # extension turns the GIL back on; the tests take labgrid's drivers alone and
-    # their target from the device layer (python-style D1).
-    "-p", "no:labgrid",
 ]
+# pytest 9's one switch for strict_config, strict_markers,
+# strict_parametrization_ids and strict_xfail.
+strict = true
 testpaths = ["."]
 # pytest skips build/ and dist/ by default; here build/ holds the build/* specs.
 norecursedirs = [".*", "__pycache__"]
 python_files = ["test_*.py"]
-xfail_strict = true
 junit_family = "xunit2"
