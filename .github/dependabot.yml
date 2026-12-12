@@ -1,10 +1,12 @@
-# Newer commits of the actions the workflows and the repository's own actions
-# pin (release-chain-hardening D1): one pull request a week for all of them,
-# and only for a release out for a week, so that a release pulled soon after
-# it came out never reaches a pin. Each is a change like any other: its own
-# build and checks run before it merges.
+# Every pin that moves on its own and that upstream.lock does not hold
+# (the weekly bump moves that one): one pull request a week for each kind,
+# and only for what has been out for a week, so that a release pulled soon
+# after it came out never reaches a pin. Each is a change like any other: its
+# own build and checks run before it merges.
 version: 2
 updates:
+  # The actions the workflows and the repository's own actions pin
+  # (release-chain-hardening D1).
   - package-ecosystem: github-actions
     directories:
       - /
@@ -20,3 +22,33 @@ updates:
           - "*"
     commit-message:
       prefix: ci
+  # The flake's inputs, nixpkgs and nixpkgs-unstable: a new nixpkgs builds
+  # the host stage anew (weekly-locks D1).
+  - package-ecosystem: nix
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      flake:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: flake
+  # The tests' Python packages, whose lock already takes nothing younger
+  # than a week (tests/pyproject.toml).
+  - package-ecosystem: uv
+    directory: /tests
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      tests:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: tests
