@@ -6,6 +6,7 @@ handshake, the opening message, pings, output in fragments, input
 """
 
 import base64
+import contextlib
 import hashlib
 import json
 import socket
@@ -112,7 +113,10 @@ class Terminal(threading.Thread):
                 self.typed.append(data.decode())
                 answer = BANNER if len(self.typed) == 1 else "uid-0-42\r\n"
                 self.sock.sendall(_frame(WS_BINARY, TTYD_DATA + answer.encode()))
-            self.sock.sendall(_frame(WS_CLOSE, b""))
+            # The probe closes once it has seen what it waits for, which
+            # may be before ttyd's close reaches it.
+            with contextlib.suppress(BrokenPipeError):
+                self.sock.sendall(_frame(WS_CLOSE, b""))
 
 
 def _session(
