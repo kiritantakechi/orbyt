@@ -1,6 +1,6 @@
 # CI
 
-There are three workflows, all on GitHub-hosted ubuntu-24.04 runners (4-core x86_64, 6 hours max per job):
+There are three workflows, all on GitHub-hosted ubuntu-26.04 runners (4-core x86_64, 6 hours max per job):
 
 | Workflow | Job | What it does | Cache |
 |---|---|---|---|
