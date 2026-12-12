@@ -18,8 +18,7 @@ USE_PROCD=1
 # which honk takes over the configuration's: the interfaces to bind, the data
 # directory, honk's DNS listener and the native API's token mode. The directory
 # is made anew beside the running one, checked by honk, and only then put in its
-# place, under /var/lock/honk.lock. A change of the network configuration, where
-# the WireGuard ports are, reloads honk.
+# place, under /var/lock/honk.lock.
 #
 # honk's data directory (its state database, subscriptions and geodata) is on
 # the data disk while that is mounted and writable, and in RAM otherwise: honk
@@ -60,17 +59,6 @@ state_dir() {
 	fi
 }
 
-# wireguard_ports: the UDP ports the network configuration's WireGuard
-# interfaces listen on, as a list of honk's ("51820, 51821"); nothing without.
-wireguard_ports() {
-	uci -q show network |
-		sed -n "s/^network\.\([^.]*\)\.proto='wireguard'$/\1/p" |
-		while read -r name; do
-			uci -q get "network.${name}.listen_port"
-		done | grep -E '^[0-9]+$' | sort -nu |
-		awk '{ printf "%s%s", (NR > 1 ? ", " : ""), $0 }'
-}
-
 # write_entry <configuration file> <directory> [make]: make <directory>, a copy
 # of the file's directory with the firmware's entry and settings in it; make
 # makes honk's data directory on the data disk, as the service does.
@@ -95,13 +83,12 @@ write_entry() {
 		# clients and its time sync keep it online and on time, and dnsmasq's
 		# queries to the WAN's resolvers are its DNS while honk's does not
 		# answer; the Tailscale daemon and the tunnel's connector keep it
-		# reachable while the proxy is not, and so does WireGuard, the
-		# kernel's, by its ports.
+		# reachable while the proxy is not. WireGuard, the kernel's, has no
+		# process to name: its packets carry honk's bypass mark instead (wg0's
+		# fwmark, HONK_BYPASS_MARK), which honk lets leave before any rule.
 		printf 'routing {\n\tdip(geoip: private) && dport(53) -> direct(must)\n'
 		printf '\tpname(udhcpc, odhcp6c, ntpd, dnsmasq) -> direct(must)\n'
 		printf '\tpname(tailscaled, cloudflared) -> direct(must)\n'
-		ports=$(wireguard_ports)
-		[ -z "${ports}" ] || printf '\tl4proto(udp) && sport(%s) -> direct(must)\n' "${ports}"
 		printf '}\n'
 		# honk merges the included files in order, and takes a setting from
 		# the last that has it.
@@ -222,7 +209,7 @@ move_state() {
 }
 
 service_triggers() {
-	procd_add_reload_trigger "${CONF}" network
+	procd_add_reload_trigger "${CONF}"
 	procd_add_action_mount_trigger move_state "${STATE_DISK}"
 	procd_add_action_unmount_trigger move_state "${STATE_DISK}"
 }

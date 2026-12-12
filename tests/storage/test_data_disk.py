@@ -174,7 +174,13 @@ def test_mounts(rebooted: str, pod: Online, spare: Disk) -> None:
     router = pod.router
     options = mount_options(router)
     assert options is not None
-    assert {"compress=zstd:3", "noatime", "space_cache=v2"} <= options
+    assert {
+        "nosuid",
+        "nodev",
+        "compress=zstd:3",
+        "noatime",
+        "space_cache=v2",
+    } <= options
     assert {*SUBVOLUMES, ".snapshots"} <= subvolumes(router)
     for subvolume in SUBVOLUMES:
         assert (

@@ -49,6 +49,8 @@ BACKUP = scratch("backup.tgz")
 # device and the metadata it is given.
 FIRST_FILE = "/lib/upgrade/0-orbyt-ab.sh"
 OTHER_IMAGE = scratch("other-device.tar.gz")
+# The upgrade image without its signature.
+UNSIGNED_IMAGE = scratch("unsigned.tar.gz")
 METADATA = scratch("meta.json")
 # What the A/B switch writes, as it was before an upgrade.
 SWITCH = ("boot_slot", "upgrade_available", "bootcount")
@@ -275,6 +277,29 @@ def test_the_upgrade_holds_whatever_its_file_is_named(
         before[0],
         boot_area,
     )
+
+
+@spec(
+    CAPABILITY,
+    "No forcing past the image signature",
+    "A forced upgrade with an unsigned image",
+)
+def test_a_forced_unsigned_image_is_refused(
+    router: Router, upgrade_image: Path
+) -> None:
+    router.put(upgrade_image, UPGRADE_IMAGE)
+    # The image as signing found it: its metadata, no signature.
+    router.run(f"fwtool -q -T -s /dev/null {UPGRADE_IMAGE} >{UNSIGNED_IMAGE}")
+    before = (slot_sha256(router, "a"), slot_sha256(router, "b"))
+    previous_boot = router.boot_id()
+    output = router.run(
+        f"sysupgrade -F {UNSIGNED_IMAGE} 2>&1; echo exit=$?", timeout=120
+    )
+    assert "carries no valid signature" in output, output
+    assert "Image check failed." in output, output
+    assert output.endswith("exit=1"), output
+    assert router.boot_id() == previous_boot
+    assert (slot_sha256(router, "a"), slot_sha256(router, "b")) == before
 
 
 @spec(CAPABILITY, "Manual slot switch", "Manually roll back to the previous version")

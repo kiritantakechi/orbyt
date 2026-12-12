@@ -53,11 +53,16 @@ router() {
 	ssh "$@"
 }
 
+# The router's copy, in /var/run, where root alone makes entries: in /tmp
+# another user could make the directory, or a link by its name, between the
+# removal of the last push's and the new one's.
+ROUTER_COPY=/var/run/orbyt-push
+
 # leave_router: remove the router's copy, once uploaded; the local one goes as
 # well, however the push ends.
 leave_router() {
 	# shellcheck disable=SC2310 # router's status is ssh's alone
-	[ "${uploaded}" -eq 0 ] || router "rm -rf /tmp/orbyt-push" || true
+	[ "${uploaded}" -eq 0 ] || router "rm -rf ${ROUTER_COPY}" || true
 }
 uploaded=0
 scratch_dir orbyt-push leave_router
@@ -172,8 +177,8 @@ done
 
 uploaded=1
 # shellcheck disable=SC2310 # router's status is ssh's alone
-tar -C "${new}" -cf - . | router 'umask 077 && rm -rf /tmp/orbyt-push && mkdir -p /tmp/orbyt-push/new &&
-	tar -xf - -C /tmp/orbyt-push/new' ||
+tar -C "${new}" -cf - . | router "umask 077 && rm -rf ${ROUTER_COPY} && mkdir -p ${ROUTER_COPY}/new &&
+	tar -xf - -C ${ROUTER_COPY}/new" ||
 	die "cannot log in to ${host} with a key"
 # shellcheck disable=SC2310 # router's status is ssh's alone
 router ucode - validate <"${device}" ||

@@ -1,7 +1,7 @@
 // The router's half of config-push (r4s-release-pipeline D6, device-modernization D3),
 // sent over SSH for every push, so the router never runs a stale copy.
-// Usage: ucode - validate | hashes | unsteady | apply <service>   (in /tmp/orbyt-push)
-// config-push uploads each service's new files to /tmp/orbyt-push/new/<service>:
+// Usage: ucode - validate | hashes | unsteady | apply <service>   (in /var/run/orbyt-push)
+// config-push uploads each service's new files to /var/run/orbyt-push/new/<service>:
 //  validate      checks them without touching the configuration: honk's with
 //                honk's own check of the entry its service would write around
 //                honk.config.config_file (/etc/init.d/honk check), each service's
@@ -28,7 +28,7 @@ import { glob, lsdir, lstat, mkdir, open, popen, readfile, stat, writefile } fro
 import * as ubus from 'ubus';
 import { cursor } from 'uci';
 
-const PUSH = '/tmp/orbyt-push';
+const PUSH = '/var/run/orbyt-push';
 const NEW = `${PUSH}/new`;
 const SAVED = `${PUSH}/saved`;
 const STATE = '/etc/orbyt-config';
@@ -383,11 +383,7 @@ function reload(name) {
 			` ${trim(readfile(TAILSCALE_OPTIONS) ?? '')} --timeout=60s`);
 
 	case 'network':
-		// honk's rules hold the WireGuard interfaces' ports (honk-router-traffic
-		// D2): its trigger on the network configuration fires on the change
-		// reload_config reports, which this reload does not. A stopped honk
-		// stays stopped.
-		return run('/etc/init.d/network reload') && run('/etc/init.d/honk reload');
+		return run('/etc/init.d/network reload');
 
 	default:
 		return run('reload_config');

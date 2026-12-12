@@ -23,7 +23,7 @@ A page asks before what cannot be undone: a switch of slot and an upgrade reboot
 
 ## The data disk
 
-One USB SSD, btrfs, identified by its filesystem UUID (any port, any device name). Its top level is mounted at `/mnt/data` with `compress=zstd:3,noatime,space_cache=v2`, and its subvolumes sit at fixed paths in it:
+One USB SSD, btrfs, identified by its filesystem UUID (any port, any device name). Its top level is mounted at `/mnt/data` with `nosuid,nodev,compress=zstd:3,noatime,space_cache=v2` (nothing on it runs with its owner's rights or opens a device: SMB users and the containers' volumes write there), and its subvolumes sit at fixed paths in it:
 
 | Path | Holds |
 |---|---|
@@ -158,7 +158,7 @@ More shares go under `/mnt/data/shares` in `/etc/config/ksmbd` (or LuCI's Networ
 
 Two ways in, each an fw4 zone of its own that forwards to `lan`, `podman` and `wan` and rejects input to the router itself but DNS (so SMB, SSH and LuCI stay LAN-only): its zone takes TCP and UDP port 53 and nothing else (`98-orbyt-vpn-dns`), and the router answers the LAN's names (`client.lan`) as it does on the LAN. A VPN's device reaches the containers at their addresses on podman's network (10.0.10.0/24), as a LAN host does (`99-orbyt-vpn-containers`); the containers open nothing towards either.
 
-- **WireGuard** (`wg0`, in the kernel, UDP 51820, the router is 10.0.80.1/24): the image carries the interface disabled and no keys. The config push writes the private key and the peers (`network.wg0.private_key`, sections `wireguard_wg0`) and sets `network.wg0.disabled=0`. A peer asks the router's DNS at 10.0.80.1. Its traffic goes through honk like the LAN's and the tailnet's, split by the same rules; WireGuard's own packets, from its `listen_port`, go direct (`docs/ops.md`). A peer that sends everything through the tunnel lists `0.0.0.0/0, ::/0` as the router's `AllowedIPs`: wg0 has no IPv6 address, so the peer's IPv6 is dropped rather than leaving beside the tunnel, outside honk.
+- **WireGuard** (`wg0`, in the kernel, UDP 51820, the router is 10.0.80.1/24): the image carries the interface disabled and no keys. The config push writes the private key and the peers (`network.wg0.private_key`, sections `wireguard_wg0`) and sets `network.wg0.disabled=0`. A peer asks the router's DNS at 10.0.80.1. Its traffic goes through honk like the LAN's and the tailnet's, split by the same rules; WireGuard's own packets carry honk's bypass mark (`network.wg0.fwmark`) and go direct, whatever the rules say (`docs/ops.md`). A peer that sends everything through the tunnel lists `0.0.0.0/0, ::/0` as the router's `AllowedIPs`: wg0 has no IPv6 address, so the peer's IPv6 is dropped rather than leaving beside the tunnel, outside honk.
 - **Tailscale** (`tailscale0`, nftables mode, UDP 41641): log in once with the LAN as a subnet route; the router can also be an exit node. Its traffic goes through honk like the LAN's; `tailscaled`'s own connections go direct. Log in from VPN → Tailscale: through the link the page shows, or with an auth key, to Tailscale or to another control server such as Headscale; then advertise the LAN (and podman's network, 10.0.10.0/24, for the containers) and offer the exit node under the page's settings, and approve them in the tailnet's admin console. Over SSH it is:
 
 ```sh

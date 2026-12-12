@@ -42,6 +42,8 @@ DEMO_RUNS = scratch("demo-runs")
 # The boots in which a check failed, on the overlay, which a reboot
 # keeps.
 FAILURES = "/root/demo-failures"
+# Ports an administrator's configuration moves the web interface to.
+MOVED_WEB = {"listen_http": 20080, "listen_https": 20443}
 
 
 def _check(router: Router, broken: str | None = None) -> dict[str, object]:
@@ -82,6 +84,30 @@ def test_web_server_down_fails(router: Router) -> None:
     router.run("/etc/init.d/uhttpd stop")
     result = _check(router)
     assert (result["result"], result["failed"]) == ("fail", ["web"])
+
+
+@spec(CAPABILITY, "Built-in checks", "Web server on ports of its configuration")
+def test_web_server_on_moved_ports_passes(router: Router) -> None:
+    moves = " && ".join(
+        f"uci delete uhttpd.main.{option}"
+        f" && uci add_list uhttpd.main.{option}='0.0.0.0:{port}'"
+        f" && uci add_list uhttpd.main.{option}='[::]:{port}'"
+        for option, port in MOVED_WEB.items()
+    )
+    router.run(f"{moves} && uci commit uhttpd && /etc/init.d/uhttpd restart")
+    # Nothing listens on port 80 any more: the web server serves the LAN
+    # on the ports its configuration names.
+    until(
+        lambda: (
+            not re.search(
+                r":0050 \S+ 0A ", router.run("cat /proc/net/tcp /proc/net/tcp6")
+            )
+        ),
+        what="port 80 closed",
+        timeout=30,
+    )
+    result = _check(router)
+    assert (result["result"], result["failed"]) == ("pass", [])
 
 
 @spec(CAPABILITY, "Components can register checks", "Registered check fails")
