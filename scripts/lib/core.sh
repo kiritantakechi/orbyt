@@ -183,7 +183,9 @@ format_files() (
 # repository, one per checkout: a copy of the tree (a flake's path: source,
 # which takes ignored files too, a test's scratch repository) must not carry
 # it (python-style D5). ORBYT_TESTS_VENV, when set, names it, as a scratch
-# copy shares its original's.
+# copy shares its original's. Its Python warns of every text I/O that names no
+# encoding (PYTHONWARNDEFAULTENCODING), which the tests' own modules turn into
+# an error (tests/pytest.toml).
 use_tests_venv() {
 	if [ -z "${ORBYT_TESTS_VENV:-}" ]; then
 		host=$(uname -sm | tr 'A-Z ' 'a-z-')
@@ -191,7 +193,8 @@ use_tests_venv() {
 		ORBYT_TESTS_VENV="${XDG_CACHE_HOME:-${HOME}/.cache}/orbyt/tests-${checkout}-${host}"
 	fi
 	UV_PROJECT_ENVIRONMENT=${ORBYT_TESTS_VENV}
-	export ORBYT_TESTS_VENV UV_PROJECT_ENVIRONMENT
+	PYTHONWARNDEFAULTENCODING=1
+	export ORBYT_TESTS_VENV UV_PROJECT_ENVIRONMENT PYTHONWARNDEFAULTENCODING
 }
 
 # quality_prelude [args]: what check.sh and fmt.sh do before their tools run. On

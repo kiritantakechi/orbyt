@@ -63,7 +63,7 @@ def _curl(
             f"{API}{path}",
         ),
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
     )
 
@@ -139,7 +139,7 @@ def test_a_held_request_is_logged_and_answered_after(
                 f"{API}/zones?name=example.com",
             ),
             stdout=subprocess.PIPE,
-            text=True,
+            encoding="utf-8",
         )
         try:
             until(

@@ -35,7 +35,7 @@ def library(
     return subprocess.run(
         ["sh", "-c", script, str(SCRIPT), *args],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
         cwd=cwd,
         env=env,
@@ -55,7 +55,7 @@ def awk_program(
     return subprocess.run(
         ["awk", "-f", str(LIBRARY / name), *args],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
         cwd=cwd,
         env={**os.environ, **(env or {}), "LC_ALL": "C"},

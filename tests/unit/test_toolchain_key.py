@@ -53,7 +53,7 @@ OTHER_ENVIRONMENT = "/nix/store/0000000000000000000000000000000c-orbyt-build-inp
 def _repository(root: Path, files: tuple[str, ...]) -> Path:
     for name in files:
         (root / name).parent.mkdir(parents=True, exist_ok=True)
-        (root / name).write_text(f"# {name}\n")
+        (root / name).write_text(f"# {name}\n", encoding="utf-8")
     git.run(root, "init", "-q")
     git.commit(root, "the stand-in")
     return root
@@ -76,7 +76,7 @@ def _key(workdir: Path, **env: str) -> str:
         [SCRIPT],
         env={**os.environ, "ORBYT_WORKDIR": str(workdir), **env},
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
     )
     assert result.returncode == 0, result.stderr
@@ -84,7 +84,7 @@ def _key(workdir: Path, **env: str) -> str:
 
 
 def _change(repository: Path, name: str) -> None:
-    with (repository / name).open("a") as file:
+    with (repository / name).open("a", encoding="utf-8") as file:
         file.write("# changed\n")
     git.commit(repository, f"change {name}")
 

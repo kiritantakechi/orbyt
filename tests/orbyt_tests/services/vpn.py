@@ -104,7 +104,7 @@ class WireGuard:
         online.router.run("/etc/init.d/network reload")
         peer = online.network["wg-peer"]
         key = online.network.layout.namespace("wg-peer") / "private.key"
-        key.write_text(peer_private)
+        key.write_text(peer_private, encoding="utf-8")
         key.chmod(0o600)
         peer.run("ip", "link", "add", "wg0", "type", "wireguard")
         tunnel = cls(peer)

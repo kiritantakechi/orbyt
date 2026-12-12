@@ -256,7 +256,9 @@ def pushed(
         (tunnel.SERVICE, tunnel.named),
     ):
         template = repository.template(config)
-        template.write_text(named(template.read_text(encoding="utf-8")))
+        template.write_text(
+            named(template.read_text(encoding="utf-8")), encoding="utf-8"
+        )
     repository.write_proxy("config", PROXY_CONFIG)
     repository.commit("the router's configuration")
     result = Pushed(online, repository, harness_key, private)
@@ -281,10 +283,14 @@ def test_no_secret_in_the_history(pushed: Pushed, tmp_path: Path) -> None:
         scan = subprocess.run(
             ["gitleaks", "git", "--no-banner", "--report-path", report, directory],
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
         )
-        return None if scan.returncode == 0 else report.read_text() + scan.stderr
+        return (
+            None
+            if scan.returncode == 0
+            else report.read_text(encoding="utf-8") + scan.stderr
+        )
 
     repository = pushed.repository
     assert leaks(repository.directory) is None
@@ -293,7 +299,7 @@ def test_no_secret_in_the_history(pushed: Pushed, tmp_path: Path) -> None:
     plain = ConfigRepository(tmp_path / "plain", repository.age_key)
     git.run(tmp_path, "clone", "-q", str(repository.directory), str(plain.directory))
     (plain.directory / "secrets" / "pppoe.yaml").write_text(
-        f"password: '{PLAIN_SECRET}'\n"
+        f"password: '{PLAIN_SECRET}'\n", encoding="utf-8"
     )
     git.run(plain.directory, "add", "--force", "secrets/pppoe.yaml")
     plain.commit("a secret in plain text")
@@ -354,12 +360,14 @@ def test_a_push_that_restarts_ssh_keeps_the_sessions(pushed: Pushed) -> None:
     listener = router.pids("dropbear")
     with router.session() as session:
         # A setting on dropbear's command line: procd restarts it.
-        template.write_text(f"{skeleton}set dropbear.@dropbear[0].MaxAuthTries='4'\n")
+        template.write_text(
+            f"{skeleton}set dropbear.@dropbear[0].MaxAuthTries='4'\n", encoding="utf-8"
+        )
         repository.commit("SSH: four tries")
         try:
             result = pushed.push()
         finally:
-            template.write_text(skeleton)
+            template.write_text(skeleton, encoding="utf-8")
             repository.commit("SSH as the skeleton has it")
         assert result.returncode == 0, result.stderr
         assert "dropbear: pushed" in result.stderr
@@ -441,7 +449,7 @@ def test_an_uncommitted_change_to_another_package_stays(pushed: Pushed) -> None:
     # home to what it is.
     home = router.run("uci get uhttpd.main.home")
     template = pushed.repository.directory / "uci" / "uhttpd.uci.tmpl"
-    template.write_text(f"set uhttpd.main.home='{home}'\n")
+    template.write_text(f"set uhttpd.main.home='{home}'\n", encoding="utf-8")
     try:
         result = pushed.push()
         assert result.returncode == 0, result.stderr
@@ -466,8 +474,9 @@ def test_a_service_that_fails_is_put_back(pushed: Pushed) -> None:
     # A batch uci takes but the LAN cannot come up with: without the
     # rollback, the router would be out of reach from the LAN.
     template = pushed.repository.directory / "uci" / "network.uci.tmpl"
+    batch = template.read_text(encoding="utf-8")
     template.write_text(
-        f"{template.read_text()}set network.lan.ipaddr='{BAD_LAN_ADDRESS}'\n"
+        f"{batch}set network.lan.ipaddr='{BAD_LAN_ADDRESS}'\n", encoding="utf-8"
     )
     try:
         result = pushed.push()
@@ -639,7 +648,7 @@ def test_a_service_that_stops_is_put_back(pushed: Pushed) -> None:
     before = router.run("uci get uhttpd.main.home")
     assert router.returncode("pidof uhttpd >/dev/null") == 0
     template = pushed.repository.directory / "uci" / "uhttpd.uci.tmpl"
-    template.write_text(f"set uhttpd.main.home='{NO_DOCROOT}'\n")
+    template.write_text(f"set uhttpd.main.home='{NO_DOCROOT}'\n", encoding="utf-8")
     try:
         with _command_ahead_of_reloads(router, "uhttpd"):
             result = pushed.push()

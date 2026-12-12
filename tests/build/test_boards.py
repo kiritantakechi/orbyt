@@ -116,7 +116,10 @@ def test_a_malformed_description_is_named(tmp_path: Path) -> None:
     description["emulator"]["cores"] = "eight"
     (boards / "r6s.json").write_text(json.dumps(description), encoding="utf-8")
     result = subprocess.run(
-        [BOARD_SCHEMA, "--boards", boards], capture_output=True, text=True, check=False
+        [BOARD_SCHEMA, "--boards", boards],
+        capture_output=True,
+        encoding="utf-8",
+        check=False,
     )
     assert result.returncode != 0
     assert "r6s.json: cpu: Field required" in result.stderr
@@ -166,11 +169,13 @@ def test_every_board_goes_through_the_pipeline() -> None:
     listed = subprocess.run(
         ["just", "--justfile", REPO_DIR / "justfile", "boards"],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=True,
     ).stdout
     assert json.loads(listed) == [board.id for board in load_all()]
-    jobs = cast("dict[str, Any]", yaml.safe_load(WORKFLOW.read_text()))["jobs"]
+    jobs = cast("dict[str, Any]", yaml.safe_load(WORKFLOW.read_text(encoding="utf-8")))[
+        "jobs"
+    ]
     # host-toolchain lists the boards, as just boards prints them...
     host = jobs["host-toolchain"]
     (step,) = [step for step in host["steps"] if step.get("id") == "boards"]
@@ -212,7 +217,7 @@ def test_an_unknown_board_is_refused(recipe: str, tmp_path: Path) -> None:
         ["just", "--justfile", REPO_DIR / "justfile", recipe, "nope"],
         env={**os.environ, "ORBYT_WORKDIR": str(tmp_path)},
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
     )
     known = " ".join(board.id for board in load_all())
@@ -245,7 +250,7 @@ def test_boards_build_apart(build_output: Path) -> None:
         # profile has seeds of its own for the boards...
         name = manifest.build
         assert name in {board.id, f"{board.id}_{manifest.profile}"}
-        config = (build / "diffconfig").read_text().splitlines()
+        config = (build / "diffconfig").read_text(encoding="utf-8").splitlines()
         assert f'CONFIG_BUILD_SUFFIX="{name}"' in config
         assert any(
             line.startswith("CONFIG_BINARY_FOLDER=") and line.endswith(f'/bin/{name}"')
@@ -266,9 +271,9 @@ def test_boards_build_apart(build_output: Path) -> None:
         images = {path.name for pattern in IMAGES for path in targets.glob(pattern)}
         assert len(images) == len(IMAGES)
         assert all(f"-{board.device}-" in name for name in images), images
-        if (targets / "config.buildinfo").read_text() == (
+        if (targets / "config.buildinfo").read_text(encoding="utf-8") == (
             build / "diffconfig"
-        ).read_text():
+        ).read_text(encoding="utf-8"):
             assert {name: sha256(targets / name) for name in images} == {
                 name: manifest.files[f"targets/{name}"] for name in images
             }
@@ -301,7 +306,9 @@ def _tree_with_toolchain(
     rust_std.write_bytes(RUST_STD_CONTENT)
     if record is not None:
         write_json(toolchain / TOOLCHAIN_FILE, record)
-    (tree / ".config").write_text(f'CONFIG_BUILD_SUFFIX="{board.id}"\n')
+    (tree / ".config").write_text(
+        f'CONFIG_BUILD_SUFFIX="{board.id}"\n', encoding="utf-8"
+    )
     (tree / "Makefile").write_text(
         f"TOOLCHAIN_DIR := {toolchain}\n"
         ".DEFAULT_GOAL := world\n"
@@ -312,7 +319,8 @@ def _tree_with_toolchain(
         # compiled.
         "\t@[ -z '$(COMPILED)' ] ||"
         " printf '1\\tbegin\\thost-compile\\t%s\\n' '$(COMPILED)'"
-        " >>'$(BUILD_TIME_LOG)'\n"
+        " >>'$(BUILD_TIME_LOG)'\n",
+        encoding="utf-8",
     )
     return tree
 
@@ -398,7 +406,7 @@ def _toolchain_check() -> str:
     """
     check = None
     for patch in sorted(PATCHES.glob("*.patch")):
-        for diff in patch.read_text().split("\ndiff --git ")[1:]:
+        for diff in patch.read_text(encoding="utf-8").split("\ndiff --git ")[1:]:
             if not diff.startswith("a/toolchain/Makefile "):
                 continue
             # The patched side of each hunk: its context and its added
@@ -430,7 +438,7 @@ def _tree_to_check_toolchain(workdir: Path) -> Path:
     """
     tree = workdir / "openwrt"
     tree.mkdir()
-    (tree / "inputs").write_text(INPUTS)
+    (tree / "inputs").write_text(INPUTS, encoding="utf-8")
     (tree / "Makefile").write_text(
         f"TOPDIR := {tree}\n"
         "TMP_DIR := $(TOPDIR)/tmp\n"
@@ -440,7 +448,8 @@ def _tree_to_check_toolchain(workdir: Path) -> Path:
         "TOOLCHAIN_DIR := $(TOPDIR)/staging_dir/$(TOOLCHAIN_DIR_NAME)\n"
         "BUILD_DIR_TOOLCHAIN := $(TOPDIR)/build_dir/$(TOOLCHAIN_DIR_NAME)\n"
         "toolchain_hash = $(shell cat $(TOPDIR)/inputs)\n"
-        "toolchain_record = $(toolchain_hash)\n" + _toolchain_check()
+        "toolchain_record = $(toolchain_hash)\n" + _toolchain_check(),
+        encoding="utf-8",
     )
     return tree
 
@@ -542,7 +551,7 @@ def _tree_to_build_toolchain(
     neutral_std = workdir / "neutral-libstd.rlib"
     neutral_std.write_bytes(RUST_STD_CONTENT)
     ccache = workdir / "ccache"
-    ccache.write_text("#!/bin/sh\n")
+    ccache.write_text("#!/bin/sh\n", encoding="utf-8")
     if found.libc is not None:
         (toolchain / "lib").mkdir(parents=True)
         (toolchain / "lib" / "libc.so").write_bytes(found.libc)
@@ -580,7 +589,8 @@ def _tree_to_build_toolchain(
         f" {{ mkdir -p $(RUSTLIB)/{RUST_STD.parent}"
         f" && cp {neutral_std} $(RUSTLIB)/{RUST_STD}"
         " && touch $(CURDIR)/rust-built; }\n"
-        "$(TOOLCHAIN_DIR)/stamp/.toolchain_compile:\n\t@mkdir -p $(@D) && touch $@\n"
+        "$(TOOLCHAIN_DIR)/stamp/.toolchain_compile:\n\t@mkdir -p $(@D) && touch $@\n",
+        encoding="utf-8",
     )
     return tree
 
@@ -590,7 +600,7 @@ def _toolchain_build(tree: Path, **env: str) -> subprocess.CompletedProcess[str]
         [REPO_DIR / "scripts" / "toolchain-build.sh"],
         env=_script_env(tree.parent, **env),
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
     )
 
@@ -687,7 +697,7 @@ def test_buildbot_mode_keeps_the_toolchain(tmp_path: Path) -> None:
     # A board's build with the release profile, in buildbot mode.
     _check_toolchain(tree, board, CONFIG_BUILDBOT="y")
     assert compiler.exists()
-    assert record.read_text() == INPUTS
+    assert record.read_text(encoding="utf-8") == INPUTS
     assert _target_built(tree, board)
 
 
@@ -710,7 +720,7 @@ def test_each_board_keeps_its_build_with_its_toolchain(tmp_path: Path) -> None:
     assert _target_built(tree, first)
     # A toolchain built anew for the board-neutral configuration leaves
     # every board's build alone until that board is built next.
-    (tree / "inputs").write_text("5a6b7c8d\n")
+    (tree / "inputs").write_text("5a6b7c8d\n", encoding="utf-8")
     _check_toolchain(tree)
     assert all(_target_built(tree, board) for board in (first, *others))
     _check_toolchain(tree, first)
@@ -718,7 +728,7 @@ def test_each_board_keeps_its_build_with_its_toolchain(tmp_path: Path) -> None:
     assert all(_target_built(tree, board) for board in others)
     _build_target(tree, first)
     # So does one built anew for another board's build.
-    (tree / "inputs").write_text("9e0f1a2b\n")
+    (tree / "inputs").write_text("9e0f1a2b\n", encoding="utf-8")
     for board in others:
         _check_toolchain(tree, board)
         assert not _target_built(tree, board)
@@ -745,7 +755,7 @@ def _recorded_toolchain(tree: Path, inputs: str) -> tuple[Path, Path]:
     compiler.parent.mkdir(parents=True)
     compiler.touch()
     record.parent.mkdir()
-    record.write_text(inputs)
+    record.write_text(inputs, encoding="utf-8")
     os.utime(record, (0, 0))
     (tree / "tmp").mkdir(exist_ok=True)
     (tree / "tmp" / ".build").touch()
@@ -771,7 +781,7 @@ def test_parallel_makes_check_the_toolchain(tmp_path: Path) -> None:
                     _check_make(tree),
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.PIPE,
-                    text=True,
+                    encoding="utf-8",
                 )
             )
             time.sleep(0.001)
@@ -779,13 +789,13 @@ def test_parallel_makes_check_the_toolchain(tmp_path: Path) -> None:
             _, errors = make.communicate()
             assert make.returncode == 0, errors
         assert compiler.exists()
-        assert record.read_text() == INPUTS
+        assert record.read_text(encoding="utf-8") == INPUTS
     # A toolchain recorded from other inputs is still deleted, and
     # recorded anew.
     compiler, record = _recorded_toolchain(tree, "0000000\n")
     subprocess.run(_check_make(tree), check=True)
     assert not compiler.exists()
-    assert record.read_text() == INPUTS
+    assert record.read_text(encoding="utf-8") == INPUTS
 
 
 @spec(
@@ -809,7 +819,7 @@ def test_a_board_toolchain_is_refused(
         [REPO_DIR / "scripts" / "build.sh", board.id],
         env=_script_env(tmp_path),
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
     )
     # A refused toolchain stops the build before anything is built; a
@@ -829,7 +839,7 @@ def test_a_board_build_that_compiles_the_toolchain_fails(tmp_path: Path) -> None
         [REPO_DIR / "scripts" / "build.sh", board.id],
         env=_script_env(tmp_path, COMPILED="package/feeds/packages/rust"),
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
     )
     assert (tree / "built").exists()

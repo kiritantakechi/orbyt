@@ -82,7 +82,11 @@ def test_covered() -> None:
 
 def _python(*args: str, cwd: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, *args], cwd=cwd, capture_output=True, text=True, check=False
+        [sys.executable, *args],
+        cwd=cwd,
+        capture_output=True,
+        encoding="utf-8",
+        check=False,
     )
 
 
@@ -103,10 +107,10 @@ def demo(tmp_path: Path) -> tuple[Path, Path]:
         openspec / "changes" / "demo-change" / "specs" / "demo" / "widget" / "spec.md"
     )
     spec_file.parent.mkdir(parents=True)
-    spec_file.write_text(DEMO_SPEC)
+    spec_file.write_text(DEMO_SPEC, encoding="utf-8")
     tests = tmp_path / "tests"
     (tests / "demo").mkdir(parents=True)
-    (tests / "demo" / "test_widget.py").write_text(COVERED_TEST)
+    (tests / "demo" / "test_widget.py").write_text(COVERED_TEST, encoding="utf-8")
     return openspec, tests
 
 
@@ -147,7 +151,10 @@ def test_coverage_report(demo: tuple[Path, Path]) -> None:
 def test_dangling_marker_fails(demo: tuple[Path, Path]) -> None:
     openspec, tests = demo
     module = tests / "demo" / "test_widget.py"
-    module.write_text(module.read_text().replace("covered one", "no such scenario"))
+    module.write_text(
+        module.read_text(encoding="utf-8").replace("covered one", "no such scenario"),
+        encoding="utf-8",
+    )
     result = _coverage(openspec, tests)
     assert result.returncode == 1
     assert "demo/test_widget.py::test_covered: @spec names no scenario" in result.stderr
@@ -181,7 +188,8 @@ def test_a_fixture_in_the_root_configuration_fails(demo: tuple[Path, Path]) -> N
     shutil.copytree(TESTS_DIR / "orbyt_tests", tests / "orbyt_tests")
     (tests / "conftest.py").write_text(
         "import pytest\n\n\n@pytest.fixture(scope='session')\n"
-        "def local() -> int:\n    return 1\n"
+        "def local() -> int:\n    return 1\n",
+        encoding="utf-8",
     )
     result = _coverage(openspec, tests)
     assert result.returncode != 0
@@ -196,7 +204,7 @@ def test_stale_lock_is_rejected(tmp_path: Path) -> None:
     uv_calls = [
         line
         for path in scripts
-        for line in path.read_text().splitlines()
+        for line in path.read_text(encoding="utf-8").splitlines()
         if re.search(r"\buv (sync|run)\b", line) and "--no-sync" not in line
     ]
     assert uv_calls
@@ -208,16 +216,20 @@ def test_stale_lock_is_rejected(tmp_path: Path) -> None:
     project.mkdir()
     pyproject = project / "pyproject.toml"
     pyproject.write_text(
-        '[project]\nname = "probe-project"\nversion = "0"\ndependencies = []\n'
+        '[project]\nname = "probe-project"\nversion = "0"\ndependencies = []\n',
+        encoding="utf-8",
     )
     uv = ("uv", "--offline", "--directory", str(project))
     subprocess.run([*uv, "lock"], check=True, capture_output=True)
     wheel = _wheel(tmp_path, "probe")
     pyproject.write_text(
-        pyproject.read_text().replace("[]", f'["probe @ {wheel.as_uri()}"]')
+        pyproject.read_text(encoding="utf-8").replace(
+            "[]", f'["probe @ {wheel.as_uri()}"]'
+        ),
+        encoding="utf-8",
     )
     result = subprocess.run(
-        [*uv, "sync", "--locked"], capture_output=True, text=True, check=False
+        [*uv, "sync", "--locked"], capture_output=True, encoding="utf-8", check=False
     )
     assert result.returncode != 0
     assert "needs to be updated" in result.stderr
@@ -226,12 +238,12 @@ def test_stale_lock_is_rejected(tmp_path: Path) -> None:
 @spec(CAPABILITY, "Python toolchain locked by uv", "Type error")
 def test_type_error_is_reported(tmp_path: Path) -> None:
     shutil.copy(TESTS_DIR / "ty.toml", tmp_path / "ty.toml")
-    (tmp_path / "broken.py").write_text('count: int = "three"\n')
+    (tmp_path / "broken.py").write_text('count: int = "three"\n', encoding="utf-8")
     result = subprocess.run(
         [_tool("ty"), "check", "--output-format", "concise", "broken.py"],
         cwd=tmp_path,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
     )
     assert result.returncode != 0
@@ -478,7 +490,9 @@ def test_a_namespace_whose_daemon_exits_is_taken_down(network: Network) -> None:
 @spec(CAPABILITY, "Tests that need the build tree", "The system suite on CI")
 def test_ci_runs_the_build_tree_tests_where_the_tree_is() -> None:
     workflow = REPO_DIR / ".github" / "workflows" / "build.yml"
-    jobs = cast("dict[str, Any]", yaml.safe_load(workflow.read_text()))["jobs"]
+    jobs = cast("dict[str, Any]", yaml.safe_load(workflow.read_text(encoding="utf-8")))[
+        "jobs"
+    ]
 
     def tests(job: str) -> list[str]:
         return [
@@ -510,7 +524,7 @@ def _collected(*args: str) -> set[str]:
         [sys.executable, "-m", "pytest", "--collect-only", "-q", *COLLECT, *args],
         cwd=TESTS_DIR,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=True,
     )
     return {line for line in result.stdout.splitlines() if "::" in line}
@@ -521,7 +535,9 @@ def _collected(*args: str) -> set[str]:
 )
 def test_the_check_workflow_runs_the_unit_tests_that_need_no_build() -> None:
     workflow = REPO_DIR / ".github" / "workflows" / "check.yml"
-    jobs = cast("dict[str, Any]", yaml.safe_load(workflow.read_text()))["jobs"]
+    jobs = cast("dict[str, Any]", yaml.safe_load(workflow.read_text(encoding="utf-8")))[
+        "jobs"
+    ]
     runs = [step.get("run", "") for step in jobs["check"]["steps"]]
     # In the job main's rules require, after the code standards, with no
     # build before it.
@@ -529,7 +545,7 @@ def test_the_check_workflow_runs_the_unit_tests_that_need_no_build() -> None:
         "nix develop .#quality -c just unit-test"
     )
     (selection,) = re.findall(
-        r"^DESELECTED='([^']*)'$", UNIT_TEST.read_text(), re.MULTILINE
+        r"^DESELECTED='([^']*)'$", UNIT_TEST.read_text(encoding="utf-8"), re.MULTILINE
     )
     assert selection == " and ".join(f"not {mark}" for mark in NEEDS_BUILD)
     early = _collected("unit", "-m", selection)

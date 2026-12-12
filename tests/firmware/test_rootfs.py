@@ -145,7 +145,7 @@ def test_boot_chain(
     )
     assert environment["bootcmd"] == "run orbyt_boot"
     # It has what the slot logic runs on the board itself.
-    config = (build_output / "u-boot.config").read_text().splitlines()
+    config = (build_output / "u-boot.config").read_text(encoding="utf-8").splitlines()
     enabled = {line.removesuffix("=y") for line in config if line.endswith("=y")}
     start = f"CONFIG_CMD_{environment['orbyt_bootos'].split()[0].upper()}"
     assert {*SLOT_LOGIC, start} <= enabled, {*SLOT_LOGIC, start} - enabled

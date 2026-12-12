@@ -278,7 +278,7 @@ def native_api(
             f"http://{address}:{NATIVE_API_PORT}{path}",
         ),
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
     )
     body, _, status = result.stdout.rpartition("\n")

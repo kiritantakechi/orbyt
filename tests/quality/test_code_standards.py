@@ -44,17 +44,17 @@ def _run(repo: Path, script: str, *names: str) -> subprocess.CompletedProcess[st
     return subprocess.run(
         [str(repo / "scripts" / script), *names],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
         env={**os.environ, "UV_OFFLINE": "1"},
     )
 
 
 def _break_indentation(path: Path) -> None:
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     broken = re.sub(r"^\t(\S)", r"  \1", text, count=1, flags=re.MULTILINE)
     assert broken != text
-    path.write_text(broken)
+    path.write_text(broken, encoding="utf-8")
 
 
 @spec(CAPABILITY, "Uniform formatting", "Unformatted code committed")
@@ -92,7 +92,7 @@ def test_fmt_formats_the_preinit_hooks_check_checks(repo: Path) -> None:
 
 @spec(CAPABILITY, "All static checks pass", "New static check warning")
 def test_shellcheck_warning_fails(repo: Path) -> None:
-    with (repo / "scripts" / "fmt.sh").open("a") as script:
+    with (repo / "scripts" / "fmt.sh").open("a", encoding="utf-8") as script:
         script.write("echo $HOME\n")
     result = _run(repo, "check.sh", "shellcheck")
     assert result.returncode != 0
@@ -107,9 +107,9 @@ def test_shellcheck_warning_fails(repo: Path) -> None:
 )
 def test_jsonfilter_in_device_code_fails(repo: Path) -> None:
     script = repo / "files" / "etc" / "uci-defaults" / "91-orbyt-datapath"
-    with script.open("a") as appended:
+    with script.open("a", encoding="utf-8") as appended:
         appended.write("up=$(ifstatus wan | jsonfilter -e @.up)\n")
-    line = len(script.read_text().splitlines())
+    line = len(script.read_text(encoding="utf-8").splitlines())
     result = _run(repo, "check.sh", "forbidden-patterns")
     assert result.returncode != 0
     assert "FAIL  forbidden-patterns" in result.stdout
@@ -125,7 +125,7 @@ def test_new_script_without_skeleton_fails(repo: Path) -> None:
         "# thing-probe: probe the skeleton check.\n"
         "# Usage: scripts/thing-probe.sh\n"
     )
-    script.write_text(header + "echo probe\n")
+    script.write_text(header + "echo probe\n", encoding="utf-8")
     script.chmod(0o755)
     result = _run(repo, "check.sh", "skeleton")
     assert result.returncode != 0
@@ -142,9 +142,11 @@ def test_a_call_without_its_module_fails(repo: Path) -> None:
     # fetch.sh calls fetch_locked, of the upstream module, which it
     # stops loading.
     script = repo / "scripts" / "fetch.sh"
-    text = script.read_text()
+    text = script.read_text(encoding="utf-8")
     assert "\nuse boards upstream\n" in text
-    script.write_text(text.replace("\nuse boards upstream\n", "\nuse boards\n"))
+    script.write_text(
+        text.replace("\nuse boards upstream\n", "\nuse boards\n"), encoding="utf-8"
+    )
     result = _run(repo, "check.sh", "modules")
     assert result.returncode != 0
     assert "FAIL  modules" in result.stdout
@@ -163,7 +165,7 @@ def test_a_library_function_that_nothing_calls_fails(repo: Path) -> None:
     # function calls it.
     word = "spent"
     name = f"time_{word}"
-    with (repo / "scripts" / "lib" / "timing.sh").open("a") as module:
+    with (repo / "scripts" / "lib" / "timing.sh").open("a", encoding="utf-8") as module:
         module.write(f"\n# {name}: what nothing calls.\n{name}() (\n\techo 0\n)\n")
     result = _run(repo, "check.sh", "modules")
     assert result.returncode != 0
@@ -174,7 +176,9 @@ def test_a_library_function_that_nothing_calls_fails(repo: Path) -> None:
 @spec(CAPABILITY, "Layered test harness", "Harness module imports from a higher layer")
 def test_an_import_from_a_higher_layer_fails(repo: Path) -> None:
     # A module of the model layer that reaches up to the device layer.
-    with (repo / "tests" / "orbyt_tests" / "model" / "poll.py").open("a") as module:
+    with (repo / "tests" / "orbyt_tests" / "model" / "poll.py").open(
+        "a", encoding="utf-8"
+    ) as module:
         module.write("\nfrom orbyt_tests.device.router import Router\n")
     result = _run(repo, "check.sh", "tach")
     assert result.returncode != 0
@@ -191,7 +195,7 @@ def test_an_import_from_a_higher_layer_fails(repo: Path) -> None:
 )
 def test_a_harness_module_that_nothing_imports_fails(repo: Path) -> None:
     orphan = repo / "tests" / "orbyt_tests" / "model" / "orphan.py"
-    orphan.write_text('"""A module that nothing imports."""\n')
+    orphan.write_text('"""A module that nothing imports."""\n', encoding="utf-8")
     result = _run(repo, "check.sh", "spec-coverage")
     assert result.returncode != 0
     assert "FAIL  spec-coverage" in result.stdout
@@ -207,7 +211,7 @@ def test_paired_operations_are_complete() -> None:
         subprocess.run(
             ["just", "--justfile", str(REPO_DIR / "justfile"), "--summary"],
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=True,
         ).stdout.split()
     )
@@ -223,10 +227,16 @@ def test_paired_operations_are_complete() -> None:
 def test_fmt_then_check_passes(repo: Path) -> None:
     _break_indentation(repo / "scripts" / "fetch.sh")
     flake = repo / "flake.nix"
-    flake.write_text(flake.read_text().replace("  outputs =", "  outputs  =", 1))
+    flake.write_text(
+        flake.read_text(encoding="utf-8").replace("  outputs =", "  outputs  =", 1),
+        encoding="utf-8",
+    )
     module = repo / "tests" / "orbyt_tests" / "model" / "data.py"
     module.write_text(
-        module.read_text().replace("import tomllib\n", "import   tomllib\n", 1)
+        module.read_text(encoding="utf-8").replace(
+            "import tomllib\n", "import   tomllib\n", 1
+        ),
+        encoding="utf-8",
     )
     formatting = ("shfmt", "nixfmt", "ruff-format")
     assert _run(repo, "check.sh", *formatting).returncode != 0
@@ -251,3 +261,24 @@ def test_the_harness_leaves_the_gil_off() -> None:
     assert sys.version_info[:2] == (3, 15)
     assert sys.abi_info.free_threaded
     assert not sys._is_gil_enabled()
+
+
+@spec(
+    CAPABILITY,
+    "Text I/O names its encoding",
+    "A test writes text without naming its encoding",
+)
+def test_a_default_encoding_fails_the_test(repo: Path) -> None:
+    probe = repo / "tests" / "unit" / "test_encoding_probe.py"
+    probe.write_text(
+        "from pathlib import Path\n"
+        "\n"
+        "\n"
+        "def test_note(tmp_path: Path) -> None:\n"
+        '    (tmp_path / "note").write_text("note")\n',
+        encoding="utf-8",
+    )
+    result = _run(repo, "unit-test.sh", "-k", "test_note")
+    assert result.returncode != 0
+    assert "FAILED unit/test_encoding_probe.py::test_note" in result.stdout
+    assert "EncodingWarning: 'encoding' argument not specified" in result.stdout

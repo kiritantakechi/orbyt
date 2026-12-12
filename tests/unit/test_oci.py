@@ -48,7 +48,7 @@ def test_needed_libraries(root: Path) -> None:
 
 
 def test_layer_holds_the_programs_and_their_libraries(layout: Path) -> None:
-    index = json.loads((layout / "index.json").read_text())
+    index = json.loads((layout / "index.json").read_text(encoding="utf-8"))
     blobs = layout / "blobs" / "sha256"
     manifest = json.loads(
         (blobs / index["manifests"][0]["digest"].split(":")[1]).read_bytes()

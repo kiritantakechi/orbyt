@@ -46,7 +46,7 @@ def _warnings(tmp_path: Path, log: str) -> list[tuple[str, ...]]:
 
     Each finding is option, file, function and line.
     """
-    (tmp_path / "compile.txt").write_text(log)
+    (tmp_path / "compile.txt").write_text(log, encoding="utf-8")
     result = awk_program(
         "ub-warnings.awk",
         "compile.txt",
@@ -300,9 +300,10 @@ def test_image_packages_map_to_their_build_logs(tmp_path: Path) -> None:
     (tmp_path / "manifest").write_text(
         "curl - 8.16.0-r1\nkernel - 6.18.52~96aa-r1\nlibbpf1 - 1.6.2-r1\n"
         "libcurl4 - 8.16.0-r1\nlibnghttp2-14 - 1.70.0-r1\n"
-        "ppp - 2.5.3-r2\nppp-mod-pppoe - 2.5.3-r2\n"
+        "ppp - 2.5.3-r2\nppp-mod-pppoe - 2.5.3-r2\n",
+        encoding="utf-8",
     )
-    (tmp_path / "packageinfo").write_text(PACKAGEINFO)
+    (tmp_path / "packageinfo").write_text(PACKAGEINFO, encoding="utf-8")
     result = awk_program("image-logs.awk", "manifest", "packageinfo", cwd=tmp_path)
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines() == [
@@ -314,8 +315,10 @@ def test_image_packages_map_to_their_build_logs(tmp_path: Path) -> None:
 
 
 def test_a_package_without_metadata_fails(tmp_path: Path) -> None:
-    (tmp_path / "manifest").write_text("curl - 8.16.0-r1\nlibbpf - 1.6.2-r1\n")
-    (tmp_path / "packageinfo").write_text(PACKAGEINFO)
+    (tmp_path / "manifest").write_text(
+        "curl - 8.16.0-r1\nlibbpf - 1.6.2-r1\n", encoding="utf-8"
+    )
+    (tmp_path / "packageinfo").write_text(PACKAGEINFO, encoding="utf-8")
     result = awk_program("image-logs.awk", "manifest", "packageinfo", cwd=tmp_path)
     assert result.returncode != 0
     assert "no package metadata for libbpf" in result.stderr
@@ -332,7 +335,7 @@ def _time_log(path: Path, *compiled: str) -> None:
         for stage in ("prepare", "compile", "install")
         for event in ("begin", "end")
     ]
-    path.write_text("".join(f"{line}\n" for line in lines))
+    path.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
 
 
 def test_a_compiled_package_gets_a_new_record(tmp_path: Path) -> None:
@@ -345,17 +348,18 @@ def test_a_compiled_package_gets_a_new_record(tmp_path: Path) -> None:
         "base-files": "time: package/base-files/compile#0.61#0.39#1.19\n",
     }.items():
         (logs / "package" / name).mkdir(parents=True)
-        (logs / "package" / name / "compile.txt").write_text(log)
+        (logs / "package" / name / "compile.txt").write_text(log, encoding="utf-8")
     old = records / "package" / "built" / "compile.tsv"
+    new = records / "package" / "base-files" / "compile.tsv"
     old.parent.mkdir(parents=True)
-    old.write_text("-Wuninitialized\tbuilt.c\t\t9\n")
+    old.write_text("-Wuninitialized\tbuilt.c\t\t9\n", encoding="utf-8")
     _time_log(tmp_path / "time.tsv", "package/built", "package/base-files")
 
     result = _lib("warnings_harvest", str(logs), str(records), "time.tsv", cwd=tmp_path)
 
     assert result.returncode == 0, result.stderr
-    assert old.read_text() == "-Wuninitialized\tbuilt.c\t\t2\n"
-    assert (records / "package" / "base-files" / "compile.tsv").read_text() == ""
+    assert old.read_text(encoding="utf-8") == "-Wuninitialized\tbuilt.c\t\t2\n"
+    assert new.read_text(encoding="utf-8") == ""
 
 
 def test_a_compiled_package_without_a_log_fails(tmp_path: Path) -> None:
@@ -385,7 +389,9 @@ def _review(**fields: object) -> Review:
 
 
 def test_the_report_is_read_from_the_build(tmp_path: Path) -> None:
-    (tmp_path / "warnings.json").write_text(json.dumps([{**PACKED, "line": 185}]))
+    (tmp_path / "warnings.json").write_text(
+        json.dumps([{**PACKED, "line": 185}]), encoding="utf-8"
+    )
     assert load_report(tmp_path) == [Diagnostic.model_validate({**PACKED, "line": 185})]
 
 
@@ -449,7 +455,7 @@ def test_the_register_names_known_boards_and_each_warning_once(
             for name, value in fields.items()
         ]
         tables.append("[[warning]]\n" + "\n".join(lines) + "\n")
-    register.write_text("\n".join(tables))
+    register.write_text("\n".join(tables), encoding="utf-8")
     with pytest.raises(ValueError, match=error):
         load_register(register)
 

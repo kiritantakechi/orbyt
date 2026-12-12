@@ -246,7 +246,7 @@ def test_restore_a_file(pod: Online) -> None:
 
 def _documented_restore() -> str:
     """Return docs/services.md's commands for restoring a file."""
-    text = SERVICES_DOC.read_text()
+    text = SERVICES_DOC.read_text(encoding="utf-8")
     section = text.split("### Restore a file from a snapshot", 1)[1]
     block = re.search(r"```sh\n(.*?)```", section, re.DOTALL)
     assert block is not None
