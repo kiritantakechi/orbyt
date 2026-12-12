@@ -193,11 +193,23 @@ kernel_version=$(manifest_fact "${staging_dir}/kernel.version" "kernel version")
 vermagic=$(manifest_fact "${kernel}/.vermagic" vermagic)
 cflags=$(make -C "${tree}" -s val.TARGET_CFLAGS)
 # The flags the kernel build adds (KCFLAGS of include/kernel.mk), as the target's
-# makefile evaluates them, without the maps of the build's paths.
+# makefile evaluates them.
 target=$(make -C "${tree}" -s val.BOARD)
-kernel_cflags=$(make -C "${tree}/target/linux/${target}" -s TOPDIR="${tree}" val.KERNEL_MAKE_FLAGS |
-	sed -n 's/^KCFLAGS="\([^"]*\)".*/\1/p' | tr ' ' '\n' | grep -v -e '-prefix-map=' -e '^$' | paste -sd ' ' -)
-[ -n "${kernel_cflags}" ] || die "found no kernel flags in target/linux/${target}'s KERNEL_MAKE_FLAGS"
+kernel_cflags=$(makefile_value "${tree}" "target/linux/${target}" KERNEL_MAKE_FLAGS |
+	sed -n 's/^KCFLAGS="\([^"]*\)".*/\1/p' | manifest_flags)
+[ -n "${kernel_cflags}" ] || die "found no KCFLAGS in target/linux/${target}'s KERNEL_MAKE_FLAGS"
+# The flags as a package's own build evaluates them (package-tuning D5): a C
+# package's, with what include/package.mk adds; a Rust package's release
+# opt-level and RUSTFLAGS, as it hands them to cargo; a Go package's GOARM64.
+package_cflags=$(makefile_value "${tree}" package/utils/ucode TARGET_CFLAGS | manifest_flags)
+[ -n "${package_cflags}" ] || die "found no TARGET_CFLAGS in ucode's makefile"
+cargo_vars=$(makefile_value "${tree}" package/feeds/orbyt/honk CARGO_PKG_CONFIG_VARS)
+rust_opt_level=$(printf '%s\n' "${cargo_vars}" | sed -n 's/.*CARGO_PROFILE_RELEASE_OPT_LEVEL=\([^ ]*\).*/\1/p')
+[ -n "${rust_opt_level}" ] || die "found no CARGO_PROFILE_RELEASE_OPT_LEVEL in honk's CARGO_PKG_CONFIG_VARS"
+rustflags=$(printf '%s\n' "${cargo_vars}" | sed -n 's/.* RUSTFLAGS="\([^"]*\)".*/\1/p' | manifest_flags)
+[ -n "${rustflags}" ] || die "found no RUSTFLAGS in honk's CARGO_PKG_CONFIG_VARS"
+goarm64=$(makefile_value "${tree}" package/feeds/packages/tailscale GO_ARM64)
+[ -n "${goarm64}" ] || die "found no GO_ARM64 in tailscale's makefile"
 jq -n \
 	--arg board "${board}" \
 	--arg device "${device}" \
@@ -207,6 +219,10 @@ jq -n \
 	--arg cflags "${cflags}" \
 	--arg kernel_cflags "${kernel_cflags}" \
 	--arg toolchain_cflags "${toolchain_cflags}" \
+	--arg package_cflags "${package_cflags}" \
+	--arg rust_opt_level "${rust_opt_level}" \
+	--arg rustflags "${rustflags}" \
+	--arg goarm64 "${goarm64}" \
 	--arg upstream_lock_sha256 "${lock}" \
 	--arg patches_sha256 "${patches%% *}" \
 	--arg commit "${commit}" \

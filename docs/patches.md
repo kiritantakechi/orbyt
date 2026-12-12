@@ -604,6 +604,18 @@ What the patch does: the init script sets `keep_descendants` on dropbear's insta
 
 Verification log: 2026-12-10, the series applies; the configuration push's suite, which turns password logins off over the push's own SSH session, is the patch's check (run 48290797563 failed there without it).
 
+### build: calls within a package's shared libraries bound at build time
+
+Patch: `patches/openwrt/0060-build-bind-calls-within-a-package-s-shared-libraries.patch`, for openwrt/openwrt.
+
+Problem: a shared library compiled with `-fPIC` calls a function it exports itself through its symbol table, and the compiler inlines no such call, since another object loaded first, by `LD_PRELOAD`, may define the function anew; under LTO too. A program does not pay for that: GCC binds its calls at build time. So a library whose functions call one another, such as ucode's VM calling the value functions libucode exports, makes an indirect call for each, and LTO inlines none of them. OpenWrt has no option for `-fno-semantic-interposition`, and its optimization flags reach the toolchain's libraries too, where musl keeps `malloc` and its siblings replaceable on purpose.
+
+Why it matters here: the image's shared libraries, libucode, libubox, libubus and libuci among them, serve LuCI, rpcd and the scripts that configure the router (firmware/toolchain, "Calls within a shared library bound at build time").
+
+What the patch does: `CONFIG_USE_NO_SEMANTIC_INTERPOSITION`, off by default, beside `CONFIG_USE_LTO`, which `include/package.mk` turns into `-fno-semantic-interposition` for a package's C and C++. A weak definition stays replaceable, and calls from other objects are resolved at load time as before. A package opts out with `PKG_BUILD_FLAGS:=semantic-interposition`; the toolchain's libraries are built without it, as they are without LTO. A package's prepared stamp hashes the option with the optimization flags' symbols (`TARGET_FLAGS_DEPENDS`, patch 0011), so turning it on or off builds every package anew.
+
+Verification log: 2026-12-12, the R4S's dev profile built with it (on 2a2ab84): every package was prepared anew, a configured package's `CFLAGS` (libnftnl's `config.log`) and the manifest's `package_cflags` end with LTO's flags and `-fno-semantic-interposition`, and the toolchain's record and the kernel's flags have none. libucode came out 6.1 % smaller, libubox 2.3 %. GCC now inlines libmd's `SHA1Update` into `SHA1Pad`, so ucode's digest module, which links libmd's archive, warns twice in `src/sha1.c`; iproute2's `mdb_modify` and ncurses' `_nc_wgetch` no longer warn. The register has the new reviews and lost the two stale ones (quality/undefined-behavior).
+
 ## The packages series
 
 ### ksmbd-tools: shares on a disk that is not mounted
@@ -985,6 +997,30 @@ Why it matters here: network/port-mapping keeps a host off the ports below 1024 
 What the patch does: a pinhole to an internal port below 1024, a wildcard 0 among them, is refused with `NOT_AUTHORIZED`, before an existing one is looked up, as `AddPinhole` refuses it. Ports from 1024 up are opened as before; IPv4 mappings are unchanged. `PKG_RELEASE` goes to 4.
 
 Verification log: 2026-12-09, in the cloud, whose kernel has no IPv6, so no daemon ran there: miniupnpd 2.3.11's source (the release tarball, `PKG_HASH` matched), configured with the package's options, defines `ENABLE_PCP`, `ENABLE_IPV6` and so `ENABLE_UPNPPINHOLE`, and the patched `pcpserver.c` compiles with `-Wall -Wextra` and no warning. On the image: "A low port by PCP".
+
+### rust: target crates compiled as the target's C, for its level and CPU
+
+Patch: `patches/packages/0040-rust-compile-target-crates-as-the-target-s-C-for-its.patch`, for openwrt/packages.
+
+Problem: `rust-values.mk` compiles every target crate at `opt-level=z`, whatever the configuration's optimization flags say, and its environment variable overrides the crate's own release profile; it names no CPU, so rustc compiles for the architecture's baseline. A build that compiles its C at `-O3` for its board's cores (`-mcpu=cortex-a72.cortex-a53+crypto`) gets Rust binaries optimized for size, for any core.
+
+Why it matters here: honk carries every proxied connection, and was built for size against its own profile's `s`; einat, netavark and aardvark-dns the same (firmware/toolchain, "Rust packages compiled as the C packages").
+
+What the patch does: the release profile's opt-level is the last `-O` of `TARGET_CFLAGS`, as the package sees them, by rustc's name: 0 to 3, s and z as they are, 3 for `-Ofast`, 1 for `-Og` and `-O`; flags without one keep z. `-Ctarget-cpu` is the last `-mcpu`'s core, the LITTLE one of a big.LITTLE pair, which LLVM does not name, which GCC schedules for too and whose instructions the big core runs; GCC's feature modifiers become target features of their names, crypto being aes and sha2, and `generic` adds nothing.
+
+Verification log: 2026-12-12, the series applies; the variables, evaluated with each board's `TARGET_CFLAGS`, give opt-level 3 and `-Ctarget-cpu=cortex-a53` (R4S) or `cortex-a55` (R6S) with `-Ctarget-feature=+aes,+sha2`; `-mcpu=cortex-a72+nocrypto+lse` gives `-aes,-sha2,+lse`; upstream's default `-Os` gives s. The build's rustc 1.100.1 gives `cortex-a72` the target features of `cortex-a53`, and `cortex-a76` those of `cortex-a55` and ssbs. The R4S's dev profile built with it the same day (on 2a2ab84): netavark's crates compile with `-C opt-level=3`, `-Ctarget-cpu=cortex-a53` and `-Ctarget-feature=+aes,+sha2`, the manifest records them, and every dynamic object of the image but libstdc++ packs its relative relocations (with 0039). honk-core grows from 30.2 to 42.9 MB, einat from 2.2 to 3.0, netavark from 5.2 to 7.0 (`docs/optimization.md`, Image sizes).
+
+### golang: GOARM64 from the cores TARGET_CFLAGS compiles for
+
+Patch: `patches/packages/0041-golang-take-GOARM64-from-the-cores-TARGET_CFLAGS-com.patch`, for openwrt/packages.
+
+Problem: `golang-values.mk` takes `GOARM64` from `CONFIG_CPU_TYPE` alone. rockchip/armv8's is `generic`, for every board from the RK3328 to the RK3588, so Go packages compile for v8.0 also where the configuration's optimization flags give the C the board's cores; a big.LITTLE pair such as `cortex-a76.cortex-a55` would match no core of the lists either.
+
+Why it matters here: the NanoPi R6S's Cortex-A76 and A55 implement v8.2, whose atomics Go then uses without testing for them; tailscale, podman and cloudflared are Go (firmware/toolchain, "Go packages for the board's cores").
+
+What the patch does: the cores are those of the last `-mcpu` of `TARGET_CFLAGS`, which is the CPU type unless the optimization flags name another, without the feature modifiers. Of a big.LITTLE pair the lower level counts; a core the lists do not name, `generic` among them, gives v8.0, as an unknown CPU type did. A build that names no CPU but its CPU type is unchanged.
+
+Verification log: 2026-12-12, the series applies; evaluated with each board's `TARGET_CFLAGS`, `GO_ARM64` is v8.0 (R4S) and v8.2 (R6S); `cortex-x2.cortex-a510` gives v9.0, `cortex-a76.cortex-a53` v8.0, an unknown core beside a known one v8.0. The R4S's dev profile built with it the same day records v8.0, and its tailscaled and cloudflared are byte for byte those of the build without it.
 
 ## The luci series
 

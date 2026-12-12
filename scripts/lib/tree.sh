@@ -1,6 +1,6 @@
-# tree: the build tree's files: what lives outside it, linked in; files written
-# only when their content changes; the one path a pattern in it names; its
-# configuration, and the packages it no longer builds; and its checkout.
+# tree: the build tree: the files outside it, linked in; files written only on a
+# change; the path a pattern names; a value its makefiles evaluate; its
+# configuration, the packages it no longer builds, and its checkout.
 # Usage: use tree   (POSIX sh; sourced)
 # shellcheck shell=sh
 : "${REPO_DIR:?load scripts/lib/core.sh first}"
@@ -55,6 +55,13 @@ sole_path() (
 	shift
 	[ "$#" -eq 1 ] && [ -e "$1" ] || die "expected one ${what}, found: $*"
 	printf '%s\n' "$1"
+)
+
+# makefile_value <tree> <dir> <variable>: <variable> as the makefile in the
+# tree's <dir> evaluates it: a package's, with what include/package.mk adds.
+makefile_value() (
+	[ -f "$1/$2/Makefile" ] || die "makefile_value: no Makefile in $2 of the build tree at $1"
+	make -C "$1/$2" -s TOPDIR="$1" "val.$3"
 )
 
 # config_options <file>: the option lines of a configuration or a seed,

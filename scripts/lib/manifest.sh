@@ -53,6 +53,13 @@ manifest_fact() (
 	cat "$1"
 )
 
+# manifest_flags: the compiler flags on the standard input as a manifest records
+# them: one space apart, without the maps of the build's paths (-f*-prefix-map=),
+# which name the directories of the machine that built it.
+manifest_flags() (
+	tr ' ' '\n' | grep -v -e '-prefix-map=' -e '^$' | paste -sd ' ' -
+)
+
 # manifest_files_check <manifest.json>: fail unless the manifest lists files, each
 # by a plain path inside its build with its sha256 (release-integrity D2). A
 # plain path has no leading slash, no empty, . or .. component, and nothing but

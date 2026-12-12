@@ -1,0 +1,85 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Sat, 12 Dec 2026 23:40:00 +0800
+Subject: [PATCH] build: bind calls within a package's shared libraries at
+ build time
+
+A shared library compiled with -fPIC calls a function it exports itself
+through its symbol table, and its compiler inlines no such call, since
+another object loaded first, by LD_PRELOAD, may define the function
+anew. A program does not: GCC binds its calls at build time. So an
+interpreter or a library whose functions call one another, such as
+ucode's VM calling the value functions libucode exports, pays an
+indirect call for every one, and LTO inlines none of them.
+
+Add CONFIG_USE_NO_SEMANTIC_INTERPOSITION, which compiles packages with
+-fno-semantic-interposition, as CONFIG_USE_LTO adds its flags: GCC then
+binds a library's calls of its own exported functions at build time,
+and may inline them. A weak definition stays replaceable, and a call
+from another object is still resolved at load time. The toolchain's
+libraries are built without it: the C library keeps malloc and its
+siblings replaceable on purpose. A package whose library must stay
+replaceable from within opts out with
+PKG_BUILD_FLAGS:=semantic-interposition. The option is off by default.
+A package's prepared stamp hashes it with the optimization flags'
+symbols (TARGET_FLAGS_DEPENDS), so turning it on or off builds every
+package anew.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ config/Config-build.in | 14 ++++++++++++++
+ include/package.mk     |  8 +++++++-
+ 2 files changed, 21 insertions(+), 1 deletion(-)
+
+diff --git a/config/Config-build.in b/config/Config-build.in
+index 5722c21..3b8712b 100644
+--- a/config/Config-build.in
++++ b/config/Config-build.in
+@@ -190,6 +190,20 @@ menu "Global build settings"
+ 		  Adds LTO flags to the CFLAGS and LDFLAGS.
+ 		  Packages can choose to opt-out via setting PKG_BUILD_FLAGS:=no-lto
+ 
++	config USE_NO_SEMANTIC_INTERPOSITION
++		bool
++		prompt "Bind calls within a package's shared libraries at build time"
++		help
++		  Adds -fno-semantic-interposition to the CFLAGS: the compiler
++		  may inline and call directly a function that the shared
++		  library calling it exports, as it does in a program, rather
++		  than through the library's symbol table, where another
++		  object loaded first (LD_PRELOAD) could replace it. A weak
++		  definition stays replaceable. The toolchain's own libraries
++		  are built without it.
++		  Packages whose libraries must stay replaceable from within
++		  can opt out via setting PKG_BUILD_FLAGS:=semantic-interposition
++
+ 	config MOLD
+ 		depends on (aarch64 || arm || i386 || i686 || loongarch64 || powerpc || powerpc64 || riscv64 || x86_64)
+ 		depends on !HOST_OS_MACOS
+diff --git a/include/package.mk b/include/package.mk
+index 41f020b..3ef3089 100644
+--- a/include/package.mk
++++ b/include/package.mk
+@@ -28,7 +28,7 @@ PKG_JOBS?=$(if $(PKG_BUILD_PARALLEL),$(MAKE_J) --output-sync=target,-j1)
+ endif
+ 
+ PKG_BUILD_FLAGS?=
+-__unknown_flags=$(filter-out no-iremap no-mips16 gc-sections no-gc-sections lto no-lto no-mold,$(PKG_BUILD_FLAGS))
++__unknown_flags=$(filter-out no-iremap no-mips16 gc-sections no-gc-sections lto no-lto no-mold semantic-interposition no-semantic-interposition,$(PKG_BUILD_FLAGS))
+ ifneq ($(__unknown_flags),)
+   $(error unknown PKG_BUILD_FLAGS: $(__unknown_flags))
+ endif
+@@ -59,6 +59,12 @@ ifeq ($(call pkg_build_flag,lto,$(if $(CONFIG_USE_LTO),1,0)),1)
+   TARGET_CXXFLAGS+= -flto=auto -fno-fat-lto-objects
+   TARGET_LDFLAGS+= -flto=auto -fuse-linker-plugin
+ endif
++ifeq ($(call pkg_build_flag,semantic-interposition,$(if $(CONFIG_USE_NO_SEMANTIC_INTERPOSITION),0,1)),0)
++  TARGET_CFLAGS+= -fno-semantic-interposition
++  TARGET_CXXFLAGS+= -fno-semantic-interposition
++endif
++# A package prepared with the option set otherwise is prepared anew.
++TARGET_FLAGS_DEPENDS+= CONFIG_USE_NO_SEMANTIC_INTERPOSITION
+ # A sanitizer is a link option too: the link adds its runtime or, with
+ # -fsanitize-trap, leaves it out, and under LTO expands its checks.
+ TARGET_LDFLAGS+= $(filter -fsanitize%,$(TARGET_CFLAGS))

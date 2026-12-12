@@ -717,6 +717,27 @@ def test_a_fact_the_build_did_not_leave_fails(tmp_path: Path) -> None:
     assert (result.returncode, result.stdout) == (0, "6.18.60~hash-r1")
 
 
+def test_flags_are_recorded_one_space_apart_without_the_build_s_paths() -> None:
+    flags = "-O3  -fmacro-prefix-map=/work/build_dir/ucode=ucode\n-flto=auto "
+    result = library("manifest", 'printf %s "$1" | manifest_flags', flags)
+    assert (result.returncode, result.stdout) == (0, "-O3 -flto=auto\n")
+
+
+def test_a_makefile_value_is_its_directory_s(tmp_path: Path) -> None:
+    package = tmp_path / "package" / "ucode"
+    package.mkdir(parents=True)
+    (package / "Makefile").write_text(
+        "TARGET_CFLAGS = -O3 -mcpu=$(notdir $(TOPDIR))\nval.%:\n\t@echo $($*)\n",
+        encoding="utf-8",
+    )
+    read = 'makefile_value "$1" "$2" TARGET_CFLAGS'
+    result = library("tree", read, str(tmp_path), "package/ucode")
+    assert (result.returncode, result.stdout) == (0, f"-O3 -mcpu={tmp_path.name}\n")
+    result = library("tree", read, str(tmp_path), "package/honk")
+    assert result.returncode != 0
+    assert "no Makefile in package/honk" in result.stderr
+
+
 def _bin(tmp_path: Path, *tools: str) -> str:
     """Return a PATH of ``tools`` alone, linked into ``tmp_path``."""
     directory = tmp_path / "bin"
