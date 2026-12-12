@@ -115,12 +115,14 @@ class Drill:
         if self.published is None:
             release = workdir / "candidate"
             boards = ",".join(path.name for path in self.candidate.iterdir())
-            process.run(
-                *(PUBLISH, self.candidate, release),
-                *("--boards", boards, "--prerelease", "--run", "drill"),
-            )
+            process.run(PUBLISH, self.candidate, release, "--boards", boards)
+            # A candidate, whatever its manifests were signed as: the
+            # router syncs it with --candidate, which takes either.
             self.published = releases.publish(
-                self.online.network.layout.releases, REPOSITORY, release
+                self.online.network.layout.releases,
+                REPOSITORY,
+                release,
+                prerelease=True,
             )
         return self.published
 

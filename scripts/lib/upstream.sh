@@ -7,7 +7,7 @@ use tree
 
 LOCK_FILE="${REPO_DIR}/upstream.lock"
 
-# lock_field <name> <field>: field is url, sha or epoch.
+# lock_field <name> <field>: field is url, sha, epoch or bump.
 lock_field() (
 	awk -v name="$1" -v field="$2" '
 		/^[[:space:]]*(#|$)/ { next }
@@ -15,6 +15,7 @@ lock_field() (
 			if (field == "url") print $2
 			else if (field == "sha") print $3
 			else if (field == "epoch") print $4
+			else if (field == "bump") print $5
 			found = 1
 		}
 		END { if (!found) exit 1 }

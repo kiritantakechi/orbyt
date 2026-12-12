@@ -39,13 +39,20 @@ if TYPE_CHECKING:
     from orbyt_tests.services.drill import Drill
 
 CAPABILITY = "release/upstream-bump"
-# The upstreams the bump checks: every repository of the lock, in its
-# order.
-NAMES = tuple(
-    line.split()[0]
-    for line in (REPO_DIR / "upstream.lock").read_text().splitlines()
-    if line.strip() and not line.startswith("#")
+# Every repository of the lock, in its order, and how each moves:
+# weekly with the bump, or reviewed, by hand alone
+# (release-chain-hardening D4).
+BUMPS = frozendict(
+    (columns[0], columns[4])
+    for columns in map(
+        str.split, (REPO_DIR / "upstream.lock").read_text(encoding="utf-8").splitlines()
+    )
+    if columns and not columns[0].startswith("#")
 )
+NAMES = tuple(BUMPS)
+# The upstreams the weekly bump checks, and those it leaves.
+WEEKLY = tuple(name for name in NAMES if BUMPS[name] == "weekly")
+REVIEWED = tuple(name for name in NAMES if BUMPS[name] == "reviewed")
 BBR_PATCH = "patches/openwrt/0001-generic-6.18-add-TCP-BBRv3.patch"
 DRILL_BASE = REPO_DIR / "scripts" / "drill-base.sh"
 WORKFLOWS = REPO_DIR / ".github" / "workflows"
@@ -116,13 +123,17 @@ def _commit(repository: Path, message: str) -> str:
 
 
 def _write_lock(tmp_path: Path, lock: Path, pinned: dict[str, str]) -> None:
-    """Write a lock of the upstreams in ``tmp_path`` at ``pinned``."""
+    """Write a lock of the upstreams in ``tmp_path`` at ``pinned``.
+
+    Each moves as upstream.lock's own entry does.
+    """
     lines = []
     for name in NAMES:
         repository = tmp_path / name
         epoch = git.run(repository, "log", "-1", "--format=%ct", pinned[name])
-        lines.append(f"{name} {repository} {pinned[name]} {epoch}")
-    lock.write_text("# the upstreams\n" + "\n".join(lines) + "\n")
+        lines.append(f"{name} {repository} {pinned[name]} {epoch} {BUMPS[name]}")
+    text = "# the upstreams\n" + "\n".join(lines) + "\n"
+    lock.write_text(text, encoding="utf-8")
 
 
 def _upstreams(tmp_path: Path, commits: int) -> tuple[Path, dict[str, str]]:
@@ -143,12 +154,29 @@ def _upstreams(tmp_path: Path, commits: int) -> tuple[Path, dict[str, str]]:
     return lock, first
 
 
-def _bump(lock: Path, description: Path) -> subprocess.CompletedProcess[str]:
+def _bump(
+    lock: Path, description: Path, *options: str
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [REPO_DIR / "scripts" / "upstream-bump.sh", description, "--lock", lock],
+        [
+            REPO_DIR / "scripts" / "upstream-bump.sh",
+            description,
+            "--lock",
+            lock,
+            *options,
+        ],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
+    )
+
+
+def _entry(lock: Path, name: str) -> list[str]:
+    """Return the lock's entry of ``name``, its columns."""
+    return next(
+        columns
+        for columns in map(str.split, lock.read_text(encoding="utf-8").splitlines())
+        if columns[:1] == [name]
     )
 
 
@@ -158,21 +186,52 @@ def test_updates_make_a_pull_request(tmp_path: Path) -> None:
     description = tmp_path / "pull-request.md"
     assert _bump(lock, description).returncode == 0
     title, _, *body = description.read_text().splitlines()
-    assert title.startswith(f"upstream: bump {' '.join(NAMES)}")
+    assert title.startswith(f"upstream: bump {' '.join(WEEKLY)} (")
     text = "\n".join(body)
-    for name in NAMES:
+    for name in WEEKLY:
         head = git.run(tmp_path / name, "rev-parse", "HEAD")
         assert f"| {name} | `{first[name]}` | `{head}` |" in text
         assert f"{head[:7]} {name} 3" in text
-        entry = next(
-            line.split()
-            for line in lock.read_text().splitlines()
-            if line.startswith(name)
-        )
-        assert entry[2:] == [
+        assert _entry(lock, name)[2:] == [
             head,
             git.run(tmp_path / name, "log", "-1", "--format=%ct"),
+            "weekly",
         ]
+
+
+@spec(
+    CAPABILITY,
+    "A weekly PR when upstream has updates",
+    "A source that moves after a review alone",
+)
+def test_a_reviewed_source_moves_by_hand_alone(tmp_path: Path) -> None:
+    assert REVIEWED, "upstream.lock marks no source reviewed"
+    lock, first = _upstreams(tmp_path, commits=3)
+    description = tmp_path / "pull-request.md"
+    result = _bump(lock, description)
+    assert result.returncode == 0, result.stderr
+    for name in REVIEWED:
+        assert _entry(lock, name)[2] == first[name]
+        assert f"| {name} |" not in description.read_text(encoding="utf-8")
+        assert f"{name} moves only after a review" in result.stderr
+    # By hand, once its changes are reviewed: that source alone.
+    name = REVIEWED[0]
+    moved = tmp_path / "moved.md"
+    result = _bump(lock, moved, "--source", name)
+    assert result.returncode == 0, result.stderr
+    head = git.run(tmp_path / name, "rev-parse", "HEAD")
+    assert _entry(lock, name)[2:] == [
+        head,
+        git.run(tmp_path / name, "log", "-1", "--format=%ct"),
+        "reviewed",
+    ]
+    assert moved.read_text(encoding="utf-8").startswith(f"upstream: bump {name} (")
+    # A lock entry that says neither stops the bump.
+    text = lock.read_text(encoding="utf-8")
+    lock.write_text(text.replace(" reviewed", " sometimes"), encoding="utf-8")
+    result = _bump(lock, tmp_path / "unknown.md")
+    assert result.returncode != 0
+    assert "neither weekly nor reviewed" in result.stderr
 
 
 @spec(CAPABILITY, "A weekly PR when upstream has updates", "Upstream has no updates")
@@ -301,14 +360,17 @@ def test_a_pull_request_that_cannot_be_opened_leaves_the_checks_running(
     "No token that starts workflows",
 )
 def test_a_bump_without_its_token_pushes_nothing(tmp_path: Path) -> None:
-    # The bot's checkout, so its push, and its gh take the secret;
-    # checkout falls back on the workflow's token, which is enough when
-    # there is nothing to push.
+    # The bot's push and its gh take the secret, in the one step that
+    # pushes; the checkout, with the workflow's token, keeps no
+    # credential for any other step (release-chain-hardening D3).
     steps = _bump_steps()
     (checkout,) = [
         step for step in steps if step.get("uses", "").startswith("actions/checkout@")
     ]
-    assert checkout["with"]["token"] == f"${{{{ {PUSH_CREDENTIAL} || github.token }}}}"
+    assert checkout["with"] == {"persist-credentials": False}
+    assert [step for step in steps if PUSH_CREDENTIAL in str(step)] == [
+        step for step in steps if step.get("name") == "Open the pull request"
+    ]
     (step,) = [step for step in steps if step.get("name") == "Open the pull request"]
     assert (
         step["env"]["PUSH_TOKEN"]

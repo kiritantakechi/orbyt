@@ -1,9 +1,9 @@
 # upstream.lock
 
-`upstream.lock` pins the four upstream repositories the build uses: openwrt, packages, luci, and daeuniverse's OpenWrt feed (`daeuniverse`), which provides honk's LuCI pages. Each line is one repository, with four whitespace-separated columns:
+`upstream.lock` pins the four upstream repositories the build uses: openwrt, packages, luci, and daeuniverse's OpenWrt feed (`daeuniverse`), which provides honk's LuCI pages. Each line is one repository, with five whitespace-separated columns:
 
 ```
-<name> <git-url> <commit-sha> <commit-epoch>
+<name> <git-url> <commit-sha> <commit-epoch> <bump>
 ```
 
 | Field | Meaning |
@@ -12,6 +12,7 @@
 | `git-url` | Where the source is fetched from (GitHub mirror) |
 | `commit-sha` | The full 40-character commit SHA; the build checks out only this commit |
 | `commit-epoch` | The commit time of this commit (Unix seconds); the value on the `openwrt` line is the build's `SOURCE_DATE_EPOCH` |
+| `bump` | How it moves: `weekly` with the weekly bump, or `reviewed`, only when the bump is run for it by name, after a review of its changes (release-chain-hardening D4) |
 
 ## How each part uses this file
 
@@ -28,8 +29,14 @@ Why feeds are not fetched by `scripts/feeds update`: if a feed directory already
 
 ## Updating
 
-`upstream.lock` itself is the record of what is pinned. It changes through the weekly bump (`.github/workflows/bump.yml`, `scripts/upstream-bump.sh`): every Monday the heads of the repositories' default branches are compared with the lock, and when any moved, a pull request from `bump/<date>` updates the SHA and commit time of each and lists the commits in between. It merges once its candidate has passed the upgrade drill (docs/release-flow.md). To bump by hand, run the same script and build before committing:
+`upstream.lock` itself is the record of what is pinned. It changes through the weekly bump (`.github/workflows/bump.yml`, `scripts/upstream-bump.sh`): every Monday the heads of the `weekly` repositories' default branches are compared with the lock, and when any moved, a pull request from `bump/<date>` updates the SHA and commit time of each and lists the commits in between. It merges once its candidate has passed the upgrade drill (docs/release-flow.md). To bump by hand, run the same script and build before committing:
 
 ```sh
 just upstream-bump /tmp/pull-request.md
+```
+
+A `reviewed` source, daeuniverse's feed, whose packages run as root beside honk and which no one else reviews, moves only by name. Read its commits since the pinned one first (`git log -p <sha>..origin/master` in its clone), as `docs/supply-chain/honk.md` does for honk's sources, then move it alone and commit the lock with the description it wrote:
+
+```sh
+just upstream-bump /tmp/pull-request.md --source daeuniverse
 ```

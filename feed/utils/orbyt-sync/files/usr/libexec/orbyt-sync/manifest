@@ -1,18 +1,25 @@
 #!/usr/bin/ucode
 // manifest: what a release's signed manifest lists for the router
-// (r4s-release-pipeline D4, board-model D10).
+// (r4s-release-pipeline D4, board-model D10, release-chain-hardening D5).
 // Usage: manifest image|checksums <manifest.json> <device>
+//        manifest admit <manifest.json> <device> <channel> [<current manifest.json>]
 // image prints the name of the upgrade image; checksums prints the checksums of
 // the upgrade image and of every package index, as sha256sum -c reads them.
 // Either fails unless the manifest is of a build for <device> and lists one
 // upgrade image and an index: neither another board's build nor a manifest that
-// lists nothing ever verifies.
+// lists nothing ever verifies. admit fails unless the router may take the
+// release: one of a channel it follows (stable takes stable releases alone,
+// candidate takes either) and none older than the current release, whose
+// manifest is the last argument when there is one. A current release signed
+// before releases named their channel and sequence sets no floor.
 'use strict';
 
 import { readfile } from 'fs';
 
 const IMAGE = /^targets\/([^\/]+-sysupgrade\.tar\.gz)$/;
 const INDEX = /\/packages\.adb$/;
+// The releases each channel takes.
+const CHANNELS = { stable: [ 'stable' ], candidate: [ 'stable', 'candidate' ] };
 
 // fail(message): say what went wrong, and stop.
 function fail(message) {
@@ -20,16 +27,58 @@ function fail(message) {
 	exit(1);
 }
 
+// load(path): the manifest at path.
+function load(path) {
+	let text = readfile(path) ?? fail(`cannot read ${path}`);
+
+	try {
+		return json(text);
+	}
+	catch (error) {
+		fail(`${path} is no manifest`);
+	}
+}
+
+// release(manifest): the release the manifest was signed as, its channel and
+// sequence, or null.
+function release(manifest) {
+	let stamp = manifest?.release;
+	let valid = type(stamp) == 'object' && stamp.channel in CHANNELS &&
+		type(stamp.sequence) == 'int' && stamp.sequence >= 1;
+
+	return valid ? stamp : null;
+}
+
 let command = ARGV[0], path = ARGV[1], device = ARGV[2];
+let arity = { image: [ 3 ], checksums: [ 3 ], admit: [ 4, 5 ] }[command];
 
-if (!(command in [ 'image', 'checksums' ]) || length(ARGV) != 3)
-	fail('usage: manifest image|checksums <manifest.json> <device>');
+if (!(length(ARGV) in (arity ?? [])))
+	fail('usage: manifest image|checksums <manifest.json> <device>\n' +
+		'       manifest admit <manifest.json> <device> <channel> [<current manifest.json>]');
 
-let text = readfile(path) ?? fail(`cannot read ${path}`);
-let manifest = json(text);
+let manifest = load(path);
 
 if (manifest?.device != device)
 	fail(`${path} is of a build for ${manifest?.device ?? 'no device'}, not for ${device}`);
+
+if (command == 'admit') {
+	let channel = ARGV[3];
+
+	if (!(channel in CHANNELS))
+		fail(`unknown channel ${channel}`);
+
+	let offered = release(manifest) ??
+		fail(`${path} names no release: a channel and a sequence`);
+	let current = length(ARGV) == 5 ? release(load(ARGV[4])) : null;
+
+	if (!(offered.channel in CHANNELS[channel]))
+		fail(`${path} is of a ${offered.channel} release, which the ${channel} channel does not take`);
+
+	if (offered.sequence < (current?.sequence ?? 0))
+		fail(`${path} is of release ${offered.sequence}, older than the current release ${current.sequence}`);
+
+	exit(0);
+}
 
 let files = manifest.files ?? {};
 let images = filter(keys(files), (file) => match(file, IMAGE));

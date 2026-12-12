@@ -1,5 +1,6 @@
 # manifest: the files a build's manifest lists, written by build.sh, drill-base.sh
-# and release-sign.sh and read by the release scripts.
+# and release-sign.sh and read by the release scripts, and the release a signed
+# one names.
 # Usage: use manifest   (POSIX sh; sourced)
 # shellcheck shell=sh
 : "${REPO_DIR:?load scripts/lib/core.sh first}"
@@ -65,6 +66,18 @@ manifest_files_check() (
 				and (split("/") | all(. != "." and . != "..")))
 			and (.value | type == "string" and test("\\A[0-9a-f]{64}\\z")))
 	' "$1" >/dev/null || die "$1 lists a file that is no plain path inside its build, or no sha256 of one"
+)
+
+# release_check <manifest.json>: fail unless the manifest names the release it
+# was signed as: its channel, stable or candidate, and its sequence, a whole
+# number from 1 that grows with every release (release-chain-hardening D5).
+release_check() (
+	jq -e '
+		.release | type == "object" and keys == ["channel", "sequence"]
+			and (.channel == "stable" or .channel == "candidate")
+			and (.sequence | type == "number" and . >= 1 and . == floor)
+	' "$1" >/dev/null ||
+		die "$1 names no release: a channel, stable or candidate, and a sequence, a whole number from 1"
 )
 
 # manifest_checksums <manifest.json> [<pattern>]: the files the manifest lists,

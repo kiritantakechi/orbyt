@@ -11,15 +11,22 @@
 #   tailscale  the auth key and the login's options (secrets: tailscale.auth_key,
 #              tailscale.login_server)
 #   smb        the share users (secrets: smb.users)
-#   pods       pods/*.yaml and their .options
-# Everything is validated before the router changes: honk's configuration by
-# honk's own check of the entry its service would run, on the router, and every
-# uci batch on a copy of its configuration. Then each service whose files
-# changed since its last push (a hash on the router) is written, reloaded and
-# checked, and put back as it was if it does not come back, which fails the
-# push: the network's first, honk's next, then the others. SSH authenticates with a key only (--identity, or the agent's); a
-# password is never tried. The files are root's alone here and on the router,
-# and the router's copy goes however the push ends (device-integrity D8).
+#   pods       pods/*.yaml.enc, decrypted, and their .options
+# Everything is validated before the router changes: what reaches the router's
+# shell or its accounts here (the Tailscale login server, the share users'
+# names and passwords), honk's configuration by honk's own check of the entry
+# its service would run, on the router, and every uci batch on a copy of its
+# configuration. Then each service whose files changed since its last push (a
+# hash on the router) is written, reloaded and checked, and put back as it was
+# if it does not come back, which fails the push: the network's first, honk's
+# next, then the others. SSH authenticates with a key only (--identity, or the
+# agent's), and only a router whose host key is the one the repository's
+# known_hosts holds (config-trust) is talked to: a password is never tried, and
+# the workstation's own known hosts and settings count for neither
+# (release-chain-hardening D6). The files are root's alone here and on the
+# router, the decrypted ones in the system's temporary directory, never on a
+# work volume, and the router's copy goes however the push ends
+# (device-integrity D8).
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
@@ -41,14 +48,23 @@ case "$#:${1:-}" in
 esac
 config=${ORBYT_CONFIG_DIR:-}
 [ -n "${config}" ] && [ -d "${config}" ] || die "ORBYT_CONFIG_DIR does not name the configuration repository"
+known_hosts="${config}/known_hosts"
+[ -s "${known_hosts}" ] ||
+	die "${known_hosts} holds no host key of the router: run 'just config-trust ${host}' and commit it (docs/ops.md)"
 device="$(dirname -- "$0")/config-push.d/device.uc"
+# The decrypted secrets stay in the system's temporary directory, never on the
+# work volume a build may name.
+unset ORBYT_WORKDIR
 
 # router <command>...: run a command on the router, over ssh authenticated by a
-# key alone. A function rather than "$@": the exit trap runs where exit was
-# called, as in die, whose "$@" is its message.
+# key alone, to the host whose key known_hosts holds as the router's. A
+# function rather than "$@": the exit trap runs where exit was called, as in
+# die, whose "$@" is its message.
 router() {
 	set -- -o BatchMode=yes -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no \
-		-o PreferredAuthentications=publickey -o ConnectTimeout=10 "root@${host}" "$@"
+		-o PreferredAuthentications=publickey -o ConnectTimeout=10 \
+		-o StrictHostKeyChecking=yes -o HostKeyAlias=router -o UserKnownHostsFile="${known_hosts}" \
+		-o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=no "root@${host}" "$@"
 	[ -z "${identity}" ] || set -- -o IdentitiesOnly=yes -i "${identity}" "$@"
 	ssh "$@"
 }
@@ -77,7 +93,7 @@ for encrypted in "${config}"/honk/*.dae.enc; do
 	mkdir -p "${new}/honk"
 	name=${encrypted##*/}
 	sops decrypt --input-type binary --output-type binary "${encrypted}" >"${new}/honk/${name%.enc}" ||
-		die "cannot decrypt ${name}"
+		die "cannot decrypt honk/${name}"
 done
 if [ -d "${new}/honk" ]; then
 	if grep -n -E '^[[:space:]]*(lan_interface|wan_interface|data_dir)[[:space:]]*:' "${new}"/honk/*.dae >&2; then
@@ -143,6 +159,18 @@ for template in "${config}"/uci/*.uci.tmpl; do
 		die "cannot fill in ${template##*/}"
 done
 
+# What reaches the router's shell or its accounts: the login server, which
+# tailscale's options carry, is an https URL of plain characters; a share user
+# is named as an account is, and neither name nor password breaks its line.
+jq -e '(.tailscale.login_server // "") | . == "" or test("\\Ahttps://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?\\z")' \
+	"${scratch}/secrets.json" >/dev/null ||
+	die "tailscale.login_server is no https URL of letters, digits and ./:_~-"
+jq -e '.smb.users // [] | all(.[];
+	(.name | type == "string" and test("\\A[a-z_][a-z0-9_-]{0,31}\\z"))
+	and (.password | type == "string" and length > 0 and (test("[[:cntrl:]]") | not)))' \
+	"${scratch}/secrets.json" >/dev/null ||
+	die "smb.users: a name is lowercase letters, digits, _ and - (at most 32, not starting with a digit or -), and a password is a line of its own"
+
 # The auth key in a file of its own, which tailscale reads (--auth-key=file:):
 # never on a command line.
 auth_key=$(jq -r '.tailscale.auth_key // ""' "${scratch}/secrets.json")
@@ -159,10 +187,21 @@ if [ -n "${users}" ]; then
 	mkdir -p "${new}/smb"
 	printf '%s\n' "${users}" >"${new}/smb/users"
 fi
-for pod in "${config}"/pods/*.yaml "${config}"/pods/*.options; do
-	[ -e "${pod}" ] || continue
+# A Pod may hold secrets: it is committed encrypted, as honk's files are.
+for plain in "${config}"/pods/*.yaml; do
+	[ ! -e "${plain}" ] || die "pods/${plain##*/} is in plain text: encrypt it as pods/${plain##*/}.enc (docs/ops.md)"
+done
+for encrypted in "${config}"/pods/*.yaml.enc; do
+	[ -e "${encrypted}" ] || continue
 	mkdir -p "${new}/pods"
-	cp "${pod}" "${new}/pods/"
+	name=${encrypted##*/}
+	sops decrypt --input-type binary --output-type binary "${encrypted}" >"${new}/pods/${name%.enc}" ||
+		die "cannot decrypt pods/${name}"
+done
+for options in "${config}"/pods/*.options; do
+	[ -e "${options}" ] || continue
+	mkdir -p "${new}/pods"
+	cp "${options}" "${new}/pods/"
 done
 
 # A hash of each service's files: what the router compares with its last push.

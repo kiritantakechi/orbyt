@@ -1,6 +1,7 @@
 #!/bin/sh
 # release-sign: sign the outputs of one build for release (r4s-release-pipeline D2).
-# Usage: scripts/release-sign.sh <build> <signed> --board <board> --apk-key <file> --fw-key <file> [--keyring <dir>]
+# Usage: scripts/release-sign.sh <build> <signed> --board <board> --channel stable|candidate
+#        --sequence <n> --apk-key <file> --fw-key <file> [--keyring <dir>]
 # Runs with the pinned signing tools only (nix run .#sign-tools -- ...), never in
 # a job that builds. <build> is the unsigned output of one build of <board>, a
 # board of boards/: manifest.json, which must name that board, and the files it
@@ -14,8 +15,12 @@
 #    signature under a certificate of the firmware key, as SIGN_FIRMWARE would;
 #  - every signature is checked against <keyring> (default: orbyt-keyring's files,
 #    what the release image trusts), so a key no device trusts fails here;
-#  - manifest.json gets the signed files' sha256 and is signed with the firmware
-#    key (manifest.json.sig); SHA256SUMS lists every file.
+#  - manifest.json gets the signed files' sha256 and the release it is signed
+#    as, its channel and sequence (release-chain-hardening D5), and is signed
+#    with the firmware key (manifest.json.sig); SHA256SUMS lists every file.
+# A router takes a release of its own channel (a candidate only when it asks
+# for candidates) and never one older than its current release: the sequence
+# grows with every release, as CI's run number does.
 # The same script signs releases with the production keys and, in the tests,
 # anything with keys made for the test.
 set -eu
@@ -24,7 +29,7 @@ set -eu
 use boards manifest
 
 usage() {
-	die "usage: release-sign <build> <signed> --board <board> --apk-key <file> --fw-key <file> [--keyring <dir>]"
+	die "usage: release-sign <build> <signed> --board <board> --channel stable|candidate --sequence <n> --apk-key <file> --fw-key <file> [--keyring <dir>]"
 }
 
 [ "$#" -ge 2 ] || usage
@@ -32,12 +37,16 @@ build=$1
 signed=$2
 shift 2
 board=
+channel=
+sequence=
 apk_key=
 fw_key=
 keyring="${REPO_DIR}/feed/utils/orbyt-keyring/files"
 while [ "$#" -ge 2 ]; do
 	case "$1" in
 		--board) board=$2 ;;
+		--channel) channel=$2 ;;
+		--sequence) sequence=$2 ;;
 		--apk-key) apk_key=$2 ;;
 		--fw-key) fw_key=$2 ;;
 		--keyring) keyring=$2 ;;
@@ -45,8 +54,17 @@ while [ "$#" -ge 2 ]; do
 	esac
 	shift 2
 done
-[ "$#" -eq 0 ] && [ -n "${board}" ] && [ -n "${apk_key}" ] && [ -n "${fw_key}" ] || usage
+[ "$#" -eq 0 ] && [ -n "${board}" ] && [ -n "${channel}" ] && [ -n "${sequence}" ] &&
+	[ -n "${apk_key}" ] && [ -n "${fw_key}" ] || usage
 require_board "${board}"
+case "${channel}" in
+	stable | candidate) ;;
+	*) die "the channel is stable or candidate, not ${channel}" ;;
+esac
+case "${sequence}" in
+	'' | 0* | *[!0-9]*) die "the sequence is a whole number from 1, not ${sequence}" ;;
+	*) ;;
+esac
 manifest="${build}/manifest.json"
 [ -f "${manifest}" ] || die "no manifest.json in ${build}"
 jq -e --arg board "${board}" '.board == $board' "${manifest}" >/dev/null ||
@@ -111,8 +129,12 @@ while IFS= read -r file; do
 	esac
 done <"${scratch}/files"
 
-# The manifest with the signed files' hashes, signed; SHA256SUMS of everything.
-manifest_write "${signed}" "${scratch}/files" <"${manifest}"
+# The manifest with the signed files' hashes and the release, signed; SHA256SUMS
+# of everything.
+jq --arg channel "${channel}" --argjson sequence "${sequence}" \
+	'. + {release: {channel: $channel, sequence: $sequence}}' "${manifest}" >"${scratch}/fields.json"
+manifest_write "${signed}" "${scratch}/files" <"${scratch}/fields.json"
+release_check "${signed}/manifest.json"
 usign -S -m "${signed}/manifest.json" -s "${fw_key}" -x "${signed}/manifest.json.sig"
 usign -V -q -m "${signed}/manifest.json" -P "${fw_keys}" ||
 	die "manifest.json does not verify with ${fw_keys}"

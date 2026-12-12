@@ -31,7 +31,8 @@ from orbyt_tests.device.storage import MOUNT, wait_mounted
 from orbyt_tests.device.trust import trust_ca, trust_keys
 from orbyt_tests.model.boards import load_all
 from orbyt_tests.model.data import read_json, write_json
-from orbyt_tests.model.outputs import RELEASE_FILE, Manifest, Release
+from orbyt_tests.model.keys import RELEASE
+from orbyt_tests.model.outputs import RELEASE_FILE, Manifest, Release, Stamp
 from orbyt_tests.model.poll import until
 from orbyt_tests.model.repository import REPO_DIR
 from orbyt_tests.model.trees import linked_copy, replace
@@ -190,7 +191,7 @@ def stand_in(
     del trusted_ca  # requested for the router's trust in the stand-in
     assembled = tmp_path_factory.mktemp("sync") / "release"
     subprocess.run(
-        [PUBLISH, signed_boards, assembled, "--boards", board.id, "--run", "1"],
+        [PUBLISH, signed_boards, assembled, "--boards", board.id],
         check=True,
         capture_output=True,
     )
@@ -520,6 +521,134 @@ def test_only_stable_releases_by_default(stand_in: Releases, data_disk: Disk) ->
         router.run("uci set orbyt-sync.main.channel=stable && uci commit orbyt-sync")
     assert ok, said
     assert stand_in.current() == candidate
+
+
+def _signed_as(
+    stand_in: Releases, keys: Keys, target: Path, release: Stamp | None
+) -> Path:
+    """Return a copy of the build's release, signed anew as ``release``.
+
+    With None, its manifest names no release.
+    """
+    copy = linked_copy(stand_in.assembled, target)
+    (manifest,) = copy.glob("*-manifest.json")
+    content = read_json(manifest, Manifest)
+    write_json(manifest, content.model_copy(update={"release": release}))
+    keys.sign_file(manifest)
+    return copy
+
+
+@spec(
+    CAPABILITY, "Candidates require opt-in", "Candidate published as a stable release"
+)
+def test_a_candidate_is_never_a_stable_release(
+    stand_in: Releases, data_disk: Disk, release_keys: Keys | None, tmp_path: Path
+) -> None:
+    del data_disk  # the local repository's place
+    if release_keys is None:
+        pytest.skip("signing a candidate needs the session's release keys")
+    router = stand_in.router
+    previous = stand_in.synced()
+    # A candidate that the release service calls the latest stable
+    # release: as a token that may edit releases can.
+    candidate = Stamp(channel="candidate", sequence=RELEASE.sequence)
+    tag = stand_in.publish(
+        _signed_as(stand_in, release_keys, tmp_path / "release", candidate)
+    )
+    ok, said = stand_in.sync()
+    assert not ok
+    assert "candidate release, which the stable channel does not take" in said, said
+    assert f"{tag} is not taken on the stable channel" in said
+    assert stand_in.current() == previous
+    assert tag not in stand_in.kept()
+    # A router that asks for candidates takes it.
+    router.run("uci set orbyt-sync.main.channel=candidate && uci commit orbyt-sync")
+    try:
+        ok, said = stand_in.sync()
+    finally:
+        router.run("uci set orbyt-sync.main.channel=stable && uci commit orbyt-sync")
+    assert ok, said
+    assert stand_in.current() == tag
+
+
+def _refused(
+    stand_in: Releases, keys: Keys, target: Path, release: Stamp | None
+) -> str:
+    """Publish the build signed anew as ``release``; sync it.
+
+    The sync must refuse it and change nothing. Return what it said.
+    """
+    previous = stand_in.synced()
+    tag = stand_in.publish(_signed_as(stand_in, keys, target, release))
+    ok, said = stand_in.sync()
+    assert not ok
+    assert "the current release stays" in said, said
+    assert stand_in.current() == previous
+    assert tag not in stand_in.kept()
+    return said
+
+
+@spec(CAPABILITY, "No release older than the current one", "Older release published")
+def test_an_older_release_is_refused(
+    stand_in: Releases, data_disk: Disk, release_keys: Keys | None, tmp_path: Path
+) -> None:
+    del data_disk  # the local repository's place
+    if release_keys is None:
+        pytest.skip("signing an older release needs the session's release keys")
+    # The current release is the build's own, or a candidate of its
+    # sequence.
+    older = Stamp(channel="stable", sequence=RELEASE.sequence - 1)
+    said = _refused(stand_in, release_keys, tmp_path / "release", older)
+    assert (
+        f"of release {older.sequence}, older than the current release"
+        f" {RELEASE.sequence}" in said
+    ), said
+
+
+@spec(
+    CAPABILITY,
+    "No release older than the current one",
+    "Manifest that names no release",
+)
+def test_a_release_of_no_sequence_is_refused(
+    stand_in: Releases, data_disk: Disk, release_keys: Keys | None, tmp_path: Path
+) -> None:
+    del data_disk  # the local repository's place
+    if release_keys is None:
+        pytest.skip("signing a manifest anew needs the session's release keys")
+    said = _refused(stand_in, release_keys, tmp_path / "release", None)
+    assert "names no release: a channel and a sequence" in said, said
+
+
+@spec(
+    CAPABILITY,
+    "No release older than the current one",
+    "Older release kept on the disk",
+)
+def test_an_older_kept_release_is_refused(
+    stand_in: Releases, data_disk: Disk, tmp_path: Path
+) -> None:
+    del data_disk  # the local repository's place
+    router = stand_in.router
+    previous = stand_in.synced()
+    # A release on the disk that is older than the current one, as an
+    # earlier sync kept it: the service offers it as the newest again.
+    tag = stand_in.publish()
+    older = f"{LOCAL}/releases/{tag}"
+    (manifest,) = stand_in.assembled.glob("*-manifest.json")
+    release = Stamp(channel="stable", sequence=RELEASE.sequence - 1)
+    content = read_json(manifest, Manifest).model_copy(update={"release": release})
+    write_json(tmp_path / "manifest.json", content)
+    router.run(f"cp -a {LOCAL}/releases/{previous} {older}")
+    try:
+        router.put(tmp_path / "manifest.json", f"{older}/manifest.json")
+        ok, said = stand_in.sync()
+    finally:
+        router.run(f"rm -rf {older}")
+    assert not ok
+    assert "older than the current release" in said, said
+    assert stand_in.current() == previous
+    assert releases.downloads(stand_in.root, REPOSITORY, tag) == []
 
 
 @spec(CAPABILITY, "Keep the most recent releases", "Sync a fourth release")

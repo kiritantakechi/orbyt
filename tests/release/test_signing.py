@@ -21,8 +21,8 @@ from orbyt_tests import spec
 from orbyt_tests.device.paths import scratch
 from orbyt_tests.model.boards import load_all
 from orbyt_tests.model.data import read_json, write_json
-from orbyt_tests.model.keys import APK_KEYS, FIRMWARE_KEYS, Keys, sign
-from orbyt_tests.model.outputs import MANIFEST_FILE, Manifest, sha256
+from orbyt_tests.model.keys import APK_KEYS, FIRMWARE_KEYS, RELEASE_SIGN, Keys, sign
+from orbyt_tests.model.outputs import MANIFEST_FILE, Manifest, Stamp, sha256
 from orbyt_tests.model.repository import FEED_DIR, REPO_DIR
 from orbyt_tests.model.trees import linked_copy, replace
 from orbyt_tests.sandbox.oci import extract_root
@@ -49,6 +49,13 @@ SIGN_ACTIONS = {"actions/checkout", "./.github/actions/nix"} | {
 BOARD = load_all()[0].id
 # What signing adds to a build's files.
 SIGNING = {MANIFEST_FILE, f"{MANIFEST_FILE}.sig", "SHA256SUMS"}
+# The code the sign job runs: main's, a bump branch's run included
+# (release-chain-hardening D2).
+MAIN_CODE = "${{ github.ref == 'refs/heads/main' && github.sha || 'refs/heads/main' }}"
+# The release each run's builds are signed as: main's stable, a bump
+# branch's candidates, in the order of their runs
+# (release-chain-hardening D5).
+CHANNEL = "${{ github.ref == 'refs/heads/main' && 'stable' || 'candidate' }}"
 
 
 def _jobs() -> dict[str, tuple[str, dict[str, Any]]]:
@@ -86,6 +93,79 @@ def test_the_sign_job_runs_only_the_signing_tools() -> None:
     assert "nix run .#sign-tools -- scripts/release-sign.sh" in commands[0]
     for builds in ("just", "make", "build.sh", "nix develop", "nix build"):
         assert builds not in commands[0], builds
+
+
+@spec(CAPABILITY, "Build and signing are isolated", "A bump branch's signing code")
+def test_signing_runs_main_s_code() -> None:
+    # Publishing, whose token writes releases, as well.
+    jobs = _jobs()
+    for name in ("build/sign", "build/publish"):
+        # Its first step checks main out: every action and script it
+        # runs comes from there.
+        checkout, *_ = jobs[name][1]["steps"]
+        assert checkout["uses"].startswith("actions/checkout@"), name
+        assert checkout["with"]["ref"] == MAIN_CODE, name
+
+
+def _sign_step() -> dict[str, Any]:
+    (step,) = [step for step in _jobs()["build/sign"][1]["steps"] if "run" in step]
+    return cast("dict[str, Any]", step)
+
+
+@spec(CAPABILITY, "Each build signed as a release", "Signed manifest")
+def test_a_signed_manifest_names_its_release(
+    build_output: Path, release_keys: Keys, tmp_path: Path
+) -> None:
+    step = _sign_step()
+    assert step["env"]["CHANNEL"] == CHANNEL
+    assert '--channel "$CHANNEL" --sequence "$GITHUB_RUN_NUMBER"' in step["run"]
+    release = Stamp(channel="candidate", sequence=7)
+    signed = sign(
+        linked_copy(build_output, tmp_path / "build"),
+        tmp_path / "signed",
+        release_keys,
+        release=release,
+    )
+    # Signed with it: release-sign verified the signature of what it
+    # wrote.
+    assert read_json(signed / MANIFEST_FILE, Manifest).release == release
+    assert read_json(build_output / MANIFEST_FILE, Manifest).release is None
+
+
+@spec(CAPABILITY, "Each build signed as a release", "No release named")
+@pytest.mark.parametrize(
+    ("asked", "refusal"),
+    [
+        (("nightly", "7"), "the channel is stable or candidate"),
+        (("stable", "0"), "the sequence is a whole number from 1"),
+        (("stable", "07"), "the sequence is a whole number from 1"),
+        (("stable", "7a"), "the sequence is a whole number from 1"),
+        (("stable", ""), "usage: release-sign"),
+    ],
+)
+def test_nothing_is_signed_as_no_release(
+    build_output: Path,
+    release_keys: Keys,
+    tmp_path: Path,
+    asked: tuple[str, str],
+    refusal: str,
+) -> None:
+    channel, sequence = asked
+    result = subprocess.run(
+        [
+            *(RELEASE_SIGN, build_output, tmp_path / "signed"),
+            *("--board", read_json(build_output / MANIFEST_FILE, Manifest).board),
+            *("--channel", channel, "--sequence", sequence),
+            *("--apk-key", release_keys.apk, "--fw-key", release_keys.firmware),
+            *("--keyring", release_keys.keyring),
+        ],
+        capture_output=True,
+        encoding="utf-8",
+        check=False,
+    )
+    assert result.returncode != 0
+    assert refusal in result.stderr, result.stderr
+    assert not (tmp_path / "signed").exists()
 
 
 @spec(
