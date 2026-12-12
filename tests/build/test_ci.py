@@ -429,6 +429,17 @@ def _action_files() -> list[Path]:
     return [*sorted(WORKFLOWS.glob("*.yml")), *sorted(ACTIONS.glob("*/action.yml"))]
 
 
+def _dependabot(ecosystem: str) -> dict[str, Any]:
+    """Return what Dependabot updates of one package ecosystem."""
+    config = yaml.safe_load(DEPENDABOT.read_text(encoding="utf-8"))
+    (update,) = [
+        update
+        for update in config["updates"]
+        if update["package-ecosystem"] == ecosystem
+    ]
+    return cast("dict[str, Any]", update)
+
+
 @spec(CAPABILITY, "Every action pinned to a commit", "Actions the workflows use")
 def test_every_action_is_pinned_to_a_commit() -> None:
     pinned = []
@@ -445,14 +456,22 @@ def test_every_action_is_pinned_to_a_commit() -> None:
     assert pinned
     # Dependabot proposes newer commits for the workflows' actions and
     # for those of the repository's own actions alike.
-    config = yaml.safe_load(DEPENDABOT.read_text(encoding="utf-8"))
-    (actions,) = [
-        update
-        for update in config["updates"]
-        if update["package-ecosystem"] == "github-actions"
-    ]
+    actions = _dependabot("github-actions")
     assert set(actions["directories"]) == {"/", "/.github/actions/*"}
     assert actions["cooldown"]["default-days"] >= 7
+
+
+@spec(CAPABILITY, "The locks proposed weekly", "Dependabot's updates of the locks")
+def test_the_locks_are_proposed_weekly() -> None:
+    # The flake's inputs and the tests' packages move as the actions do:
+    # once a week, in one pull request each, what has been out a week.
+    for ecosystem, directory in (("nix", "/"), ("uv", "/tests")):
+        update = _dependabot(ecosystem)
+        assert update["directory"] == directory, ecosystem
+        assert update["schedule"]["interval"] == "weekly", ecosystem
+        assert update["cooldown"]["default-days"] >= 7, ecosystem
+        (group,) = update["groups"].values()
+        assert group["patterns"] == ["*"], ecosystem
 
 
 @spec(CAPABILITY, "No credential left in a checkout", "Checkouts of the workflows")
