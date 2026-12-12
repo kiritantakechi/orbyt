@@ -1,6 +1,6 @@
 # Code standards
 
-Every rule is enforced by `just check`; the `check` workflow in CI runs the same command and fails if it does not pass. `just fmt` does the formatting and maps one-to-one onto the format checks in `just check`. Both commands run on macOS and Linux, with the tools provided by `nix develop .#quality`; on NixOS they automatically run inside `orbyt-test-fhs`, because the Python tools that uv installs are generic Linux binaries.
+Every rule is enforced by `just check`; the `check` workflow in CI runs the same command and fails if it does not pass. `just fmt` does the formatting and maps one-to-one onto the format checks in `just check`. Both commands run on Linux and on macOS on Apple silicon (Nixpkgs builds nothing for Intel Macs since 26.11), with the tools provided by `nix develop .#quality`; on NixOS they automatically run inside `orbyt-test-fhs`, because the Python tools that uv installs are generic Linux binaries.
 
 ## Rules and checks
 
