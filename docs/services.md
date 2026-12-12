@@ -19,7 +19,7 @@ The image's own pages come as LuCI's own do, one app for each software: `luci-ap
 | Network → Full-cone NAT | `luci-app-einat` | einat on the WAN and its public address; its interface and public port range |
 | VPN → Tailscale | `luci-app-tailscale` | the node, its routes and exit node with the tailnet's approval, its peers; a login through a link or with an auth key, a logout, a disconnect and a connect; its name, advertised routes, exit node offer and acceptance of other nodes' routes |
 
-A page asks before what cannot be undone: a switch of slot and an upgrade reboot the router, and a disk's set-up erases it, after its name is typed again; a logout asks too. What the configuration push alone writes, the Pods' declarations, the pages show and do not change (`docs/ops.md`). qosify's own page, Network → qosify, draws its traffic classes in the theme's colors. The pages are in Simplified Chinese when the web interface is.
+A page asks before what cannot be undone: a switch of slot and an upgrade reboot the router, and a disk's set-up erases it, after its name is typed again; a logout asks too. What the configuration push alone writes, the Pods' declarations, the pages show and do not change (`docs/ops.md`). qosify's own page, Network → QoS, draws its traffic classes in the theme's colors. The pages are in Simplified Chinese when the web interface is.
 
 ## The data disk
 
