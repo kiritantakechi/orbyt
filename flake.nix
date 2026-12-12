@@ -3,7 +3,7 @@
 
   inputs = {
     # Stable base for the build environment: the host tools behind the cached toolchain.
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
     # Newest uv and emulator tools (qemu, dtc, u-boot-tools); never part of the build.
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
   };
@@ -15,10 +15,8 @@
         "x86_64-linux"
         "aarch64-linux"
       ];
-      darwinSystems = [
-        "x86_64-darwin"
-        "aarch64-darwin"
-      ];
+      # Nixpkgs builds nothing for Intel Macs since 26.11.
+      darwinSystems = [ "aarch64-darwin" ];
       forSystems =
         systems: f:
         nixpkgs.lib.genAttrs systems (

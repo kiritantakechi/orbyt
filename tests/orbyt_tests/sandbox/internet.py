@@ -48,7 +48,9 @@ CLOUDFLARE_EDGE_PORT = 7844
 # Pebble: its ACME directory, and the management interface that gives
 # the root it issues under. Its certificates last six days, as Let's
 # Encrypt's short-lived ones do: one is due for renewal, by the renewal
-# information Pebble gives, well within the sandbox CA's own validity.
+# information Pebble gives, well within the sandbox CA's own validity,
+# which the router must still trust then to reach Pebble. Pebble takes
+# their life from its default profile.
 ACME = ("acme.example.net", "203.0.113.90")
 ACME_DIRECTORY = f"https://{ACME[0]}/dir"
 ACME_MANAGEMENT_PORT = 15000
@@ -136,7 +138,12 @@ def configure(layout: Layout) -> pki.Pki:
             "tlsPort": 443,
             "ocspResponderURL": "",
             "externalAccountBindingRequired": False,
-            "certificateValidityPeriod": int(ACME_VALIDITY.total_seconds()),
+            "profiles": {
+                "default": {
+                    "description": "Orbyt's tests",
+                    "validityPeriod": int(ACME_VALIDITY.total_seconds()),
+                }
+            },
         }
     }
     (inet / "pebble.json").write_text(json.dumps(pebble, indent=1))

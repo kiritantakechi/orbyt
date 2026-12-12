@@ -1100,7 +1100,7 @@ Why it matters here: the network sandbox runs Pebble with `PEBBLE_AUTHZREUSE=0`,
 
 What the patch does: it compares with `>=`, so a new authorization is made in all but `PEBBLE_AUTHZREUSE` of 100 orders: none is reused at 0, and every one at 100, as before. `flake.nix` builds the tests' Pebble with it, and with every other patch in `patches/pebble/`.
 
-Verification log: 2026-12-01, Pebble 2.6.0 (nixos-26.05) builds with the patch, its own tests passing. With lego issuing one name 500 times on one account against Pebble (`PEBBLE_VA_ALWAYS_VALID=1`, `PEBBLE_AUTHZREUSE=0`), the stock Pebble reused an authorization 6 times and the patched one never; at 100 the patched one reused it for every order after the first (19 of 20), and at 50 for 48 of 100. Pebble's main branch still compares with `>`.
+Verification log: 2026-12-01, Pebble 2.6.0 (nixos-26.05) builds with the patch, its own tests passing. With lego issuing one name 500 times on one account against Pebble (`PEBBLE_VA_ALWAYS_VALID=1`, `PEBBLE_AUTHZREUSE=0`), the stock Pebble reused an authorization 6 times and the patched one never; at 100 the patched one reused it for every order after the first (19 of 20), and at 50 for 48 of 100. Pebble's main branch still compares with `>`. 2026-12-12, Pebble 2.10.1 (nixos-26.11): the patch applies 20 lines lower and Pebble's own tests pass; its main branch (e06fce8, 2026-12-02) still compares with `>`.
 
 ## The feed packages' own
 

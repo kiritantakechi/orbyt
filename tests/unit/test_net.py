@@ -68,6 +68,16 @@ def test_internet_hosts_have_their_addresses_and_routes(
         assert route[:3] == ["default", "via", gateway]
 
 
+@pytest.mark.parametrize("name", INTERNET)
+def test_internet_hosts_see_their_own_links_in_sysfs(
+    network: Network, name: str
+) -> None:
+    # tailscaled on ts-peer opens its TUN's queues under /sys/class/net.
+    shown = network[name].run("ip", "-o", "link", "show")
+    links = {line.split(": ")[1].split("@")[0] for line in shown.splitlines()}
+    assert set(network[name].run("ls", "/sys/class/net").split()) == links
+
+
 def test_isp_forwards_between_internet_hosts(network: Network) -> None:
     for target in ("203.0.113.10", "2001:db8:ffff::10"):
         network["proxy"].run("ping", "-c", "1", "-W", "2", target)
