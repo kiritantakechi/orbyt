@@ -70,6 +70,11 @@ UUID = re.compile(r' UUID="([^"]+)"')
 LOG = f"{MOUNT}/logs/messages"
 SNAPSHOTS = f"{MOUNT}/.snapshots"
 SNAPSHOTTED = ("containers", "shares")
+# The options the data disk is mounted with, among others
+# (ORBYT_DATA_OPTIONS).
+MOUNT_OPTIONS = frozenset(
+    {"nosuid", "nodev", "compress=zstd:3", "noatime", "space_cache=v2"}
+)
 KEEP_DAYS = 7
 DAYS_RUN = 9  # more than eight days
 # The days the system stays off, more than the snapshots' week.
@@ -174,13 +179,7 @@ def test_mounts(rebooted: str, pod: Online, spare: Disk) -> None:
     router = pod.router
     options = mount_options(router)
     assert options is not None
-    assert {
-        "nosuid",
-        "nodev",
-        "compress=zstd:3",
-        "noatime",
-        "space_cache=v2",
-    } <= options
+    assert options >= MOUNT_OPTIONS
     assert {*SUBVOLUMES, ".snapshots"} <= subvolumes(router)
     for subvolume in SUBVOLUMES:
         assert (

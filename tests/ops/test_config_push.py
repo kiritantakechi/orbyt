@@ -531,7 +531,8 @@ def test_secrets_on_the_device_are_root_s(pushed: Pushed) -> None:
     assert set(modes) <= set(ROOT_ONLY), modes
     assert router.returncode(f"[ -e {UPLOAD} ]") != 0
     # No one else could have made the copy's directory, or a link by its
-    # name, before the push did: root alone writes where it is.
+    # name, before the push did: its parent is root's, and neither its
+    # group nor others write to it.
     mode, _, owner = router.run("ls -ldn /var/run/").split()[:3]
     assert (owner, mode[5], mode[8]) == ("0", "-", "-"), (mode, owner)
     files = router.run("ls /etc/honk/* /etc/orbyt-config/tailscale.key").split()

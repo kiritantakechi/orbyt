@@ -28,19 +28,19 @@ function log(level, message) {
 	system([ 'logger', '-t', 'orbyt-healthcheck', '-p', `daemon.${level}`, message ]);
 }
 
-// listening(port, address): a TCP socket listens on the port, on that IPv4
-// address or on every address (IPv4 or IPv6).
-function listening(port, address) {
+// listening(ports, address): a TCP socket listens on one of the ports, on that
+// IPv4 address or on every address (IPv4 or IPv6).
+function listening(ports, address) {
 	let octets = map(split(address, '.'), (octet) => +octet);
 	let wanted = sprintf('%02X%02X%02X%02X', octets[3], octets[2], octets[1], octets[0]);
-	let local_port = sprintf('%04X', port);
+	let local_ports = map(ports, (port) => sprintf('%04X', port));
 
 	for (let table in [ '/proc/net/tcp', '/proc/net/tcp6' ]) {
 		for (let line in split(readfile(table) ?? '', '\n')) {
 			let fields = split(trim(line), /\s+/);
 			let local = split(fields[1] ?? '', ':');
 
-			if (fields[3] == '0A' && length(local) == 2 && local[1] == local_port &&
+			if (fields[3] == '0A' && length(local) == 2 && local[1] in local_ports &&
 				(local[0] == wanted || match(local[0], /^0+$/)))
 				return true;
 		}
@@ -49,51 +49,48 @@ function listening(port, address) {
 	return false;
 }
 
-// ports(entries, fallback): the TCP ports that listen options name ("80",
-// "0.0.0.0:80", "[::]:80"), each once; the fallback when they name none.
-function ports(entries, fallback) {
-	let found = [];
+// as_list(value): a uci option's value as a list: a list option as it is, a
+// single value in a list of its own, none as an empty one.
+function as_list(value) {
+	return type(value) == 'array' ? value : (value == null ? [] : [ value ]);
+}
+
+// ports_of(entries, fallback): the TCP ports that port and listen options name
+// ("22", "0.0.0.0:80", "[::]:80"), each once; the fallback when they name none.
+function ports_of(entries, fallback) {
+	let ports = [];
 
 	for (let entry in entries) {
 		let port = match(entry, /^(.*:)?([0-9]+)$/)?.[2];
 
 		if (port)
-			push(found, +port);
+			push(ports, +port);
 	}
 
-	return length(found) ? uniq(found) : [ fallback ];
+	return length(ports) ? uniq(ports) : [ fallback ];
 }
 
-// listed(value): a uci option's value as a list: a list option as it is, a
-// single value in a list of its own, none as an empty one.
-function listed(value) {
-	return type(value) == 'array' ? value : (value == null ? [] : [ value ]);
-}
+// ssh_ports(): the ports the enabled dropbear instances listen on (Port, 22 by
+// default).
+function ssh_ports() {
+	let entries = [];
 
-// servers(): the ports the SSH and the web server are configured to listen on:
-// each enabled dropbear instance's Port, and the main uhttpd instance's HTTP
-// and HTTPS addresses, which an administrator moves as they move the web
-// interface off 80 and 443.
-function servers() {
-	let uci = cursor();
-	let ssh = [];
-
-	uci.foreach('dropbear', 'dropbear', (instance) => {
+	cursor().foreach('dropbear', 'dropbear', (instance) => {
 		if (instance.enable != '0')
-			push(ssh, instance.Port ?? '22');
+			push(entries, instance.Port ?? '22');
 	});
 
-	return {
-		ssh: ports(ssh, 22),
-		web: ports([ ...listed(uci.get('uhttpd', 'main', 'listen_http')),
-			...listed(uci.get('uhttpd', 'main', 'listen_https')) ], 80),
-	};
+	return ports_of(entries, 22);
 }
 
-// serving(candidates, address): a TCP socket listens on one of the candidate
-// ports, on that IPv4 address or on every address.
-function serving(candidates, address) {
-	return length(filter(candidates, (port) => listening(port, address))) > 0;
+// web_ports(): the ports the main uhttpd instance listens on (listen_http and
+// listen_https, 80 and 443 by default), which an administrator moves as they
+// move the web interface.
+function web_ports() {
+	let uci = cursor();
+
+	return ports_of([ ...as_list(uci.get('uhttpd', 'main', 'listen_http')),
+		...as_list(uci.get('uhttpd', 'main', 'listen_https')) ], 80);
 }
 
 // run_checks(timeout, environment): the names of the checks that failed: the
@@ -106,7 +103,7 @@ function run_checks(timeout, environment) {
 	let connection = ubus.connect(null, 5);
 	let lan = connection?.call('network.interface.lan', 'status');
 	let address = lan?.['ipv4-address']?.[0]?.address;
-	let configured = servers();
+	let listen_address = address ?? '0.0.0.0';
 
 	if (connection?.call('system', 'board') == null)
 		push(failed, 'ready');
@@ -114,10 +111,10 @@ function run_checks(timeout, environment) {
 	if (!lan?.up || !address)
 		push(failed, 'lan');
 
-	if (!serving(configured.ssh, address ?? '0.0.0.0'))
+	if (!listening(ssh_ports(), listen_address))
 		push(failed, 'ssh');
 
-	if (!serving(configured.web, address ?? '0.0.0.0'))
+	if (!listening(web_ports(), listen_address))
 		push(failed, 'web');
 
 	connection?.disconnect();
