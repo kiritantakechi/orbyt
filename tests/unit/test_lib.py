@@ -24,13 +24,13 @@ if TYPE_CHECKING:
     import subprocess
 
 WORKFLOW = REPO_DIR / ".github" / "workflows" / "build.yml"
-PROFILES = [
+PROFILES = tuple(
     line.split(":")[0]
     for line in (REPO_DIR / "config" / "profiles")
     .read_text(encoding="utf-8")
     .splitlines()
     if line and not line.startswith("#")
-]
+)
 
 
 def _missing_lines(tmp_path: Path, wanted: str, actual: str) -> list[str]:
@@ -77,16 +77,18 @@ CONFIG_PACKAGE_orbyt-keyring=y
 # the kernel's, which is in neither file; and two left by earlier
 # builds, a kmod no longer selected and a library under its earlier ABI
 # version.
-APKS = {
-    "targets/packages/kernel-6.18.55~6fcccb57-r1.apk": False,
-    "targets/packages/kmod-dummy-6.18.55-r1.apk": False,
-    "targets/packages/kmod-gone-6.18.52-r1.apk": True,
-    "packages/base/libjson-c5-0.19-r3.apk": False,
-    "packages/base/libjson-c4-0.18-r1.apk": True,
-    "packages/base/libsqlite3-0-3.50.4-r1.apk": False,
-    "packages/base/resolveip-2.apk": False,
-    "packages/luci/luci-i18n-base-zh-cn-26.297.60563~4bfd110.apk": False,
-}
+APKS = frozendict(
+    {
+        "targets/packages/kernel-6.18.55~6fcccb57-r1.apk": False,
+        "targets/packages/kmod-dummy-6.18.55-r1.apk": False,
+        "targets/packages/kmod-gone-6.18.52-r1.apk": True,
+        "packages/base/libjson-c5-0.19-r3.apk": False,
+        "packages/base/libjson-c4-0.18-r1.apk": True,
+        "packages/base/libsqlite3-0-3.50.4-r1.apk": False,
+        "packages/base/resolveip-2.apk": False,
+        "packages/luci/luci-i18n-base-zh-cn-26.297.60563~4bfd110.apk": False,
+    }
+)
 SELECTED = """\
 CONFIG_PACKAGE_kmod-dummy=m
 # CONFIG_PACKAGE_kmod-gone is not set

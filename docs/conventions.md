@@ -146,6 +146,8 @@ Every shell library module and every harness module reads top-down, in this orde
 3. its constants;
 4. its functions, each helper before the first function that calls it, so that a reader meets nothing undefined.
 
+A harness module's constants cannot be written to, since its threads share them: a mapping is a `frozendict`, a set a `frozenset`, a sequence a tuple, and a function that takes one reads it as a `Mapping`. A record is a dataclass with `slots=True`, frozen unless the test fills it in as it goes.
+
 Operations that come in pairs are named and placed alike: `toolchain-pack` and `toolchain-unpack`, `workdir-mount` and `workdir-unmount`, `read_json` and `write_json`, `trust_ca` and `trust_keys`. A name says what a function returns or does, in its domain's words. What a change replaces goes in the same change, without an alias for the old name.
 
 ## LuCI apps

@@ -34,10 +34,12 @@ ZONE = CLOUDFLARE_ZONE
 HOST = f"home.{ZONE}"
 DOMAIN = f"home@{ZONE}"
 # The template's services, each with its record's type.
-SERVICES: dict[str, RecordType] = {"wan4": "A", "wan6": "AAAA"}
+SERVICES: frozendict[str, RecordType] = frozendict({"wan4": "A", "wan6": "AAAA"})
 # Addresses no WAN has: what the records hold before a service's first
 # update, and what makes one due.
-STALE: dict[RecordType, str] = {"A": "198.51.100.1", "AAAA": "2001:db8:dead::1"}
+STALE: frozendict[RecordType, str] = frozendict(
+    {"A": "198.51.100.1", "AAAA": "2001:db8:dead::1"}
+)
 SERVICE = "ddns"
 # The secret the template's services take, by its path in the secrets.
 SECRET = "cloudflare.api_token"  # noqa: S105 # the secret's path

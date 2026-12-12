@@ -12,13 +12,15 @@ from orbyt_tests.model import process
 if TYPE_CHECKING:
     from pathlib import Path
 
-IDENTITY = {
-    "GIT_AUTHOR_NAME": "test",
-    "GIT_AUTHOR_EMAIL": "test@localhost",
-    "GIT_COMMITTER_NAME": "test",
-    "GIT_COMMITTER_EMAIL": "test@localhost",
-    "GIT_CONFIG_GLOBAL": os.devnull,
-}
+IDENTITY = frozendict(
+    {
+        "GIT_AUTHOR_NAME": "test",
+        "GIT_AUTHOR_EMAIL": "test@localhost",
+        "GIT_COMMITTER_NAME": "test",
+        "GIT_COMMITTER_EMAIL": "test@localhost",
+        "GIT_CONFIG_GLOBAL": os.devnull,
+    }
+)
 
 
 def run(repository: Path, *args: str) -> str:

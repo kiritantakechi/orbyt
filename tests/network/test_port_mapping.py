@@ -34,7 +34,7 @@ INTERNET = ipaddress.ip_network(f"{INET_GATEWAY[0]}/24", strict=False)
 OPTION = f"uci -q get {mapping.CONFIG}"
 # The public ports a LAN host may ask for, as the image's first boot
 # wrote them around einat's range, and a port of that range.
-ALLOWED = ["1024-19999", "30000-65535", "0-65535"]
+ALLOWED = ("1024-19999", "30000-65535", "0-65535")
 NAT_PORT = 25000
 MENU = "/usr/share/luci/menu.d/luci-app-upnp.json"
 VIEW = "/www/luci-static/resources/view/upnp/upnp.js"

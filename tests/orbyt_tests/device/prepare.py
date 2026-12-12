@@ -66,7 +66,9 @@ class BootDisk:
 
 # An SD card as small as an image must fit, and an eMMC as large as the
 # boards'.
-BOOT_DISKS = {"sd": BootDisk("sd-card", 4 << 30), "emmc": BootDisk("emmc", 32 << 30)}
+BOOT_DISKS = frozendict(
+    {"sd": BootDisk("sd-card", 4 << 30), "emmc": BootDisk("emmc", 32 << 30)}
+)
 
 
 @dataclass(frozen=True, slots=True)

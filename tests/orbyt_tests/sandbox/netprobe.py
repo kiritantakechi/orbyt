@@ -92,7 +92,7 @@ ANCILLARY = socket.CMSG_SPACE(64)
 DNS_HEADER = struct.Struct("!HHHHHH")
 # The length before each DNS message over TCP (RFC 1035, 4.2.2).
 DNS_LENGTH = struct.Struct("!H")
-DNS_TYPES = {"A": 1, "AAAA": 28, "TXT": 16, "SRV": 33}
+DNS_TYPES = frozendict({"A": 1, "AAAA": 28, "TXT": 16, "SRV": 33})
 DNS_OFFSET = 0x3FFF
 # An SRV record's priority, weight and port, before its target.
 DNS_SRV = struct.Struct("!HHH")

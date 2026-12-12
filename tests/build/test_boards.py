@@ -511,7 +511,7 @@ def _target_built(tree: Path, board: str) -> bool:
     )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Found:
     """A toolchain toolchain-build finds, and what it should build.
 

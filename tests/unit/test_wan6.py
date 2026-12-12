@@ -17,10 +17,10 @@ from orbyt_tests.services.datapath import (
     wan6_steady,
 )
 
-DELEGATED = {"address": str(DELEGATED_PREFIX.network_address), "mask": 56}
+DELEGATED = frozendict({"address": str(DELEGATED_PREFIX.network_address), "mask": 56})
 # odhcp6c's address in the ISP's WAN prefix, and one outside it.
-ADVERTISED = {"address": "2001:db8:0:1:88c9:3c10:40c3:957c", "mask": 64}
-ELSEWHERE = {"address": "2001:db8:5::1", "mask": 64}
+ADVERTISED = frozendict({"address": "2001:db8:0:1:88c9:3c10:40c3:957c", "mask": 64})
+ELSEWHERE = frozendict({"address": "2001:db8:5::1", "mask": 64})
 
 # Command lines as the router lists them (device.arguments): netifd's
 # handlers of an interface event, a handler of another subsystem, and

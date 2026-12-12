@@ -125,14 +125,16 @@ NATIVE_API_REQUEST = "/api/v1/dns/cache?name=example.net"
 # program, which acts in its own network namespace only, and its
 # socket-identity capture, which records a socket's process and allows
 # every operation.
-CGROUP_PROGRAMS = {
-    ("cgroup_sock_ops", "honk_tcp_passive"),
-    ("cgroup_inet_sock_create", "tproxy_wan_cg_sock_create"),
-    ("cgroup_inet4_connect", "tproxy_wan_cg_connect4"),
-    ("cgroup_inet6_connect", "tproxy_wan_cg_connect6"),
-    ("cgroup_udp4_sendmsg", "tproxy_wan_cg_sendmsg4"),
-    ("cgroup_udp6_sendmsg", "tproxy_wan_cg_sendmsg6"),
-}
+CGROUP_PROGRAMS = frozenset(
+    {
+        ("cgroup_sock_ops", "honk_tcp_passive"),
+        ("cgroup_inet_sock_create", "tproxy_wan_cg_sock_create"),
+        ("cgroup_inet4_connect", "tproxy_wan_cg_connect4"),
+        ("cgroup_inet6_connect", "tproxy_wan_cg_connect6"),
+        ("cgroup_udp4_sendmsg", "tproxy_wan_cg_sendmsg4"),
+        ("cgroup_udp6_sendmsg", "tproxy_wan_cg_sendmsg6"),
+    }
+)
 
 
 @pytest.fixture

@@ -109,7 +109,7 @@ UPGRADE_TIMEOUT = 900
 CONFIRM_TIMEOUT = 400
 
 
-@dataclass
+@dataclass(slots=True)
 class Releases:
     """The stand-in's repository orbyt/sync and the router.
 

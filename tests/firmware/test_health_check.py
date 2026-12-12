@@ -22,13 +22,13 @@ FAILING = scratch("demo-fails")
 # twice. A test sets them without committing them: they hold for the
 # health check it runs, which reads the changes in /tmp/.uci, and the
 # boot it reboots into checks with the image's limits.
-LIMITS = {"total": 6, "interval": 3, "timeout": 3}
+LIMITS = frozendict({"total": 6, "interval": 3, "timeout": 3})
 QUICK = " && ".join(
     f"uci set orbyt-ab.healthcheck.{name}={value}" for name, value in LIMITS.items()
 )
 # Limits long enough for a check that fails after the clock was set,
 # then passes.
-SLOW = {"total": 60, "interval": 3, "timeout": 3}
+SLOW = frozendict({"total": 60, "interval": 3, "timeout": 3})
 DAY = 86400
 # A directory ahead of the system's on PATH, holding a U-Boot tool that
 # fails.
@@ -43,7 +43,7 @@ DEMO_RUNS = scratch("demo-runs")
 # keeps.
 FAILURES = "/root/demo-failures"
 # Ports an administrator's configuration moves the web interface to.
-MOVED_WEB = {"listen_http": 20080, "listen_https": 20443}
+MOVED_WEB = frozendict({"listen_http": 20080, "listen_https": 20443})
 
 
 def _check(router: Router, broken: str | None = None) -> dict[str, object]:

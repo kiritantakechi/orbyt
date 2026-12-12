@@ -32,7 +32,7 @@ PLUG_TIMEOUT = 60
 INIT_TIMEOUT = 120
 
 
-@dataclass
+@dataclass(slots=True)
 class Disk:
     """A USB SSD of the emulator: a sparse image, plugged in or not."""
 

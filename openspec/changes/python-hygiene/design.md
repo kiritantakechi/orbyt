@@ -42,7 +42,7 @@
 
 ### D5. Constants and records
 
-Module-level constant mappings become `frozendict`, and constant sets `frozenset`: the free-threaded harness shares them between threads, and nothing writes them. They compare equal to the dicts and sets the router's answers parse into, and `json` writes them; none goes to YAML or to an `isinstance(…, dict)`. Signatures that take one read it as `Mapping`. The dataclasses without slots get them; the certificate wait's unit test then builds an `Online` without `__init__` instead of casting a namespace to it, which a slotted class rules out.
+Module-level constant mappings become `frozendict`, constant sets `frozenset` and constant lists tuples: the free-threaded harness shares them between threads, and nothing writes them. They compare equal to the dicts and sets the router's answers parse into, and `json` writes them; none goes to YAML or to an `isinstance(…, dict)`. Signatures that take one read it as `Mapping`. The dataclasses without slots get them; the certificate wait's unit test then stands in for `Certs.router`, as it does for `Certs.http`, rather than cast a namespace to `Online`, which ty rejects once `Online` has slots (`disjoint-cast`).
 
 ## Risks / Trade-offs
 
