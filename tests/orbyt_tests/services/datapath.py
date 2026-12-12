@@ -66,15 +66,15 @@ WAN = frozendict({hook: [*EINAT[hook], *QOSIFY[hook]] for hook in EINAT})
 EINAT_PORTS = range(20000, 30000)
 # honk's LAN programs on a bridge (br-lan, podman0), and on a device
 # without Ethernet headers (tailscale0, wg0).
-PROXY_HOOKS_L2 = frozendict(
+PROXY_LAN_L2 = frozendict(
     {"tcx/ingress": ["lan_ingress_l2"], "tcx/egress": ["lan_egress_l2"]}
 )
-PROXY_HOOKS_L3 = frozendict(
+PROXY_LAN_L3 = frozendict(
     {"tcx/ingress": ["lan_ingress_l3"], "tcx/egress": ["lan_egress_l3"]}
 )
 # honk's WAN programs on pppoe-wan, the default route's device, which
 # has no Ethernet headers (honk-router-traffic D1).
-PROXY_WAN_HOOKS = frozendict(
+PROXY_WAN = frozendict(
     {"tcx/ingress": ["wan_ingress_l3"], "tcx/egress": ["wan_egress_l3"]}
 )
 # Whether honk's WAN programs sit on the device of the router's default
@@ -351,7 +351,7 @@ def wan_datapath(router: Router) -> tuple[Mapping[str, list[str]], ...]:
     That is einat's and qosify's programs, and honk's WAN programs while
     honk runs.
     """
-    return (EINAT, QOSIFY, PROXY_WAN_HOOKS) if proxy_pid(router) else (EINAT, QOSIFY)
+    return (EINAT, QOSIFY, PROXY_WAN) if proxy_pid(router) else (EINAT, QOSIFY)
 
 
 def as_lifeline(router: Router, name: str) -> str:
@@ -738,7 +738,7 @@ def wait_proxy(router: Router, *, replacing: str = "") -> None:
         return (
             pid not in {"", replacing}
             and " " not in pid
-            and hooks(router, "br-lan") == PROXY_HOOKS_L2
+            and hooks(router, "br-lan") == PROXY_LAN_L2
             and router.returncode(PROXY_HOLDS_WAN) == 0
             and router.returncode(f"nft list table {PROXY_NFQUEUE_TABLE} >/dev/null")
             == 0

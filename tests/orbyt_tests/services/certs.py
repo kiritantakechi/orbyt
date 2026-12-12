@@ -152,7 +152,7 @@ class Certs:
             "--silent",
             *("--output", "/dev/null"),
             *("--write-out", "%{http_code}"),
-            f"http://{self.online.router.address}/",
+            f"http://{self.router.address}/",
         )
         return int(shown)
 
@@ -190,7 +190,7 @@ class Certs:
         """
         return self.online.client().probe(
             "tls",
-            self.online.router.address,
+            self.router.address,
             *("--name", NAME),
             *("--root", str(self.authority)),
         )

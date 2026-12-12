@@ -27,7 +27,7 @@ from orbyt_tests.sandbox.netprobe import HTTP_PORT, PORT
 from orbyt_tests.services import app
 from orbyt_tests.services.datapath import (
     EINAT_PORTS,
-    PROXY_HOOKS_L2,
+    PROXY_LAN_L2,
     PROXY_NFQUEUE_TABLE,
     hooks,
     proxy_pid,
@@ -205,7 +205,7 @@ def test_exposed_port(pod: Online) -> None:
     "Container reaches a proxied target",
 )
 def test_container_reaches_a_proxied_target(pod: Online) -> None:
-    assert hooks(pod.router, "podman0") == PROXY_HOOKS_L2
+    assert hooks(pod.router, "podman0") == PROXY_LAN_L2
     assert _from_container(pod, PROXIED_TARGET[0])["address"] == PROXY[0]
     assert _from_container(pod, DIRECT_TARGET[0])["address"] == pod.wan_address
 
