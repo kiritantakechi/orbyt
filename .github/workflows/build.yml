@@ -68,7 +68,7 @@ jobs:
   host-toolchain:
     # Not in a bump pull request's run: every job after it is skipped with it.
     if: ${{ !(github.event_name == 'pull_request' && startsWith(github.head_ref, 'bump/')) }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 330
     permissions:
       contents: read
@@ -201,7 +201,7 @@ jobs:
   firmware:
     needs: host-toolchain
     name: firmware (${{ matrix.board }})
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 330
     permissions:
       contents: read
@@ -347,7 +347,7 @@ jobs:
   caches:
     needs: [host-toolchain, firmware]
     if: always() && github.event_name != 'pull_request' && needs.host-toolchain.result == 'success'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -369,7 +369,7 @@ jobs:
   system-test:
     needs: [host-toolchain, firmware]
     name: system-test (${{ matrix.board }}, ${{ matrix.suite.name }})
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 150
     strategy:
       fail-fast: false
@@ -477,7 +477,7 @@ jobs:
     if: >-
       vars.RELEASE_SIGNING == 'enabled' && github.event_name != 'pull_request' &&
       (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/bump/'))
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     environment: release-signing
     steps:
@@ -524,7 +524,7 @@ jobs:
   drill:
     needs: [host-toolchain, sign]
     name: drill (${{ matrix.board }})
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 120
     strategy:
       fail-fast: false
@@ -602,7 +602,7 @@ jobs:
     needs: [system-test, sign, drill]
     name: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'bump/') && 'upgrade-drill of the branch' || 'upgrade-drill' }}
     if: always()
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -628,7 +628,7 @@ jobs:
   # built, which the release names.
   publish:
     needs: [drill, upgrade-drill]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
       contents: write
