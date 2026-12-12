@@ -117,7 +117,7 @@ def _publish(  # noqa: PLR0913 # the builds, the release, and the run's own circ
     return subprocess.run(
         [PUBLISH, signed, release, *boards, *options],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
         env=environment,
     )
@@ -143,7 +143,7 @@ def _built(signed: Path, target: Path, **fields: object) -> Path:
 
 
 def _gh_args(gh: Path) -> Sequence[str]:
-    return (gh / "gh.args").read_text().splitlines()
+    return (gh / "gh.args").read_text(encoding="utf-8").splitlines()
 
 
 @spec(CAPABILITY, "Publish after signing and drill", "Inspect Release contents")
@@ -177,7 +177,7 @@ def test_release_contents(board: Board, signed_boards: Path, tmp_path: Path) -> 
     index = subprocess.run(
         ["apk", "adbdump", tmp_path / "repo" / KMODS],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=True,
     ).stdout
     kernels = set(re.findall(r"kernel=([^\s\"']+)", index))
@@ -202,7 +202,9 @@ def test_release_contents(board: Board, signed_boards: Path, tmp_path: Path) -> 
 def test_nothing_is_published_without_the_drill(
     results: tuple[str, str, str], *, passes: bool
 ) -> None:
-    jobs = cast("dict[str, Any]", yaml.safe_load(BUILD.read_text()))["jobs"]
+    jobs = cast("dict[str, Any]", yaml.safe_load(BUILD.read_text(encoding="utf-8")))[
+        "jobs"
+    ]
     # publish runs only after every board's drill and the check
     # succeeded (no always() or failure()).
     assert jobs["publish"]["needs"] == ["drill", "upgrade-drill"]
@@ -383,7 +385,7 @@ def test_release_notes_name_the_sources(
     release = tmp_path / "release"
     assert _publish(signed_boards, release).returncode == 0
     notes = read_json(release / RELEASE_FILE, Release).notes
-    for line in LOCK.read_text().splitlines():
+    for line in LOCK.read_text(encoding="utf-8").splitlines():
         if line.strip() and not line.startswith("#"):
             assert line.split()[2] in notes
     assert read_json(signed_repo / MANIFEST_FILE, Manifest).patches_sha256 in notes

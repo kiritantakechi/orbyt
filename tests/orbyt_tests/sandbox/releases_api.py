@@ -49,7 +49,7 @@ def _releases(directory: Path, base: str) -> list[dict[str, Any]]:
                 "prerelease": info.prerelease,
                 "draft": False,
                 "body": info.notes,
-                "published": float((release / PUBLISHED).read_text()),
+                "published": float((release / PUBLISHED).read_text(encoding="utf-8")),
                 "assets": [
                     {
                         "name": asset,
@@ -122,10 +122,15 @@ class _Handler(BaseHTTPRequestHandler):
                 self.send_error(HTTPStatus.NOT_FOUND)
 
     def _download(self, file: Path, cut_file: Path) -> None:
-        with _RECORDING, (file.parent / DOWNLOADS).open("a") as record:
+        with (
+            _RECORDING,
+            (file.parent / DOWNLOADS).open("a", encoding="utf-8") as record,
+        ):
             record.write(f"{file.name}\n")
         size = file.stat().st_size
-        limit = int(cut_file.read_text()) if cut_file.is_file() else size
+        limit = (
+            int(cut_file.read_text(encoding="utf-8")) if cut_file.is_file() else size
+        )
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", "application/octet-stream")
         self.send_header("Content-Length", str(size))

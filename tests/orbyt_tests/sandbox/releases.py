@@ -50,7 +50,7 @@ def publish(
     target = root / repository / info.tag
     shutil.copytree(release, target, copy_function=os.link)
     write_json(target / RELEASE_FILE, info)
-    (target / PUBLISHED).write_text(str(time.time()))
+    (target / PUBLISHED).write_text(str(time.time()), encoding="utf-8")
     return info.tag
 
 
@@ -75,7 +75,7 @@ def cut(root: Path, repository: str, tag: str, size: int | None) -> None:
     if size is None:
         marker.unlink(missing_ok=True)
     else:
-        marker.write_text(str(size))
+        marker.write_text(str(size), encoding="utf-8")
 
 
 def downloads(root: Path, repository: str, tag: str) -> list[str]:
@@ -84,4 +84,4 @@ def downloads(root: Path, repository: str, tag: str) -> list[str]:
     Each appears as often as it was downloaded.
     """
     record = root / repository / tag / DOWNLOADS
-    return record.read_text().splitlines() if record.is_file() else []
+    return record.read_text(encoding="utf-8").splitlines() if record.is_file() else []

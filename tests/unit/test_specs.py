@@ -64,7 +64,7 @@ ARCHIVED = """# widget Specification
 
 def test_parse_spec_skips_removed_requirements(tmp_path: Path) -> None:
     spec_file = tmp_path / "spec.md"
-    spec_file.write_text(DELTA)
+    spec_file.write_text(DELTA, encoding="utf-8")
     scenarios = parse_spec(spec_file, "demo/widget", change="demo-change")
     assert [scenario.id for scenario in scenarios] == [
         ScenarioId("demo/widget", "Kept", "first"),
@@ -93,7 +93,7 @@ def test_a_renamed_requirement_keeps_its_scenarios(tmp_path: Path) -> None:
     )
     for path, text in ((archived, ARCHIVED), (delta, DELTA)):
         path.parent.mkdir(parents=True)
-        path.write_text(text)
+        path.write_text(text, encoding="utf-8")
     assert parse_renames(delta) == {"Old name": "New name"}
     archived_ids = [
         scenario.id for scenario in load_scenarios(tmp_path) if scenario.change is None
@@ -109,7 +109,7 @@ def test_a_removed_requirement_needs_no_test(tmp_path: Path) -> None:
     )
     for path, text in ((archived, ARCHIVED), (delta, DELTA)):
         path.parent.mkdir(parents=True)
-        path.write_text(text)
+        path.write_text(text, encoding="utf-8")
     assert parse_removals(delta) == {"Gone"}
     assert all(
         scenario.id.requirement != "Gone" for scenario in load_scenarios(tmp_path)

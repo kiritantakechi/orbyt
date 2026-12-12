@@ -116,7 +116,8 @@ TAG = "r20260930-23fd10a-7"
 
 def _commit(repository: Path, message: str) -> str:
     """Add one commit to a working repository; return its SHA."""
-    (repository / "log").open("a").write(f"{message}\n")
+    with (repository / "log").open("a", encoding="utf-8") as log:
+        log.write(f"{message}\n")
     git.run(repository, "add", "log")
     git.run(repository, "commit", "-q", "-m", message)
     return git.run(repository, "rev-parse", "HEAD")
@@ -185,7 +186,7 @@ def test_updates_make_a_pull_request(tmp_path: Path) -> None:
     lock, first = _upstreams(tmp_path, commits=3)
     description = tmp_path / "pull-request.md"
     assert _bump(lock, description).returncode == 0
-    title, _, *body = description.read_text().splitlines()
+    title, _, *body = description.read_text(encoding="utf-8").splitlines()
     assert title.startswith(f"upstream: bump {' '.join(WEEKLY)} (")
     text = "\n".join(body)
     for name in WEEKLY:
@@ -237,13 +238,13 @@ def test_a_reviewed_source_moves_by_hand_alone(tmp_path: Path) -> None:
 @spec(CAPABILITY, "A weekly PR when upstream has updates", "Upstream has no updates")
 def test_no_updates_make_nothing(tmp_path: Path) -> None:
     lock, _ = _upstreams(tmp_path, commits=1)
-    before = lock.read_text()
+    before = lock.read_text(encoding="utf-8")
     description = tmp_path / "pull-request.md"
     result = _bump(lock, description)
     assert result.returncode == 0
     assert "has not moved" in result.stderr
     assert not description.exists()
-    assert lock.read_text() == before
+    assert lock.read_text(encoding="utf-8") == before
 
 
 def _github(tmp_path: Path, *, branch_commits: int = 0) -> tuple[Path, Path]:
@@ -257,7 +258,7 @@ def _github(tmp_path: Path, *, branch_commits: int = 0) -> tuple[Path, Path]:
     git.run(tmp_path, "init", "-q", "--bare", "-b", "main", origin.name)
     clone = tmp_path / "clone"
     git.run(tmp_path, "init", "-q", "-b", "main", clone.name)
-    (clone / "upstream.lock").write_text("openwrt old\n")
+    (clone / "upstream.lock").write_text("openwrt old\n", encoding="utf-8")
     git.run(clone, "add", "upstream.lock")
     git.run(clone, "commit", "-q", "-m", "main")
     git.run(clone, "remote", "add", "origin", str(origin))
@@ -269,7 +270,7 @@ def _github(tmp_path: Path, *, branch_commits: int = 0) -> tuple[Path, Path]:
         git.run(clone, "push", "-q", "origin", BRANCH)
         git.run(clone, "switch", "-q", "main")
         git.run(clone, "branch", "-q", "-D", BRANCH)
-    (clone / "upstream.lock").write_text("openwrt new\n")
+    (clone / "upstream.lock").write_text("openwrt new\n", encoding="utf-8")
     return origin, clone
 
 
@@ -305,21 +306,21 @@ def _open_pull_request(  # noqa: PLR0913 # each is one state of the repository o
     runner = tmp_path / "runner"
     runner.mkdir()
     (runner / "pull-request.md").write_text(
-        "upstream: bump openwrt\n\nthe commits\n" if moved else ""
+        "upstream: bump openwrt\n\nthe commits\n" if moved else "", encoding="utf-8"
     )
     directory = tmp_path / "bin"
     directory.mkdir()
     for name, script in (("gh", GH_PULL_REQUESTS), ("date", DATE)):
         (directory / name).write_text(script, encoding="utf-8")
         (directory / name).chmod(0o755)
-    (directory / "pulls").write_text(pulls)
+    (directory / "pulls").write_text(pulls, encoding="utf-8")
     if refused:
         (directory / "refuse").touch()
     result = subprocess.run(
         [REPO_DIR / "scripts" / "bump-open.sh", runner / "pull-request.md"],
         cwd=clone,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
         env={
             **os.environ,
@@ -331,7 +332,8 @@ def _open_pull_request(  # noqa: PLR0913 # each is one state of the repository o
         },
     )
     calls = directory / "gh.calls"
-    return result, calls.read_text().splitlines() if calls.exists() else []
+    called = calls.read_text(encoding="utf-8").splitlines() if calls.exists() else []
+    return result, called
 
 
 @spec(
@@ -482,7 +484,7 @@ def test_a_bump_s_pull_request_run_builds_nothing_and_reports_no_drill_check() -
                 *("skipped", "skipped", "skipped"),
             ],
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
         )
         assert (result.returncode == 0) == bump, result.stderr
@@ -517,7 +519,7 @@ def _patch_step(
     return subprocess.run(
         [repository / "scripts" / "patch.sh"],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
         env={**os.environ, **git.IDENTITY, "ORBYT_WORKDIR": str(work)},
     )
@@ -529,11 +531,11 @@ def test_a_patch_that_does_not_apply_is_named(tmp_path: Path) -> None:
         # openwrt took a BBR patch of its own, under the name ours adds.
         taken = openwrt / next(
             line.removeprefix("+++ b/")
-            for line in (REPO_DIR / BBR_PATCH).read_text().splitlines()
+            for line in (REPO_DIR / BBR_PATCH).read_text(encoding="utf-8").splitlines()
             if line.startswith("+++ b/")
         )
         taken.parent.mkdir(parents=True)
-        taken.write_text("upstream's own\n")
+        taken.write_text("upstream's own\n", encoding="utf-8")
 
     result = _patch_step(tmp_path, own_bbr)
     assert result.returncode != 0
@@ -608,19 +610,19 @@ def _drill_base(
     (ci / "u-boot-qemu.bin").write_bytes(b"this build's emulator firmware")
     gh = root / "gh"
     (gh / "assets").mkdir(parents=True, exist_ok=True)
-    (gh / "gh").write_text(GH)
+    (gh / "gh").write_text(GH, encoding="utf-8")
     (gh / "gh").chmod(0o755)
     if latest is None:
-        (gh / "latest.error").write_text(error)
+        (gh / "latest.error").write_text(error, encoding="utf-8")
     else:
         assets = [{"name": path.name} for path in sorted((gh / "assets").iterdir())]
         (gh / "latest.json").write_text(
-            json.dumps({"tag_name": latest, "assets": assets})
+            json.dumps({"tag_name": latest, "assets": assets}), encoding="utf-8"
         )
     return subprocess.run(
         [DRILL_BASE, board.id],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
         env={
             **os.environ,

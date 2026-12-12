@@ -126,7 +126,7 @@ def _smbclient(client: Netns, *args: str) -> tuple[int, str]:
     result = subprocess.run(
         client.argv("smbclient", "--configfile=/dev/null", *args),
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
         timeout=SMB_TIMEOUT,
     )

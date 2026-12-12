@@ -139,7 +139,10 @@ class _Handler(BaseHTTPRequestHandler):
             else "",
             body=self._body(),
         )
-        with _WRITING, (self.root / cloudflare.REQUESTS).open("a") as log:
+        with (
+            _WRITING,
+            (self.root / cloudflare.REQUESTS).open("a", encoding="utf-8") as log,
+        ):
             log.write(request.model_dump_json() + "\n")
         while (self.root / cloudflare.HOLD).exists():
             time.sleep(HELD_STEP)

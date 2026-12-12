@@ -62,7 +62,9 @@ def _jobs() -> dict[str, tuple[str, dict[str, Any]]]:
     """Return every job of every workflow, by workflow/job name."""
     jobs = {}
     for workflow in sorted(WORKFLOWS.glob("*.yml")):
-        definition = cast("dict[str, Any]", yaml.safe_load(workflow.read_text()))
+        definition = cast(
+            "dict[str, Any]", yaml.safe_load(workflow.read_text(encoding="utf-8"))
+        )
         for name, job in definition["jobs"].items():
             jobs[f"{workflow.stem}/{name}"] = (yaml.safe_dump(job), job)
     return jobs

@@ -97,7 +97,7 @@ class Isp:
         for entry in sorted(self.registry.iterdir()):
             if entry.suffix:
                 continue
-            interface, peer = entry.read_text().split()
+            interface, peer = entry.read_text(encoding="utf-8").split()
             found.append(Session(interface, int(entry.name), peer))
         return found
 
@@ -169,11 +169,12 @@ def configure(etc: Path, workdir: Path) -> None:
         "".join(
             f"export {name}={shlex.quote(str(value))}\n"
             for name, value in settings.items()
-        )
+        ),
+        encoding="utf-8",
     )
-    (etc / "options").write_text("")
+    (etc / "options").write_text("", encoding="utf-8")
     secrets = etc / "pap-secrets"
-    secrets.write_text(f"{LOGIN[0]} * {LOGIN[1]} *\n")
+    secrets.write_text(f"{LOGIN[0]} * {LOGIN[1]} *\n", encoding="utf-8")
     secrets.chmod(0o600)
     (etc / "pppoe-server-options").write_text(
         "\n".join(
@@ -194,5 +195,6 @@ def configure(etc: Path, workdir: Path) -> None:
                 *(f"{name}-script {_script(name)}" for name in SCRIPTS),
                 "",
             )
-        )
+        ),
+        encoding="utf-8",
     )

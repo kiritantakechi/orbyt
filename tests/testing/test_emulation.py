@@ -158,7 +158,9 @@ def test_lan_ports_share_one_lan(
 @spec(CAPABILITY, "Repeatable network topology", "No root privileges needed")
 def test_sandbox_needs_no_root(router: Router, network: Network) -> None:
     # Root in here is the invoking user outside: uid_map is "0 <uid> 1".
-    inside, outside, count = map(int, Path("/proc/self/uid_map").read_text().split())
+    inside, outside, count = map(
+        int, Path("/proc/self/uid_map").read_text(encoding="utf-8").split()
+    )
     assert (inside, count) == (0, 1)
     assert outside != 0
     assert network["client-a"].run("true") == ""

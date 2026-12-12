@@ -86,14 +86,15 @@ def test_a_package_packed_again_keeps_its_warnings(tmp_path: Path) -> None:
         "hosted": "rstrip.sh: ipkg-aarch64_generic/hosted/usr/bin/hosted: executable\n",
     }.items():
         (logs / "package" / name).mkdir(parents=True)
-        (logs / "package" / name / "compile.txt").write_text(log)
+        (logs / "package" / name / "compile.txt").write_text(log, encoding="utf-8")
         record = records / "package" / name / "compile.tsv"
         record.parent.mkdir(parents=True)
-        record.write_text(f"-Wuninitialized\t{name}.c\t\t3\n")
+        record.write_text(f"-Wuninitialized\t{name}.c\t\t3\n", encoding="utf-8")
     (tmp_path / "time.tsv").write_text(
         "1700000000.0\tbegin\tcompile\ttarget/linux\n1700000001.0\tend\tcompile\ttarget/linux\n"
         "1700000002.0\tbegin\thost-compile\tpackage/hosted\n"
-        "1700000003.0\tend\thost-compile\tpackage/hosted\n"
+        "1700000003.0\tend\thost-compile\tpackage/hosted\n",
+        encoding="utf-8",
     )
 
     result = library(
@@ -108,7 +109,7 @@ def test_a_package_packed_again_keeps_its_warnings(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
     for name in ("packed", "idle", "hosted"):
         record = records / "package" / name / "compile.tsv"
-        assert record.read_text() == f"-Wuninitialized\t{name}.c\t\t3\n"
+        assert record.read_text(encoding="utf-8") == f"-Wuninitialized\t{name}.c\t\t3\n"
 
 
 @spec(CAPABILITY, "No global masking of undefined behavior", "Check the shared flags")

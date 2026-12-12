@@ -256,7 +256,9 @@ def prepare(build: Build, root: Path) -> Path:
         shutil.rmtree(directory, ignore_errors=True)
         work.rename(directory)
     description = machine.description(directory)
-    (directory / TARGET_FILE).write_text(yaml.safe_dump(description, sort_keys=False))
+    (directory / TARGET_FILE).write_text(
+        yaml.safe_dump(description, sort_keys=False), encoding="utf-8"
+    )
     return directory
 
 

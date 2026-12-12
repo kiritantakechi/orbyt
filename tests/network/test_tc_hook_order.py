@@ -240,16 +240,24 @@ def test_order_survives_restarts_and_a_redial(proxy: Online) -> None:
 def test_overlapping_mark_is_reported(tmp_path: Path) -> None:
     template = tmp_path / "feed" / "net" / "demo" / "files" / "uci-config"
     template.parent.mkdir(parents=True)
-    template.write_text(f"config demo 'config'\n\toption mark '{PROXY_BIT}'\n")
+    template.write_text(
+        f"config demo 'config'\n\toption mark '{PROXY_BIT}'\n", encoding="utf-8"
+    )
     result = subprocess.run(
-        [MARKS_CHECK, tmp_path / "feed"], capture_output=True, text=True, check=False
+        [MARKS_CHECK, tmp_path / "feed"],
+        capture_output=True,
+        encoding="utf-8",
+        check=False,
     )
     assert result.returncode != 0
     assert f"mark {PROXY_BIT} (demo) overlaps {PROXY_BIT} (honk)" in result.stderr
 
-    template.write_text("config demo 'config'\n")
+    template.write_text("config demo 'config'\n", encoding="utf-8")
     result = subprocess.run(
-        [MARKS_CHECK, tmp_path / "feed"], capture_output=True, text=True, check=False
+        [MARKS_CHECK, tmp_path / "feed"],
+        capture_output=True,
+        encoding="utf-8",
+        check=False,
     )
     assert result.returncode == 0, result.stderr
 

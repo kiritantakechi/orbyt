@@ -126,7 +126,7 @@ class Pair:
         )
         text = self.router.run(f"cat {certificate}")
         local = self.workdir / f"terminal-{abs(hash(text))}.crt"
-        local.write_text(text + "\n")
+        local.write_text(text + "\n", encoding="utf-8")
         return local
 
     def remove(self) -> None:

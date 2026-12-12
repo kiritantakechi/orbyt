@@ -107,14 +107,16 @@ def _audit(tmp_path: Path, answers: dict[str, Any]) -> subprocess.CompletedProce
     """Run github-audit.sh with the stand-in answering ``answers``."""
     directory = tmp_path / "bin"
     directory.mkdir()
-    (directory / "gh").write_text(GH)
+    (directory / "gh").write_text(GH, encoding="utf-8")
     (directory / "gh").chmod(0o755)
     for path, answer in answers.items():
-        (directory / f"{path.replace('/', '_')}.json").write_text(json.dumps(answer))
+        (directory / f"{path.replace('/', '_')}.json").write_text(
+            json.dumps(answer), encoding="utf-8"
+        )
     return subprocess.run(
         [AUDIT, REPOSITORY],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
         env={**os.environ, "PATH": f"{directory}{os.pathsep}{os.environ['PATH']}"},
     )
