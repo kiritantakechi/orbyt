@@ -13,12 +13,12 @@ import gzip
 import hashlib
 import io
 import json
-import struct
 import tarfile
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
 from orbyt_tests.model import erofs, process
+from orbyt_tests.model.elf import needed
 from orbyt_tests.model.image import SECTOR, SLOT_PARTITIONS, read_mbr
 
 if TYPE_CHECKING:
@@ -37,13 +37,6 @@ LOADER = ("lib/ld-musl-aarch64.so.1", "libc.so")
 # The file that sets a stamped image's layer apart.
 STAMP = "stamp"
 MEDIA = "application/vnd.oci.image"
-# 64-bit little-endian ELF: the header up to e_phnum, program headers,
-# dynamic entries.
-ELF_HEADER = struct.Struct("<4sB27xQ16xH")
-PROGRAM_HEADER = struct.Struct("<I4xQQ8xQ16x")
-DYNAMIC_ENTRY = struct.Struct("<qQ")
-PT_LOAD, PT_DYNAMIC = 1, 2
-DT_NULL, DT_NEEDED, DT_STRTAB = 0, 1, 5
 
 
 def extract_root(disk: Path, output: Path) -> Path:
@@ -70,42 +63,6 @@ def extract_root(disk: Path, output: Path) -> Path:
     process.run("fsck.erofs", f"--extract={output}", image)
     image.unlink()
     return output
-
-
-def needed(elf: bytes) -> list[str]:
-    """Return the libraries an arm64 ELF file needs (DT_NEEDED)."""
-    magic, elf_class, program_headers, count = ELF_HEADER.unpack_from(elf)
-    if (magic, elf_class) != (b"\x7fELF", 2):
-        msg = "not a 64-bit ELF file"
-        raise ValueError(msg)
-    segments = [
-        PROGRAM_HEADER.unpack_from(elf, program_headers + index * PROGRAM_HEADER.size)
-        for index in range(count)
-    ]
-
-    def offset(address: int) -> int:
-        for kind, file_offset, virtual, size in segments:
-            if kind == PT_LOAD and virtual <= address < virtual + size:
-                return int(file_offset + address - virtual)
-        msg = f"address {address:#x} is in no loaded segment"
-        raise ValueError(msg)
-
-    dynamic = [segment for segment in segments if segment[0] == PT_DYNAMIC]
-    if not dynamic:
-        return []  # static
-    entries = []
-    _, start, _, size = dynamic[0]
-    for position in range(start, start + size, DYNAMIC_ENTRY.size):
-        tag, value = DYNAMIC_ENTRY.unpack_from(elf, position)
-        if tag == DT_NULL:
-            break
-        entries.append((tag, value))
-    strings = offset(next(value for tag, value in entries if tag == DT_STRTAB))
-    return [
-        elf[strings + value : elf.index(b"\0", strings + value)].decode()
-        for tag, value in entries
-        if tag == DT_NEEDED
-    ]
 
 
 def _files(root: Path) -> dict[str, bytes]:
