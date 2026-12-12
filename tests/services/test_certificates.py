@@ -17,6 +17,7 @@ from orbyt_tests.device.clock import set_clock
 from orbyt_tests.device.paths import ROOT_ALONE, scratch
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox import acme, cloudflare
+from orbyt_tests.sandbox.internet import ACME_VALIDITY
 from orbyt_tests.services import certs, ddns
 from orbyt_tests.services.certs import Certs
 
@@ -122,6 +123,10 @@ def test_the_certificate_is_issued_for_the_name(certificate: Certs) -> None:
     )
     assert "Pebble" in shown
     assert f"DNS:{certs.NAME}" in shown
+    # It lives as long as the sandbox's Pebble issues for, no longer.
+    life = int(ACME_VALIDITY.total_seconds())
+    expiring = f"openssl x509 -in {certs.FULLCHAIN} -noout -checkend {life}"
+    assert router.returncode(expiring) == 1
     # The key is the certificate's, and root's alone.
     assert router.run(
         f"openssl x509 -in {certs.FULLCHAIN} -noout -pubkey"

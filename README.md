@@ -24,7 +24,7 @@ A board is data: its description and its U-Boot fragments under `uboot/`. Every 
 
 ## Getting started
 
-Builds run on Linux only (BTF needs pahole, and mold does not support macOS). The code-standard checks run on any host. Every tool comes from `flake.nix`, the same in a local VM and in CI; [docs/dev-setup.md](docs/dev-setup.md) sets up the VM, its build volume and the sandbox the tests need.
+Builds run on Linux only (BTF needs pahole, and mold does not support macOS). The code-standard checks also run on Macs with Apple silicon. Every tool comes from `flake.nix`, the same in a local VM and in CI; [docs/dev-setup.md](docs/dev-setup.md) sets up the VM, its build volume and the sandbox the tests need.
 
 ```sh
 nix develop .#quality -c just check    # the code-standard checks; any host
