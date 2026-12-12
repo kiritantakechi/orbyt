@@ -98,11 +98,7 @@ def test_web_server_on_moved_ports_passes(router: Router) -> None:
     # Nothing listens on port 80 any more: the web server serves the LAN
     # on the ports its configuration names.
     until(
-        lambda: (
-            not re.search(
-                r":0050 \S+ 0A ", router.run("cat /proc/net/tcp /proc/net/tcp6")
-            )
-        ),
+        lambda: router.run("ss -Hltn 'sport = :80'") == "",
         what="port 80 closed",
         timeout=30,
     )

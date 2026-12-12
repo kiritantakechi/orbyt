@@ -12,7 +12,7 @@ HONK_LAN="br-lan podman0 tailscale0 wg0"
 # honk's bypass mark (so_mark_from_dae, honk's default): a packet the router
 # sends that carries it leaves the WAN as it is, whatever the rules say, as
 # honk's own connections do. A WireGuard interface gives it to its own packets
-# (option fwmark), which go direct so; a LAN host's packets never carry it.
+# (option fwmark), so they go direct; a LAN host's packets never carry it.
 HONK_BYPASS_MARK=0x100
 
 # honk_holds <device> [lan|wan]: whether honk's programs of that side (the LAN
