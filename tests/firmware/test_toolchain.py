@@ -1,18 +1,24 @@
 """firmware/toolchain: optimization is configured, not patched in.
 
 Optimization comes from configuration, not from build system patches.
+C, Rust and Go packages are compiled for the board alike, and every
+program and library of the image packs its relative relocations.
 """
 
 import re
+from fnmatch import fnmatch
 from typing import TYPE_CHECKING
 
 import pytest
 
 from orbyt_tests import spec
+from orbyt_tests.model.elf import relocations
 from orbyt_tests.model.repository import REPO_DIR
+from orbyt_tests.sandbox.oci import extract_root
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+    from pathlib import Path
 
     from orbyt_tests.model.boards import Board
     from orbyt_tests.model.outputs import Manifest
@@ -34,6 +40,22 @@ RELAXING = frozenset(
         "-fassociative-math",
     }
 )
+# The Arm architecture level of each core the boards have, by the name
+# GOARM64 gives it (package-tuning D4).
+GOARM64 = frozendict(
+    {
+        "cortex-a53": "v8.0",
+        "cortex-a72": "v8.0",
+        "cortex-a55": "v8.2",
+        "cortex-a76": "v8.2",
+    }
+)
+NO_INTERPOSITION = "-fno-semantic-interposition"
+# A 64-bit ELF file's first bytes.
+ELF64 = b"\x7fELF\x02"
+# GCC's C++ library, which the toolchain's own build links without the
+# packages' link flags (package-tuning D3).
+TOOLCHAIN_LINKED = "usr/lib/libstdc++.so.*"
 
 
 def _last(flags: Sequence[str], pattern: re.Pattern[str]) -> int:
@@ -42,6 +64,11 @@ def _last(flags: Sequence[str], pattern: re.Pattern[str]) -> int:
     GCC takes that one.
     """
     return max(i for i, flag in enumerate(flags) if pattern.fullmatch(flag))
+
+
+def _cores(board: Board) -> list[str]:
+    """Return the cores the board's -mcpu names, big before LITTLE."""
+    return board.cpu.split("+")[0].split(".")
 
 
 @spec(CAPABILITY, "Optimization through configuration only", "Audit patch queue")
@@ -88,3 +115,61 @@ def test_the_kernel_compiles_for_the_board(board: Board, manifest: Manifest) -> 
 @pytest.mark.parametrize("key", ["cflags", "kernel_cflags"])
 def test_no_flag_relaxes_floating_point(key: str, manifest: Manifest) -> None:
     assert not RELAXING & set(getattr(manifest, key))
+
+
+@spec(
+    CAPABILITY,
+    "Rust packages compiled as the C packages",
+    "Check a Rust package's flags",
+)
+def test_rust_packages_compile_as_the_c_packages(
+    board: Board, manifest: Manifest
+) -> None:
+    assert manifest.rustflags is not None
+    level = manifest.cflags[_last(manifest.cflags, OPTIMIZATION)]
+    assert manifest.rust_opt_level == level.removeprefix("-O")
+    cpus = [flag for flag in manifest.rustflags if flag.startswith("-Ctarget-cpu=")]
+    assert cpus == [f"-Ctarget-cpu={_cores(board)[-1]}"]
+
+
+@spec(CAPABILITY, "Go packages for the board's cores", "Check a Go package's level")
+def test_go_packages_compile_for_the_board(board: Board, manifest: Manifest) -> None:
+    assert manifest.goarm64 == min(GOARM64[core] for core in _cores(board))
+
+
+@spec(
+    CAPABILITY,
+    "Calls within a shared library bound at build time",
+    "Check a package's flags",
+)
+def test_packages_bind_their_own_calls(manifest: Manifest) -> None:
+    assert manifest.package_cflags is not None
+    assert NO_INTERPOSITION in manifest.package_cflags
+
+
+@spec(
+    CAPABILITY,
+    "Calls within a shared library bound at build time",
+    "Check the toolchain's and the kernel's flags",
+)
+def test_the_toolchain_and_the_kernel_keep_interposition(manifest: Manifest) -> None:
+    assert NO_INTERPOSITION not in manifest.toolchain_cflags
+    assert NO_INTERPOSITION not in manifest.kernel_cflags
+
+
+@spec(CAPABILITY, "Packed relative relocations", "Read the image's dynamic objects")
+def test_dynamic_objects_pack_their_relative_relocations(
+    emulation_dir: Path, tmp_path: Path
+) -> None:
+    root = extract_root(emulation_dir / "disk.raw", tmp_path / "root")
+    unpacked = []
+    for path in sorted(root.rglob("*")):
+        if path.is_symlink() or not path.is_file():
+            continue
+        elf = path.read_bytes()
+        if not elf.startswith(ELF64):
+            continue
+        found = relocations(elf)
+        if found.relative and not found.packed:
+            unpacked.append(path.relative_to(root).as_posix())
+    assert [name for name in unpacked if not fnmatch(name, TOOLCHAIN_LINKED)] == []

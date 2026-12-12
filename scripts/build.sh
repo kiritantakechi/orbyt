@@ -198,6 +198,21 @@ target=$(make -C "${tree}" -s val.BOARD)
 kernel_cflags=$(make -C "${tree}/target/linux/${target}" -s TOPDIR="${tree}" val.KERNEL_MAKE_FLAGS |
 	sed -n 's/^KCFLAGS="\([^"]*\)".*/\1/p' | tr ' ' '\n' | grep -v -e '-prefix-map=' -e '^$' | paste -sd ' ' -)
 [ -n "${kernel_cflags}" ] || die "found no kernel flags in target/linux/${target}'s KERNEL_MAKE_FLAGS"
+# The flags as a package's own build evaluates them (package-tuning D5): a C
+# package's, with what include/package.mk adds, without the maps of the build's
+# paths; a Rust package's release opt-level and RUSTFLAGS, as it hands them to
+# cargo; a Go package's GOARM64.
+package_cflags=$(make -C "${tree}/package/utils/ucode" -s TOPDIR="${tree}" val.TARGET_CFLAGS |
+	tr ' ' '\n' | grep -v -e '-prefix-map=' -e '^$' | paste -sd ' ' -)
+cargo=$(make -C "${tree}/package/feeds/orbyt/honk" -s TOPDIR="${tree}" val.CARGO_PKG_CONFIG_VARS)
+rust_opt_level=$(printf '%s\n' "${cargo}" | sed -n 's/.*CARGO_PROFILE_RELEASE_OPT_LEVEL=\([^ ]*\).*/\1/p')
+rustflags=$(printf '%s\n' "${cargo}" | sed -n 's/.* RUSTFLAGS="\([^"]*\)".*/\1/p' |
+	tr ' ' '\n' | grep -v '^$' | paste -sd ' ' -)
+goarm64=$(make -C "${tree}/package/feeds/packages/tailscale" -s TOPDIR="${tree}" val.GO_ARM64)
+[ -n "${package_cflags}" ] || die "found no TARGET_CFLAGS in package/utils/ucode"
+[ -n "${rust_opt_level}" ] || die "found no release opt-level in honk's CARGO_PKG_CONFIG_VARS"
+[ -n "${rustflags}" ] || die "found no RUSTFLAGS in honk's CARGO_PKG_CONFIG_VARS"
+[ -n "${goarm64}" ] || die "found no GO_ARM64 in tailscale's package"
 jq -n \
 	--arg board "${board}" \
 	--arg device "${device}" \
@@ -207,6 +222,10 @@ jq -n \
 	--arg cflags "${cflags}" \
 	--arg kernel_cflags "${kernel_cflags}" \
 	--arg toolchain_cflags "${toolchain_cflags}" \
+	--arg package_cflags "${package_cflags}" \
+	--arg rust_opt_level "${rust_opt_level}" \
+	--arg rustflags "${rustflags}" \
+	--arg goarm64 "${goarm64}" \
 	--arg upstream_lock_sha256 "${lock}" \
 	--arg patches_sha256 "${patches%% *}" \
 	--arg commit "${commit}" \

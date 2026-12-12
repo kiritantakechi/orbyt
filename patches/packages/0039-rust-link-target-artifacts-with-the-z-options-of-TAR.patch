@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Sat, 12 Dec 2026 23:10:00 +0800
+Subject: [PATCH] rust: link target artifacts with the -z options of
+ TARGET_LDFLAGS
+
+hardening.mk and package.mk give a package's link its -z options in
+TARGET_LDFLAGS: -znow and -zrelro for RELRO, and -zpack-relative-relocs
+for packed relative relocations (CONFIG_PKG_DT_RELR, on by default for
+aarch64, i386, loongarch64 and x86_64). A Rust package's link takes
+only RUSTFLAGS, so its binaries keep every relative relocation as a
+RELA entry: 1.4 MB of them in a proxy's 29 MB binary, where a C
+package's binaries carry a few kilobytes of RELR.
+
+Pass the -z options of TARGET_LDFLAGS to the target's link, as link
+arguments, as OpenWrt's own Rust package helpers do.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Backport [openwrt/openwrt 32f1c26eb631, its include/rust-values.mk]
+---
+ lang/rust/rust-values.mk | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/lang/rust/rust-values.mk b/lang/rust/rust-values.mk
+index 3c6c3bc..9919b0b 100644
+--- a/lang/rust/rust-values.mk
++++ b/lang/rust/rust-values.mk
+@@ -159,3 +159,8 @@ CARGO_RUSTFLAGS+=-Clink-arg=-fuse-ld=$(TARGET_LINKER)
+ # expands the checks. The target's link takes the sanitizer options of
+ # TARGET_CFLAGS, as OpenWrt's TARGET_LDFLAGS does.
+ CARGO_RUSTFLAGS+=$(patsubst %,-Clink-arg=%,$(filter -fsanitize%,$(TARGET_CFLAGS)))
++
++# rustc drives the linker itself, without TARGET_LDFLAGS: the target's link
++# takes the -z options that hardening.mk and package.mk set for the package, as
++# a C package's link does, packed relative relocations among them.
++CARGO_RUSTFLAGS+=$(addprefix -Clink-arg=,$(filter -z%,$(TARGET_LDFLAGS)))

@@ -1,0 +1,72 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Sat, 12 Dec 2026 23:20:00 +0800
+Subject: [PATCH] rust: compile target crates as the target's C, for its level
+ and CPU
+
+A target's C packages compile with TARGET_CFLAGS: its optimization
+level (-Os by default, CONFIG_TARGET_OPTIMIZATION and
+CONFIG_EXTRA_OPTIMIZATION may change it) and the CPU its -mcpu names,
+which a big.LITTLE board gives as a pair (cortex-a72.cortex-a53). Its
+Rust packages compile at opt-level z whatever the configuration says,
+which also overrides a crate's own release profile, and for the
+architecture's baseline CPU: a build that optimizes its C for speed
+and for its cores gets Rust binaries optimized for size, for any core.
+
+Derive both from TARGET_CFLAGS, as the package sees them: the release
+profile's opt-level from the last -O (0 to 3, s and z as they are, 3
+for -Ofast, 1 for -Og and -O; flags without one keep z), and
+-Ctarget-cpu from the last -mcpu. Of a big.LITTLE pair, which LLVM does
+not name, it is the LITTLE core, which GCC schedules for too and whose
+instructions the big core runs. GCC's feature modifiers become target
+features of the same name, crypto being aes and sha2; generic adds no
+flag. The standard library is built for the architecture as before;
+under LTO its code is compiled with the package's.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ lang/rust/rust-values.mk | 23 ++++++++++++++++++++++-
+ 1 file changed, 22 insertions(+), 1 deletion(-)
+
+diff --git a/lang/rust/rust-values.mk b/lang/rust/rust-values.mk
+index 9919b0b..59e986c 100644
+--- a/lang/rust/rust-values.mk
++++ b/lang/rust/rust-values.mk
+@@ -131,6 +131,27 @@ CARGO_HOST_CONFIG_VARS= \
+ 
+ CARGO_HOST_PROFILE:=release
+ 
++# The target's crates are compiled as its C is, by the last -O and the last -mcpu
++# of TARGET_CFLAGS, which a package's own flags may change: deferred, so that
++# they are the package's. The level is rustc's name for GCC's: 0 to 3, s and z
++# as they are, 3 for -Ofast, 1 for -Og and -O; flags without one keep z.
++RUSTC_TARGET_O = $(patsubst -O%,%,$(lastword $(filter -O%,$(TARGET_CFLAGS))))
++RUSTC_TARGET_OPT_LEVEL = $(if $(filter -O%,$(TARGET_CFLAGS)),$(or \
++	$(filter 0 1 2 3 s z,$(RUSTC_TARGET_O)),$(if $(filter fast,$(RUSTC_TARGET_O)),3,1)),z)
++
++# The CPU, by GCC's name: a core (cortex-a72), or a big.LITTLE pair
++# (cortex-a72.cortex-a53), which LLVM does not name, followed by feature
++# modifiers (+crypto, +nolse). Of a pair it is the LITTLE core, which GCC
++# schedules for too, and whose instructions the big core runs. A modifier is
++# rustc's target feature of the same name, crypto being aes and sha2. generic
++# adds nothing.
++RUSTC_TARGET_MCPU = $(subst +, ,$(patsubst -mcpu=%,%,$(lastword $(filter -mcpu=%,$(TARGET_CFLAGS)))))
++RUSTC_TARGET_CPU = $(filter-out generic,$(lastword $(subst ., ,$(firstword $(RUSTC_TARGET_MCPU)))))
++RUSTC_TARGET_MODIFIERS = $(patsubst nocrypto,noaes nosha2,$(patsubst crypto,aes sha2,$(wordlist 2,$(words $(RUSTC_TARGET_MCPU)),$(RUSTC_TARGET_MCPU))))
++RUSTC_TARGET_FEATURES = $(foreach m,$(RUSTC_TARGET_MODIFIERS),$(if $(filter no%,$(m)),-$(patsubst no%,%,$(m)),+$(m)))
++CARGO_RUSTFLAGS+=$(if $(RUSTC_TARGET_CPU),-Ctarget-cpu=$(RUSTC_TARGET_CPU)) \
++	$(if $(RUSTC_TARGET_FEATURES),-Ctarget-feature=$(subst $(space),$(comma),$(strip $(RUSTC_TARGET_FEATURES))))
++
+ CARGO_PKG_CONFIG_VARS= \
+ 	$(RUST_SCCACHE_VARS) \
+ 	CARGO_BUILD_TARGET=$(RUSTC_TARGET_ARCH) \
+@@ -140,7 +161,7 @@ CARGO_PKG_CONFIG_VARS= \
+ 	CARGO_PROFILE_RELEASE_DEBUG=false \
+ 	CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=false \
+ 	CARGO_PROFILE_RELEASE_LTO=true \
+-	CARGO_PROFILE_RELEASE_OPT_LEVEL=z \
++	CARGO_PROFILE_RELEASE_OPT_LEVEL=$(RUSTC_TARGET_OPT_LEVEL) \
+ 	CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true \
+ 	CARGO_PROFILE_RELEASE_PANIC=unwind \
+ 	CARGO_PROFILE_RELEASE_RPATH=false \

@@ -80,6 +80,14 @@ class Manifest(_Record):
     cflags: Flags
     kernel_cflags: Flags
     toolchain_cflags: Flags
+    # The flags as a package's own build evaluates them: a C package's,
+    # with what OpenWrt's package.mk adds; a Rust package's release
+    # opt-level and RUSTFLAGS; a Go package's GOARM64 (package-tuning
+    # D5). A build before them, such as a drill base's, records none.
+    package_cflags: Flags | None = None
+    rust_opt_level: str | None = None
+    rustflags: Flags | None = None
+    goarm64: str | None = None
     upstream_lock_sha256: Sha256
     patches_sha256: Sha256
     # This repository's commit, -dirty when the checkout differed from
