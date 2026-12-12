@@ -30,7 +30,7 @@ from orbyt_tests.sandbox.net import (
     PROXY,
     ROUTER_ADDRESS,
 )
-from orbyt_tests.services.datapath import PROXY_HOOKS_L3, hooks
+from orbyt_tests.services.datapath import PROXY_LAN_L3, hooks
 from orbyt_tests.services.vpn import (
     HEADSCALE_URL,
     WG_ADDRESSES,
@@ -184,7 +184,7 @@ def test_wireguard_resolves_lan_names(remote: Online, wireguard: WireGuard) -> N
 )
 def test_wireguard_is_split_by_honk(remote: Online, wireguard: WireGuard) -> None:
     until(
-        lambda: hooks(remote.router, "wg0") == PROXY_HOOKS_L3,
+        lambda: hooks(remote.router, "wg0") == PROXY_LAN_L3,
         timeout=BIND_TIMEOUT,
         what="honk on wg0",
     )
@@ -261,7 +261,7 @@ def test_the_tailscale_page_shows_the_node_and_its_peer(
 )
 def test_tailnet_is_split_by_honk(remote: Online, tailnet: Tailnet) -> None:
     until(
-        lambda: hooks(remote.router, "tailscale0") == PROXY_HOOKS_L3,
+        lambda: hooks(remote.router, "tailscale0") == PROXY_LAN_L3,
         timeout=BIND_TIMEOUT,
         what="honk on tailscale0",
     )

@@ -37,12 +37,12 @@ from orbyt_tests.services.datapath import (
     PROXY_CONFIG,
     PROXY_HEALTHCHECK,
     PROXY_HOLDS_WAN,
-    PROXY_HOOKS_L2,
+    PROXY_LAN_L2,
     PROXY_NFQUEUE_TABLE,
     PROXY_PROGRAMS_LEFT,
     PROXY_RELEASE,
     PROXY_TIMEOUT,
-    PROXY_WAN_HOOKS,
+    PROXY_WAN,
     QOSIFY,
     as_lifeline,
     hooks,
@@ -186,9 +186,9 @@ def _init(router: Router, session: str, action: str) -> None:
 @spec(CAPABILITY, "Bind the LAN side and the WAN", "Check programs on each interface")
 def test_honk_binds_the_lan_and_the_wan(proxy: Online, board: Board) -> None:
     router = proxy.router
-    assert hooks(router, "br-lan") == PROXY_HOOKS_L2
+    assert hooks(router, "br-lan") == PROXY_LAN_L2
     wan = hooks(router, WAN_DEVICE)
-    assert wan_holds(wan, EINAT, QOSIFY, PROXY_WAN_HOOKS), wan
+    assert wan_holds(wan, EINAT, QOSIFY, PROXY_WAN), wan
     # The default route's device, which honk takes for its WAN.
     assert router.run(". /lib/functions/honk.sh && honk_wan") == WAN_DEVICE
     # No device beside those: the LAN side with its bridges' ports, and
@@ -321,7 +321,7 @@ def test_container_bridge_is_bound_when_it_appears(proxy: Online) -> None:
     router.run("ip link add podman0 type bridge && ip link set podman0 up")
     try:
         until(
-            lambda: hooks(router, "podman0") == PROXY_HOOKS_L2,
+            lambda: hooks(router, "podman0") == PROXY_LAN_L2,
             timeout=BIND_TIMEOUT,
             what="honk on podman0",
         )
@@ -329,7 +329,7 @@ def test_container_bridge_is_bound_when_it_appears(proxy: Online) -> None:
         router.run("ip link del podman0")
     # The bridge going away leaves honk running, on br-lan as before.
     assert proxy_pid(router) == pid
-    assert hooks(router, "br-lan") == PROXY_HOOKS_L2
+    assert hooks(router, "br-lan") == PROXY_LAN_L2
 
 
 @spec(
@@ -348,7 +348,7 @@ def test_container_bridge_is_bound_when_it_appears_as_honk_starts(
     )
     try:
         until(
-            lambda: hooks(router, "podman0") == PROXY_HOOKS_L2,
+            lambda: hooks(router, "podman0") == PROXY_LAN_L2,
             timeout=BIND_TIMEOUT,
             what="honk on podman0",
         )
@@ -473,7 +473,7 @@ def test_luci_save_hot_reloads(proxy_restored: Online) -> None:
     answered = {int(seq) for seq in replies}
     assert set(range(1, int(transmitted[1]))) <= answered, output
     assert proxy_pid(router) == pid
-    assert hooks(router, "br-lan") == PROXY_HOOKS_L2
+    assert hooks(router, "br-lan") == PROXY_LAN_L2
 
 
 @spec(CAPABILITY, "Configuration management", "Inspect the image")
@@ -537,7 +537,7 @@ def test_health_check_fails_without_honk_on_the_wan(proxy_restored: Online) -> N
     (link,) = re.findall(r" wan_egress_l3 prog_id \d+ link_id (\d+)", shown)
     router.run(f"bpftool link detach id {link}")
     assert proxy_pid(router)
-    assert hooks(router, "br-lan") == PROXY_HOOKS_L2
+    assert hooks(router, "br-lan") == PROXY_LAN_L2
     assert router.returncode(PROXY_HEALTHCHECK) != 0
 
 
