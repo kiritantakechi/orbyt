@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Sun, 13 Dec 2026 07:06:00 +0800
+Subject: [PATCH] luci-app-qosify: QoS in the menu and over its page
+
+The page's menu entry, its heading and its card on the status overview
+name the daemon, qosify, in lower case, where every other entry of the
+Network menu names what it does, with a capital: Interfaces, Routing,
+DHCP, DNS, Firewall.
+
+The three say QoS, as LuCI's other quality-of-service pages do. The
+daemon keeps its name where the page speaks of it.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Inappropriate [policy: the menu's entries start with a capital]
+---
+ .../htdocs/luci-static/resources/view/qosify/main.js            | 2 +-
+ .../luci-static/resources/view/status/include/75_qosify.js      | 2 +-
+ .../root/usr/share/luci/menu.d/luci-app-qosify.json             | 2 +-
+ 3 files changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/applications/luci-app-qosify/htdocs/luci-static/resources/view/qosify/main.js b/applications/luci-app-qosify/htdocs/luci-static/resources/view/qosify/main.js
+index bb5cf49..657254b 100644
+--- a/applications/luci-app-qosify/htdocs/luci-static/resources/view/qosify/main.js
++++ b/applications/luci-app-qosify/htdocs/luci-static/resources/view/qosify/main.js
+@@ -693,7 +693,7 @@ return view.extend({
+ 
+ 		var root=E('div',{'class':'cbi-map','id':'qos-app'});
+ 		root.appendChild(E('link',{'rel':'stylesheet','href':L.resource('view/qosify/qosify.css')}));
+-		root.appendChild(E('h2',{},_('qosify')));
++		root.appendChild(E('h2',{},_('QoS')));
+ 		root.appendChild(E('div',{'class':'cbi-map-descr'},_('Traffic shaping and DSCP classification via qosify')));
+ 
+ 		var names={ov:'overview',cf:'config',ru:'rules',ad:'advanced',st:'status',cn:'counters'};
+diff --git a/applications/luci-app-qosify/htdocs/luci-static/resources/view/status/include/75_qosify.js b/applications/luci-app-qosify/htdocs/luci-static/resources/view/status/include/75_qosify.js
+index d041b58..d0e384f 100644
+--- a/applications/luci-app-qosify/htdocs/luci-static/resources/view/status/include/75_qosify.js
++++ b/applications/luci-app-qosify/htdocs/luci-static/resources/view/status/include/75_qosify.js
+@@ -36,7 +36,7 @@ function ifSect(type,name){
+ function rate(s,on,k){return !on?_('no'):!s?_('yes'):s['bandwidth_'+k]||s.bandwidth||_('unlimited');}
+ 
+ return baseclass.extend({
+-	title:_('qosify'),
++	title:_('QoS'),
+ 
+ 	load:function(){
+ 		var self=this;
+diff --git a/applications/luci-app-qosify/root/usr/share/luci/menu.d/luci-app-qosify.json b/applications/luci-app-qosify/root/usr/share/luci/menu.d/luci-app-qosify.json
+index 988f80e..097ef26 100644
+--- a/applications/luci-app-qosify/root/usr/share/luci/menu.d/luci-app-qosify.json
++++ b/applications/luci-app-qosify/root/usr/share/luci/menu.d/luci-app-qosify.json
+@@ -1,6 +1,6 @@
+ {
+ 	"admin/network/qosify": {
+-		"title": "qosify",
++		"title": "QoS",
+ 		"order": 90,
+ 		"action": {
+ 			"type": "view",

@@ -16,9 +16,14 @@
 
   Verify: `just check`, `just unit-test` and `quality/test_code_standards.py` pass.
 
+- [x] 2.4 daeuniverse 0004 and luci 0008: Honk and QoS in the menu and over their pages; `test_every_entry_of_the_menu_starts_with_a_capital`.
+
+  Verify: both series apply with `git am` on their pinned trees; on the R4S image of main, the test names `admin/services/honk` and `admin/network/qosify` alone.
+
 ## 3. On the router
 
 - [ ] 3.1 `ubus call rc list` reports einat, orbyt-sync and orbyt-containers with `running`, and orbyt-containers with its `stop`, on both boards in CI.
+- [ ] 3.2 The menu's test passes on both boards' images in CI.
 
 ## 4. Documents
 

@@ -40,7 +40,14 @@ Alternatives: a ruff rule (there is none), or the shell's part in `lib-check`: o
 - A script that cleans up on its way out leaves on a signal with 128 and the signal's number: `HUP` 129, `INT` 130, `TERM` 143, as a shell killed by it would.
 - A feed makefile: `PKG_NAME`, `PKG_VERSION`, `PKG_RELEASE`, its source, `PKG_MAINTAINER`, `PKG_LICENSE`, `PKG_LICENSE_FILES`, as OpenWrt's packages feed writes it.
 
+### D5. The menu in one case
+
+Every entry of LuCI's menu starts with a capital, LuCI's own and those of the apps the image takes from LuCI and daeuniverse, but luci-app-honk's `honk` and luci-app-qosify's `qosify`, whose projects write their names in lower case. A patch to each app names the entry, and the heading of its page, as the rest of the menu would: Honk, after its software, as Tailscale is; QoS for qosify, after what it does, as the Network menu's other entries are (Firewall, DNS, Full-cone NAT). Both are `Inappropriate [policy: ...]`: the projects' own spelling is theirs to keep. A test reads the menu entries of the image's root filesystem, so an app the image takes in later is held to it too.
+
+Alternatives: `Qosify`, a capital alone, reads as no word; the menu entry alone, without the heading, would leave the page and its entry named apart.
+
 ## Risks / Trade-offs
 
 - [Each changed init script or collector moves its package up a release] → Its installed file changed: the rule of `docs/conventions.md`. The makefiles' new order changes no installed file and no release.
 - [`order-check` reads names, not calls: a function that only names another, as a value or, in the shell, inside a string, counts as calling it] → It errs toward the reader's order, which is the rule's point.
+- [The menu's test reads a built image, so it fails on main's image until this change's is built] → It runs on the image the change builds, in CI's system tests.

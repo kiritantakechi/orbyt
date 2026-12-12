@@ -14,6 +14,7 @@ Smaller differences the audit found between code that does the same thing:
 - release-keys leaves on `HUP`, `INT` and `TERM` with status 1, `scratch_dir` on `INT` with 130 and on `TERM` with 143, and traps no `HUP`.
 - Four of the feed's makefiles name `PKG_LICENSE` before `PKG_MAINTAINER`, twelve the other way, as OpenWrt's packages do.
 - The hwmon collector names its fixed path in lower case with `let`; two of the theme's script headers are wrapped or spaced unlike the rest.
+- Every entry of the web interface's menu starts with a capital but two, which the feeds bring: Services → honk (luci-app-honk) and Network → qosify (luci-app-qosify), and their pages' headings with them.
 
 ## What Changes
 
@@ -21,6 +22,7 @@ Smaller differences the audit found between code that does the same thing:
 - `skeleton` checks every init script's opening and settings, and every shell function's comment.
 - A new check, `order` (`order-check`), fails on a function of a Python or shell module defined below a function that calls it; the eleven move up.
 - The eight shell functions get their comments; release-sign and config-push parse options as upstream-bump does; release-keys and `scratch_dir` leave on `HUP` with 129, `INT` with 130 and `TERM` with 143; the four makefiles name their maintainer first; the hwmon collector's `ROOT`; the theme's two headers.
+- daeuniverse patch 0004 names honk's entry and page Honk, luci patch 0008 qosify's QoS, and a test of the image holds every menu entry to a capital.
 
 ## Capabilities
 
@@ -31,10 +33,12 @@ None.
 ### Modified Capabilities
 
 - `quality/code-standards`: three new requirements, "Every shell function introduced by its name", "Init scripts set what rpcd reads where it reads it" and "Modules read top-down".
+- `firmware/web-pages`: a new requirement, "A menu in one case".
 
 ## Impact
 
 - `feed/`: the init scripts of honk, einat, orbyt-sync and orbyt-containers and the hwmon collector, each package up one `PKG_RELEASE`; the makefiles of bpf-linker, doona, einat and honk; luci-theme-corona's `menu-corona.js` and `sysauth.js`.
 - `scripts/`: `check.sh` (`skeleton`, `order`), `lib/core.sh`, `lib/manifest.sh`, config-push, release-keys, release-publish, release-sign, upstream-bump.
-- `tests/`: `orbyt_tests/model/order_check.py` and its entry point, seven modules reordered, three quality tests.
-- `docs/conventions.md`: the checks' table, the init scripts' opening, the order check.
+- `patches/`: daeuniverse 0004, luci 0008.
+- `tests/`: `orbyt_tests/model/order_check.py` and its entry point, seven modules reordered, three quality tests, a test of the menu in `firmware/test_web_pages.py`.
+- `docs/conventions.md`: the checks' table, the init scripts' opening, the order check, the menu's capitals; `docs/services.md`: Network → QoS.

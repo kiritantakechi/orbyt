@@ -21,6 +21,7 @@ from orbyt_tests import spec
 from orbyt_tests.device.pages import LUCI_EINAT, LUCI_ORBYT, LUCI_TAILSCALE, page_answer
 from orbyt_tests.device.router import ACCESS_DENIED, NULL_SESSION
 from orbyt_tests.model.repository import FEED_DIR
+from orbyt_tests.sandbox.oci import extract_root
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -33,6 +34,8 @@ LUCI_DIR = FEED_DIR / "luci"
 # where rpcd reads an access grant.
 ROUTER_CATALOGUES = "/usr/lib/lua/luci/i18n"
 GRANTS = "usr/share/rpcd/acl.d"
+# Where LuCI reads its menu's entries, each package's in its own file.
+MENU = "usr/share/luci/menu.d"
 # What gives a page a style of its own: a stylesheet, a style element,
 # a style attribute in markup or among E()'s attributes, a style set
 # from a script.
@@ -210,6 +213,21 @@ def test_the_pages_bring_no_style_of_their_own(app: App) -> None:
         if (match := pattern.search(path.read_text(encoding="utf-8")))
     }
     assert found == {}
+
+
+@spec(CAPABILITY, "A menu in one case", "The menu's entries")
+def test_every_entry_of_the_menu_starts_with_a_capital(
+    emulation_dir: Path, tmp_path: Path
+) -> None:
+    root = extract_root(emulation_dir / "disk.raw", tmp_path / "root")
+    titles = {
+        f"{path.name}: {node}": str(entry["title"])
+        for path in sorted((root / MENU).glob("*.json"))
+        for node, entry in json.loads(path.read_text(encoding="utf-8")).items()
+        if entry.get("title")
+    }
+    assert titles
+    assert {node: title for node, title in titles.items() if title[0].islower()} == {}
 
 
 @spec(CAPABILITY, "Simplified Chinese", "Every string translated")
