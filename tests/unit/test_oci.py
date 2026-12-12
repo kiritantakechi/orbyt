@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from orbyt_tests.model.elf import needed
 from orbyt_tests.sandbox.internet import REGISTRY
 from orbyt_tests.sandbox.oci import (
     IMAGE,
@@ -18,7 +19,6 @@ from orbyt_tests.sandbox.oci import (
     TAG,
     extract_root,
     image_layout,
-    needed,
     push,
 )
 
