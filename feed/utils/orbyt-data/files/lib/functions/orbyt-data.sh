@@ -7,7 +7,10 @@
 ORBYT_DATA=/mnt/data
 ORBYT_DATA_LABEL=orbytdata
 ORBYT_DATA_SUBVOLUMES="containers downloads shares logs"
-ORBYT_DATA_OPTIONS=compress=zstd:3,noatime,space_cache=v2
+# nosuid and nodev: what others write to the disk (SMB users, the containers'
+# volumes, a disk prepared elsewhere) never runs with its owner's rights, nor
+# opens a device.
+ORBYT_DATA_OPTIONS=nosuid,nodev,compress=zstd:3,noatime,space_cache=v2
 # The data disk's line in /proc/mounts.
 ORBYT_DATA_MOUNT=" ${ORBYT_DATA} btrfs "
 

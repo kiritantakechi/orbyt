@@ -68,9 +68,10 @@ ROOT_PASSWORD = "not-for-config-push"
 # one of its stop words.
 PLAIN_SECRET = "vZ8qK3wT9mX2pL7nR4cB"  # gitleaks:allow (only scanned for)
 TAILSCALE_TIMEOUT = 180
-# Where the router records, while a push runs, the modes of its upload
-# and the command lines of its processes.
-UPLOAD = scratch("orbyt-push")
+# The router's copy of a push, in a directory where root alone makes
+# entries; where the router records, while a push runs, the modes of the
+# copy and the command lines of its processes.
+UPLOAD = "/var/run/orbyt-push"
 MODES = scratch("push-modes")
 COMMANDS = scratch("push-commands")
 # A fifth of a second: the router's BusyBox sleep takes whole seconds
@@ -529,6 +530,10 @@ def test_secrets_on_the_device_are_root_s(pushed: Pushed) -> None:
     assert modes
     assert set(modes) <= set(ROOT_ONLY), modes
     assert router.returncode(f"[ -e {UPLOAD} ]") != 0
+    # No one else could have made the copy's directory, or a link by its
+    # name, before the push did: root alone writes where it is.
+    mode, _, owner = router.run("ls -ldn /var/run/").split()[:3]
+    assert (owner, mode[5], mode[8]) == ("0", "-", "-"), (mode, owner)
     files = router.run("ls /etc/honk/* /etc/orbyt-config/tailscale.key").split()
     assert {router.listed(file)[0] for file in files} == {ROOT_ONLY[0]}
     # The key reaches tailscale in its file, and no command line sampled

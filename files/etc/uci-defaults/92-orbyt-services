@@ -2,7 +2,8 @@
 # The services' defaults (r4s-services D2, D3, D6, D7, D8), for a fresh
 # configuration only, as 91-orbyt-datapath: /etc/orbyt-services marks it, and keep.d
 # carries the marker through upgrades. The data disk's own defaults are
-# orbyt-data's (80-orbyt-data); its paths come from orbyt-data's library.
+# orbyt-data's (80-orbyt-data); its paths come from orbyt-data's library, and
+# honk's bypass mark from honk's.
 #  - logs persist on the data disk, 64 MiB before they rotate; logd writes them
 #    only while it is mounted (the log service's mount trigger);
 #  - podman's API service stays off, as the Pods are orbyt-containers' (whose
@@ -11,8 +12,9 @@
 #  - SMB: one share on the data disk, LAN only (SMB 3.0 at least, and no guest
 #    for an unknown user, in ksmbd's template: patches/packages/0015);
 #  - WireGuard: wg0 in a zone of its own, off until the config push brings its
-#    keys; Tailscale: tailscale0 in a zone of its own; both forward to lan and
-#    wan (and to podman, 99-orbyt-vpn-containers), and their own input is
+#    keys, its own packets marked to go direct whatever honk's rules say;
+#    Tailscale: tailscale0 in a zone of its own; both forward to lan and wan
+#    (and to podman, 99-orbyt-vpn-containers), and their own input is
 #    rejected, as wan's. The LAN also reaches the tailnet, whose devices it may
 #    route to through subnet routes; a WireGuard peer is a remote device that
 #    only answers (services/vpn);
@@ -20,6 +22,8 @@
 [ -e /etc/orbyt-services ] && exit 0
 # shellcheck source=../../../feed/utils/orbyt-data/files/lib/functions/orbyt-data.sh
 . /lib/functions/orbyt-data.sh
+# shellcheck source=../../../feed/net/honk/files/honk.sh
+. /lib/functions/honk.sh
 
 uci -q batch <<-EOF
 	set system.@system[0].log_file='${ORBYT_DATA}/logs/messages'
@@ -37,6 +41,7 @@ uci -q batch <<-EOF
 	set network.wg0=interface
 	set network.wg0.proto='wireguard'
 	set network.wg0.listen_port='51820'
+	set network.wg0.fwmark='${HONK_BYPASS_MARK}'
 	add_list network.wg0.addresses='10.0.80.1/24'
 	set network.wg0.disabled='1'
 	set firewall.wg=zone

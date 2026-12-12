@@ -15,7 +15,6 @@ import signal
 import subprocess
 import sys
 import time
-import uuid
 from contextlib import contextmanager
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, cast
@@ -75,14 +74,6 @@ BRIDGE_PORTS = (
 TEMPLATE = "/rom/etc/honk/config.dae"
 # The port the WireGuard interface listens on once it is changed.
 MOVED_PORT = WG_PORT + 1
-# honk's word that it has applied a reload of its configuration.
-RELOAD_APPLIED = re.compile(r"SIGHUP reload (?:request \d+ )?applied")
-# The change of the network configuration that reload_config, which
-# LuCI's apply runs, reports to procd.
-NETWORK_CHANGED = (
-    'ubus call service event \'{"type": "config.change",'
-    ' "data": {"package": "network"}}\''
-)
 # The LAN connections to the router that must all be answered: one a
 # second to each service at each address, for a minute (honk #456
 # refused some of them).
@@ -182,19 +173,6 @@ def _own_ipv6(router: Router) -> set[ipaddress.IPv6Address]:
     }
 
 
-def _log_mark(router: Router) -> str:
-    """Write a mark of the test's into the router's log; return it."""
-    mark = f"orbyt-test-{uuid.uuid4().hex[:12]}"
-    router.run(f"logger -t orbyt-test {mark}")
-    return mark
-
-
-def _reload_applied_since(router: Router, mark: str) -> bool:
-    """Return whether honk has applied a reload since ``mark``."""
-    _, found, after = router.run("logread").partition(mark)
-    return bool(found) and RELOAD_APPLIED.search(after) is not None
-
-
 def _init(router: Router, session: str, action: str) -> None:
     """Run an action of honk's init script as daeuniverse's LuCI."""
     status, reply = router.ubus(
@@ -288,7 +266,8 @@ def test_the_router_s_lifelines_go_direct(proxy_everything: Online) -> None:
     for name in LIFELINES:
         seen = _fetched(router, DIRECT_TARGET[0], as_lifeline(router, name))
         assert seen["address"] == online.wan_address, name
-    # WireGuard, the kernel's, by its port: the router dials wg-peer.
+    # WireGuard, the kernel's, by the mark wg0 gives its packets: the
+    # router dials wg-peer.
     with WireGuard.connect(online, (), router_dials=True) as tunnel:
         assert tunnel.router_endpoint() == f"{online.wan_address}:{WG_PORT}"
 
@@ -296,25 +275,21 @@ def test_the_router_s_lifelines_go_direct(proxy_everything: Online) -> None:
 @spec(CAPABILITY, "The router's lifelines go direct", "A WireGuard listen port changed")
 def test_a_changed_wireguard_port_goes_direct(proxy_everything: Online) -> None:
     online = proxy_everything
-    router = online.router
-    # The new port with the interface down, as LuCI's apply reports it:
-    # honk reloads with the new port before a packet leaves from it. A
-    # flow honk has decided keeps its route.
-    mark = _log_mark(router)
-    router.uci(
-        f"set network.wg0.listen_port='{MOVED_PORT}'\nset network.wg0.disabled='1'",
-        "network",
-    )
-    router.run(NETWORK_CHANGED)
-    until(
-        lambda: _reload_applied_since(router, mark),
-        timeout=PROXY_TIMEOUT,
-        what="honk's reload after the network's change",
-    )
-    entry = router.run("cat /var/run/honk/orbyt-entry.dae")
-    assert f"sport({MOVED_PORT})" in entry, entry
+    # The mark goes with the interface, whatever its port: honk is not
+    # told of the change.
+    online.router.uci(f"set network.wg0.listen_port='{MOVED_PORT}'", "network")
     with WireGuard.connect(online, (), router_dials=True) as tunnel:
         assert tunnel.router_endpoint() == f"{online.wan_address}:{MOVED_PORT}"
+
+
+@spec(CAPABILITY, "The router's lifelines go direct", "A LAN host on WireGuard's port")
+def test_a_lan_host_on_wireguard_s_port_goes_by_the_rules(proxy: Online) -> None:
+    # From WireGuard's port, a target the rules leave direct answers...
+    assert _udp_answer(proxy, DIRECT_TARGET[0], WG_PORT) == proxy.wan_address
+    # ...and one they proxy is not reached direct: the test's proxy
+    # (socks5, TCP alone) carries no UDP, so the datagram goes
+    # unanswered.
+    assert _udp_answer(proxy, PROXIED_TARGET[0], WG_PORT) is None
 
 
 @spec(
@@ -589,13 +564,17 @@ def test_the_nfqueue_table_outlives_a_firewall_reload(proxy: Online) -> None:
     assert router.run(f"nft -a list table {PROXY_NFQUEUE_TABLE}") == before
 
 
-def _udp_answer(online: Online) -> str | None:
-    """Return the address a new UDP flow to the direct target left from.
+def _udp_answer(
+    online: Online, target: str = DIRECT_TARGET[0], source_port: int | None = None
+) -> str | None:
+    """Return the address a new UDP flow to ``target`` left from.
 
-    Return None without an answer.
+    The flow comes from a LAN client's ``source_port``, any port without
+    one. Return None without an answer.
     """
+    options = () if source_port is None else ("--source-port", str(source_port))
     try:
-        return str(online.client().probe("udp", DIRECT_TARGET[0])["address"])
+        return str(online.client().probe("udp", target, *options)["address"])
     except subprocess.CalledProcessError:
         return None
 

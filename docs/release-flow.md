@@ -53,11 +53,16 @@ orbyt-update                 # upgrade to the current release (the other slot, o
 
 - **The local repository** is `/mnt/data/repo`: `releases/<tag>` for the three latest releases and `current` for the newest. apk reads `current`, so packages install with the WAN down; without the data disk apk finds no repository, and the router goes on routing.
 - **Nothing unverified becomes current.** The sync fetches the router's own board's set into `.incoming`, once honk holds the WAN if honk is enabled: the manifest and its signature and the package repository named after the device its board name gives (`friendlyarm,nanopi-r6s` is `friendlyarm_nanopi-r6s`), and the upgrade image the manifest names. The router makes it current only once the manifest's signature verifies with the release keys, the manifest lists the upgrade image and the package indexes, and each of them matches it. An interrupted sync, or a file that differs from the manifest, leaves the previous release current, and what a sync downloaded goes when it ends, whether its release became current or not. `current` changes by one rename over the link, flushed to the disk before the sync reports it, so a power cut leaves one release current or the other.
-- **Nothing unsigned is installed.** sysupgrade refuses an upgrade image without a valid signature of a release key (`REQUIRE_IMAGE_SIGNATURE`), and `orbyt-update` never forces it. The signature's certificate is valid from the moment of signing, so the router's clock must be right: NTP sets it once the WAN is up.
+- **Nothing unsigned is installed.** sysupgrade refuses an upgrade image without a valid signature of a release key (`REQUIRE_IMAGE_SIGNATURE`), also when forced: `sysupgrade -F` and the web interface's "Force upgrade" do not write it, as the A/B image check reports such an image as broken. The signature's certificate is valid from the moment of signing, so the router's clock must be right: NTP sets it once the WAN is up.
 - **Candidates** come only on request: `uci set orbyt-sync.main.channel=candidate && uci commit orbyt-sync`, or once with `orbyt-sync --candidate`.
 - **An older release** of the three kept upgrades like the current one: `sysupgrade /mnt/data/repo/releases/<tag>/targets/*-sysupgrade.tar.gz`. Going back to the other slot needs no upgrade at all: `orbyt-slot switch`.
 
-A dev image (`just build <board> dev`) requires signed upgrades as well; it trusts the key its build made. Force a dev image onto a router of your own with `sysupgrade -F`.
+A dev image (`just build <board> dev`) requires signed upgrades as well; it trusts the key its build made, `${ORBYT_WORKDIR}/openwrt/key-build.pub`, and signs its upgrade image with it. To put a dev image onto a router of your own that runs a release, trust that key there first, under the name ucert looks it up by, then upgrade; or write the dev build's factory image:
+
+```sh
+ssh root@10.0.0.1 'cat >/tmp/dev.pub && cp /tmp/dev.pub "/etc/usign/keys/$(usign -F -p /tmp/dev.pub)"' \
+    <"${ORBYT_WORKDIR}/openwrt/key-build.pub"
+```
 
 ## Setting it up
 

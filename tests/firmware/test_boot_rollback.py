@@ -270,9 +270,11 @@ def test_rollback_after_three_unconfirmed_boots(
     router: Router, upgrade_image: Path
 ) -> None:
     # The new slot inherits a configuration that keeps its web server
-    # off the LAN, so its health check fails every time, quickly.
+    # off the LAN, on both of its ports, so its health check fails every
+    # time, quickly.
     router.run(
         "uci set uhttpd.main.listen_http=127.0.0.1:80"
+        " && uci set uhttpd.main.listen_https=127.0.0.1:443"
         " && uci set orbyt-ab.healthcheck.total=10"
         " && uci set orbyt-ab.healthcheck.interval=5"
         " && uci commit"

@@ -69,8 +69,15 @@ orbyt_ab_erofs_size() {
 # that can write the U-Boot environment where its bootloader reads it: one
 # whose bootloader named no environment has none configured (its preinit), and
 # refuses before anything is written (trial-boot-resilience D3); and not while
-# the running slot is on trial (trial-guards D3).
+# the running slot is on trial (trial-guards D3). An image whose signature the
+# system requires (REQUIRE_IMAGE_SIGNATURE) and does not find valid is broken,
+# 74, which sysupgrade -F and the web interface's forced upgrade do not write:
+# fwtool_check_signature's own failure only makes it invalid, which they do.
 orbyt_ab_check_image() {
+	if ! fwtool_check_signature "$1"; then
+		echo "The image carries no valid signature of a key this system trusts"
+		return 74
+	fi
 	if ! orbyt_ab_dir "$1" >/dev/null; then
 		orbyt_listed=$(orbyt_ab_members "$1" | tr '\n' ' ') || orbyt_listed=
 		echo "Not a single-slot upgrade image (members: ${orbyt_listed:-none})"
