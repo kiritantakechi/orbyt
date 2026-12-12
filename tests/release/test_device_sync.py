@@ -39,7 +39,7 @@ from orbyt_tests.model.trees import linked_copy, replace
 from orbyt_tests.sandbox import releases
 from orbyt_tests.sandbox.internet import RELEASES
 from orbyt_tests.sandbox.net import DIRECT_TARGET, PROXIED_TARGET, PROXY
-from orbyt_tests.services.datapath import as_lifeline, proxy_on
+from orbyt_tests.services.datapath import as_lifeline, proxy_on, wait_proxy_gone
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -274,8 +274,11 @@ def test_the_sync_waits_for_the_proxy(
     tag = stand_in.publish()
     with isp.blocking(RELEASES[1]):
         # honk stays enabled, its datapath gone until it starts again.
+        # The sync starts once the stopped honk's programs are off the
+        # WAN (run 48928587077 started it while they were still there).
         router.run("/etc/init.d/honk stop")
         try:
+            wait_proxy_gone(router)
             router.run(f"rm -f {SYNC_OUT} {SYNC_STATUS}")
             router.detach(f"orbyt-sync >{SYNC_OUT} 2>&1; echo $? >{SYNC_STATUS}")
             until(

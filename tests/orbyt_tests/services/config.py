@@ -140,9 +140,13 @@ class ConfigRepository:
         git.commit(self.directory, message)
 
     def discard(self) -> None:
-        """Drop every change since the last commit."""
+        """Drop every change since the last commit.
+
+        Files the .gitignore keeps out go too: it names only what
+        config-push reads, and config-push refuses some of the rest.
+        """
         git.run(self.directory, "reset", "-q", "--hard")
-        git.run(self.directory, "clean", "-q", "-d", "--force")
+        git.run(self.directory, "clean", "-q", "-d", "-x", "--force")
 
     def trust(self, host: str) -> None:
         """Pin ``host``'s SSH host key, with config-trust.
