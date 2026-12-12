@@ -8,8 +8,8 @@ mark the tests that ``just unit-test`` leaves to ``just test``
 (unit-tests-early D2): ``emulation`` every test whose fixtures read the
 emulator's files of a build, which this plugin marks itself, and
 ``test_environment`` a module that needs orbyt-test-fhs. ``tests/
-pytest.toml`` loads this module as a plugin, so that
-``--strict-markers`` accepts them. See r4s-build-foundation D13.
+pytest.toml`` loads this module as a plugin, so that its strict mode
+accepts them. See r4s-build-foundation D13.
 """
 
 # A runtime import: pluggy evaluates the annotations of hook
@@ -27,7 +27,7 @@ def spec(capability: str, requirement: str, scenario: str) -> pytest.MarkDecorat
 
 
 def pytest_configure(config: pytest.Config) -> None:
-    """Register the markers so that --strict-markers accepts them."""
+    """Register the markers, as pytest's strict mode requires."""
     config.addinivalue_line(
         "markers",
         "spec(capability, requirement, scenario): the scenario this test verifies",
