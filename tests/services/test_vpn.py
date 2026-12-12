@@ -254,6 +254,13 @@ def test_the_tailscale_page_shows_the_node_and_its_peer(
     assert peer["address"] or peer["relay"], peer
 
 
+def _probe_or_none(peer: Netns, host: str) -> dict[str, object] | None:
+    try:
+        return dict(peer.probe("tcp", host))
+    except subprocess.CalledProcessError:
+        return None
+
+
 @spec(
     CAPABILITY,
     "Relation to the transparent proxy",
@@ -275,13 +282,6 @@ def test_tailnet_is_split_by_honk(remote: Online, tailnet: Tailnet) -> None:
         assert seen["address"] == PROXY[0]
     finally:
         tailnet.use_exit_node(on=False)
-
-
-def _probe_or_none(peer: Netns, host: str) -> dict[str, object] | None:
-    try:
-        return dict(peer.probe("tcp", host))
-    except subprocess.CalledProcessError:
-        return None
 
 
 @spec(CAPABILITY, "Mark bit registration", "Check the allocation table")

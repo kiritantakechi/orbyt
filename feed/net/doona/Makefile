@@ -15,9 +15,9 @@ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/Zakkaus/doona/tar.gz/refs/tags/v$(PKG_VERSION)?
 PKG_HASH:=16228a9766096d851f593969cc68495962e052d04358479bd585979b2a0ca30c
 
+PKG_MAINTAINER:=kiritantakechi <kiritantakechi@gmail.com>
 PKG_LICENSE:=GPL-3.0-only
 PKG_LICENSE_FILES:=LICENSE
-PKG_MAINTAINER:=kiritantakechi <kiritantakechi@gmail.com>
 
 PKG_HOST_ONLY:=1
 

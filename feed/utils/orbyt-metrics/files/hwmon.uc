@@ -1,8 +1,8 @@
 // Temperatures of the hwmon devices, named as node_exporter names them
 // (r4s-services D8). On every board, rockchip-thermal registers the SoC's thermal
 // zones there; a system without sensors has no series, which is no failure.
-let root = '/sys/class/hwmon/';
-let chips = fs.lsdir(root);
+const ROOT = '/sys/class/hwmon/';
+let chips = fs.lsdir(ROOT);
 
 if (chips == null)
 	return false;
@@ -13,7 +13,7 @@ let m_crit = gauge('node_hwmon_temp_crit_celsius');
 let m_max = gauge('node_hwmon_temp_max_celsius');
 
 for (let chip in chips) {
-	let dir = root + chip + '/';
+	let dir = ROOT + chip + '/';
 
 	m_chip({ chip, chip_name: oneline(dir + 'name') }, 1);
 

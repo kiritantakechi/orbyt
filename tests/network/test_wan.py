@@ -231,27 +231,18 @@ def _forwarded(router: Router) -> int:
     return int(counted[1])
 
 
-def _carried(online: Online, inet: Netns) -> list[str]:
-    """Return the download's conntrack entries if the flowtable carries.
+def _address(text: str) -> str:
+    """Return an address as the router would read it.
 
-    The flowtable must carry it for a whole reading.
+    That is IPv4 for one mapped into IPv6.
 
-    The flag alone does not tell: the kernel sets it while it tries to
-    add a flow and clears it when that fails, so a flow that never
-    enters the flowtable shows it now and then. The segments of a flow
-    the flowtable carries do not reach the forward hook, while the
-    server goes on receiving them, from the WAN address: untranslated,
-    they would come from the LAN address, which no server socket takes
-    (test-fidelity D2).
+    iperf3 listens on both families at once, so an IPv4 peer shows as
+    ::ffff:<IPv4>.
     """
-    forwarded = _forwarded(online.router)
-    before = _received(inet)
-    until(
-        lambda: _received(inet)[online.wan_address] > before[online.wan_address],
-        timeout=RECEIVED_TIMEOUT,
-        what="segments of the download at the server",
-    )
-    return _offloaded(online.router) if _forwarded(online.router) == forwarded else []
+    address = ipaddress.ip_address(text)
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        address = address.ipv4_mapped
+    return str(address)
 
 
 def _received(inet: Netns) -> Counter[str]:
@@ -275,18 +266,27 @@ def _received(inet: Netns) -> Counter[str]:
     return received
 
 
-def _address(text: str) -> str:
-    """Return an address as the router would read it.
+def _carried(online: Online, inet: Netns) -> list[str]:
+    """Return the download's conntrack entries if the flowtable carries.
 
-    That is IPv4 for one mapped into IPv6.
+    The flowtable must carry it for a whole reading.
 
-    iperf3 listens on both families at once, so an IPv4 peer shows as
-    ::ffff:<IPv4>.
+    The flag alone does not tell: the kernel sets it while it tries to
+    add a flow and clears it when that fails, so a flow that never
+    enters the flowtable shows it now and then. The segments of a flow
+    the flowtable carries do not reach the forward hook, while the
+    server goes on receiving them, from the WAN address: untranslated,
+    they would come from the LAN address, which no server socket takes
+    (test-fidelity D2).
     """
-    address = ipaddress.ip_address(text)
-    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
-        address = address.ipv4_mapped
-    return str(address)
+    forwarded = _forwarded(online.router)
+    before = _received(inet)
+    until(
+        lambda: _received(inet)[online.wan_address] > before[online.wan_address],
+        timeout=RECEIVED_TIMEOUT,
+        what="segments of the download at the server",
+    )
+    return _offloaded(online.router) if _forwarded(online.router) == forwarded else []
 
 
 @spec(

@@ -135,6 +135,49 @@ def test_new_script_without_skeleton_fails(repo: Path) -> None:
 
 @spec(
     CAPABILITY,
+    "Every shell function introduced by its name",
+    "A function without its comment",
+)
+def test_a_function_without_its_comment_fails(repo: Path) -> None:
+    module = repo / "scripts" / "lib" / "core.sh"
+    text = module.read_text(encoding="utf-8")
+    named = "# require_root: fail unless"
+    assert named in text
+    module.write_text(text.replace(named, "# Fail unless"), encoding="utf-8")
+    result = _run(repo, "check.sh", "skeleton")
+    assert result.returncode != 0
+    assert "FAIL  skeleton" in result.stdout
+    assert (
+        "scripts/lib/core.sh: require_root() needs a comment above it"
+        " that starts '# require_root'" in result.stderr
+    ), result.stderr
+
+
+@spec(
+    CAPABILITY,
+    "Init scripts set what rpcd reads where it reads it",
+    "A setting past rpcd's reach",
+)
+def test_an_init_script_s_setting_past_rpcd_s_reach_fails(repo: Path) -> None:
+    script = repo / "feed" / "utils" / "orbyt-sync" / "files" / "etc" / "init.d"
+    script /= "orbyt-sync"
+    text = script.read_text(encoding="utf-8")
+    # Four more lines of the header push USE_PROCD to line 13.
+    header = "# daily as well.\n"
+    assert header in text
+    script.write_text(text.replace(header, header + "#\n" * 4), encoding="utf-8")
+    result = _run(repo, "check.sh", "skeleton")
+    assert result.returncode != 0
+    assert "FAIL  skeleton" in result.stdout
+    where = "feed/utils/orbyt-sync/files/etc/init.d/orbyt-sync"
+    assert (
+        f"{where}: sets USE_PROCD past line 11, where rpcd no longer reads"
+        in result.stderr
+    ), result.stderr
+
+
+@spec(
+    CAPABILITY,
     "Scripts load what they call",
     "Script calls a function it does not load",
 )
@@ -171,6 +214,26 @@ def test_a_library_function_that_nothing_calls_fails(repo: Path) -> None:
     assert result.returncode != 0
     assert "FAIL  modules" in result.stdout
     assert f"scripts/lib/timing.sh: nothing calls {name}" in result.stderr
+
+
+@spec(CAPABILITY, "Modules read top-down", "A helper below its caller")
+def test_a_helper_below_its_caller_fails(repo: Path) -> None:
+    probe = repo / "tests" / "unit" / "test_order_probe.py"
+    probe.write_text(
+        '"""A test above its helper."""\n\n\n'
+        "def test_probe() -> None:\n"
+        "    assert _helper()\n\n\n"
+        "def _helper() -> bool:\n"
+        "    return True\n",
+        encoding="utf-8",
+    )
+    result = _run(repo, "check.sh", "order")
+    assert result.returncode != 0
+    assert "FAIL  order" in result.stdout
+    assert (
+        "tests/unit/test_order_probe.py: _helper comes after test_probe,"
+        " which calls it" in result.stderr
+    ), result.stderr
 
 
 @spec(CAPABILITY, "Layered test harness", "Harness module imports from a higher layer")

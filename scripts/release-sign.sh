@@ -28,6 +28,7 @@ set -eu
 . "$(dirname -- "$0")/lib/core.sh"
 use boards manifest
 
+# usage: fail, naming the arguments the script takes.
 usage() {
 	die "usage: release-sign <build> <signed> --board <board> --channel stable|candidate --sequence <n> --apk-key <file> --fw-key <file> [--keyring <dir>]"
 }
@@ -42,7 +43,8 @@ sequence=
 apk_key=
 fw_key=
 keyring="${REPO_DIR}/feed/utils/orbyt-keyring/files"
-while [ "$#" -ge 2 ]; do
+while [ "$#" -gt 0 ]; do
+	[ "$#" -ge 2 ] || usage
 	case "$1" in
 		--board) board=$2 ;;
 		--channel) channel=$2 ;;
@@ -54,7 +56,7 @@ while [ "$#" -ge 2 ]; do
 	esac
 	shift 2
 done
-[ "$#" -eq 0 ] && [ -n "${board}" ] && [ -n "${channel}" ] && [ -n "${sequence}" ] &&
+[ -n "${board}" ] && [ -n "${channel}" ] && [ -n "${sequence}" ] &&
 	[ -n "${apk_key}" ] && [ -n "${fw_key}" ] || usage
 require_board "${board}"
 case "${channel}" in

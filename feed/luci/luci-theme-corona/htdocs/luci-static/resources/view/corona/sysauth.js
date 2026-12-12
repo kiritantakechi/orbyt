@@ -3,6 +3,7 @@
 
 // The login card's behavior (orbyt-theme D2): focus on the password, and the
 // spinner on the button once the form is on its way.
+
 return view.extend({
 	render() {
 		const form = document.querySelector('#login');

@@ -1,14 +1,14 @@
 #!/bin/sh /etc/rc.common
 # honk: the proxy, bound to the LAN side and the WAN (honk-datapath D4, D5;
-# honk-router-traffic D1, D2). START and STOP come before the rest: rpcd's rc
-# list reads them only near the top of the file.
+# honk-router-traffic D1, D2).
+
 # shellcheck disable=SC2034 # read by /etc/rc.common
 START=99
 # shellcheck disable=SC2034
 STOP=01
 # shellcheck disable=SC2034
 USE_PROCD=1
-#
+
 # honk runs an entry written here around the configuration (option config_file),
 # in a copy of the configuration's directory, /var/run/honk, readable by root
 # alone: honk resolves includes from the entry's directory, so the

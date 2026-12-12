@@ -284,6 +284,21 @@ def test_a_changed_wireguard_port_goes_direct(proxy_everything: Online) -> None:
         assert tunnel.router_endpoint() == f"{online.wan_address}:{MOVED_PORT}"
 
 
+def _udp_answer(
+    online: Online, target: str = DIRECT_TARGET[0], source_port: int | None = None
+) -> str | None:
+    """Return the address a new UDP flow to ``target`` left from.
+
+    The flow comes from a LAN client's ``source_port``, any port without
+    one. Return None without an answer.
+    """
+    options = () if source_port is None else ("--source-port", str(source_port))
+    try:
+        return str(online.client().probe("udp", target, *options)["address"])
+    except subprocess.CalledProcessError:
+        return None
+
+
 @spec(CAPABILITY, "The router's lifelines go direct", "A LAN host on WireGuard's port")
 def test_a_lan_host_on_wireguard_s_port_goes_by_the_rules(proxy: Online) -> None:
     # From WireGuard's port, a target the rules leave direct answers...
@@ -566,21 +581,6 @@ def test_the_nfqueue_table_outlives_a_firewall_reload(proxy: Online) -> None:
     assert router.run(f"nft -a list table {PROXY_NFQUEUE_TABLE}") == before
 
 
-def _udp_answer(
-    online: Online, target: str = DIRECT_TARGET[0], source_port: int | None = None
-) -> str | None:
-    """Return the address a new UDP flow to ``target`` left from.
-
-    The flow comes from a LAN client's ``source_port``, any port without
-    one. Return None without an answer.
-    """
-    options = () if source_port is None else ("--source-port", str(source_port))
-    try:
-        return str(online.client().probe("udp", target, *options)["address"])
-    except subprocess.CalledProcessError:
-        return None
-
-
 def _goes_direct_again(online: Online) -> None:
     """Retry a new UDP flow, as a client does, until one is answered.
 
@@ -692,6 +692,21 @@ def test_honk_listens_only_for_dns_on_loopback(proxy: Online) -> None:
     assert local == {"127.0.0.1:5353"}, listening
 
 
+@contextmanager
+def _pinning(router: Router) -> Generator[None]:
+    """Have honk's CPU pinning on and committed within the context."""
+    router.run("uci set honk.config.cpu_pinning=1 && uci commit honk")
+    try:
+        yield
+    finally:
+        router.run("uci set honk.config.cpu_pinning=0 && uci commit honk")
+
+
+def _affinity(router: Router) -> int:
+    """Return honk's CPU affinity mask."""
+    return int(router.run("taskset -p $(pidof honk-core)").split()[-1], 16)
+
+
 @spec(CAPABILITY, "Optional CPU pinning", "Enable CPU pinning")
 def test_cpu_pinning_takes_the_big_cores(proxy_restored: Online, board: Board) -> None:
     router = proxy_restored.router
@@ -748,21 +763,6 @@ def test_every_restart_keeps_honk_pinned(proxy_restored: Online, board: Board) -
         assert affinities == [big] * PINNED_RESTARTS, [
             f"{mask:x}" for mask in affinities
         ]
-
-
-@contextmanager
-def _pinning(router: Router) -> Generator[None]:
-    """Have honk's CPU pinning on and committed within the context."""
-    router.run("uci set honk.config.cpu_pinning=1 && uci commit honk")
-    try:
-        yield
-    finally:
-        router.run("uci set honk.config.cpu_pinning=0 && uci commit honk")
-
-
-def _affinity(router: Router) -> int:
-    """Return honk's CPU affinity mask."""
-    return int(router.run("taskset -p $(pidof honk-core)").split()[-1], 16)
 
 
 @pytest.fixture
