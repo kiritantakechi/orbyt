@@ -12,6 +12,6 @@
 
 ## 2. Verification
 
-- [ ] 2.1 Dependabot's first run on main.
+- [x] 2.1 Dependabot's first run on main.
 
-  Verify: Dependabot's log for `nix` and `uv` shows no configuration error.
+  Verify: Dependabot's log for `nix` and `uv` shows no configuration error. Runs 49058201826 and 49058201832 on 8d1a6bb checked every flake input and every package of `tests/uv.lock`; the cooldown held back two nixpkgs heads and one nixpkgs-unstable head.

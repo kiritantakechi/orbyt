@@ -54,7 +54,7 @@ Every shell script SHALL be organized in the same order:
 - **THEN** a matching unmount command also exists, and the two are named symmetrically
 
 ### Requirement: One command to check and format
-`just check` SHALL run all formatters and static checks in check-only mode, without modifying anything; `just fmt` SHALL format all files. Both SHALL run on macOS and Linux. CI SHALL run `just check` on every push and fail if it does not pass.
+`just check` SHALL run all formatters and static checks in check-only mode, without modifying anything; `just fmt` SHALL format all files. Both SHALL run on Linux and on macOS on Apple silicon. CI SHALL run `just check` on every push and fail if it does not pass.
 
 #### Scenario: Format then check
 - **WHEN** `just fmt` runs first, then `just check`
@@ -93,7 +93,7 @@ The device code of this project SHALL handle JSON, ubus and uci data in ucode: t
 - **THEN** the check fails, and names the file and line
 
 ### Requirement: Python on the free-threaded interpreter
-The tests' Python SHALL run on free-threaded CPython 3.15, managed by uv, with its tools (ruff, ty, pytest) pinned to exact versions. Once the tests' environment has imported its dependencies, the GIL SHALL still be disabled: a dependency that turns it back on fails the tests.
+The tests' Python SHALL run on free-threaded CPython 3.15, managed by uv, with its tools (ruff, ty, tach, pytest) pinned to exact versions and every other dependency locked at a release at least a week old. Once the tests' environment has imported its dependencies, the GIL SHALL still be disabled: a dependency that turns it back on fails the tests.
 
 #### Scenario: A dependency turns the GIL back on
 - **WHEN** the tests' Python imports every dependency the tests use
@@ -105,3 +105,10 @@ The tests' Python SHALL run on free-threaded CPython 3.15, managed by uv, with i
 #### Scenario: A preinit hook badly indented
 - **WHEN** a shell hook of the image that its name does not mark as shell (a preinit hook) is indented against shfmt's style
 - **THEN** `just check` fails on it, and `just fmt` fixes it
+
+### Requirement: Text I/O names its encoding
+Every text file the tests' Python reads or writes, and every process whose input or output it handles as text, SHALL name its encoding. A test or harness module that relies on the default encoding SHALL fail its test, whatever the interpreter's UTF-8 mode; a dependency's own reliance on it SHALL not fail the tests.
+
+#### Scenario: A test writes text without naming its encoding
+- **WHEN** a unit test writes a text file without naming its encoding
+- **THEN** the test fails, and its report names the default encoding's warning

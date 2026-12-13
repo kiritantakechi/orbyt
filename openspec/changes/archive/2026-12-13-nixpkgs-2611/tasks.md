@@ -36,6 +36,6 @@
 
   Verify: CI's `host-toolchain` (run 48908024535) builds the host tools, the cross toolchain and Go's and Rust's anew. A cloud build compiled every host tool, then its container was recycled.
 
-- [ ] 2.4 CI on the branch.
+- [x] 2.4 CI on the branch.
 
-  Verify: the host stage builds anew; every job passes on both boards; the run is recorded in `docs/ci.md`.
+  Verify: the host stage builds anew; every job passes on both boards; the run is recorded in `docs/ci.md`. Run 49031798891 on 1ef15c1, after 48908024535 built the host stage anew.
