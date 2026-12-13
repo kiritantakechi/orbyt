@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Any, cast
 import pytest
 
 from orbyt_tests import spec
-from orbyt_tests.device.privileges import privileges
+from orbyt_tests.device.privileges import daemon, privileges
 from orbyt_tests.device.router import SSH_PORT
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox.net import DIRECT_TARGET, PROXIED_TARGET, PROXY, WAN_DEVICE
@@ -713,7 +713,7 @@ def test_honk_listens_only_for_dns_on_loopback(proxy: Online) -> None:
 )
 def test_honk_holds_its_datapath_s_capabilities_alone(proxy: Online) -> None:
     router = proxy.router
-    held = privileges(router, int(router.run("pidof honk-core")))
+    held = privileges(router, daemon(router, "honk"))
     assert held.users == (0, 0, 0, 0)
     assert held.effective == held.permitted == DATAPATH_CAPABILITIES
     assert held.bounding == DATAPATH_CAPABILITIES

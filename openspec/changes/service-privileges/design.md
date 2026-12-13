@@ -12,7 +12,7 @@
 
 Each daemon gets `procd_add_jail <name>` with no namespace option: ujail then makes no namespace and only drops privileges, and runs the daemon as its child, which procd's instance process id (ujail's) does not name. ujail starts only with a namespace, a capability set or a seccomp filter to apply, so every daemon has a capability file, an empty one for cloudflared. ujail gives the daemon the instance's environment variables alone, which procd names on ujail's command line (names, not values, so a token stays off every command line) and passes in ujail's own environment; there is no `PATH`. Neither daemon runs a program by name on the paths it takes here: honk falls back to `sysctl` only where `/proc/sys` cannot be written, tailscaled names `ip` only in its tests and runs `/sbin/modprobe` by its path, and the shell of `honk-start` has a default `PATH` of its own.
 
-The tests read a daemon's privileges from `/proc/<pid>/status`, finding honk and tailscaled by name and the connector as its jail's child.
+The tests read a daemon's privileges from `/proc/<pid>/status`, finding each daemon as its jail's child: by name, busybox's `pidof` also finds a process that runs the same file, as tailscale's CLI does tailscaled's.
 
 Alternatives: `user` and `group` without a jail drop cloudflared's capabilities too, but set no `no_new_privs` and leave honk's and tailscaled's sets whole; systemd-style hardening has no equivalent in procd.
 
