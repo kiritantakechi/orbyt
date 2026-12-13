@@ -1,6 +1,7 @@
 """firmware/kernel: what the kernel is built with.
 
-Version, BTF, BPF and cgroup v2, built-in filesystems, BBRv3, vermagic.
+Version, BTF, BPF and cgroup v2, built-in filesystems, BBRv3 beside
+BBRv1, vermagic.
 """
 
 import re
@@ -21,11 +22,14 @@ if TYPE_CHECKING:
 
 CAPABILITY = "firmware/kernel"
 PATCHES = REPO_DIR / "patches" / "openwrt"
-BBR3_ONLY_SYMBOLS = ("bbr_skb_marked_lost", "bbr_tso_segs")
 KERNEL_PATCH_DIR = re.compile(
     r"^target/linux/[^/]+/(patches|hack|pending|backport)-[0-9.]+/"
 )
 BBR3_PATCH = re.compile(r"^target/linux/generic/hack-[0-9.]+/960-bbr3-")
+# The sources of BBRv1, as mainline has it, and of BBRv3, which the
+# BBRv3 set adds.
+BBR_SOURCE = "net/ipv4/tcp_bbr.c"
+BBR3_SOURCE = "net/ipv4/tcp_bbr3.c"
 BPF_OBJECT = scratch("orbyt_pass.o")
 # How long the router may take to connect to its own web server.
 CONNECT_TIMEOUT = 30
@@ -156,10 +160,14 @@ def test_port_drivers_registered(router: Router, board: Board) -> None:
     "Check congestion control settings",
 )
 def test_bbr3_is_the_default(router: Router) -> None:
-    assert router.run("sysctl -n net.ipv4.tcp_congestion_control") == "bbr"
+    assert router.run("sysctl -n net.ipv4.tcp_congestion_control") == "bbr3"
     assert router.run("sysctl -n net.core.default_qdisc") == "fq"
-    symbols = set(router.run("awk '{ print $3 }' /proc/kallsyms").split())
-    assert set(BBR3_ONLY_SYMBOLS) <= symbols
+
+
+@spec(CAPABILITY, "BBRv3 as default congestion control", "BBRv1 stays available")
+def test_bbr_stays_available(router: Router) -> None:
+    available = router.run("sysctl -n net.ipv4.tcp_available_congestion_control")
+    assert {"bbr", "bbr3"} <= set(available.split()), available
 
 
 @spec(
@@ -176,20 +184,32 @@ def test_local_connection_uses_bbr(router: Router) -> None:
         timeout=CONNECT_TIMEOUT,
         what="the router's connection to its web server",
     )
-    assert re.search(r"\bbbr\b", info), info
+    assert re.search(r"\bbbr3\b", info), info
+
+
+def _changed(prefix: str) -> set[str]:
+    # The files the series' diffs change, or with prefix "+", the files
+    # the kernel patches it adds change.
+    return {
+        line.split()[3].removeprefix("b/")
+        for patch in PATCHES.glob("*.patch")
+        for line in patch.read_text(encoding="utf-8").splitlines()
+        if line.startswith(f"{prefix}diff --git ")
+    }
 
 
 @spec(CAPABILITY, "BBRv3 is the only kernel source change", "Audit kernel patches")
 def test_only_bbr3_patches_the_kernel() -> None:
-    changed = {
-        line.split()[3].removeprefix("b/")
-        for patch in PATCHES.glob("*.patch")
-        for line in patch.read_text(encoding="utf-8").splitlines()
-        if line.startswith("diff --git ")
-    }
-    kernel = {path for path in changed if KERNEL_PATCH_DIR.match(path)}
+    kernel = {path for path in _changed("") if KERNEL_PATCH_DIR.match(path)}
     assert kernel
     assert {path for path in kernel if not BBR3_PATCH.match(path)} == set()
+
+
+@spec(CAPABILITY, "BBRv3 is the only kernel source change", "Audit BBRv1's source")
+def test_bbr_source_stays_mainline() -> None:
+    kernel = _changed("+")
+    assert BBR3_SOURCE in kernel
+    assert BBR_SOURCE not in kernel
 
 
 @spec(CAPABILITY, "Standard vermagic", "Install a kmod from the same build")

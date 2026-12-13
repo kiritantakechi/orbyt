@@ -3,19 +3,20 @@
 It is merged only after the upgrade drill.
 
 scripts/upstream-bump.sh runs against local repositories standing in for
-the upstreams of upstream.lock; scripts/patch.sh against one the patch
-queue does not apply to. The bump workflow's step that opens the pull
-request runs in a clone of a local repository standing in for GitHub's,
-with a gh that records its calls; the drill check's step runs as
-build.yml has it. The drill tests (marked drill) are what CI's
-upgrade-drill job runs with the production keys and the latest stable
-release as the base; here, and in system-test, they run with the
-session's keys and this build as the base.
+the upstreams of upstream.lock; scripts/patch.sh, with the BBRv3 patch
+alone in its series, against one it does not apply to. The bump
+workflow's step that opens the pull request runs in a clone of a local
+repository standing in for GitHub's, with a gh that records its calls;
+the drill check's step runs as build.yml has it. The drill tests (marked
+drill) are what CI's upgrade-drill job runs with the production keys and
+the latest stable release as the base; here, and in system-test, they
+run with the session's keys and this build as the base.
 """
 
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 from typing import TYPE_CHECKING, Any, cast
@@ -53,7 +54,7 @@ NAMES = tuple(BUMPS)
 # The upstreams the weekly bump checks, and those it leaves.
 WEEKLY = tuple(name for name in NAMES if BUMPS[name] == "weekly")
 REVIEWED = tuple(name for name in NAMES if BUMPS[name] == "reviewed")
-BBR_PATCH = "patches/openwrt/0001-generic-6.18-add-TCP-BBRv3.patch"
+BBR_PATCH = "patches/openwrt/0061-kernel-add-TCP-BBRv3-as-its-own-module-tcp_bbr3.patch"
 DRILL_BASE = REPO_DIR / "scripts" / "drill-base.sh"
 WORKFLOWS = REPO_DIR / ".github" / "workflows"
 # The day a bump runs on, and so its branch.
@@ -491,14 +492,35 @@ def test_a_bump_s_pull_request_run_builds_nothing_and_reports_no_drill_check() -
         assert ("its branch's push run reports" in result.stderr) == bump
 
 
+def _preimage(patch: Path, root: Path) -> None:
+    """Write under ``root`` the files ``patch`` changes, as it expects.
+
+    A file holds the context and removed lines of its hunks, in order:
+    enough for ``git apply`` to find every hunk.
+    """
+    for diff in re.split(r"(?m)^diff --git ", patch.read_text(encoding="utf-8"))[1:]:
+        old = re.search(r"(?m)^--- a/(.+)$", diff)
+        if old is None:
+            continue  # a file the patch adds
+        lines: list[str] = []
+        hunk = False
+        for line in diff.splitlines():
+            hunk = hunk or line.startswith("@@")
+            if hunk and line[:1] in ("", " ", "-"):
+                lines.append(line[1:])
+        target = root / old.group(1)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
+
+
 def _patch_step(
     tmp_path: Path, change: Callable[[Path], object]
 ) -> subprocess.CompletedProcess[str]:
     """Run the patch step on an openwrt commit that ``change`` made.
 
     ``change`` changes the openwrt repository's tree, which is then
-    committed; a copy of this repository's scripts and patches pins that
-    commit.
+    committed; a copy of this repository's scripts, with the BBRv3 patch
+    alone in the openwrt series, pins that commit.
     """
     _upstreams(tmp_path, commits=1)
     openwrt = tmp_path / "openwrt"
@@ -506,8 +528,9 @@ def _patch_step(
     git.run(openwrt, "add", ".")
     git.run(openwrt, "commit", "-q", "-m", "upstream's change")
     repository = tmp_path / "repository"
-    for part in ("scripts", "patches"):
-        shutil.copytree(REPO_DIR / part, repository / part)
+    shutil.copytree(REPO_DIR / "scripts", repository / "scripts")
+    (repository / BBR_PATCH).parent.mkdir(parents=True)
+    shutil.copy(REPO_DIR / BBR_PATCH, repository / BBR_PATCH)
     heads = {name: git.run(tmp_path / name, "rev-parse", "HEAD") for name in NAMES}
     _write_lock(tmp_path, repository / "upstream.lock", heads)
     # A tree as fetch leaves it: the pinned commit checked out.
@@ -529,12 +552,14 @@ def _patch_step(
 def test_a_patch_that_does_not_apply_is_named(tmp_path: Path) -> None:
     def own_bbr(openwrt: Path) -> None:
         # openwrt took a BBR patch of its own, under the name ours adds.
-        taken = openwrt / next(
-            line.removeprefix("+++ b/")
-            for line in (REPO_DIR / BBR_PATCH).read_text(encoding="utf-8").splitlines()
-            if line.startswith("+++ b/")
+        _preimage(REPO_DIR / BBR_PATCH, openwrt)
+        added = re.search(
+            r"(?m)^--- /dev/null\n\+\+\+ b/(.+)$",
+            (REPO_DIR / BBR_PATCH).read_text(encoding="utf-8"),
         )
-        taken.parent.mkdir(parents=True)
+        assert added is not None
+        taken = openwrt / added.group(1)
+        taken.parent.mkdir(parents=True, exist_ok=True)
         taken.write_text("upstream's own\n", encoding="utf-8")
 
     result = _patch_step(tmp_path, own_bbr)
@@ -549,13 +574,12 @@ def test_a_patch_that_does_not_apply_is_named(tmp_path: Path) -> None:
     "Upstream made a patch's change",
 )
 def test_a_patch_upstream_made_is_named_as_such(tmp_path: Path) -> None:
-    # openwrt took our BBR patch as it is.
-    result = _patch_step(
-        tmp_path,
-        lambda openwrt: git.run(
-            openwrt, "apply", "--whitespace=nowarn", str(REPO_DIR / BBR_PATCH)
-        ),
-    )
+    def our_bbr(openwrt: Path) -> None:
+        # openwrt took our BBR patch as it is.
+        _preimage(REPO_DIR / BBR_PATCH, openwrt)
+        git.run(openwrt, "apply", "--whitespace=nowarn", str(REPO_DIR / BBR_PATCH))
+
+    result = _patch_step(tmp_path, our_bbr)
     assert result.returncode != 0
     assert (
         f"patch does not apply: {BBR_PATCH}: upstream has its change" in result.stderr
