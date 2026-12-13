@@ -111,6 +111,11 @@ release-publish release:
 upstream-bump description *args:
     scripts/upstream-bump.sh "$@"
 
+# Report the pins upstream.lock does not hold against upstream's newest (Markdown)
+[group('release')]
+pin-audit *args:
+    scripts/pin-audit.sh "$@"
+
 # Push an upstream bump's branch and open its pull request from upstream-bump's text (CI only)
 [group('release')]
 bump-open description:

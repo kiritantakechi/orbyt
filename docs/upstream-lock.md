@@ -40,3 +40,18 @@ A `reviewed` source, daeuniverse's feed, whose packages run as root beside honk 
 ```sh
 just upstream-bump /tmp/pull-request.md --source daeuniverse
 ```
+
+## The other pins
+
+The lock holds the four upstream repositories alone. Dependabot proposes the flake's inputs, the tests' Python packages and the actions (`.github/dependabot.yml`). The rest are pinned by hand:
+
+- the sources the feed's packages fetch by tag (honk, einat, bpf-linker, doona, the zsh plugins);
+- pnpm (doona's Makefile);
+- Rust (`patches/packages/*-rust-update-to-*.patch`);
+- the `reviewed` source.
+
+`just pin-audit` reports them against upstream. It prints a Markdown table with ours, upstream's newest tag of the same form (a pre-release only for a pin that is one) and the newer tag's date. doona and bpf-linker are compared with what honk's pinned tag names in `.github/ci/pins.env`, and pnpm with doona's `packageManager`, not with their newest releases: they follow honk (`docs/supply-chain/honk.md`). The weekly bump runs it after the bump: the report is in the run's summary, and below the pull request's text when upstream moved. Moving a pin is a pull request of its own, with the review its supply-chain document asks for.
+
+```sh
+just pin-audit
+```
