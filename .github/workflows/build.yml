@@ -472,7 +472,7 @@ jobs:
             paths: firmware/test_boot_rollback.py firmware/test_health_check.py
           - name: system
             paths: >-
-              build firmware/test_base_system.py firmware/test_kernel.py
+              build firmware/test_base_system.py firmware/test_kernel.py firmware/test_key_exchange.py
               firmware/test_rootfs.py firmware/test_toolchain.py firmware/test_web_theme.py
               firmware/test_web_pages.py quality testing unit
           - name: network

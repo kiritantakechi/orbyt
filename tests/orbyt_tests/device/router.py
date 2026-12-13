@@ -259,17 +259,21 @@ class Router:
             f"root@{self.address}",
         ]
 
-    def reachable(self, timeout: int = REACHABLE_TIMEOUT) -> bool:
+    def reachable(
+        self, timeout: int = REACHABLE_TIMEOUT, *, key_exchange: str = ""
+    ) -> bool:
         """Return whether the router takes a new SSH connection in time.
 
-        The connection must open within ``timeout`` and run a command.
+        The connection must open within ``timeout`` and run a command,
+        its client offering ``key_exchange`` alone when one is named.
 
         A fresh connection, apart from labgrid's, which waits two
         minutes for one.
         """
+        offered = ("-o", f"KexAlgorithms={key_exchange}") if key_exchange else ()
         try:
             subprocess.run(
-                [*self._ssh("-o", f"ConnectTimeout={timeout}"), "true"],
+                [*self._ssh("-o", f"ConnectTimeout={timeout}", *offered), "true"],
                 capture_output=True,
                 check=True,
                 timeout=2 * timeout,

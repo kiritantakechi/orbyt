@@ -179,6 +179,10 @@ The WAN's addresses change with every PPPoE session, so the router keeps records
 
 A service updates its record when the WAN comes up and when its address changes, and checks every ten minutes besides. It reads the address the record holds from Cloudflare's API, so a proxied record works too, and writes nothing while the record is current. The token is in `/etc/config/ddns`, which root alone reads, and in no command line or log (patches to ddns-scripts, `docs/patches.md`); each service's log is `/var/log/ddns/<service>.log`.
 
+## Key exchange
+
+The router's TLS is OpenSSL's (key-exchange): the web server and uclient-fetch through ustream-ssl, apk, curl, wget and ttyd all use it, and mbedTLS, OpenWrt's default, is not in the image. Each offers and takes X25519MLKEM768 first, the hybrid of X25519 and ML-KEM-768, so that traffic recorded now cannot be read once a quantum computer breaks X25519: a browser that offers it gets it from LuCI over HTTPS, and a server that takes it gets it from the release sync, dynamic DNS and acme.sh. A peer without it still connects, over X25519. SSH takes mlkem768x25519-sha256, which OpenSSH asks for first since 10.0, and sntrup761x25519-sha512, OpenSSH 9's first choice. Signatures are not post-quantum: the certificates and the host key are what they were. tailscaled, cloudflared and honk keep TLS of their own.
+
 ## Certificates
 
 The router can hold a publicly trusted certificate for a name of its own and serve LuCI over HTTPS with it: acme.sh under OpenWrt's ACME wrapper, under Services → ACME certificates in LuCI. It proves the name by the DNS-01 challenge at Cloudflare, a TXT record it creates and removes with the API token dynamic DNS uses, so nothing listens to the internet for it. The image starts with no certificate; the private repository's template (`uci/acme.uci.tmpl`, `docs/ops.md`) holds one, `router`, off. To turn it on:
