@@ -140,7 +140,7 @@ return view.extend({
 			return true;
 		};
 
-		o = s.option(form.DummyValue, 'inbound_mark', _('Inbound mark'),
+		s.option(form.DummyValue, 'inbound_mark', _('Inbound mark'),
 			_('The mark einat sets on what it translates back inward. The firewall accepts exactly those packets, and the mark allocation table reserves it: it is not changed here.'));
 
 		return m.render();
