@@ -11,13 +11,14 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
+from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox import acme
 from orbyt_tests.sandbox.internet import REGISTRY
 from orbyt_tests.sandbox.isp import RESOLVER
 from orbyt_tests.sandbox.net import ip
 
 if TYPE_CHECKING:
-    from orbyt_tests.sandbox.net import Network
+    from orbyt_tests.sandbox.net import Netns, Network
 
 # namespace -> (addresses on eth1 for isp / eth0 otherwise, default
 # gateways)
@@ -55,6 +56,8 @@ INTERNET = frozendict(
         ),
     }
 )
+# How long a link going away may take to leave sysfs.
+SYSFS_TIMEOUT = 10
 
 
 @pytest.mark.parametrize("name", INTERNET)
@@ -70,14 +73,34 @@ def test_internet_hosts_have_their_addresses_and_routes(
         assert route[:3] == ["default", "via", gateway]
 
 
+def _link_views(netns: Netns) -> tuple[set[str], set[str]]:
+    """Return the links ip shows in ``netns`` and those of its sysfs."""
+    shown = netns.run("ip", "-o", "link", "show")
+    links = {line.split(": ")[1].split("@")[0] for line in shown.splitlines()}
+    return links, set(netns.run("ls", "/sys/class/net").split())
+
+
+def _views_agree(netns: Netns) -> bool:
+    """Return whether ip and sysfs show ``netns`` the same links."""
+    shown, held = _link_views(netns)
+    return shown == held
+
+
 @pytest.mark.parametrize("name", INTERNET)
 def test_internet_hosts_see_their_own_links_in_sysfs(
     network: Network, name: str
 ) -> None:
     # tailscaled on ts-peer opens its TUN's queues under /sys/class/net.
-    shown = network[name].run("ip", "-o", "link", "show")
-    links = {line.split(": ")[1].split("@")[0] for line in shown.splitlines()}
-    assert set(network[name].run("ls", "/sys/class/net").split()) == links
+    # A link going away, such as the PPP link of a session the ISP ends,
+    # leaves ip's list before sysfs: the two agree once it is gone.
+    netns = network[name]
+    until(
+        lambda: _views_agree(netns),
+        timeout=SYSFS_TIMEOUT,
+        every=0.2,
+        what=f"{name}'s own links in its sysfs",
+        notes=lambda: [f"ip, sysfs: {_link_views(netns)}"],
+    )
 
 
 def test_isp_forwards_between_internet_hosts(network: Network) -> None:
