@@ -25,7 +25,7 @@
 
 Openwrt patch 0061 adds the thirteen commits as `hack-6.18/960-bbr3-01` to `-13`, each with its author, date and message, made with `git format-patch` from a tree of 6.18.66 with OpenWrt's generic and rockchip patches applied. Each port is noted in its message, in brackets, before the porter's sign-off:
 
-- 6.18 keeps the rate sample code in `net/ipv4/tcp_rate.c`, which 7.1 moved into `tcp_input.c` and `tcp_output.c`: the hunks go there, and `tcp_set_tx_in_flight()` is defined there and declared in `tcp.h` for `tcp_write_xmit()` (01–04).
+- 6.18 keeps the rate sample code in `net/ipv4/tcp_rate.c`, which 7.1 moved into `tcp_input.c` and `tcp_output.c`: the hunks go there, and `tcp_set_tx_in_flight()` is defined there and declared in `tcp.h` for `tcp_write_xmit()` (02–04).
 - 6.18 has no `cwnd_event_tx_start()` callback: `bbr3_cwnd_event()` takes `CA_EVENT_TX_START`, as 6.18's `bbr_cwnd_event()` does, and `bbr3_cwnd_event_tx_start()` becomes a helper without a kfunc entry (13).
 - Context only: `struct tcp_congestion_ops`'s order (06), `tcp_disconnect()`'s reset of `rcv_collapse_credit` (09), `tcp_ack()`'s test of `tlp_high_seq` without `unlikely()` (12).
 

@@ -164,18 +164,12 @@ def test_bbr3_is_the_default(router: Router) -> None:
     assert router.run("sysctl -n net.core.default_qdisc") == "fq"
 
 
-@spec(CAPABILITY, "BBRv3 as default congestion control", "BBRv1 stays available")
-def test_bbr_stays_available(router: Router) -> None:
-    available = router.run("sysctl -n net.ipv4.tcp_available_congestion_control")
-    assert {"bbr", "bbr3"} <= set(available.split()), available
-
-
 @spec(
     CAPABILITY,
     "BBRv3 as default congestion control",
     "Router-originated connections use BBR",
 )
-def test_local_connection_uses_bbr(router: Router) -> None:
+def test_local_connection_uses_bbr3(router: Router) -> None:
     # Hold a connection from the router to its own web server open, then
     # look at it once it is established.
     router.run("(sleep 60 | nc 127.0.0.1 80) >/dev/null 2>&1 &")
@@ -187,30 +181,37 @@ def test_local_connection_uses_bbr(router: Router) -> None:
     assert re.search(r"\bbbr3\b", info), info
 
 
-def _changed(prefix: str) -> set[str]:
-    """Return the files the openwrt series' diffs change.
+@spec(CAPABILITY, "BBRv3 as default congestion control", "BBRv1 stays available")
+def test_bbr_stays_available(router: Router) -> None:
+    available = router.run("sysctl -n net.ipv4.tcp_available_congestion_control")
+    assert {"bbr", "bbr3"} <= set(available.split()), available
 
-    With ``prefix`` ``+``, the files that the kernel patches it adds
-    change.
+
+def _changed(*, nested: bool = False) -> set[str]:
+    """Return the files that the openwrt series changes.
+
+    With ``nested``, the files that the patches it adds change instead,
+    such as the kernel's.
     """
+    header = "+diff --git " if nested else "diff --git "
     return {
         line.split()[3].removeprefix("b/")
         for patch in PATCHES.glob("*.patch")
         for line in patch.read_text(encoding="utf-8").splitlines()
-        if line.startswith(f"{prefix}diff --git ")
+        if line.startswith(header)
     }
 
 
 @spec(CAPABILITY, "BBRv3 is the only kernel source change", "Audit kernel patches")
 def test_only_bbr3_patches_the_kernel() -> None:
-    kernel = {path for path in _changed("") if KERNEL_PATCH_DIR.match(path)}
+    kernel = {path for path in _changed() if KERNEL_PATCH_DIR.match(path)}
     assert kernel
     assert {path for path in kernel if not BBR3_PATCH.match(path)} == set()
 
 
 @spec(CAPABILITY, "BBRv3 is the only kernel source change", "Audit BBRv1's source")
 def test_bbr_source_stays_mainline() -> None:
-    kernel = _changed("+")
+    kernel = _changed(nested=True)
     assert BBR3_SOURCE in kernel
     assert BBR_SOURCE not in kernel
 
