@@ -28,6 +28,6 @@
 
 ## 4. Verification
 
-- [ ] 4.1 CI on the branch: every suite on both boards.
+- [x] 4.1 CI on the branch: every suite on both boards.
 
-  Verify: every job passes; the run is recorded in `docs/ci.md`.
+  Verify: every job passes; the run is recorded in `docs/ci.md`. Run 49031798891 on 1ef15c1.

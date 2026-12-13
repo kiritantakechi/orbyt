@@ -173,6 +173,13 @@ Every action that the workflows and the repository's own actions use SHALL be na
 - **WHEN** the workflows, the repository's own actions and Dependabot's configuration are inspected
 - **THEN** every action from outside the repository is named by a 40-character commit SHA with its release as a comment, and Dependabot watches the workflows and every local action with a cooldown of at least seven days
 
+### Requirement: The locks proposed weekly
+Dependabot SHALL propose, once a week and each in one pull request, newer inputs of the flake (`flake.lock`) and newer packages of the tests (`tests/uv.lock`), as for the actions, each at least seven days old. `upstream.lock` SHALL move by the weekly bump alone (release/upstream-bump).
+
+#### Scenario: Dependabot's updates of the locks
+- **WHEN** Dependabot's configuration is inspected
+- **THEN** it watches the flake at the repository's root and the tests' project in `tests/`, weekly, every dependency of each in one group, with a cooldown of at least seven days
+
 ### Requirement: No credential left in a checkout
 Every checkout of the workflows SHALL leave no credential in the repository's git configuration, so that no later step, build script or test reads a token from it. A step that pushes SHALL be the only step given its token.
 
