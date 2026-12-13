@@ -409,6 +409,201 @@ def test_a_bump_run_again_keeps_the_branch(tmp_path: Path, pulls: str) -> None:
     assert len(created) == (0 if pulls else 1)
 
 
+# The pins of a repository the pin audit reads (pin-audit D1): honk's
+# tag, doona and einat by their versions, doona's pnpm.
+PIN_FEED = frozendict(
+    {
+        "honk": (
+            "HONK_TAG:=v0.1.0-beta.7\n"
+            "PKG_SOURCE_URL:=https://codeload.github.com/daeuniverse/honk"
+            "/tar.gz/refs/tags/$(HONK_TAG)?\n"
+        ),
+        "doona": (
+            "PKG_VERSION:=0.1.0-rc.7\n"
+            "PKG_SOURCE_URL:=https://codeload.github.com/Zakkaus/doona"
+            "/tar.gz/refs/tags/v$(PKG_VERSION)?\n"
+            "PNPM_VERSION:=11.15.1\n"
+        ),
+        "einat": (
+            "PKG_VERSION:=0.2.0\n"
+            "PKG_SOURCE_URL:=https://codeload.github.com/EHfive/einat-ebpf"
+            "/tar.gz/refs/tags/v$(PKG_VERSION)?\n"
+        ),
+    }
+)
+# The report's columns.
+PIN_COLUMNS = ("pin", "ours", "upstream", "state")
+# What honk's pinned tag pins of doona, and doona's of pnpm.
+HONK_PINS = "BPF_LINKER_VERSION=0.11.0\nDOONA_VERSION=0.1.0-rc.7\n"
+DOONA_PACKAGE = '{"packageManager": "pnpm@11.15.1+sha512.0123"}\n'
+
+
+def _tagged(github: Path, name: str, tags: dict[str, dict[str, str]]) -> None:
+    """Make the GitHub stand-in of the repository ``name``.
+
+    Each of ``tags`` names a commit of its own that holds the files it
+    maps, by their paths.
+    """
+    repository = github / f"{name}.git"
+    repository.mkdir(parents=True)
+    git.run(repository, "init", "-q", "-b", "main")
+    for tag, files in tags.items():
+        for path, content in files.items():
+            (repository / path).parent.mkdir(parents=True, exist_ok=True)
+            (repository / path).write_text(content, encoding="utf-8")
+        git.run(repository, "add", "-A")
+        _commit(repository, tag)
+        git.run(repository, "tag", tag)
+
+
+def _pin_audit(
+    tmp_path: Path, tags: dict[str, dict[str, dict[str, str]]]
+) -> dict[str, list[str]]:
+    """Run pin-audit.sh on a repository of PIN_FEED's pins.
+
+    GitHub is a directory of stand-ins, one for each repository ``tags``
+    names, with those tags. Return the report's rows by their pins: the
+    cells after the first.
+    """
+    root = tmp_path / "root"
+    for package, makefile in PIN_FEED.items():
+        (root / "feed" / "net" / package).mkdir(parents=True)
+        (root / "feed" / "net" / package / "Makefile").write_text(
+            makefile, encoding="utf-8"
+        )
+    (root / "upstream.lock").write_text(
+        f"openwrt https://github.com/openwrt/openwrt.git {'0' * 40} 1 weekly\n",
+        encoding="utf-8",
+    )
+    github = tmp_path / "github"
+    for name, tagged in tags.items():
+        _tagged(github, name, tagged)
+    result = subprocess.run(
+        [REPO_DIR / "scripts" / "pin-audit.sh", "--root", root],
+        capture_output=True,
+        encoding="utf-8",
+        check=True,
+        env={
+            **os.environ,
+            **git.IDENTITY,
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": f"url.{github.as_uri()}/.insteadOf",
+            "GIT_CONFIG_VALUE_0": "https://github.com/",
+        },
+    )
+    rows = (line.strip("|").split(" | ") for line in result.stdout.splitlines())
+    return {
+        cells[0].strip(): [cell.strip() for cell in cells[1:]]
+        for cells in rows
+        if len(cells) == len(PIN_COLUMNS)
+    }
+
+
+@spec(CAPABILITY, "A weekly report of the other pins", "A pin behind upstream")
+def test_a_pin_behind_upstream_is_reported(tmp_path: Path) -> None:
+    rows = _pin_audit(
+        tmp_path,
+        {
+            # A release pin moves to releases alone; a pre-release to
+            # either.
+            "EHfive/einat-ebpf": {
+                tag: {} for tag in ("v0.2.0", "v0.3.0-rc.1", "v0.2.1")
+            },
+            "daeuniverse/honk": {
+                "v0.1.0-beta.7": {".github/ci/pins.env": HONK_PINS},
+                "v0.1.0-beta.8": {},
+            },
+            "Zakkaus/doona": {"v0.1.0-rc.7": {"package.json": DOONA_PACKAGE}},
+        },
+    )
+    einat, state = rows["einat (EHfive/einat-ebpf)"][1:]
+    assert einat == "`v0.2.1`"
+    assert state.startswith("**behind**: tagged ")
+    honk, state = rows["honk (daeuniverse/honk)"][1:]
+    assert honk == "`v0.1.0-beta.8`"
+    assert state.startswith("**behind**")
+    assert rows["pnpm"] == [
+        "`11.15.1`",
+        "`11.15.1`",
+        "current, as doona v0.1.0-rc.7's packageManager",
+    ]
+
+
+@spec(CAPABILITY, "A weekly report of the other pins", "A pin that follows honk's")
+def test_a_pin_that_follows_honk_s_is_audited_against_it(tmp_path: Path) -> None:
+    rows = _pin_audit(
+        tmp_path,
+        {
+            "daeuniverse/honk": {
+                "v0.1.0-beta.7": {
+                    ".github/ci/pins.env": HONK_PINS.replace("rc.7", "rc.6")
+                }
+            },
+            # A newer doona is no reason to move: honk's pin is.
+            "Zakkaus/doona": {
+                "v0.1.0-rc.7": {"package.json": DOONA_PACKAGE},
+                "v0.1.0-rc.8": {},
+            },
+        },
+    )
+    assert rows["doona (Zakkaus/doona)"] == [
+        "`0.1.0-rc.7`",
+        "`0.1.0-rc.6`",
+        "**differs** from honk v0.1.0-beta.7's DOONA_VERSION",
+    ]
+    # A repository that cannot be read fails nothing.
+    assert rows["einat (EHfive/einat-ebpf)"][2].startswith("not read: ")
+
+
+@spec(
+    CAPABILITY,
+    "A weekly report of the other pins",
+    "The report in the bump's pull request",
+)
+@pytest.mark.parametrize("moved", [True, False], ids=["upstream moved", "no bump"])
+def test_the_report_goes_below_the_pull_request_s_text(
+    tmp_path: Path, *, moved: bool
+) -> None:
+    names = [step.get("name") for step in _bump_steps()]
+    (step,) = [
+        step for step in _bump_steps() if step.get("name") == "Audit the other pins"
+    ]
+    assert (
+        names.index("Bump upstream.lock")
+        < names.index("Audit the other pins")
+        < names.index("Open the pull request")
+    )
+    # The step as the runner runs it, with nix and just standing in: the
+    # audit prints its report.
+    directory = tmp_path / "bin"
+    directory.mkdir()
+    stand_ins = {
+        "nix": '#!/bin/sh\nwhile [ "$1" != -c ]; do shift; done\nshift\nexec "$@"\n',
+        "just": '#!/bin/sh\n[ "$1" = pin-audit ] && echo the report\n',
+    }
+    for name, script in stand_ins.items():
+        (directory / name).write_text(script, encoding="utf-8")
+        (directory / name).chmod(0o755)
+    runner = tmp_path / "runner"
+    runner.mkdir()
+    text = "upstream: bump openwrt\n\nthe commits\n" if moved else ""
+    (runner / "pull-request.md").write_text(text, encoding="utf-8")
+    summary = runner / "summary.md"
+    subprocess.run(
+        ["bash", "-e", "-c", step["run"]],
+        check=True,
+        env={
+            **os.environ,
+            "PATH": f"{directory}{os.pathsep}{os.environ['PATH']}",
+            "RUNNER_TEMP": str(runner),
+            "GITHUB_STEP_SUMMARY": str(summary),
+        },
+    )
+    assert summary.read_text(encoding="utf-8") == "the report\n"
+    expected = f"{text}\nthe report\n" if moved else ""
+    assert (runner / "pull-request.md").read_text(encoding="utf-8") == expected
+
+
 def _build_jobs() -> dict[str, Any]:
     return cast(
         "dict[str, Any]",
