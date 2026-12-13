@@ -15,6 +15,7 @@ import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from orbyt_tests.device.privileges import jailed
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox import cloudflare_edge
 from orbyt_tests.services import config
@@ -87,8 +88,13 @@ def batch(secret: str, *more: str) -> str:
 
 
 def connector(router: Router) -> int | None:
-    """Return the process id of the running connector, if one runs."""
-    return next(iter(router.pids(SERVICE).values()), None)
+    """Return the process id of the running connector, if one runs.
+
+    procd holds the jail's process; the connector is its child
+    (service-privileges D1).
+    """
+    jail = next(iter(router.pids(SERVICE).values()), None)
+    return None if jail is None else jailed(router, jail)
 
 
 def respawns(router: Router) -> int:

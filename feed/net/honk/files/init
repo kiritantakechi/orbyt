@@ -182,6 +182,14 @@ start_service() {
 		zone=$(cat /etc/TZ)
 		procd_set_param env TZ="${zone}"
 	fi
+	# honk stays root with the capabilities its datapath takes alone: its
+	# eBPF programs and their events, the network's administration, raw
+	# and low-port sockets, and the mounts and namespace of its own netns.
+	# It gains none (no_new_privs). procd's jail applies both, without
+	# namespaces, and honk-start runs within them (service-privileges D2).
+	procd_set_param capabilities /etc/capabilities/honk.json
+	procd_set_param no_new_privs 1
+	procd_add_jail "${CONF}"
 	procd_close_instance
 }
 

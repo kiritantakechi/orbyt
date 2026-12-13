@@ -10,7 +10,7 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=honk
 # apk spells the beta prerelease with _beta; HONK_TAG is the upstream tag.
 PKG_VERSION:=0.1.0_beta7
-PKG_RELEASE:=7
+PKG_RELEASE:=8
 HONK_TAG:=v0.1.0-beta.7
 
 PKG_SOURCE:=$(PKG_NAME)-$(patsubst v%,%,$(HONK_TAG)).tar.gz
@@ -106,12 +106,13 @@ HONK_START:=$(shell sed -n 's/^START=//p' ./files/init)
 HONK_STOP:=$(shell sed -n 's/^STOP=//p' ./files/init)
 
 define Package/honk/install
-	$(INSTALL_DIR) $(1)/usr/bin $(1)/usr/libexec $(1)/etc/config $(1)/etc/honk $(1)/etc/init.d $(1)/etc/healthcheck.d $(1)/etc/sysctl.d $(1)/lib/functions $(1)/lib/upgrade/keep.d
+	$(INSTALL_DIR) $(1)/usr/bin $(1)/usr/libexec $(1)/etc/config $(1)/etc/honk $(1)/etc/init.d $(1)/etc/capabilities $(1)/etc/healthcheck.d $(1)/etc/sysctl.d $(1)/lib/functions $(1)/lib/upgrade/keep.d
 	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/bin/honk-core $(1)/usr/bin/
 	$(INSTALL_BIN) ./files/honk-start $(1)/usr/libexec/honk-start
 	$(INSTALL_CONF) ./files/uci-config $(1)/etc/config/honk
 	$(INSTALL_CONF) ./files/config.dae $(1)/etc/honk/config.dae
 	$(INSTALL_BIN) ./files/init $(1)/etc/init.d/honk
+	$(INSTALL_DATA) ./files/capabilities.json $(1)/etc/capabilities/honk.json
 	$(INSTALL_BIN) ./files/healthcheck $(1)/etc/healthcheck.d/50-honk
 	$(INSTALL_DATA) ./files/sysctl.conf $(1)/etc/sysctl.d/20-honk.conf
 	$(INSTALL_DATA) ./files/honk.sh $(1)/lib/functions/honk.sh

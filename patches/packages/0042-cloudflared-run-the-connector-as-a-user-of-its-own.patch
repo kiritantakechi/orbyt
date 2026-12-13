@@ -1,0 +1,120 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Sun, 13 Dec 2026 23:40:00 +0800
+Subject: [PATCH] cloudflared: run the connector as a user of its own
+
+The connector runs as root, with every capability, although it only
+dials Cloudflare's edge and forwards what the edge sends to the origins
+the tunnel names: an outbound client, on unprivileged ports, that reads
+its token from the environment and, for a locally managed tunnel, its
+files under /etc/cloudflared. Whoever takes over the process, through
+the edge's connection or an origin's answer, has the router.
+
+Run it as a user and group of its own, cloudflared, with no capability
+and no_new_privs set, so that no program it starts gains a privilege.
+procd applies them through its jail, without namespaces, which ujail
+sets up only with a capability set to apply: an empty one, in
+/etc/capabilities/cloudflared.json. Where ujail is not installed, procd
+switches the user itself. A locally managed tunnel's files are given to
+the group to read at each start, and a configured log file to the user
+to write, as the user can create no file in /var/log.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ net/cloudflared/Makefile                      |  5 ++++-
+ .../files/cloudflared.capabilities            |  5 +++++
+ net/cloudflared/files/cloudflared.init        | 19 +++++++++++++++++++
+ 3 files changed, 28 insertions(+), 1 deletion(-)
+ create mode 100644 net/cloudflared/files/cloudflared.capabilities
+
+diff --git a/net/cloudflared/Makefile b/net/cloudflared/Makefile
+index 5c3bffb..625b175 100644
+--- a/net/cloudflared/Makefile
++++ b/net/cloudflared/Makefile
+@@ -6,7 +6,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=cloudflared
+ PKG_VERSION:=2026.12.0
+-PKG_RELEASE:=4
++PKG_RELEASE:=5
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+ PKG_SOURCE_URL:=https://codeload.github.com/cloudflare/cloudflared/tar.gz/$(PKG_VERSION)?
+@@ -33,6 +33,7 @@ define Package/cloudflared
+   TITLE:=Cloudflare Tunnel client
+   URL:=https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/
+   DEPENDS:=$(GO_ARCH_DEPENDS) +ca-bundle
++  USERID:=cloudflared:cloudflared
+ endef
+ 
+ define Package/cloudflared/description
+@@ -59,6 +60,8 @@ define Package/cloudflared/install
+ 	$(INSTALL_CONF) $(CURDIR)/files/cloudflared.config $(1)/etc/config/cloudflared
+ 	$(INSTALL_DIR) $(1)/etc/init.d/
+ 	$(INSTALL_BIN) $(CURDIR)/files/cloudflared.init $(1)/etc/init.d/cloudflared
++	$(INSTALL_DIR) $(1)/etc/capabilities/
++	$(INSTALL_DATA) $(CURDIR)/files/cloudflared.capabilities $(1)/etc/capabilities/cloudflared.json
+ endef
+ 
+ $(eval $(call GoBinPackage,cloudflared))
+diff --git a/net/cloudflared/files/cloudflared.capabilities b/net/cloudflared/files/cloudflared.capabilities
+new file mode 100644
+index 0000000..0aabdd7
+--- /dev/null
++++ b/net/cloudflared/files/cloudflared.capabilities
+@@ -0,0 +1,5 @@
++{
++	"bounding": [],
++	"effective": [],
++	"permitted": []
++}
+diff --git a/net/cloudflared/files/cloudflared.init b/net/cloudflared/files/cloudflared.init
+index 3b5db6b..5e65df1 100755
+--- a/net/cloudflared/files/cloudflared.init
++++ b/net/cloudflared/files/cloudflared.init
+@@ -18,6 +18,7 @@ start_service() {
+ 	config_load "$CONF"
+ 
+ 	local enabled
++	local logfile
+ 	local token
+ 
+ 	config_get_bool enabled "config" "enabled"
+@@ -38,11 +39,20 @@ start_service() {
+ 	append_param_arg "loglevel"
+ 	append_param_arg "logfile"
+ 
++	config_get logfile "config" "logfile"
++	if [ -n "$logfile" ]; then
++		# The connector appends to its log file as its own user.
++		touch "$logfile" && chown cloudflared:cloudflared "$logfile"
++	fi
++
+ 	config_get token "config" "token"
+ 	if [ -z "$token" ]; then
+ 		# Locally-managed tunnels
+ 		append_param_arg "config" "/etc/cloudflared/config.yml"
+ 		append_param_arg "origincert" "/etc/cloudflared/cert.pem"
++		# The connector reads the tunnel's files as its own group.
++		chgrp -R cloudflared /etc/cloudflared
++		chmod -R g+rX,o-rwx /etc/cloudflared
+ 	fi
+ 
+ 	procd_append_param command "run"
+@@ -60,6 +70,15 @@ start_service() {
+ 	procd_set_param respawn 3600 5 0
+ 	procd_set_param stderr 1
+ 
++	# The connector needs no privilege: it runs as a user of its own,
++	# with no capability, and can gain none (no_new_privs). procd's jail
++	# applies them, without namespaces.
++	procd_set_param user cloudflared
++	procd_set_param group cloudflared
++	procd_set_param capabilities /etc/capabilities/cloudflared.json
++	procd_set_param no_new_privs 1
++	procd_add_jail cloudflared
++
+ 	procd_close_instance
+ }
+ 

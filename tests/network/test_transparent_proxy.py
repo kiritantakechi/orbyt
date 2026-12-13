@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any, cast
 import pytest
 
 from orbyt_tests import spec
+from orbyt_tests.device.privileges import privileges
 from orbyt_tests.device.router import SSH_PORT
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox.net import DIRECT_TARGET, PROXIED_TARGET, PROXY, WAN_DEVICE
@@ -133,6 +134,19 @@ CGROUP_PROGRAMS = frozenset(
         ("cgroup_inet6_connect", "tproxy_wan_cg_connect6"),
         ("cgroup_udp4_sendmsg", "tproxy_wan_cg_sendmsg4"),
         ("cgroup_udp6_sendmsg", "tproxy_wan_cg_sendmsg6"),
+    }
+)
+# What honk's datapath takes, and all honk holds (service-privileges
+# D2): its eBPF programs and their events, the network's administration,
+# raw and low-port sockets, and the mounts and namespace of its netns.
+DATAPATH_CAPABILITIES = frozenset(
+    {
+        "CAP_BPF",
+        "CAP_PERFMON",
+        "CAP_NET_ADMIN",
+        "CAP_NET_RAW",
+        "CAP_NET_BIND_SERVICE",
+        "CAP_SYS_ADMIN",
     }
 )
 
@@ -690,6 +704,20 @@ def test_honk_listens_only_for_dns_on_loopback(proxy: Online) -> None:
     listening = proxy.router.run("ss -Hlntup | grep honk-core || true")
     local = {line.split()[4] for line in listening.splitlines()}
     assert local == {"127.0.0.1:5353"}, listening
+
+
+@spec(
+    CAPABILITY,
+    "honk with its datapath's capabilities alone",
+    "Inspect honk's privileges",
+)
+def test_honk_holds_its_datapath_s_capabilities_alone(proxy: Online) -> None:
+    router = proxy.router
+    held = privileges(router, int(router.run("pidof honk-core")))
+    assert held.users == (0, 0, 0, 0)
+    assert held.effective == held.permitted == DATAPATH_CAPABILITIES
+    assert held.bounding == DATAPATH_CAPABILITIES
+    assert held.no_new_privs
 
 
 @contextmanager

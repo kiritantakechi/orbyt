@@ -1,0 +1,99 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Sun, 13 Dec 2026 23:45:00 +0800
+Subject: [PATCH] tailscale: run tailscaled with a VPN's capabilities alone
+
+tailscaled runs as root with every capability, although what it does
+as root is a VPN's: it makes its device, routes and rules, writes its
+firewall rules, sends on raw sockets and listens on its port, all of
+which take the network's administration, raw sockets and, for a low
+port, binding one. Its state and socket stay root's, so it stays root.
+
+Bound its capabilities to CAP_NET_ADMIN, CAP_NET_RAW and
+CAP_NET_BIND_SERVICE, in /etc/capabilities/tailscaled.json, and set
+no_new_privs, so that a program it starts gains no privilege: procd
+applies both through its jail, without namespaces. Without the module
+capability it can no longer load tun itself, which it tries only when
+the device cannot be made: the package depends on kmod-tun, which the
+system loads at boot. Tailscale SSH, which this package does not set
+up, would need the capabilities to switch users as well.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ net/tailscale/Makefile                      |  5 +++--
+ net/tailscale/files/tailscale.init          |  9 +++++++++
+ net/tailscale/files/tailscaled.capabilities | 17 +++++++++++++++++
+ 3 files changed, 29 insertions(+), 2 deletions(-)
+ create mode 100644 net/tailscale/files/tailscaled.capabilities
+
+diff --git a/net/tailscale/Makefile b/net/tailscale/Makefile
+index 64e241f..3127f88 100644
+--- a/net/tailscale/Makefile
++++ b/net/tailscale/Makefile
+@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=tailscale
+ PKG_VERSION:=1.106.4
+-PKG_RELEASE:=1
++PKG_RELEASE:=2
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+ PKG_SOURCE_URL:=https://codeload.github.com/tailscale/tailscale/tar.gz/v$(PKG_VERSION)?
+@@ -55,11 +55,12 @@ define Package/tailscale/conffiles
+ endef
+ 
+ define Package/tailscale/install
+-	$(INSTALL_DIR) $(1)/usr/sbin $(1)/etc/init.d $(1)/etc/config
++	$(INSTALL_DIR) $(1)/usr/sbin $(1)/etc/init.d $(1)/etc/config $(1)/etc/capabilities
+ 	$(INSTALL_BIN) $(GO_PKG_BUILD_BIN_DIR)/tailscaled $(1)/usr/sbin
+ 	$(LN) tailscaled $(1)/usr/sbin/tailscale
+ 	$(INSTALL_BIN) ./files//tailscale.init $(1)/etc/init.d/tailscale
+ 	$(INSTALL_DATA) ./files//tailscale.conf $(1)/etc/config/tailscale
++	$(INSTALL_DATA) ./files//tailscaled.capabilities $(1)/etc/capabilities/tailscaled.json
+ endef
+ 
+ $(eval $(call BuildPackage,tailscale))
+diff --git a/net/tailscale/files/tailscale.init b/net/tailscale/files/tailscale.init
+index 343e33a..c7b31d8 100644
+--- a/net/tailscale/files/tailscale.init
++++ b/net/tailscale/files/tailscale.init
+@@ -44,6 +44,15 @@ start_service() {
+   procd_set_param stdout "$std_out"
+   procd_set_param stderr "$std_err"
+ 
++  # tailscaled stays root, for its state and its socket, with the
++  # capabilities of a VPN alone: the network's administration (its
++  # device, routes, rules and firewall), raw sockets and low ports. It
++  # gains none (no_new_privs), and procd's jail applies both, without
++  # namespaces.
++  procd_set_param capabilities /etc/capabilities/tailscaled.json
++  procd_set_param no_new_privs 1
++  procd_add_jail tailscaled
++
+   procd_close_instance
+ }
+ 
+diff --git a/net/tailscale/files/tailscaled.capabilities b/net/tailscale/files/tailscaled.capabilities
+new file mode 100644
+index 0000000..6bf60aa
+--- /dev/null
++++ b/net/tailscale/files/tailscaled.capabilities
+@@ -0,0 +1,17 @@
++{
++	"bounding": [
++		"CAP_NET_ADMIN",
++		"CAP_NET_BIND_SERVICE",
++		"CAP_NET_RAW"
++	],
++	"effective": [
++		"CAP_NET_ADMIN",
++		"CAP_NET_BIND_SERVICE",
++		"CAP_NET_RAW"
++	],
++	"permitted": [
++		"CAP_NET_ADMIN",
++		"CAP_NET_BIND_SERVICE",
++		"CAP_NET_RAW"
++	]
++}
