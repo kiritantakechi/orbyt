@@ -8,9 +8,19 @@ Kernel configuration comes from three sources, each responsible for one kind of 
 |---|---|---|
 | `CONFIG_KERNEL_*` in `config/kernel.seed` | Symbols for which upstream provides an option in `Config-kernel.in` and that affect package dependencies or host tools | BTF, `BPF_EVENTS`, cgroup |
 | `config/kernel.config` | Symbols with no upstream `CONFIG_KERNEL_*` option | F2FS compression, QEMU virt drivers, netkit |
-| `patches/openwrt/` | Only BBRv3 modifies kernel source | `hack-6.18/960-bbr3-*` |
+| `patches/openwrt/` | Only BBRv3 modifies kernel source | `hack-6.18/960-bbr3-*` (patch 0061) |
 
 `scripts/config.sh` links `config/kernel.config` to the tree's `env/kernel-config`. It is the last layer of `LINUX_KCONFIG_LIST` (`include/target.mk`), a mechanism upstream supports natively. After the build, `scripts/build.sh` checks it line by line: every line of the kernel config overlay must appear verbatim in the kernel's `.config`.
+
+## Congestion control
+
+The default TCP congestion control is BBRv3, as `bbr3`: Google's `tcp_bbr3` module from google/bbr's current release, branch `bbr-v3-2026-09-16-01` (674859761ded, on Linux 7.1-rc5), which follows draft-ietf-ccwg-bbr. Openwrt patch 0061 adds the release's thirteen kernel commits as `hack-6.18/960-bbr3-01` to `-13`, a patch each with its author and message, ported to 6.18 (each port is noted in its message), and `kmod-tcp-bbr3`, whose `12-tcp-bbr3.conf` sets `net.ipv4.tcp_congestion_control=bbr3`. `files/etc/sysctl.d/13-default-qdisc.conf` sets `fq` for pacing.
+
+BBRv1 stays as mainline has it, under its own name, `bbr`, and `kmod-tcp-bbr` ships beside BBRv3 as a fallback; its `12-tcp-bbr.conf` sorts before `12-tcp-bbr3.conf`, so `bbr3` stays the default. Google keeps both for the same reason: BBRv3 coexists better with Reno and CUBIC, BBRv1 keeps more throughput at random loss above about 2 %. To switch, set `net.ipv4.tcp_congestion_control=bbr` in `/etc/sysctl.conf`, which is read after `/etc/sysctl.d`, or with `sysctl -w` until the next boot; new connections take it.
+
+The release has no ECN support (its README): BBRv3 reacts to loss and delay only, and the stack negotiates ECN as `net.ipv4.tcp_ecn` says, as for CUBIC. The patches change none of the stack's ECN code.
+
+On a kernel move, the patches apply at build time, with no fuzz. To check or refresh them, apply `generic/backport-6.18`, `pending-6.18` and `hack-6.18`, then `rockchip/patches-6.18`, in name order with `patch -p1 -F0` to the kernel tarball, with `generic/files/*` copied in first; refresh a patch that fails in a git tree of that kernel and write the series again with `git -c core.abbrev=9 format-patch --zero-commit --no-signature -N`, the files renamed `960-bbr3-NN-…`. Compile `net/` with an arm64 cross compiler and `CONFIG_TCP_CONG_BBR3=m` before pushing.
 
 ## Adding symbols to the kernel config overlay
 
