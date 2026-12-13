@@ -23,10 +23,10 @@
 
 ### D1. Google's commits, a patch each, ported to 6.18
 
-Openwrt patch 0061 adds the thirteen commits as `hack-6.18/960-bbr3-01` to `-13`, each with its author, date and message, made with `git format-patch` from a tree of 6.18.66 with OpenWrt's generic and rockchip patches applied. Each port is noted in its message, in brackets, with the porter's sign-off:
+Openwrt patch 0061 adds the thirteen commits as `hack-6.18/960-bbr3-01` to `-13`, each with its author, date and message, made with `git format-patch` from a tree of 6.18.66 with OpenWrt's generic and rockchip patches applied. Each port is noted in its message, in brackets, before the porter's sign-off:
 
 - 6.18 keeps the rate sample code in `net/ipv4/tcp_rate.c`, which 7.1 moved into `tcp_input.c` and `tcp_output.c`: the hunks go there, and `tcp_set_tx_in_flight()` is defined there and declared in `tcp.h` for `tcp_write_xmit()` (01–04).
-- 6.18 has no `cwnd_event_tx_start()` callback: `bbr3_cwnd_event()` takes `CA_EVENT_TX_START`, as 6.18's `bbr_cwnd_event()` does, and the callback and its kfunc entry go (13).
+- 6.18 has no `cwnd_event_tx_start()` callback: `bbr3_cwnd_event()` takes `CA_EVENT_TX_START`, as 6.18's `bbr_cwnd_event()` does, and `bbr3_cwnd_event_tx_start()` becomes a helper without a kfunc entry (13).
 - Context only: `struct tcp_congestion_ops`'s order (06), `tcp_disconnect()`'s reset of `rcv_collapse_credit` (09), `tcp_ack()`'s test of `tlp_high_seq` without `unlikely()` (12).
 
 The series applies with `patch -F0` in OpenWrt's order and gives the tree it was made in; `net/` and `kernel/bpf/` compile for arm64 without a warning.
@@ -53,7 +53,7 @@ The bump's patch-step tests used the BBRv3 patch because it was first in the ser
 
 ## Risks / Trade-offs
 
-- [Research code outside mainline] → the release is Google's, deployed on its own traffic, and the old patch was the same kind; BBRv1 stays a sysctl away.
-- [Thirteen patches to carry on kernel moves] → they apply with no fuzz at build time, so a move that breaks one fails the build by name; `docs/kernel.md` has the refresh recipe.
+- [Code outside mainline] → the release is meant for wider testing (its README), as the branch 0001 came from was; BBRv1 stays a sysctl away.
+- [Thirteen patches to carry on kernel moves] → a move that breaks one fails the kernel's build, naming it; one that only shifts its context applies with fuzz, so on every move `docs/kernel.md`'s check applies them without; it also has the refresh recipe.
 - [Socket size] → `ICSK_CA_PRIV_SIZE` goes from 104 to 144 bytes, as with 0001; the skb control block's transmit timestamps are 32-bit microseconds, as with 0001.
 - [Throughput at high random loss] → lower than BBRv1's above about 2 %; on such a path, select `bbr`.
