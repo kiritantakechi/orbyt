@@ -1,0 +1,83 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Mon, 14 Dec 2026 07:15:00 +0800
+Subject: [PATCH] ustream-ssl: an EOF without close_notify ends the stream
+
+Since OpenSSL 3.0, a peer that closes the connection without a
+close_notify alert makes SSL_read() fail, where OpenSSL 1.1 returned 0
+and the mbedTLS backend ends the stream. With libustream-openssl,
+uclient then reports a connection error after a whole body, as from a
+server that closes right after a response with a Content-Length: the
+error comes before uclient reports the body's end and takes its place.
+
+Carry the ustream-ssl patch that sets SSL_OP_IGNORE_UNEXPECTED_EOF, so
+that such an EOF ends the stream again; uclient still fails a cut
+body, by its Content-Length or chunks. It is meant for ustream-ssl
+upstream.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ package/libs/ustream-ssl/Makefile             |  2 +-
+ ...without-close_notify-ends-the-stream.patch | 39 +++++++++++++++++++
+ 2 files changed, 40 insertions(+), 1 deletion(-)
+ create mode 100644 package/libs/ustream-ssl/patches/101-ustream-openssl-an-EOF-without-close_notify-ends-the-stream.patch
+
+diff --git a/package/libs/ustream-ssl/Makefile b/package/libs/ustream-ssl/Makefile
+index 34e1c0f..a2ffb72 100644
+--- a/package/libs/ustream-ssl/Makefile
++++ b/package/libs/ustream-ssl/Makefile
+@@ -1,7 +1,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=ustream-ssl
+-PKG_RELEASE:=2
++PKG_RELEASE:=3
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/ustream-ssl.git
+diff --git a/package/libs/ustream-ssl/patches/101-ustream-openssl-an-EOF-without-close_notify-ends-the-stream.patch b/package/libs/ustream-ssl/patches/101-ustream-openssl-an-EOF-without-close_notify-ends-the-stream.patch
+new file mode 100644
+index 0000000..655bc17
+--- /dev/null
++++ b/package/libs/ustream-ssl/patches/101-ustream-openssl-an-EOF-without-close_notify-ends-the-stream.patch
+@@ -0,0 +1,39 @@
++From: kiritantakechi <kiritantakechi@gmail.com>
++Subject: [PATCH] ustream-openssl: an EOF without close_notify ends the stream
++
++Since OpenSSL 3.0, SSL_read() reports a peer that closes the connection
++without a close_notify alert as an error, where OpenSSL 1.1 returned 0.
++The OpenSSL backend then fails the stream instead of ending it, unlike
++the mbedTLS backend: uclient reports a connection error after a whole
++body, as from a server that closes the connection right after a
++response with a Content-Length, since the error comes before uclient
++has reported the body's end and is reported in its place.
++
++Set SSL_OP_IGNORE_UNEXPECTED_EOF where OpenSSL has it, so that such an
++EOF ends the stream. A cut message is still told by its framing:
++uclient fails a body shorter than its Content-Length or its chunks.
++
++Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++---
++ ustream-openssl.c | 8 ++++++++
++ 1 file changed, 8 insertions(+)
++
++diff --git a/ustream-openssl.c b/ustream-openssl.c
++index 5afb122..a9449a0 100644
++--- a/ustream-openssl.c
+++++ b/ustream-openssl.c
++@@ -149,6 +149,14 @@ __ustream_ssl_context_new(bool server)
++ 
++ 	SSL_CTX_set_options(c, SSL_OP_NO_COMPRESSION | SSL_OP_SINGLE_ECDH_USE |
++ 			       SSL_OP_CIPHER_SERVER_PREFERENCE);
+++#ifdef SSL_OP_IGNORE_UNEXPECTED_EOF
+++	/*
+++	 * A peer that closes without close_notify ends the stream, as before
+++	 * OpenSSL 3.0 and with the mbedTLS backend: the protocol on top tells
+++	 * a cut message by its own framing.
+++	 */
+++	SSL_CTX_set_options(c, SSL_OP_IGNORE_UNEXPECTED_EOF);
+++#endif
++ #if defined(SSL_CTX_set_ecdh_auto) && OPENSSL_VERSION_NUMBER < 0x10100000L
++ 	SSL_CTX_set_ecdh_auto(c, 1);
++ #elif OPENSSL_VERSION_NUMBER >= 0x10101000L

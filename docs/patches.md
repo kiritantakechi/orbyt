@@ -616,6 +616,30 @@ What the patch does: `CONFIG_USE_NO_SEMANTIC_INTERPOSITION`, off by default, bes
 
 Verification log: 2026-12-12, the R4S's dev profile built with it (on 2a2ab84): every package was prepared anew, a configured package's `CFLAGS` (libnftnl's `config.log`) and the manifest's `package_cflags` end with LTO's flags and `-fno-semantic-interposition`, and the toolchain's record and the kernel's flags have none. libucode came out 6.1 % smaller, libubox 2.3 %. GCC now inlines libmd's `SHA1Update` into `SHA1Pad`, so ucode's digest module, which links libmd's archive, warns twice in `src/sha1.c`; iproute2's `mdb_modify` and ncurses' `_nc_wgetch` no longer warn. The register has the new reviews and lost the two stale ones (quality/undefined-behavior).
 
+### ustream-ssl: the server's name checked when init ends the handshake
+
+Patch: `patches/openwrt/0062-ustream-ssl-check-the-server-s-name-when-init-ends-th.patch` (adds the ustream-ssl patch `package/libs/ustream-ssl/patches/100-ustream-openssl-check-server_name-when-no-peer-name-is-set.patch`), for ustream-ssl and openwrt/openwrt.
+
+Problem: a ustream-ssl client names the server before `ustream_ssl_init` (`server_name`, its SNI) and the peer whose certificate it checks only after it (`set_peer_cn`), which needs the session that init creates; init already runs the handshake's first step. When the server's whole answer is in before the client reads it, that step completes the handshake, and the OpenSSL backend checks the certificate against no name: `valid_cn` stays false, and uclient, which reads it as the handshake ends, fails the request before sending it ("Failed to send request"). The mbedTLS backend checks `server_name` during the handshake and has no such window.
+
+Why it matters here: uclient-fetch and the release sync's fetch, through uclient, speak TLS with ustream-ssl's OpenSSL backend since key-exchange D1. A router held up between its hello and its read, as under load, lost a request that way, and the emulated router, slower than the emulated internet's servers, lost every one whose answer came in time (firmware/key-exchange, "A server that takes ML-KEM alone").
+
+What the patch does: the OpenSSL backend checks the certificate against `server_name` while no peer name is set, as the mbedTLS backend does. A name set with `set_peer_cn` still wins, and a client that names neither still gets `valid_cn` false. `PKG_RELEASE` goes to 2.
+
+Verification log: 2026-12-13, uclient (bdfafcd), ustream-ssl (99f1c0d) and libubox at OpenWrt's pins, built against OpenSSL 3.5.9 on the host, fetching from `openssl s_server -groups X25519MLKEM768` with a client that sleeps after each write to its socket (an `LD_PRELOAD` stand-in for the emulated router): without the patch "Failed to send request" every time, as on the R6S in run 49119737738; with it the handshake completes and the page arrives, and a host name the certificate does not name is still refused, slowed or not.
+
+### ustream-ssl: an EOF without close_notify ends the stream
+
+Patch: `patches/openwrt/0063-ustream-ssl-an-EOF-without-close_notify-ends-the-str.patch` (adds the ustream-ssl patch `package/libs/ustream-ssl/patches/101-ustream-openssl-an-EOF-without-close_notify-ends-the-stream.patch`), for ustream-ssl and openwrt/openwrt.
+
+Problem: since OpenSSL 3.0, a peer that closes the connection without a `close_notify` alert makes `SSL_read` fail, where OpenSSL 1.1 returned 0; the mbedTLS backend ends the stream there. With the OpenSSL backend, uclient reports a connection error after a whole body, as from a server that closes right after a response with a `Content-Length`: the error comes before uclient reports the body's end, and takes its place.
+
+Why it matters here: the release sync fetches through uclient (`orbyt-sync`'s `fetch`), with ustream-ssl's OpenSSL backend since key-exchange D1, and the downloads from a server that closes so, as the emulated internet's Releases stand-in does, failed whenever the close came in with the body's end (release/device-sync, run 49119737738: "downloading ... failed").
+
+What the patch does: the OpenSSL backend sets `SSL_OP_IGNORE_UNEXPECTED_EOF` where OpenSSL has it, so that such an EOF ends the stream. A cut body is still told by its framing: uclient fails a body shorter than its `Content-Length` or its chunks. `PKG_RELEASE` goes to 3.
+
+Verification log: 2026-12-13, with the same host build as patch 0062's and the tests' HTTPS server (`orbyt_tests.sandbox.pki.serve_https`), which closes without `close_notify`: without the patch uclient-fetch printed the whole body, then "Connection error: Connection failed" and exited 4; with it "Download completed" and 0, slowed or not, and a body cut short of its `Content-Length` still ends in "Connection reset prematurely" and 4.
+
 ## The packages series
 
 ### ksmbd-tools: shares on a disk that is not mounted
