@@ -43,12 +43,17 @@ def repo(tmp_path: Path) -> Path:
 def _run(
     repo: Path, script: str, *names: str, **environment: str
 ) -> subprocess.CompletedProcess[str]:
+    """Run one of the copy's scripts; what it said, as plain text.
+
+    NO_COLOR keeps the checks' colours out of what the tests read: on a
+    CI runner zizmor colours its report even into a pipe.
+    """
     return subprocess.run(
         [str(repo / "scripts" / script), *names],
         capture_output=True,
         encoding="utf-8",
         check=False,
-        env={**os.environ, "UV_OFFLINE": "1", **environment},
+        env={**os.environ, "UV_OFFLINE": "1", "NO_COLOR": "1", **environment},
     )
 
 
