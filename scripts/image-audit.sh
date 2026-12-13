@@ -74,8 +74,9 @@ for pkg in urngd opkg nginx nginx-ssl nginx-full uwsgi libpcre shortcut-fe natfl
 		pass "package ${pkg} absent"
 	fi
 done
-for pkg in uhttpd ucode luci-base luci-i18n-base-zh-cn zram-swap bash zsh zsh-plugins kmod-tcp-bbr3 kmod-tcp-bbr \
-	honk luci-app-honk einat luci-app-einat qosify luci-app-qosify kmod-sched-cake bpftool-minimal \
+for pkg in uhttpd ucode luci-base luci-i18n-base-zh-cn zram-swap bash zsh zsh-plugins \
+	kmod-tcp-bbr3 kmod-tcp-bbr kmod-sched-cake bpftool-minimal \
+	honk luci-app-honk einat luci-app-einat qosify luci-app-qosify \
 	kmod-usb-storage-uas kmod-fs-btrfs btrfs-progs podman crun netavark ksmbd-server \
 	kmod-wireguard tailscale luci-app-tailscale prometheus-node-exporter-ucode \
 	orbyt-data orbyt-containers orbyt-metrics luci-app-orbyt; do

@@ -198,7 +198,7 @@ index 0000000..6f8b454
 + 
 diff --git a/target/linux/generic/hack-6.18/960-bbr3-02-net-tcp_bbr-v2-shrink-delivered_mstamp-first_tx_msta.patch b/target/linux/generic/hack-6.18/960-bbr3-02-net-tcp_bbr-v2-shrink-delivered_mstamp-first_tx_msta.patch
 new file mode 100644
-index 0000000..0cb882e
+index 0000000..5fd9376
 --- /dev/null
 +++ b/target/linux/generic/hack-6.18/960-bbr3-02-net-tcp_bbr-v2-shrink-delivered_mstamp-first_tx_msta.patch
 @@ -0,0 +1,81 @@
@@ -221,8 +221,8 @@ index 0000000..0cb882e
 +Effort: net-tcp_bbr
 +Origin-9xx-SHA1: 238a7e6b5d51625fef1ce7769826a7b21b02ae55
 +Change-Id: I3b779603797263b52a61ad57c565eb91fe42680c
-+[kiritantakechi: ported to 6.18, where the rate sample code is
-+net/ipv4/tcp_rate.c's.]
++[kiritantakechi: ported to 6.18, which keeps the rate sample code in
++net/ipv4/tcp_rate.c.]
 +Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
 +---
 + include/net/tcp.h   | 9 +++++++--
@@ -285,7 +285,7 @@ index 0000000..0cb882e
 + 
 diff --git a/target/linux/generic/hack-6.18/960-bbr3-03-net-tcp_bbr-v2-snapshot-packets-in-flight-at-transmi.patch b/target/linux/generic/hack-6.18/960-bbr3-03-net-tcp_bbr-v2-snapshot-packets-in-flight-at-transmi.patch
 new file mode 100644
-index 0000000..e665f05
+index 0000000..901c602
 --- /dev/null
 +++ b/target/linux/generic/hack-6.18/960-bbr3-03-net-tcp_bbr-v2-snapshot-packets-in-flight-at-transmi.patch
 @@ -0,0 +1,118 @@
@@ -309,8 +309,8 @@ index 0000000..e665f05
 +Origin-9xx-SHA1: e880fc907d06ea7354333f60f712748ebce9497b
 +Origin-9xx-SHA1: 330f825a08a6fe92cef74d799cc468864c479f63
 +Change-Id: I7314047d0ff14dd261a04b1969a46dc658c8836a
-+[kiritantakechi: ported to 6.18, where the rate sample code is
-+net/ipv4/tcp_rate.c's: tcp_set_tx_in_flight() is defined there, and
++[kiritantakechi: ported to 6.18, which keeps the rate sample code in
++net/ipv4/tcp_rate.c: tcp_set_tx_in_flight() is defined there, and
 +declared in tcp.h for tcp_write_xmit().]
 +Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
 +---
@@ -409,7 +409,7 @@ index 0000000..e665f05
 + 		/* Record send time of most recently ACKed packet: */
 diff --git a/target/linux/generic/hack-6.18/960-bbr3-04-net-tcp_bbr-v2-count-packets-lost-over-TCP-rate-samp.patch b/target/linux/generic/hack-6.18/960-bbr3-04-net-tcp_bbr-v2-count-packets-lost-over-TCP-rate-samp.patch
 new file mode 100644
-index 0000000..4dc7400
+index 0000000..771fdad
 --- /dev/null
 +++ b/target/linux/generic/hack-6.18/960-bbr3-04-net-tcp_bbr-v2-count-packets-lost-over-TCP-rate-samp.patch
 @@ -0,0 +1,76 @@
@@ -426,8 +426,8 @@ index 0000000..4dc7400
 +Effort: net-tcp_bbr
 +Origin-9xx-SHA1: 4527e26b2bd7756a88b5b9ef1ada3da33dd609ab
 +Change-Id: I594c2500868d9c530770e7ddd68ffc87c57f4fd5
-+[kiritantakechi: ported to 6.18, where the rate sample code is
-+net/ipv4/tcp_rate.c's.]
++[kiritantakechi: ported to 6.18, which keeps the rate sample code in
++net/ipv4/tcp_rate.c.]
 +Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
 +---
 + include/net/tcp.h   | 5 ++++-
@@ -976,7 +976,7 @@ index 0000000..bb5140c
 + 		tcp_end_cwnd_reduction(sk);
 diff --git a/target/linux/generic/hack-6.18/960-bbr3-12-net-tcp_bbr-v2-introduce-is_acking_tlp_retrans_seq-i.patch b/target/linux/generic/hack-6.18/960-bbr3-12-net-tcp_bbr-v2-introduce-is_acking_tlp_retrans_seq-i.patch
 new file mode 100644
-index 0000000..b3d391b
+index 0000000..38e62d1
 --- /dev/null
 +++ b/target/linux/generic/hack-6.18/960-bbr3-12-net-tcp_bbr-v2-introduce-is_acking_tlp_retrans_seq-i.patch
 @@ -0,0 +1,79 @@
@@ -995,7 +995,7 @@ index 0000000..b3d391b
 +
 +Effort: net-tcp_bbr
 +Change-Id: I2e6494332167e75efcbdc99bd5c119034e9c39b4
-+[kiritantakechi: ported to 6.18, where tcp_ack() tests tp->tlp_high_seq
++[kiritantakechi: ported to 6.18, whose tcp_ack() tests tp->tlp_high_seq
 +without unlikely().]
 +Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
 +---

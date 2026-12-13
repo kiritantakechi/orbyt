@@ -551,7 +551,7 @@ def _patch_step(
 @spec(CAPABILITY, "Fail clearly when patches do not apply", "BBRv3 patch conflict")
 def test_a_patch_that_does_not_apply_is_named(tmp_path: Path) -> None:
     def own_bbr(openwrt: Path) -> None:
-        # openwrt took a BBR patch of its own, under the name ours adds.
+        # openwrt has a file of its own where our BBR patch adds one.
         _preimage(REPO_DIR / BBR_PATCH, openwrt)
         added = re.search(
             r"(?m)^--- /dev/null\n\+\+\+ b/(.+)$",
