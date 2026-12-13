@@ -14,12 +14,14 @@ Back up the age key (below) as soon as `config-init` has made it.
 
 ## The private repository
 
-`just config-init` makes it: a git repository, outside this one, with the skeleton of `scripts/config-init.d`.
+`just config-init` makes it: a git repository, outside this one, with the skeleton of `scripts/config-init.d`. The examples keep the two side by side under `~/Projects`: this repository in `~/Projects/orbyt`, the private one in `~/Projects/orbyt-config`.
 
 ```sh
-just config-init ~/orbyt-config
-export ORBYT_CONFIG_DIR=~/orbyt-config
+just config-init ~/Projects/orbyt-config
+export ORBYT_CONFIG_DIR="$HOME/Projects/orbyt-config"
 ```
+
+The variable is spelled with `$HOME` so that the line works in fish as in a POSIX shell: fish expands `~` only at the start of a word. Set it for good in the shell's startup file (`set -Ux ORBYT_CONFIG_DIR ~/Projects/orbyt-config` once, in fish).
 
 | Path | Holds |
 |---|---|
@@ -34,19 +36,19 @@ export ORBYT_CONFIG_DIR=~/orbyt-config
 Edit an encrypted file with sops, which decrypts it into a temporary file for the editor and encrypts it again, and commit as usual:
 
 ```sh
-sops ~/orbyt-config/secrets/secrets.enc.yaml
-sops ~/orbyt-config/honk/config.dae.enc
-sops ~/orbyt-config/pods/torrent.yaml.enc
+sops ~/Projects/orbyt-config/secrets/secrets.enc.yaml
+sops ~/Projects/orbyt-config/honk/config.dae.enc
+sops ~/Projects/orbyt-config/pods/torrent.yaml.enc
 ```
 
 A new Pod is encrypted from a file outside the repository, as a whole file, as honk's are:
 
 ```sh
-cd ~/orbyt-config
+cd ~/Projects/orbyt-config
 sops encrypt --filename-override pods/torrent.yaml.enc ~/torrent.yaml >pods/torrent.yaml.enc
 ```
 
-Nothing goes in as plain text: the `.gitignore` admits only the paths above, and gitleaks finds nothing in the history (`gitleaks git ~/orbyt-config`). A repository made before release-chain-hardening takes the skeleton's `.gitignore` (`scripts/config-init.d/gitignore`).
+Nothing goes in as plain text: the `.gitignore` admits only the paths above, and gitleaks finds nothing in the history (`gitleaks git ~/Projects/orbyt-config`). A repository made before release-chain-hardening takes the skeleton's `.gitignore` (`scripts/config-init.d/gitignore`).
 
 ### honk's template
 
@@ -129,9 +131,10 @@ Pushing the same configuration again reloads nothing. What the push wrote is kep
 
 ## The age key
 
-The age key decrypts every secret, and nothing else does: lose it, and the repository is locked for good. `config-init` makes it at `~/.config/sops/age/keys.txt` (or `$SOPS_AGE_KEY_FILE`) when there is none.
+The age key decrypts every secret, and nothing else does: lose it, and the repository is locked for good. `config-init` makes it, when there is none, in the key file, where sops looks for it: `$SOPS_AGE_KEY_FILE` if set, else `sops/age/keys.txt` in `$XDG_CONFIG_HOME` if set, else in `~/Library/Application Support` on macOS and in `~/.config` on Linux. On a Mac, a key in `~/.config/sops/age/keys.txt` is found only through one of the two variables. `config-init` makes a post-quantum key, ML-KEM-768 with X25519, whose recipient starts with `age1pq1`; an X25519 key's starts with `age1` alone. Of a key file that holds several keys it takes the first post-quantum one; of one that holds none, its first key, and it says that the secrets are encrypted to X25519 alone. Ask age for one by name, `age-keygen -pq`: age 1.4, the flake's since nixos-26.11, makes one by default, but age 1.3, the flake's before, and any other age on the `PATH` make an X25519 key unless told (`age --version` shows which one runs, `type -a age-keygen` where it comes from).
 
-- **Back it up offline** as soon as it exists: the file on a medium kept away from the workstation, or its one `AGE-SECRET-KEY-1...` line printed on paper or in a password manager.
-- **Restore** it by writing that line back into `~/.config/sops/age/keys.txt` (mode 600). `age-keygen -y ~/.config/sops/age/keys.txt` prints its recipient, which must be the one in `.sops.yaml`.
-- **Replace** it: make a new key with `age-keygen -o`, put its recipient in `.sops.yaml`, re-encrypt each file with `sops updatekeys <file>` while the old key is still in the key file, commit, and back the new key up.
-- **A second recipient** keeps the repository open should the workstation's key be lost with its backup: make a key on an offline medium (`age-keygen -o`), add its recipient to `.sops.yaml` beside the first (`age: <first>,<second>`), run `sops updatekeys` on every encrypted file, and commit. Either key then decrypts everything.
+- **Back it up offline** as soon as it exists: the file on a medium kept away from the workstation, or its one `AGE-SECRET-KEY-PQ-1...` line (`AGE-SECRET-KEY-1...` for an X25519 key) printed on paper or in a password manager.
+- **Restore** it by writing that line back into the key file (mode 600). `age-keygen -y <key file>` prints its recipient, which must be the one in `.sops.yaml`.
+- **Replace** it: make a new key with `age-keygen -pq -o`, put its recipient in `.sops.yaml`, re-encrypt each file with `sops updatekeys <file>` while the old key is still in the key file, commit, and back the new key up.
+- **Move to a post-quantum key**, so that a recording of the repository made now cannot be decrypted by a future quantum computer: make one into a file beside the key file (`age-keygen -pq -o <directory>/pq.txt`), check that its recipient (`age-keygen -y <directory>/pq.txt`) starts with `age1pq1`, and append its lines to the key file, keeping the old key's there for now; put its recipient in `.sops.yaml` in place of the old one; for each encrypted file run `sops updatekeys -y <file>`, then `sops rotate -i <file>`, which encrypts the file anew under a new data key; check that no file names the old recipient any more (`grep -l <old recipient> <files>` prints nothing) and that each decrypts (`sops decrypt <file>`), which only the new key can now, commit, back the new key up, and only then take the old key's lines out of the key file. Keep the old key's backup: the repository's history stays encrypted to it, and with it to X25519 alone. A secret that matters beyond that, such as a node's credentials, is safe only once it is replaced.
+- **A second recipient** keeps the repository open should the workstation's key be lost with its backup: make a key on an offline medium (`age-keygen -pq -o`), add its recipient to `.sops.yaml` beside the first (`age: <first>,<second>`), run `sops updatekeys` on every encrypted file, and commit. Either key then decrypts everything.

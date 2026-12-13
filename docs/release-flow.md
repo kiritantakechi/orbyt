@@ -76,7 +76,7 @@ Once, in this order. Each step is the maintainer's; `just github-audit` reads ba
 2. **The release keys**, on the maintainer's own machine, Linux or macOS, in the quality shell (`nix develop`), signed in to GitHub with `gh`:
 
    ```sh
-   just release-keys ~/orbyt-release-keys --upload
+   just release-keys ~/Projects/orbyt-release-keys --upload
    ```
 
    It makes the apk key (EC P-256) and the firmware key (usign's format) in that new directory, with OpenSSL alone, puts their public halves into `feed/utils/orbyt-keyring/files`, and with `--upload` stores the private halves as the environment's secrets `RELEASE_APK_KEY` and `RELEASE_FW_KEY`, replacing any there. Back the directory up offline, then delete it; commit the public keys, and remove any key no router needs (keys that never signed a release a router runs).

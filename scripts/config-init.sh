@@ -7,9 +7,11 @@
 # subscriptions and native API token are secrets; config.dae.enc starts as the
 # image's template, feed/net/honk/files/config.dae), uci/*.uci.tmpl (uci
 # batches, filled in from the secrets at push time) and pods/ (Pod
-# declarations). The age key comes from $SOPS_AGE_KEY_FILE
-# (~/.config/sops/age/keys.txt by default) and is created there if missing:
-# back it up offline (docs/ops.md), as nothing decrypts the secrets without it.
+# declarations). The age key comes from where sops looks for it, and is
+# created there if missing, post-quantum: $SOPS_AGE_KEY_FILE, else
+# sops/age/keys.txt in $XDG_CONFIG_HOME, else in ~/Library/Application Support
+# on macOS and ~/.config elsewhere. Back it up offline (docs/ops.md), as nothing
+# decrypts the secrets without it.
 # Nothing is committed in plain text.
 set -eu
 # shellcheck source=scripts/lib/core.sh
@@ -19,13 +21,30 @@ set -eu
 repo=$1
 skeleton="$(dirname -- "$0")/config-init.d"
 [ ! -e "${repo}" ] || die "${repo} exists already"
-key=${SOPS_AGE_KEY_FILE:-${HOME}/.config/sops/age/keys.txt}
+system=$(uname -s)
+if [ -n "${SOPS_AGE_KEY_FILE:-}" ]; then
+	key=${SOPS_AGE_KEY_FILE}
+elif [ -n "${XDG_CONFIG_HOME:-}" ]; then
+	key=${XDG_CONFIG_HOME}/sops/age/keys.txt
+elif [ "${system}" = Darwin ]; then
+	key="${HOME}/Library/Application Support/sops/age/keys.txt"
+else
+	key=${HOME}/.config/sops/age/keys.txt
+fi
 if [ ! -f "${key}" ]; then
 	mkdir -p "$(dirname -- "${key}")"
-	(umask 077 && age-keygen -o "${key}" 2>/dev/null)
+	# -pq by name: age 1.3 makes an X25519 key without it (age-post-quantum D1)
+	(umask 077 && age-keygen -pq -o "${key}" 2>/dev/null)
 	info "new age key in ${key}: back it up offline (docs/ops.md)"
 fi
-recipient=$(age-keygen -y "${key}")
+# The recipient of the file's first post-quantum key; of its first key when it
+# holds none, named as a key to move (age-post-quantum D2).
+recipients=$(age-keygen -y "${key}")
+recipient=$(printf '%s\n' "${recipients}" | awk '/^age1pq1/ { print; exit }')
+if [ -z "${recipient}" ]; then
+	recipient=$(printf '%s\n' "${recipients}" | awk 'NR == 1')
+	info "${key} holds no post-quantum key: the secrets are encrypted to X25519 alone until they move to one (docs/ops.md)"
+fi
 
 mkdir -p "${repo}/pods" "${repo}/honk"
 cp -R "${skeleton}/secrets" "${skeleton}/uci" "${repo}/"
