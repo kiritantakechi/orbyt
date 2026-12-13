@@ -48,13 +48,7 @@ jobs:
       # the run's summary every week, and below the pull request's text when
       # upstream moved.
       - name: Audit the other pins
-        run: |
-          nix develop .#quality -c just pin-audit >"$RUNNER_TEMP/pins.md"
-          cat "$RUNNER_TEMP/pins.md" >>"$GITHUB_STEP_SUMMARY"
-          if [ -s "$RUNNER_TEMP/pull-request.md" ]; then
-            printf '\n' >>"$RUNNER_TEMP/pull-request.md"
-            cat "$RUNNER_TEMP/pins.md" >>"$RUNNER_TEMP/pull-request.md"
-          fi
+        run: nix develop .#quality -c just pin-audit --into "$RUNNER_TEMP/pull-request.md" >>"$GITHUB_STEP_SUMMARY"
 
       - name: Open the pull request
         env:

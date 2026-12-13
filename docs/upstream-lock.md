@@ -50,7 +50,7 @@ The lock holds the four upstream repositories alone. Dependabot proposes the fla
 - Rust (`patches/packages/*-rust-update-to-*.patch`);
 - the `reviewed` source.
 
-`just pin-audit` reports them against upstream. It prints a Markdown table with ours, upstream's newest tag of the same form (a pre-release only for a pin that is one) and the newer tag's date. doona and bpf-linker are compared with what honk's pinned tag names in `.github/ci/pins.env`, and pnpm with doona's `packageManager`, not with their newest releases: they follow honk (`docs/supply-chain/honk.md`). The weekly bump runs it after the bump: the report is in the run's summary, and below the pull request's text when upstream moved. Moving a pin is a pull request of its own, with the review its supply-chain document asks for.
+`just pin-audit` reports them against upstream. It prints a Markdown table with ours, upstream's newest tag of the same form (a pre-release only for a pin that is one) and the newer tag's date. doona and bpf-linker are compared with what honk's pinned tag names in `.github/ci/pins.env`, and pnpm with doona's `packageManager`, not with their newest releases: they follow honk (`docs/supply-chain/honk.md`). The weekly bump runs it after the bump, with `--into` naming the pull request's text: the report is in the run's summary, and below that text when upstream moved. Moving a pin is a pull request of its own, with the review its supply-chain document asks for.
 
 ```sh
 just pin-audit

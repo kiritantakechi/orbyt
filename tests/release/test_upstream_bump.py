@@ -457,13 +457,12 @@ def _tagged(github: Path, name: str, tags: dict[str, dict[str, str]]) -> None:
 
 
 def _pin_audit(
-    tmp_path: Path, tags: dict[str, dict[str, dict[str, str]]]
-) -> dict[str, list[str]]:
-    """Run pin-audit.sh on a repository of PIN_FEED's pins.
+    tmp_path: Path, tags: dict[str, dict[str, dict[str, str]]], *args: str | Path
+) -> str:
+    """Run pin-audit.sh on a repository of PIN_FEED's pins; its report.
 
     GitHub is a directory of stand-ins, one for each repository ``tags``
-    names, with those tags. Return the report's rows by their pins: the
-    cells after the first.
+    names, with those tags. ``args`` follow ``--root``.
     """
     root = tmp_path / "root"
     for package, makefile in PIN_FEED.items():
@@ -478,8 +477,8 @@ def _pin_audit(
     github = tmp_path / "github"
     for name, tagged in tags.items():
         _tagged(github, name, tagged)
-    result = subprocess.run(
-        [REPO_DIR / "scripts" / "pin-audit.sh", "--root", root],
+    return subprocess.run(
+        [REPO_DIR / "scripts" / "pin-audit.sh", "--root", root, *args],
         capture_output=True,
         encoding="utf-8",
         check=True,
@@ -490,8 +489,12 @@ def _pin_audit(
             "GIT_CONFIG_KEY_0": f"url.{github.as_uri()}/.insteadOf",
             "GIT_CONFIG_VALUE_0": "https://github.com/",
         },
-    )
-    rows = (line.strip("|").split(" | ") for line in result.stdout.splitlines())
+    ).stdout
+
+
+def _rows(report: str) -> dict[str, list[str]]:
+    """The report's rows by their pins: the cells after the first."""
+    rows = (line.strip("|").split(" | ") for line in report.splitlines())
     return {
         cells[0].strip(): [cell.strip() for cell in cells[1:]]
         for cells in rows
@@ -501,7 +504,7 @@ def _pin_audit(
 
 @spec(CAPABILITY, "A weekly report of the other pins", "A pin behind upstream")
 def test_a_pin_behind_upstream_is_reported(tmp_path: Path) -> None:
-    rows = _pin_audit(
+    report = _pin_audit(
         tmp_path,
         {
             # A release pin moves to releases alone; a pre-release to
@@ -516,6 +519,7 @@ def test_a_pin_behind_upstream_is_reported(tmp_path: Path) -> None:
             "Zakkaus/doona": {"v0.1.0-rc.7": {"package.json": DOONA_PACKAGE}},
         },
     )
+    rows = _rows(report)
     einat, state = rows["einat (EHfive/einat-ebpf)"][1:]
     assert einat == "`v0.2.1`"
     assert state.startswith("**behind**: tagged ")
@@ -531,7 +535,7 @@ def test_a_pin_behind_upstream_is_reported(tmp_path: Path) -> None:
 
 @spec(CAPABILITY, "A weekly report of the other pins", "A pin that follows honk's")
 def test_a_pin_that_follows_honk_s_is_audited_against_it(tmp_path: Path) -> None:
-    rows = _pin_audit(
+    report = _pin_audit(
         tmp_path,
         {
             "daeuniverse/honk": {
@@ -546,6 +550,7 @@ def test_a_pin_that_follows_honk_s_is_audited_against_it(tmp_path: Path) -> None
             },
         },
     )
+    rows = _rows(report)
     assert rows["doona (Zakkaus/doona)"] == [
         "`0.1.0-rc.7`",
         "`0.1.0-rc.6`",
@@ -564,33 +569,29 @@ def test_a_pin_that_follows_honk_s_is_audited_against_it(tmp_path: Path) -> None
 def test_the_report_goes_below_the_pull_request_s_text(
     tmp_path: Path, *, moved: bool
 ) -> None:
-    names = [step.get("name") for step in _bump_steps()]
-    (step,) = [
-        step for step in _bump_steps() if step.get("name") == "Audit the other pins"
-    ]
+    steps = {step.get("name"): step for step in _bump_steps()}
+    names = list(steps)
     assert (
         names.index("Bump upstream.lock")
         < names.index("Audit the other pins")
         < names.index("Open the pull request")
     )
-    # The step as the runner runs it, with nix and just standing in: the
-    # audit prints its report.
+    # The step as the runner runs it, with nix and just standing in:
+    # just prints its arguments as the report.
     directory = tmp_path / "bin"
     directory.mkdir()
     stand_ins = {
         "nix": '#!/bin/sh\nwhile [ "$1" != -c ]; do shift; done\nshift\nexec "$@"\n',
-        "just": '#!/bin/sh\n[ "$1" = pin-audit ] && echo the report\n',
+        "just": '#!/bin/sh\necho "$@"\n',
     }
     for name, script in stand_ins.items():
         (directory / name).write_text(script, encoding="utf-8")
         (directory / name).chmod(0o755)
     runner = tmp_path / "runner"
     runner.mkdir()
-    text = "upstream: bump openwrt\n\nthe commits\n" if moved else ""
-    (runner / "pull-request.md").write_text(text, encoding="utf-8")
     summary = runner / "summary.md"
     subprocess.run(
-        ["bash", "-e", "-c", step["run"]],
+        ["bash", "-e", "-c", steps["Audit the other pins"]["run"]],
         check=True,
         env={
             **os.environ,
@@ -599,9 +600,16 @@ def test_the_report_goes_below_the_pull_request_s_text(
             "GITHUB_STEP_SUMMARY": str(summary),
         },
     )
-    assert summary.read_text(encoding="utf-8") == "the report\n"
-    expected = f"{text}\nthe report\n" if moved else ""
-    assert (runner / "pull-request.md").read_text(encoding="utf-8") == expected
+    text = runner / "pull-request.md"
+    assert summary.read_text(encoding="utf-8") == f"pin-audit --into {text}\n"
+    # The audit itself: the report below the text the bump wrote, and no
+    # text of its own when the bump wrote none.
+    written = "upstream: bump openwrt\n\nthe commits\n" if moved else ""
+    text.write_text(written, encoding="utf-8")
+    report = _pin_audit(tmp_path, {}, "--into", text)
+    assert "## Pins outside upstream.lock" in report
+    expected = f"{written}\n{report}" if moved else ""
+    assert text.read_text(encoding="utf-8") == expected
 
 
 def _build_jobs() -> dict[str, Any]:
