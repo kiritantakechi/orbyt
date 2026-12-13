@@ -24,3 +24,11 @@ None.
 ### Modified Capabilities
 
 - `release/publishing`: provenance of every Release (new requirement); a published Release's assets do not change (the repository's rules).
+
+## Impact
+
+- `scripts/release-assemble.sh` (the former `release-publish.sh`), a new `scripts/release-publish.sh`, `scripts/github-audit.sh`, `justfile`, `.github/workflows/build.yml` (the publish job).
+- `tests/release/test_publishing.py`; the drill's and the sync's tests assemble with `release-assemble.sh`; `tests/unit/test_github_audit.py`.
+- `docs/release-flow.md`, `docs/ci.md`, `docs/conventions.md`.
+- The repository's settings: release immutability, which the maintainer turns on.
+- CI: scripts and the build workflow change, so the pull request runs the full build. The publish job runs on main and bump branches alone: the first release after the merge is the first attested.
