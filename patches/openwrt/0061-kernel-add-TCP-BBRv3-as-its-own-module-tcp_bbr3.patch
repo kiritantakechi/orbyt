@@ -4,21 +4,23 @@ Date: Sun, 13 Dec 2026 20:55:00 +0800
 Subject: [PATCH] kernel: add TCP BBRv3 as its own module, tcp_bbr3
 
 Add Google's TCP BBRv3 to the 6.18 kernel as hack patches, and
-kmod-tcp-bbr3 to package it. The patches are google/bbr's current
-release, branch bbr-v3-2026-09-16-01 (674859761ded, on Linux 7.1-rc5):
-a congestion control of its own, tcp_bbr3, named bbr3, beside the
-in-tree BBRv1, which keeps its name, bbr, and its source as mainline
-has it. The release follows draft-ietf-ccwg-bbr and has no ECN support.
+kmod-tcp-bbr3 to package it. They take google/bbr's current release,
+branch bbr-v3-2026-09-16-01 (674859761ded, on Linux 7.1-rc5), in the
+form it has there: a congestion control of its own, tcp_bbr3, named
+bbr3, beside the in-tree BBRv1, which keeps its name, bbr, and its
+source as mainline has it. The release follows draft-ietf-ccwg-bbr and
+has no ECN support.
 
-They are the release's thirteen kernel commits, a patch each, with
-their authors and messages, ported to 6.18.66 with OpenWrt's generic
-patches before them. Each port is noted in its patch's message:
+The hack patches are the release's thirteen kernel commits, a patch
+each, with their authors and messages, ported to 6.18.66 with OpenWrt's
+generic patches before them. Each port is noted in its patch's message:
 
 - 6.18 keeps the rate sample code in net/ipv4/tcp_rate.c, which 7.1
   moved into tcp_input.c and tcp_output.c; tcp_set_tx_in_flight() is
   defined there and declared in tcp.h for tcp_write_xmit().
 - 6.18 has no cwnd_event_tx_start() callback: bbr3_cwnd_event() takes
-  CA_EVENT_TX_START, as 6.18's bbr_cwnd_event() does.
+  CA_EVENT_TX_START, as 6.18's bbr_cwnd_event() does, and the
+  callback's kfunc entry goes.
 - Context only: the order of struct tcp_congestion_ops,
   tcp_disconnect()'s reset of rcv_collapse_credit, and tcp_ack()'s test
   of tlp_high_seq without unlikely().
@@ -26,10 +28,10 @@ patches before them. Each port is noted in its patch's message:
 The release changes none of the stack's ECN code, so 6.18.y's AccECN
 keeps bits 2 to 4 of the congestion control flags to itself.
 
-kmod-tcp-bbr3 makes bbr3 the default congestion control, as
-kmod-tcp-bbr makes bbr: its sysctl file, 12-tcp-bbr3.conf, sorts after
-kmod-tcp-bbr's 12-tcp-bbr.conf, so bbr3 is the default when both are
-installed. The new symbol is off in the generic configuration.
+kmod-tcp-bbr3 selects bbr3 as kmod-tcp-bbr selects bbr, with a sysctl
+file, 12-tcp-bbr3.conf, that sorts after kmod-tcp-bbr's 12-tcp-bbr.conf:
+with both installed, bbr3 is the default. The new symbol is off in the
+generic configuration.
 
 It replaces the hack patch carried before, pf-kernel's port of
 google/bbr's v3 branch of 2025-03 (a05ea4b4cef3), which replaced BBRv1
@@ -57,8 +59,8 @@ Upstream-Status: Backport [google/bbr bbr-v3-2026-09-16-01 674859761ded, ported 
  ...ecord-app-limited-status-of-TLP-repa.patch |   48 +
  ...nform-CC-module-of-losses-repaired-b.patch |   48 +
  ...ntroduce-is_acking_tlp_retrans_seq-i.patch |   79 +
- ...cp_bbr3-add-BBRv3-congestion-control.patch | 2562 +++++++++++++++++
- 16 files changed, 3445 insertions(+)
+ ...cp_bbr3-add-BBRv3-congestion-control.patch | 2563 +++++++++++++++++
+ 16 files changed, 3446 insertions(+)
  create mode 100644 package/kernel/linux/files/sysctl-tcp-bbr3.conf
  create mode 100644 target/linux/generic/hack-6.18/960-bbr3-01-net-tcp_bbr-broaden-app-limited-rate-sample-detectio.patch
  create mode 100644 target/linux/generic/hack-6.18/960-bbr3-02-net-tcp_bbr-v2-shrink-delivered_mstamp-first_tx_msta.patch
@@ -85,7 +87,7 @@ index 0000000..df2159e
 +
 +net.ipv4.tcp_congestion_control=bbr3
 diff --git a/package/kernel/linux/modules/netsupport.mk b/package/kernel/linux/modules/netsupport.mk
-index 77652ef..73aecc3 100644
+index 77652ef..e4cb81f 100644
 --- a/package/kernel/linux/modules/netsupport.mk
 +++ b/package/kernel/linux/modules/netsupport.mk
 @@ -1197,6 +1197,31 @@ endef
@@ -102,8 +104,8 @@ index 77652ef..73aecc3 100644
 +
 +define KernelPackage/tcp-bbr3/description
 + Kernel module for BBRv3 (Bottleneck Bandwidth and RTT) TCP congestion
-+ control, Google's tcp_bbr3, named bbr3 beside BBRv1's bbr. It paces with
-+ TCP's internal pacing or with the fq ("Fair Queue") packet scheduler.
++ control, named bbr3, beside BBRv1 (kmod-tcp-bbr, named bbr). It paces
++ with TCP's internal pacing or the fq ("Fair Queue") packet scheduler.
 + Its sysctl file sorts after kmod-tcp-bbr's, so bbr3 is the default when
 + both are installed.
 +endef
@@ -1059,10 +1061,10 @@ index 0000000..b3d391b
 + old_ack:
 diff --git a/target/linux/generic/hack-6.18/960-bbr3-13-tcp_bbr3-add-BBRv3-congestion-control.patch b/target/linux/generic/hack-6.18/960-bbr3-13-tcp_bbr3-add-BBRv3-congestion-control.patch
 new file mode 100644
-index 0000000..bf713a6
+index 0000000..0596f39
 --- /dev/null
 +++ b/target/linux/generic/hack-6.18/960-bbr3-13-tcp_bbr3-add-BBRv3-congestion-control.patch
-@@ -0,0 +1,2562 @@
+@@ -0,0 +1,2563 @@
 +From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 +From: Neal Cardwell <ncardwell@google.com>
 +Date: Tue, 11 Jun 2019 12:54:22 -0400
@@ -1211,9 +1213,10 @@ index 0000000..bf713a6
 +Signed-off-by: Arjun Roy <arjunroy@google.com>
 +Signed-off-by: David Morley <morleyd@google.com>
 +Change-Id: I486a85f24b4326a8cc07c1d3e8aebb8e54d777d1
-+[kiritantakechi: ported to 6.18, which has no cwnd_event_tx_start():
-+bbr3_cwnd_event() takes CA_EVENT_TX_START, as 6.18's bbr_cwnd_event()
-+does.]
++[kiritantakechi: ported to 6.18, which has no cwnd_event_tx_start()
++callback: bbr3_cwnd_event() takes CA_EVENT_TX_START, as 6.18's
++bbr_cwnd_event() does, and bbr3_cwnd_event_tx_start() is a helper
++without a kfunc entry.]
 +Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
 +---
 + include/net/inet_connection_sock.h |    4 +-

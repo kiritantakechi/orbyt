@@ -188,8 +188,11 @@ def test_local_connection_uses_bbr(router: Router) -> None:
 
 
 def _changed(prefix: str) -> set[str]:
-    # The files the series' diffs change, or with prefix "+", the files
-    # the kernel patches it adds change.
+    """Return the files the openwrt series' diffs change.
+
+    With ``prefix`` ``+``, the files that the kernel patches it adds
+    change.
+    """
     return {
         line.split()[3].removeprefix("b/")
         for patch in PATCHES.glob("*.patch")
