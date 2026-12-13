@@ -5,7 +5,7 @@ carries it as ``<device>-manifest.json``, and a drill base carries the
 manifest of the build its image comes from. ``emu-prepare`` records what
 an emulator directory was made from (``source.json``),
 ``scripts/toolchain-build.sh`` what a toolchain was built with
-(``orbyt-toolchain.json``), and ``scripts/release-publish.sh`` what a
+(``orbyt-toolchain.json``), and ``scripts/release-assemble.sh`` what a
 release is (``release.json``). Each is read through its model here,
 strict about unknown fields and types (``orbyt_tests.model.data``).
 """

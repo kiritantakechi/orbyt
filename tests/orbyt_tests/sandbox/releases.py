@@ -1,7 +1,7 @@
 """The releases the stand-in for GitHub's Releases API serves.
 
 A repository's releases are directories under ``<root>/<owner>/<repo>``,
-each an assembled release (release-publish.sh) that ``publish`` put
+each an assembled release (release-assemble.sh) that ``publish`` put
 there, with the time it did in ``.published``. A release with a ``.cut``
 file sends only that many bytes of each asset, then drops the
 connection: a sync interrupted halfway. The API (``releases_api``)

@@ -59,11 +59,12 @@ def _settings(
     admins_bypass: bool = False,
     branches: tuple[str, ...] = ("main", "bump/*"),
     has_push: bool = True,
+    immutable: bool = True,
 ) -> Any:  # noqa: ANN401 # JSON
     """Return the API's answers for a repository the pipeline needs.
 
     ``has_push`` says whether the bump's push token is among its
-    secrets.
+    secrets, ``immutable`` whether its releases are immutable.
     """
     base = f"repos/{REPOSITORY}"
     names = [PUSH_CREDENTIAL] if has_push else []
@@ -71,6 +72,10 @@ def _settings(
     return {
         **secrets,
         **_tag_ruleset(),
+        f"{base}/immutable-releases": {
+            "enabled": immutable,
+            "enforced_by_owner": False,
+        },
         f"{base}/actions/secrets": {
             "total_count": len(names),
             "secrets": [{"name": name} for name in names],
@@ -126,6 +131,7 @@ def test_a_repository_set_up_passes(tmp_path: Path) -> None:
     result = _audit(tmp_path, _settings())
     assert result.returncode == 0, result.stdout + result.stderr
     assert "FAIL" not in result.stdout
+    assert "ok    published releases are immutable" in result.stdout
 
 
 @pytest.mark.parametrize(
@@ -205,6 +211,21 @@ def test_a_ruleset_of_every_tag_keeps_the_release_tags(tmp_path: Path) -> None:
     result = _audit(tmp_path, _settings() | _tag_ruleset(include=("~ALL",)))
     assert result.returncode == 0, result.stdout + result.stderr
     assert "ok    the release tags (refs/tags/r*) can be neither moved" in result.stdout
+
+
+def test_mutable_releases_fail(tmp_path: Path) -> None:
+    result = _audit(tmp_path, _settings(immutable=False))
+    assert result.returncode != 0
+    assert "FAIL  published releases can still change" in result.stdout
+
+
+def test_immutability_that_cannot_be_read_is_noted(tmp_path: Path) -> None:
+    # A workflow's token cannot read the setting.
+    answers = _settings()
+    del answers[f"repos/{REPOSITORY}/immutable-releases"]
+    result = _audit(tmp_path, answers)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "note  whether releases are immutable" in result.stdout
 
 
 def test_a_bump_without_its_push_token_fails(tmp_path: Path) -> None:

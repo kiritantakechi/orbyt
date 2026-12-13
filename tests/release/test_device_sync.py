@@ -6,7 +6,7 @@ The module's router is online, resolves and trusts the emulated
 internet, and runs honk with the test configuration, which routes the
 Releases stand-in through the proxy as an administrator routes GitHub.
 The releases are the session's signed build, assembled once
-(release-publish.sh) and published under a new tag for each release in
+(release-assemble.sh) and published under a new tag for each release in
 the stand-in's repository orbyt/sync, where orbyt-sync is pointed. The
 test without a data disk comes first: the data disk comes with the first
 test that asks for it and stays for the module.
@@ -53,7 +53,7 @@ if TYPE_CHECKING:
     from orbyt_tests.services.datapath import Online
 
 CAPABILITY = "release/device-sync"
-PUBLISH = REPO_DIR / "scripts" / "release-publish.sh"
+ASSEMBLE = REPO_DIR / "scripts" / "release-assemble.sh"
 REPOSITORY = "orbyt/sync"
 LOCAL = f"{MOUNT}/repo"
 UPGRADE = "targets/*-sysupgrade.tar.gz"
@@ -191,7 +191,7 @@ def stand_in(
     del trusted_ca  # requested for the router's trust in the stand-in
     assembled = tmp_path_factory.mktemp("sync") / "release"
     subprocess.run(
-        [PUBLISH, signed_boards, assembled, "--boards", board.id],
+        [ASSEMBLE, signed_boards, assembled, "--boards", board.id],
         check=True,
         capture_output=True,
     )
