@@ -39,6 +39,8 @@
           gitleaks
           # releases and the checks of the repository's GitHub settings
           gh
+          # the host stage's toolchain in the registry (scripts/toolchain-pull.sh)
+          oras
           # the release keys (scripts/release-keys.sh), on Linux and macOS
           openssl
           # the private configuration: secrets encrypted to an age key

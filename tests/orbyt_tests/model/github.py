@@ -2,7 +2,8 @@
 
 The stand-in (``orbyt_tests.model.fake_gh``) answers for the
 repository as GitHub's API would; a test reads what the script left of
-it afterwards.
+it afterwards. A registry, a directory, gets a stand-in oras
+(``orbyt_tests.model.fake_oras``) beside it.
 """
 
 import json
@@ -25,8 +26,9 @@ MAIN = "refs/heads/main"
 # branch's head unless the repository names another.
 HEAD = "a" * 40
 # The stand-in gh, which keeps the repository in github.json beside
-# itself.
+# itself, and the stand-in oras.
 FAKE_GH = "orbyt_tests.model.fake_gh"
+FAKE_ORAS = "orbyt_tests.model.fake_oras"
 
 
 @dataclass(slots=True)
@@ -52,6 +54,9 @@ class Repository:
     # (compared): its status and the files between them.
     changes: dict[str, dict[str, object]] = field(default_factory=dict)
     caches: list[dict[str, object]] = field(default_factory=list)
+    # The SHA-256 of each file a run of the build workflow on main
+    # attested.
+    attested: list[str] = field(default_factory=list)
 
     def cache(self, ref: str, key: str, size: int = 0) -> None:
         """Add the newest cache of ``ref`` under ``key``."""
@@ -87,16 +92,37 @@ def install(directory: Path, repository: Repository) -> Path:
     return directory
 
 
+def install_oras(directory: Path, registry: Path) -> None:
+    """Put the stand-in oras into ``directory``.
+
+    It answers for ``registry``.
+    """
+    registry.mkdir(exist_ok=True)
+    command = shlex.join([sys.executable, "-I", "-m", FAKE_ORAS, str(registry)])
+    (directory / "oras").write_text(
+        f'#!/bin/sh\nexec {command} "$@"\n', encoding="utf-8"
+    )
+    (directory / "oras").chmod(0o755)
+
+
 def run_script(
-    workdir: Path, repository: Repository, script: str, *args: str, ref: str, **env: str
+    workdir: Path,
+    repository: Repository,
+    script: str,
+    *args: str,
+    ref: str,
+    registry: Path | None = None,
+    **env: str,
 ) -> tuple[subprocess.CompletedProcess[str], list[tuple[str, str]]]:
     """Run ``script`` of scripts/ on ``ref`` against ``repository``.
 
-    The run is of the commit HEAD, unless ``env`` names another
-    (GITHUB_SHA). Return its result and the caches it left, as (ref,
-    key) pairs.
+    With ``registry``, oras answers for it. The run is of the commit
+    HEAD, unless ``env`` names another (GITHUB_SHA). Return its result
+    and the caches it left, as (ref, key) pairs.
     """
     directory = install(workdir / "bin", repository)
+    if registry is not None:
+        install_oras(directory, registry)
     described = directory / "github.json"
     result = subprocess.run(
         [SCRIPTS / script, *args],
