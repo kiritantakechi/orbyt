@@ -2,13 +2,15 @@
 
 And the workflows: main's runs delete the caches of merged branches and
 closed pull requests, branch runs save caches only within the quota's
-room, the system test jobs run every test module once, runs cancel only
-what a newer commit superseded, only the jobs that prepare their runner
-name the work volume, every action is pinned to a commit, and no
-checkout keeps a credential. The cache scripts run against a stand-in
-gh (orbyt_tests.model.github); the rest reads .github/.
+room, main's toolchains stay in the registry, attested, the system test
+jobs run every test module once, runs cancel only what a newer commit
+superseded, only the jobs that prepare their runner name the work
+volume, every action is pinned to a commit, and no checkout keeps a
+credential. The cache and registry scripts run against a stand-in gh
+and oras (orbyt_tests.model.github); the rest reads .github/.
 """
 
+import hashlib
 import itertools
 import os
 import re
@@ -22,7 +24,8 @@ import yaml
 from orbyt_tests import spec
 from orbyt_tests.model import git
 from orbyt_tests.model.boards import load
-from orbyt_tests.model.github import HEAD, MAIN, Repository, run_script
+from orbyt_tests.model.fake_oras import artifact
+from orbyt_tests.model.github import HEAD, MAIN, REPOSITORY, Repository, run_script
 from orbyt_tests.model.outputs import MANIFEST_FILE, sha256
 from orbyt_tests.model.repository import REPO_DIR, TESTS_DIR
 from orbyt_tests.model.shell import library
@@ -344,6 +347,174 @@ def test_a_download_cache_follows_every_download() -> None:
     assert steps.index(download) < steps.index(_step(firmware, "Build firmware"))
     save = _step(firmware, "Save download cache")
     assert save["if"].startswith("always() && steps.download.outcome == 'success' && ")
+
+
+# A toolchain's key, as scripts/toolchain-key.sh prints it.
+TOOLCHAIN_KEY = "toolchain-" + "0" * 64
+# Where the registry keeps it.
+TOOLCHAIN_REFERENCE = f"ghcr.io/{REPOSITORY}/toolchain:{TOOLCHAIN_KEY}"
+# The archive's name in the registry's artifact.
+TOOLCHAIN_ARCHIVE = "toolchain-cache.tar.zst"
+# The steps of the host stage that build the toolchain, and the
+# condition each runs on.
+BUILDS_THE_TOOLCHAIN = (
+    "steps.cache.outputs.cache-hit != 'true' && steps.registry.outputs.hit != 'true'"
+)
+
+
+def _published(tmp_path: Path, repository: Repository) -> tuple[Path, bytes]:
+    """Publish an archive as main's run does.
+
+    Return the registry and the archive. Whether main's run attested it
+    is ``repository``'s to say.
+    """
+    archive = tmp_path / "built.tar.zst"
+    archive.write_bytes(os.urandom(MIB))
+    registry = tmp_path / "registry"
+    workdir = tmp_path / "main"
+    workdir.mkdir()
+    result, _ = run_script(
+        workdir,
+        repository,
+        "toolchain-push.sh",
+        TOOLCHAIN_KEY,
+        str(archive),
+        ref=MAIN,
+        registry=registry,
+        GITHUB_REPOSITORY=REPOSITORY,
+        GH_TOKEN="token",
+        GITHUB_ACTOR="maintainer",
+    )
+    assert result.returncode == 0, result.stderr
+    return registry, archive.read_bytes()
+
+
+def _pulled(
+    tmp_path: Path, repository: Repository, registry: Path
+) -> tuple[subprocess.CompletedProcess[str], Path]:
+    """Run a branch's toolchain-pull.
+
+    Return its result and the archive.
+    """
+    workdir = tmp_path / "branch"
+    workdir.mkdir()
+    archive = workdir / TOOLCHAIN_ARCHIVE
+    result, _ = run_script(
+        workdir,
+        repository,
+        "toolchain-pull.sh",
+        TOOLCHAIN_KEY,
+        str(archive),
+        ref="refs/heads/feature",
+        registry=registry,
+        GITHUB_REPOSITORY=REPOSITORY,
+        GH_TOKEN="token",
+    )
+    assert result.returncode == 0, result.stderr
+    return result, archive
+
+
+@spec(
+    CAPABILITY,
+    "A lost toolchain taken from the registry",
+    "The cache lost main's toolchain",
+)
+def test_a_run_takes_main_s_toolchain_from_the_registry(tmp_path: Path) -> None:
+    repository = Repository()
+    registry, published = _published(tmp_path, repository)
+    repository.attested.append(hashlib.sha256(published).hexdigest())
+    result, archive = _pulled(tmp_path, repository, registry)
+    assert result.stdout == "hit=true\n"
+    assert archive.read_bytes() == published
+    # The host stage then builds none of it, and saves it for the run's
+    # firmware jobs.
+    host = _workflow()["jobs"]["host-toolchain"]
+    pull = _step(host, "Toolchain from the registry")
+    assert pull["if"] == "steps.cache.outputs.cache-hit != 'true'"
+    assert "just toolchain-pull" in pull["run"]
+    for name in (
+        "Compiler cache key",
+        "Restore compiler cache",
+        "Build tools and toolchains",
+    ):
+        assert _step(host, name)["if"] == BUILDS_THE_TOOLCHAIN, name
+    assert (
+        _step(host, "Save toolchain")["if"] == "steps.cache.outputs.cache-hit != 'true'"
+    )
+
+
+@spec(
+    CAPABILITY,
+    "A lost toolchain taken from the registry",
+    "An archive without main's attestation",
+)
+def test_an_archive_main_did_not_attest_is_left(tmp_path: Path) -> None:
+    # Under the key, but not attested by main's run of the build
+    # workflow.
+    registry, _ = _published(tmp_path, Repository())
+    result, archive = _pulled(tmp_path, Repository(), registry)
+    assert result.stdout == "hit=false\n"
+    assert not archive.exists()
+    assert "::warning::" in result.stderr
+
+
+@spec(
+    CAPABILITY, "A lost toolchain taken from the registry", "A key the registry lacks"
+)
+def test_a_toolchain_the_registry_lacks_is_built(tmp_path: Path) -> None:
+    result, archive = _pulled(tmp_path, Repository(), tmp_path / "registry")
+    assert result.stdout == "hit=false\n"
+    assert not archive.exists()
+
+
+@spec(CAPABILITY, "Main's toolchains kept in the registry", "Who publishes")
+def test_main_s_run_alone_publishes_a_toolchain_it_attested(tmp_path: Path) -> None:
+    jobs = _workflow()["jobs"]
+    writers = sorted(
+        name
+        for name, job in jobs.items()
+        if job.get("permissions", {}).get("packages") == "write"
+    )
+    assert writers == ["toolchain-publish"]
+    publisher = jobs["toolchain-publish"]
+    assert publisher["if"].startswith(
+        "github.event_name == 'push' && github.ref == 'refs/heads/main' && "
+    )
+    assert publisher["needs"] == "host-toolchain"
+    # It builds nothing: no prepared runner, and one recipe, the push.
+    recipes = [run for run in _runs(publisher) if "just " in run]
+    assert len(recipes) == 1
+    assert "just toolchain-push" in recipes[0]
+    assert all(
+        step.get("with", {}).get("prepare-runner") is not True
+        for step in publisher["steps"]
+    )
+    # The archive it publishes is the one it attested first.
+    steps = publisher["steps"]
+    attest = next(
+        step for step in steps if step.get("uses", "").startswith("actions/attest@")
+    )
+    publish = _step(publisher, "Publish")
+    assert steps.index(attest) < steps.index(publish)
+    archive = attest["with"]["subject-path"]
+    assert archive.replace("${{ runner.temp }}", "$RUNNER_TEMP") in publish["run"]
+    # The host stage hands it over on main alone, when the registry
+    # lacks it.
+    host = jobs["host-toolchain"]
+    held = _step(host, "Registry holds the toolchain")
+    assert held["if"].startswith(
+        "github.event_name == 'push' && github.ref == 'refs/heads/main' && "
+    )
+    assert (
+        _step(host, "Toolchain to publish")["if"]
+        == "steps.held.outputs.held == 'false'"
+    )
+    # Under its key, linked to the repository, whose visibility it
+    # takes.
+    registry, _ = _published(tmp_path, Repository())
+    assert (artifact(registry, TOOLCHAIN_REFERENCE) / TOOLCHAIN_ARCHIVE).is_file()
+    pushed = (tmp_path / "oras.args").read_text(encoding="utf-8").splitlines()
+    assert f"org.opencontainers.image.source=https://github.com/{REPOSITORY}" in pushed
 
 
 @spec(

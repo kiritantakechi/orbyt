@@ -4,7 +4,9 @@
 # (r4s-release-pipeline D2, D3, D5; board-model D9):
 #   host-toolchain: tools and every toolchain, board-neutral: the cross
 #                   toolchain, Go and Rust (build-acceleration D2), cached by the
-#                   inputs that affect them; the list of boards
+#                   inputs that affect them, and kept in the registry by main's
+#                   runs (toolchain-registry D1); the list of boards
+#   toolchain-publish: on main, a toolchain the registry lacks, attested
 #   firmware:       per board, the target code only (ci profile: all kmods), unsigned
 #   caches:         of this ref's caches, only the current and newest stay: the
 #                   toolchain, and one download cache and compiler cache per stage;
@@ -74,10 +76,14 @@ jobs:
       contents: read
       # cache-room reads the repository's cache usage.
       actions: read
+      # toolchain-pull reads the registry's archive's attestation.
+      attestations: read
     outputs:
       key: ${{ steps.key.outputs.key }}
       boards: ${{ steps.boards.outputs.boards }}
       emulator: ${{ steps.emulator-key.outputs.key }}
+      # The toolchain this run hands to toolchain-publish.
+      publish: ${{ steps.publish.outcome == 'success' }}
     env:
       ORBYT_WORKDIR: /mnt/orbyt
     steps:
@@ -135,15 +141,26 @@ jobs:
           key: ${{ steps.key.outputs.key }}
           path: ${{ env.ORBYT_WORKDIR }}/toolchain-cache.tar.zst
 
+      # What the cache lost, the registry keeps: main's runs publish there
+      # each toolchain they build, attested, and an archive counts only with
+      # that attestation (toolchain-registry D2).
+      - name: Toolchain from the registry
+        id: registry
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY: ${{ steps.key.outputs.key }}
+        run: nix develop .#quality -c just toolchain-pull "$KEY" "$ORBYT_WORKDIR/toolchain-cache.tar.zst" >> "$GITHUB_OUTPUT"
+
       # On a miss only, and read-only: the firmware jobs save the download cache,
       # and one saved first here would lack the target's sources under its key.
       - name: Download cache key
         id: download-key
-        if: steps.cache.outputs.cache-hit != 'true'
+        if: steps.cache.outputs.cache-hit != 'true' && steps.registry.outputs.hit != 'true'
         run: nix develop .#build -c just download-key >> "$GITHUB_OUTPUT"
 
       - name: Restore download cache
-        if: steps.cache.outputs.cache-hit != 'true'
+        if: steps.cache.outputs.cache-hit != 'true' && steps.registry.outputs.hit != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           key: ${{ steps.download-key.outputs.key }}
@@ -155,11 +172,11 @@ jobs:
       # of its inputs changed (scripts/compiler-cache-key.sh).
       - name: Compiler cache key
         id: compiler-cache
-        if: steps.cache.outputs.cache-hit != 'true'
+        if: steps.cache.outputs.cache-hit != 'true' && steps.registry.outputs.hit != 'true'
         run: nix develop .#build -c just compiler-cache-key host >> "$GITHUB_OUTPUT"
 
       - name: Restore compiler cache
-        if: steps.cache.outputs.cache-hit != 'true'
+        if: steps.cache.outputs.cache-hit != 'true' && steps.registry.outputs.hit != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           key: ${{ steps.compiler-cache.outputs.key }}
@@ -167,13 +184,14 @@ jobs:
           path: ${{ env.ORBYT_WORKDIR }}/compiler-cache
 
       - name: Build tools and toolchains
-        if: steps.cache.outputs.cache-hit != 'true'
+        if: steps.cache.outputs.cache-hit != 'true' && steps.registry.outputs.hit != 'true'
         env:
           ORBYT_COMPILER_CACHE_TRIM: 1
         run: |
           nix develop .#build -c just toolchain-build ci
           nix develop .#build -c just toolchain-pack "$ORBYT_WORKDIR/toolchain-cache.tar.zst"
 
+      # Built or from the registry, for this run's firmware jobs.
       - name: Save toolchain
         if: steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -181,11 +199,32 @@ jobs:
           key: ${{ steps.key.outputs.key }}
           path: ${{ env.ORBYT_WORKDIR }}/toolchain-cache.tar.zst
 
+      # On main, a toolchain the registry lacks, built here or restored from
+      # the cache, goes to the job that publishes it (toolchain-registry D1).
+      - name: Registry holds the toolchain
+        id: held
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.registry.outputs.hit != 'true'
+        env:
+          KEY: ${{ steps.key.outputs.key }}
+        run: nix develop .#quality -c just toolchain-held "$KEY" >> "$GITHUB_OUTPUT"
+
+      - name: Toolchain to publish
+        id: publish
+        if: steps.held.outputs.held == 'false'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: toolchain
+          path: ${{ env.ORBYT_WORKDIR }}/toolchain-cache.tar.zst
+          if-no-files-found: error
+          # zstd's already; kept for the publishing job alone.
+          compression-level: 0
+          retention-days: 1
+
       # Off the default branch, only within the quota's room, so that main's
       # caches stay (build-integrity D5); the toolchain above is saved regardless.
       - name: Room for the compiler cache
         id: compiler-cache-room
-        if: always() && steps.cache.outputs.cache-hit != 'true'
+        if: always() && steps.cache.outputs.cache-hit != 'true' && steps.registry.outputs.hit != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -198,6 +237,42 @@ jobs:
           key: ${{ steps.compiler-cache.outputs.key }}
           path: ${{ env.ORBYT_WORKDIR }}/compiler-cache
 
+  # The one job that may write to the registry: it builds nothing, attests
+  # the archive main's host stage handed it, then publishes it under its key
+  # (toolchain-registry D1). Main's pushes alone.
+  toolchain-publish:
+    needs: host-toolchain
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.host-toolchain.outputs.publish == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      # The attestation's signing identity and its store.
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/nix
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: toolchain
+          path: ${{ runner.temp }}/toolchain
+
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/toolchain/toolchain-cache.tar.zst
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY: ${{ needs.host-toolchain.outputs.key }}
+        run: nix develop .#quality -c just toolchain-push "$KEY" "$RUNNER_TEMP/toolchain/toolchain-cache.tar.zst"
+
   firmware:
     needs: host-toolchain
     name: firmware (${{ matrix.board }})
@@ -207,6 +282,8 @@ jobs:
       contents: read
       # cache-room reads the repository's cache usage.
       actions: read
+      # toolchain-pull reads the registry's archive's attestation.
+      attestations: read
     strategy:
       fail-fast: false
       matrix:
@@ -255,11 +332,20 @@ jobs:
       # used, which is then a download or compiler cache this run supersedes, not
       # the toolchain that a re-run of this job needs.
       - name: Restore toolchain
+        id: toolchain
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           key: ${{ needs.host-toolchain.outputs.key }}
           path: ${{ env.ORBYT_WORKDIR }}/toolchain-cache.tar.zst
-          fail-on-cache-miss: true
+
+      # A re-run's, should the cache have lost it since: main's, from the
+      # registry (toolchain-registry D2); without it, the unpacking fails.
+      - name: Toolchain from the registry
+        if: steps.toolchain.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY: ${{ needs.host-toolchain.outputs.key }}
+        run: nix develop .#quality -c just toolchain-pull "$KEY" "$ORBYT_WORKDIR/toolchain-cache.tar.zst"
 
       - name: Unpack toolchain
         run: nix develop .#build -c just toolchain-unpack "$ORBYT_WORKDIR/toolchain-cache.tar.zst"

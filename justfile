@@ -196,6 +196,21 @@ toolchain-pack archive:
 toolchain-unpack archive:
     scripts/toolchain-unpack.sh "$@"
 
+# Take a toolchain archive from the registry, when main's build published and attested it (CI only)
+[group('ci')]
+toolchain-pull key archive:
+    scripts/toolchain-pull.sh "$@"
+
+# Say whether the registry holds a toolchain archive (CI only)
+[group('ci')]
+toolchain-held key:
+    scripts/toolchain-held.sh "$@"
+
+# Publish a toolchain archive in the registry (main's CI only)
+[group('ci')]
+toolchain-push key archive:
+    scripts/toolchain-push.sh "$@"
+
 # Loop-mount the build volume in the Linux VM (root)
 [group('workdir')]
 workdir-mount *args:

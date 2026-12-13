@@ -1,17 +1,19 @@
 """A stand-in for gh, the GitHub CLI, with a repository as data.
 
 It answers the gh calls of scripts/cache-room.sh,
-scripts/cache-prune.sh and scripts/release-publish.sh (build-integrity
-D5, D6; release-integrity D6; release-freshness D2) as GitHub's API
-would for the repository a JSON file describes: its caches, which it
-deletes as they are deleted, so that a test reads which are left; its
-branches and their heads; the heads of the pull requests merged from
-each branch; how two commits compare. A release it is
-asked to create it records instead, its arguments in gh.args beside the
-file. ``orbyt_tests.model.github`` installs it as gh, which runs it
+scripts/cache-prune.sh, scripts/release-publish.sh and
+scripts/toolchain-pull.sh (build-integrity D5, D6; release-integrity D6;
+release-freshness D2; toolchain-registry D2) as GitHub's API would for
+the repository a JSON file describes: its caches, which it deletes as
+they are deleted, so that a test reads which are left; its branches and
+their heads; the heads of the pull requests merged from each branch;
+how two commits compare; the files main's build attested. A release it
+is asked to create it records instead, its arguments in gh.args beside
+the file. ``orbyt_tests.model.github`` installs it as gh, which runs it
 with the repository's file, then gh's arguments.
 """
 
+import hashlib
 import itertools
 import json
 import subprocess
@@ -90,6 +92,25 @@ def _api(github: dict[str, Any], args: list[str]) -> None:
         sys.exit(f"no answer for {path}")
 
 
+def _verify(github: dict[str, Any], args: list[str]) -> None:
+    """Answer gh attestation verify of a file, as main's build signs.
+
+    It passes for a file main's run of the build workflow attested, on
+    a runner of GitHub's, when the call asks for exactly that.
+    """
+    repository = github["repository"]
+    digest = hashlib.sha256(Path(args[2]).read_bytes()).hexdigest()
+    asked = (
+        _option(args, "--repo") == repository
+        and _option(args, "--signer-workflow")
+        == f"{repository}/.github/workflows/build.yml"
+        and _option(args, "--source-ref") == "refs/heads/main"
+        and "--deny-self-hosted-runners" in args
+    )
+    if not asked or digest not in github["attested"]:
+        sys.exit(f"no attestation of main's build for {args[2]}")
+
+
 def main(described: Path, args: list[str]) -> None:
     """Answer gh ``args`` for the repository ``described`` describes.
 
@@ -110,6 +131,8 @@ def main(described: Path, args: list[str]) -> None:
             ]
         case ["api", *_]:
             _api(github, args)
+        case ["attestation", "verify"]:
+            _verify(github, args)
         case ["release", "create"]:
             text = "".join(f"{arg}\n" for arg in args)
             described.with_name("gh.args").write_text(text, encoding="utf-8")
