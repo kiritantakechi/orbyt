@@ -23,9 +23,29 @@
           system: f nixpkgs.legacyPackages.${system} nixpkgs-unstable.legacyPackages.${system}
         );
 
+      # The ucode the `ucode` check compiles the device's ucode with
+      # (static-checks D3): the commit OpenWrt's package/utils/ucode pins
+      # (2026-10-28), as nixpkgs' of 2025-05 refuses what the image's takes.
+      # nixpkgs builds no ucode for macOS, so the check runs on Linux alone.
+      checkUcode =
+        pkgs:
+        pkgs.ucode.overrideAttrs {
+          version = "0-unstable-2026-10-28";
+          src = pkgs.fetchFromGitHub {
+            owner = "ucode-lang";
+            repo = "ucode";
+            rev = "dfc64d41fd720163ac21d9feb9cb224d1a80fd75";
+            hash = "sha256-lR+vAgOwzbGcfCeAfDpvfAP2Doe1r5jpGVwz6BGx+JA=";
+          };
+          # nixpkgs' backports, which this commit already has.
+          patches = [ ];
+        };
+
       # Orchestration and code standards (just check / just fmt), on every host.
       qualityTools =
-        pkgs: unstable: with pkgs; [
+        pkgs: unstable:
+        with pkgs;
+        [
           just
           git
           jq
@@ -47,7 +67,13 @@
           sops
           age
           unstable.uv
-        ];
+          # the LuCI apps' JavaScript, the workflows' security and the specs
+          # (static-checks D2, D4, D5)
+          eslint
+          zizmor
+          unstable.openspec
+        ]
+        ++ lib.optional stdenv.hostPlatform.isLinux (checkUcode pkgs);
 
       # Everything OpenWrt's include/prereq-build.mk checks for, plus what U-Boot,
       # the kernel (BTF via the in-tree pahole) and the BPF host toolchain need.

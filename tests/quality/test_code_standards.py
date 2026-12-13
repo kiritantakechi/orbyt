@@ -40,13 +40,15 @@ def repo(tmp_path: Path) -> Path:
     return copy
 
 
-def _run(repo: Path, script: str, *names: str) -> subprocess.CompletedProcess[str]:
+def _run(
+    repo: Path, script: str, *names: str, **environment: str
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [str(repo / "scripts" / script), *names],
         capture_output=True,
         encoding="utf-8",
         check=False,
-        env={**os.environ, "UV_OFFLINE": "1"},
+        env={**os.environ, "UV_OFFLINE": "1", **environment},
     )
 
 
@@ -98,6 +100,106 @@ def test_shellcheck_warning_fails(repo: Path) -> None:
     assert result.returncode != 0
     assert re.search(r"In scripts/fmt\.sh line \d+:", result.stdout), result.stdout
     assert "SC2250" in result.stdout
+
+
+@spec(CAPABILITY, "All static checks pass", "A workflow on a dangerous trigger")
+def test_a_workflow_on_a_dangerous_trigger_fails(repo: Path) -> None:
+    (repo / ".github" / "workflows" / "probe.yml").write_text(
+        "name: probe\n"
+        "on:\n"
+        "  pull_request_target:\n"
+        "permissions: {}\n"
+        "jobs:\n"
+        "  probe:\n"
+        "    runs-on: ubuntu-26.04\n"
+        "    steps:\n"
+        "      - run: echo probe\n",
+        encoding="utf-8",
+    )
+    result = _run(repo, "check.sh", "zizmor")
+    assert result.returncode != 0
+    assert "FAIL  zizmor" in result.stdout
+    assert "error[dangerous-triggers]" in result.stdout, result.stdout
+    assert "--> .github/workflows/probe.yml:3:" in result.stdout
+
+
+@spec(CAPABILITY, "All static checks pass", "A requirement past OpenSpec's limit")
+def test_a_requirement_past_openspec_s_limit_fails(repo: Path) -> None:
+    spec_file = repo / "openspec" / "specs" / "quality" / "code-standards" / "spec.md"
+    text = spec_file.read_text(encoding="utf-8")
+    last = "Any difference from the formatter output MUST fail the check."
+    assert last in text
+    padding = " Every formatter runs on every file it knows." * 8
+    spec_file.write_text(text.replace(last, last + padding), encoding="utf-8")
+    result = _run(repo, "check.sh", "openspec")
+    assert result.returncode != 0
+    assert "FAIL  openspec" in result.stdout
+    assert "✗ spec/quality/code-standards" in result.stdout, result.stdout
+    assert "Requirement text is very long (>500 characters)" in result.stdout
+
+
+@spec(
+    CAPABILITY,
+    "LuCI JavaScript linted as LuCI loads it",
+    "A view uses a class it does not require",
+)
+def test_a_view_using_a_class_it_does_not_require_fails(repo: Path) -> None:
+    view = "feed/luci/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js"
+    text = (repo / view).read_text(encoding="utf-8")
+    assert "'require form';\n" in text
+    text = text.replace("'require form';\n", "")
+    (repo / view).write_text(text, encoding="utf-8")
+    line = next(
+        number
+        for number, content in enumerate(text.splitlines(), start=1)
+        if "form." in content
+    )
+    result = _run(repo, "check.sh", "eslint")
+    assert result.returncode != 0
+    assert "FAIL  eslint" in result.stdout
+    assert view in result.stdout, result.stdout
+    assert re.search(
+        rf"^\s+{line}:\d+\s+error\s+'form' is not defined\s+no-undef$",
+        result.stdout,
+        re.MULTILINE,
+    ), result.stdout
+
+
+@spec(
+    CAPABILITY,
+    "Device ucode compiles as the router's",
+    "A program imports a name its module does not export",
+)
+def test_an_import_its_module_does_not_export_fails(repo: Path) -> None:
+    program = "feed/utils/orbyt-ab/files/usr/sbin/orbyt-healthcheck"
+    text = (repo / program).read_text(encoding="utf-8")
+    named = "import { RESULT, seconds,"
+    assert named in text
+    (repo / program).write_text(
+        text.replace(named, "import { RESULT, nowhere, seconds,"), encoding="utf-8"
+    )
+    result = _run(repo, "check.sh", "ucode")
+    assert result.returncode != 0
+    assert "FAIL  ucode" in result.stdout
+    assert f"error: {program}:" in result.stderr, result.stderr
+    assert "does not export 'nowhere'" in result.stderr
+
+
+@spec(
+    CAPABILITY,
+    "Device ucode compiles as the router's",
+    "A host without the router's ucode",
+)
+def test_a_host_without_ucode_skips_its_check(repo: Path) -> None:
+    path = os.pathsep.join(
+        directory
+        for directory in os.environ["PATH"].split(os.pathsep)
+        if shutil.which("ucode", path=directory) is None
+    )
+    result = _run(repo, "check.sh", "ucode", PATH=path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert re.search(r"^skip  ucode \(.+\)$", result.stdout, re.MULTILINE)
+    assert "ok    ucode" not in result.stdout
 
 
 @spec(
