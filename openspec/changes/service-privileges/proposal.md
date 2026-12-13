@@ -28,6 +28,6 @@ None.
 ## Impact
 
 - `patches/packages/0042`, `0043`; `feed/net/honk` (`files/capabilities.json`, `files/init`, `PKG_RELEASE` 8).
-- Tests find the connector as its jail's child (`orbyt_tests.services.tunnel.connector`), and read each daemon's privileges from `/proc/<pid>/status` (`orbyt_tests.model.privileges`).
+- Tests find each daemon as its jail's child (`orbyt_tests.device.privileges.daemon`, the connector through `orbyt_tests.services.tunnel.connector`), and read its privileges from `/proc/<pid>/status` (`orbyt_tests.model.privileges`).
 - `docs/patches.md`: the write-ups of 0042 and 0043; `docs/services.md`: each daemon's privileges.
 - CI: patches and the feed change, so the pull request runs the full build; the network and services suites run against the jailed daemons.

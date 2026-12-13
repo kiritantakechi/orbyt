@@ -21,7 +21,7 @@ import pytest
 
 from orbyt_tests import spec
 from orbyt_tests.device.pages import LUCI_TAILSCALE, page_answer
-from orbyt_tests.device.privileges import privileges
+from orbyt_tests.device.privileges import daemon, privileges
 from orbyt_tests.model.poll import until
 from orbyt_tests.model.repository import REPO_DIR
 from orbyt_tests.sandbox.net import (
@@ -327,7 +327,7 @@ def test_tailscaled_holds_a_vpn_s_capabilities_alone(
 ) -> None:
     del tailnet  # logged in: its device, routes and firewall rules made
     router = remote.router
-    held = privileges(router, int(router.run("pidof tailscaled")))
+    held = privileges(router, daemon(router, "tailscale"))
     assert held.users == (0, 0, 0, 0)
     assert held.effective == held.permitted == VPN_CAPABILITIES
     assert held.bounding == VPN_CAPABILITIES

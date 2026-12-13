@@ -12,7 +12,7 @@
 ## 2. Tests (design D1, D2, D3)
 
 - [x] 2.1 `orbyt_tests.model.privileges` and its unit tests; `orbyt_tests.device.privileges`.
-- [x] 2.2 A test per new scenario; the tunnel's tests find the connector as its jail's child.
+- [x] 2.2 A test per new scenario, each finding its daemon as its jail's child; the tunnel's tests find the connector so too.
 
   Verify: `just check` and `just unit-test` pass.
 
