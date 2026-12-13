@@ -7,7 +7,7 @@ set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
 
-CHECKS='shfmt shellcheck nixfmt actionlint editorconfig-checker gitleaks forbidden-patterns skeleton modules order marks board-schema ruff-format ruff-check ty tach spec-coverage'
+CHECKS='shfmt shellcheck nixfmt actionlint zizmor editorconfig-checker gitleaks forbidden-patterns skeleton modules order marks board-schema ruff-format ruff-check ty tach eslint ucode spec-coverage openspec'
 # rpcd's list of services reads an init script's START, STOP and USE_PROCD from
 # its first lines alone (rc.c), as many as this.
 RC_SETTINGS_LINES=11
@@ -177,6 +177,21 @@ skeleton() {
 	return "${status}"
 }
 
+# quiet <command...>: run a command whose report matters only when it fails.
+quiet() {
+	report=$("$@" 2>&1) && return 0
+	printf '%s\n' "${report}"
+	return 1
+}
+
+# wanted <name>: whether the check <name> runs (every check when none is named).
+wanted() {
+	case " ${requested:-${1}} " in
+		*" ${1} "*) return 0 ;;
+		*) return 1 ;;
+	esac
+}
+
 failed=
 # run <name> <command...>: run a requested check. The command runs in a subshell,
 # so the check functions above cannot clobber these variables (POSIX sh has no
@@ -184,10 +199,8 @@ failed=
 run() {
 	check=$1
 	shift
-	case " ${requested:-${check}} " in
-		*" ${check} "*) ;;
-		*) return 0 ;;
-	esac
+	# shellcheck disable=SC2310 # its status is case's alone
+	wanted "${check}" || return 0
 	if ("$@"); then
 		printf 'ok    %s\n' "${check}"
 	else
@@ -196,12 +209,23 @@ run() {
 	fi
 }
 
+# skip <name> <why...>: report a requested check this host cannot run.
+skip() {
+	check=$1
+	shift
+	# shellcheck disable=SC2310 # its status is case's alone
+	wanted "${check}" || return 0
+	printf 'skip  %s (%s)\n' "${check}" "$*"
+}
+
 # shellcheck disable=SC2086 # file lists are newline-separated plain paths
 {
 	run shfmt shfmt -d ${shell_files}
 	run shellcheck shellcheck ${shell_files}
 	run nixfmt nixfmt --check ${nix_files}
 	run actionlint actionlint
+	# The default audits; .github/zizmor.yml says why one is off.
+	run zizmor quiet zizmor --offline --no-progress --quiet .github
 	run editorconfig-checker editorconfig-checker ${files}
 	run gitleaks secrets
 	run forbidden-patterns forbidden_patterns
@@ -217,8 +241,18 @@ run() {
 	run ty uv run --directory tests --locked ty check
 	# The harness's layers (tests/tach.toml): no import from a layer above.
 	run tach uv run --directory tests --locked tach check
+	# The LuCI apps' views and the theme's scripts as LuCI loads them.
+	run eslint eslint --max-warnings 0 feed/luci
+	# The device's ucode, compiled as the router compiles it.
+	if command -v ucode >/dev/null 2>&1; then
+		run ucode uv run --directory tests --locked ucode-check
+	else
+		skip ucode "the quality devShell has ucode on Linux alone"
+	fi
 	# Structure only: dangling markers, duplicates, the directory rule.
 	run spec-coverage uv run --directory tests --locked spec-coverage --summary
+	# Every spec and change, by OpenSpec's strict rules.
+	run openspec quiet env OPENSPEC_TELEMETRY=0 openspec validate --all --strict --no-interactive
 }
 
 [ -z "${failed}" ] || die "failed:${failed}"

@@ -12,6 +12,7 @@ The "Check name" column in the table below uses the names that `scripts/check.sh
 | Shell script static analysis: `shell=sh`, all optional checks except `require-double-brackets` (`.shellcheckrc`) | `shellcheck` | — |
 | Nix format | `nixfmt` | `nixfmt` |
 | GitHub Actions workflows, including shellcheck of their `run:` blocks | `actionlint` | — |
+| GitHub Actions workflows' security: zizmor's default audits, offline, one turned off with its reason in `.github/zizmor.yml` | `zizmor` | — |
 | All text: UTF-8, LF, final newline, no trailing whitespace, indent style (`.editorconfig`) | `editorconfig-checker` | — |
 | No secrets in history or in files about to be committed | `gitleaks` | — |
 | Build steps must not execute or apply downloaded content, and must not modify upstream files in place with `sed -i` | `forbidden-patterns` | — |
@@ -24,7 +25,10 @@ The "Check name" column in the table below uses the names that `scripts/check.sh
 | Python static analysis: `select = ["ALL"]`, with exclusions listed in `tests/ruff.toml` together with their reasons | `ruff-check` | — |
 | Python type checking: all rules treated as errors (`tests/ty.toml`) | `ty` | — |
 | Test harness layering: no module imports from a layer above its own (`tests/tach.toml`) | `tach` | — |
+| LuCI JavaScript (`feed/luci`): ESLint's recommended rules, every one an error, each file linted inside the wrapper LuCI loads it in, so a `require` directive declares its name (`feed/luci/eslint.config.mjs`) | `eslint` | — |
+| Device ucode (the feed's programs, modules and rpcd plugins, the theme's templates, config-push's device side) compiles with the ucode OpenWrt pins, and imports only what the repository's modules export; Linux only, as Nixpkgs builds no ucode for macOS | `ucode` | — |
 | Spec-to-test structure: markers point to existing scenarios, one test per scenario, directory rules (r4s-build-foundation D13) | `spec-coverage` | — |
+| Specs and changes: OpenSpec's strict validation, and the lifecycle actions of `openspec/config.yaml` | `openspec` | — |
 
 Files exempt from these rules, listed once, in `repo_files` (`scripts/lib/core.sh`), from which every check takes its files: `patches/` and `docs/upstream/` (upstream patches are kept verbatim), and `.agents/` and `.claude/` (tool-generated: OpenSpec's skills, which `.claude/skills` links to). editorconfig-checker also leaves out the lock files, which their tools write. OpenWrt package `Makefile`s mix tabs and two spaces by upstream convention, so their indent style is not checked.
 

@@ -1,0 +1,9 @@
+# zizmor's audits of the workflows and actions (static-checks D4): its default
+# set, but one.
+rules:
+  # The self-repository syntax (uses: $/...) would replace ./ for the
+  # repository's own actions, but actionlint 1.7.12 refuses it; and sign and
+  # publish take those actions from main's checkout on purpose
+  # (release-chain-hardening D2), which $/ would not.
+  self-repository:
+    disable: true
