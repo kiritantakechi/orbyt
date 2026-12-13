@@ -11,24 +11,47 @@ context: |
   Requirement and scenario names are referenced by @spec markers in tests/, so
   renaming one means updating those markers.
 
-# Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always include a "Non-goals" section
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
+# The project's conventions for each artifact, beyond the schema's own
+# guidance (static-checks D6). `just check openspec` validates every spec and
+# change strictly and reads the lifecycle below.
+rules:
+  proposal:
+    - "Impact names the files and directories the change touches, and what CI runs for it: a change to anything but documents and specs starts the full build on every push."
+  specs:
+    - "A delta starts with `# Spec Delta`."
+    - "A requirement's text, from its header to its first scenario, stays within 500 characters, which strict validation enforces: one behavior to a requirement."
+    - "A MODIFIED requirement keeps every scenario of the main spec. Moving a scenario to another requirement is a REMOVED requirement, with its Reason and Migration, and an ADDED one under a new name."
+    - "Every scenario has exactly one test that names it in a @spec marker, or an entry in tests/verified-elsewhere.toml that says where it is verified."
+  design:
+    - "Decisions are numbered D1, D2 and so on, each under a `### Dn. <title>` heading. Code, comments and documents cite one as `<change> Dn`, so a decision keeps its number once cited."
+  tasks:
+    - "Group tasks under `## N. <title> (design Dn)` headings naming the decisions they carry out; end each group with an indented `Verify:` paragraph naming the command, test or CI suite that shows it done."
+    - "The last group is Verification: CI on the branch, every suite on both boards, and the run's row in docs/ci.md."
 
-# Per-operation guidance (optional)
-# Add advisory guidance for how apply and archive work should be conducted.
-# This is separate from artifact rules above.
-# Example:
-#   operations:
-#     apply:
-#       guidance:
-#         - Keep test summaries concise
-#     archive:
-#       guidance:
-#         - Summarize the archive outcome before finishing
+# Advice for applying and archiving a change.
+operations:
+  apply:
+    guidance:
+      - "Tick a task only once its group's Verify holds."
+      - "Push once a group is done: every push to a pull request with code starts a build of three to five hours and cancels the one before."
+  archive:
+    guidance:
+      - "Archive a change once CI has passed every job on its branch, the run recorded in docs/ci.md."
+      - "openspec archive appends ADDED requirements at the end of a spec: move each next to the requirements it belongs with."
+
+# Checks the OpenSpec skills run at a workflow's hooks.
+lifecycle:
+  actions:
+    check:
+      title: Code standards
+      description: Every check of `just check`, the specs' among them.
+      instructions: >-
+        Run `nix develop .#quality -c just check` at the repository's root and
+        fix every failure it reports before going on.
+  triggers:
+    - on: change.apply.completed
+      action: check
+      mode: auto
+    - on: change.archive.before
+      action: check
+      mode: auto
