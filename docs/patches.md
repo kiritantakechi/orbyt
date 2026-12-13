@@ -1022,6 +1022,30 @@ What the patch does: the cores are those of the last `-mcpu` of `TARGET_CFLAGS`,
 
 Verification log: 2026-12-12, the series applies; evaluated with each board's `TARGET_CFLAGS`, `GO_ARM64` is v8.0 (R4S) and v8.2 (R6S); `cortex-x2.cortex-a510` gives v9.0, `cortex-a76.cortex-a53` v8.0, an unknown core beside a known one v8.0. The R4S's dev profile built with it the same day records v8.0, and its tailscaled and cloudflared are byte for byte those of the build without it.
 
+### cloudflared: the connector as a user of its own
+
+Patch: `patches/packages/0042-cloudflared-run-the-connector-as-a-user-of-its-own.patch`, for openwrt/packages.
+
+Problem: the connector runs as root with every capability, as procd starts any service, although it is an outbound client on unprivileged ports that reads its token from its environment and, for a locally managed tunnel, its files under `/etc/cloudflared`. A flaw in it, reached through the edge's connection or an origin's answer, is root's on the router.
+
+Why it matters here: the tunnel is how the router is reached from outside, and the connector the process that talks to the internet for it (services/cloudflare-tunnel, "The connector without privileges").
+
+What the patch does: the package adds a user and group, `cloudflared` (`USERID`, a dynamic id), and the init script runs the instance as them, with no capability and `no_new_privs`, under procd's jail without namespaces. ujail sets up only with a capability set to apply, so the package installs an empty one, `/etc/capabilities/cloudflared.json`. A locally managed tunnel's files are given to the group to read at each start, and a configured log file to the user to write. Where ujail is missing, procd switches the user itself. `PKG_RELEASE` goes to 5.
+
+Verification log: 2026-12-13, the series applies. ujail built from the pinned procd (fb61168), run as root with the empty set, `-U nobody -G nogroup -c` and `-e TUNNEL_TOKEN`, ran its shell with every uid 65534, no capability in any set and `NoNewPrivs` 1; the variable reached the shell, ujail's own command line named it and not its value, and the shell's `/proc/<pid>/environ` was 0400, the user's. Without a capability set, a namespace or a seccomp filter, ujail printed its usage and ended with status 1. On the image: services/cloudflare-tunnel's "The connector's user" reads the connector's status, and "No process's arguments" its environment's owner.
+
+### tailscale: tailscaled with a VPN's capabilities
+
+Patch: `patches/packages/0043-tailscale-run-tailscaled-with-a-VPN-s-capabilities-a.patch`, for openwrt/packages.
+
+Problem: tailscaled runs as root with every capability, although what it does as root is a VPN's: its device, routes, rules and firewall rules, its raw socket and its port.
+
+Why it matters here: tailscaled speaks to the tailnet's peers and its control server for as long as the router runs (services/vpn, "tailscaled with a VPN's capabilities alone").
+
+What the patch does: the package installs `/etc/capabilities/tailscaled.json`, `CAP_NET_ADMIN`, `CAP_NET_RAW` and `CAP_NET_BIND_SERVICE` as the bounding, effective and permitted sets, and the init script gives the instance that set and `no_new_privs` under procd's jail without namespaces. tailscaled stays root, which owns its state and socket. It no longer loads tun itself, which it tries only when its device cannot be made; the package depends on kmod-tun, which the system loads at boot. `PKG_RELEASE` goes to 2.
+
+Verification log: 2026-12-13, the series applies. ujail built from the pinned procd, run as root with the set and `-c`, ran its shell with `CapEff`, `CapPrm` and `CapBnd` 0x3400 (the three capabilities) and `NoNewPrivs` 1, and a shell that one started held the same: root keeps the bounding set across an exec. Read for what it runs by name, without the `PATH` ujail leaves out: `ip` only in its tests, `sysctl` only on FreeBSD, `modprobe` by its path. On the image: services/vpn's "Inspect tailscaled's privileges" reads tailscaled's status once it is logged in with the LAN advertised.
+
 ## The luci series
 
 ### luci-base: the host tools built in the host build directory

@@ -16,6 +16,7 @@ import pytest
 from orbyt_tests import spec
 from orbyt_tests.device.arguments import command_lines
 from orbyt_tests.device.paths import ROOT_ALONE
+from orbyt_tests.device.privileges import privileges, user_id
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox import cloudflare_edge
 from orbyt_tests.sandbox.internet import CLOUDFLARE_EDGE
@@ -163,9 +164,23 @@ def test_the_token_is_in_no_process_s_arguments(connector: Tunnel) -> None:
     commands = command_lines(router)
     assert f"{tunnel.SERVICE} tunnel" in commands
     assert tunnel.TOKEN not in commands
-    # The connector holds it where root alone reads.
+    # The connector holds it where its own user and root alone read.
     assert tunnel.environment(router, pid)[tunnel.TOKEN_VARIABLE] == tunnel.TOKEN
-    assert router.listed(f"/proc/{pid}/environ")[:2] == ("-r--------", "0")
+    owner = str(user_id(router, tunnel.SERVICE))
+    assert router.listed(f"/proc/{pid}/environ")[:2] == ("-r--------", owner)
+
+
+@spec(CAPABILITY, "The connector without privileges", "The connector's user")
+def test_the_connector_runs_without_privileges(connector: Tunnel) -> None:
+    router = connector.router
+    pid = tunnel.connector(router)
+    assert pid is not None
+    held = privileges(router, pid)
+    user = user_id(router, tunnel.SERVICE)
+    assert user != 0
+    assert held.users == (user,) * 4
+    assert held.effective == held.permitted == held.bounding == frozenset()
+    assert held.no_new_privs
 
 
 @spec(CAPABILITY, "The tunnel token kept secret", "Not in the logs")

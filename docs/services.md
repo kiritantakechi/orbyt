@@ -214,7 +214,7 @@ A Cloudflare Tunnel publishes a service of the router or the LAN under a name of
 2. In the template, set `enabled` to `1`, and push. Within a minute the dashboard shows the tunnel healthy, with the router as its connector.
 3. In the dashboard, give the tunnel its public hostnames, each with the service it goes to as the router reaches it: `http://localhost:80` for LuCI, `http://10.0.0.20:8080` for a host of the LAN. Put an Access policy before every hostname that is not meant for everyone, LuCI's above all: a hostname is on the internet the moment it is saved, and LuCI's login is then all that guards the router.
 
-The connector starts with the router, dials again after each redial, and keeps four connections to two of Cloudflare's data centers, direct whatever honk's rules say (`docs/ops.md`); it takes a changed token or option at the next push. It logs to the system log (`logread -e cloudflared`, or the page's Log tab); the Tunnels tab lists the tunnels of a locally managed account, which this setup has none of. The token is in `/etc/config/cloudflared`, which root alone reads, and in the connector's environment, never on a command line or in a log (patches to the package, `docs/patches.md`).
+The connector starts with the router, dials again after each redial, and keeps four connections to two of Cloudflare's data centers, direct whatever honk's rules say (`docs/ops.md`); it takes a changed token or option at the next push. It logs to the system log (`logread -e cloudflared`, or the page's Log tab); the Tunnels tab lists the tunnels of a locally managed account, which this setup has none of. The token is in `/etc/config/cloudflared`, which root alone reads, and in the connector's environment, never on a command line or in a log (patches to the package, `docs/patches.md`). The connector runs as a user of its own, without any privilege (below).
 
 The tests show the router's part against a stand-in that records the dial and answers nothing: the connector off until configured, started, dialing the edge its DNS names, restarted by a redial and a new token, its token kept. That a hostname reaches its service is Cloudflare's part, seen in the dashboard and with a request to the hostname.
 
@@ -270,3 +270,15 @@ The daemon is restarted when it ends and after every firewall reload, which empt
 ## Metrics
 
 The node exporter (prometheus-node-exporter-ucode) answers on the LAN only, at `http://10.0.0.1:9101/metrics`: CPU, memory, network interfaces, filesystems (the boot disk's, and the data disk's while mounted) and temperatures (the SoC's, through `rockchip-thermal` and hwmon). It needs no data disk.
+
+## What the daemons may do
+
+The daemons that face the network run with the privileges they need alone, which procd's jail (ujail, without namespaces) gives them: a capability set in `/etc/capabilities/<name>.json`, bounding, effective and permitted alike, and `no_new_privs`, so that no program they run gains more (service-privileges).
+
+| Daemon | User | Capabilities |
+|---|---|---|
+| honk | root | `CAP_BPF`, `CAP_PERFMON`, `CAP_NET_ADMIN`, `CAP_NET_RAW`, `CAP_NET_BIND_SERVICE`, `CAP_SYS_ADMIN` |
+| tailscaled | root | `CAP_NET_ADMIN`, `CAP_NET_RAW`, `CAP_NET_BIND_SERVICE` |
+| cloudflared | `cloudflared` | none |
+
+`grep -E '^(Uid|Cap|NoNewPrivs)' /proc/$(pidof honk-core)/status` shows what one holds; procd's process id for the service is the jail's, whose child is the daemon. Tailscale SSH, which needs the capabilities to switch users, is not set up; turning it on means adding `CAP_SETUID` and `CAP_SETGID` to tailscaled's set. A locally managed tunnel keeps its files in `/etc/cloudflared`, which the connector's group reads.

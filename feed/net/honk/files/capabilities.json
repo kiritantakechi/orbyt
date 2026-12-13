@@ -1,0 +1,26 @@
+{
+  "bounding": [
+    "CAP_BPF",
+    "CAP_NET_ADMIN",
+    "CAP_NET_BIND_SERVICE",
+    "CAP_NET_RAW",
+    "CAP_PERFMON",
+    "CAP_SYS_ADMIN"
+  ],
+  "effective": [
+    "CAP_BPF",
+    "CAP_NET_ADMIN",
+    "CAP_NET_BIND_SERVICE",
+    "CAP_NET_RAW",
+    "CAP_PERFMON",
+    "CAP_SYS_ADMIN"
+  ],
+  "permitted": [
+    "CAP_BPF",
+    "CAP_NET_ADMIN",
+    "CAP_NET_BIND_SERVICE",
+    "CAP_NET_RAW",
+    "CAP_PERFMON",
+    "CAP_SYS_ADMIN"
+  ]
+}

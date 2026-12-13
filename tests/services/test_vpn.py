@@ -21,6 +21,7 @@ import pytest
 
 from orbyt_tests import spec
 from orbyt_tests.device.pages import LUCI_TAILSCALE, page_answer
+from orbyt_tests.device.privileges import privileges
 from orbyt_tests.model.poll import until
 from orbyt_tests.model.repository import REPO_DIR
 from orbyt_tests.sandbox.net import (
@@ -63,6 +64,9 @@ PAGE_SETTINGS = frozendict(
 )
 # Where a login from the page writes its auth key while it runs.
 LOGIN_KEYS = "/tmp/luci-tailscale-*.key"  # noqa: S108 # on the router
+# A VPN's capabilities, and all tailscaled holds (service-privileges
+# D2): the network's administration, raw sockets and low ports.
+VPN_CAPABILITIES = frozenset({"CAP_NET_ADMIN", "CAP_NET_RAW", "CAP_NET_BIND_SERVICE"})
 
 
 @pytest.fixture(scope="module")
@@ -311,6 +315,23 @@ def test_tailscale_marks_are_registered(remote: Online, tailnet: Tailnet) -> Non
     }
     assert marks
     assert all(mark & ~mask == 0 for mark in marks), [hex(mark) for mark in marks]
+
+
+@spec(
+    CAPABILITY,
+    "tailscaled with a VPN's capabilities alone",
+    "Inspect tailscaled's privileges",
+)
+def test_tailscaled_holds_a_vpn_s_capabilities_alone(
+    remote: Online, tailnet: Tailnet
+) -> None:
+    del tailnet  # logged in: its device, routes and firewall rules made
+    router = remote.router
+    held = privileges(router, int(router.run("pidof tailscaled")))
+    assert held.users == (0, 0, 0, 0)
+    assert held.effective == held.permitted == VPN_CAPABILITIES
+    assert held.bounding == VPN_CAPABILITIES
+    assert held.no_new_privs
 
 
 @spec(CAPABILITY, "Tailscale from the web interface", "Settings from the page")
