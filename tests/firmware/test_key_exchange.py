@@ -8,6 +8,7 @@ exchange alone, so that a classical one cannot stand in for it.
 import socket
 import ssl
 import subprocess
+import sys
 from typing import TYPE_CHECKING
 
 import pytest
@@ -41,18 +42,19 @@ def _installed(router: Router) -> list[str]:
 def hybrid_only(trusted_ca: Online) -> Iterator[str]:
     """Serve HTTPS that takes X25519MLKEM768 alone; yield its URL.
 
-    openssl's test server, on the emulated internet, with the
-    certificate of its servers, answers a ``GET`` with a page of what
-    the handshake agreed.
+    The server, on the emulated internet, with the certificate of its
+    servers, answers a ``GET`` with the group its handshake agreed on
+    (``orbyt_tests.sandbox.group_echo``).
     """
     network = trusted_ca.network
     pki = network.layout.pki
     inet = network["inet"]
     server = inet.spawn(
-        *("openssl", "s_server", "-www", "-tls1_3"),
-        *("-accept", f"{RELEASES[1]}:{HYBRID_PORT}"),
-        *("-cert", str(pki.certificate), "-key", str(pki.key)),
-        *("-groups", HYBRID_GROUP),
+        *(sys.executable, "-m", "orbyt_tests.sandbox.group_echo"),
+        *("--address", RELEASES[1], "--port", str(HYBRID_PORT)),
+        *("--groups", HYBRID_GROUP),
+        f"--certificate={pki.certificate}",
+        f"--key={pki.key}",
         stdout=subprocess.DEVNULL,
     )
     try:
@@ -117,10 +119,7 @@ def test_the_router_s_clients_offer_ml_kem(
     trusted_ca: Online, hybrid_only: str
 ) -> None:
     router = trusted_ca.router
-    # The server's page names the groups the two ends share; its first
-    # line, the server's command, names the group too.
-    shared = f"Shared groups: {HYBRID_GROUP}\n"
-    fetched = router.run(f"uclient-fetch -q -T {TIMEOUT} -O - {hybrid_only}")
-    assert shared in fetched, fetched
+    fetched = router.run(f"uclient-fetch -T {TIMEOUT} -O - {hybrid_only}")
+    assert fetched == HYBRID_GROUP
     curled = router.run(f"curl -sS --max-time {TIMEOUT} {hybrid_only}")
-    assert shared in curled, curled
+    assert curled == HYBRID_GROUP

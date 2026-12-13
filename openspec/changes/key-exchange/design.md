@@ -6,6 +6,7 @@
 - ustream-ssl's OpenSSL backend sets ciphers and TLS 1.2 as the floor, and no groups: OpenSSL's default list applies, which since 3.5 puts X25519MLKEM768 first, with X25519 as its fallback.
 - OpenWrt builds OpenSSL without disabling ML-KEM. dropbear 2026.94 has `DROPBEAR_MLKEM768`, off by default, and `DROPBEAR_SNTRUP761`, on.
 - The upgrade drill boots the latest release, whose clients have mbedTLS, and syncs from the Releases stand-in: the emulated internet's servers must keep taking a classical exchange.
+- ustream-ssl's two backends differ where uclient meets them (99f1c0d, uclient bdfafcd). uclient names the peer whose certificate it checks only after `ustream_ssl_init`, which already runs the handshake's first step: the mbedTLS backend checks the server's name given before it, the OpenSSL backend that later name alone. And since OpenSSL 3.0 a close without `close_notify` fails `SSL_read`, where mbedTLS ends the stream. Under the emulator, whose router is slower than the emulated internet's servers, the first made the router's fetches fail before they were sent, and the second the release sync's downloads from the Releases stand-in, which closes so (run 49119737738).
 
 ## Goals / Non-Goals
 
@@ -31,9 +32,13 @@
 ### D3. Tested alone
 
 - The web server: a client on the runner offers X25519MLKEM768 alone (Python's `ssl`, its OpenSSL 3.5) and reads the group agreed.
-- The router's clients: openssl's test server on the emulated internet, at the Releases stand-in's address on a port of its own, takes X25519MLKEM768 and no other group; uclient-fetch and curl on the router fetch its page, which names the groups agreed. The stand-ins themselves keep their defaults (Context).
+- The router's clients: a server on the emulated internet (`orbyt_tests.sandbox.group_echo`), at the Releases stand-in's address on a port of its own, takes X25519MLKEM768 and no other group and answers with the group agreed, with a `Content-Length`: uclient-fetch counts a body that only the close ends as cut, as from openssl's `s_server -www`. uclient-fetch and curl on the router fetch it. The stand-ins themselves keep their defaults (Context).
 - SSH: `Router.reachable` offers one key exchange alone, each of the two in turn.
 - The packages: none named for mbedTLS, the three in their OpenSSL builds, and curl reports OpenSSL.
+
+### D4. ustream-ssl's OpenSSL backend as its mbedTLS backend
+
+Two ustream-ssl patches, each fixing its fault where it lies, for ustream-ssl upstream (`docs/patches.md`): the OpenSSL backend checks the certificate against the server's name while no peer name is set (0062), and sets `SSL_OP_IGNORE_UNEXPECTED_EOF`, so that a close without `close_notify` ends the stream (0063). A cut body is still told by its framing, which uclient checks. Moving the name into uclient before init would not do: the mbedTLS backend sets it on a session that init creates.
 
 ## Risks / Trade-offs
 

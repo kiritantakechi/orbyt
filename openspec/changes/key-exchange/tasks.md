@@ -8,13 +8,21 @@
 
 ## 2. Tests and documents (design D3)
 
-- [x] 2.1 `tests/firmware/test_key_exchange.py`; `Router.reachable` with one key exchange; the `system` suite runs the module.
+- [x] 2.1 `tests/firmware/test_key_exchange.py`; `Router.reachable` with one key exchange; `orbyt_tests.sandbox.group_echo` and `serve_https`'s `groups`; the `system` suite runs the module.
 - [x] 2.2 `docs/services.md`: the key exchange.
 
   Verify: `just check` and `just unit-test` pass; the system suite passes in CI on both boards.
 
-## 3. Verification
+## 3. ustream-ssl's OpenSSL backend (design D4)
 
-- [ ] 3.1 CI on the branch: every suite on both boards.
+- [x] 3.1 openwrt patch 0062: the server's name checked while no peer name is set.
+- [x] 3.2 openwrt patch 0063: an EOF without `close_notify` ends the stream.
+- [x] 3.3 `docs/patches.md`: both write-ups.
+
+  Verify: both apply with `-F0` to ustream-ssl 99f1c0d; uclient-fetch built with them at OpenWrt's pins fetches from a server that answers before it reads and closes without `close_notify`, and still fails a cut body and a wrong name; the system and release suites pass in CI on both boards.
+
+## 4. Verification
+
+- [ ] 4.1 CI on the branch: every suite on both boards.
 
   Verify: every job passes, the UB register check among them; the run is recorded in `docs/ci.md`.

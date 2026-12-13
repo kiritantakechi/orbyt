@@ -107,17 +107,23 @@ def serve_https(
     handler: Callable[..., BaseHTTPRequestHandler],
     certificate: Path,
     key: Path,
+    *,
+    groups: str | None = None,
 ) -> None:
     """Serve ``handler`` on ``address`` over TLS until the process ends.
 
-    The server presents ``certificate``, its key ``key``. Each handshake
-    runs in its request's thread, on the first read (OpenSSL negotiates
-    there), not in accept: a client that connects ahead and sends
-    nothing yet, as a proxy's connection pool does, would otherwise hold
-    up every client behind it.
+    The server presents ``certificate``, its key ``key``, and agrees on
+    a key exchange of ``groups`` alone when given (OpenSSL's list form),
+    else of OpenSSL's defaults. Each handshake runs in its request's
+    thread, on the first read (OpenSSL negotiates there), not in accept:
+    a client that connects ahead and sends nothing yet, as a proxy's
+    connection pool does, would otherwise hold up every client behind
+    it.
     """
     context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
     context.load_cert_chain(certificate, key)
+    if groups is not None:
+        context.set_groups(groups)
     with ThreadingHTTPServer(address, handler) as server:
         server.socket = context.wrap_socket(
             server.socket, server_side=True, do_handshake_on_connect=False
