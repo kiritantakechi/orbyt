@@ -20,7 +20,8 @@
 #   upgrade-drill:  the check main's rules require: the system tests passed, and
 #                   every drill passed or signing did not run
 #   publish:        one release of every board: a candidate (pre-release) from a
-#                   bump branch, stable from main
+#                   bump branch, stable from main; every asset's build provenance
+#                   attested before the release is created
 # Signing and what follows run on main and bump/* once the release keys are in
 # place (repository variable RELEASE_SIGNING = enabled). Only sign has a secret.
 # A bump branch's own run, started by each push to it, decides its pull request:
@@ -632,6 +633,10 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write
+      # The assets' build provenance: a token for Sigstore, and GitHub's store
+      # of attestations (release-provenance D1).
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: *main-code
@@ -650,9 +655,16 @@ jobs:
           name: firmware-signed
           path: ${{ runner.temp }}/signed
 
+      - name: Assemble
+        run: >-
+          nix develop .#quality -c just release-assemble "$RUNNER_TEMP/signed" "$RUNNER_TEMP/release"
+          --lock built/upstream.lock
+
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: ${{ runner.temp }}/release/SHA256SUMS
+
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >-
-          nix develop .#quality -c just release-publish "$RUNNER_TEMP/signed" "$RUNNER_TEMP/release"
-          --lock built/upstream.lock --upload
+        run: nix develop .#quality -c just release-publish "$RUNNER_TEMP/release"

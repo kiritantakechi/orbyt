@@ -32,7 +32,7 @@ if TYPE_CHECKING:
     from orbyt_tests.model.keys import Keys
     from orbyt_tests.services.datapath import Online
 
-PUBLISH = REPO_DIR / "scripts" / "release-publish.sh"
+ASSEMBLE = REPO_DIR / "scripts" / "release-assemble.sh"
 # The candidate's repository at the Releases stand-in.
 REPOSITORY = "orbyt/drill"
 FAILING_CHECK = health_check("99-drill-fails")
@@ -115,7 +115,7 @@ class Drill:
         if self.published is None:
             release = workdir / "candidate"
             boards = ",".join(path.name for path in self.candidate.iterdir())
-            process.run(PUBLISH, self.candidate, release, "--boards", boards)
+            process.run(ASSEMBLE, self.candidate, release, "--boards", boards)
             # A candidate, whatever its manifests were signed as: the
             # router syncs it with --candidate, which takes either.
             self.published = releases.publish(

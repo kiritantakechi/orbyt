@@ -2,14 +2,15 @@
 
 The release names its sources.
 
-scripts/release-publish.sh assembles the session's signed build
-(conftest), as the sign job hands it on (board-model D10); its upload is
-judged by what it hands to gh, a stand-in on PATH
-(orbyt_tests.model.github) that records its arguments and answers for
-the branch it publishes from. The workflow checks read
+scripts/release-assemble.sh assembles the session's signed build
+(conftest), as the sign job hands it on (board-model D10), and
+scripts/release-publish.sh publishes it, judged by what it hands to gh,
+a stand-in on PATH (orbyt_tests.model.github) that records its arguments
+and answers for the branch it publishes from. The workflow checks read
 .github/workflows/build.yml.
 """
 
+import json
 import os
 import re
 import subprocess
@@ -43,14 +44,15 @@ if TYPE_CHECKING:
     from orbyt_tests.model.boards import Board
 
 CAPABILITY = "release/publishing"
+ASSEMBLE = REPO_DIR / "scripts" / "release-assemble.sh"
 PUBLISH = REPO_DIR / "scripts" / "release-publish.sh"
 BUILD = REPO_DIR / ".github" / "workflows" / "build.yml"
 LOCK = REPO_DIR / "upstream.lock"
 FACTORY = "-factory.img.gz"
 UPGRADE = "-sysupgrade.tar.gz"
 KMODS = "targets/packages/packages.adb"
-# The commit the builds an upload publishes name, clean, and another one
-# their branch moved to; the branch a run publishes from.
+# The commit the published builds name, clean, and another one their
+# branch moved to; the branch a run publishes from.
 BUILT = "c" * 40
 NEWER = "d" * 40
 MAIN_REF = "refs/heads/main"
@@ -94,12 +96,14 @@ def _publish(  # noqa: PLR0913 # the builds, the release, and the run's own circ
     branch: Branch = CURRENT,
     ref: str = MAIN_REF,
 ) -> subprocess.CompletedProcess[str]:
-    """Run release-publish.sh on ``signed``'s boards or on every board.
+    """Assemble ``signed``'s boards or every board; publish with ``gh``.
 
-    ``every_board`` leaves ``--boards`` out, for the script's default of
-    every board; with ``gh``, the stand-in's directory goes first on
-    PATH, and it answers for ``branch`` as the branch ``ref`` the run
-    publishes from, as the run's environment names it, not CI's own.
+    ``every_board`` leaves ``--boards`` out, for release-assemble.sh's
+    default of every board. With ``gh``, release-publish.sh publishes
+    what was assembled: the stand-in's directory goes first on PATH, and
+    it answers for ``branch`` as the branch ``ref`` the run publishes
+    from, as the run's environment names it, not CI's own. Return the
+    last script's result.
     """
     environment = {
         name: value
@@ -114,8 +118,17 @@ def _publish(  # noqa: PLR0913 # the builds, the release, and the run's own circ
         environment |= {"GITHUB_REF": ref, "GITHUB_REPOSITORY": REPOSITORY}
     held = ",".join(sorted(path.name for path in signed.iterdir()))
     boards = () if every_board else ("--boards", held)
+    result = subprocess.run(
+        [ASSEMBLE, signed, release, *boards, *options],
+        capture_output=True,
+        encoding="utf-8",
+        check=False,
+        env=environment,
+    )
+    if gh is None or result.returncode != 0:
+        return result
     return subprocess.run(
-        [PUBLISH, signed, release, *boards, *options],
+        [PUBLISH, release],
         capture_output=True,
         encoding="utf-8",
         check=False,
@@ -209,7 +222,7 @@ def test_nothing_is_published_without_the_drill(
     # succeeded (no always() or failure()).
     assert jobs["publish"]["needs"] == ["drill", "upgrade-drill"]
     assert "if" not in jobs["publish"]
-    assert "--upload" in jobs["publish"]["steps"][-1]["run"]
+    assert "just release-publish" in jobs["publish"]["steps"][-1]["run"]
     assert "sign" in jobs["drill"]["needs"]
     # The check main's rules require judges the results of the jobs it
     # needs.
@@ -232,7 +245,7 @@ def test_nothing_is_published_without_the_drill(
 def test_a_bump_is_a_candidate(signed_boards: Path, tmp_path: Path, gh: Path) -> None:
     release = tmp_path / "release"
     signed = _built(signed_boards, tmp_path / "signed", release=CANDIDATE)
-    result = _publish(signed, release, "--upload", gh=gh, ref=BUMP_REF)
+    result = _publish(signed, release, gh=gh, ref=BUMP_REF)
     assert result.returncode == 0, result.stderr
     info = read_json(release / RELEASE_FILE, Release)
     assert info.prerelease
@@ -241,10 +254,10 @@ def test_a_bump_is_a_candidate(signed_boards: Path, tmp_path: Path, gh: Path) ->
     assert args[:2] == ["release", "create"]
     assert {"--prerelease", "--latest=false"} <= set(args)
     # What the release is, its manifests say, as the sign job signed
-    # them (release/signing): the publish step names nothing of it.
+    # them (release/signing): the publish job names nothing of it.
     publish = yaml.safe_load(BUILD.read_text(encoding="utf-8"))["jobs"]["publish"]
-    assert "--prerelease" not in publish["steps"][-1]["run"]
-    assert "--upload" in publish["steps"][-1]["run"]
+    assert all("--prerelease" not in step.get("run", "") for step in publish["steps"])
+    assert "just release-publish" in publish["steps"][-1]["run"]
 
 
 @spec(
@@ -257,7 +270,7 @@ def test_main_is_a_stable_release(
 ) -> None:
     release = tmp_path / "release"
     signed = _built(signed_boards, tmp_path / "signed")
-    result = _publish(signed, release, "--upload", gh=gh)
+    result = _publish(signed, release, gh=gh)
     assert result.returncode == 0, result.stderr
     info = read_json(release / RELEASE_FILE, Release)
     assert not info.prerelease
@@ -286,7 +299,7 @@ def test_a_release_signed_for_another_branch_is_not_published(
     signed_boards: Path, tmp_path: Path, gh: Path, ref: str, signed_as: Stamp
 ) -> None:
     signed = _built(signed_boards, tmp_path / "signed", release=signed_as)
-    result = _publish(signed, tmp_path / "release", "--upload", gh=gh, ref=ref)
+    result = _publish(signed, tmp_path / "release", gh=gh, ref=ref)
     assert result.returncode != 0
     branch = ref.removeprefix("refs/heads/")
     assert (
@@ -323,7 +336,7 @@ def test_boards_signed_as_different_releases_are_not_mixed(
 ) -> None:
     newer = Stamp(channel=RELEASE.channel, sequence=RELEASE.sequence + 1)
     signed = _beside(board, signed_repo, tmp_path / "signed", release=newer)
-    result = _publish(signed, tmp_path / "release", "--upload", gh=gh)
+    result = _publish(signed, tmp_path / "release", gh=gh)
     assert result.returncode != 0
     assert "were signed as different releases" in result.stderr
     assert not (tmp_path / "release").exists()
@@ -335,7 +348,7 @@ def test_builds_signed_as_no_release_are_not_published(
     signed_boards: Path, tmp_path: Path, gh: Path
 ) -> None:
     signed = _built(signed_boards, tmp_path / "signed", release=None)
-    result = _publish(signed, tmp_path / "release", "--upload", gh=gh)
+    result = _publish(signed, tmp_path / "release", gh=gh)
     assert result.returncode != 0
     assert "names no release" in result.stderr
     assert not (tmp_path / "release").exists()
@@ -350,9 +363,7 @@ def test_a_release_carries_every_board(
     # more.
     others = sorted(other.id for other in load_all() if other.id != board.id)
     assert others
-    result = _publish(
-        signed_boards, tmp_path / "release", "--upload", gh=gh, every_board=True
-    )
+    result = _publish(signed_boards, tmp_path / "release", gh=gh, every_board=True)
     assert result.returncode != 0
     asked = " ".join(sorted(other.id for other in load_all()))
     assert (
@@ -371,7 +382,7 @@ def test_two_builds_are_not_mixed(
     linked_copy(signed_repo, mixed / board.id)
     (upgrade,) = (mixed / board.id / "targets").glob(f"*{UPGRADE}")
     replace(upgrade, upgrade.read_bytes() + b"another build")
-    result = _publish(mixed, tmp_path / "release", "--upload", gh=gh)
+    result = _publish(mixed, tmp_path / "release", gh=gh)
     assert result.returncode != 0
     assert "not all from the build" in result.stderr
     assert not (tmp_path / "release").exists()
@@ -404,7 +415,7 @@ def test_boards_from_different_sources_are_not_mixed(
     # sources.
     source = "0" * len(getattr(read_json(signed_repo / MANIFEST_FILE, Manifest), field))
     signed = _beside(board, signed_repo, tmp_path / "signed", **{field: source})
-    result = _publish(signed, tmp_path / "release", "--upload", gh=gh)
+    result = _publish(signed, tmp_path / "release", gh=gh)
     assert result.returncode != 0
     assert f"were built from different sources: their {field} differs" in result.stderr
     assert not (tmp_path / "release").exists()
@@ -420,7 +431,7 @@ def test_boards_from_different_commits_are_not_mixed(
     board: Board, signed_repo: Path, tmp_path: Path, gh: Path
 ) -> None:
     signed = _beside(board, signed_repo, tmp_path / "signed", commit=NEWER)
-    result = _publish(signed, tmp_path / "release", "--upload", gh=gh)
+    result = _publish(signed, tmp_path / "release", gh=gh)
     assert result.returncode != 0
     assert "were built from different sources: their commit differs" in result.stderr
     assert not (tmp_path / "release").exists()
@@ -432,7 +443,7 @@ def test_a_lock_that_is_not_the_builds_is_refused(
     signed_boards: Path, tmp_path: Path, gh: Path
 ) -> None:
     signed = _built(signed_boards, tmp_path / "signed", upstream_lock_sha256="0" * 64)
-    result = _publish(signed, tmp_path / "release", "--upload", gh=gh)
+    result = _publish(signed, tmp_path / "release", gh=gh)
     assert result.returncode != 0
     assert f"{LOCK} is not the upstream.lock the builds were made from" in result.stderr
     assert not (tmp_path / "release").exists()
@@ -449,9 +460,8 @@ def test_the_notes_name_the_lock_of_the_commit_built(
     built = next(step for step in publish["steps"] if step.get("with", {}).get("path"))
     assert built["with"]["sparse-checkout"] == "upstream.lock"
     assert "ref" not in built["with"]
-    assert (
-        f"--lock {built['with']['path']}/upstream.lock" in publish["steps"][-1]["run"]
-    )
+    (assemble,) = [step for step in publish["steps"] if step.get("name") == "Assemble"]
+    assert f"--lock {built['with']['path']}/upstream.lock" in assemble["run"]
     lines = LOCK.read_text(encoding="utf-8").splitlines()
     moved = "f" * 40
     lock = tmp_path / "upstream.lock"
@@ -508,7 +518,6 @@ def test_a_run_its_branch_moved_past_does_not_publish(
     result = _publish(
         signed,
         tmp_path / "release",
-        "--upload",
         gh=gh,
         branch=Branch(NEWER, status, tuple(files)),
     )
@@ -529,7 +538,6 @@ def test_a_branch_moved_by_documentation_only_publishes(
     result = _publish(
         signed,
         tmp_path / "release",
-        "--upload",
         gh=gh,
         branch=Branch(NEWER, files=DOCUMENTATION),
     )
@@ -543,7 +551,123 @@ def test_a_release_is_tagged_on_the_commit_built(
     signed_boards: Path, tmp_path: Path, gh: Path
 ) -> None:
     signed = _built(signed_boards, tmp_path / "signed")
-    result = _publish(signed, tmp_path / "release", "--upload", gh=gh)
+    result = _publish(signed, tmp_path / "release", gh=gh)
     assert result.returncode == 0, result.stderr
     args = _gh_args(gh)
     assert args[args.index("--target") + 1] == BUILT
+
+
+def _assembled(release: Path) -> Path:
+    """Lay out a release of one board as release-assemble.sh does.
+
+    Its manifest gives only what release-publish.sh reads of one: the
+    commit BUILT and the stable channel. Return ``release``.
+    """
+    board = load_all()[0]
+    release.mkdir()
+    manifest = {"commit": BUILT, "release": {"channel": "stable", "sequence": 1}}
+    (release / f"{board.device}-{MANIFEST_FILE}").write_text(
+        json.dumps(manifest), encoding="utf-8"
+    )
+    (release / f"{board.device}-repo.tar").write_bytes(b"the repository")
+    assets = sorted(path.name for path in release.iterdir())
+    sums = subprocess.run(
+        ["sha256sum", "--", *assets],
+        cwd=release,
+        capture_output=True,
+        encoding="utf-8",
+        check=True,
+    ).stdout
+    (release / "SHA256SUMS").write_text(sums, encoding="utf-8")
+    info = Release(
+        tag="r20261213-0000000-1",
+        prerelease=False,
+        notes="Built from these upstream commits\n",
+        boards=(board.id,),
+        assets=(*assets, "SHA256SUMS", RELEASE_FILE),
+    )
+    write_json(release / RELEASE_FILE, info)
+    return release
+
+
+def _publish_assembled(release: Path, gh: Path) -> subprocess.CompletedProcess[str]:
+    """Run release-publish.sh on ``release`` from main, as it stands."""
+    install(gh, Repository(heads={"main": BUILT}))
+    path = f"{gh}{os.pathsep}{os.environ['PATH']}"
+    return subprocess.run(
+        [PUBLISH, release],
+        capture_output=True,
+        encoding="utf-8",
+        check=False,
+        env=os.environ
+        | {"PATH": path, "GITHUB_REF": MAIN_REF, "GITHUB_REPOSITORY": REPOSITORY},
+    )
+
+
+@spec(CAPABILITY, "Provenance of every Release", "Attested before it is published")
+def test_every_asset_is_attested_before_it_is_published() -> None:
+    publish = yaml.safe_load(BUILD.read_text(encoding="utf-8"))["jobs"]["publish"]
+    # A token for Sigstore, and the right to store the attestations.
+    assert publish["permissions"] == {
+        "contents": "write",
+        "id-token": "write",
+        "attestations": "write",
+    }
+    steps = publish["steps"]
+    named = [step.get("name") or step["uses"].partition("@")[0] for step in steps]
+    assemble, attest, published = (
+        named.index("Assemble"),
+        named.index("actions/attest"),
+        named.index("Publish"),
+    )
+    assert assemble < attest < published == len(steps) - 1
+    # Build provenance, the action's default, of every asset SHA256SUMS
+    # lists: the ones release-publish.sh publishes.
+    assert steps[attest]["with"] == {
+        "subject-checksums": "${{ runner.temp }}/release/SHA256SUMS"
+    }
+    assert '"$RUNNER_TEMP/release"' in steps[assemble]["run"]
+    publishing = 'just release-publish "$RUNNER_TEMP/release"'
+    assert steps[published]["run"].endswith(publishing)
+
+
+@spec(
+    CAPABILITY, "Provenance of every Release", "An asset changed after it was attested"
+)
+def test_an_asset_changed_after_it_was_attested_is_not_published(
+    tmp_path: Path, gh: Path
+) -> None:
+    release = _assembled(tmp_path / "release")
+    (repo,) = release.glob("*-repo.tar")
+    repo.write_bytes(b"another repository")
+    result = _publish_assembled(release, gh)
+    assert result.returncode != 0
+    assert (
+        f"the assets of {release} are not as they were assembled: one differs from"
+        " SHA256SUMS" in result.stderr
+    )
+    assert not (gh / "gh.args").exists()
+
+
+@spec(
+    CAPABILITY,
+    "Provenance of every Release",
+    "An asset the checksum file does not list",
+)
+def test_an_asset_the_checksums_do_not_list_is_not_published(
+    tmp_path: Path, gh: Path
+) -> None:
+    release = _assembled(tmp_path / "release")
+    (release / "unlisted.img.gz").write_bytes(b"an image")
+    info = read_json(release / RELEASE_FILE, Release)
+    write_json(
+        release / RELEASE_FILE,
+        info.model_copy(update={"assets": (*info.assets, "unlisted.img.gz")}),
+    )
+    result = _publish_assembled(release, gh)
+    assert result.returncode != 0
+    assert (
+        f"the assets of {release} are not those SHA256SUMS lists: unlisted.img.gz"
+        in result.stderr
+    )
+    assert not (gh / "gh.args").exists()

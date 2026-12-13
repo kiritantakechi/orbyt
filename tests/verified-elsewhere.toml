@@ -285,7 +285,7 @@ by = "the release-signing environment's required reviewers; scripts/github-audit
 capability = "release/publishing"
 requirement = "Main and the release tags do not move"
 scenario = "The repository's rules"
-by = "main's ruleset and the release tags' ruleset; scripts/github-audit.sh reads them back (check.yml, weekly), tests/unit/test_github_audit.py"
+by = "main's ruleset, the release tags' ruleset and the repository's release immutability; scripts/github-audit.sh reads them back (check.yml, weekly; immutability with the maintainer's token), tests/unit/test_github_audit.py"
 
 # quality/undefined-behavior: the collection of a build's warnings, on logs a unit
 # test writes.

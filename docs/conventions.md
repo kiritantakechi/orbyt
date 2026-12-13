@@ -63,7 +63,7 @@ What the scripts and modules under `scripts/` say one way:
 - **A flag** that a script keeps for itself holds `0` or `1` and is tested with `-eq`; a value from outside, an argument, a variable of the environment or a setting, is compared as the string it is.
 - **An order that matters**, a list that is printed, compared or checksummed, comes from `LC_ALL=C sort`, so that every host sorts alike; the awk programs beside the modules run under `LC_ALL=C` too.
 - **A function** is introduced by a comment whose first line names it, then its arguments and what it does: `# die <text> [lines]: fail with an error`.
-- **Options** that all take a value are read in one loop that checks each has its value first, `[ "$#" -ge 2 ] || usage`, and shifts both (`upstream-bump.sh`); a flag among them shifts alone, and an option beside it checks its value in its own branch (`release-publish.sh`).
+- **Options** that all take a value are read in one loop that checks each has its value first, `[ "$#" -ge 2 ] || usage`, and shifts both (`upstream-bump.sh`); a flag among them shifts alone, and an option beside it checks its value in its own branch (`release-keys.sh`).
 - **A signal** ends a script that cleans up on its way out as it would end a shell: `HUP` with 129, `INT` with 130, `TERM` with 143 (`scratch_dir`).
 - **A suppression says why**, here and in every other file: a shellcheck directive, a `noqa` or a `ty: ignore` gives its reason after a second `#` on its line, or in the comment above it when the line cannot hold it. Of a run of the same directive, as on an init script's `START`, `STOP` and `USE_PROCD`, the first gives it.
 

@@ -35,7 +35,7 @@ with socket.create_connection((sys.argv[1], 443)):
 def _release(directory: Path, tag: str, *, prerelease: bool) -> Path:
     """Write a release of one asset.
 
-    The layout is release-publish.sh's.
+    The layout is release-assemble.sh's.
     """
     directory.mkdir(parents=True)
     (directory / "asset.bin").write_bytes(tag.encode() * 4096)

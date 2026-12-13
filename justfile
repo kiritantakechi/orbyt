@@ -96,9 +96,14 @@ release-sign build signed *args:
 drill-base board:
     scripts/drill-base.sh "$@"
 
-# Assemble a signed build into a release; --upload publishes it on GitHub
+# Assemble the boards' signed builds into a release
 [group('release')]
-release-publish signed release *args:
+release-assemble signed release *args:
+    scripts/release-assemble.sh "$@"
+
+# Publish an assembled release on GitHub
+[group('release')]
+release-publish release:
     scripts/release-publish.sh "$@"
 
 # Move upstream.lock to the upstream heads; the pull request's text to a file

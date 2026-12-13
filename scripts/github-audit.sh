@@ -10,11 +10,14 @@
 #    every push to it that is not a fast-forward;
 #  - an active tag ruleset forbids moving or deleting the release tags, r*
 #    (release-chain-hardening D8);
+#  - published releases are immutable: their assets, like their tags, never
+#    change (release-provenance D3);
 #  - the secret BUMP_PUSH_TOKEN exists, the token the weekly bump pushes and
 #    opens its pull request with, so that the branch's build runs (its name only:
-#    no one reads a secret's value). Reading the repository's secrets needs
-#    administration access, which a workflow's token cannot have: then the audit
-#    says it could not read them (bump-branch-runs D4).
+#    no one reads a secret's value).
+# Reading the secrets and the releases' immutability needs administration
+# access, which a workflow's token cannot have: then the audit says it could
+# not read them (bump-branch-runs D4).
 # Reports every finding, then fails if there was one.
 set -eu
 # shellcheck source=scripts/lib/core.sh
@@ -107,6 +110,13 @@ if [ -n "${protected}" ]; then
 else
 	fail "no active tag ruleset keeps the release tags (${RELEASE_TAGS}) from being moved or deleted"
 fi
+
+immutable=$(gh api "repos/${repository}/immutable-releases" --jq .enabled 2>/dev/null) || immutable=
+case "${immutable}" in
+	true) pass "published releases are immutable" ;;
+	false) fail "published releases can still change: enable release immutability (docs/release-flow.md)" ;;
+	*) printf 'note  whether releases are immutable needs administration access to read\n' ;;
+esac
 
 # The secret itself, or else the list of secrets: readable, it lacks the secret.
 if gh api "repos/${repository}/actions/secrets/${PUSH_SECRET}" >/dev/null 2>&1; then
