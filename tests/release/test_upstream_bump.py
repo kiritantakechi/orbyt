@@ -25,6 +25,7 @@ import pytest
 import yaml
 
 from orbyt_tests import spec
+from orbyt_tests.device.state import differences
 from orbyt_tests.model import git
 from orbyt_tests.model.boards import load_all
 from orbyt_tests.model.data import read_json, write_json
@@ -657,14 +658,16 @@ def test_a_bump_s_pull_request_run_builds_nothing_and_reports_no_drill_check() -
         if name in {"host-toolchain", "upgrade-drill"}:
             continue
         assert reaches(name, "host-toolchain") or reaches(name, "sign"), name
-        # always() would run it whatever its needs did, unless it then
-        # asks for the host stage's success or excludes pull requests.
+        # always() or !cancelled() would run it whatever its needs did,
+        # unless it then asks for the success of a job that needs the
+        # host stage, or excludes pull requests.
         condition = str(job.get("if", ""))
-        if "always()" in condition:
-            assert (
-                "needs.host-toolchain.result == 'success'" in condition
-                or "github.event_name != 'pull_request'" in condition
-            ), name
+        if "always()" in condition or "!cancelled()" in condition:
+            assert any(
+                f"needs.{need}.result == 'success'" in condition
+                and reaches(need, "host-toolchain")
+                for need in _needs(job)
+            ) or ("github.event_name != 'pull_request'" in condition), name
     # The drill check runs in every run, under another name in this one,
     # so main's required check waits for the bump branch's own run.
     check = jobs["upgrade-drill"]
@@ -675,8 +678,11 @@ def test_a_bump_s_pull_request_run_builds_nothing_and_reports_no_drill_check() -
     )
     (step,) = [step for step in check["steps"] if "run" in step]
     flag = "--bump-pull-request"
-    assert step["env"]["BUMP"] == f"${{{{ {BUMP_PULL_REQUEST} && '{flag}' || '' }}}}"
-    assert "just drill-check $BUMP " in step["run"]
+    assert step["env"]["RUN"] == (
+        f"${{{{ {BUMP_PULL_REQUEST} && '{flag}'"
+        " || github.event_name == 'pull_request' && '--pull-request' || '' }}"
+    )
+    assert "just drill-check $RUN " in step["run"]
     # The results such a run has: nothing built, tested or signed. In a
     # bump's pull request the check passes, naming the run that reports
     # it; in another pull request's run the same results fail it.
@@ -684,7 +690,7 @@ def test_a_bump_s_pull_request_run_builds_nothing_and_reports_no_drill_check() -
         result = subprocess.run(
             [
                 REPO_DIR / "scripts" / "drill-check.sh",
-                *([flag] if bump else []),
+                flag if bump else "--pull-request",
                 *("skipped", "skipped", "skipped"),
             ],
             capture_output=True,
@@ -693,6 +699,46 @@ def test_a_bump_s_pull_request_run_builds_nothing_and_reports_no_drill_check() -
         )
         assert (result.returncode == 0) == bump, result.stderr
         assert ("its branch's push run reports" in result.stderr) == bump
+
+
+@spec(CAPABILITY, "Every pull request drilled", "A pull request's drill")
+def test_a_pull_request_drills_its_own_build_with_test_keys() -> None:
+    jobs = _build_jobs()
+    drill = jobs["drill"]
+    # Beside the system tests, once the boards are built; on a push,
+    # after signing.
+    assert "firmware" in _needs(drill)
+    assert "system-test" not in _needs(drill)
+    condition = drill["if"]
+    assert "github.event_name == 'pull_request' && needs.sign.result == 'skipped'" in (
+        condition
+    )
+    assert "needs.sign.result == 'success'" in condition
+    # The signed candidate only where signing ran; else the tests sign
+    # the run's own build (candidate_output) with keys of their own.
+    signed = [
+        step
+        for step in drill["steps"]
+        if step.get("with", {}).get("name") == "firmware-signed"
+    ]
+    assert [step.get("if") for step in signed] == ["needs.sign.result == 'success'"]
+    (run,) = [step for step in drill["steps"] if "-m drill" in step.get("run", "")]
+    assert run["env"]["ORBYT_SIGNED"].startswith(
+        "${{ needs.sign.result == 'success' && "
+    )
+    assert run["env"]["ORBYT_SIGNED"].endswith(" || '' }}")
+    # The drill check requires it: a pull request's skipped drill fails.
+    result = subprocess.run(
+        [
+            REPO_DIR / "scripts" / "drill-check.sh",
+            *("--pull-request", "success", "skipped", "skipped"),
+        ],
+        capture_output=True,
+        encoding="utf-8",
+        check=False,
+    )
+    assert result.returncode != 0
+    assert "every board's drill must pass" in result.stderr
 
 
 def _preimage(patch: Path, root: Path) -> None:
@@ -961,6 +1007,10 @@ def test_the_drill_passes(drill: Drill) -> None:
     assert outcome.confirmed, outcome
     assert outcome.slot != outcome.base_slot
     assert drill.configuration_kept(), json.dumps(drill.pushed)
+    upgraded = drill.state()
+    drill.install_fresh()
+    assert drill.configuration_kept(), json.dumps(drill.pushed)
+    assert differences(upgraded, drill.state(), ("upgraded", "fresh")) == []
 
 
 @pytest.mark.drill

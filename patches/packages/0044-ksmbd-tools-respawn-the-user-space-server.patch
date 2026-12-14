@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Mon, 14 Dec 2026 08:00:00 +0800
+Subject: [PATCH] ksmbd-tools: respawn the user-space server
+
+The init script asks procd for no respawn: a ksmbd.mountd that ends,
+killed or crashed, stays down until the service is started by hand, a
+share's disk comes and goes, or the system restarts. The kernel's
+server keeps port 445 open meanwhile, but every session it needs the
+user-space server for, a login above all, fails, and nothing says so.
+
+ksmbd.mountd does not end by design while the service runs: stop
+kills it on purpose, and procd respawns no instance it stops itself.
+Respawn it, with procd's defaults. A server started again registers
+with the kernel's, which takes it in place of the one it lost.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ net/ksmbd-tools/Makefile         | 2 +-
+ net/ksmbd-tools/files/ksmbd.init | 1 +
+ 2 files changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/net/ksmbd-tools/Makefile b/net/ksmbd-tools/Makefile
+index 4adae00..ba9881e 100644
+--- a/net/ksmbd-tools/Makefile
++++ b/net/ksmbd-tools/Makefile
+@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=ksmbd-tools
+ PKG_VERSION:=3.5.7
+-PKG_RELEASE:=6
++PKG_RELEASE:=7
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+ PKG_SOURCE_URL:=https://github.com/cifsd-team/ksmbd-tools/releases/download/$(PKG_VERSION)
+diff --git a/net/ksmbd-tools/files/ksmbd.init b/net/ksmbd-tools/files/ksmbd.init
+index a2ee6e0..30a4294 100644
+--- a/net/ksmbd-tools/files/ksmbd.init
++++ b/net/ksmbd-tools/files/ksmbd.init
+@@ -226,6 +226,7 @@ start_service()
+ 	procd_set_param command /usr/sbin/ksmbd.mountd --n
+ 	procd_set_param file /etc/ksmbd/ksmbd.conf
+ 	procd_set_param limits nofile=16384
++	procd_set_param respawn
+ 	procd_close_instance
+ }
+ 

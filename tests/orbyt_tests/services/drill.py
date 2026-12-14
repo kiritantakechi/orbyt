@@ -9,6 +9,9 @@ orbyt-sync, upgrades to it with orbyt-update and reboots into the other
 slot on trial. The drill passes when the health check confirms that slot
 and the configuration is still there; a candidate that never passes the
 health check is rolled back after the boot limit, and the drill fails.
+A confirmed candidate is then installed fresh on the same router, set up
+and given the same configuration again, and must end as the upgrade did
+(general-tests D1).
 """
 
 import re
@@ -17,6 +20,8 @@ from typing import TYPE_CHECKING
 
 from orbyt_tests.device.ab import BOOT_LIMIT, slot
 from orbyt_tests.device.paths import health_check
+from orbyt_tests.device.state import State, settled_state
+from orbyt_tests.device.storage import adopt, wait_mounted
 from orbyt_tests.device.trust import trust_ca, trust_keys
 from orbyt_tests.model import process
 from orbyt_tests.model.poll import until
@@ -29,7 +34,9 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from orbyt_tests.device.router import Router
+    from orbyt_tests.device.storage import Disk
     from orbyt_tests.model.keys import Keys
+    from orbyt_tests.services.config import ConfigRepository
     from orbyt_tests.services.datapath import Online
 
 ASSEMBLE = REPO_DIR / "scripts" / "release-assemble.sh"
@@ -46,6 +53,16 @@ FAILING_HEALTH_LIMITS = frozendict({"total": 20, "interval": 5, "timeout": 5})
 IMAGE_HEALTH_LIMIT = "$(uci -c /rom/etc/config get orbyt-ab.healthcheck.{name})"
 SYNC_TIMEOUT = 600
 DRILL_TIMEOUT = 3600
+# A fresh install of the running slot: its overlay erased, then a boot
+# into the same slot.
+FACTORY_RESET = "firstboot -y && reboot"
+# The uci options whose values the first boot generates, so that any two
+# installs differ in them, each with why (general-tests D1).
+GENERATED = frozendict(
+    {
+        "network.globals.ula_prefix": "a random prefix of RFC 4193 for the LAN",
+    }
+)
 # What orbyt-update said, on the router: kept in RAM (/var), which the
 # upgrade's reboot empties, for a drill whose upgrade never started.
 UPDATE_LOG = "/var/log/orbyt-update.log"
@@ -97,12 +114,14 @@ class Drill:
     """A drill of one candidate on the router of ``online``.
 
     ``candidate`` holds the boards' signed builds, as the sign job hands
-    them on.
+    them on; ``disk`` is the router's data disk.
     """
 
     online: Online
     candidate: Path
     keys: Keys | None
+    disk: Disk
+    repository: ConfigRepository | None = None
     pushed: dict[str, str] = field(default_factory=dict)
     published: str | None = None
     failing: bool = False
@@ -126,14 +145,19 @@ class Drill:
             )
         return self.published
 
-    def remember(self, pushed: Mapping[str, str]) -> None:
-        """Record what the configuration push set.
+    def push(self, repository: ConfigRepository, pushed: Mapping[str, str]) -> None:
+        """Push ``repository``'s configuration; record what it set.
 
-        The drill finds it again after the upgrade.
-
-        Each entry is a command on the router and what it prints for the
-        pushed state.
+        The drill finds it again after the upgrade, and pushes the same
+        repository to the fresh install. Each entry of ``pushed`` is a
+        command on the router and what it prints for the pushed state.
         """
+        router = self.online.router
+        result = repository.push(router.address, router.key)
+        if result.returncode != 0:
+            msg = f"the configuration's push failed:\n{result.stderr}"
+            raise AssertionError(msg)
+        self.repository = repository
         self.pushed.update(pushed)
 
     def configuration_kept(self) -> bool:
@@ -159,21 +183,26 @@ class Drill:
         )
         self.failing = True
 
-    def run(self, workdir: Path | None = None) -> Outcome:
-        """Sync the candidate and upgrade to it.
+    def state(self) -> State:
+        """Return the router's state once it has settled.
 
-        Wait for the confirmation or the rollback.
+        The values of GENERATED count masked.
+        """
+        return settled_state(self.online.router, GENERATED)
+
+    def _prepare(self) -> None:
+        """Set the router up for the drill.
+
+        The sandbox's CA is no configuration of the router's, and an
+        earlier drill's upgrade kept none of it. The slot booted from an
+        image of this build, which trusts the build's own keys: in their
+        place the test's release keys, as a release image trusts the
+        release keys. Then the health check's limits, and the Releases
+        stand-in as orbyt-sync's source.
         """
         router = self.online.router
-        tag = self.publish(workdir or self.candidate.parent)
-        base = slot(router)
-        # The sandbox's CA is no configuration of the router's, and an
-        # earlier drill's upgrade kept none of it.
         trust_ca(router, self.online.network.layout.pki)
         if self.keys is not None:
-            # The slot booted from an image of this build, which trusts
-            # the build's own keys: in their place the test's release
-            # keys, as a release image trusts the release keys.
             trust_keys(router, self.keys)
         limits = " && ".join(
             f"uci set orbyt-ab.healthcheck.{name}="
@@ -184,6 +213,43 @@ class Drill:
             f"{limits} && uci set orbyt-sync.main.api=https://{RELEASES[0]}"
             f" && uci set orbyt-sync.main.repository={REPOSITORY} && uci commit"
         )
+
+    def install_fresh(self) -> None:
+        """Install the running slot's release afresh; set it up again.
+
+        The router is set up as the drill's base was, in the same order
+        (general-tests D1): the harness's key and the session's release
+        keys, the ISP's account, the emulated internet's names and CA,
+        the data disk taken in again, the same configuration pushed, and
+        the drill's settings.
+        """
+        if self.repository is None:
+            msg = "the drill pushed no configuration to install again"
+            raise ValueError(msg)
+        router = self.online.router
+        router.reboot(FACTORY_RESET)
+        router.authorize()
+        if self.keys is not None:
+            trust_keys(router, self.keys)
+        self.online.dial_again()
+        self.online.let_internet_through()
+        trust_ca(router, self.online.network.layout.pki)
+        if (code := adopt(router, self.disk)) != 0:
+            msg = f"orbyt-data adopt exited {code}"
+            raise AssertionError(msg)
+        wait_mounted(router)
+        self.push(self.repository, {})
+        self._prepare()
+
+    def run(self, workdir: Path | None = None) -> Outcome:
+        """Sync the candidate and upgrade to it.
+
+        Wait for the confirmation or the rollback.
+        """
+        router = self.online.router
+        tag = self.publish(workdir or self.candidate.parent)
+        base = slot(router)
+        self._prepare()
         synced = router.run("orbyt-sync --candidate", timeout=SYNC_TIMEOUT)
         if f"{tag} is current" not in synced:
             msg = f"orbyt-sync did not take the candidate {tag}: {synced}"

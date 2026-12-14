@@ -3,10 +3,15 @@
 # until orbyt-data init names the disk: the services that keep their data there
 # see it as a mount point to wait for, even before there is a disk. Only while
 # the configuration has none, so a disk named since stays (firmware-hygiene D7).
+# The mounts block detect wrote at the first boot (10-fstab) go first: each
+# names a partition of the boot disk, the slot's own overlay or a disk plugged
+# in then, so they differ from slot to slot and from install to install, and
+# none is mounted (general-tests D1). The data disk is orbyt-data's to name.
 # shellcheck source=../../lib/functions/orbyt-data.sh
 . /lib/functions/orbyt-data.sh
 touch /etc/config/fstab
 uci -q get fstab.orbytdata >/dev/null && exit 0
+while uci -q delete fstab.@mount[0]; do :; done
 uci -q batch <<-EOF
 	set fstab.orbytdata=mount
 	set fstab.orbytdata.target='${ORBYT_DATA}'

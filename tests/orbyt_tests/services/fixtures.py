@@ -7,16 +7,12 @@ A module dials in at the emulated ISP once; the transparent proxy
 build on that session.
 """
 
-import subprocess
 from collections.abc import Generator  # noqa: TC003 # pluggy reads the hook's annotations
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import pytest
 
 from orbyt_tests.device.trust import trust_ca
-from orbyt_tests.model.poll import until
-from orbyt_tests.sandbox.internet import CLOUDFLARE_EDGE, SERVERS
-from orbyt_tests.sandbox.net import DIRECT_NAME, DIRECT_TARGET
 from orbyt_tests.services import app
 from orbyt_tests.services.datapath import Online, proxy_start, proxy_stop
 
@@ -60,46 +56,13 @@ def online(module_router: Router, isp: Isp, network: Network) -> Online:
     return Online.dial(module_router, isp, network)
 
 
-def _resolved(online: Online, name: str) -> list[str]:
-    """Return the router's answers to a LAN client's query for ``name``.
-
-    There are none while the router restarts.
-    """
-    try:
-        seen = online.client().probe("resolve", name, "--server", online.router.address)
-    except subprocess.CalledProcessError:
-        return []
-    return cast("list[str]", seen["answers"])
-
-
 @pytest.fixture(scope="module")
 def internet_zone(online: Online) -> Online:
     """Let the emulated internet through dnsmasq's rebind protection.
 
-    Its addresses are documentation ranges, which the protection counts
-    as private; an operator lets a local domain through the same way.
-    The domains are those of its servers' names (internet.SERVERS) and
-    of Cloudflare's edge.
-    dnsmasq restarts to take it after the reload has returned, the old
-    instance listening meanwhile, so the fixture waits for the router to
-    answer a LAN query with an address the protection held back (DNS to
-    a private address passes honk natively).
+    (Online.let_internet_through)
     """
-    router = online.router
-    named = (*SERVERS, *CLOUDFLARE_EDGE)
-    domains = sorted({name.split(".", 1)[1] for name, _ in named})
-    router.run(
-        " && ".join(
-            f"uci add_list dhcp.@dnsmasq[0].rebind_domain={domain}"
-            for domain in domains
-        )
-        + " && uci commit dhcp && /etc/init.d/dnsmasq reload"
-    )
-    until(
-        lambda: _resolved(online, DIRECT_NAME) == [DIRECT_TARGET[0]],
-        timeout=60,
-        what=f"{DIRECT_NAME} resolved by dnsmasq with the exception",
-    )
+    online.let_internet_through()
     return online
 
 

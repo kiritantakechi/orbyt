@@ -17,7 +17,8 @@ from orbyt_tests.device.paths import ROOT_ALONE
 from orbyt_tests.device.router import ACCESS_DENIED, NULL_SESSION, Instance, Router
 
 # What procd lists of a service with one instance that runs, started
-# again twice, and one that has ended.
+# again twice, and one that has ended and is not started again; and of
+# a jailed service that a newer procd's policy starts again.
 LISTED = frozendict(
     {
         "ttyd": {
@@ -27,6 +28,7 @@ LISTED = frozendict(
                     "pid": 4711,
                     "command": ["/usr/bin/ttyd", "-i", "br-lan", "/bin/login"],
                     "term_timeout": 5,
+                    "respawn": {"threshold": 3600, "timeout": 5, "retry": 5},
                     "respawn_count": 2,
                 },
                 "ttyd.tls": {
@@ -36,7 +38,18 @@ LISTED = frozendict(
                     "exit_code": 1,
                 },
             }
-        }
+        },
+        "dnsmasq": {
+            "instances": {
+                "cfg01411c": {
+                    "running": True,
+                    "pid": 2844,
+                    "command": ["/usr/sbin/dnsmasq", "-k"],
+                    "respawn_policy": {"min": 5, "max": 3600, "multiplier": 2},
+                    "jail": {"name": "dnsmasq", "procfs": True},
+                },
+            }
+        },
     }
 )
 
@@ -67,12 +80,35 @@ def test_instances_are_procd_s_by_name(monkeypatch: pytest.MonkeyPatch) -> None:
             pid=4711,
             command=("/usr/bin/ttyd", "-i", "br-lan", "/bin/login"),
             respawns=2,
+            respawning=True,
+            jailed=False,
         ),
         "ttyd.tls": Instance(
-            pid=None, command=("/usr/bin/ttyd", "-p", "7682", "/bin/login"), respawns=0
+            pid=None,
+            command=("/usr/bin/ttyd", "-p", "7682", "/bin/login"),
+            respawns=0,
+            respawning=False,
+            jailed=False,
         ),
     }
     assert commands == ['ubus call service list \'{"name": "ttyd"}\'']
+
+
+def test_every_service_s_instances_are_procd_s(monkeypatch: pytest.MonkeyPatch) -> None:
+    router, commands = _router(monkeypatch, json.dumps(LISTED))
+    services = router.services()
+    assert set(services) == {"ttyd", "dnsmasq"}
+    assert services["ttyd"] == router.instances("ttyd")
+    assert services["dnsmasq"] == {
+        "cfg01411c": Instance(
+            pid=2844,
+            command=("/usr/sbin/dnsmasq", "-k"),
+            respawns=0,
+            respawning=True,
+            jailed=True,
+        )
+    }
+    assert commands[0] == "ubus call service list"
 
 
 def test_only_a_running_instance_has_a_process(monkeypatch: pytest.MonkeyPatch) -> None:

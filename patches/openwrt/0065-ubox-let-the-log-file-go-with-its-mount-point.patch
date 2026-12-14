@@ -1,0 +1,55 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Mon, 14 Dec 2026 08:00:00 +0800
+Subject: [PATCH] ubox: let the log file go with its mount point
+
+The log file is started once its mount point is mounted, but nothing
+stops its reader when the mount point is unmounted: logread keeps the
+file open and writes on to a filesystem that is gone. When the disk is
+back and mounted again, the mount trigger starts the service, which
+finds the reader running and leaves it be, so the log never reaches
+the file again until the service is restarted or the system reboots.
+
+Reload the service when the mount point is unmounted: the reload
+leaves the log file out while its mount point is not mounted, which
+stops the reader, and the mount trigger starts a new one once the
+mount point is back.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ package/system/ubox/Makefile       | 2 +-
+ package/system/ubox/files/log.init | 7 ++++++-
+ 2 files changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/package/system/ubox/Makefile b/package/system/ubox/Makefile
+index 11316a2..f715c48 100644
+--- a/package/system/ubox/Makefile
++++ b/package/system/ubox/Makefile
+@@ -1,7 +1,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=ubox
+-PKG_RELEASE:=4
++PKG_RELEASE:=5
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/ubox.git
+diff --git a/package/system/ubox/files/log.init b/package/system/ubox/files/log.init
+index a2c4516..6fbde18 100644
+--- a/package/system/ubox/files/log.init
++++ b/package/system/ubox/files/log.init
+@@ -91,7 +91,12 @@ start_service_remote()
+ 
+ register_mount_trigger()
+ {
+-	[ -n "${log_file}" ] && procd_add_action_mount_trigger start "${log_file}"
++	[ -z "${log_file}" ] && return
++	procd_add_action_mount_trigger start "${log_file}"
++	# The reader holds the file open: once its mount point is unmounted,
++	# it writes to a filesystem that is gone, and still would when the
++	# mount point is mounted again. The reload leaves it out until then.
++	procd_add_reload_unmount_trigger "${log_file}"
+ }
+ 
+ service_triggers()

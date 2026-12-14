@@ -85,6 +85,8 @@ DISK_LOCK = "/var/lock/orbyt-data.lock"
 LOCK_HELD = scratch("disk-lock-held")
 LOCK_TIMEOUT = 30
 CRON_TIMEOUT = 90
+# How long a line logged takes to reach the persistent log.
+LOGGED_TIMEOUT = 30
 HEALTHCHECK = (
     "uci set orbyt-ab.healthcheck.total=30 && uci set orbyt-ab.healthcheck.interval=3"
     " && uci commit orbyt-ab && orbyt-healthcheck"
@@ -136,7 +138,7 @@ def rebooted(app_pod: Online, data_disk: Disk) -> str:
     router.run(f"logger -t data-disk-test {line!r}")
     until(
         lambda: router.returncode(f"grep -qF {line!r} {LOG}") == 0,
-        timeout=30,
+        timeout=LOGGED_TIMEOUT,
         what="the line in the persistent log",
     )
     pod.reboot()
@@ -359,6 +361,31 @@ def test_nothing_written_without_the_disk_reaches_the_boot_disk(
             router.returncode(f"btrfs subvolume show {MOUNT}/{subvolume} >/dev/null")
             == 0
         )
+
+
+@spec(
+    CAPABILITY, "Persistent logs on the data disk", "The data disk back after a removal"
+)
+def test_the_log_follows_the_data_disk_back(pod: Online, data_disk: Disk) -> None:
+    router = pod.router
+    data_disk.unplug()
+    removed(router, data_disk)
+    until(
+        lambda: mount_options(router) is None,
+        timeout=PLUG_TIMEOUT,
+        what=f"{MOUNT} unmounted",
+    )
+    data_disk.plug(1)
+    wait_mounted(router)
+    line = f"after the disk came back {time.time_ns()}"
+    router.run(f"logger -t data-disk-test {line!r}")
+    until(
+        lambda: router.returncode(f"grep -qF {line!r} {LOG}") == 0,
+        timeout=LOGGED_TIMEOUT,
+        what="the line in the persistent log",
+    )
+    # As the module's next tests find the disk.
+    app.wait_running(router)
 
 
 @pytest.fixture

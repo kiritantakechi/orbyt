@@ -640,6 +640,30 @@ What the patch does: the OpenSSL backend sets `SSL_OP_IGNORE_UNEXPECTED_EOF` whe
 
 Verification log: 2026-12-13, with the same host build as patch 0062's and the tests' HTTPS server (`orbyt_tests.sandbox.pki.serve_https`), which closes without `close_notify`: without the patch uclient-fetch printed the whole body, then "Connection error: Connection failed" and exited 4; with it "Download completed" and 0, slowed or not, and a body cut short of its `Content-Length` still ends in "Connection reset prematurely" and 4.
 
+### ubox: the log's readers respawned
+
+Patch: `patches/openwrt/0064-ubox-respawn-the-log-s-readers.patch`, for openwrt/openwrt.
+
+Problem: the log service starts logd with procd's respawn, but not the `logread` instances that copy the log to a file or to a remote host. One that ends, killed or crashed, stays down until the service is started again or the router restarts; the file or the remote host gets nothing meanwhile, and nothing says so.
+
+Why it matters here: the persistent log is `/mnt/data/logs/messages`, on the data disk, which storage/data-disk requires written continuously while the disk is there; firmware/base-system requires every running service started again when it ends.
+
+What the patch does: both instances are respawned, with procd's defaults. `PKG_RELEASE` goes to 4.
+
+Verification log: 2026-12-14, on the R4S image of the 2026-12-11 release in QEMU with a data disk: the log file's `logread` killed stayed down (`running: false`, exit code 137) and a line logged after it never reached the file; with the init script as the patch has it, a new reader ran within seconds and the next line logged reached the file. The test that kills every running instance is the patch's check (general-tests D4).
+
+### ubox: the log file goes with its mount point
+
+Patch: `patches/openwrt/0065-ubox-let-the-log-file-go-with-its-mount-point.patch`, for openwrt/openwrt.
+
+Problem: the log file is started once its mount point is mounted (patch 0008), but nothing stops its reader when the mount point is unmounted: `logread` keeps the file open and writes on to a filesystem that is gone. When the disk is back, the mount trigger starts the service, which finds the reader running and leaves it be, so the log never reaches the file again until the service is restarted or the router reboots.
+
+Why it matters here: the data disk is a USB disk, which may be pulled out and plugged in again while the router runs, and storage/data-disk requires the logs written to it while it is there.
+
+What the patch does: the unmount of the log file's mount point reloads the service (procd's unmount triggers, patch 0035). The reload leaves the log file out while its mount point is not mounted, which stops the reader, and the mount trigger starts a new one once the mount point is back. `PKG_RELEASE` goes to 5.
+
+Verification log: 2026-12-14, on the R4S image of the 2026-12-11 release in QEMU: the data disk pulled out (QEMU's `device_del`) and plugged in again left the old reader running, and a line logged after it never reached the file; with the init script as the patch has it, the reader went with the unmount, a new one came with the mount, and the line reached the file. Its test is "The data disk back after a removal" (storage/data-disk).
+
 ## The packages series
 
 ### ksmbd-tools: shares on a disk that is not mounted
@@ -1069,6 +1093,18 @@ Why it matters here: tailscaled speaks to the tailnet's peers and its control se
 What the patch does: the package installs `/etc/capabilities/tailscaled.json`, `CAP_NET_ADMIN`, `CAP_NET_RAW` and `CAP_NET_BIND_SERVICE` as the bounding, effective and permitted sets, and the init script gives the instance that set and `no_new_privs` under procd's jail without namespaces. tailscaled stays root, which owns its state and socket. It no longer loads tun itself, which it tries only when its device cannot be made; the package depends on kmod-tun, which the system loads at boot. `PKG_RELEASE` goes to 2.
 
 Verification log: 2026-12-13, the series applies. ujail built from the pinned procd, run as root with the set and `-c`, ran its shell with `CapEff`, `CapPrm` and `CapBnd` 0x3400 (the three capabilities) and `NoNewPrivs` 1, and a shell that one started held the same: root keeps the bounding set across an exec. Read for what it runs by name, without the `PATH` ujail leaves out: `ip` only in its tests, `sysctl` only on FreeBSD, `modprobe` by its path. On the image: services/vpn's "Inspect tailscaled's privileges" reads tailscaled's status once it is logged in with the LAN advertised.
+
+### ksmbd-tools: the user-space server respawned
+
+Patch: `patches/packages/0044-ksmbd-tools-respawn-the-user-space-server.patch`, for openwrt/packages.
+
+Problem: the init script asks procd for no respawn. A `ksmbd.mountd` that ends, killed or crashed, stays down until the service is started by hand, a share's disk comes and goes, or the router restarts. The kernel's server keeps port 445 open meanwhile, but every session it needs the user-space server for, a login above all, fails, and nothing says so.
+
+Why it matters here: the shares on the data disk are services/file-sharing's; firmware/base-system requires every running service started again when it ends.
+
+What the patch does: the instance is respawned, with procd's defaults. `ksmbd.mountd` does not end by design while the service runs, and `stop` ends it on purpose, which procd does not answer with a respawn. A server started again registers with the kernel's, which takes it in place of the one it lost. `PKG_RELEASE` goes to 7.
+
+Verification log: 2026-12-14, on the R4S image of the 2026-12-11 release in QEMU with a data disk and a share user: `ksmbd.mountd` killed, port 445 still listened and smbclient's login failed (`NT_STATUS_LOGON_FAILURE`); with the init script as the patch has it, procd started a new server within seconds, the kernel logged "Reconnect to a new user space daemon", and the same login listed the share. The test that kills every running instance is the patch's check (general-tests D4).
 
 ### libseccomp: 2.6.2
 

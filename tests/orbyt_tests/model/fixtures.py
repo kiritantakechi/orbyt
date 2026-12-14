@@ -5,7 +5,10 @@ its manifest names the board and the profile. The session signs that
 build with release keys of its own (the script CI signs releases with),
 and its router trusts those keys instead of the image's, as a release
 image trusts the release keys: upgrades and packages are the build's,
-signed. The upgrade drill (r4s-release-pipeline D5) instead names the
+signed. In the drill's base (profile drill-base) the emulator boots the
+latest stable release, and the build signed is the run's own beside it,
+the drill's candidate (general-tests D2). The upgrade drill of main and
+the bump branches (r4s-release-pipeline D5) instead names the
 production-signed candidate in $ORBYT_SIGNED; then nothing is signed
 here and the image's own trust anchors decide.
 """
@@ -30,6 +33,10 @@ SIGNED_UPGRADE = "targets/*-sysupgrade.tar.gz"
 SIGNED_ENV = "ORBYT_SIGNED"
 # The emulator's files, which scripts/test.sh makes and names.
 EMULATION_ENV = "ORBYT_EMU_DIR"
+# The drill's base, which scripts/drill-base.sh makes beside the build
+# the drill upgrades to, and that build's profile.
+DRILL_BASE = "drill-base"
+CANDIDATE = "ci"
 
 
 @pytest.fixture(scope="session")
@@ -81,6 +88,16 @@ def profile(manifest: Manifest) -> str:
 
 
 @pytest.fixture(scope="session")
+def candidate_output(build_output: Path, profile: str) -> Path:
+    """Return the output directory of the build upgrades go to.
+
+    That is the build under test; in the drill's base, the run's own
+    build beside it.
+    """
+    return build_output.parent / CANDIDATE if profile == DRILL_BASE else build_output
+
+
+@pytest.fixture(scope="session")
 def release_keys(tmp_path_factory: pytest.TempPathFactory) -> Keys | None:
     """Return the session's release keys, or None for a signed build.
 
@@ -93,17 +110,19 @@ def release_keys(tmp_path_factory: pytest.TempPathFactory) -> Keys | None:
 
 @pytest.fixture(scope="session")
 def signed_repo(
-    build_output: Path,
+    candidate_output: Path,
     release_keys: Keys | None,
     tmp_path_factory: pytest.TempPathFactory,
 ) -> Path:
-    """Return the build under test, signed with the session's keys.
+    """Return the build upgrades go to, signed with the session's keys.
 
     With no session keys, $ORBYT_SIGNED names the signed build.
     """
     if release_keys is None:
         return Path(os.environ[SIGNED_ENV])
-    return sign(build_output, tmp_path_factory.mktemp("signed") / "build", release_keys)
+    return sign(
+        candidate_output, tmp_path_factory.mktemp("signed") / "build", release_keys
+    )
 
 
 @pytest.fixture(scope="session")

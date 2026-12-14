@@ -122,7 +122,7 @@ def booted_router(
     """
     router = Router(target, emulator, harness_key)
     router.wait_ready()
-    router.put(harness_key.with_suffix(".pub"), "/etc/dropbear/authorized_keys")
+    router.authorize()
     if release_keys is not None:
         trust_keys(router, release_keys)
     router.disconnect()
