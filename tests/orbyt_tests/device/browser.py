@@ -41,7 +41,23 @@ DRAWN = """() => {
 # How wide the page is drawn, and the window.
 WIDTHS = "() => [document.documentElement.scrollWidth, window.innerWidth]"
 WINDOW_HEIGHT = 800
-DRAW_TIMEOUT_MS = 60_000
+DRAW_TIMEOUT_MS = 90_000
+# LuCI gives each call a page makes to the router 20 s (rpc.js), the
+# board's measure. The emulated router answers an order slower: the
+# startup page's list of the init scripts outlasted it on the R4S. Here
+# a call gets as long as the page's draw, set on LuCI's object as the
+# page makes it.
+LONGER_CALLS = f"""(() => {{
+    let luci;
+    Object.defineProperty(window, 'L', {{
+        configurable: true,
+        get: () => luci,
+        set: (value) => {{
+            value.env.rpctimeout = {DRAW_TIMEOUT_MS // 1000};
+            luci = value;
+        }},
+    }});
+}})();"""
 
 
 @dataclass(frozen=True, slots=True)
@@ -181,6 +197,7 @@ def session(address: str) -> Generator[Session]:
             )
             stack.callback(browser.close)
             context = browser.new_context()
+            context.add_init_script(LONGER_CALLS)
             answer = context.request.post(
                 f"{base}{LUCI}",
                 form={"luci_username": "root", "luci_password": ""},

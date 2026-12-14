@@ -10,9 +10,12 @@ from typing import TYPE_CHECKING
 
 from orbyt_tests import spec
 from orbyt_tests.device.state import (
+    ADDRESSES,
     PROCESSES,
     bus_objects,
+    parse_devices,
     parse_parents,
+    placed,
     process_tree,
     sockets,
 )
@@ -22,6 +25,7 @@ from orbyt_tests.sandbox.net import ROUTER_ADDRESS
 from orbyt_tests.sandbox.oci import extract_root
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
     from pathlib import Path
 
     import pytest
@@ -283,6 +287,21 @@ def _daemons(router: Router, instance: Instance) -> list[int]:
     return sorted(pid for pid, parent in parents.items() if parent == instance.pid)
 
 
+def _listening(router: Router, pids: Collection[int] | None = None) -> frozenset[str]:
+    """Return the listening sockets, by their addresses' devices.
+
+    Only those of ``pids``, when given. A device made again has another
+    link-local address, as podman's bridge and a Pod's veth have when
+    the Pod starts again: the device is what stays (general-tests D1).
+    """
+    devices = parse_devices(router.run(ADDRESSES))
+    return frozenset(
+        placed(socket, devices)
+        for socket in sockets(router)
+        if pids is None or socket.pid in pids
+    )
+
+
 def _missing(
     router: Router, listening: frozenset[str], objects: frozenset[str]
 ) -> list[str]:
@@ -293,8 +312,9 @@ def _missing(
     """
     if router.try_run(":") is None:
         return ["(no answer)"]
-    now = {str(socket) for socket in sockets(router)}
-    return sorted(listening - now) + sorted(objects - bus_objects(router))
+    return sorted(listening - _listening(router)) + sorted(
+        objects - bus_objects(router)
+    )
 
 
 def _kill(router: Router, name: str) -> None:
@@ -310,10 +330,7 @@ def _kill(router: Router, name: str) -> None:
     assert held.pid is not None, f"{name} no longer runs"
     assert held.respawning, f"procd would not start {name} again: it asks no respawn"
     old = held.pid
-    tree = process_tree(router, old)
-    listening = frozenset(
-        str(socket) for socket in sockets(router) if socket.pid in tree
-    )
+    listening = _listening(router, process_tree(router, old))
     objects = bus_objects(router)
     router.run(f"kill -KILL {' '.join(map(str, _daemons(router, held)))}")
 
