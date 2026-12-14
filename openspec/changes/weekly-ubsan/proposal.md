@@ -1,0 +1,29 @@
+# Proposal
+
+## Why
+
+The `ubsan` profile instruments every target package with UBSan in trap mode, so undefined behavior that the system tests make the code run kills its process and fails a test (quality/undefined-behavior). It has run by hand only: its last runs were on 2026-10-10, and the services added since (Podman, Tailscale, Cloudflare Tunnel, the data disk's tools, the BBRv3 module's user space) have never run under it. The test-coverage assessment of 2026-12-13 ranked this fourth, and the maintainer asked for general tests that cover a whole class; a weekly run in CI makes UBSan one.
+
+## What Changes
+
+- **The ubsan profile on ci**: the profile becomes the ci profile with the UBSan seed after it, so it tests what CI tests and ships, and its toolchain is ci's, under ci's key: a CI run of it takes main's toolchain from the cache or the registry.
+- **A weekly run**: `build.yml` runs every Saturday at 18:00 UTC on main with the `ubsan` profile, and a run started by hand can name the profile. The run builds every board and puts each through every system test suite, as a ci run does.
+- **Nothing kept from it**: a ubsan run saves no compiler cache and prunes none, audits no image, and signs, drills and publishes nothing. Its concurrency group names the profile, so the weekly run and a push to main run apart.
+
+## Capabilities
+
+### New Capabilities
+
+None.
+
+### Modified Capabilities
+
+- `build/ci`: a weekly build under UBSan (new requirement).
+
+## Impact
+
+- `config/profiles`, `config/ubsan.seed`: the ubsan profile on ci. A local `just build <board> ubsan` now builds every kmod and no signing key, as ci does.
+- `.github/workflows/build.yml`: the schedule, the `profile` input, `PROFILE` in every step that names a profile, the guards.
+- `tests/build/test_ci.py`, `tests/unit/test_lib.py`.
+- `docs/ci.md`, `docs/undefined-behavior.md`.
+- CI: a full build of both boards and their system tests once a week, about the cost of a main run, on the free runners of a public repository.
