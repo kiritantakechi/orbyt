@@ -665,6 +665,18 @@ What the patch does: the unmount of the log file's mount point (procd's unmount 
 
 Verification log: 2026-12-14, on the R4S image of the 2026-12-11 release in QEMU: the data disk pulled out (QEMU's `device_del`) and plugged in again left the old reader running, and a line logged after it never reached the file. With the patch's first form, a reload on the unmount, the reader went with the unmount and a new one came with the mount. The fourth CI run of the pull request that brought the patch found that first form failing on the R4S: the reload ran behind other services' commands, once the disk was back. In QEMU, with procd's trigger commands held from before the removal until the disk was back, the reload kept the old reader, writing to the filesystem that had gone, while `stop_file` let a new reader write the line to the disk. Its test is "The data disk back after a removal" (storage/data-disk), which holds procd's trigger commands in the same way.
 
+### ucode: an empty vector written without a null pointer
+
+Patch: `patches/openwrt/0067-ucode-write-an-empty-vector-without-a-null-pointer.patch` (adds the ucode patch `package/utils/ucode/patches/130-program-write-an-empty-vector-without-a-null-pointer.patch`; `PKG_RELEASE` goes to 3), for github.com/ucode-lang/ucode, carried by openwrt/openwrt until then.
+
+Problem: the bytecode writer's `_write_vector()` hands an empty vector's entries, a null pointer, to `fwrite()`, which is declared to never take one, whatever the count: undefined behavior. GCC 15's `fwrite()` builtin is `nonnull`, so UBSan checks the call; GCC 16 no longer checks it for a count of zero.
+
+Why it matters here: a program loaded from stripped bytecode has one source, `[no source]`, whose line info is empty, and `ucode -c` of such a file writes the debug information back. So it died on each of LuCI's sixteen precompiled templates, and the `ubsan` profile's first CI run failed on both boards ("The image's ucode programs compile", firmware/base-system).
+
+What the patch does: the entries are written only when there are any, as `write_vallist()` already does for its data. The bytes written are the same.
+
+Verification log: 2026-12-14, ucode at OpenWrt's pin (dfc64d41) built natively by GCC 15.3 with `-fsanitize=undefined`: `ucode -c -T` of the image's sixteen templates failed at `program.c:229` without the patch and passed with it, and each output, and that of a module (`-cmodule`), is byte for byte that of the unpatched ucode built by GCC 16. See also the `ubsan` run in `docs/undefined-behavior.md`.
+
 ## The packages series
 
 ### ksmbd-tools: shares on a disk that is not mounted

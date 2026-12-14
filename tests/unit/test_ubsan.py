@@ -13,14 +13,16 @@ if TYPE_CHECKING:
 
 # What arm64_show_signal logs for a process killed by a UBSan trap, and
 # for one killed by a segmentation fault, with the kernel's time in
-# front.
+# front. The kernel keeps fifteen characters of a process's name; the
+# file it maps the address in, with the address's offset in that file,
+# names the program whole.
 TRAP = """\
-[   41.112233] orbyt-ubsan-probe[1234]: unhandled exception: User debug trap in \
-orbyt-ubsan-probe[aaaab4560000+1000]
-[   41.112240] CPU: 1 UID: 0 PID: 1234 Comm: orbyt-ubsan-probe Not tainted 6.18.52 #0
+[   41.112233] orbyt-ubsan-pro[1234]: unhandled exception: User debug trap in \
+orbyt-ubsan-probe[720,201000+1000]
+[   41.112240] CPU: 1 UID: 0 PID: 1234 Comm: orbyt-ubsan-pro Not tainted 6.18.52 #0
 [   41.112245] Hardware name: FriendlyElec NanoPi R4S (DT)
 [   41.112250] pstate: 60001000 (nZCv daif -PAN -UAO -TCO -DIT +SSBS BTYPE=--)
-[   41.112255] pc : 0000aaaab4560654
+[   41.112255] pc : 0000000000201720
 [   41.112260] lr : 0000ffff9a8b1234
 """
 SEGFAULT = """\
@@ -34,10 +36,10 @@ level 2 translation fault in netifd[aaaac0000000+30000]
 def test_a_trap_names_its_process_and_address() -> None:
     assert parse(TRAP + SEGFAULT) == [
         Trap(
-            process="orbyt-ubsan-probe",
+            process="orbyt-ubsan-pro",
             pid=1234,
-            pc="0000aaaab4560654",
-            where=" in orbyt-ubsan-probe[aaaab4560000+1000]",
+            pc="0000000000201720",
+            where=" in orbyt-ubsan-probe[720,201000+1000]",
             time="41.112233",
         )
     ]
@@ -47,8 +49,8 @@ def test_a_log_without_times_still_names_the_trap() -> None:
     plain = "\n".join(line.split("] ", 1)[1] for line in TRAP.splitlines())
     assert [str(trap) for trap in parse(plain)] == [
         (
-            "orbyt-ubsan-probe[1234] at pc 0000aaaab4560654"
-            " in orbyt-ubsan-probe[aaaab4560000+1000]"
+            "orbyt-ubsan-pro[1234] at pc 0000000000201720"
+            " in orbyt-ubsan-probe[720,201000+1000]"
         )
     ]
 
@@ -94,7 +96,7 @@ def test_each_trap_is_reported_once() -> None:
     # does not answer has nothing to report of its own.
     traps = Traps(cast("Router", _Router("", TRAP, TRAP, None)))
     assert traps.new() == []
-    assert [trap.process for trap in traps.new()] == ["orbyt-ubsan-probe"]
+    assert [trap.process for trap in traps.new()] == ["orbyt-ubsan-pro"]
     assert traps.new() == []
     assert traps.new() == []
 
@@ -108,8 +110,8 @@ def test_a_trap_before_a_reboot_is_reported() -> None:
     router.emulator.console.record = TRAP + REBOOT
     assert [str(trap) for trap in traps.new()] == [
         (
-            "orbyt-ubsan-probe[1234] at pc 0000aaaab4560654"
-            " in orbyt-ubsan-probe[aaaab4560000+1000]"
+            "orbyt-ubsan-pro[1234] at pc 0000000000201720"
+            " in orbyt-ubsan-probe[720,201000+1000]"
         )
     ]
 
@@ -118,7 +120,7 @@ def test_a_trap_in_the_console_and_the_kernel_log_is_reported_once() -> None:
     router = _Router(TRAP, TRAP, None)
     router.emulator.console.record = TRAP
     traps = Traps(cast("Router", router))
-    assert [trap.process for trap in traps.new()] == ["orbyt-ubsan-probe"]
+    assert [trap.process for trap in traps.new()] == ["orbyt-ubsan-pro"]
     assert traps.new() == []
     # A router that does not answer: the console still has nothing new.
     assert traps.new() == []
@@ -130,7 +132,7 @@ def test_a_report_still_arriving_is_reported_once_whole() -> None:
     router = _Router(TRAP)
     router.emulator.console.record = TRAP.splitlines(keepends=True)[0]
     traps = Traps(cast("Router", router))
-    assert [trap.pc for trap in traps.new()] == ["0000aaaab4560654"]
+    assert [trap.pc for trap in traps.new()] == ["0000000000201720"]
 
 
 def test_the_failure_names_each_process() -> None:
@@ -139,4 +141,6 @@ def test_the_failure_names_each_process() -> None:
     failure = report(parse(TRAP), "during the test")
     assert failure is not None
     assert failure.startswith("undefined behavior trapped during the test:\n")
-    assert re.search(r"orbyt-ubsan-probe\[1234\] at pc", failure)
+    assert re.search(
+        r"orbyt-ubsan-pro\[1234\] at pc [0-9a-f]+ in orbyt-ubsan-probe\[", failure
+    )

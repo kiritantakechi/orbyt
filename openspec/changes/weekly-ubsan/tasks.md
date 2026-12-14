@@ -19,6 +19,10 @@
 
   Verify: db built natively with UBSan in trap mode under LTO imports no runtime; the hook, run as `package.mk` runs it, passes db with 0047 and refuses it without; `just check` (the write-ups) passes.
 
+- [x] 2.6 Openwrt patch 0067: ucode writes an empty vector without handing `fwrite()` a null pointer (the first run's system suite trapped in `ucode -c` of every precompiled LuCI template); its write-up. The probe's tests name it by the file it ran, since the kernel keeps fifteen characters of a process's name.
+
+  Verify: ucode built natively by GCC 15 with UBSan fails on the image's templates without 0067 and passes with it, writing the same bytes; `just unit-test` (the kernel's report as it is) and `just check` pass.
+
 ## 3. Verification
 
 - [ ] 3.1 A dispatched run with `profile: ubsan` on the branch: both boards build, every suite runs, nothing is saved, pruned, signed or published.
