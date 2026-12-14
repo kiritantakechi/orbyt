@@ -32,6 +32,10 @@ REVIEWED = "UB-indicative warnings fixed or reviewed"
 NOT_SHIPPED = "a ubsan build ships nothing; the register reviews the builds that do"
 # The shell's status of a command killed by SIGTRAP.
 TRAPPED = 128 + 5
+# The kernel keeps fifteen characters of a process's name
+# (TASK_COMM_LEN), "orbyt-ubsan-pro"; the file it maps the trapping
+# address in names the probe whole.
+NAMED = rf"\[[0-9]+\] at pc [0-9a-f]+ in {re.escape(PROBE)}\["
 # The options that define away a class of undefined behavior instead of
 # fixing it.
 MASKING = frozenset(
@@ -136,7 +140,7 @@ def test_a_trap_fails_the_test_and_names_the_process(
     assert router.returncode(f"{PROBE}; exit $?") == TRAPPED
     failure = report(ubsan_traps.new(), "during the test")
     assert failure is not None
-    assert re.search(rf"{PROBE}\[[0-9]+\] at pc [0-9a-f]+", failure), failure
+    assert re.search(NAMED, failure), failure
 
 
 @spec(CAPABILITY, "Undefined behavior traps under UBSan", "A trap before a reboot")
@@ -151,4 +155,4 @@ def test_a_trap_before_a_reboot_fails_the_test(
     router.reboot()
     failure = report(ubsan_traps.new(), "during the test")
     assert failure is not None
-    assert re.search(rf"{PROBE}\[[0-9]+\] at pc [0-9a-f]+", failure), failure
+    assert re.search(NAMED, failure), failure

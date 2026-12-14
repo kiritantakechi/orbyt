@@ -1,0 +1,73 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Mon, 14 Dec 2026 16:40:00 +0800
+Subject: [PATCH] ucode: write an empty vector without a null pointer
+
+ucode's bytecode writer passes an empty vector's entries, a null
+pointer, to fwrite(), which is declared to never take one: undefined
+behaviour, which traps in a UBSan build compiled by GCC 15. Every
+`ucode -c` of a stripped precompiled file, such as LuCI's templates,
+died on it.
+
+Add a patch to ucode that writes the entries only when there are any.
+It is meant for ucode upstream.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ package/utils/ucode/Makefile                  |  2 +-
+ ...-empty-vector-without-a-null-pointer.patch | 32 +++++++++++++++++++
+ 2 files changed, 33 insertions(+), 1 deletion(-)
+ create mode 100644 package/utils/ucode/patches/130-program-write-an-empty-vector-without-a-null-pointer.patch
+
+diff --git a/package/utils/ucode/Makefile b/package/utils/ucode/Makefile
+index 6dfb79c..247f674 100644
+--- a/package/utils/ucode/Makefile
++++ b/package/utils/ucode/Makefile
+@@ -8,7 +8,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=ucode
+-PKG_RELEASE:=2
++PKG_RELEASE:=3
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=https://github.com/ucode-lang/ucode.git
+diff --git a/package/utils/ucode/patches/130-program-write-an-empty-vector-without-a-null-pointer.patch b/package/utils/ucode/patches/130-program-write-an-empty-vector-without-a-null-pointer.patch
+new file mode 100644
+index 0000000..416342f
+--- /dev/null
++++ b/package/utils/ucode/patches/130-program-write-an-empty-vector-without-a-null-pointer.patch
+@@ -0,0 +1,32 @@
++From: kiritantakechi <kiritantakechi@gmail.com>
++Subject: [PATCH] program: write an empty vector without a null pointer
++
++_write_vector() hands the vector's entries to fwrite() even when the
++vector is empty, and an empty vector has no entries: a null pointer,
++which fwrite() is declared to never take, whatever the count. That is
++undefined behaviour, and GCC up to 15, whose fwrite() builtin is
++nonnull, traps on it under -fsanitize=undefined -fsanitize-trap.
++
++A program loaded from stripped bytecode has one source, "[no source]",
++whose line info is empty, so `ucode -c` of such a file, which writes
++the debug information back, passes a null pointer for it.
++
++Write the entries only when there are any, as write_vallist() already
++does for its data. The bytes written are the same.
++
++Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++---
++--- a/program.c
+++++ b/program.c
++@@ -226,7 +226,10 @@
++ 	char z[sizeof(uint32_t) - 1] = { 0 };
++ 
++ 	write_u32(count, file);
++-	fwrite(data, itemsize, count, file);
+++
+++	if (count)
+++		fwrite(data, itemsize, count, file);
+++
++ 	fwrite(z, 1, pad, file);
++ }
++ 
