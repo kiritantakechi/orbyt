@@ -5,7 +5,11 @@ See docs/patches.md.
 
 import itertools
 import re
+import subprocess
+import tomllib
+from pathlib import Path
 
+from orbyt_tests.model import process
 from orbyt_tests.model.repository import REPO_DIR, repository_files
 
 DOC = REPO_DIR / "docs" / "patches.md"
@@ -32,8 +36,14 @@ GROUPS = (
     "patches/qemu/",
     "patches/pebble/",
     "feed/",
+    "crates/vendor/",
     "docs/upstream/",
 )
+# The published crates the Rust workspace carries with a fix: each is
+# crates/vendor/<name>, its published source with the patch
+# crates/vendor/<name>.patch applied, which crates/Cargo.toml's
+# [patch.crates-io] puts in the build.
+VENDOR = Path("crates") / "vendor"
 
 
 def upstream_status(text: str) -> str | None:
@@ -151,3 +161,44 @@ def misshapen(doc: str) -> list[str]:
         if place(before) > place(after)
     ]
     return problems
+
+
+def carried_crates(root: Path = REPO_DIR) -> list[str]:
+    """Return the names of the crates carried with a fix, by patch."""
+    return sorted(patch.stem for patch in (root / VENDOR).glob("*.patch"))
+
+
+def unused_carried(lock: str, carried: list[str]) -> list[str]:
+    """Return the carried crates the lockfile ``lock`` builds without.
+
+    A carried crate in use is a package of the lockfile without a
+    source; Cargo keeps a ``[patch]`` entry that the crate graph no
+    longer takes under ``[[patch.unused]]``.
+    """
+    data = tomllib.loads(lock)
+    local = {
+        package["name"]
+        for package in data.get("package", [])
+        if "source" not in package
+    }
+    unused = {entry["name"] for entry in data.get("patch", {}).get("unused", [])}
+    return [name for name in carried if name in unused or name not in local]
+
+
+def unpatched(root: Path, carried: list[str]) -> list[str]:
+    """Return the carried crates whose copy in ``root`` lacks its fix.
+
+    A copy holds its patch when the patch reverses cleanly on it.
+    """
+    missing: list[str] = []
+    for name in carried:
+        try:
+            process.run(
+                *("git", "apply", "--check", "--reverse"),
+                f"--directory={(VENDOR / name).as_posix()}",
+                VENDOR / f"{name}.patch",
+                cwd=root,
+            )
+        except subprocess.CalledProcessError:
+            missing.append(name)
+    return missing

@@ -5,6 +5,7 @@ Every patch the project carries or prepares is a file in the repository:
 - `patches/qemu`: QEMU's, built into the emulator (`flake.nix`);
 - `patches/pebble`: Pebble's, built into the tests' ACME server (`flake.nix`);
 - `feed/*/*/patches`: the feed packages' own, applied by OpenWrt as it builds them;
+- `crates/vendor/*.patch`: the fixes of the published crates the Rust workspace carries, each applied to its copy in `crates/vendor` (build/upstream-pinning);
 - `docs/upstream`: prepared for upstream, not carried.
 
 Nothing is submitted upstream, as a pull request, an issue or a mail, without the maintainer's consent. The patches meant for upstream are prepared here; whether and when to submit them is the maintainer's decision.
@@ -1373,6 +1374,20 @@ Why it matters here: every PPPoE redial gives `pppoe-wan` a new address, and the
 What the patch does: on the network change honk's interface watcher reports, when a bound interface's addresses or the default route change, the pool drops every connection, bare or ready, whose local address is not among the host's (`getifaddrs`). A connection whose address cannot be read stays, and so does every one when the host's addresses cannot be read. Unit tests cover the drop and the read; the outbound design, in English and both Chinese pages, says when connections go.
 
 Verification log: 2026-12-07, in the cloud: honk-core's pool tests pass with the patch (39, the two new ones among them), and its control-plane tests pass but for two of the UDP endpoint that fail there without the patch too. On the emulated routers, the redial test fetches a proxied target from the router twice before the redial, so that a ready connection is pooled, and once right after.
+
+## The carried crates' own
+
+### thin-cell: a wide pointer's metadata kept with its provenance
+
+Patch: `crates/vendor/thin-cell.patch`, for compio-rs/thin-cell.
+
+Problem: `ThinCell<dyn Trait>` keeps the pointer's metadata, a vtable pointer, at the start of its allocation as a `usize`, and rebuilds the wide pointer from it through a union. An integer carries no provenance, so the rebuilt pointer's metadata is no valid vtable pointer, which is undefined behaviour: Miri stops at the first `borrow()` of an unsized cell ("expected a vtable pointer"), in thin-cell's own `test_cast_back`, as a comment at that spot expects. Compilers emit the intended code today; nothing obliges them to.
+
+Why it matters here: compio, the daemons' runtime, keeps every I/O operation in a `ThinCell<RawOp<dyn Carry>>` (compio-driver 0.12.5, `src/key.rs`) and reaches it through that wide pointer, in both daemons. thin-cell 0.2.1 is its latest release, and its main branch has the same code (2026-12-14). The maintainer chose to carry the fix until a release has it (docs/supply-chain/orbyt-daemons.md).
+
+What the patch does: the metadata is a `MaybeUninit<usize>`, in the allocation and in `FatPtr`; a copy of a `MaybeUninit` keeps its bytes' provenance. A slice's length is stored the same way, unaffected. The comment expecting Miri's complaint goes. `crates/vendor/thin-cell` is the published 0.2.1 crate (sha256 `a9d3c47fea6e344ef1ac01be266c27945ec30ae8049c3292c897f0878de5c784`, as the crates.io index has it), its `Cargo.toml`, `LICENSE`, `README.md`, `src` and `tests`, with the patch applied; `[patch.crates-io]` in `crates/Cargo.toml` builds it in thin-cell's place.
+
+Verification log: 2026-12-14, Miri (nightly 2026-12-13): without the patch, `test_cast_back` fails in tests/unsync.rs and tests/sync.rs; with it, the 37 unit tests and the 21 of tests/unsync.rs, the flavour compio uses, pass. Natively, with Rust 1.99.1, its 178 tests and 13 doctests pass with the patch. tests/sync.rs still fails under Miri with it, later, in `test_interleaved_borrow_and_clone` (Stacked and Tree Borrows): that flavour's guard keeps `&mut T` while its `Drop` releases the lock. compio takes nothing from `thin_cell::sync`, and the patch leaves it alone. With the patched crate, the workspace's 85 tests pass and it builds for `aarch64-unknown-linux-musl` with Rust 1.100.1.
 
 ## Prepared for upstream, not carried
 

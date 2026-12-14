@@ -71,7 +71,7 @@ Profiles, in `config/profiles`: `dev` for local builds, `ci` for the release bui
 | [release-flow.md](docs/release-flow.md) | From an upstream bump to a router's upgrade |
 | [ci.md](docs/ci.md) | The workflows, their caches, and the record of build times |
 | [upstream-lock.md](docs/upstream-lock.md) | `upstream.lock`'s format |
-| [supply-chain/](docs/supply-chain/) | Reviews of the sources built from outside OpenWrt: honk's forks, rkbin |
+| [supply-chain/](docs/supply-chain/) | Reviews of the sources built from outside OpenWrt: honk's forks, rkbin, the Rust daemons' crates |
 | [validation/release.md](docs/validation/release.md) | The release pipeline's commands and its first release |
 
 ## How changes are made

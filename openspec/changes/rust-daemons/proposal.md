@@ -30,7 +30,7 @@ None.
 
 ## Impact
 
-- New: `crates/` (workspace, `Cargo.lock`), `feed/utils/orbyt-daemons`, `feed/luci/luci-app-orbyt`'s terminal view, menu entry, grant and strings, `patches/packages/0057`.
+- New: `crates/` (workspace, `Cargo.lock`, thin-cell carried with a fix in `crates/vendor`), `docs/supply-chain/orbyt-daemons.md`, `feed/utils/orbyt-daemons`, `feed/luci/luci-app-orbyt`'s terminal view, menu entry, grant and strings, `patches/packages/0057`.
 - Removed: `patches/packages/0005`, `0028`, `0029`, `0030`, `0036`, `0037`, `patches/luci/0005` and their write-ups in `docs/patches.md`; ttyd and luci-app-ttyd from `config/services.seed`.
 - `flake.nix` (rustc, cargo, clippy, rustfmt in the quality shell), `scripts/check.sh`, `scripts/fmt.sh`, `scripts/unit-test.sh`, `docs/conventions.md`, `docs/services.md`.
 - Tests: `tests/services/test_web_terminal.py` and `orbyt_tests.services.terminal` rewritten for the ubus terminal, netprobe's `terminal` client speaking the web server's ubus endpoint, `wsd` and PTR queries for the announcer, `tests/firmware/test_web_pages.py` for a daemon's object in an app's grant.
