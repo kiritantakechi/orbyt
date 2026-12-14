@@ -28,7 +28,8 @@
 # Every week the schedule builds main with the ubsan profile instead and puts it
 # through every system test, where undefined behavior that runs traps
 # (weekly-ubsan D1); such a run saves no compiler cache, prunes none, and signs,
-# drills and publishes nothing: its builds are no release (weekly-ubsan D2).
+# drills and publishes nothing: its builds are no release, and its drill check
+# takes another name (weekly-ubsan D2).
 # Signing and what follows run on main and bump/* once the release keys are in
 # place (repository variable RELEASE_SIGNING = enabled). Only sign has a secret.
 # A bump branch's own run, started by each push to it, decides its pull request:
@@ -728,10 +729,13 @@ jobs:
   # decides it from the results. A bump's pull request builds nothing: there the
   # job takes another name and passes, so that the required check is the bump
   # branch's own run's, which drills; a skipped job would count as passed, and a
-  # failed one would contradict it (bump-branch-runs D3).
+  # failed one would contradict it (bump-branch-runs D3). A ubsan run's job takes
+  # another name too: dispatched on a pull request's branch, the run reports its
+  # checks on the pull request's head, and the required check is the ci run's
+  # (weekly-ubsan D2). The name reads the profile as the concurrency group does.
   upgrade-drill:
     needs: [system-test, sign, drill]
-    name: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'bump/') && 'upgrade-drill of the branch' || 'upgrade-drill' }}
+    name: ${{ (github.event_name == 'schedule' && 'ubsan' || inputs.profile || 'ci') == 'ubsan' && 'upgrade-drill of the ubsan build' || github.event_name == 'pull_request' && startsWith(github.head_ref, 'bump/') && 'upgrade-drill of the branch' || 'upgrade-drill' }}
     if: always()
     runs-on: ubuntu-26.04
     timeout-minutes: 10

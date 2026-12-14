@@ -669,11 +669,12 @@ def test_a_bump_s_pull_request_run_builds_nothing_and_reports_no_drill_check() -
                 for need in _needs(job)
             ) or ("github.event_name != 'pull_request'" in condition), name
     # The drill check runs in every run, under another name in this one,
-    # so main's required check waits for the bump branch's own run.
+    # so main's required check waits for the bump branch's own run. (A
+    # ubsan run, which no pull request starts, names it before.)
     check = jobs["upgrade-drill"]
     assert check["if"] == "always()"
-    assert check["name"] == (
-        f"${{{{ {BUMP_PULL_REQUEST} && 'upgrade-drill of the branch'"
+    assert check["name"].endswith(
+        f" || {BUMP_PULL_REQUEST} && 'upgrade-drill of the branch'"
         " || 'upgrade-drill' }}"
     )
     (step,) = [step for step in check["steps"] if "run" in step]

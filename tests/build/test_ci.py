@@ -886,6 +886,23 @@ def test_the_weekly_run_and_a_push_run_apart() -> None:
 
 @spec(
     CAPABILITY,
+    "A weekly build under UBSan",
+    "A ubsan run on a pull request's branch",
+)
+def test_a_ubsan_run_reports_its_drill_check_apart() -> None:
+    workflow = _workflow()
+    # The job's name reads the profile as env does, which a name cannot
+    # read: a ubsan run's drill check is never main's required check.
+    profile = workflow["env"]["ORBYT_PROFILE"]
+    expression = profile.removeprefix("${{ ").removesuffix(" }}")
+    name = workflow["jobs"]["upgrade-drill"]["name"]
+    assert name.startswith(
+        f"${{{{ ({expression}) == 'ubsan' && 'upgrade-drill of the ubsan build' || "
+    ), name
+
+
+@spec(
+    CAPABILITY,
     "The build workflow's variables named for the project",
     "The run's profile in a variable of its own",
 )

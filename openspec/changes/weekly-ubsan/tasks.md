@@ -25,6 +25,9 @@
 - [x] 2.7 A trap names its function (design D3): the ubsan seed keeps the symbols; `model/elf.function`, `device/ubsan.Functions` and the trap's place; the probe's tests expect `main`; `docs/undefined-behavior.md` and its Runs table.
 
   Verify: `just unit-test` (ELF files made in the tests; traps named through a stand-in); the next dispatched run names the probe's `main` and zsh's trap.
+- [x] 2.8 A ubsan run's drill check named `upgrade-drill of the ubsan build` (design D2): a dispatched run's checks land on the pull request's head; `docs/ci.md`.
+
+  Verify: `tests/build/test_ci.py` (the name reads the profile as `env` does) and `tests/release/test_upstream_bump.py` pass; actionlint in `just check`.
 
 ## 3. Verification
 
