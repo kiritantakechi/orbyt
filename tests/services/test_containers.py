@@ -362,6 +362,43 @@ def test_a_pod_stopped_and_started_from_the_page(pod: Online) -> None:
             assert answer == {"error": "pod"}, (operation, name)
 
 
+@spec(CAPABILITY, "The Pods in the web interface", "A Pod restarted from the page")
+def test_a_pod_restarted_from_the_page(pod: Online) -> None:
+    router = pod.router
+    app.wait_running(router)
+    before = app.started(router)
+    answer = page_answer(router, LUCI_ORBYT, "pod_restart", {"name": app.POD})
+    assert answer == {"ok": True}
+
+    def started_anew() -> str:
+        started = app.started(router)
+        return "" if started == before else started
+
+    until(started_anew, timeout=app.START_TIMEOUT, what=f"{app.CONTAINER} started anew")
+    app.wait_running(router)
+    assert _fetch(pod.client(), f"http://{app.ADDRESS}/") == f"{app.POD}\n"
+
+
+@spec(
+    CAPABILITY,
+    "The Pods in the web interface",
+    "The declarations played again from the page",
+)
+def test_the_declarations_played_again_from_the_page(pod: Online) -> None:
+    router = pod.router
+    app.wait_running(router)
+    router.run(f"podman pod stop {app.POD} >/dev/null")
+    assert app.running(router) is None
+    assert page_answer(router, LUCI_ORBYT, "pods_apply") == {"ok": True}
+    until(
+        lambda: not page_answer(router, LUCI_ORBYT, "pods")["applying"],
+        timeout=APPLY_TIMEOUT,
+        what="the declarations played",
+    )
+    app.wait_running(router)
+    assert _fetch(pod.client(), f"http://{app.ADDRESS}/") == f"{app.POD}\n"
+
+
 @spec(CAPABILITY, "The Pods in the web interface", "A Pod's logs and declaration")
 def test_a_pod_s_logs_and_declaration_from_the_page(pod: Online) -> None:
     router = pod.router

@@ -859,6 +859,14 @@ fieldset legend {
 	max-width: 100%;
 }
 
+/* A button that shows a value, the file browser's path among them, wraps it
+ * within the field rather than run past the window. */
+.cbi-value-field :is(.btn, .cbi-button) {
+	max-width: 100%;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
 /* The field's column puts each child on its own line already; LuCI's line breaks
  * between them (the local time's input and its buttons) would add an empty one. */
 .cbi-value > .cbi-value-field > br {
@@ -1865,6 +1873,9 @@ button,
 	display: table-row;
 }
 
+/* A cell's long token, an IPv6 address or a path, breaks where it must: a table of
+ * many such columns (Status → Routing) would otherwise grow past its section and
+ * the window. */
 .table .th,
 .table .td,
 table.table th,
@@ -1875,6 +1886,7 @@ table.table td {
 	text-align: left;
 	vertical-align: middle;
 	line-height: 1.45;
+	overflow-wrap: anywhere;
 }
 
 /* The table's first row, bare or in its first row group, draws no line above it:
@@ -3330,7 +3342,10 @@ form.inline { display: inline; margin-bottom: 0; }
 		text-align: left;
 	}
 
+	/* A row's buttons wrap onto a second line where the cell is narrower than
+	 * they are (Status → Processes, System → Startup). */
 	.td.cbi-section-actions > * {
+		flex-wrap: wrap;
 		justify-content: flex-start;
 	}
 

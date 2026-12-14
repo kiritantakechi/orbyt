@@ -4,11 +4,13 @@ Its default, its coverage and its sources.
 
 The coverage, LuCI's icons and the pages are read as the router serves
 them, LuCI's stock theme beside the image's own; the theme's files are
-read from this repository's feed. Light and dark, phone width, and how
-the icons and graphs look are verified in a browser
+read from this repository's feed. Every page of the menu is opened in a
+browser, at a desktop's width and at a phone's; how the icons, graphs
+and the switch between light and dark look is verified in a browser
 (verified-elsewhere).
 """
 
+import json
 import re
 import tomllib
 from http import HTTPStatus
@@ -18,9 +20,12 @@ from typing import TYPE_CHECKING
 from urllib.parse import urlencode
 
 from orbyt_tests import spec
+from orbyt_tests.device.browser import WINDOWS, session
 from orbyt_tests.model.repository import FEED_DIR
 
 if TYPE_CHECKING:
+    import pytest
+
     from orbyt_tests.device.router import Router
 
 CAPABILITY = "firmware/web-theme"
@@ -56,6 +61,9 @@ ICON = re.compile(
     rf"<link\b[^>]*\brel=[\"']icon[\"'][^>]*\bhref=[\"']{re.escape(THEME)}/mark\.svg[\"']",
     re.IGNORECASE,
 )
+# Where the image's own apps (firmware/web-pages) declare their menu
+# entries, in this repository's feed.
+OWN_MENUS = "*/root/usr/share/luci/menu.d/*.json"
 
 
 def _uncommented(css: str) -> str:
@@ -99,6 +107,15 @@ def _get(router: Router, path: str) -> str:
     status, body = router.http(path)
     assert status == HTTPStatus.OK, (path, status)
     return body
+
+
+def _own_pages() -> set[str]:
+    """Return the pages the image's own apps add to the menu."""
+    return {
+        page
+        for menu in (FEED_DIR / "luci").glob(OWN_MENUS)
+        for page in json.loads(menu.read_text(encoding="utf-8"))
+    }
 
 
 def _login(router: Router) -> str:
@@ -218,3 +235,20 @@ def test_the_login_and_the_pages_carry_the_mark(router: Router) -> None:
     assert [name for name, text in pages.items() if MARK not in text] == []
     assert [name for name, text in pages.items() if not ICON.search(text)] == []
     assert "<svg" in _get(router, f"{THEME}/mark.svg")
+
+
+@spec(
+    CAPABILITY,
+    "Every page of the menu drawn in a browser",
+    "Every page of the menu in a browser",
+)
+def test_every_page_of_the_menu_draws(
+    router: Router, subtests: pytest.Subtests
+) -> None:
+    with session(router.address) as browser:
+        pages = browser.pages()
+        assert _own_pages() <= set(pages)
+        for page in pages:
+            for window in WINDOWS:
+                with subtests.test(page=page, window=str(window)):
+                    assert browser.visit(page, window) == []

@@ -4,7 +4,8 @@ They come as LuCI apps, one for each software they drive and one for
 Orbyt's own tools (luci-apps D1): each app's files, its catalogue, and
 its backend's grants. The files and the catalogues are read from this
 repository's feed and the grants and the backends' operations from the
-router, called as LuCI's pages call them. How each page looks, its
+router, called as LuCI's pages call them; every granted operation must
+be called so by a test of this repository. How each page looks, its
 order, its refresh and its confirmations, is verified in a browser
 (verified-elsewhere); each page's own scenarios are in its capability's
 module.
@@ -20,7 +21,7 @@ import pytest
 from orbyt_tests import spec
 from orbyt_tests.device.pages import LUCI_EINAT, LUCI_ORBYT, LUCI_TAILSCALE, page_answer
 from orbyt_tests.device.router import ACCESS_DENIED, NULL_SESSION
-from orbyt_tests.model.repository import FEED_DIR
+from orbyt_tests.model.repository import FEED_DIR, TESTS_DIR
 from orbyt_tests.sandbox.oci import extract_root
 
 if TYPE_CHECKING:
@@ -49,6 +50,10 @@ TRANSLATED = re.compile(r"""\b_\(\s*(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")"
 # An operation of a backend in ubus's verbose list: its name and
 # arguments, one to a line.
 OPERATION = re.compile(r'^\s+"(\w+)":\{', re.MULTILINE)
+# The test modules, one directory below the tests' root, and the call
+# that reaches a backend as a page does.
+TEST_MODULES = "*/test_*.py"
+CALLED_AS_A_PAGE = "page_answer("
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,6 +153,26 @@ def _grant(app: App) -> dict[str, Any]:
 def _operations(router: Router, app: App) -> set[str]:
     """Return the app's backend's operations, as ubus lists them."""
     return set(OPERATION.findall(router.run(f"ubus -v list {app.backend}")))
+
+
+def _granted(app: App) -> set[str]:
+    """Return the operations of the app's backend its grant names."""
+    grants = _grant(app)[app.package]
+    return {
+        operation
+        for kind in ("read", "write")
+        for operation in grants[kind].get("ubus", {}).get(app.backend, [])
+    }
+
+
+def _calling(app: App) -> list[str]:
+    """Return the test modules calling the app's backend as a page does.
+
+    A module names the backend by its constant, LUCI_<SOFTWARE>.
+    """
+    constant = app.backend.upper().replace(".", "_")
+    texts = (path.read_text(encoding="utf-8") for path in TESTS_DIR.glob(TEST_MODULES))
+    return [text for text in texts if CALLED_AS_A_PAGE in text and constant in text]
 
 
 @spec(CAPABILITY, "One LuCI app for each software", "The apps in the feed")
@@ -281,3 +306,18 @@ def test_the_grants_name_the_operations_and_the_configurations(
     answer = page_answer(router, app.backend, app.reading)
     assert answer
     assert answer.get("error") is None, answer
+
+
+@spec(CAPABILITY, "Every operation of the pages tested", "An operation no test calls")
+@BY_SOFTWARE
+def test_every_operation_of_the_pages_has_a_test(app: App) -> None:
+    granted = _granted(app)
+    assert granted
+    # The operation's name as a string, not a call: a test may loop
+    # over operations.
+    modules = _calling(app)
+    assert [
+        operation
+        for operation in sorted(granted)
+        if not any(f'"{operation}"' in text for text in modules)
+    ] == []
