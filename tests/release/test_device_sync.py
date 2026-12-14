@@ -17,7 +17,6 @@ import itertools
 import shutil
 import subprocess
 import tarfile
-import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -33,7 +32,7 @@ from orbyt_tests.model.boards import load_all
 from orbyt_tests.model.data import read_json, write_json
 from orbyt_tests.model.keys import RELEASE
 from orbyt_tests.model.outputs import RELEASE_FILE, Manifest, Release, Stamp
-from orbyt_tests.model.poll import until
+from orbyt_tests.model.poll import holds, until
 from orbyt_tests.model.repository import REPO_DIR
 from orbyt_tests.model.trees import linked_copy, replace
 from orbyt_tests.sandbox import releases
@@ -288,9 +287,14 @@ def test_the_sync_waits_for_the_proxy(
             )
             # The sync waits for the WAN honk does not hold yet, and
             # asks nothing meanwhile.
-            time.sleep(WATCHED)
-            assert router.returncode(f"test -e {SYNC_STATUS}") != 0
-            assert releases.downloads(stand_in.root, REPOSITORY, tag) == []
+            holds(
+                lambda: (
+                    router.returncode(f"test -e {SYNC_STATUS}") != 0
+                    and releases.downloads(stand_in.root, REPOSITORY, tag) == []
+                ),
+                what="the sync waiting and asking nothing",
+                during=WATCHED,
+            )
         finally:
             router.run("/etc/init.d/honk start")
         status = until(

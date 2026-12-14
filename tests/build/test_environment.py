@@ -37,7 +37,8 @@ SOURCE_ENTRY_POINTS = (
 def macos(tmp_path: Path) -> dict[str, str]:
     """Return an environment whose uname reports Darwin, like macOS."""
     uname = shutil.which("uname")
-    assert uname is not None
+    if uname is None:
+        pytest.fail("no uname on PATH to stand in for")
     shim = tmp_path / "bin" / "uname"
     shim.parent.mkdir()
     shim.write_text(
@@ -134,7 +135,8 @@ def series(tmp_path: Path) -> Series:
     """Return a scratch repository with its series applied once."""
     created = Series(tmp_path)
     applied = created.apply()
-    assert applied.returncode == 0, applied.stderr
+    if applied.returncode != 0:
+        pytest.fail(f"the series does not apply: {applied.stderr}")
     return created
 
 

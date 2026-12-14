@@ -49,7 +49,7 @@ def test_scrape_from_the_lan(metrics: str) -> None:
 
 
 @spec(CAPABILITY, "Metrics exported on the LAN", "Temperature metrics")
-def test_temperature_metrics(online: Online, metrics: str) -> None:
+def test_the_temperatures_are_exported(online: Online, metrics: str) -> None:
     assert re.search(
         r'^node_scrape_collector_success\{collector="hwmon"\} 1$', metrics, re.MULTILINE
     )

@@ -62,7 +62,7 @@ def test_keyring_can_trust_two_keys(tmp_path: Path, index: Path) -> None:
     new.trust_also(old)
     for keys in (old, new):
         signed = keys.sign_index(index, tmp_path / f"{keys.fingerprint}.adb")
-        assert (
-            _returncode("apk", "--keys-dir", new.keyring / APK_KEYS, "verify", signed)
-            == 0
+        verified = _returncode(
+            "apk", "--keys-dir", new.keyring / APK_KEYS, "verify", signed
         )
+        assert verified == 0, keys.fingerprint

@@ -588,9 +588,11 @@ def test_every_job_installs_the_one_pinned_nix() -> None:
         for name, job in _workflow(path)["jobs"].items():
             steps = job.get("steps", [])
             uses = [step.get("uses", "") for step in steps]
-            assert not any(
-                "nix" in use.lower() for use in uses if use != "./.github/actions/nix"
-            )
+            assert [
+                use
+                for use in uses
+                if "nix" in use.lower() and use != "./.github/actions/nix"
+            ] == [], f"{path.name}: {name}"
             runs_nix = any(re.search(r"\bnix\b", step.get("run", "")) for step in steps)
             assert runs_nix == ("./.github/actions/nix" in uses), f"{path.name}: {name}"
 

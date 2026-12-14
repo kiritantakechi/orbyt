@@ -40,7 +40,7 @@ def layout(root: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
     return image_layout(root, tmp_path_factory.mktemp("oci") / "layout")
 
 
-def test_needed_libraries(root: Path) -> None:
+def test_a_program_s_needed_libraries_are_read(root: Path) -> None:
     assert "libc.so" in needed((root / "bin/busybox").read_bytes())
     uhttpd = needed((root / "usr/sbin/uhttpd").read_bytes())
     assert "libc.so" in uhttpd

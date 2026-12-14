@@ -62,7 +62,7 @@ def test_btf_for_kernel_and_modules(router: Router) -> None:
 
 
 @spec(CAPABILITY, "BPF and cgroup v2", "Check cgroup mounts")
-def test_cgroup2_only(router: Router) -> None:
+def test_only_cgroup_v2_is_mounted(router: Router) -> None:
     mounts = [line.split() for line in router.run("cat /proc/mounts").splitlines()]
     assert ["/sys/fs/cgroup", "cgroup2"] in [fields[1:3] for fields in mounts]
     assert [fields for fields in mounts if fields[2] == "cgroup"] == []
@@ -121,7 +121,9 @@ def test_filesystems_are_built_in(router: Router) -> None:
     "Same kernel boots in the emulator",
     "Shipped kernel boots in the emulator",
 )
-def test_virt_devices(router: Router, board: Board) -> None:
+def test_the_shipped_kernel_boots_on_virtual_devices(
+    router: Router, board: Board
+) -> None:
     assert "console=ttyAMA0" in router.run("cat /proc/cmdline").split()
     assert (
         router.returncode("dmesg | grep -q 'printk: console \\[ttyAMA0\\] enabled'")

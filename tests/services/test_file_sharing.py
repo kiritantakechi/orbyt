@@ -210,7 +210,7 @@ def test_wan_and_vpn_are_refused(
         (tailnet.peer, ROUTER_ADDRESS),
     ):
         code, output = _list(client, server, smb_user)
-        assert code != 0
+        assert code != 0, client.name
         assert "NT_STATUS_CONNECTION_REFUSED" in output, (client.name, output)
 
 
@@ -220,7 +220,7 @@ def test_anonymous_access_is_refused(sharing: Online) -> None:
         code, output = _smbclient(
             sharing.client(), f"//{ROUTER_ADDRESS}/{SHARE}", *options, "--command=ls"
         )
-        assert code != 0
+        assert code != 0, options
         assert (
             "NT_STATUS_LOGON_FAILURE" in output or "NT_STATUS_ACCESS_DENIED" in output
         ), output

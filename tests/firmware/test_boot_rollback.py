@@ -31,6 +31,7 @@ from orbyt_tests.model.image import (
     read_fit,
     read_mbr,
 )
+from orbyt_tests.model.poll import holds
 from orbyt_tests.model.repository import REPO_DIR
 
 if TYPE_CHECKING:
@@ -376,8 +377,11 @@ def test_fallback_within_one_power_cycle(router: Router) -> None:
         "neither slot boots, stopping at the prompt", since=since, timeout=300
     )
     prompt = emulator.console.mark()
-    time.sleep(PROMPT_STAYS)
-    assert not re.search(UBOOT_BANNER, emulator.console.text(prompt))
+    holds(
+        lambda: not re.search(UBOOT_BANNER, emulator.console.text(prompt)),
+        what="U-Boot at its prompt",
+        during=PROMPT_STAYS,
+    )
 
 
 @spec(CAPABILITY, "Hangs and panics reset the device", "Kernel panic")

@@ -410,7 +410,7 @@ def test_full_cone_after_redial(online: Online) -> None:
 
 
 @spec(CAPABILITY, "Register a health check", "PPPoE not yet connected")
-def test_health_check(online: Online, einat_restored: Online) -> None:
+def test_the_health_check_follows_einat(online: Online, einat_restored: Online) -> None:
     del einat_restored
     router = online.router
     assert router.returncode(HEALTHCHECK) == 0

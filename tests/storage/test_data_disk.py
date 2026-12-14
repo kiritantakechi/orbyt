@@ -176,7 +176,9 @@ def _kept(router: Router) -> dict[str, list[str]]:
 
 
 @spec(CAPABILITY, "Btrfs data disk and subvolume layout", "Check mounts")
-def test_mounts(rebooted: str, pod: Online, spare: Disk) -> None:
+def test_the_data_disk_mounts_its_subvolumes(
+    rebooted: str, pod: Online, spare: Disk
+) -> None:
     del rebooted  # the boot to check
     router = pod.router
     options = mount_options(router)
@@ -216,7 +218,7 @@ def test_the_log_in_memory_stays_small(pod: Online) -> None:
 
 
 @spec(CAPABILITY, "Periodic read-only snapshots", "Manual snapshot")
-def test_manual_snapshot(pod: Online) -> None:
+def test_a_manual_snapshot_is_read_only_and_timed(pod: Online) -> None:
     router = pod.router
     before = int(router.run("date +%s"))
     taken = router.run("orbyt-snap now").splitlines()
@@ -226,7 +228,7 @@ def test_manual_snapshot(pod: Online) -> None:
         at = datetime.strptime(path.rsplit("/", 1)[1], "%Y%m%dT%H%M%SZ").replace(
             tzinfo=UTC
         )
-        assert before <= at.timestamp() <= after
+        assert before <= at.timestamp() <= after, path
         assert router.run(f"btrfs property get -ts {path} ro") == "ro=true"
     assert set(router.run("orbyt-snap list").splitlines()) >= set(taken)
 
@@ -271,8 +273,8 @@ def test_the_data_disk_page(pod: Online) -> None:
     for subvolume in SNAPSHOTTED:
         listed = router.run(f"orbyt-snap list {subvolume}").splitlines()
         names = sorted((path.rsplit("/", 1)[1] for path in listed), reverse=True)
-        assert names
-        assert shown["snapshots"][subvolume] == names
+        assert names, subvolume
+        assert shown["snapshots"][subvolume] == names, subvolume
     (own,) = [disk for disk in shown["disks"] if disk["data"]]
     assert own["device"] == shown["device"]
 
@@ -287,7 +289,7 @@ def test_a_snapshot_from_the_page(pod: Online) -> None:
     after = page_answer(router, LUCI_ORBYT, "disk")["snapshots"]
     for subvolume in SNAPSHOTTED:
         (new,) = set(after[subvolume]) - set(before[subvolume])
-        assert after[subvolume][0] == new
+        assert after[subvolume][0] == new, subvolume
         path = f"{SNAPSHOTS}/{subvolume}/{new}"
         assert router.run(f"btrfs property get -ts {path} ro") == "ro=true"
 
