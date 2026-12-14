@@ -1119,6 +1119,18 @@ What the patch does: db's `ltmain.sh` passes every option that starts with `-fsa
 
 Verification log: 2026-12-14, db's 16 patches and this one apply with no fuzz to db 5.3.28. Built natively (GCC 13, x86-64) with `-O2 -flto -fsanitize=undefined -fsanitize-trap=undefined`: without the patch the link of `libdb-5.3.so` has none of the options and the library imports `__ubsan_handle_add_overflow`, `_sub_`, `_mul_` and `_negate_overflow`, with 477 trap instructions; with it the link has both options, and the library imports no runtime and has 29,783. Of the packages the `ubsan` build had not reached, the ten whose build system uses libtool (btrfs-progs, coova-chilli, f2fs-tools, iptables, jool, libnetfilter-conntrack, nftables, openvswitch, ppp and xtables-addons) get the build's libtool from patch 0021's autoreconf: run on their sources (autoconf 2.71), it replaced every `ltmain.sh` they carry.
 
+### catatonit: a static PIE
+
+Patch: `patches/packages/0048-catatonit-link-as-a-static-PIE.patch` (adds the package patch `utils/catatonit/patches/100-build-link-as-a-static-PIE-where-the-compiler-can.patch`), for github.com/openSUSE/catatonit, carried by openwrt/packages until then.
+
+Problem: catatonit links with `-all-static`: a static program at a fixed address (`ET_EXEC`), the image's only one once every package is built as a PIE. It has to stay free of a dynamic loader: podman bind-mounts it into containers, as the init of `podman run --init` and as the one program of a pod's infra container (`catatonit -P`), where the container's loader, if it has one, is not musl's.
+
+Why it matters here: podman runs the router's containers (services/containers), and every program of the image is position-independent (firmware/toolchain, "Hardened packages"), whose check failed on catatonit.
+
+What the patch does: catatonit's configure checks whether the compiler links a static PIE (`-static-pie`) and links catatonit so where it can, as a static program otherwise. OpenWrt's GCC links libgcc_s unless `-static` or `-static-libgcc` is given (its patch 850), and `-static-pie` is neither, so the package adds `-static-libgcc` to `TARGET_LDFLAGS`. `PKG_RELEASE` goes to 2.
+
+Verification log: 2026-12-14, in the R4S's ci build: the package patch applies without fuzz, configure finds the static PIE, and the packaged catatonit is `ET_DYN`, static-pie linked, with RELRO and `BIND_NOW`; it runs in qemu-user (`--version`), where a static PIE built the same way loads at another address on each run. Without `-static-libgcc` configure finds none, and catatonit links as before.
+
 ### libseccomp: 2.6.2
 
 Patch: `patches/packages/0049-libseccomp-update-to-2.6.2.patch`, for openwrt/packages.

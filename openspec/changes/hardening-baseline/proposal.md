@@ -29,7 +29,7 @@ None.
 ## Impact
 
 - `config/kernel.seed`, `config/kernel.config`, `config/toolchain.seed`, `uboot/rockchip.config`, `flake.nix`, `scripts/build.sh` (the manifest).
-- Patches: openwrt 0066 (fortify-headers 3.0.3) and 0068 (its `sprintf()` trap), packages 0045 (crun 1.31) and 0046 (podman 6.2.1), with their write-ups in `docs/patches.md`.
+- Patches: openwrt 0066 (fortify-headers 3.0.3) and 0068 (its `sprintf()` trap), packages 0045 (crun 1.31), 0046 (podman 6.2.1) and 0048 (catatonit as a static PIE), with their write-ups in `docs/patches.md`.
 - `tests/firmware/test_kernel.py`, `tests/firmware/test_toolchain.py`, `tests/orbyt_tests/model/elf.py`, `tests/orbyt_tests/model/outputs.py`, the manifest fixture and their unit tests; `tests/reviewed-warnings.toml` for the warnings the build's new flags change.
 - `docs/kernel.md`, `docs/optimization.md`.
 - Every package and the toolchain are built anew: the toolchain's key changes with fortify-headers and the seeds.
