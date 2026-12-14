@@ -1909,7 +1909,9 @@ table.table tr > :is(th, td):last-child {
 
 /* A strong line under the header row, hairlines between the rows; the row after
  * the header draws no line of its own. The heads are TouhouAsia's table heads: the
- * eyebrow's monospace capitals, in the faint ink. */
+ * eyebrow's monospace capitals, in the faint ink. A head of two words takes two
+ * lines where its column is narrower, but never breaks a word: eleven heads of
+ * Menlo's width on one line each (Status → Routing's rules) run past the window. */
 .table .tr:first-child .th,
 table.table th {
 	border-top: 0;
@@ -1921,7 +1923,7 @@ table.table th {
 	letter-spacing: .04em;
 	text-transform: uppercase;
 	vertical-align: top;
-	white-space: nowrap;
+	overflow-wrap: normal;
 }
 
 .table .tr:has(> .th) + .tr > .td,

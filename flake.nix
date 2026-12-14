@@ -312,14 +312,18 @@
           name,
           kind,
           packages,
+          profile ? "",
         }:
         pkgs.buildFHSEnv {
           inherit name;
           targetPkgs = _: packages;
-          profile = buildProfile + ''
-            export ORBYT_BUILD_INPUTS=${buildInputsId pkgs}
-            export ORBYT_FHS=${kind}
-          '';
+          profile =
+            buildProfile
+            + ''
+              export ORBYT_BUILD_INPUTS=${buildInputsId pkgs}
+              export ORBYT_FHS=${kind}
+            ''
+            + profile;
           runScript = "bash";
         };
 
@@ -338,6 +342,13 @@
           name = "orbyt-test-fhs";
           kind = "test";
           packages = buildPackages pkgs ++ testPackages pkgs unstable;
+          # The browser's fonts (general-tests D5). The host's fontconfig looks in
+          # the FHS's /usr, which holds none, and Chromium aborts on the first text
+          # it finds no font for. DejaVu Sans Mono has Menlo's metrics: a page's
+          # monospace is as wide as on a Mac.
+          profile = ''
+            export FONTCONFIG_FILE=${pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; }}
+          '';
         };
       };
     in
