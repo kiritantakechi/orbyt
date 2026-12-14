@@ -210,6 +210,10 @@ rustflags=$(printf '%s\n' "${cargo_vars}" | sed -n 's/.* RUSTFLAGS="\([^"]*\)".*
 [ -n "${rustflags}" ] || die "found no RUSTFLAGS in honk's CARGO_PKG_CONFIG_VARS"
 goarm64=$(makefile_value "${tree}" package/feeds/packages/tailscale GO_ARM64)
 [ -n "${goarm64}" ] || die "found no GO_ARM64 in tailscale's makefile"
+# The version of the toolchain's fortify headers, which decides what
+# _FORTIFY_SOURCE checks (hardening-baseline D3).
+fortify_headers=$(makefile_value "${tree}" toolchain/fortify-headers PKG_VERSION)
+[ -n "${fortify_headers}" ] || die "found no PKG_VERSION in fortify-headers' makefile"
 jq -n \
 	--arg board "${board}" \
 	--arg device "${device}" \
@@ -223,6 +227,7 @@ jq -n \
 	--arg rust_opt_level "${rust_opt_level}" \
 	--arg rustflags "${rustflags}" \
 	--arg goarm64 "${goarm64}" \
+	--arg fortify_headers "${fortify_headers}" \
 	--arg upstream_lock_sha256 "${lock}" \
 	--arg patches_sha256 "${patches%% *}" \
 	--arg commit "${commit}" \

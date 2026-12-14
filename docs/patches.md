@@ -665,6 +665,18 @@ What the patch does: the unmount of the log file's mount point (procd's unmount 
 
 Verification log: 2026-12-14, on the R4S image of the 2026-12-11 release in QEMU: the data disk pulled out (QEMU's `device_del`) and plugged in again left the old reader running, and a line logged after it never reached the file. With the patch's first form, a reload on the unmount, the reader went with the unmount and a new one came with the mount. The fourth CI run of the pull request that brought the patch found that first form failing on the R4S: the reload ran behind other services' commands, once the disk was back. In QEMU, with procd's trigger commands held from before the removal until the disk was back, the reload kept the old reader, writing to the filesystem that had gone, while `stop_file` let a new reader write the line to the disk. Its test is "The data disk back after a removal" (storage/data-disk), which holds procd's trigger commands in the same way.
 
+### toolchain: fortify-headers 3.0.3
+
+Patch: `patches/openwrt/0066-toolchain-fortify-headers-update-to-3.0.3.patch`, for openwrt/openwrt.
+
+Problem: the toolchain's fortify-headers are 1.1, of 2019. They check every `_FORTIFY_SOURCE` level as level 1: each check reads `__builtin_object_size`, which knows only the sizes fixed at compile time, so OpenWrt's choice of level 2 or 3 (`CONFIG_PKG_FORTIFY_SOURCE_2`, `_3`) builds the same code as level 1. OpenWrt updated them to 2.3.3 in October 2025 (6268692bd2bf) and reverted it two weeks later (fbe2ad6c6) for build failures: `FORTIFY_USE_NATIVE_CHK` tested by its value (`-Werror=undef`), a C++ comment in C90 code (ltq-ifxos) and a cast that dropped `const` (`-Werror=cast-qual`, dtc).
+
+Why it matters here: every package is built at `_FORTIFY_SOURCE=3` (firmware/toolchain, "Hardened packages"), which only fortify-headers 3 gives a meaning: a check that also knows the size of a buffer allocated at run time, such as one from `malloc(n)`.
+
+What the patch does: fortify-headers 3.0.3, the current release (2026-11-10). Level 3 reads `__builtin_dynamic_object_size` (GCC 12 and later); level 2 is still level 1. The three patches went upstream in other forms: `ppoll()` is left out when `_REDIR_TIME64` redirects it, `strings.h` marks its `include_next` with `__extension__`, and `snprintf()` and `sprintf()` carry a format attribute, so GCC does not warn that the format they pass on is not a literal. 3.0.3 has no `FORTIFY_USE_NATIVE_CHK` and no C++ comment, and its one cast keeps `const`; its tests build from C89 to C17.
+
+Verification log: 2026-12-14, in the cloud: a program using every fortified header compiles at levels 1 to 3 with GCC 15.3 for aarch64 against musl 1.2.6's headers, from `-std=c89` to `gnu23`, with and without `_GNU_SOURCE`, under `-O3 -flto -Wall -Wextra -Wcast-qual -Wundef -Wformat=2 -Wpedantic -Werror`; `__builtin_dynamic_object_size` is there.
+
 ### ucode: an empty vector written without a null pointer
 
 Patch: `patches/openwrt/0067-ucode-write-an-empty-vector-without-a-null-pointer.patch` (adds the ucode patch `package/utils/ucode/patches/130-program-write-an-empty-vector-without-a-null-pointer.patch`; `PKG_RELEASE` goes to 3), for github.com/ucode-lang/ucode, carried by openwrt/openwrt until then.
@@ -1058,6 +1070,30 @@ Why it matters here: the shares on the data disk are services/file-sharing's; fi
 What the patch does: the instance is respawned, with procd's defaults. `ksmbd.mountd` does not end by design while the service runs, and `stop` ends it on purpose, which procd does not answer with a respawn. A server started again registers with the kernel's, which takes it in place of the one it lost. `PKG_RELEASE` goes to 7.
 
 Verification log: 2026-12-14, on the R4S image of the 2026-12-11 release in QEMU with a data disk and a share user: `ksmbd.mountd` killed, port 445 still listened and smbclient's login failed (`NT_STATUS_LOGON_FAILURE`); with the init script as the patch has it, procd started a new server within seconds, the kernel logged "Reconnect to a new user space daemon", and the same login listed the share. The test that kills every running instance is the patch's check (general-tests D4).
+
+### crun: 1.31
+
+Patch: `patches/packages/0045-crun-update-to-1.31.patch`, for openwrt/packages.
+
+Problem: openwrt/packages, at its pin of 2026-12-07, builds crun 1.28; the current release is 1.31, released on 2026-11-12. It fixes CVE-2026-115520 (CRIU external mount keys that restore a host path into the container) and CVE-2026-115521 (a rootfs left writable through a redirected read-only remount), and hardens crun against malicious images and containers.
+
+Why it matters here: crun runs the containers of orbyt-containers (services/containers).
+
+What the patch does: `PKG_VERSION` and `PKG_HASH` of crun 1.31, and libocispec at the commit 1.31 names as its submodule. crun now hashes with BLAKE3 and embeds it when no libblake3 is found, as here. The update's JSON patch (0003) is refreshed on the moved function. `PKG_RELEASE` goes to 1.
+
+Verification log: 2026-12-14, the series applies; the package's patch applies to 1.31 without fuzz or offset. GitHub's tarball of the tag is `git archive` through `gzip -n`, which gives 1.28's and podman 6.1.2's hashes of the feed, so the hash was computed that way.
+
+### podman: 6.2.1
+
+Patch: `patches/packages/0046-podman-update-to-6.2.1.patch`, for openwrt/packages.
+
+Problem: openwrt/packages, at its pin of 2026-12-07, builds podman 6.1.2; the current release is 6.2.1, released on 2026-11-24. 6.2.0 fixes CVE-2026-121885 (image labels that trick auto-update into restarting other units), CVE-2026-111361 (images that bypass digest and signature validation) and CVE-2026-123876 (a bypass of the default seccomp profile's socket rule).
+
+Why it matters here: podman manages the containers of orbyt-containers (services/containers).
+
+What the patch does: `PKG_VERSION` and `PKG_HASH` of podman 6.2.1, which needs Go 1.26; the feed's is 1.27. The database path and overlay lock patches (0006, 0007) apply to it as they are. `PKG_RELEASE` goes to 1.
+
+Verification log: 2026-12-14, the series applies; both package patches apply to 6.2.1 without fuzz or offset, and the paths the package installs from (the storage's `storage.conf`, the seccomp profile) are where they were.
 
 ### db: every sanitizer option through its libtool
 

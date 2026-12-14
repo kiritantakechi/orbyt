@@ -14,3 +14,10 @@ CONFIG_KERNEL_CGROUP_BPF=y
 CONFIG_PACKAGE_kmod-tcp-bbr3=y
 CONFIG_PACKAGE_kmod-tcp-bbr=y
 CONFIG_PACKAGE_kmod-sched=y
+# Hardening (hardening-baseline D1): the strong stack protector, which
+# rockchip's kernel configuration chooses and OpenWrt's default (regular)
+# would replace, since OpenWrt writes these options after it; and the LSM
+# framework for Landlock and Yama. The rest is in config/kernel.config.
+CONFIG_KERNEL_CC_STACKPROTECTOR_STRONG=y
+CONFIG_KERNEL_SECURITY=y
+CONFIG_KERNEL_SECURITY_NETWORK=y

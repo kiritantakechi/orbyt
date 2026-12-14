@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Mon, 14 Dec 2026 09:45:00 +0800
+Subject: [PATCH] podman: update to 6.2.1
+
+Release notes:
+https://github.com/podman-container-tools/podman/releases/tag/v6.2.0
+https://github.com/podman-container-tools/podman/releases/tag/v6.2.1
+
+6.2.0 fixes CVE-2026-121885 (image labels that trick auto-update into
+restarting other units), CVE-2026-111361 (images that bypass digest and
+signature validation) and CVE-2026-123876 (a bypass of the default
+seccomp profile's socket rule). It needs Go 1.26, which the feed's 1.27
+satisfies. The database path and overlay lock patches apply as they
+are.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ utils/podman/Makefile | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/utils/podman/Makefile b/utils/podman/Makefile
+index 32525aa..15f0524 100644
+--- a/utils/podman/Makefile
++++ b/utils/podman/Makefile
+@@ -1,12 +1,12 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=podman
+-PKG_VERSION:=6.1.2
+-PKG_RELEASE:=3
++PKG_VERSION:=6.2.1
++PKG_RELEASE:=1
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+ PKG_SOURCE_URL:=https://github.com/podman-container-tools/podman/archive/v$(PKG_VERSION)
+-PKG_HASH:=a4b2b10bd560cf9b4c50c282bd04bb74486ff6c78bebd51427f779fe985fc1bb
++PKG_HASH:=10a56f6a36c4f7ea19956d7298615a6ff1f46978fc36d31dfe31be14899d10fb
+ 
+ PKG_LICENSE:=Apache-2.0
+ PKG_LICENSE_FILES:=LICENSE

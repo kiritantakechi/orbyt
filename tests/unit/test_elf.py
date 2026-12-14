@@ -14,7 +14,11 @@ from orbyt_tests.model.elf import (
     DT_STRTAB,
     DYNAMIC_ENTRY,
     ELF_HEADER,
+    EM_AARCH64,
+    ET_EXEC,
+    FILE_TYPE,
     IDENT,
+    IDENT_SIZE,
     PROGRAM_HEADER,
     PT_DYNAMIC,
     PT_LOAD,
@@ -28,6 +32,7 @@ from orbyt_tests.model.elf import (
     Relocations,
     function,
     needed,
+    position_dependent,
     relocations,
 )
 
@@ -35,6 +40,8 @@ from orbyt_tests.model.elf import (
 # shared library's second segment is.
 BASE = 0x10000
 R_AARCH64_GLOB_DAT = 1025
+ET_REL, ET_DYN = 1, 3
+EM_X86_64 = 62
 
 
 def _elf(
@@ -194,3 +201,23 @@ def test_the_dynamic_symbols_name_an_exported_function() -> None:
 def test_a_file_without_section_headers_names_nothing() -> None:
     # As a stripped one may be.
     assert function(_elf(("libc.so",)), 0x40) is None
+
+
+def _typed(kind: int, machine: int = EM_AARCH64) -> bytes:
+    """Return an ELF file of the type ``kind`` for ``machine``."""
+    elf = bytearray(_elf())
+    FILE_TYPE.pack_into(elf, IDENT_SIZE, kind, machine)
+    return bytes(elf)
+
+
+def test_a_program_linked_at_a_fixed_address() -> None:
+    assert position_dependent(_typed(ET_EXEC))
+
+
+def test_pie_programs_libraries_and_modules_are_not() -> None:
+    assert not position_dependent(_typed(ET_DYN))
+    assert not position_dependent(_typed(ET_REL))
+
+
+def test_a_file_for_another_machine_is_not_one_of_the_programs() -> None:
+    assert not position_dependent(_typed(ET_EXEC, EM_X86_64))

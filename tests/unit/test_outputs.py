@@ -26,8 +26,16 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 FIXTURES = TESTS_DIR / "fixtures"
-# The manifest's records of a package's own flags (package-tuning D5).
-PACKAGE_FLAGS = ("package_cflags", "rust_opt_level", "rustflags", "goarm64")
+# The records later builds added to the manifest: a package's own flags
+# (package-tuning D5) and the fortify headers' version
+# (hardening-baseline D3).
+LATER_RECORDS = (
+    "package_cflags",
+    "rust_opt_level",
+    "rustflags",
+    "goarm64",
+    "fortify_headers",
+)
 
 
 def test_a_build_s_manifest_reads_as_one() -> None:
@@ -41,12 +49,12 @@ def test_a_build_s_manifest_reads_as_one() -> None:
     assert any(path.endswith("-factory.img.gz") for path in manifest.files)
 
 
-def test_a_manifest_before_the_package_flags_reads_too() -> None:
+def test_a_manifest_before_the_later_records_reads_too() -> None:
     document = json.loads((FIXTURES / "manifest.json").read_text(encoding="utf-8"))
-    for key in PACKAGE_FLAGS:
+    for key in LATER_RECORDS:
         del document[key]
     manifest = Manifest.model_validate_json(json.dumps(document))
-    assert all(getattr(manifest, key) is None for key in PACKAGE_FLAGS)
+    assert all(getattr(manifest, key) is None for key in LATER_RECORDS)
 
 
 def test_a_manifest_writes_back_as_the_build_wrote_it(tmp_path: Path) -> None:

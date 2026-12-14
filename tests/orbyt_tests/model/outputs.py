@@ -88,6 +88,10 @@ class Manifest(_Record):
     rust_opt_level: str | None = None
     rustflags: Flags | None = None
     goarm64: str | None = None
+    # The version of the toolchain's fortify headers, which decides what
+    # _FORTIFY_SOURCE checks (hardening-baseline D3). A build before it
+    # records none.
+    fortify_headers: str | None = None
     upstream_lock_sha256: Sha256
     patches_sha256: Sha256
     # This repository's commit, -dirty when the checkout differed from
