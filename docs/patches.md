@@ -1035,6 +1035,18 @@ What the patch does: the instance is respawned, with procd's defaults. `ksmbd.mo
 
 Verification log: 2026-12-14, on the R4S image of the 2026-12-11 release in QEMU with a data disk and a share user: `ksmbd.mountd` killed, port 445 still listened and smbclient's login failed (`NT_STATUS_LOGON_FAILURE`); with the init script as the patch has it, procd started a new server within seconds, the kernel logged "Reconnect to a new user space daemon", and the same login listed the share. The test that kills every running instance is the patch's check (general-tests D4).
 
+### db: every sanitizer option through its libtool
+
+Patch: `patches/packages/0047-db-pass-every-sanitizer-option-through-its-libtool.patch` (adds the db patch `libs/db/patches/170-ltmain-pass-every-sanitizer-option-through-to-the-link.patch`; `PKG_RELEASE` goes to 3), for openwrt/packages.
+
+Problem: Berkeley DB links its library with the libtool that `dist/configure` makes from `dist/ltmain.sh`, libtool 2.4's, which drops every sanitizer option from the link, `-fsanitize=*` and `-fsanitize-trap=*` alike. Under LTO the link is where GCC expands the checks, by the options on its line, so the library calls into libubsan, which the musl toolchain does not have. Its build system is in `dist/`, where OpenWrt's autoreconf does not look: the build's libtool does not take its copy's place (patch 0021 of the openwrt series).
+
+Why it matters here: the ci profile builds db, and so the `ubsan` profile since it builds on the ci one; its first weekly run stopped there, patch 0021 naming `dist/ltmain.sh` as a libtool that drops the sanitizer options.
+
+What the patch does: db's `ltmain.sh` passes every option that starts with `-fsanitize` or `-fno-sanitize` through, the change the build's own libtool has (openwrt patch 0019). A build without sanitizers is unchanged.
+
+Verification log: 2026-12-14, db's 16 patches and this one apply with no fuzz to db 5.3.28. Built natively (GCC 13, x86-64) with `-O2 -flto -fsanitize=undefined -fsanitize-trap=undefined`: without the patch the link of `libdb-5.3.so` has none of the options and the library imports `__ubsan_handle_add_overflow`, `_sub_`, `_mul_` and `_negate_overflow`, with 477 trap instructions; with it the link has both options, and the library imports no runtime and has 29,783. Of the packages the `ubsan` build had not reached, the ten whose build system uses libtool (btrfs-progs, coova-chilli, f2fs-tools, iptables, jool, libnetfilter-conntrack, nftables, openvswitch, ppp and xtables-addons) get the build's libtool from patch 0021's autoreconf: run on their sources (autoconf 2.71), it replaced every `ltmain.sh` they carry.
+
 ### libseccomp: 2.6.2
 
 Patch: `patches/packages/0049-libseccomp-update-to-2.6.2.patch`, for openwrt/packages.

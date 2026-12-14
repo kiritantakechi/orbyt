@@ -14,6 +14,10 @@
 
   Verify: `just check` (actionlint) and `tests/build/test_ci.py` pass.
 
+- [x] 2.4 Packages patch 0047: db's own libtool passes every sanitizer option (the first dispatched run stopped at db); its write-up in `docs/patches.md`.
+
+  Verify: db built natively with UBSan in trap mode under LTO imports no runtime; `just check` (the write-ups) passes.
+
 ## 3. Verification
 
 - [ ] 3.1 A dispatched run with `profile: ubsan` on the branch: both boards build, every suite runs, nothing is saved, pruned, signed or published.

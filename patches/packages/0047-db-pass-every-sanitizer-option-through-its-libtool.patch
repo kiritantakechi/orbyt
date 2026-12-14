@@ -1,0 +1,74 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Mon, 14 Dec 2026 10:30:00 +0800
+Subject: [PATCH] db: pass every sanitizer option through its libtool
+
+db links its library with the libtool that dist/configure makes from
+dist/ltmain.sh, libtool 2.4's, which drops every sanitizer option from
+the link. Under LTO the link is where GCC expands the checks, so a link
+without -fsanitize-trap=* calls into a runtime, libubsan, that a musl
+toolchain does not have. Its build system is in dist/, where OpenWrt's
+autoreconf fixup does not look, so the build's libtool does not take
+its place either.
+
+Add a patch to db's ltmain.sh that passes every option that starts with
+-fsanitize or -fno-sanitize through, the change of the build's own
+libtool (tools/libtool). A build without sanitizers is unchanged.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ libs/db/Makefile                              |  2 +-
+ ...sanitizer-option-through-to-the-link.patch | 30 +++++++++++++++++++
+ 2 files changed, 31 insertions(+), 1 deletion(-)
+ create mode 100644 libs/db/patches/170-ltmain-pass-every-sanitizer-option-through-to-the-link.patch
+
+diff --git a/libs/db/Makefile b/libs/db/Makefile
+index 2c93324..3746a98 100644
+--- a/libs/db/Makefile
++++ b/libs/db/Makefile
+@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=db
+ PKG_VERSION:=5.3.28
+-PKG_RELEASE:=2
++PKG_RELEASE:=3
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+ PKG_SOURCE_URL:=https://download.oracle.com/berkeley-db/
+diff --git a/libs/db/patches/170-ltmain-pass-every-sanitizer-option-through-to-the-link.patch b/libs/db/patches/170-ltmain-pass-every-sanitizer-option-through-to-the-link.patch
+new file mode 100644
+index 0000000..512387a
+--- /dev/null
++++ b/libs/db/patches/170-ltmain-pass-every-sanitizer-option-through-to-the-link.patch
+@@ -0,0 +1,30 @@
++From: kiritantakechi <kiritantakechi@gmail.com>
++Subject: [PATCH] ltmain.sh: pass every sanitizer option through to the link
++
++The libtool that dist/configure makes from dist/ltmain.sh, libtool 2.4's,
++drops every sanitizer option from the link: -fsanitize=*, and also the
++options that decide what a sanitized link needs, such as
++-fsanitize-trap=* and -fsanitize-recover=*. Under LTO the link is where
++GCC expands the checks, by the options on its line.
++
++Pass every option that starts with -fsanitize or -fno-sanitize through,
++as OpenWrt's own libtool does: the change proposed for libtool itself.
++A build without sanitizers is unchanged.
++
++Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++---
++--- a/dist/ltmain.sh
+++++ b/dist/ltmain.sh
++@@ -5838,9 +5838,11 @@
++       # -tp=*                Portland pgcc target processor selection
++       # --sysroot=*          for sysroot support
++       # -O*, -flto*, -fwhopr*, -fuse-linker-plugin GCC link-time optimization
+++      # -fsanitize*, -fno-sanitize*  GCC sanitizers, and their options that the
+++      #                      link needs too, such as -fsanitize-trap=*
++       -64|-mips[0-9]|-r[0-9][0-9]*|-xarch=*|-xtarget=*|+DA*|+DD*|-q*|-m*| \
++       -t[45]*|-txscale*|-p|-pg|--coverage|-fprofile-*|-F*|@*|-tp=*|--sysroot=*| \
++-      -O*|-flto*|-fwhopr*|-fuse-linker-plugin)
+++      -O*|-flto*|-fwhopr*|-fuse-linker-plugin|-fsanitize*|-fno-sanitize*)
++         func_quote_for_eval "$arg"
++ 	arg="$func_quote_for_eval_result"
++         func_append compile_command " $arg"
