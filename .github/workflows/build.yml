@@ -481,7 +481,12 @@ jobs:
           - name: services
             paths: storage services
           - name: release
-            paths: release
+            paths: release/test_device_sync.py release/test_publishing.py release/test_signing.py
+          # The drill pushes a whole configuration twice, to the router it
+          # upgrades and to the fresh install it compares it with: half an
+          # hour of the push's waits alone (general-tests D3).
+          - name: drill
+            paths: release/test_upstream_bump.py
           - name: ops
             paths: ops
     env:
