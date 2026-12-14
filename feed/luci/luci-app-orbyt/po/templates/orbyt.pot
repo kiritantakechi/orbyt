@@ -108,6 +108,10 @@ msgstr ""
 msgid "Confirmed"
 msgstr ""
 
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/terminal.js:241
+msgid "Connect again"
+msgstr ""
+
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/pods.js:106
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/pods.js:110
 #: applications/luci-app-orbyt/root/usr/share/luci/menu.d/luci-app-orbyt.json:42
@@ -320,6 +324,10 @@ msgstr ""
 msgid "On trial, boot %d of %d"
 msgstr ""
 
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/terminal.js:241
+msgid "Open a new terminal"
+msgstr ""
+
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/pods.js:116
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/releases.js:86
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:74
@@ -517,6 +525,11 @@ msgstr ""
 msgid "Take snapshots now"
 msgstr ""
 
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/terminal.js:105
+#: applications/luci-app-orbyt/root/usr/share/luci/menu.d/luci-app-orbyt.json:55
+msgid "Terminal"
+msgstr ""
+
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/disk.js:20
 msgid "That is not one of the USB disks."
 msgstr ""
@@ -529,6 +542,10 @@ msgstr ""
 msgid ""
 "The configuration push writes the declarations, from the private "
 "configuration repository (pods/%s.yaml); change them there and push."
+msgstr ""
+
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/terminal.js:189
+msgid "The connection to the terminal was lost."
 msgstr ""
 
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/disk.js:58
@@ -626,6 +643,12 @@ msgid ""
 "unconfirmed, the router goes back to the running system."
 msgstr ""
 
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/terminal.js:107
+msgid ""
+"The router's shell, as root, opened with this page's login. The shell ends "
+"when it exits, or shortly after the page is closed."
+msgstr ""
+
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:64
 msgid "The slots cannot be read."
 msgstr ""
@@ -636,6 +659,21 @@ msgstr ""
 
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/releases.js:29
 msgid "The sync has started."
+msgstr ""
+
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/terminal.js:142
+msgid "The terminal could not be opened: %s"
+msgstr ""
+
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/terminal.js:146
+msgid ""
+"The terminal could not be opened: the router runs as many terminals as it "
+"allows, or none."
+msgstr ""
+
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/terminal.js:166
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/terminal.js:186
+msgid "The terminal has ended."
 msgstr ""
 
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:85

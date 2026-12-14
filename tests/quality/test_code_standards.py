@@ -170,6 +170,48 @@ def test_a_view_using_a_class_it_does_not_require_fails(repo: Path) -> None:
     ), result.stdout
 
 
+# A file of the Rust daemons' workspace, and where the copy's checks
+# build it: beside the repository's own build, whose dependencies they
+# take as they are.
+RUST_SOURCE = "crates/orbyt-daemon/src/lib.rs"
+RUST_TARGET = REPO_DIR / "crates" / "target"
+
+
+@spec(CAPABILITY, "Rust checked at its minimum version", "A Rust warning")
+def test_a_rust_warning_fails(repo: Path) -> None:
+    source = repo / RUST_SOURCE
+    text = source.read_text(encoding="utf-8")
+    # A binding returned as it is bound (clippy's let_and_return), on
+    # the sixth line added.
+    added = (
+        "\n/// Two.\n#[must_use]\npub fn two() -> u8 {\n    let two = 2;\n    two\n}\n"
+    )
+    line = text.count("\n") + 6
+    source.write_text(text + added, encoding="utf-8")
+    result = _run(repo, "check.sh", "clippy", CARGO_TARGET_DIR=str(RUST_TARGET))
+    assert result.returncode != 0
+    assert "FAIL  clippy" in result.stdout
+    report = result.stdout + result.stderr
+    assert f"{RUST_SOURCE.removeprefix('crates/')}:{line}:" in report, report
+    assert "clippy::let_and_return" in report
+
+
+@spec(CAPABILITY, "Rust checked at its minimum version", "Unformatted Rust")
+def test_unformatted_rust_fails(repo: Path) -> None:
+    source = repo / RUST_SOURCE
+    text = source.read_text(encoding="utf-8")
+    broken = text.replace("pub const EXIT_USAGE: u8 = 2;", "pub const EXIT_USAGE:u8=2;")
+    assert broken != text
+    source.write_text(broken, encoding="utf-8")
+    result = _run(repo, "check.sh", "rustfmt")
+    assert result.returncode != 0
+    assert "FAIL  rustfmt" in result.stdout
+    assert f"{source}:" in result.stdout, result.stdout
+    formatted = _run(repo, "fmt.sh", "rustfmt")
+    assert formatted.returncode == 0, formatted.stderr
+    assert source.read_text(encoding="utf-8") == text
+
+
 @spec(
     CAPABILITY,
     "Device ucode compiles as the router's",

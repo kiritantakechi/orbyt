@@ -72,6 +72,12 @@
           eslint
           zizmor
           unstable.openspec
+          # Orbyt's Rust daemons, at their minimum supported Rust
+          # (crates/Cargo.toml; rust-daemons D6)
+          rustc
+          cargo
+          clippy
+          rustfmt
         ]
         ++ lib.optional stdenv.hostPlatform.isLinux (checkUcode pkgs);
 

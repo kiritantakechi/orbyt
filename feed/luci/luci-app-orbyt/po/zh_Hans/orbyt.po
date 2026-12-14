@@ -100,6 +100,10 @@ msgstr "关闭"
 msgid "Confirmed"
 msgstr "已确认"
 
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/terminal.js:241
+msgid "Connect again"
+msgstr "重新连接"
+
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/pods.js:106
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/pods.js:110
 #: applications/luci-app-orbyt/root/usr/share/luci/menu.d/luci-app-orbyt.json:42
@@ -302,6 +306,10 @@ msgstr "位于数据盘"
 msgid "On trial, boot %d of %d"
 msgstr "试运行中，第 %d 次启动（共 %d 次）"
 
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/terminal.js:241
+msgid "Open a new terminal"
+msgstr "打开新终端"
+
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/pods.js:116
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/releases.js:86
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:74
@@ -494,6 +502,11 @@ msgstr "接管"
 msgid "Take snapshots now"
 msgstr "立即拍快照"
 
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/terminal.js:105
+#: applications/luci-app-orbyt/root/usr/share/luci/menu.d/luci-app-orbyt.json:55
+msgid "Terminal"
+msgstr "终端"
+
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/disk.js:20
 msgid "That is not one of the USB disks."
 msgstr "这不是插入的 USB 磁盘之一。"
@@ -505,6 +518,10 @@ msgstr "无法读取 U-Boot 环境变量，不能切换槽。"
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/pods.js:67
 msgid "The configuration push writes the declarations, from the private configuration repository (pods/%s.yaml); change them there and push."
 msgstr "声明由配置推送从私有配置仓库（pods/%s.yaml）写入；请在那里修改后推送。"
+
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/terminal.js:189
+msgid "The connection to the terminal was lost."
+msgstr "与终端的连接已断开。"
 
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/disk.js:58
 msgid "The data disk"
@@ -586,6 +603,10 @@ msgstr "路由器将重启进入槽 %s 试运行。健康检查通过后确认�
 msgid "The router writes release %s to the slot that is not running, then reboots into it on trial. The health check confirms it; if three boots in a row go unconfirmed, the router goes back to the running system."
 msgstr "路由器把版本 %s 写入未运行的槽，然后重启进入该槽试运行。健康检查通过后确认；如果连续三次启动都未确认，路由器会退回当前运行的系统。"
 
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/terminal.js:107
+msgid "The router's shell, as root, opened with this page's login. The shell ends when it exits, or shortly after the page is closed."
+msgstr "路由器的 shell，以 root 身份运行，用本页面的登录打开。shell 退出时，或页面关闭后不久，终端就会结束。"
+
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:64
 msgid "The slots cannot be read."
 msgstr "无法读取启动槽。"
@@ -597,6 +618,19 @@ msgstr "无法创建快照。"
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/releases.js:29
 msgid "The sync has started."
 msgstr "同步已开始。"
+
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/terminal.js:142
+msgid "The terminal could not be opened: %s"
+msgstr "无法打开终端：%s"
+
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/terminal.js:146
+msgid "The terminal could not be opened: the router runs as many terminals as it allows, or none."
+msgstr "无法打开终端：路由器运行的终端已达上限，或终端服务没有运行。"
+
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/terminal.js:166
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/terminal.js:186
+msgid "The terminal has ended."
+msgstr "终端已结束。"
 
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:85
 msgid "The time all checks together may take before the boot counts as failed."

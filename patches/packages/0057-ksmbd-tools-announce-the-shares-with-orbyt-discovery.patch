@@ -1,0 +1,78 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Tue, 15 Dec 2026 00:30:00 +0800
+Subject: [PATCH] ksmbd-tools: announce the shares with orbyt-discovery
+
+ksmbd-server selects wsdd2, which announces the server to Windows on its
+own schedule: its init script starts it at boot, five seconds after
+everything else, and only if ksmbd runs then, and again only when the
+configuration changes. A share whose disk is mounted later is served
+unannounced until then, and a server that stops stays announced. Its
+upstream repository is gone, and Apple devices are not told at all: the
+mDNS record the init script hands procd needs umdns, which the image
+does not carry.
+
+Orbyt announces the shares with orbyt-discovery, its own responder for
+WS-Discovery and mDNS. Open its instance, on each interface ksmbd binds,
+beside ksmbd.mountd's, from the function orbyt-discovery installs, so
+that the shares are announced exactly while they are served and with the
+addresses ksmbd's interface triggers read anew. Drop the selection of
+wsdd2 and the procd mDNS record, which orbyt-discovery replaces.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Inappropriate [Orbyt's own announcer of the shares]
+---
+ net/ksmbd-tools/Makefile         |  6 +-----
+ net/ksmbd-tools/files/ksmbd.init | 10 +++++++++-
+ 2 files changed, 10 insertions(+), 6 deletions(-)
+
+diff --git a/net/ksmbd-tools/Makefile b/net/ksmbd-tools/Makefile
+index ba9881e..5965aac 100644
+--- a/net/ksmbd-tools/Makefile
++++ b/net/ksmbd-tools/Makefile
+@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=ksmbd-tools
+ PKG_VERSION:=3.5.7
+-PKG_RELEASE:=7
++PKG_RELEASE:=8
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+ PKG_SOURCE_URL:=https://github.com/cifsd-team/ksmbd-tools/releases/download/$(PKG_VERSION)
+@@ -44,10 +44,6 @@ define Package/ksmbd-server/description
+   This provides the basic fileserver service and is the minimum needed to serve 'guest only' file shares or use a existing user database file ksmbdpwd.db.
+ endef
+ 
+-define Package/ksmbd-server/config
+-  select PACKAGE_wsdd2
+-endef
+-
+ define Package/ksmbd-avahi-service
+   $(call Package/ksmbd-tools/Default)
+   TITLE+= (Avahi service)
+diff --git a/net/ksmbd-tools/files/ksmbd.init b/net/ksmbd-tools/files/ksmbd.init
+index 30a4294..61a0aaf 100644
+--- a/net/ksmbd-tools/files/ksmbd.init
++++ b/net/ksmbd-tools/files/ksmbd.init
+@@ -222,12 +222,20 @@ start_service()
+ 
+ 	logger -p daemon.notice -t 'ksmbd' "Starting Ksmbd userspace service."
+ 	procd_open_instance
+-	procd_add_mdns "smb" "tcp" "445" "daemon=ksmbd"
+ 	procd_set_param command /usr/sbin/ksmbd.mountd --n
+ 	procd_set_param file /etc/ksmbd/ksmbd.conf
+ 	procd_set_param limits nofile=16384
+ 	procd_set_param respawn
+ 	procd_close_instance
++
++	# The shares' announcement to Windows and Apple devices, for as long as
++	# they are served: an instance of orbyt-discovery's on each interface.
++	if [ -f /lib/functions/orbyt-discovery.sh ]; then
++		. /lib/functions/orbyt-discovery.sh
++		for net in $SMBD_IFACE; do
++			orbyt_discovery_instance "$net"
++		done
++	fi
+ }
+ 
+ stop_service()

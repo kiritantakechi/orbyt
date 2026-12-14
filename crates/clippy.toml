@@ -1,0 +1,8 @@
+# clippy's own settings beside the workspace's [lints] table (rust-style's
+# assets/clippy.toml), and the names the docs use as words.
+avoid-breaking-exported-api = false
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+upper-case-acronyms-aggressive = true
+doc-valid-idents = ["LuCI", "OpenWrt", "ubus", "ubusd", "uhttpd", "rpcd", "procd", "logd", "libubus", "libubox", "blobmsg", "xterm.js", "WS-Discovery", "DNS-SD", "NetBIOS", "ProbeMatch", "ResolveMatch", ".."]

@@ -7,7 +7,7 @@ set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
 
-CHECKS='shfmt shellcheck nixfmt actionlint zizmor editorconfig-checker gitleaks forbidden-patterns skeleton modules order marks board-schema ruff-format ruff-check ty tach eslint ucode spec-coverage openspec'
+CHECKS='shfmt shellcheck nixfmt actionlint zizmor editorconfig-checker gitleaks forbidden-patterns skeleton modules order marks board-schema ruff-format ruff-check ty tach eslint ucode rustfmt clippy spec-coverage openspec'
 # rpcd's list of services reads an init script's START, STOP and USE_PROCD from
 # its first lines alone (rc.c), as many as this.
 RC_SETTINGS_LINES=11
@@ -23,6 +23,9 @@ quality_prelude "$@"
 files=$(repo_files)
 shell_files=$(format_files shell)
 nix_files=$(format_files nix)
+rust_files=$(format_files rust)
+edition=$(rust_edition)
+system=$(uname -s)
 
 # forbidden_patterns: build steps must not run or apply downloaded content, nor
 # edit upstream files in place (changes to upstream go through patches/). The
@@ -248,6 +251,17 @@ skip() {
 		run ucode uv run --directory tests --locked ucode-check
 	else
 		skip ucode "the quality devShell has ucode on Linux alone"
+	fi
+	# The Rust daemons, at the quality shell's Rust (rust-daemons D6); they build
+	# for Linux alone. cargo would look for its clippy subcommand in CARGO_HOME's
+	# bin before PATH, where rustup's proxies stand on many hosts: the quality
+	# shell's clippy runs straight, as rustfmt does.
+	# shellcheck disable=SC2086 # rust_files is a newline-separated list of plain paths
+	run rustfmt rustfmt --check --edition "${edition}" ${rust_files}
+	if [ "${system}" = Linux ]; then
+		run clippy quiet cargo-clippy clippy --manifest-path crates/Cargo.toml --locked --all-targets -- -D warnings
+	else
+		skip clippy "the Rust daemons build for Linux alone"
 	fi
 	# Structure only: dangling markers, duplicates, the directory rule.
 	run spec-coverage uv run --directory tests --locked spec-coverage --summary

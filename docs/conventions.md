@@ -27,6 +27,8 @@ The "Check name" column in the table below uses the names that `scripts/check.sh
 | Test harness layering: no module imports from a layer above its own (`tests/tach.toml`) | `tach` | — |
 | LuCI JavaScript (`feed/luci`): ESLint's recommended rules, every one an error, each file linted inside the wrapper LuCI loads it in, so a `require` directive declares its name (`feed/luci/eslint.config.mjs`) | `eslint` | — |
 | Device ucode (the feed's programs, modules and rpcd plugins, the theme's templates, config-push's device side) compiles with the ucode OpenWrt pins, and imports only what the repository's modules export; Linux only, as Nixpkgs builds no ucode for macOS | `ucode` | — |
+| Rust format (`crates/`), at the quality shell's rustfmt | `rustfmt` | `cargo fmt` |
+| Rust static analysis: the workspace's lints (`crates/Cargo.toml`, `crates/clippy.toml`), clippy's pedantic group among them, every warning an error, at the quality shell's Rust, which is the workspace's minimum; Linux only, as the daemons build for Linux alone | `clippy` | — |
 | Spec-to-test structure: markers point to existing scenarios, one test per scenario, directory rules (r4s-build-foundation D13) | `spec-coverage` | — |
 | Specs and changes: OpenSpec's strict validation, and the lifecycle actions of `openspec/config.yaml` | `openspec` | — |
 
@@ -158,6 +160,10 @@ A harness module's constants cannot be written to, since its threads share them:
 
 Operations that come in pairs are named and placed alike: `toolchain-pack` and `toolchain-unpack`, `workdir-mount` and `workdir-unmount`, `read_json` and `write_json`, `trust_ca` and `trust_keys`. A name says what a function returns or does, in its domain's words. What a change replaces goes in the same change, without an alias for the old name.
 
+## Rust daemons
+
+Orbyt's own daemons are Rust, in one workspace, `crates/` (rust-daemons D1): a crate for each daemon, named after it, and `orbyt-daemon` for what they share (the log, the stop, the report of a failure). They follow the rust-style standard: edition 2024, the workspace's lints, no `unsafe` (`unsafe_code = "forbid"`), no `unwrap`, `expect` or `panic!` outside the tests, a `thiserror` enum for each failure that is told apart, and `lexopt` for the command line. Async code runs on compio, on io_uring where the kernel has it and epoll where not, one thread for each daemon. The workspace's minimum Rust is the quality shell's (`flake.nix`); the image builds with OpenWrt's, which is newer. `feed/utils/orbyt-daemons` builds every daemon into a package of its own, from the workspace with its `Cargo.lock`. `just unit-test` runs the crates' tests on Linux, before the harness's.
+
 ## LuCI apps
 
 The image's own pages come as LuCI's own apps do (firmware/web-pages, luci-apps D1):
@@ -165,6 +171,7 @@ The image's own pages come as LuCI's own apps do (firmware/web-pages, luci-apps 
 - **One app for each software** a page drives, `feed/luci/luci-app-<software>`, with that software's pages alone, and depending on the software; Orbyt's own tools share one, `luci-app-orbyt`, whose pages each show where their tool is installed. A page for a new tool of Orbyt's goes in `luci-app-orbyt`; a page for a program from outside goes in an app of its own, unless the feeds already have one, as qosify's.
 - **Every part named after the software**: the menu entries in `menu.d/luci-app-<software>.json`, the ACL group of the package's name in `acl.d/luci-app-<software>.json`, the rpcd backend `luci.<software>`, the views under `view/<software>/`, a module of the app's own under `<software>/`, the catalogue `po/templates/<software>.pot` and `po/zh_Hans/<software>.po`. An app of one page has the menu entry `admin/<menu>/<software>` and the view `<software>/<software>`; its backend reads `status` and acts by the verb of the command it runs.
 - **A menu entry starts with a capital**, as LuCI's own do, whoever's app it is: a page named after its software takes the name with a capital (Tailscale, Honk), and one named after a daemon may name what it does instead (QoS, for qosify); a patch to a feed's app does it where the feed does not.
-- **No app uses another**: not its module, its backend or its grant. A view draws with LuCI's own widgets and markup, in the order of the image's other pages (state, operations, settings), without a style of its own.
+- **No app uses another**: not its module, its backend or its grant. A view draws with LuCI's own widgets and markup, in the order of the image's other pages (state, operations, settings), without a style of its own; the terminal's page alone links one, its emulator's, xterm.js's, for the terminal's cells (rust-daemons D2).
+- **A daemon of Orbyt's own** may serve a page of `luci-app-orbyt` itself, over a ubus object named after it, `orbyt.<daemon>`, which the app's grant names beside `luci.orbyt` (the terminal's, `orbyt.terminal`, and `:subscribe` to the objects of its terminals).
 - **The catalogue** is LuCI's scanner's (`build/i18n-scan.pl` of the luci feed, run on the app as `applications/luci-app-<software>`), merged into the app's `.po` with `msgmerge --no-wrap -N`, its header kept. A string several apps show has the same translation in each.
 - **The theme** follows the same rule under its own name, Corona: `luci-theme-corona`, its files under `luci-static/corona/` and `themes/corona/`, `menu-corona.js`, `view/corona/sysauth.js`, `luci.themes.Corona`, the catalogue `corona`, so that luci.mk names its translations `luci-i18n-corona-*` with no `LUCI_BASENAME` set by hand (luci-apps D5). Orbyt's mark and name in its header are the firmware's, not the theme's.

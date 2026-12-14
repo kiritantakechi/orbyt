@@ -4,18 +4,21 @@ The shares are on the data disk.
 
 smbclient connects from a LAN client, from the internet side, from
 wg-peer over WireGuard and from ts-peer over the tailnet; only the LAN
-gets an answer.
+gets an answer. The LAN client looks for the router as Windows does,
+by WS-Discovery, and as Apple devices do, by mDNS.
 """
 
 import json
 import shlex
 import subprocess
-from typing import TYPE_CHECKING
+import urllib.parse
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
 from orbyt_tests import spec
 from orbyt_tests.device.paths import scratch
+from orbyt_tests.device.privileges import DAEMON_TIMEOUT, jailed, privileges, user_id
 from orbyt_tests.device.storage import (
     announce,
     boot_disk_entries,
@@ -59,6 +62,16 @@ OUTER = scratch("outer")
 INNER = f"{OUTER}/inner"
 NESTED_SHARE = "nested"
 KSMBD_CONF = "/var/etc/ksmbd/ksmbd.conf"
+# The announcer, an instance of the SMB service's on the LAN, under its
+# own user (rust-daemons D4, D5); the LAN client's port, where it looks
+# for the router.
+SERVICE = "ksmbd"
+ANNOUNCER = "orbyt-discovery"
+ANNOUNCER_INSTANCE = "discovery_lan"
+CLIENT_PORT = "eth0"
+# What Apple devices look for, and the port they find it at.
+SMB_SERVICES = "_smb._tcp.local"
+SMB_PORT = 445
 
 
 @pytest.fixture(scope="module")
@@ -371,3 +384,103 @@ def test_a_share_within_nested_mount_points_waits_for_both(sharing: Online) -> N
             + "".join(f" uci delete {section};" for section in sections)
             + " uci commit fstab && uci commit ksmbd && /etc/init.d/ksmbd reload"
         )
+
+
+def _host(router: Router) -> str:
+    """Return the name the router announces: its host name's."""
+    return router.run("cat /proc/sys/kernel/hostname").split(".")[0]
+
+
+def _computer(router: Router) -> str:
+    """Return the computer WS-Discovery's metadata names the router."""
+    workgroup = router.run("uci -q get ksmbd.@globals[0].workgroup")
+    return f"{_host(router)}/Workgroup:{workgroup}"
+
+
+def _windows_finds(client: Netns) -> list[dict[str, object]]:
+    """Return the endpoints ``client`` finds by a probe for devices."""
+    found = client.probe("wsd", CLIENT_PORT)["endpoints"]
+    return cast("list[dict[str, object]]", found)
+
+
+def _apple_finds(client: Netns, name: str, kind: str) -> dict[str, list[str]]:
+    """Return what ``client`` gets by mDNS of ``name``, by responder."""
+    found = client.probe("mdns", CLIENT_PORT, name, "--type", kind)["responders"]
+    return cast("dict[str, list[str]]", found)
+
+
+@spec(CAPABILITY, "The shares announced on the LAN", "Found by Windows")
+def test_windows_finds_the_router(sharing: Online) -> None:
+    router = sharing.router
+    (endpoint,) = _windows_finds(sharing.client())
+    assert endpoint["computer"] == _computer(router), endpoint
+    # Its metadata at the router's LAN address.
+    xaddrs = cast("list[str]", endpoint["xaddrs"])
+    assert [urllib.parse.urlsplit(xaddr).hostname for xaddr in xaddrs] == [
+        ROUTER_ADDRESS
+    ]
+
+
+@spec(CAPABILITY, "The shares announced on the LAN", "Found by Apple devices")
+def test_apple_devices_find_the_router(sharing: Online) -> None:
+    client, host = sharing.client(), _host(sharing.router)
+    service = f"{host}.{SMB_SERVICES}"
+    assert _apple_finds(client, SMB_SERVICES, "PTR") == {ROUTER_ADDRESS: [service]}
+    assert _apple_finds(client, service, "SRV") == {
+        ROUTER_ADDRESS: [f"{host}.local:{SMB_PORT}"]
+    }
+    assert _apple_finds(client, f"{host}.local", "A") == {
+        ROUTER_ADDRESS: [ROUTER_ADDRESS]
+    }
+
+
+@spec(
+    CAPABILITY,
+    "The shares announced on the LAN",
+    "Nothing announced without the shares",
+)
+def test_nothing_is_announced_without_the_shares(
+    sharing: Online, data_disk: Disk
+) -> None:
+    router, client = sharing.router, sharing.client()
+    assert _windows_finds(client)
+    announce(router, data_disk, "remove")
+    try:
+        _wait_stopped(router)
+        _wait(
+            router,
+            lambda: ANNOUNCER_INSTANCE not in router.pids(SERVICE),
+            timeout=STOP_TIMEOUT,
+            what="the announcer stopped",
+        )
+        assert _windows_finds(client) == []
+        assert _apple_finds(client, SMB_SERVICES, "PTR") == {}
+    finally:
+        announce(router, data_disk, "add")
+        wait_mounted(router)
+    _wait(
+        router,
+        lambda: _windows_finds(client),
+        timeout=SMB_TIMEOUT,
+        what="the router announced again",
+    )
+
+
+@spec(
+    CAPABILITY,
+    "The announcer without privileges",
+    "Inspect the announcer's privileges",
+)
+def test_the_announcer_runs_without_privileges(sharing: Online) -> None:
+    router = sharing.router
+    jail = router.pids(SERVICE)[ANNOUNCER_INSTANCE]
+    pid = until(
+        lambda: jailed(router, jail), timeout=DAEMON_TIMEOUT, what="the announcer"
+    )
+    assert router.run(f"cat /proc/{pid}/comm") == ANNOUNCER
+    held = privileges(router, pid)
+    user = user_id(router, ANNOUNCER)
+    assert user != 0
+    assert held.users == (user,) * 4
+    assert held.effective == held.permitted == held.bounding == frozenset()
+    assert held.no_new_privs

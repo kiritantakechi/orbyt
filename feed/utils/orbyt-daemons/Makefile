@@ -1,0 +1,115 @@
+# orbyt-daemons (rust-daemons D1): Orbyt's daemons in Rust, built from this
+# repository's crates/ workspace in one cargo run per daemon, into one target
+# directory: orbyt-terminal, the shells of LuCI's terminal page (D2, D3), and
+# orbyt-discovery, which announces the file share to Windows and Apple devices
+# (D4, D5). The terminal page draws with xterm.js, from npm, which
+# orbyt-terminal installs under LuCI's resources.
+
+include $(TOPDIR)/rules.mk
+
+PKG_NAME:=orbyt-daemons
+PKG_VERSION:=0.1.0
+PKG_RELEASE:=1
+
+PKG_MAINTAINER:=kiritantakechi <kiritantakechi@gmail.com>
+PKG_LICENSE:=GPL-2.0-only MIT
+
+PKG_BUILD_DEPENDS:=rust/host
+PKG_BUILD_PARALLEL:=1
+# The workspace, which a change of rebuilds the daemons.
+CRATES:=$(CURDIR)/../../../crates
+PKG_FILE_DEPENDS:=$(CRATES)
+
+XTERM_VERSION:=6.0.0
+XTERM_FILE:=xterm-$(XTERM_VERSION).tgz
+XTERM_FIT_VERSION:=0.11.0
+XTERM_FIT_FILE:=addon-fit-$(XTERM_FIT_VERSION).tgz
+
+include $(INCLUDE_DIR)/package.mk
+include $(TOPDIR)/feeds/packages/lang/rust/rust-package.mk
+
+define Download/xterm
+  FILE:=$(XTERM_FILE)
+  URL:=https://registry.npmjs.org/@xterm/xterm/-/
+  HASH:=908e66e04af6c8dc6b00dd3b54de088e2e81e5ed866284fd6c2fb3c2d1c7a3f6
+endef
+$(eval $(call Download,xterm))
+
+define Download/xterm-fit
+  FILE:=$(XTERM_FIT_FILE)
+  URL:=https://registry.npmjs.org/@xterm/addon-fit/-/
+  HASH:=26003b4517a132b64e4ff228fd88a5fda3fff5e606c76093f6dcff772e9ecec0
+endef
+$(eval $(call Download,xterm-fit))
+
+define Package/orbyt-daemons/Default
+  SECTION:=utils
+  CATEGORY:=Utilities
+  URL:=https://github.com/kiritantakechi/orbyt
+  DEPENDS:=$(RUST_ARCH_DEPENDS)
+endef
+
+define Package/orbyt-terminal
+  $(call Package/orbyt-daemons/Default)
+  TITLE:=Shells for LuCI's terminal page, over ubus
+  DEPENDS+= +ubus +rpcd +uhttpd-mod-ubus
+endef
+
+define Package/orbyt-terminal/description
+  orbyt-terminal runs the router's shell on pseudo-terminals for the terminal
+  page of luci-app-orbyt. The page reaches it through uhttpd's ubus, with the
+  LuCI session it was opened with: no port and no login of its own, LuCI's
+  HTTPS and LuCI's login. It also installs xterm.js, which draws the page's
+  terminal.
+endef
+
+define Package/orbyt-discovery
+  $(call Package/orbyt-daemons/Default)
+  TITLE:=Announces the file share by WS-Discovery and mDNS
+  USERID:=orbyt-discovery:orbyt-discovery
+endef
+
+define Package/orbyt-discovery/description
+  orbyt-discovery announces the router's SMB share on the LAN: to Windows by
+  WS-Discovery, so that the router is under Network in Explorer, and to Apple
+  devices by mDNS/DNS-SD, so that Finder lists it. ksmbd's service runs it
+  while it shares, as a user of its own with no capability.
+endef
+
+# The workspace without a local build's target directory, and the files of
+# xterm.js the page loads, with its licence.
+define Build/Prepare
+	$(TAR) -C $(CRATES) --exclude=./target -cf - . | $(TAR) -C $(PKG_BUILD_DIR) -xf -
+	mkdir -p $(PKG_BUILD_DIR)/xterm $(PKG_BUILD_DIR)/xterm-fit
+	$(TAR) -C $(PKG_BUILD_DIR)/xterm -xzf $(DL_DIR)/$(XTERM_FILE) --strip-components=1
+	$(TAR) -C $(PKG_BUILD_DIR)/xterm-fit -xzf $(DL_DIR)/$(XTERM_FIT_FILE) --strip-components=1
+endef
+
+CARGO_PKG_VARS+= CARGO_TARGET_DIR=$(PKG_BUILD_DIR)/target
+
+define Build/Compile
+	$(call Build/Compile/Cargo,orbyt-terminal)
+	$(call Build/Compile/Cargo,orbyt-discovery)
+endef
+
+# xterm.js's ES modules as .js: uhttpd serves .mjs with no type, and a browser
+# runs a module only with a script's.
+XTERM_DIR:=/www/luci-static/resources/xterm
+
+define Package/orbyt-terminal/install
+	$(INSTALL_DIR) $(1)/usr/bin $(1)$(XTERM_DIR)
+	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/bin/orbyt-terminal $(1)/usr/bin/
+	$(CP) ./files/orbyt-terminal/* $(1)/
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/xterm/lib/xterm.mjs $(1)$(XTERM_DIR)/xterm.js
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/xterm-fit/lib/addon-fit.mjs $(1)$(XTERM_DIR)/addon-fit.js
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/xterm/css/xterm.css $(PKG_BUILD_DIR)/xterm/LICENSE $(1)$(XTERM_DIR)/
+endef
+
+define Package/orbyt-discovery/install
+	$(INSTALL_DIR) $(1)/usr/bin
+	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/bin/orbyt-discovery $(1)/usr/bin/
+	$(CP) ./files/orbyt-discovery/* $(1)/
+endef
+
+$(eval $(call BuildPackage,orbyt-terminal))
+$(eval $(call BuildPackage,orbyt-discovery))

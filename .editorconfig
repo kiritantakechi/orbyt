@@ -19,7 +19,7 @@ switch_case_indent = true
 indent_style = space
 indent_size = 2
 
-[*.{py,toml}]
+[*.{py,rs,toml}]
 indent_style = space
 indent_size = 4
 

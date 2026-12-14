@@ -1,156 +1,245 @@
 """Unit tests of the probe's web terminal session.
 
-A stand-in for ttyd's side of the WebSocket, on a socket pair: the
-handshake, the opening message, pings, output in fragments, input
-(orbyt_tests.sandbox.netprobe.terminal_session).
+A stand-in for the web server's ubus endpoint and the terminal's daemon
+behind it (rust-daemons D3), on a local HTTP server: the login, the
+calls, and the subscription's stream of server-sent events
+(orbyt_tests.sandbox.netprobe.terminal).
 """
 
 import base64
-import contextlib
-import hashlib
 import json
-import socket
+import queue
 import threading
-from typing import TYPE_CHECKING, override
+from dataclasses import dataclass, field
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import TYPE_CHECKING, cast, override
 
 from orbyt_tests.sandbox.netprobe import (
-    TTYD_DATA,
-    TTYD_PROTOCOL,
-    WS_BINARY,
-    WS_CLOSE,
-    WS_CONTINUATION,
-    WS_FIN,
-    WS_LENGTH,
-    WS_LENGTH_16,
-    WS_MASKED,
-    WS_OPCODE,
-    WS_PING,
-    WS_PONG,
-    terminal_session,
+    EVENT_STREAM,
+    NULL_SESSION,
+    TERMINAL_ACK,
+    TERMINAL_OBJECT,
+    UBUS_PATH,
+    WebInterface,
+    terminal,
 )
 
 if TYPE_CHECKING:
-    from typing import BinaryIO
+    from collections.abc import Callable
 
-# The GUID a server appends to a client's key (RFC 6455, 4.2.2).
-ACCEPT_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
-TOKEN = "the-session-s-token"
-PROMPT = "stand-in login: "
-# More than a frame's short length holds, so the probe reads a length
-# field too.
-BANNER = "welcome " * 40
+SESSION = "1" * 32
+TERMINAL_ID = "ab" * 16
+PROMPT = "root@router:~# "
+WHOAMI = "uid-0-42\r\n"
+# Output past what the probe acknowledges at once, in chunks of the
+# daemon's size.
+FLOOD = 3 * TERMINAL_ACK // 2
+CHUNK = 4096
 TIMEOUT = 10.0
 
-
-def _frame(opcode: int, data: bytes, *, final: bool = True) -> bytes:
-    """Return a server's frame: unmasked."""
-    first = (WS_FIN if final else 0) | opcode
-    if len(data) < WS_LENGTH_16:
-        return bytes([first, len(data)]) + data
-    return bytes([first, WS_LENGTH_16]) + len(data).to_bytes(2) + data
+type Event = tuple[str, dict[str, object]] | None
 
 
-def _message(stream: BinaryIO) -> tuple[int, bytes]:
-    """Read a client's frame; return its opcode and unmasked data."""
-    head = stream.read(2)
-    assert head[1] & WS_MASKED, "a client's frame is masked"
-    size = head[1] & WS_LENGTH
-    if size == WS_LENGTH_16:
-        size = int.from_bytes(stream.read(2))
-    mask = stream.read(4)
-    data = bytes(byte ^ mask[index % 4] for index, byte in enumerate(stream.read(size)))
-    return head[0] & WS_OPCODE, data
+@dataclass(slots=True)
+class Shell:
+    """The stand-in's terminal, and what the probe asked of it.
+
+    ``answer`` prints what a line typed shows. The stream ends at a
+    None among ``events``.
+    """
+
+    answer: Callable[[Shell, str], None]
+    calls: list[tuple[str, dict[str, object]]] = field(default_factory=list)
+    events: queue.Queue[Event] = field(default_factory=queue.Queue)
+    follower: str = ""
+    end: int = 0
+    acked: threading.Event = field(default_factory=threading.Event)
+
+    def print(self, text: str) -> None:
+        """Send ``text`` as the terminal's output, in chunks."""
+        data = text.encode()
+        for start in range(0, len(data), CHUNK):
+            chunk = data[start : start + CHUNK]
+            self.end += len(chunk)
+            encoded = base64.b64encode(chunk).decode()
+            self.events.put(("output", {"data": encoded, "end": self.end}))
+
+    def methods(self, name: str) -> list[dict[str, object]]:
+        """Return the arguments of each call of the method ``name``."""
+        return [arguments for method, arguments in self.calls if method == name]
 
 
-class Terminal(threading.Thread):
-    """ttyd's side of one session, and what it saw of the client's."""
+class Server(ThreadingHTTPServer):
+    """The stand-in's web server, which serves one shell."""
 
-    def __init__(self, sock: socket.socket, *, accept: bool = True) -> None:
-        """Serve ``sock``; refuse the upgrade unless ``accept``."""
-        super().__init__(daemon=True)
-        self.sock, self.accept = sock, accept
-        self.request: dict[str, str] = {}
-        self.opening: dict[str, object] = {}
-        self.typed: list[str] = []
-        self.ponged = b""
+    daemon_threads = True
+    shell: Shell
+    # Whether a subscription is answered with a stream.
+    streams: bool = True
+
+
+class Handler(BaseHTTPRequestHandler):
+    """The web server's ubus endpoint, as uhttpd answers."""
+
+    @property
+    def stand_in(self) -> Server:
+        """Return the server the request came to."""
+        return cast("Server", self.server)
 
     @override
-    def run(self) -> None:
-        """Play the session through, then close it."""
-        with self.sock, self.sock.makefile("rb") as stream:
-            stream.readline()  # the request line
-            while line := stream.readline().strip():
-                name, value = line.decode().split(": ", 1)
-                self.request[name] = value
-            if not self.accept:
-                self.sock.sendall(b"HTTP/1.1 403 Forbidden\r\n\r\n")
-                return
-            digest = hashlib.sha1(  # noqa: S324 # the protocol's own
-                (self.request["Sec-WebSocket-Key"] + ACCEPT_GUID).encode()
-            ).digest()
-            self.sock.sendall(
-                (
-                    "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n"
-                    "Connection: Upgrade\r\nSec-WebSocket-Accept: "
-                    f"{base64.b64encode(digest).decode()}\r\n\r\n"
-                ).encode()
-            )
-            self.opening = json.loads(_message(stream)[1])
-            # A ping before anything shows, a title the probe passes
-            # over, and the prompt in two fragments.
-            self.sock.sendall(_frame(WS_PING, b"alive?"))
-            self.sock.sendall(_frame(WS_BINARY, b"1the window's title"))
-            half = len(PROMPT) // 2
-            self.sock.sendall(
-                _frame(WS_BINARY, TTYD_DATA + PROMPT[:half].encode(), final=False)
-            )
-            self.sock.sendall(_frame(WS_CONTINUATION, PROMPT[half:].encode()))
-            while len(self.typed) < len(b"12"):
-                opcode, data = _message(stream)
-                if opcode == WS_PONG:
-                    self.ponged = data
-                    continue
-                self.typed.append(data.decode())
-                answer = BANNER if len(self.typed) == 1 else "uid-0-42\r\n"
-                self.sock.sendall(_frame(WS_BINARY, TTYD_DATA + answer.encode()))
-            # The probe closes once it has seen what it waits for, which
-            # may be before ttyd's close reaches it.
-            with contextlib.suppress(BrokenPipeError):
-                self.sock.sendall(_frame(WS_CLOSE, b""))
+    def log_message(self, format: str, *args: object) -> None:
+        """Keep quiet: the tests read what the stand-in saw."""
+
+    def do_POST(self) -> None:
+        """Answer one JSON-RPC call."""
+        request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        session, path, method, arguments = request["params"]
+        shell = self.stand_in.shell
+        result: list[object] = [0]
+        if (path, method) == ("session", "login"):
+            assert session == NULL_SESSION
+            result = [0, {"ubus_rpc_session": SESSION}]
+        else:
+            assert (session, path) == (SESSION, TERMINAL_OBJECT)
+            shell.calls.append((method, arguments))
+            if method == "open":
+                result = [0, {"id": TERMINAL_ID}]
+                shell.print(PROMPT)
+            elif method == "input":
+                shell.answer(shell, str(arguments["data"]).removesuffix("\r"))
+            elif method == "ack":
+                shell.acked.set()
+            elif method == "close":
+                shell.events.put(None)
+        body = json.dumps({"jsonrpc": "2.0", "id": request["id"], "result": result})
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(body.encode())
+
+    def do_GET(self) -> None:
+        """Stream a terminal's events, or refuse the subscription."""
+        shell = self.stand_in.shell
+        assert self.path == f"{UBUS_PATH}/subscribe/{TERMINAL_OBJECT}.{TERMINAL_ID}"
+        shell.follower = self.headers["Authorization"]
+        self.send_response(200)
+        if not self.stand_in.streams:
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b'{"code":-13,"message":"Permission denied"}')
+            return
+        self.send_header("Content-Type", EVENT_STREAM)
+        self.end_headers()
+        while (event := shell.events.get(timeout=TIMEOUT)) is not None:
+            name, data = event
+            self.wfile.write(f"event: {name}\ndata: {json.dumps(data)}\n\n".encode())
+            self.wfile.flush()
 
 
 def _session(
-    script: list[tuple[str, str]], until: str, *, accept: bool = True
-) -> tuple[Terminal, dict[str, object]]:
-    ours, theirs = socket.socketpair()
-    server = Terminal(theirs, accept=accept)
-    server.start()
-    with ours:
-        seen = terminal_session(ours, script, until, token=TOKEN, timeout=TIMEOUT)
-    server.join(TIMEOUT)
-    return server, seen
+    shell: Shell,
+    script: list[tuple[str, str]],
+    until: str,
+    *,
+    hold: bool = False,
+    streams: bool = True,
+) -> dict[str, object]:
+    """Hold a session with the stand-in; return what the probe saw."""
+    server = Server(("127.0.0.1", 0), Handler)
+    server.shell, server.streams = shell, streams
+    serving = threading.Thread(target=server.serve_forever, daemon=True)
+    serving.start()
+    try:
+        web = WebInterface("127.0.0.1", server.server_address[1])
+        return terminal(web, script, until, hold=hold, timeout=TIMEOUT)
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def _whoami(shell: Shell, line: str) -> None:
+    """Echo the line, then print root's id and the prompt."""
+    shell.print(f"{line}\r\n{WHOAMI}{PROMPT}")
+
+
+def _flood(shell: Shell, line: str) -> None:
+    """Print more than the probe acknowledges at once, then the end."""
+    shell.print(f"{line}\r\n" + "x" * FLOOD + "flooded\r\n")
+
+
+def _held(shell: Shell, line: str) -> None:
+    """Flood, beat once the flood is out, and end once acknowledged."""
+
+    def rest() -> None:
+        shell.acked.wait(TIMEOUT)
+        shell.print("flooded\r\n")
+
+    shell.print(f"{line}\r\n" + "x" * FLOOD)
+    shell.events.put(("ping", {}))
+    threading.Thread(target=rest, daemon=True).start()
+
+
+def _exits(shell: Shell, line: str) -> None:
+    """Echo the line, then end as a shell that exits does."""
+    shell.print(f"{line}\r\n")
+    shell.events.put(("exit", {"code": 0}))
+    shell.events.put(None)
 
 
 def test_a_session_types_each_line_after_its_text() -> None:
-    server, seen = _session([("login: ", "root"), ("welcome", "id -u")], "uid-0-")
+    shell = Shell(_whoami)
+    seen = _session(shell, [("root@", "id -u")], "uid-0-")
+    assert seen == {
+        "session": "reached",
+        "printed": f"{PROMPT}id -u\r\n{WHOAMI}{PROMPT}",
+        "id": TERMINAL_ID,
+    }
+    # Followed in the session the login gave, as the page follows; the
+    # line typed with a carriage return; closed after.
+    assert shell.follower == f"Bearer {SESSION}"
+    assert shell.methods("open") == [{"rows": 24, "cols": 80}]
+    assert shell.methods("input") == [{"id": TERMINAL_ID, "data": "id -u\r"}]
+    assert shell.methods("close") == [{"id": TERMINAL_ID}]
+
+
+def test_a_session_acknowledges_output_as_the_page_does() -> None:
+    shell = Shell(_flood)
+    seen = _session(shell, [("root@", "flood")], "flooded")
     assert seen["session"] == "reached"
-    assert seen["printed"] == PROMPT + BANNER + "uid-0-42\r\n"
-    # The handshake a browser sends, with ttyd's subprotocol and the
-    # token in the opening message.
-    assert server.request["Upgrade"] == "websocket"
-    assert server.request["Sec-WebSocket-Protocol"] == TTYD_PROTOCOL
-    assert server.opening["AuthToken"] == TOKEN
-    # Input is ttyd's "0", the line and a carriage return.
-    assert server.typed == ["0root\r", "0id -u\r"]
-    assert server.ponged == b"alive?"
+    # Once a window's worth was drawn: the chunk that ended past it.
+    (ack,) = shell.methods("ack")
+    assert ack["id"] == TERMINAL_ID
+    assert TERMINAL_ACK <= int(str(ack["end"])) < TERMINAL_ACK + CHUNK
 
 
-def test_a_session_the_server_closes_is_told_apart() -> None:
-    _, seen = _session([("login: ", "root"), ("welcome", "id -u")], "never printed")
+def test_a_held_session_releases_at_the_heartbeat() -> None:
+    shell = Shell(_held)
+    seen = _session(shell, [("root@", "flood")], "flooded", hold=True)
+    assert seen["session"] == "reached"
+    held = len(PROMPT) + len("flood\r\n") + FLOOD
+    assert seen["held"] == held
+    # Nothing acknowledged before the heartbeat, everything at it.
+    assert shell.methods("ack") == [{"id": TERMINAL_ID, "end": held}]
+
+
+def test_a_session_whose_shell_exits_is_told_apart() -> None:
+    seen = _session(Shell(_exits), [("root@", "exit")], "never printed")
+    assert (seen["session"], seen["code"]) == ("exited", 0)
+
+
+def test_a_session_the_server_ends_is_told_apart() -> None:
+    def ends(shell: Shell, line: str) -> None:
+        shell.print(f"{line}\r\n")
+        shell.events.put(None)
+
+    seen = _session(Shell(ends), [("root@", "logout")], "never printed")
     assert seen["session"] == "closed"
-    assert "uid-0-42" in str(seen["printed"])
 
 
-def test_a_refused_upgrade_is_no_session() -> None:
-    _, seen = _session([], "anything", accept=False)
-    assert seen == {"session": "refused", "status": "403"}
+def test_a_refused_subscription_is_no_session() -> None:
+    shell = Shell(_whoami)
+    seen = _session(shell, [], "anything", streams=False)
+    assert seen["session"] == "refused"
+    assert json.loads(str(seen["answer"]))["code"] == -13
+    # The terminal opened is closed all the same.
+    assert shell.methods("close") == [{"id": TERMINAL_ID}]

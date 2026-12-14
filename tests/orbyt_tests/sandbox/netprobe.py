@@ -36,8 +36,11 @@ asked the routers on a link for an advertisement, as a host does when it
 attaches; ``inject`` the size of the Ethernet frame it put on a segment,
 bypassing routing (a spoofed packet); ``flows`` how many new UDP flows
 it started, one datagram each, at a steady rate, from fresh source ports
-or from a pool of them in turn; ``terminal`` what a session of a web
-terminal (ttyd) printed, each line typed once the text before it showed.
+or from a pool of them in turn; ``terminal`` what a terminal of the web
+interface printed, each line typed once the text before it showed;
+``mdns`` the records each mDNS responder on a link answers with;
+``wsd`` the WS-Discovery endpoints that answer a probe, with what each
+one's metadata names.
 """
 
 import argparse
@@ -54,11 +57,16 @@ import ssl
 import struct
 import sys
 import time
+import urllib.parse
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
+from xml.etree import ElementTree as ET
+from xml.sax.saxutils import escape
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Iterator, Sequence
-    from typing import BinaryIO
 
 PORT = 8007
 HTTP_PORT = 80
@@ -92,7 +100,7 @@ ANCILLARY = socket.CMSG_SPACE(64)
 DNS_HEADER = struct.Struct("!HHHHHH")
 # The length before each DNS message over TCP (RFC 1035, 4.2.2).
 DNS_LENGTH = struct.Struct("!H")
-DNS_TYPES = frozendict({"A": 1, "AAAA": 28, "TXT": 16, "SRV": 33})
+DNS_TYPES = frozendict({"A": 1, "PTR": 12, "AAAA": 28, "TXT": 16, "SRV": 33})
 DNS_OFFSET = 0x3FFF
 # An SRV record's priority, weight and port, before its target.
 DNS_SRV = struct.Struct("!HHH")
@@ -107,20 +115,46 @@ DHCP6_OPTION = struct.Struct("!HH")
 # them.
 SOLICIT, ADVERTISE = 1, 2
 CLIENT_ID, ORO, ELAPSED_TIME, DNS_SERVERS, IA_PD, IA_PREFIX = 1, 6, 8, 23, 25, 26
-# A WebSocket's frames (RFC 6455): the opcodes, the final-fragment and
-# mask bits, and the two lengths that announce a longer length field.
-WS_CONTINUATION, WS_TEXT, WS_BINARY, WS_CLOSE, WS_PING, WS_PONG = 0, 1, 2, 8, 9, 10
-WS_FIN = WS_MASKED = 0x80
-WS_OPCODE, WS_LENGTH = 0x0F, 0x7F
-WS_LENGTH_16, WS_LENGTH_64 = 126, 127
-WS_SWITCHING = 101
-# ttyd's protocol on its WebSocket: the subprotocol's name, and the
-# first byte of a message, which says what the rest is. The server's
-# "0" is the terminal's output, the client's "0" its input.
-TTYD_PROTOCOL = "tty"
-TTYD_DATA = b"0"
-TERMINAL_PORT = 7681
+# The web interface's terminal (rust-daemons D3): its daemon's object,
+# each terminal's below it, reached through the web server's ubus
+# endpoint as the page reaches them, in a session rpcd's null session
+# logs in.
+TERMINAL_OBJECT = "orbyt.terminal"
+UBUS_PATH = "/ubus"
+NULL_SESSION = "0" * 32
+TERMINAL_SIZE = frozendict({"rows": 24, "cols": 80})
+# Output drawn between two acknowledgements, as the page draws it.
+TERMINAL_ACK = 64 * 1024
+# How long a call through the web interface may take: LuCI's own limit
+# (L.env.rpctimeout). An emulated uhttpd that streams a terminal's
+# output answers one in seconds.
+CALL_TIMEOUT = 20.0
 TERMINAL_TIMEOUT = 60.0
+EVENT_STREAM = "text/event-stream"
+# WS-Discovery (rust-daemons D4): its group and port, its namespaces,
+# and what a probe and a metadata request say.
+WSD_GROUP = "239.255.255.250"
+WSD_PORT = 3702
+WSD_NAMESPACES = frozendict(
+    {
+        "soap": "http://www.w3.org/2003/05/soap-envelope",
+        "wsa": "http://schemas.xmlsoap.org/ws/2004/08/addressing",
+        "wsd": "http://schemas.xmlsoap.org/ws/2005/04/discovery",
+        "wsdp": "http://schemas.xmlsoap.org/ws/2006/02/devprof",
+        "pub": "http://schemas.microsoft.com/windows/pub/2005/07",
+    }
+)
+WSD_DISCOVERY = "urn:schemas-xmlsoap-org:ws:2005:04:discovery"
+WSD_ACTION = "http://schemas.xmlsoap.org/ws/2005/04/discovery/"
+WSD_GET = "http://schemas.xmlsoap.org/ws/2004/09/transfer/Get"
+WSD_ANONYMOUS = "http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous"
+# WS-Discovery's datagrams go no further than the link; mDNS's carry
+# its hop limit (RFC 6762 section 11).
+WSD_HOPS = 1
+# mDNS (rust-daemons D4): its group and port.
+MDNS_GROUP = "224.0.0.251"
+MDNS_PORT = 5353
+MDNS_HOPS = 255
 
 type Seen = dict[str, object]
 # A command line argument: its name or flag, and the keywords of
@@ -590,10 +624,12 @@ def _name(message: bytes, offset: int) -> str:
 def _record_data(kind: str, message: bytes, offset: int, length: int) -> str:
     """Return a record's data as text.
 
-    An address, TXT strings joined, or an SRV record's target and port
-    as ``target:port``.
+    An address, a PTR record's name, TXT strings joined, or an SRV
+    record's target and port as ``target:port``.
     """
     data = message[offset : offset + length]
+    if kind == "PTR":
+        return _name(message, offset)
     if kind == "SRV":
         _, _, port = cast("tuple[int, int, int]", DNS_SRV.unpack_from(data))
         return f"{_name(message, offset + DNS_SRV.size)}:{port}"
@@ -632,25 +668,17 @@ def _exchange_tcp(query: bytes, address: tuple[str, int]) -> bytes:
         return _receive(sock, length)
 
 
-def resolve(
-    name: str, server: str, kind: str, *, port: int = 53, tcp: bool = False
-) -> Seen:
-    """Ask ``server`` for the ``kind`` records of ``name``.
-
-    Over UDP, or TCP with ``tcp``. Return the rcode and answers.
-    """
-    ident = os.getpid() & 0xFFFF
+def _query(name: str, kind: str, *, flags: int) -> bytes:
+    """Return a DNS query for the ``kind`` records of ``name``."""
     question = b"".join(
         bytes([len(label)]) + label.encode() for label in name.split(".")
     )
-    query = DNS_HEADER.pack(ident, 0x0100, 1, 0, 0, 0) + question + b"\0"
-    query += struct.pack("!HH", DNS_TYPES[kind], 1)
-    if tcp:
-        message = _exchange_tcp(query, (server, port))
-    else:
-        with socket.socket(_family(server), socket.SOCK_DGRAM) as sock:
-            sock.settimeout(RESOLVE_WAIT)
-            message = _exchange(sock, query, (server, port))
+    query = DNS_HEADER.pack(os.getpid() & 0xFFFF, flags, 1, 0, 0, 0)
+    return query + question + b"\0" + struct.pack("!HH", DNS_TYPES[kind], 1)
+
+
+def _answers(message: bytes, kind: str) -> Seen:
+    """Return a DNS answer's rcode and its ``kind`` records."""
     _, flags, questions, count, _, _ = DNS_HEADER.unpack_from(message)
     offset = DNS_HEADER.size
     for _ in range(questions):
@@ -664,6 +692,24 @@ def resolve(
             answers.append(_record_data(kind, message, offset, length))
         offset += length
     return {"rcode": flags & 0x0F, "answers": answers}
+
+
+def resolve(
+    name: str, server: str, kind: str, *, port: int = 53, tcp: bool = False
+) -> Seen:
+    """Ask ``server`` for the ``kind`` records of ``name``.
+
+    Over UDP, or TCP with ``tcp``. Return the rcode and answers.
+    """
+    # Recursion desired, as a stub resolver asks.
+    query = _query(name, kind, flags=0x0100)
+    if tcp:
+        message = _exchange_tcp(query, (server, port))
+    else:
+        with socket.socket(_family(server), socket.SOCK_DGRAM) as sock:
+            sock.settimeout(RESOLVE_WAIT)
+            message = _exchange(sock, query, (server, port))
+    return _answers(message, kind)
 
 
 def _dhcp6_options(data: bytes) -> dict[int, bytes]:
@@ -694,7 +740,11 @@ def solicit_prefix(interface: str) -> Seen:
     message += _dhcp6_option(ORO, struct.pack("!H", DNS_SERVERS))
     with socket.socket(socket.AF_INET6, socket.SOCK_DGRAM) as sock:
         sock.settimeout(TIMEOUT * 2)
-        sock.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, interface.encode())
+        sock.setsockopt(
+            socket.IPPROTO_IP,
+            socket.IP_MULTICAST_IF,
+            struct.pack("@iii", 0, 0, socket.if_nametoindex(interface)),
+        )
         sock.bind(("::", 546))
         sock.sendto(message, (DHCP6_SERVERS, 547, 0, socket.if_nametoindex(interface)))
         while (reply := sock.recv(65535))[:4] != bytes([ADVERTISE]) + message[1:4]:
@@ -725,156 +775,337 @@ def solicit_router(interface: str) -> Seen:
     return {"sent": ROUTERS}
 
 
-def _ws_frame(opcode: int, payload: bytes) -> bytes:
-    """Return a client's frame: one fragment, masked."""
-    mask = os.urandom(4)
-    size = len(payload)
-    if size < WS_LENGTH_16:
-        length = bytes([WS_MASKED | size])
-    elif size < 1 << 16:
-        length = bytes([WS_MASKED | WS_LENGTH_16]) + size.to_bytes(2)
-    else:
-        length = bytes([WS_MASKED | WS_LENGTH_64]) + size.to_bytes(8)
-    masked = bytes(byte ^ mask[index % 4] for index, byte in enumerate(payload))
-    return bytes([WS_FIN | opcode]) + length + mask + masked
+@dataclass(frozen=True, slots=True)
+class WebInterface:
+    """The web interface at ``host``'s ``port``, in ``session``."""
 
+    host: str
+    port: int
+    session: str = NULL_SESSION
 
-def _ws_read(stream: BinaryIO) -> tuple[int, bool, bytes]:
-    """Read a server's frame: its opcode, whether final, its data."""
-    head = stream.read(2)
-    if len(head) < len(b"12"):
-        raise EOFError
-    size = head[1] & WS_LENGTH
-    if size == WS_LENGTH_16:
-        size = int.from_bytes(stream.read(2))
-    elif size == WS_LENGTH_64:
-        size = int.from_bytes(stream.read(8))
-    return head[0] & WS_OPCODE, bool(head[0] & WS_FIN), stream.read(size)
+    def call(
+        self, path: str, method: str, arguments: dict[str, object]
+    ) -> tuple[int, dict[str, Any]]:
+        """Call ``path``'s ``method`` through the web server's endpoint.
 
-
-def _ws_open(sock: socket.socket, token: str) -> BinaryIO | str:
-    """Upgrade a connection to ttyd's WebSocket and open the session.
-
-    Return the stream to read frames from, or the status of a server
-    that refused the upgrade.
-    """
-    peer = sock.getpeername()
-    host = f"{peer[0]}:{peer[1]}" if isinstance(peer, tuple) else "localhost"
-    key = base64.b64encode(os.urandom(16)).decode()
-    sock.sendall(
-        (
-            f"GET /ws HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\n"
-            f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\n"
-            f"Sec-WebSocket-Version: 13\r\n"
-            f"Sec-WebSocket-Protocol: {TTYD_PROTOCOL}\r\n\r\n"
-        ).encode()
-    )
-    stream = sock.makefile("rb")
-    status = stream.readline().split()
-    while stream.readline().strip():  # the response's headers
-        pass
-    if len(status) < len(b"12") or int(status[1]) != WS_SWITCHING:
-        return status[1].decode() if len(status) > 1 else ""
-    opening = {"AuthToken": token, "columns": 80, "rows": 24}
-    sock.sendall(_ws_frame(WS_BINARY, json.dumps(opening).encode()))
-    return stream
-
-
-def _ws_output(sock: socket.socket, stream: BinaryIO) -> Iterator[bytes]:
-    """Yield what a ttyd session prints, until the server closes it.
-
-    Each frame read yields its output, empty for a frame that carries
-    none. Pings are answered, as a browser answers them: ttyd closes a
-    session that does not.
-    """
-    output = False  # whether the message being read is output
-    while True:
+        Return ubus's status and the reply's data; a call the session
+        may not make returns the endpoint's error code.
+        """
+        request = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "call",
+            "params": [self.session, path, method, arguments],
+        }
+        connection = http.client.HTTPConnection(
+            self.host, self.port, timeout=CALL_TIMEOUT
+        )
         try:
-            opcode, final, data = _ws_read(stream)
-        except EOFError, ConnectionError:
-            return
-        if opcode == WS_CLOSE:
-            return
-        printed = b""
-        if opcode == WS_PING:
-            sock.sendall(_ws_frame(WS_PONG, data))
-        elif opcode in {WS_TEXT, WS_BINARY}:
-            output = data[:1] == TTYD_DATA
-            printed = data[1:] if output else b""
-            output = output and not final
-        elif opcode == WS_CONTINUATION and output:
-            printed, output = data, not final
-        yield printed
+            connection.request(
+                "POST",
+                UBUS_PATH,
+                body=json.dumps(request),
+                headers={"Content-Type": "application/json"},
+            )
+            reply = json.loads(connection.getresponse().read())
+        finally:
+            connection.close()
+        if "error" in reply:
+            return int(reply["error"]["code"]), {}
+        result = reply["result"]
+        return int(result[0]), result[1] if len(result) > 1 else {}
+
+    def follow(
+        self, terminal_id: str
+    ) -> tuple[http.client.HTTPConnection, http.client.HTTPResponse]:
+        """Subscribe to a terminal as the page does, by a header."""
+        connection = http.client.HTTPConnection(self.host, self.port, timeout=TIMEOUT)
+        connection.request(
+            "GET",
+            f"{UBUS_PATH}/subscribe/{TERMINAL_OBJECT}.{terminal_id}",
+            headers={"Authorization": f"Bearer {self.session}"},
+        )
+        return connection, connection.getresponse()
 
 
-def terminal_session(
-    sock: socket.socket,
-    script: Sequence[tuple[str, str]],
-    until: str,
-    *,
-    token: str = "",
-    timeout: float = TERMINAL_TIMEOUT,
-) -> Seen:
-    """Hold a ttyd session on a connected socket.
+@dataclass(slots=True)
+class Typist:
+    """Types into a terminal as its output shows, as at the page.
 
-    ``script`` is what to type: each line goes, with a carriage return,
-    once the text before it has shown in what the terminal printed since
-    the line before. The session ends when ``until`` has shown
-    ("reached"), when the server closes it ("closed"), or after
-    ``timeout`` ("timed out").
+    Each line of ``script`` goes, with a carriage return, once the
+    text before it has shown in what the terminal printed since the
+    line before. Output is acknowledged as the page acknowledges it,
+    without waiting for the call, on ``acks``; with ``hold``, nothing
+    is once every line has gone, until the daemon's heartbeat.
+    """
+
+    web: WebInterface
+    terminal_id: str
+    script: list[tuple[str, str]]
+    hold: bool
+    acks: ThreadPoolExecutor
+    printed: bytes = b""
+    since: int = 0  # where in ``printed`` the line last typed left it
+    end: int = 0
+    acked: int = 0
+    holding: bool = False
+
+    def output(self, data: bytes, end: int) -> None:
+        """Take output that ends at ``end``, and answer it."""
+        self.printed += data
+        self.end = end
+        while self.script and self.script[0][0].encode() in self.printed[self.since :]:
+            line = self.script.pop(0)[1] + "\r"
+            self.web.call(
+                TERMINAL_OBJECT, "input", {"id": self.terminal_id, "data": line}
+            )
+            self.since = len(self.printed)
+            self.holding = not self.script and self.hold
+        if not self.holding and self.end - self.acked >= TERMINAL_ACK:
+            self.acknowledge()
+
+    def acknowledge(self) -> None:
+        """Acknowledge all output so far, as the page does."""
+        self.acked = self.end
+        arguments: dict[str, object] = {"id": self.terminal_id, "end": self.end}
+        self.acks.submit(self.web.call, TERMINAL_OBJECT, "ack", arguments)
+
+    def heartbeat(self) -> Seen:
+        """Answer the daemon's heartbeat as the page does.
+
+        All output so far is acknowledged again, so one lost goes again;
+        a typist that held its acknowledgements releases them, and says
+        how much output came while it held them.
+        """
+        held = self.end - self.acked
+        self.acknowledge()
+        if not self.holding:
+            return {}
+        self.holding = False
+        self.hold = False
+        return {"held": held}
+
+
+def _events(response: http.client.HTTPResponse) -> Iterator[tuple[str, Any]]:
+    """Yield a stream's server-sent events: each one's name and data.
+
+    The stream ends when the server closes it.
+    """
+    fields: dict[str, str] = {}
+    while line := response.readline():
+        text = line.decode().rstrip("\r\n")
+        if text:
+            name, _, value = text.partition(":")
+            fields[name] = value.lstrip()
+            continue
+        if "event" in fields and "data" in fields:
+            yield fields["event"], json.loads(fields["data"])
+        fields = {}
+
+
+def _session(typist: Typist, until: str, timeout: float) -> Seen:
+    """Follow a terminal as ``typist`` types; return what it printed.
+
+    The session ends when ``until`` has shown ("reached"), when the
+    shell exits ("exited", with its code), when the server ends the
+    stream ("closed") or after ``timeout`` ("timed out"); a refused
+    subscription is "refused". A typist that holds its
+    acknowledgements releases them at the daemon's heartbeat, which
+    comes only once no output has for its interval: what came until
+    then is ``held``.
     """
     deadline = time.monotonic() + timeout
-    sock.settimeout(timeout)
-    stream = _ws_open(sock, token)
-    if isinstance(stream, str):
-        return {"session": "refused", "status": stream}
-    steps = list(script)
-    printed = b""
-    since = 0  # where in ``printed`` the line last typed left it
-    session = "closed"
+    connection, response = typist.web.follow(typist.terminal_id)
+    seen: Seen = {"session": "timed out"}
     try:
-        for more in _ws_output(sock, stream):
-            printed += more
-            if until.encode() in printed:
-                session = "reached"
+        if not (response.getheader("Content-Type") or "").startswith(EVENT_STREAM):
+            return {"session": "refused", "answer": response.read().decode()}
+        events = _events(response)
+        while (left := deadline - time.monotonic()) > 0:
+            if connection.sock is not None:
+                connection.sock.settimeout(left)
+            try:
+                name, data = next(events)
+            except StopIteration:
+                seen["session"] = "closed"
                 break
-            while steps and steps[0][0].encode() in printed[since:]:
-                typed = TTYD_DATA + steps.pop(0)[1].encode() + b"\r"
-                sock.sendall(_ws_frame(WS_BINARY, typed))
-                since = len(printed)
-            sock.settimeout(max(deadline - time.monotonic(), 0.001))
-    except TimeoutError:
-        session = "timed out"
-    return {"session": session, "printed": printed.decode(errors="replace")}
+            except TimeoutError:
+                break
+            if name == "exit":
+                seen.update(session="exited", code=data["code"])
+                break
+            if name == "ping":
+                seen.update(typist.heartbeat())
+            if name == "output":
+                typist.output(base64.b64decode(data["data"]), int(data["end"]))
+                if until.encode() in typist.printed:
+                    seen["session"] = "reached"
+                    break
+    finally:
+        connection.close()
+    return {**seen, "printed": typist.printed.decode(errors="replace")}
 
 
 def terminal(
-    host: str,
-    port: int,
+    web: WebInterface,
     script: Sequence[tuple[str, str]],
     until: str,
     *,
+    hold: bool = False,
     timeout: float = TERMINAL_TIMEOUT,
 ) -> Seen:
-    """Open a session of the web terminal at ``host``; type ``script``.
+    """Open a terminal of the web interface; type ``script`` into it.
 
-    A browser does the same: it loads the page, whose script asks
-    ``/token`` for the session's token and opens the WebSocket. The
-    page's status is returned with the session.
+    A browser does the same: it logs in to the web interface as root,
+    whose password the image leaves empty, opens a terminal and follows
+    it (``_session``). The terminal is closed after, as the page closes
+    it when it goes; its id comes with what it printed.
     """
-    answers = []
-    for path in ("/", "/token"):
-        asked = http.client.HTTPConnection(host, port, timeout=TIMEOUT)
+    status, login = web.call("session", "login", {"username": "root", "password": ""})
+    if status != 0:
+        return {"session": "refused", "login": status}
+    web = WebInterface(web.host, web.port, str(login["ubus_rpc_session"]))
+    status, opened = web.call(TERMINAL_OBJECT, "open", dict(TERMINAL_SIZE))
+    if status != 0 or not opened.get("id"):
+        return {"session": "refused", "open": status}
+    terminal_id = str(opened["id"])
+    try:
+        with ThreadPoolExecutor(max_workers=1) as acks:
+            typist = Typist(web, terminal_id, list(script), hold, acks)
+            seen = _session(typist, until, timeout)
+    finally:
+        web.call(TERMINAL_OBJECT, "close", {"id": terminal_id})
+    return {**seen, "id": terminal_id}
+
+
+def _wsd_envelope(action: str, to: str, body: str) -> bytes:
+    """Return a SOAP envelope of WS-Discovery's, with a new id."""
+    namespaces = " ".join(
+        f'xmlns:{prefix}="{uri}"' for prefix, uri in WSD_NAMESPACES.items()
+    )
+    return (
+        f'<?xml version="1.0" encoding="utf-8"?><soap:Envelope {namespaces}>'
+        f"<soap:Header><wsa:To>{to}</wsa:To><wsa:Action>{action}</wsa:Action>"
+        f"<wsa:MessageID>urn:uuid:{uuid.uuid4()}</wsa:MessageID>"
+        f"<wsa:ReplyTo><wsa:Address>{WSD_ANONYMOUS}</wsa:Address></wsa:ReplyTo>"
+        f"</soap:Header><soap:Body>{body}</soap:Body></soap:Envelope>"
+    ).encode()
+
+
+def _wsd_metadata(xaddr: str, address: str) -> str | None:
+    """Return the computer a WS-Discovery endpoint's metadata names."""
+    url = urllib.parse.urlsplit(xaddr)
+    connection = http.client.HTTPConnection(
+        url.hostname or "", url.port or 80, timeout=TIMEOUT
+    )
+    try:
+        connection.request(
+            "POST",
+            url.path,
+            body=_wsd_envelope(WSD_GET, address, ""),
+            headers={"Content-Type": "application/soap+xml"},
+        )
+        answer = connection.getresponse()
+        # The router under test's answer, read in the sandbox.
+        root = ET.fromstring(answer.read())  # noqa: S314
+    finally:
+        connection.close()
+    computer = root.find(".//pub:Computer", dict(WSD_NAMESPACES))
+    return computer.text if computer is not None else None
+
+
+def _multicast(interface: str, hops: int) -> socket.socket:
+    """Return a UDP socket that sends to groups on ``interface``."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.setsockopt(
+        socket.IPPROTO_IP,
+        socket.IP_MULTICAST_IF,
+        struct.pack("@iii", 0, 0, socket.if_nametoindex(interface)),
+    )
+    sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, hops)
+    return sock
+
+
+def _datagrams(sock: socket.socket, timeout: float) -> Iterator[tuple[bytes, str]]:
+    """Yield the datagrams ``sock`` gets in ``timeout``, and whence."""
+    deadline = time.monotonic() + timeout
+    while (left := deadline - time.monotonic()) > 0:
+        sock.settimeout(left)
         try:
-            asked.request("GET", path)
-            answer = asked.getresponse()
-            answers.append((answer.status, answer.read()))
-        finally:
-            asked.close()
-    token = json.loads(answers[1][1])["token"]
-    with socket.create_connection((host, port), timeout=TIMEOUT) as sock:
-        session = terminal_session(sock, script, until, token=token, timeout=timeout)
-    return {"page": answers[0][0], **session}
+            data, sender = sock.recvfrom(65535)
+        except TimeoutError:
+            return
+        yield data, str(sender[0])
+
+
+def mdns(interface: str, name: str, kind: str, *, timeout: float = TIMEOUT) -> Seen:
+    """Ask by mDNS on ``interface`` for ``name``'s ``kind`` records.
+
+    The query is a one-shot one, from a port of its own, which each
+    responder answers to that port (RFC 6762 section 6.7). Return the
+    records that come within ``timeout``, by each responder's address.
+    """
+    found: dict[str, list[object]] = {}
+    with _multicast(interface, MDNS_HOPS) as sock:
+        sock.sendto(_query(name, kind, flags=0), (MDNS_GROUP, MDNS_PORT))
+        for data, address in _datagrams(sock, timeout):
+            answers = cast("list[object]", _answers(data, kind)["answers"])
+            found.setdefault(address, []).extend(answers)
+    return {"responders": found}
+
+
+def _wsd_ask(
+    interface: str, action: str, body: str, *, timeout: float
+) -> dict[str, list[str]]:
+    """Multicast a WS-Discovery request on ``interface``.
+
+    Return the addresses each endpoint that matches within ``timeout``
+    gives for its metadata, by the endpoint's own address, once though
+    SOAP-over-UDP repeats its answer.
+    """
+    namespaces = dict(WSD_NAMESPACES)
+    found: dict[str, list[str]] = {}
+    with _multicast(interface, WSD_HOPS) as sock:
+        sock.sendto(
+            _wsd_envelope(WSD_ACTION + action, WSD_DISCOVERY, body),
+            (WSD_GROUP, WSD_PORT),
+        )
+        for data, _ in _datagrams(sock, timeout):
+            # The router under test's answer, read in the sandbox.
+            root = ET.fromstring(data)  # noqa: S314
+            for match in root.iterfind(f".//wsd:{action}Match", namespaces):
+                address = match.findtext(
+                    "wsa:EndpointReference/wsa:Address", "", namespaces
+                )
+                found[address] = match.findtext("wsd:XAddrs", "", namespaces).split()
+    return found
+
+
+def wsd(interface: str, types: str, *, timeout: float = TIMEOUT) -> Seen:
+    """Probe for ``types`` on ``interface``, as Windows does.
+
+    Return each endpoint that answers within ``timeout``: its address,
+    where its metadata is, and the computer the metadata names. Where
+    an endpoint's match leaves its metadata's addresses out, a Resolve
+    asks for them, as Windows asks.
+    """
+    body = f"<wsd:Probe><wsd:Types>{types}</wsd:Types></wsd:Probe>"
+    endpoints: list[Seen] = []
+    for address, xaddrs in _wsd_ask(interface, "Probe", body, timeout=timeout).items():
+        reference = f"<wsa:Address>{escape(address)}</wsa:Address>"
+        resolve = f"<wsd:Resolve><wsa:EndpointReference>{reference}"
+        resolve += "</wsa:EndpointReference></wsd:Resolve>"
+        resolved = xaddrs or _wsd_ask(
+            interface, "Resolve", resolve, timeout=timeout
+        ).get(address, [])
+        endpoints.append(
+            {
+                "address": address,
+                "xaddrs": resolved,
+                "computer": _wsd_metadata(resolved[0], address) if resolved else None,
+            }
+        )
+    return {"endpoints": endpoints}
 
 
 def main() -> None:
@@ -989,12 +1220,34 @@ def main() -> None:
     )
     command(
         "terminal",
-        lambda a: terminal(a.host, a.port, a.type or (), a.until, timeout=a.timeout),
+        lambda a: terminal(
+            WebInterface(a.host, a.port),
+            a.type or (),
+            a.until,
+            hold=a.hold,
+            timeout=a.timeout,
+        ),
         host,
-        ("--port", {"type": int, "default": TERMINAL_PORT}),
+        ("--port", {"type": int, "default": HTTP_PORT}),
         ("--type", {"nargs": 2, "action": "append", "metavar": ("AFTER", "LINE")}),
         ("--until", {"required": True}),
+        ("--hold", {"action": "store_true"}),
         ("--timeout", {"type": float, "default": TERMINAL_TIMEOUT}),
+    )
+    command(
+        "mdns",
+        lambda a: mdns(a.interface, a.name, a.type, timeout=a.timeout),
+        ("interface", {}),
+        ("name", {}),
+        ("--type", {"default": "A"}),
+        ("--timeout", {"type": float, "default": TIMEOUT}),
+    )
+    command(
+        "wsd",
+        lambda a: wsd(a.interface, a.types, timeout=a.timeout),
+        ("interface", {}),
+        ("--types", {"default": "wsdp:Device"}),
+        ("--timeout", {"type": float, "default": TIMEOUT}),
     )
     args = parser.parse_args()
     if (result := args.run(args)) is not None:

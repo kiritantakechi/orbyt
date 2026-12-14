@@ -160,10 +160,10 @@ repo_files() (
 		done
 )
 
-# format_files <shell|nix>: the repository's files of that kind (repo_files), one
-# per line, as the formatters and their checks take them. shfmt finds the shell
-# files by their extension or interpreter line; preinit's hooks, which preinit
-# sources, have neither, so they are added by their place.
+# format_files <shell|nix|rust>: the repository's files of that kind (repo_files),
+# one per line, as the formatters and their checks take them. shfmt finds the
+# shell files by their extension or interpreter line; preinit's hooks, which
+# preinit sources, have neither, so they are added by their place.
 format_files() (
 	files=$(repo_files)
 	case "$1" in
@@ -174,9 +174,16 @@ format_files() (
 			} | LC_ALL=C sort -u
 			;;
 		nix) printf '%s\n' "${files}" | grep -E '\.nix$' ;;
-		*) die "format_files: unknown kind '$1' (shell, nix)" ;;
+		rust) printf '%s\n' "${files}" | grep -E '^crates/.+\.rs$' ;;
+		*) die "format_files: unknown kind '$1' (shell, nix, rust)" ;;
 	esac
 )
+
+# rust_edition: the Rust daemons' edition (crates/Cargo.toml), which rustfmt
+# reads the files by.
+rust_edition() {
+	sed -n 's/^edition = "\([0-9]*\)"$/\1/p' "${REPO_DIR}/crates/Cargo.toml"
+}
 
 # use_tests_venv: point uv at the tests' virtual environment for this OS and
 # architecture: macOS and the Linux VM share the repository, and a virtual

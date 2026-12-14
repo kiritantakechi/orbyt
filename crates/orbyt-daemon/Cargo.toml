@@ -1,0 +1,19 @@
+[package]
+name = "orbyt-daemon"
+description = "What Orbyt's daemons share: logging to logd, the signals that stop them, how a failure is printed"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+compio.workspace = true
+futures-util.workspace = true
+thiserror.workspace = true
+log.workspace = true
+rustix = { workspace = true, features = ["process"] }
+
+[lints]
+workspace = true

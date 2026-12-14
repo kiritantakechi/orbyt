@@ -1,0 +1,84 @@
+# Orbyt's own Rust daemons (rust-daemons D1). Built for the image by
+# feed/utils/orbyt-daemons with OpenWrt's Rust, and checked by `just check` and
+# `just unit-test` with the quality shell's (flake.nix): the older of the two is
+# the MSRV. docs/conventions.md has the rules.
+
+[workspace]
+resolver = "3"
+members = ["orbyt-daemon", "orbyt-discovery", "orbyt-terminal"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "GPL-2.0-only"
+repository = "https://github.com/kiritantakechi/orbyt"
+publish = false
+
+[workspace.dependencies]
+orbyt-daemon = { path = "orbyt-daemon" }
+
+# The runtime the standard asks for. io_uring first, epoll when the kernel
+# refuses it (`polling` makes the driver a fusion of the two).
+compio = { version = "0.19.2", default-features = false, features = [
+    "io-uring",
+    "macros",
+    "polling",
+    "runtime",
+    "signal",
+    "time",
+] }
+# Bounded channels and `select!`; compio has neither, and futures-util is
+# already in its tree.
+futures-channel = { version = "0.3.34", default-features = false, features = ["alloc", "sink", "std"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["async-await-macro", "sink", "std"] }
+# The logging facade; orbyt-daemon installs the one logger.
+log = { version = "0.4.35", features = ["std"] }
+# Argument parsing in ripgrep's style, without a dependency tree.
+lexopt = "0.3.2"
+# Already in compio's tree: system calls without `unsafe` (PTYs, signals,
+# random bytes, interface indexes).
+rustix = { version = "1.1.6", default-features = false, features = ["std"] }
+# Socket options std lacks (SO_REUSEPORT, binding to a device before bind);
+# compio's own UdpSocket wraps one.
+socket2 = { version = "0.6.7", features = ["all"] }
+thiserror = "2.0.21"
+# WS-Discovery's SOAP envelopes, matched by namespace.
+quick-xml = "0.42.0"
+# The one HTTP request WS-Discovery's metadata exchange makes.
+httparse = "1.10.1"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+missing_debug_implementations = "deny"
+unreachable_pub = "warn"
+unused_qualifications = "warn"
+elided_lifetimes_in_paths = "warn"
+explicit_outlives_requirements = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+indexing_slicing = "deny"
+dbg_macro = "deny"
+mem_forget = "deny"
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+cast_possible_truncation = "warn"
+cast_precision_loss = "warn"
+cast_sign_loss = "warn"
+float_cmp = "warn"
+redundant_test_prefix = "warn"
+mod_module_files = "warn"
+wildcard_enum_match_arm = "warn"
+
+[workspace.lints.rustdoc]
+broken_intra_doc_links = "deny"
+
+# No [profile.release]: the image's comes from OpenWrt's rust-values.mk
+# (CARGO_PROFILE_RELEASE_*, packages patch 0040), which overrides this file.
