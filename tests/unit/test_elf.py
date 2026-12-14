@@ -6,12 +6,15 @@ one that holds the code, then the symbol tables and section headers.
 """
 
 from orbyt_tests.model.elf import (
+    DF_TEXTREL,
+    DT_FLAGS,
     DT_NEEDED,
     DT_NULL,
     DT_RELA,
     DT_RELASZ,
     DT_RELR,
     DT_STRTAB,
+    DT_TEXTREL,
     DYNAMIC_ENTRY,
     ELF_HEADER,
     EM_AARCH64,
@@ -34,6 +37,7 @@ from orbyt_tests.model.elf import (
     needed,
     position_dependent,
     relocations,
+    text_relocations,
 )
 
 # The segment is loaded at an address other than its file offset, as a
@@ -49,11 +53,13 @@ def _elf(
     rela: tuple[int, ...] = (),
     *,
     relr: bool = False,
+    more: tuple[tuple[int, int], ...] = (),
 ) -> bytes:
     """Return an ELF file that needs ``libraries``.
 
-    Its RELA table holds relocations of the types ``rela`` names, and
-    it has a RELR table when ``relr`` is set.
+    Its RELA table holds relocations of the types ``rela`` names, it
+    has a RELR table when ``relr`` is set, and the dynamic entries
+    ``more`` (tag, value) last.
     """
     strings, names = b"\0", []
     for library in libraries:
@@ -69,6 +75,7 @@ def _elf(
         entries += [(DT_RELA, BASE + rela_start), (DT_RELASZ, len(rela_table))]
     if relr:
         entries.append((DT_RELR, BASE))
+    entries += more
     entries.append((DT_NULL, 0))
     dynamic = b"".join(DYNAMIC_ENTRY.pack(tag, value) for tag, value in entries)
     end = dynamic_start + len(dynamic)
@@ -221,3 +228,14 @@ def test_pie_programs_libraries_and_modules_are_not() -> None:
 
 def test_a_file_for_another_machine_is_not_one_of_the_programs() -> None:
     assert not position_dependent(_typed(ET_EXEC, EM_X86_64))
+
+
+def test_code_relocated_by_either_mark() -> None:
+    assert text_relocations(_elf(more=((DT_TEXTREL, 0),)))
+    assert text_relocations(_elf(more=((DT_FLAGS, DF_TEXTREL),)))
+
+
+def test_a_file_that_relocates_only_data_does_not() -> None:
+    bind_now = 0x8  # DF_BIND_NOW
+    assert not text_relocations(_elf(rela=(R_AARCH64_RELATIVE,), relr=True))
+    assert not text_relocations(_elf(more=((DT_FLAGS, bind_now),)))

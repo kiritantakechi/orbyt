@@ -1,0 +1,61 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Tue, 15 Dec 2026 00:05:00 +0800
+Subject: [PATCH] podman: build as a PIE where Go packages are
+
+With CONFIG_PKG_ASLR_PIE_ALL, golang-package.mk builds a Go package
+with -buildmode pie. podman builds its programs through its own
+Makefile, with go build and no build mode, so Go links an ordinary
+executable through the C compiler. Go passes -no-pie only when a test
+link with the C compiler accepts it, and that test runs the first word
+of CC alone: ccache, with CONFIG_CCACHE, which fails. The hardened
+specs then link podman's non-PIC code as a PIE with text relocations,
+which musl's loader cannot apply: podman, quadlet and rootlessport die
+of SIGSEGV as they load.
+
+Pass -buildmode=pie through podman's BUILDFLAGS where golang-package.mk
+builds PIEs.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ utils/podman/Makefile | 12 ++++++++++--
+ 1 file changed, 10 insertions(+), 2 deletions(-)
+
+diff --git a/utils/podman/Makefile b/utils/podman/Makefile
+index 15f0524..a299727 100644
+--- a/utils/podman/Makefile
++++ b/utils/podman/Makefile
+@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=podman
+ PKG_VERSION:=6.2.1
+-PKG_RELEASE:=1
++PKG_RELEASE:=2
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+ PKG_SOURCE_URL:=https://github.com/podman-container-tools/podman/archive/v$(PKG_VERSION)
+@@ -65,6 +65,13 @@ ifdef CONFIG_PODMAN_SELINUX_SUPPORT
+   GO_PKG_TAGS+= selinux
+ endif
+ 
++# podman's own Makefile builds its programs with go build, outside
++# GoPackage/Build/Compile, so it passes the build mode of a PIE build itself.
++# Without it, go build links an ordinary executable and leaves PIE to the C
++# compiler: it passes -no-pie only if a test link with CC accepts it, and
++# that test runs ccache, the first word of CC, as the linker, which fails. The
++# hardened specs then link the non-PIC code as a PIE with text relocations,
++# which musl's loader cannot apply.
+ MAKE_VARS += \
+ 	$(GO_GENERAL_BUILD_CONFIG_VARS) \
+ 	$(GO_PKG_BUILD_CONFIG_VARS) \
+@@ -75,7 +82,8 @@ MAKE_VARS += \
+ 	LIBEXECDIR=/usr/lib \
+ 	LIBEXECPODMAN=/usr/lib/podman \
+ 	TMPFILESDIR=/var/run/podman \
+-	BUILDTAGS="$(GO_PKG_TAGS)"
++	BUILDTAGS="$(GO_PKG_TAGS)" \
++	BUILDFLAGS="$(if $(GO_PKG_ENABLE_PIE),-buildmode=pie)"
+ 
+ define Build/Prepare
+ 	$(call Build/Prepare/Default)

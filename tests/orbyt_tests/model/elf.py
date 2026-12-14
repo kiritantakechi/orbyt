@@ -3,11 +3,11 @@
 That is the libraries a program needs, for the test app's image
 (r4s-services D10), how it keeps the relocations the dynamic loader
 applies (package-tuning D3), whether it was linked at a fixed address
-(hardening-baseline D2), and the function a place in it belongs to,
-which names where a ubsan build trapped (weekly-ubsan D3). All but the
-last read the file header and the program headers alone: a stripped
-file may have no section headers; the last needs them, and the symbol
-tables they point to.
+or has its code relocated (hardening-baseline D2), and the function a
+place in it belongs to, which names where a ubsan build trapped
+(weekly-ubsan D3). All but the last read the file header and the
+program headers alone: a stripped file may have no section headers;
+the last needs them, and the symbol tables they point to.
 """
 
 import struct
@@ -39,6 +39,9 @@ STT_FUNC = 2
 ST_TYPE_MASK = 0xF
 PT_LOAD, PT_DYNAMIC = 1, 2
 DT_NULL, DT_NEEDED, DT_STRTAB, DT_RELA, DT_RELASZ, DT_RELR = 0, 1, 5, 7, 8, 36
+DT_TEXTREL, DT_FLAGS = 22, 30
+# DT_FLAGS's bit that DT_TEXTREL stands for in newer files.
+DF_TEXTREL = 0x4
 R_AARCH64_RELATIVE = 1027
 # ELF64_R_TYPE: a relocation's type is the low half of its r_info.
 R_TYPE_MASK = 0xFFFFFFFF
@@ -219,3 +222,16 @@ def position_dependent(elf: bytes) -> bool:
     """
     kind, machine = FILE_TYPE.unpack_from(elf, IDENT_SIZE)
     return (machine, kind) == (EM_AARCH64, ET_EXEC)
+
+
+def text_relocations(elf: bytes) -> bool:
+    """Return whether an arm64 ELF file has its code relocated.
+
+    That is relocations in a read-only segment, which its linker marks
+    with ``DT_TEXTREL`` or with ``DF_TEXTREL`` in ``DT_FLAGS``. musl's
+    dynamic loader applies relocations without making a segment
+    writable first, so such a file faults as it loads.
+    """
+    dynamic = _dynamic(elf)
+    flags = dynamic.value(DT_FLAGS) or 0
+    return dynamic.value(DT_TEXTREL) is not None or bool(flags & DF_TEXTREL)

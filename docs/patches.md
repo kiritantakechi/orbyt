@@ -1203,6 +1203,18 @@ What the patch does: `PKG_VERSION` and `PKG_HASH` of 2.3.1. The interface only g
 
 Verification log: 2026-12-14, the series applies; the tarball's hash is nixpkgs', FreeBSD's and Void's. The R4S tree compiles it against libassuan and libgpg-error as pinned, and the library's soname stays `libgpgme.so.45`.
 
+### podman: a PIE where Go packages are
+
+Patch: `patches/packages/0056-podman-build-as-a-PIE-where-Go-packages-are.patch`, for openwrt/packages.
+
+Problem: with `CONFIG_PKG_ASLR_PIE_ALL`, golang-package.mk builds a Go package with `-buildmode pie`, but podman builds its programs through its own Makefile, with `go build` and no build mode. Go then links an ordinary executable through the C compiler, and passes it `-no-pie` only if a test link accepts it; that test runs the first word of `CC` alone, which is ccache in OpenWrt's build, and fails. The hardened specs link podman's code, compiled for a fixed address, as a PIE with text relocations (`DT_TEXTREL`), and musl's loader, which applies relocations without making a segment writable, faults: podman, quadlet and rootlessport die of `SIGSEGV` before their first line runs.
+
+Why it matters here: podman runs the router's containers (services/containers), and every program of the image is position-independent (firmware/toolchain, "Hardened packages"); the R6S's services suite failed on every Pod (run 49253954562), and no file of the image may have its code relocated now ("Read the image's dynamic entries").
+
+What the patch does: the package passes `-buildmode=pie` through podman's `BUILDFLAGS` where golang-package.mk builds PIEs. `PKG_RELEASE` goes to 2.
+
+Verification log: 2026-12-14, in the R4S's ci build: without the patch podman, quadlet and rootlessport are PIEs with `TEXTREL`, and podman dies of `SIGSEGV` in qemu-user right after the loader's last `mprotect`, at the first byte of its read-only Go function table; a small cgo program built with podman's Go environment does the same, and gets `-no-pie` and links at a fixed address once `CC` is the compiler alone. With the patch the three are PIEs without text relocations, their Go tables in RELRO, and run in qemu-user (`podman --version`, `quadlet -version`), podman at another address on each run. No other file of the image has text relocations.
+
 ## The luci series
 
 ### luci-base: the host tools built in the host build directory
