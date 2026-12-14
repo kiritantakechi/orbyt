@@ -26,5 +26,5 @@ None.
 - `.github/workflows/build.yml`: the schedule, the `profile` input, `PROFILE` in every step that names a profile, the guards.
 - `tests/build/test_ci.py`, `tests/unit/test_lib.py`.
 - `docs/ci.md`, `docs/undefined-behavior.md`.
-- `patches/packages/0047`: db's libtool passes every sanitizer option, the first package of the ci profile's that a ubsan build stopped at; `docs/patches.md`.
+- `patches/packages/0047`: db's libtool passes every sanitizer option, the first package of the ci profile's that a ubsan build stopped at; `patches/openwrt/0021`: the libtool check reads the libtools a configure made, so db's unused copies stop nothing; `docs/patches.md`. 0021 is in `include/`: the toolchain key moves, and the next runs build the toolchain cold once.
 - CI: a full build of both boards and their system tests once a week, about the cost of a main run, on the free runners of a public repository.
