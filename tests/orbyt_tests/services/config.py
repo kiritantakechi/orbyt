@@ -32,7 +32,12 @@ TEMPLATES = SCRIPTS / "config-init.d" / "uci"
 # a line it drops (a comment, or blank), and a secret's placeholder.
 DROPPED = re.compile(r"\s*(#|$)")
 PLACEHOLDER = re.compile(r"@(?P<path>[a-z0-9_.]+)@")
-PUSH_TIMEOUT = 900
+# A push waits a minute or more after each service it pushes, however
+# little the service is: every daemon procd may be restarting must have
+# had the time to stop, twice honk's term_timeout of 30 s
+# (config-push.d/device.uc quiet()). The release drill's configuration
+# pushes fourteen, 16 minutes in the cloud's emulator.
+PUSH_TIMEOUT = 1800
 # The skeleton's time zone (uci/system.uci.tmpl): its name, and the
 # offset from UTC the router's clock then shows.
 TIME_ZONE = ("Asia/Taipei", "+0800")
@@ -165,11 +170,20 @@ class ConfigRepository:
         """
         if trust:
             self.trust(host)
-        return subprocess.run(
-            [SCRIPTS / "config-push.sh", host, "--identity", identity],
-            capture_output=True,
-            encoding="utf-8",
-            check=False,
-            env=self.environment(),
-            timeout=PUSH_TIMEOUT,
-        )
+        try:
+            return subprocess.run(
+                [SCRIPTS / "config-push.sh", host, "--identity", identity],
+                capture_output=True,
+                encoding="utf-8",
+                check=False,
+                env=self.environment(),
+                timeout=PUSH_TIMEOUT,
+            )
+        except subprocess.TimeoutExpired as expired:
+            # What the push said before it was stopped, all of it: the
+            # report shows only the start of the exception's own.
+            said = expired.stderr or ""
+            if isinstance(said, bytes):
+                said = said.decode(errors="replace")
+            expired.add_note(said)
+            raise

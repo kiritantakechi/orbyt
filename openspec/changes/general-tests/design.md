@@ -42,6 +42,8 @@ The drill's configuration repository gets templates for uhttpd (HTTP on 20080 se
 
 The LAN keeps IPv6: the sandbox's clients take it, and the datapath's wait counts on it.
 
+The configuration has fourteen services, and the push waits a minute or more after each, however little it changed: every daemon procd may be restarting must have had the time to stop, twice honk's `term_timeout` of 30 s (`config-push.d/device.uc` `quiet()`). Pushed to the cloud's QEMU rig, it took 935 s: the first PR run's R4S drill was stopped at the tests' 900 s. The tests give a push 30 minutes, and a push stopped there leaves all it said in the failure's report (an exception note). The drill pushes twice, to the router it upgrades and to the fresh install, so its module runs in a suite of its own, `drill`, apart from the release suite's other modules (build/ci "System tests within job time limits").
+
 ### D4. Every service started again when it ends
 
 `test_every_service_is_started_again_when_killed` runs on the fullest router the harness makes: online, honk running, the data disk with the app Pod. For each instance procd holds and runs, one at a time and in procd's order, it records the instance's listening sockets (D1's rule) and the bus's objects, kills the daemon with SIGKILL (the instance's pid, or a jail's children), and waits until procd runs the instance again with a new pid, every socket listens again and every object is back. Each instance is a subtest, so one that fails leaves the others' results.

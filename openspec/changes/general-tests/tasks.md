@@ -7,8 +7,9 @@
 - [x] 1.3 The drill's configuration: uhttpd, dnsmasq, the firewall and nlbwmon as a router in use has them, each recorded.
 - [x] 1.4 `test_the_drill_passes` compares the upgraded router with the fresh install.
 - [x] 1.5 `80-orbyt-data` drops block detect's mounts.
+- [x] 1.6 A push given 30 minutes, its output kept when it is stopped; the drill's module in a suite of its own.
 
-  Verify: `just check` and `just unit-test` pass; in QEMU, two resets of the 2026-12-11 release with the same settings differ only in block detect's mounts, which `80-orbyt-data` now drops, and in DHCP, which the emulator's LAN serves itself; in CI, the `release` suite's drill and both boards' drill jobs pass.
+  Verify: `just check` and `just unit-test` pass; in QEMU, two resets of the 2026-12-11 release with the same settings differ only in block detect's mounts, which `80-orbyt-data` now drops, and in DHCP, which the emulator's LAN serves itself; in CI, the `drill` suite and both boards' drill jobs pass.
 
 ## 2. Every pull request drills from the latest stable release (design D2)
 
