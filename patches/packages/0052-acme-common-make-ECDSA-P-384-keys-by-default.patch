@@ -1,0 +1,56 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Mon, 14 Dec 2026 22:45:00 +0800
+Subject: [PATCH] acme-common: make ECDSA P-384 keys by default
+
+acme.sh 3.1.8 refuses to make a new ec-256 key without --force, after
+Let's Encrypt's advice to default to P-384, and acme-acmesh's hook
+passes the key type of a certificate's configuration as --keylength.
+With ec256 as the default, a certificate that sets no key_type, as
+the example ones and LuCI's new ones do, was then never issued: its
+first order failed with "--keylength ec-256 is no longer recommended".
+
+Make ec384 the default key type, and the deprecation warning's example.
+A certificate already issued on ec-256 moves to a new ec-384 key at its
+next renewal, which acme.sh does by itself.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ net/acme-common/Makefile        | 2 +-
+ net/acme-common/files/acme.init | 4 ++--
+ 2 files changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/net/acme-common/Makefile b/net/acme-common/Makefile
+index 8fa468a..757e630 100644
+--- a/net/acme-common/Makefile
++++ b/net/acme-common/Makefile
+@@ -8,7 +8,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=acme-common
+-PKG_VERSION:=1.5.3
++PKG_VERSION:=1.5.4
+ 
+ PKG_MAINTAINER:=Toke Høiland-Jørgensen <toke@toke.dk>
+ PKG_LICENSE:=GPL-3.0-only
+diff --git a/net/acme-common/files/acme.init b/net/acme-common/files/acme.init
+index 0419ba8..5bd6e3c 100644
+--- a/net/acme-common/files/acme.init
++++ b/net/acme-common/files/acme.init
+@@ -33,13 +33,13 @@ load_options() {
+ 	procd_append_param env main_domain="$main_domain"
+ 	config_get keylength "$section" keylength
+ 	if [ "$keylength" ]; then
+-		log warn "Option \"keylength\" is deprecated, please use key_type (e.g., ec256, rsa2048) instead."
++		log warn "Option \"keylength\" is deprecated, please use key_type (e.g., ec384, rsa2048) instead."
+ 		case $keylength in
+ 		ec-*) key_type=${keylength/-/} ;;
+ 		*) key_type=rsa$keylength ;;
+ 		esac
+ 	else
+-		config_get key_type "$section" key_type ec256
++		config_get key_type "$section" key_type ec384
+ 	fi
+ 	procd_append_param env key_type="$key_type"
+ 	config_get acme_server "$section" acme_server

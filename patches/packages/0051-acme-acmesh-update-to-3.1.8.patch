@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Mon, 14 Dec 2026 22:40:00 +0800
+Subject: [PATCH] acme-acmesh: update to 3.1.8
+
+Release notes:
+https://github.com/acmesh-official/acme.sh/releases/tag/3.1.5
+https://github.com/acmesh-official/acme.sh/releases/tag/3.1.6
+https://github.com/acmesh-official/acme.sh/releases/tag/3.1.7
+https://github.com/acmesh-official/acme.sh/releases/tag/3.1.8
+
+3.1.7 stops values a CA sends from running as shell code: acme.sh saved
+them unescaped into a certificate's configuration, which it sources.
+3.1.8 refuses to make a new ec-256 key without --force, and moves a
+certificate on ec-256 to a new ec-384 key when it renews it, after Let's
+Encrypt's advice to default to P-384.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Backport [openwrt/packages 68508b4]
+---
+ net/acme-acmesh/Makefile | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/net/acme-acmesh/Makefile b/net/acme-acmesh/Makefile
+index 858fd64..4853f10 100644
+--- a/net/acme-acmesh/Makefile
++++ b/net/acme-acmesh/Makefile
+@@ -8,12 +8,12 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=acme-acmesh
+-PKG_VERSION:=3.1.4
+-PKG_RELEASE:=4
++PKG_VERSION:=3.1.8
++PKG_RELEASE:=1
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+ PKG_SOURCE_URL:=https://codeload.github.com/acmesh-official/acme.sh/tar.gz/$(PKG_VERSION)?
+-PKG_HASH:=e5f8e187bbf5251e0cd8891f2622daab9850366bd17bea9f92c2fe2ee091fd32
++PKG_HASH:=86aaff8ad8b4fd1c93a3fd376d2f7a90640d904fd84ccb28fdb60bdd72a1a3a7
+ PKG_BUILD_DIR:=$(BUILD_DIR)/acme.sh-$(PKG_VERSION)
+ 
+ PKG_MAINTAINER:=Toke Høiland-Jørgensen <toke@toke.dk>

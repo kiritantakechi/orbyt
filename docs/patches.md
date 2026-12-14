@@ -826,9 +826,9 @@ Problem: acme.sh gives curl each request's headers as arguments, `-H` for each o
 
 Why it matters here: the Cloudflare API token that proves the router's name may edit the zone's DNS, and services/certificates requires that it appear in no process's arguments (acme-certificates D5).
 
-What the patch does: before each request acme.sh writes the headers to a temporary file that only its user reads, curl reads them from it (`-H @file`, curl 7.55), and acme.sh removes the file after the request, in `_post` and `_get` alike. Every DNS API is covered, as all set their headers through `_H1` to `_H5`. wget's requests are unchanged: wget takes a header on its command line or from a startup file, and one given to it replaces the user's own; acme.sh uses curl where there is one, which the image has. `PKG_RELEASE` goes to 3.
+What the patch does: before each request acme.sh writes the headers to a temporary file that only its user reads, curl reads them from it (`-H @file`, curl 7.55), and acme.sh removes the file after the request, in `_post` and `_get` alike. Every DNS API is covered, as all set their headers through `_H1` to `_H5`. wget's requests are unchanged: wget takes a header on its command line or from a startup file, and one given to it replaces the user's own; acme.sh uses curl where there is one, which the image has. `PKG_RELEASE` goes to 3. The patch it adds follows acme.sh 3.1.8 (0051).
 
-Verification log: 2026-11-28, on the emulated R4S, the stand-in for Cloudflare's API holding its answer during an issuance: before the patch curl ran as `curl --silent ... -H Content-Type: application/json -H Authorization: Bearer <token> ... https://api.cloudflare.com/client/v4/zones?name=...`. With the patch its line named the header file, `-H @<file>`, and no process's arguments held the token; services/certificates' "No process's arguments" passes.
+Verification log: 2026-11-28, on the emulated R4S, the stand-in for Cloudflare's API holding its answer during an issuance: before the patch curl ran as `curl --silent ... -H Content-Type: application/json -H Authorization: Bearer <token> ... https://api.cloudflare.com/client/v4/zones?name=...`. With the patch its line named the header file, `-H @<file>`, and no process's arguments held the token; services/certificates' "No process's arguments" passes. 2026-12-14: refreshed for acme.sh 3.1.8, where the two functions moved: it applies there and is the diff made anew from 3.1.8's file.
 
 ### acme-acmesh: a certificate linked whatever stands in the link's place
 
@@ -1069,6 +1069,78 @@ Why it matters here: tailscaled speaks to the tailnet's peers and its control se
 What the patch does: the package installs `/etc/capabilities/tailscaled.json`, `CAP_NET_ADMIN`, `CAP_NET_RAW` and `CAP_NET_BIND_SERVICE` as the bounding, effective and permitted sets, and the init script gives the instance that set and `no_new_privs` under procd's jail without namespaces. tailscaled stays root, which owns its state and socket. It no longer loads tun itself, which it tries only when its device cannot be made; the package depends on kmod-tun, which the system loads at boot. `PKG_RELEASE` goes to 2.
 
 Verification log: 2026-12-13, the series applies. ujail built from the pinned procd, run as root with the set and `-c`, ran its shell with `CapEff`, `CapPrm` and `CapBnd` 0x3400 (the three capabilities) and `NoNewPrivs` 1, and a shell that one started held the same: root keeps the bounding set across an exec. Read for what it runs by name, without the `PATH` ujail leaves out: `ip` only in its tests, `sysctl` only on FreeBSD, `modprobe` by its path. On the image: services/vpn's "Inspect tailscaled's privileges" reads tailscaled's status once it is logged in with the LAN advertised.
+
+### libseccomp: 2.6.2
+
+Patch: `patches/packages/0049-libseccomp-update-to-2.6.2.patch`, for openwrt/packages.
+
+Problem: openwrt/packages, at its pin of 2026-12-07, builds libseccomp 2.5.5, of 2023-12; upstream's release is 2.6.2. 2.6.1 and 2.6.2 fix seven security advisories, three of them filters that act otherwise than their rules say: a merged 64-bit comparison (GHSA-4q85-33p6-j5g6), wrong reloads of the accumulator (GHSA-35x7-vh54-jvqf) and a system call number compared before it is loaded (GHSA-q75f-27j4-2h7j). 2.5.5's system call table ends at Linux 6.7.
+
+Why it matters here: crun compiles each container's seccomp profile into a filter with it (services/containers), so a filter that allows what its profile denies is a gap in the containers' confinement, and the system calls the image's kernel (6.18) added since 6.7 have no number a profile's rule could name.
+
+What the patch does: `PKG_VERSION` and `PKG_HASH` of 2.6.2. The library's ABI is unchanged (`libseccomp.so.2`), and the coverage patch applies as it is.
+
+Verification log: 2026-12-14, the series applies; the tarball's hash is nixpkgs'. The R4S tree compiles it, and the library's soname is `libseccomp.so.2`.
+
+### btrfs-progs: 7.3
+
+Patch: `patches/packages/0050-btrfs-progs-update-to-7.3.patch`, for openwrt/packages.
+
+Problem: openwrt/packages, at its pin of 2026-12-07, builds btrfs-progs 6.11, of 2024-09; upstream's release is 7.3. Since 6.11 the checker finds and repairs missing orphan items of deleted subvolumes and inode references from directory items, scrub's estimate no longer wraps, and balance's usage filter applies to ranges as documented (6.19.1).
+
+Why it matters here: the data disk (`docs/services.md`): `orbyt-data init` makes its filesystem and subvolumes with btrfs-progs, `orbyt-snap` takes and deletes the daily snapshots, and `btrfs check` is what repairs it.
+
+What the patch does: `PKG_VERSION` and `PKG_HASH` of 7.3; `PKG_RELEASE` goes to 1. The configure options the package passes are unchanged. mkfs makes the block group tree by default since 6.19, which the kernel mounts since 6.1 and which shortens a large filesystem's mount; a data disk made before keeps its features.
+
+Verification log: 2026-12-14, the series applies; the tarball's hash is nixpkgs'. The R4S tree compiles it with the package's options unchanged, against the pinned kernel's btrfs module.
+
+### acme-common: ECDSA P-384 keys by default
+
+Patch: `patches/packages/0052-acme-common-make-ECDSA-P-384-keys-by-default.patch`, for openwrt/packages.
+
+Problem: acme.sh 3.1.8 refuses to make a new ec-256 key without `--force`, after Let's Encrypt's advice to default to P-384, and acme-acmesh's hook passes the key type of a certificate's configuration as `--keylength`, `ec256` for a certificate that sets none. Such a certificate, as the package's examples and LuCI's new ones are, is then never issued: its first order fails with "--keylength ec-256 is no longer recommended".
+
+Why it matters here: services/certificates, "Keys on ECDSA P-384": the router's certificate and the ones made in LuCI (package-updates D4).
+
+What the patch does: `ec384` is the default key type, and the deprecation warning's example. A certificate already issued on ec-256 moves to a new ec-384 key at its next renewal, which acme.sh does by itself. acme-common's `PKG_VERSION` goes to 1.5.4.
+
+Verification log: 2026-12-14, the series applies. acme.sh 3.1.8 read for its key lengths: `--issue` with `--keylength ec-256` stops at `_check_keylength` unless `--force` is given, `--renew` replaces an ec-256 key by an ec-384 one, and the account key it makes is ec-384 (`DEFAULT_ACCOUNT_KEY_LENGTH`). The R4S tree builds acme-common 1.5.4, whose init script defaults to `ec384`, and acme.sh 3.1.8 with 0022's patch applied.
+
+### libcap-ng: 0.9.6
+
+Patch: `patches/packages/0053-libcap-ng-update-to-0.9.6.patch`, for openwrt/packages.
+
+Problem: openwrt/packages, at its pin of 2026-12-07, builds libcap-ng 0.8.4, of 2023-12; upstream's release is 0.9.6. Since 0.8.4 the library keeps the existing securebits in `capng_lock()`, uses V3 file capabilities correctly, and changes the supplementary groups in `capng_change_id()` correctly and thread-safely, after a review of every function for correctness (0.9.2).
+
+Why it matters here: miniupnpd drops its capabilities with it (services/port-mapping).
+
+What the patch does: `PKG_VERSION` and `PKG_HASH` of 0.9.6; `PKG_RELEASE` goes to 1. The releases are tags on GitHub, which the source is now: the tag's archive has no configure script, which autoreconf makes as before, and no NEWS, which automake requires, so preparing the source adds it, as the project's `autogen.sh` does. The new cap-audit utility is off by default and stays off.
+
+Verification log: 2026-12-14, the series applies; the archive made from the tag has Buildroot's hash. The R4S tree compiles it, autoreconf'd with the NEWS preparing the source adds, and the library's soname is `libcap-ng.so.0`.
+
+### glib2: 2.90.2
+
+Patch: `patches/packages/0054-glib2-update-to-2.90.2.patch`, for openwrt/packages.
+
+Problem: openwrt/packages, at its pin of 2026-12-07, builds GLib 2.88.1. 2.90 is GLib's current stable series, compatible in API and ABI with 2.88, and 2.90.2 its security release: it fixes a stack buffer overflow in GRegex (#4071), a buffer overflow in `g_unix_socket_address_to_native` (#4110), memory exhaustion by a GDBus client's unterminated authentication (#4100) and a use-after-free in GDBus property calls (!5512). The 2.88 releases after 2.88.1 fixed CVE-2026-15588, a GDBusServer denial of service before authentication, among others.
+
+Why it matters here: conmon, which watches every container podman starts, is built on it (services/containers).
+
+What the patch does: `PKG_VERSION` and `PKG_HASH` of 2.90.2; the C99 patch is refreshed, as meson.build moved by a line. The meson options the package passes are unchanged.
+
+Verification log: 2026-12-14, the series applies; the tarball's hash is Buildroot's, from GNOME's own sums. The C99 patch applies to 2.90.2's meson.build, taken from the tag. GNOME's servers cannot be reached from the cloud this was prepared in, so the R4S tree compiled 2.90.1, the release before, with the patch as refreshed; the library's soname is `libglib-2.0.so.0`. CI builds 2.90.2 itself.
+
+### gpgme: 2.3.1
+
+Patch: `patches/packages/0055-gpgme-update-to-2.3.1.patch`, for openwrt/packages.
+
+Problem: openwrt/packages, at its pin of 2026-12-07, builds GPGME 2.1.2; upstream's release is 2.3.1. 2.3.0 fixes a double free in the code that reads gpg's status lines (CVE-2026-129975), and 2.3.1 a regression of 2.3.0.
+
+Why it matters here: podman links it, for the signatures of images it pulls (services/containers).
+
+What the patch does: `PKG_VERSION` and `PKG_HASH` of 2.3.1. The interface only grows, and the library's ABI is compatible with 2.1.2's; libassuan 3.0.2 and libgpg-error 1.61 meet 2.3.1's requirements.
+
+Verification log: 2026-12-14, the series applies; the tarball's hash is nixpkgs', FreeBSD's and Void's. The R4S tree compiles it against libassuan and libgpg-error as pinned, and the library's soname stays `libgpgme.so.45`.
 
 ## The luci series
 

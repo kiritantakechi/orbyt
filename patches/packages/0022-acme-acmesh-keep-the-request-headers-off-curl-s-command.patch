@@ -58,8 +58,8 @@ new file mode 100644
 +---
 +--- a/acme.sh
 ++++ b/acme.sh
-+@@ -2119,6 +2119,21 @@
-+ 
++@@ -2298,6 +2298,21 @@
++   printf "%s\n" "$_w2f_headers" >"$HTTP_HEADER"
 + }
 + 
 ++# The request headers _H1 to _H5 in a file of the user's alone, which curl
@@ -80,7 +80,7 @@ new file mode 100644
 + # body  url [needbase64] [POST|PUT|DELETE] [ContentType]
 + _post() {
 +   body="$1"
-+@@ -2146,36 +2161,38 @@
++@@ -2325,36 +2340,38 @@
 +       _CURL="$_CURL -I  "
 +     fi
 +     _debug "_CURL" "$_CURL"
@@ -127,7 +127,7 @@ new file mode 100644
 +     if [ "$_ret" != "0" ]; then
 +       _err "Please refer to https://curl.haxx.se/libcurl/c/libcurl-errors.html for error code: $_ret"
 +       if [ "$DEBUG" ] && [ "$DEBUG" -ge "2" ]; then
-+@@ -2271,12 +2288,14 @@
++@@ -2557,12 +2574,14 @@
 +       _CURL="$_CURL --connect-timeout $t"
 +     fi
 +     _debug "_CURL" "$_CURL"

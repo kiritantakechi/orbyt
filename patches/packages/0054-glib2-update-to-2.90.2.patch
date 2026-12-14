@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Mon, 14 Dec 2026 23:00:00 +0800
+Subject: [PATCH] glib2: update to 2.90.2
+
+Release notes:
+https://gitlab.gnome.org/GNOME/glib/-/blob/2.90.2/NEWS
+
+2.90 is GLib's current stable series, compatible in API and ABI with
+2.88, and 2.90.2 its security release: it fixes a stack buffer overflow
+in GRegex (#4071), a buffer overflow in g_unix_socket_address_to_native
+(#4110), memory exhaustion by a GDBus client's unterminated
+authentication (#4100) and a use-after-free in GDBus property calls
+(!5512). The 2.88 releases after 2.88.1 fixed CVE-2026-15588, a
+GDBusServer denial of service before authentication, among others.
+
+The C99 patch is refreshed: meson.build moved by a line. The meson
+options the package passes are unchanged.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ libs/glib2/Makefile              | 4 ++--
+ libs/glib2/patches/006-c99.patch | 2 +-
+ 2 files changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/libs/glib2/Makefile b/libs/glib2/Makefile
+index f10f742..0f740e7 100644
+--- a/libs/glib2/Makefile
++++ b/libs/glib2/Makefile
+@@ -8,12 +8,12 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=glib2
+-PKG_VERSION:=2.88.1
++PKG_VERSION:=2.90.2
+ PKG_RELEASE:=1
+ 
+ PKG_SOURCE:=glib-$(PKG_VERSION).tar.xz
+ PKG_SOURCE_URL:=@GNOME/glib/$(basename $(PKG_VERSION))
+-PKG_HASH:=51ab804c56f6eab3e5045c774d1290ac5e4c923d4f9a3d8e33123bee45c1840e
++PKG_HASH:=edf473b4f5ee70a31d2410622ee605dc4a2c8c46dbc0ec53c9abbaf3960232fd
+ 
+ PKG_MAINTAINER:=Peter Wagner <tripolar@gmx.at>
+ PKG_LICENSE:=LGPL-2.1-or-later
+diff --git a/libs/glib2/patches/006-c99.patch b/libs/glib2/patches/006-c99.patch
+index 5408fd9..f73b80b 100644
+--- a/libs/glib2/patches/006-c99.patch
++++ b/libs/glib2/patches/006-c99.patch
+@@ -1,6 +1,6 @@
+ --- a/meson.build
+ +++ b/meson.build
+-@@ -1239,7 +1239,7 @@ if host_system == 'windows' and (cc.get_
++@@ -1240,7 +1240,7 @@ if host_system == 'windows' and (cc.get_
+    glib_conf.set('HAVE_C99_SNPRINTF', false)
+    glib_conf.set('HAVE_C99_VSNPRINTF', false)
+    glib_conf.set('HAVE_UNIX98_PRINTF', false)
