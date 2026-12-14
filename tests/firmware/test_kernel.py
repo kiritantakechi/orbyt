@@ -1,7 +1,7 @@
 """firmware/kernel: what the kernel is built with.
 
 Version, BTF, BPF and cgroup v2, built-in filesystems, BBRv3 beside
-BBRv1, vermagic.
+BBRv1, vermagic, hardening, KASLR, Landlock and Yama.
 """
 
 import re
@@ -39,6 +39,29 @@ TCX_SOURCE = """\
 __attribute__((section("tcx/ingress"), used)) int orbyt_pass(void *ctx) { return -1; }
 char LICENSE[] __attribute__((section("license"), used)) = "GPL";
 """
+# The kernel's hardening options (hardening-baseline D1), as its
+# configuration sets them.
+HARDENING = (
+    "CONFIG_STACKPROTECTOR_STRONG=y",
+    "CONFIG_SHADOW_CALL_STACK=y",
+    "CONFIG_RANDOMIZE_KSTACK_OFFSET_DEFAULT=y",
+    "CONFIG_INIT_STACK_ALL_ZERO=y",
+    "CONFIG_ZERO_CALL_USED_REGS=y",
+    "CONFIG_RANDOM_KMALLOC_CACHES=y",
+    "CONFIG_BUG_ON_DATA_CORRUPTION=y",
+    "CONFIG_DEBUG_WX=y",
+    "CONFIG_BPF_JIT_ALWAYS_ON=y",
+    "CONFIG_SECURITY_DMESG_RESTRICT=y",
+    "# CONFIG_LDISC_AUTOLOAD is not set",
+    "CONFIG_PROC_MEM_NO_FORCE=y",
+)
+# What U-Boot needs to write KASLR's seed (fdt_chosen): an RNG driver,
+# and neither option under which it leaves the device tree alone.
+SEEDING = ("CONFIG_DM_RNG=y", "CONFIG_RNG_ROCKCHIP=y")
+NOT_SEEDING = ("CONFIG_MEASURED_BOOT", "CONFIG_ARMV8_SEC_FIRMWARE_SUPPORT")
+# The security modules the kernel starts: the capability module always,
+# then CONFIG_LSM's.
+SECURITY_MODULES = ("capability", "landlock", "yama")
 
 
 @spec(CAPABILITY, "Kernel version follows upstream", "Check running kernel")
@@ -247,3 +270,38 @@ def test_kmod_of_another_kernel_is_refused(router: Router) -> None:
     )
     assert code != 0
     assert router.returncode("apk info -e kmod-orbyt-vermagic-probe") != 0
+
+
+def _lines(path: Path) -> list[str]:
+    """Return the lines of a configuration of the build."""
+    return path.read_text(encoding="utf-8").splitlines()
+
+
+@spec(CAPABILITY, "Kernel hardening", "Check the kernel's hardening options")
+def test_kernel_hardening_options(build_output: Path) -> None:
+    config = _lines(build_output / "kernel.config")
+    assert [line for line in HARDENING if line not in config] == []
+
+
+@spec(CAPABILITY, "Kernel at a random address", "Boot at a random address")
+def test_kernel_at_a_random_address(router: Router) -> None:
+    # The kernel says so once its offset is a seed's, not only the
+    # physical placement's (arch/arm64/kernel/kaslr.c).
+    assert router.returncode("dmesg | grep -q 'KASLR enabled$'") == 0
+
+
+@spec(CAPABILITY, "Kernel at a random address", "Check the bootloader's seed")
+def test_the_bootloader_seeds_kaslr(build_output: Path) -> None:
+    config = _lines(build_output / "u-boot.config")
+    assert [line for line in SEEDING if line not in config] == []
+    assert [symbol for symbol in NOT_SEEDING if f"{symbol}=y" in config] == []
+
+
+@spec(CAPABILITY, "Landlock and Yama", "Check the security modules")
+def test_landlock_and_yama_start(router: Router) -> None:
+    started = re.search(
+        r"LSM: initializing lsm=(\S+)$", router.run("dmesg"), re.MULTILINE
+    )
+    assert started is not None
+    assert tuple(started.group(1).split(",")) == SECURITY_MODULES
+    assert router.run("sysctl -n kernel.yama.ptrace_scope") == "1"

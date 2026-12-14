@@ -10,6 +10,15 @@ CONFIG_USE_MOLD=y
 # 0060), as GCC does in a program; the toolchain's libraries keep them
 # replaceable (package-tuning D2).
 CONFIG_USE_NO_SEMANTIC_INTERPOSITION=y
+# Every package hardened as far as OpenWrt's options go (hardening-baseline
+# D2): the strong stack protector, position-independent executables, and
+# _FORTIFY_SOURCE=3 through fortify-headers 3 (openwrt patch 0066), which also
+# checks buffers sized at run time. Full RELRO and RELR are upstream's
+# defaults. A package opts out by its own Makefile (PKG_SSP, PKG_ASLR_PIE,
+# PKG_FORTIFY_SOURCE), as upstream allows.
+CONFIG_PKG_CC_STACKPROTECTOR_STRONG=y
+CONFIG_PKG_ASLR_PIE_ALL=y
+CONFIG_PKG_FORTIFY_SOURCE_3=y
 # Target packages build at -O3 (docs/optimization.md). TARGET_CFLAGS is
 # TARGET_OPTIMIZATION, then EXTRA_OPTIMIZATION (rules.mk), so the -O3 here wins
 # over the target's default -Os. Each board's seed puts its big.LITTLE -mcpu

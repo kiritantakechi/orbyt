@@ -9,7 +9,7 @@ How the firmware's code is optimized, the packages that opt out of it, and what 
 | What | Flags | How |
 |---|---|---|
 | Target packages | `-Os -pipe -mcpu=generic` and the UB-indicative warnings, then `-fno-caller-saves -fno-plt -O3 -mcpu=<board>` | `TARGET_CFLAGS` is `CONFIG_TARGET_OPTIMIZATION`, then `CONFIG_EXTRA_OPTIMIZATION` (`rules.mk`). Of several `-O` and `-mcpu` flags GCC takes the last, so `-O3` and the board's CPU win. |
-| … as a package's build adds to them | LTO and gc-sections, `-fno-semantic-interposition`; RELRO and RELR at the link | `include/package.mk`: `CONFIG_USE_LTO`, `CONFIG_USE_GC_SECTIONS`, `CONFIG_USE_NO_SEMANTIC_INTERPOSITION` (openwrt patch 0060); `include/hardening.mk`: `CONFIG_PKG_RELRO_FULL`, `CONFIG_PKG_DT_RELR` (both upstream's defaults). |
+| … as a package's build adds to them | LTO and gc-sections, `-fno-semantic-interposition`; the strong stack protector, `-fPIC` and a PIE link, `-D_FORTIFY_SOURCE=3`; RELRO and RELR at the link | `include/package.mk`: `CONFIG_USE_LTO`, `CONFIG_USE_GC_SECTIONS`, `CONFIG_USE_NO_SEMANTIC_INTERPOSITION` (openwrt patch 0060); `include/hardening.mk`: `CONFIG_PKG_CC_STACKPROTECTOR_STRONG`, `CONFIG_PKG_ASLR_PIE_ALL`, `CONFIG_PKG_FORTIFY_SOURCE_3`, `CONFIG_PKG_RELRO_FULL`, `CONFIG_PKG_DT_RELR` (the last two upstream's defaults). |
 | Rust packages | opt-level 3, `-Ctarget-cpu=<LITTLE core>` and `-Ctarget-feature=+aes,+sha2`; fat LTO, one codegen unit, unwinding panics, overflow checks; the link's `-z` options | `rust-values.mk`: the opt-level is the last `-O` of `TARGET_CFLAGS` and the CPU the LITTLE core of the last `-mcpu`, with its modifiers (packages patch 0040); the link takes the `-z` options of `TARGET_LDFLAGS` (0039). The rest is upstream's profile. |
 | Go packages | `GOARM64=v8.0` (R4S), `v8.2` (R6S) | `golang-values.mk`: the lower level of the last `-mcpu`'s cores (packages patch 0041). |
 | The kernel and its modules | `-fno-caller-saves -O3 -mcpu=<board> -O2` | `KCFLAGS` is `CONFIG_EXTRA_OPTIMIZATION` without `-fno-plt`, then `CONFIG_KERNEL_CFLAGS` (`include/kernel.mk`), so its `-O2` comes last. |
@@ -29,9 +29,11 @@ How the firmware's code is optimized, the packages that opt out of it, and what 
 
 **Packed relative relocations.** Every program and library of the image keeps its relative relocations in a RELR table, which the loader applies from a few kilobytes where a RELA table takes 24 bytes for each (`tests/firmware/test_toolchain.py`). GCC's C++ library alone has a RELA table: the toolchain's own build links it without the packages' flags.
 
+**Hardening.** Every package is built with the strong stack protector, as a position-independent executable and at `_FORTIFY_SOURCE=3` (hardening-baseline D2), where upstream's defaults are the regular stack protector, PIE for some network-facing programs only, and level 1. Level 3 also checks a buffer whose size is known only at run time, such as one from `malloc(n)`; the toolchain's fortify-headers support it since 3.0 (openwrt patch 0066), and at 1.1 every level was level 1. Rust and Go packages follow the C packages: Rust links musl's `ssp_nonshared` for the stack protector, and Go builds with `-buildmode=pie`. A package that cannot be built so opts out in its own Makefile (`PKG_SSP`, `PKG_ASLR_PIE`, `PKG_FORTIFY_SOURCE`), registered below. The kernel's hardening is in `docs/kernel.md`.
+
 **What is left out.** mold's `--icf=safe` folds only functions whose addresses no object takes, which it learns from LLVM's `.llvm_addrsig` sections; GCC writes none, so it would fold nothing, and GCC's own `-fipa-icf` works across the whole program under LTO already. `-fipa-pta` is off at every level in GCC, costly under whole-program LTO, and has a record of wrong code with `-flto`. Rust's `panic=abort` would end the whole proxy where honk catches a panic so that it ends one connection, and Rust's overflow checks stay, as OpenWrt keeps them. honk links jemalloc, its own allocator, already. Profile-guided optimization needs profiles of real workloads on the boards.
 
-The build records the flags in its manifest: the configuration's (`cflags`), the kernel's (`kernel_cflags`), and as packages' builds evaluate them, a C package's (`package_cflags`), a Rust package's opt-level and `RUSTFLAGS` (`rust_opt_level`, `rustflags`) and a Go package's `GOARM64` (`goarm64`); the tests read them there.
+The build records the flags in its manifest: the configuration's (`cflags`), the kernel's (`kernel_cflags`), and as packages' builds evaluate them, a C package's (`package_cflags`), a Rust package's opt-level and `RUSTFLAGS` (`rust_opt_level`, `rustflags`) and a Go package's `GOARM64` (`goarm64`); and the version of the toolchain's fortify headers (`fortify_headers`). The tests read them there.
 
 ## Opt-outs
 
@@ -56,6 +58,14 @@ A package that fails under `-O3` opts out with `TARGET_CFLAGS += -O2`, which com
 ### Semantic interposition
 
 All target packages build with `-fno-semantic-interposition` (`CONFIG_USE_NO_SEMANTIC_INTERPOSITION=y`). A package whose library must stay replaceable from within opts out with `PKG_BUILD_FLAGS:=semantic-interposition`.
+
+| Package | Repository | Patch | Failure | Date registered |
+|---|---|---|---|---|
+| (none) | | | | |
+
+### Hardening
+
+All target packages build with the strong stack protector, PIE and `_FORTIFY_SOURCE=3` (`config/toolchain.seed`). A package that fails with one of them opts out with `PKG_SSP:=0`, `PKG_ASLR_PIE:=0` or `PKG_FORTIFY_SOURCE:=0`. Upstream's own opt-outs stay as upstream has them: of the image's packages, glib2 builds without `_FORTIFY_SOURCE`.
 
 | Package | Repository | Patch | Failure | Date registered |
 |---|---|---|---|---|

@@ -2,7 +2,9 @@
 
 Optimization comes from configuration, not from build system patches.
 C, Rust and Go packages are compiled for the board alike, and every
-program and library of the image packs its relative relocations.
+program and library of the image packs its relative relocations. Every
+package is hardened, and no program of the image is linked at a fixed
+address.
 """
 
 import re
@@ -12,7 +14,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from orbyt_tests import spec
-from orbyt_tests.model.elf import IDENT, relocations
+from orbyt_tests.model.elf import IDENT, position_dependent, relocations
 from orbyt_tests.model.repository import REPO_DIR
 from orbyt_tests.sandbox.oci import extract_root
 
@@ -54,6 +56,15 @@ NO_INTERPOSITION = "-fno-semantic-interposition"
 # GCC's C++ library, which the toolchain's own build links, without the
 # packages' link flags (package-tuning D3).
 TOOLCHAIN_LIBRARY = "usr/lib/libstdc++.so.*"
+# The flags each hardening option of a package's build gives
+# (hardening-baseline D2), and the families of which GCC takes the last.
+STACK_PROTECTOR = re.compile(r"-f(no-)?stack-protector(-.+)?")
+POSITION_INDEPENDENT = re.compile(r"-f(no-)?(pic|PIC|pie|PIE)")
+FORTIFY = re.compile(r"-[DU]_FORTIFY_SOURCE(=.*)?")
+FULL_RELRO = ("-Wl,-z,now", "-Wl,-z,relro")
+# The first fortify-headers to implement _FORTIFY_SOURCE=3 (openwrt
+# patch 0066).
+FORTIFY_LEVEL_3 = 3
 
 
 def _last(flags: Sequence[str], pattern: re.Pattern[str]) -> int:
@@ -76,6 +87,13 @@ def _elf_files(root: Path) -> Iterator[tuple[str, bytes]]:
             content = path.read_bytes()
             if content.startswith(IDENT):
                 yield path.relative_to(root).as_posix(), content
+
+
+@pytest.fixture(scope="module")
+def image_root(emulation_dir: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Return the image's root filesystem, extracted once."""
+    output = tmp_path_factory.mktemp("image") / "root"
+    return extract_root(emulation_dir / "disk.raw", output)
 
 
 @spec(CAPABILITY, "Optimization through configuration only", "Audit patch queue")
@@ -165,13 +183,33 @@ def test_the_toolchain_and_the_kernel_keep_interposition(manifest: Manifest) -> 
 
 
 @spec(CAPABILITY, "Packed relative relocations", "Read the image's dynamic objects")
-def test_dynamic_objects_pack_their_relative_relocations(
-    emulation_dir: Path, tmp_path: Path
-) -> None:
-    root = extract_root(emulation_dir / "disk.raw", tmp_path / "root")
+def test_dynamic_objects_pack_their_relative_relocations(image_root: Path) -> None:
     unpacked = [
         name
-        for name, elf in _elf_files(root)
+        for name, elf in _elf_files(image_root)
         if relocations(elf).unpacked and not fnmatch(name, TOOLCHAIN_LIBRARY)
     ]
     assert unpacked == []
+
+
+@spec(CAPABILITY, "Hardened packages", "Check a package's hardening flags")
+def test_packages_are_hardened(manifest: Manifest) -> None:
+    flags = manifest.package_cflags
+    assert flags is not None
+    assert flags[_last(flags, STACK_PROTECTOR)] == "-fstack-protector-strong"
+    assert flags[_last(flags, POSITION_INDEPENDENT)] == "-fPIC"
+    assert flags[_last(flags, FORTIFY)] == "-D_FORTIFY_SOURCE=3"
+    assert set(FULL_RELRO) <= set(flags)
+
+
+@spec(CAPABILITY, "Hardened packages", "Check the toolchain's fortify headers")
+def test_fortify_headers_implement_level_3(manifest: Manifest) -> None:
+    assert manifest.fortify_headers is not None
+    major = int(manifest.fortify_headers.split(".")[0])
+    assert major >= FORTIFY_LEVEL_3, manifest.fortify_headers
+
+
+@spec(CAPABILITY, "Hardened packages", "Read the image's programs")
+def test_no_program_at_a_fixed_address(image_root: Path) -> None:
+    fixed = [name for name, elf in _elf_files(image_root) if position_dependent(elf)]
+    assert fixed == []

@@ -1,0 +1,174 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Mon, 14 Dec 2026 09:20:00 +0800
+Subject: [PATCH] toolchain: fortify-headers: update to 3.0.3
+
+fortify-headers 1.1 checks every _FORTIFY_SOURCE level as level 1:
+each check reads __builtin_object_size, which knows only the sizes
+fixed at compile time. 3.0 adds level 3, which reads
+__builtin_dynamic_object_size (GCC 12 and later) instead, and so also
+checks a buffer whose size is known only at run time, such as one from
+malloc(n). Level 2 is still level 1. 3.0.3 is the current release.
+
+The three patches went upstream in other forms: ppoll() is left out
+when _REDIR_TIME64 redirects it, strings.h marks its include_next with
+__extension__, and snprintf() and sprintf() carry a format attribute,
+so GCC does not warn that the format they pass on is not a literal.
+
+The update to 2.3.3 (6268692bd2bf) was reverted (fbe2ad6c6) for build
+failures: FORTIFY_USE_NATIVE_CHK tested by its value (-Werror=undef), a
+C++ comment in C90 code (ltq-ifxos) and a cast that dropped const
+(-Werror=cast-qual, dtc). 3.0.3 has no FORTIFY_USE_NATIVE_CHK and no
+C++ comment, and its one cast keeps const; its tests build from C89 to
+C17.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ toolchain/fortify-headers/Makefile            | 10 +--
+ .../patches/001-__ppoll_time64.patch          | 11 ----
+ ...002-strings.h-add-__extension__-mark.patch | 24 --------
+ ...format-nonliteral-in-snprintf-and-sp.patch | 61 -------------------
+ 4 files changed, 5 insertions(+), 101 deletions(-)
+ delete mode 100644 toolchain/fortify-headers/patches/001-__ppoll_time64.patch
+ delete mode 100644 toolchain/fortify-headers/patches/002-strings.h-add-__extension__-mark.patch
+ delete mode 100644 toolchain/fortify-headers/patches/003-stdio.h-ignore-Wformat-nonliteral-in-snprintf-and-sp.patch
+
+diff --git a/toolchain/fortify-headers/Makefile b/toolchain/fortify-headers/Makefile
+index 7e6bad5..45c81c5 100644
+--- a/toolchain/fortify-headers/Makefile
++++ b/toolchain/fortify-headers/Makefile
+@@ -8,14 +8,14 @@ include $(TOPDIR)/rules.mk
+ include $(INCLUDE_DIR)/target.mk
+ 
+ PKG_NAME:=fortify-headers
+-PKG_VERSION:=1.1
+-PKG_RELEASE=3
++PKG_VERSION:=3.0.3
++PKG_RELEASE=1
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL:=https://github.com/jvoisin/$(PKG_NAME).git
+-PKG_SOURCE_DATE:=2019-04-14
+-PKG_SOURCE_VERSION:=e3fee64643279c144efd3d6856ed4e818c0d5ca2
+-PKG_MIRROR_HASH:=f2ce18b031aecbf43d18142941ece7c90691a8b4e96fbb1d5af94f24e5572dad
++PKG_SOURCE_DATE:=2026-11-10
++PKG_SOURCE_VERSION:=580e027ed527940497541c5ef1378cbb32490c07
++PKG_MIRROR_HASH:=501dc81d9500b912559c4686d95f41852ec67eac4c8da9f9200fe34c6d14d6e0
+ 
+ include $(INCLUDE_DIR)/toolchain-build.mk
+ 
+diff --git a/toolchain/fortify-headers/patches/001-__ppoll_time64.patch b/toolchain/fortify-headers/patches/001-__ppoll_time64.patch
+deleted file mode 100644
+index 05f8c71..0000000
+--- a/toolchain/fortify-headers/patches/001-__ppoll_time64.patch
++++ /dev/null
+@@ -1,11 +0,0 @@
+---- a/include/poll.h
+-+++ b/include/poll.h
+-@@ -39,7 +39,7 @@ _FORTIFY_FN(poll) int poll(struct pollfd
+- 	return __orig_poll(__f, __n, __s);
+- }
+- 
+--#ifdef _GNU_SOURCE
+-+#if defined(_GNU_SOURCE) && !(defined(_REDIR_TIME64) && _REDIR_TIME64)
+- #undef ppoll
+- _FORTIFY_FN(ppoll) int ppoll(struct pollfd *__f, nfds_t __n, const struct timespec *__s,
+-                              const sigset_t *__m)
+diff --git a/toolchain/fortify-headers/patches/002-strings.h-add-__extension__-mark.patch b/toolchain/fortify-headers/patches/002-strings.h-add-__extension__-mark.patch
+deleted file mode 100644
+index a07bb15..0000000
+--- a/toolchain/fortify-headers/patches/002-strings.h-add-__extension__-mark.patch
++++ /dev/null
+@@ -1,24 +0,0 @@
+-From 9ee4b9bd8df55ebbd5f6426fda4a36e1958b64c5 Mon Sep 17 00:00:00 2001
+-From: Matthias Van Parys <matthias.vanparys@softathome.com>
+-Date: Mon, 10 Jul 2023 14:31:05 +0200
+-Subject: [PATCH] strings.h: Add __extension__ mark to include_next to silence
+- -pedantic
+-
+-Add __extension__ before #include-next in strings.h as was done for all other header files in commits
+-7fd984fcb532be01f68cddc194c09a7ca10c1ea6 and a9ffac8596b094da8563aa5dd5d81c946670afe
+----
+- include/strings.h | 3 +++
+- 1 file changed, 3 insertions(+)
+-
+---- a/include/strings.h
+-+++ b/include/strings.h
+-@@ -16,6 +16,9 @@
+- #ifndef _FORTIFY_STRINGS_H
+- #define _FORTIFY_STRINGS_H
+- 
+-+#ifndef __cplusplus
+-+__extension__
+-+#endif
+- #include_next <strings.h>
+- 
+- #if defined(_FORTIFY_SOURCE) && _FORTIFY_SOURCE > 0 && defined(__OPTIMIZE__) && __OPTIMIZE__ > 0
+diff --git a/toolchain/fortify-headers/patches/003-stdio.h-ignore-Wformat-nonliteral-in-snprintf-and-sp.patch b/toolchain/fortify-headers/patches/003-stdio.h-ignore-Wformat-nonliteral-in-snprintf-and-sp.patch
+deleted file mode 100644
+index 7af51d3..0000000
+--- a/toolchain/fortify-headers/patches/003-stdio.h-ignore-Wformat-nonliteral-in-snprintf-and-sp.patch
++++ /dev/null
+@@ -1,61 +0,0 @@
+-From 793d85b802e8b1a179134056894249c5a0270c72 Mon Sep 17 00:00:00 2001
+-From: Hauke Mehrtens <hauke@hauke-m.de>
+-Date: Sun, 15 Feb 2026 19:03:50 +0100
+-Subject: stdio.h: ignore -Wformat-nonliteral in snprintf and sprintf
+-
+-Some applications might activate -Werror=format-nonliteral when building
+-their application. This breaks fortify headers build. Tell GCC to ignore
+-such warnings for this code.
+-
+-This fixes the libubox and ucode build:
+-```
+-/include/fortify/stdio.h: In function 'snprintf':
+-/include/fortify/stdio.h:101:9: error: format not a string literal, argument types not checked [-Werror=format-nonliteral]
+-  101 |         return __orig_snprintf(__s, __n, __f, __builtin_va_arg_pack());
+-      |         ^~~~~~
+-/include/fortify/stdio.h: In function 'sprintf':
+-/include/fortify/stdio.h:110:17: error: format not a string literal, argument types not checked [-Werror=format-nonliteral]
+-  110 |                 __r = __orig_snprintf(__s, __b, __f, __builtin_va_arg_pack());
+-      |                 ^~~
+-/include/fortify/stdio.h:114:17: error: format not a string literal, argument types not checked [-Werror=format-nonliteral]
+-  114 |                 __r = __orig_sprintf(__s, __f, __builtin_va_arg_pack());
+-      |                 ^~~
+-cc1: all warnings being treated as errors
+-ninja: build stopped: subcommand failed.
+-```
+-
+-Signed-off-by: Hauke Mehrtens <hauke@hauke-m.de>
+----
+- include/stdio.h | 6 ++++++
+- 1 file changed, 6 insertions(+)
+-
+---- a/include/stdio.h
+-+++ b/include/stdio.h
+-@@ -98,7 +98,10 @@ _FORTIFY_FN(snprintf) int snprintf(char
+- 
+- 	if (__n > __b)
+- 		__builtin_trap();
+-+#pragma GCC diagnostic push
+-+#pragma GCC diagnostic ignored "-Wformat-nonliteral"
+- 	return __orig_snprintf(__s, __n, __f, __builtin_va_arg_pack());
+-+#pragma GCC diagnostic pop
+- }
+- 
+- _FORTIFY_FN(sprintf) int sprintf(char *__s, const char *__f, ...)
+-@@ -106,6 +109,8 @@ _FORTIFY_FN(sprintf) int sprintf(char *_
+- 	size_t __b = __builtin_object_size(__s, 0);
+- 	int __r;
+- 
+-+#pragma GCC diagnostic push
+-+#pragma GCC diagnostic ignored "-Wformat-nonliteral"
+- 	if (__b != (size_t)-1) {
+- 		__r = __orig_snprintf(__s, __b, __f, __builtin_va_arg_pack());
+- 		if (__r != -1 && (size_t)__r >= __b)
+-@@ -114,6 +119,7 @@ _FORTIFY_FN(sprintf) int sprintf(char *_
+- 		__r = __orig_sprintf(__s, __f, __builtin_va_arg_pack());
+- 	}
+- 	return __r;
+-+#pragma GCC diagnostic pop
+- }
+- 
+- #ifdef __cplusplus

@@ -2,10 +2,12 @@
 
 That is the libraries a program needs, for the test app's image
 (r4s-services D10), how it keeps the relocations the dynamic loader
-applies (package-tuning D3), and the function a place in it belongs to,
-which names where a ubsan build trapped (weekly-ubsan D3). The first two
-read the program headers alone: a stripped file may have no section
-headers; the last needs them, and the symbol tables they point to.
+applies (package-tuning D3), whether it was linked at a fixed address
+(hardening-baseline D2), and the function a place in it belongs to,
+which names where a ubsan build trapped (weekly-ubsan D3). All but the
+last read the file header and the program headers alone: a stripped
+file may have no section headers; the last needs them, and the symbol
+tables they point to.
 """
 
 import struct
@@ -16,6 +18,12 @@ IDENT = b"\x7fELF\x02"
 # 64-bit little-endian ELF: the header up to e_phnum, a program
 # header, a dynamic entry and a RELA entry.
 ELF_HEADER = struct.Struct("<5s27xQ16xH")
+# The file's type and machine, which follow its identification
+# (e_ident, 16 bytes).
+IDENT_SIZE = 16
+FILE_TYPE = struct.Struct("<HH")
+ET_EXEC = 2
+EM_AARCH64 = 183
 PROGRAM_HEADER = struct.Struct("<I4xQQ8xQ16x")
 DYNAMIC_ENTRY = struct.Struct("<qQ")
 RELA_ENTRY = struct.Struct("<QQq")
@@ -199,3 +207,15 @@ def function(elf: bytes, offset: int) -> str | None:
             label = elf[strings + name : elf.index(b"\0", strings + name)].decode()
             return f"{label}+{address - value:#x}"
     return None
+
+
+def position_dependent(elf: bytes) -> bool:
+    """Return whether an arm64 ELF file is linked at a fixed address.
+
+    That is a program built without PIE (``ET_EXEC``). A PIE program, a
+    shared library and the dynamic loader are ``ET_DYN``, a kernel
+    module is ``ET_REL``; a file for another machine is none of the
+    image's programs.
+    """
+    kind, machine = FILE_TYPE.unpack_from(elf, IDENT_SIZE)
+    return (machine, kind) == (EM_AARCH64, ET_EXEC)

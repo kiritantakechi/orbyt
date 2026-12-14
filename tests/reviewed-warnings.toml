@@ -301,7 +301,7 @@ function = "f2fs_build_file"
 reason = "update_largest_extent keeps ext.len > 0 implying fofs and blk are set: cur_ext's fields are set together when len goes from 0 to 1, largest_ext is only a copy of such a cur_ext, and every read of fofs or blk is under len > 0."
 reviewed = 2026-10-05
 
-# podman 6.1.2, its vendored SQLite 3.53.4
+# podman 6.2.1, its vendored SQLite 3.53.4
 [[warning]]
 package = "podman"
 option = "-Wstringop-overread"
