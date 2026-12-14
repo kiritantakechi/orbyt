@@ -146,6 +146,17 @@ def test_the_certificate_is_issued_for_the_name(certificate: Certs) -> None:
     assert cloudflare.records(cloudflare.account(root), certs.CHALLENGE, "TXT") == ()
 
 
+@spec(CAPABILITY, "Keys on ECDSA P-384", "The keys of an issued certificate")
+def test_the_keys_are_on_p384(certificate: Certs) -> None:
+    router = certificate.router
+    # The account's key, under the directory of the CA it was made for.
+    accounts = router.run(f"find {certs.ACCOUNTS} -name account.key").split()
+    assert accounts
+    for key in (certs.KEY, *accounts):
+        shown = router.run(f"openssl pkey -in {key} -noout -text")
+        assert "ASN1 OID: secp384r1" in shown, key
+
+
 @spec(CAPABILITY, "The web interface over HTTPS", "Served once issued")
 def test_a_lan_client_is_served_the_certificate(certificate: Certs) -> None:
     client = certificate.online.client()

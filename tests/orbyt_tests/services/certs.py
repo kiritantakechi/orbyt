@@ -41,6 +41,8 @@ STATE = f"/etc/acme/{NAME}_ecc"
 # Where acme.sh keeps what it knows of the certificate, the time of its
 # next renewal among it.
 STATE_CONFIG = f"{STATE}/{NAME}.conf"
+# acme.sh's accounts, one directory for each CA.
+ACCOUNTS = "/etc/acme/ca"
 LINKS = "/etc/ssl/acme"
 FULLCHAIN = f"{LINKS}/{NAME}.fullchain.crt"
 KEY = f"{LINKS}/{NAME}.key"

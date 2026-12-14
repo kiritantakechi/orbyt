@@ -2,14 +2,17 @@
 # challenge at Cloudflare with the API token of the secrets, the one dynamic DNS
 # uses. It is off: give the account's address and the certificate's name, in a
 # zone the token may edit, and set enabled to 1. docs/services.md has the
-# templates that serve LuCI with it. The certificate is made anew at each push:
-# its lists hold what this file gives, and nothing a push before left.
+# templates that serve LuCI with it. Its key is ECDSA P-384 (ec384), which
+# acme.sh 3.1.8 makes by default and the only ECDSA size it makes new keys of
+# without --force. The certificate is made anew at each push: its lists hold
+# what this file gives, and nothing a push before left.
 set acme.@acme[0].account_email='you@example.com'
 set acme.router=cert
 delete acme.router
 set acme.router=cert
 set acme.router.enabled='0'
 add_list acme.router.domains='router.example.com'
+set acme.router.key_type='ec384'
 set acme.router.validation_method='dns'
 set acme.router.dns='dns_cf'
 add_list acme.router.credentials='CF_Token="@cloudflare.api_token@"'
