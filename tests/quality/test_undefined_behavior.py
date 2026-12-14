@@ -34,8 +34,12 @@ NOT_SHIPPED = "a ubsan build ships nothing; the register reviews the builds that
 TRAPPED = 128 + 5
 # The kernel keeps fifteen characters of a process's name
 # (TASK_COMM_LEN), "orbyt-ubsan-pro"; the file it maps the trapping
-# address in names the probe whole.
-NAMED = rf"\[[0-9]+\] at pc [0-9a-f]+ in {re.escape(PROBE)}\["
+# address in names the probe whole, and the image's copy of that file
+# the function, the probe's main.
+NAMED = (
+    rf"\[[0-9]+\] at pc [0-9a-f]+ in {re.escape(PROBE)}\[[^]]*\]"
+    r" \(main\+0x[0-9a-f]+\)"
+)
 # The options that define away a class of undefined behavior instead of
 # fixing it.
 MASKING = frozenset(

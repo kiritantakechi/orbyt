@@ -24,12 +24,12 @@ from labgrid import Environment
 from labgrid.util.ssh import sshmanager
 
 from orbyt_tests.device.emu import Emulator
-from orbyt_tests.device.prepare import TARGET_FILE
+from orbyt_tests.device.prepare import DISK_FILE, TARGET_FILE
 from orbyt_tests.device.router import Router
 from orbyt_tests.device.storage import Disk, initialize, wait_mounted
 from orbyt_tests.device.trust import trust_keys
 from orbyt_tests.device.ubsan import PROFILE as UBSAN
-from orbyt_tests.device.ubsan import Traps, report
+from orbyt_tests.device.ubsan import Functions, Traps, report
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -140,17 +140,25 @@ def _fail_on(traps: Traps, when: str) -> None:
 
 
 @pytest.fixture(scope="session")
-def ubsan_traps(booted_router: Router, profile: str) -> Traps | None:
+def ubsan_traps(
+    booted_router: Router,
+    profile: str,
+    emulation_dir: Path,
+    tmp_path_factory: pytest.TempPathFactory,
+) -> Traps | None:
     """Return the watch on undefined-behavior traps in a ubsan build.
 
     Return None in any other build.
 
     A trap while the router booted fails every test that uses the
-    router.
+    router. Each trap names its function, read from the image's file.
     """
     if profile != UBSAN:
         return None
-    traps = Traps(booted_router)
+    functions = Functions(
+        emulation_dir / DISK_FILE, tmp_path_factory.mktemp("ubsan") / "root"
+    )
+    traps = Traps(booted_router, functions)
     _fail_on(traps, "while the router booted")
     return traps
 
