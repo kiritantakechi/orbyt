@@ -1,0 +1,113 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Tue, 15 Dec 2026 02:00:00 +0800
+Subject: [PATCH] fix: keep a wide pointer's metadata with its provenance
+
+ThinCell<dyn Trait> keeps the pointer's metadata, a vtable pointer, at
+the start of its allocation as a usize, and rebuilds the wide pointer
+from it through FatPtr's union. A pointer stored as an integer loses
+its provenance, so the rebuilt pointer's metadata is no valid vtable
+pointer, which is undefined behaviour: Miri stops at the first borrow
+of an unsized cell ("expected a vtable pointer"), test_cast_back's in
+tests/unsync.rs and tests/sync.rs, as the comment in inner_ptr expected.
+
+Keep the metadata as MaybeUninit<usize>, in the allocation and in
+FatPtr: a copy of a MaybeUninit carries its bytes' provenance, and a
+slice's length is unaffected. Under Miri the unit tests and
+tests/unsync.rs pass; natively every test passes as before.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ src/fat_ptr.rs |  5 ++++-
+ src/lib.rs     | 21 +++++++++------------
+ 2 files changed, 13 insertions(+), 13 deletions(-)
+
+diff --git a/src/fat_ptr.rs b/src/fat_ptr.rs
+index cfd2fab..9dab694 100644
+--- a/src/fat_ptr.rs
++++ b/src/fat_ptr.rs
+@@ -1,3 +1,5 @@
++use std::mem::MaybeUninit;
++
+ #[repr(C)]
+ union FatPtrUnion<T: ?Sized> {
+     ptr: *const T,
+@@ -8,7 +10,8 @@ union FatPtrUnion<T: ?Sized> {
+ #[repr(C)]
+ pub struct FatPtr {
+     pub ptr: *mut (),
+-    pub metadata: usize,
++    /// The metadata's bytes with their provenance, which a vtable pointer needs.
++    pub metadata: MaybeUninit<usize>,
+ }
+ 
+ pub const fn is_sized<T: ?Sized>() -> bool {
+diff --git a/src/lib.rs b/src/lib.rs
+index dfeecb3..6c73184 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -19,7 +19,7 @@ macro_rules! thin_cell {
+             cell::UnsafeCell,
+             fmt::{self, Debug, Display},
+             marker::PhantomData,
+-            mem::ManuallyDrop,
++            mem::{ManuallyDrop, MaybeUninit},
+             ops::{Deref, DerefMut},
+             ptr::NonNull,
+         };
+@@ -31,9 +31,10 @@ macro_rules! thin_cell {
+         /// This should not be used except in unsize coercion solely as a type.
+         #[repr(C)]
+         pub struct Inner<T: ?Sized> {
+-            // metadata MUST be at offset 0 so that `*mut Inner<T>` is also a valid `*mut usize`
+-            // points to the metadata
+-            metadata: usize,
++            // metadata MUST be at offset 0 so that `*mut Inner<T>` is also a valid
++            // `*mut MaybeUninit<usize>` that points to the metadata. `MaybeUninit` keeps a
++            // vtable pointer's provenance, which a `usize` would drop.
++            metadata: MaybeUninit<usize>,
+             state: State,
+             data: UnsafeCell<T>,
+         }
+@@ -69,7 +70,7 @@ macro_rules! thin_cell {
+             /// Creates a new `ThinCell` wrapping the given data.
+             pub fn new(data: T) -> Self {
+                 let alloc = Box::new(Inner {
+-                    metadata: 0,
++                    metadata: MaybeUninit::new(0),
+                     state: State::new(),
+                     data: UnsafeCell::new(data),
+                 });
+@@ -151,12 +152,8 @@ macro_rules! thin_cell {
+                     // SAFETY: pointer returned by `self.ptr` is valid, and `metadata` is at offset
+                     // 0 of `Inner<T>`, which is guaranteed by `repr(C)` and the definition of
+                     // `Inner<T>`
+-                    let metadata = unsafe { *(ptr as *const usize) };
++                    let metadata = unsafe { *(ptr as *const MaybeUninit<usize>) };
+ 
+-                    // Miri will complain about this:
+-                    // - https://github.com/thepowersgang/stack_dst-rs/issues/14
+-                    // - https://github.com/uazu/stakker/blob/5821c30409c19ca9167808b669c928c94bc5f177/src/queue/flat.rs#L14-L17
+-                    // But this should be sound as per Rust's fat pointer and metadata construction
+                     FatPtr { ptr, metadata }.into_ptr()
+                 }
+             }
+@@ -356,7 +353,7 @@ macro_rules! thin_cell {
+                 let FatPtr { ptr, metadata } = FatPtr::from_ptr::<Inner<U>>(fat_ptr);
+ 
+                 // SAFETY: `Inner` is `repr(C)` and has `metadata` at offset 0
+-                unsafe { *(old_ptr as *mut usize) = metadata };
++                unsafe { *(old_ptr as *mut MaybeUninit<usize>) = metadata };
+ 
+                 ThinCell {
+                     // SAFETY: `ptr` is valid as it comes from `self`
+@@ -585,7 +582,7 @@ macro_rules! thin_cell {
+                     unsafe { *ptr_ref }
+                 } else {
+                     // UNSIZED CASE: Read metadata
+-                    let metadata = unsafe { *(ptr as *const usize) };
++                    let metadata = unsafe { *(ptr as *const MaybeUninit<usize>) };
+                     FatPtr { ptr, metadata }.into_ptr()
+                 }
+             }

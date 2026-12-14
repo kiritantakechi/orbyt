@@ -1,12 +1,13 @@
 # Tasks
 
-## 1. The workspace and its package (design D1, D6)
+## 1. The workspace and its package (design D1, D6, D7)
 
 - [x] 1.1 `crates/`: the workspace, its lints and `Cargo.lock`; `orbyt-daemon`.
 - [x] 1.2 `feed/utils/orbyt-daemons`: both daemons from the workspace, xterm.js from npm with its hashes.
 - [x] 1.3 The quality shell's Rust; `rustfmt` and `clippy` in `just check`, `rustfmt` in `just fmt`, the crates' tests in `just unit-test`; `docs/conventions.md`.
+- [x] 1.4 The dependencies reviewed in `docs/supply-chain/orbyt-daemons.md`; thin-cell carried with its fix in `crates/vendor`, written up in `docs/patches.md`, and build/upstream-pinning's checks of it; compio's `macros` feature off.
 
-  Verify: `just check` and `just unit-test` pass in the quality shell; the workspace builds for `aarch64-unknown-linux-musl` with OpenWrt's Rust 1.100.1, as the package's `cargo install --locked` does.
+  Verify: `just check` and `just unit-test` pass in the quality shell; the workspace builds for `aarch64-unknown-linux-musl` with OpenWrt's Rust 1.100.1, as the package's `cargo install --locked` does; RustSec, cargo-deny and cargo-vet's imports as the review records them; thin-cell's tests under Miri with its patch.
 
 ## 2. The terminal (design D2, D3)
 

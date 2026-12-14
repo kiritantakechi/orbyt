@@ -52,8 +52,14 @@ ksmbd's init script, at the end of its start, opens one `orbyt-discovery` instan
 
 `just check` runs `rustfmt` everywhere and `clippy` with every warning an error on Linux, and `just unit-test` runs the crates' tests on Linux before the harness's; the daemons build for Linux alone, so macOS reports clippy skipped. Both use the quality shell's Rust, the workspace's minimum. cargo looks for its subcommands in `CARGO_HOME`'s `bin` before `PATH`, where rustup's proxies stand on CI's runners: the checks give cargo a home of the workspace's own.
 
+### D7. The dependencies reviewed, one carried with a fix
+
+Every crate comes from crates.io at the version `Cargo.lock` pins, checked by its checksum, and `docs/supply-chain/orbyt-daemons.md` reviews them: versions, publishers and public audits, advisories, `unsafe`, build scripts and licences. compio's helper crates have no outside audit; their tests under Miri found undefined behaviour in thin-cell, which every compio operation goes through. thin-cell is carried with a fix, `crates/vendor/thin-cell` built through `[patch.crates-io]`, until a release has it; the build tests fail if the copy falls out of the build. compio's unused `macros` feature is off.
+
+Alternatives (the maintainer's choice, 2026-12-14): reporting the fault alone would leave it in every build until a release; tokio, the most audited runtime, would mean rewriting both daemons' I/O, on a runtime the maintainer did not ask for.
+
 ## Risks / Trade-offs
 
 - A browser that cannot reach the web server's ubus endpoint, as behind a proxy that buffers responses, sees no output: the heartbeat keeps a stream that is open from timing out, not one that is buffered.
 - The announcer answers on the interfaces ksmbd serves alone; a share served on more than the LAN would be announced there too.
-- The workspace's dependencies come from crates.io at the build, as every Rust package of OpenWrt's does; `Cargo.lock` pins them.
+- The workspace's dependencies come from crates.io at the build, as every Rust package of OpenWrt's does; `Cargo.lock` pins them. thin-cell's copy is ours to drop once a release has the fix, and compio's crates are reviewed by no one else.
