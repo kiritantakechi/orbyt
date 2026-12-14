@@ -268,6 +268,9 @@
           sops
           age
           gitleaks
+          # the web pages drawn in a browser (general-tests D5): Playwright, a
+          # Python dependency of the tests, drives it by its path
+          chromium
         ])
         ++ testSsh pkgs;
 
