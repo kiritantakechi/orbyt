@@ -1,0 +1,25 @@
+[package]
+name = "orbyt-discovery"
+description = "Announces the router's file share to Windows (WS-Discovery) and Apple devices (mDNS/DNS-SD)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+compio = { workspace = true, features = ["io", "net"] }
+futures-channel.workspace = true
+futures-util.workspace = true
+httparse.workspace = true
+lexopt.workspace = true
+log.workspace = true
+orbyt-daemon.workspace = true
+quick-xml.workspace = true
+rustix = { workspace = true, features = ["net", "rand"] }
+socket2.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

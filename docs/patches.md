@@ -710,18 +710,6 @@ What the patches do: one patch per fault, each the smallest change that removes 
 
 Verification log: 2026-10-05, on the VM, with the R6S's `-O3` build run through the image's musl loader. The array whose subscript unsets it and makes it indexed expands to nothing, in a function and at global scope, where the unpatched shell printed another element or crashed; arrays, groups, subshells, functions, posix mode through a redirection word, and `pushd` with `--9223372036854775808` and `--1` behave as before or fail with bash's own errors. The interactive cases (`PS2`, completion) were not run.
 
-### wsdd2: the random seed without overflow
-
-Patch: `patches/packages/0005-wsdd2-seed-without-overflow.patch` (adds the package patch `020-wsd-seed-without-overflow.patch`), for openwrt/packages: wsdd2's own repository, github.com/Netgear/wsdd2, is gone, and openwrt/packages builds it from its mirror.
-
-Problem: `set_seed()` folds the endpoint's UUID into its seed by shifting the first 16 bits of each pair left by 16 as an `int`. For a value of 0x8000 or more, as half of all UUIDs have, the result does not fit in an `int`, which is undefined behavior. It also has `time()` write a `time_t` into an `unsigned long`, which is too small for it on a 32-bit target with a 64-bit `time_t`, as musl's are.
-
-Why it matters here: the `ubsan` profile's fifth run trapped here: wsdd2 trapped on almost every start, and procd started it again, through every suite.
-
-What the patch does: the shift is done as `unsigned long`, and the seed takes `time()`'s result. `srand48()` takes the low 32 bits of its seed, which stay the same.
-
-Verification log: see the `ubsan` run in `docs/undefined-behavior.md`.
-
 ### podman: equal database paths matched without resolving them
 
 Patch: `patches/packages/0006-podman-match-equal-database-paths-without-resolving-.patch` (adds the podman patch `utils/podman/patches/020-libpod-match-equal-database-paths-without-resolving-them.patch`), for podman, carried by openwrt/packages until then.
@@ -914,42 +902,6 @@ What the patch does: the instance is respawned without a limit, five seconds aft
 
 Verification log: 2026-11-28, on the emulated R4S, before the patch, the edge's addresses held back by the resolver: the connector ended with "Couldn't resolve SRV record" 30 s after each start, procd started it again five times, logged "Instance cloudflared::cloudflared s in a crash loop 6 crashes" three and a half minutes after the first start, and no connector ran from then on. With the patch, on the image: the connector was started more than six times while the names did not resolve, and dialed the edge once they did ("Dialed after its names could not be resolved").
 
-### ttyd: the server respawned
-
-Patch: `patches/packages/0028-ttyd-respawn-the-server.patch`, for openwrt/packages.
-
-Problem: the init script asks procd for no respawn. A ttyd that ends, killed or crashed, stays down until the service is started by hand or the router restarts.
-
-Why it matters here: services/web-terminal requires the terminal back after its server ends (lan-services D4): it is what an administrator reaches for when something else is already wrong.
-
-What the patch does: the instance is respawned, with procd's defaults. `PKG_RELEASE` goes to 2.
-
-Verification log: 2026-11-29, on the emulated R4S, before the patch: `kill -9` of ttyd; ten seconds later procd's service list showed the instance not running, exit code 137, and it stayed so until the init script was started by hand. With the patch, on the image: a killed server is another process within seconds and a LAN client holds a session again ("The server killed").
-
-### ttyd: an instance follows its interface's device
-
-Patch: `patches/packages/0029-ttyd-follow-the-device-of-an-instance-s-interface.patch`, for openwrt/packages.
-
-Problem: an instance on a logical interface (`@lan`, the default configuration's) is started with that interface's device, and ttyd binds its listening socket to the device. netifd makes a bridge anew when its interface goes down and up; the socket stays bound to the device that is gone: the port is still listed as listening and every connection to it is refused, until ttyd is restarted. And an instance whose interface has no device when the script runs is started with no `-i` at all, on every address of the system.
-
-Why it matters here: services/web-terminal requires the terminal on the LAN after the LAN's interface was set up anew, and on the LAN alone (lan-services D6).
-
-What the patch does: the script names the device as the instance's `netdev` and reloads on the interface's events, so that procd restarts an instance whose device has another index; it starts no such instance while its interface has no device, and the interface's trigger starts it once there is one. `PKG_RELEASE` goes to 3.
-
-Verification log: 2026-11-29, on the emulated R4S, before the patch: after `ubus call network.interface.lan down` and `up`, br-lan's index had gone from 5 to 27; the same ttyd process was listed as listening on 10.0.0.1:7681 and refused connections from a LAN client and from the router itself, while ports 22 and 80 answered; a restart of ttyd brought the terminal back. With the patch, on the image: after the same down and up the server is another process, listening on the LAN's address, and a LAN client holds a session ("After the LAN was set up anew").
-
-### ttyd: restarted on a changed certificate
-
-Patch: `patches/packages/0030-ttyd-restart-an-instance-whose-certificate-changed.patch`, for openwrt/packages.
-
-Problem: ttyd reads an instance's certificate and key when it starts. A pair issued anew or renewed afterwards is not served: the instance goes on with the certificate it started with until that expires in the browser.
-
-Why it matters here: an operator gives the terminal the web server's ACME certificate, which is renewed every few weeks, and services/web-terminal requires the renewed one served without a restart by hand (lan-services D8).
-
-What the patch does: the script names the pair as the instance's files and reloads on the ACME wrapper's `acme.issue` and `acme.renew` events, as uhttpd's does (`patches/openwrt/0057`): procd restarts the instance whose files changed. `PKG_RELEASE` goes to 4.
-
-Verification log: 2026-11-29, on the emulated R4S, before the patch, uhttpd and a TLS instance of ttyd on one PEM pair: after the pair's files were replaced and `acme.renew` sent, port 443 served the new certificate and ttyd's port the old one, ttyd's processes unchanged. With the patch, on the image: the TLS instance serves the new pair's certificate after the event, and the plain instance is the process it was ("A new certificate").
-
 ### nlbwmon: the daemon respawned
 
 Patch: `patches/packages/0031-nlbwmon-respawn-the-daemon.patch`, for openwrt/packages.
@@ -1009,30 +961,6 @@ Why it matters here: a redial takes a few seconds from the WAN's going down to i
 What the patch does: on `ifup` the script stops the service's updater, sleeps a second and starts it, the sequence it already had for an `ifupdate` with new addresses, which now takes the same path; the pause is for the updater that ends, whose exit handler removes the section's data files. Where no updater runs, the stop does nothing. `PKG_RELEASE` goes to 5. The cost is a second in netifd's hotplug queue for each service at its interface's `ifup`.
 
 Verification log: 2026-11-30, on the emulated R4S, before the patch. On four loaded cores, as a slow CI runner has them, the WAN came up at 03:10:50 after a redial; 72 s later the A service's log ended at the wait it began before the redial, with no stop and no start, while the AAAA service's log held its stop at 03:10:56 and its start at 03:11:38. Unloaded, with the script run for `ifup` of `wan` alone and the A record on another address (`tests/services/test_dynamic_dns.py`, `test_an_ifup_alone_has_the_record_checked`), the record was not written and the A service's log showed no stop and no start. With the patch, the same day: the services suite and the reviewed-warnings register's tests passed on the R4S (86 passed, 2 skipped), the dynamic DNS module and the register's on the R6S (16 passed, 2 skipped), 49 warnings of the register's kinds in each build, as before. On the four loaded cores the module passed twice (11 passed); in the run whose logs were read from the router, the WAN came up at 05:51:30, the A service's updater was stopped at 05:51:54 and started at 05:52:01, and the record held the new address at 05:52:44, 74 s after the WAN came up.
-
-### ttyd: the origin checked without an unset port
-
-Patch: `patches/packages/0036-ttyd-no-unset-port-or-overlapping-copy-in-the-origin.patch` (adds the package patch `101-protocol-no-unset-port-or-overlapping-copy-in-the-origin-check.patch`), for tsl0922/ttyd, carried by openwrt/packages until then.
-
-Problem: with `--check-origin` (the `check_origin` option), ttyd takes a WebSocket connection only when its `Origin` header names the host its `Host` header does. `check_host_origin()` takes the origin's port from `lws_parse_uri()`, which sets it for a scheme it knows (http, https, ws, wss) or a port the origin names and leaves it as it is otherwise: for an origin such as `null`, which a browser sends from a sandboxed frame or a local file, ttyd read an uninitialized `int`, and whether such an origin matched depended on what the stack held. It also wrote the origin as a host with `sprintf()` into the buffer its address points into, a copy between overlapping objects. ttyd's main branch has both (2922cb8, with `snprintf()`).
-
-Why it matters here: the image ships ttyd (services/web-terminal), and its LuCI page offers the option. Since the bump of 2026-11-30, with libwebsockets 5.1.0, GCC sees under LTO that `lws_parse_uri()` can leave the port unset: the R6S's build warned (`-Wmaybe-uninitialized` in `callback_tty`, `src/protocol.c`, run 46534834860), and undefined behavior is fixed, never reviewed.
-
-What the patch does: the port starts at -1, and an origin that leaves it unset, or names a negative one, is refused: the page's own origin is http or https, and has a port. The origin as a host is written with `snprintf()` to a buffer of its own. An origin with a scheme lws knows, or with a port, is checked as before. `PKG_RELEASE` goes to 5.
-
-Verification log: 2026-12-01, ttyd 1.7.7 compiled for each board's CPU with the build's flags and LTO (GCC 15.3.0, musl 1.2.6 and its fortify headers, libwebsockets 5.1.0's headers) and linked with `lws_parse_uri()`'s source: without the patch, GCC warns of `port` at `protocol.c:59`, inlined into `callback_tty` at line 223, as the build did, for the R4S too; with it, of nothing. On the host, `check_host_origin()` with `lws_parse_uri()` and a stand-in for the headers answers 16 pairs of `Origin` and `Host` the same before and after the patch (default and other ports, another host, `null`, `file://`, an unknown scheme, no header), and Valgrind finds the uninitialized read before the patch and none after.
-
-### ttyd: serving on with libwebsockets 5.1
-
-Patch: `patches/packages/0037-ttyd-serve-on-with-libwebsockets-5.1.patch` (adds the package patch `102-server-turn-the-service-loop-until-the-server-exits.patch`), for tsl0922/ttyd, carried by openwrt/packages until then.
-
-Problem: ttyd hands libwebsockets its libuv loop as a foreign loop and runs it with a single `lws_service()` call, which libwebsockets 4 returned from only once a signal had stopped the loop. libwebsockets 5.1 runs one turn of a libuv loop per call (`UV_RUN_ONCE`, as with libev's `EVRUN_ONCE`), so ttyd destroys its context and exits, with status 0, right after it begins to listen. openwrt/packages updated libwebsockets to 5.1.0 (2026-11-09) and left ttyd at 1.7.7; ttyd's main branch calls `lws_service()` once too.
-
-Why it matters here: services/web-terminal. With the bump of 2026-11-30, ttyd on the R6S exited a moment after "Listening on port: 7681", procd restarted it until it declared a crash loop, and every web-terminal test failed at its setup: "no the terminal served at port 7681 within 120 s" (run 46534834860).
-
-What the patch does: `lws_service()` is called until the server is asked to exit (`force_exit`, which its signal handler sets) or libwebsockets returns a negative value, its sign that the loop is done. With libwebsockets 4 the first call still returns only once a signal has stopped the loop, and the server then exits as before. `PKG_RELEASE` goes to 6.
-
-Verification log: 2026-12-01, on the host, ttyd 1.7.7 with OpenWrt's patch and 0036's, built against libwebsockets 5.1.0 with libuv and OpenSSL, its static library first, as ttyd's CMake takes it: without the patch, ttyd exits with status 0 at once and its page never answers; with it, it serves its page and `/token` (HTTP 200), uses no CPU time while idle for 6 s, and exits with status 0 on SIGTERM.
 
 ### miniupnpd: no PCP pinhole to a port below 1024
 
@@ -1215,18 +1143,6 @@ Why it matters here: the image's connector writes no log file (`patches/packages
 What the patch does: the page is LuCI's own view of a service's lines in the system log (`tools.views.LogreadBox`), as luci-app-acme's log page is, with that view's filters in place of the page's own; the ACL reads the log in place of the file.
 
 Verification log: 2026-11-28, on the emulated R4S: `ubus call file read` of a 200 kB file gave its content, of a 300 kB file "Operation not supported". With the patch, in a browser on the emulated R4S, the Log tab showed the connector's 66 lines of the system log, each of its tag, with LuCI's filters above them.
-
-### luci-app-ttyd: the terminal page follows its scheme
-
-Patch: `patches/luci/0005-luci-app-ttyd-show-the-instance-of-the-page-s-scheme.patch`, for openwrt/luci.
-
-Problem: the terminal page frames the first ttyd instance, over HTTPS if that instance has `ssl` set and over plain HTTP otherwise, whatever the page itself was opened over. A browser loads no plain HTTP frame into a page opened over HTTPS (Mixed Content): with the default instance, the terminal page of a web interface opened over HTTPS is an empty frame, with nothing said about why. The configuration page keeps a list of instances; the terminal page knows the first alone.
-
-Why it matters here: the web interface is served over HTTPS as well as HTTP, with a publicly trusted certificate once the operator has one (services/certificates), and services/web-terminal requires the terminal's page to show the terminal of the page's scheme or say what it cannot show (lan-services D7).
-
-What the patch does: the page shows, among the enabled instances, the first that is served over the scheme the page was opened with. Where there is none, a page opened over HTTP frames an HTTPS instance, as before, and a page opened over HTTPS says that it cannot show a terminal served over plain HTTP and links to it in a tab of its own. An instance on a UNIX socket or a random port is passed over unless it has a URL of its own. The two new strings are in the template and the Simplified Chinese catalogue.
-
-Verification log: 2026-11-29, in a browser against the emulated R4S, before the patch: over HTTP the page shows the terminal, a frame at `http://<host>:7681/`. The HTTPS half could not be seen in that browser, which opens no page whose certificate the Mac does not trust and reaches the router by a loopback address, which the rule exempts. The patched view's choice, run under node over the cases (a plain instance, a TLS one, both, a disabled one, a UNIX socket, a random port, a URL of its own, each under both schemes), is the one described above. With the patch, in the browser against the emulated R4S over HTTP: the page shows the terminal in its frame, and the image's own view, asked there for a page opened over HTTPS, chooses the TLS instance where there is one and otherwise the notice; the notice's markup, put in the page by hand, shows the two strings in Simplified Chinese with the link.
 
 ### luci-app-upnp: mappings listed whose rules count packets
 

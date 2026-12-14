@@ -1,0 +1,22 @@
+[package]
+name = "orbyt-terminal"
+description = "Shells on pseudo-terminals as ubus objects, for LuCI's terminal page"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+compio = { workspace = true, features = ["async-fd", "io", "net", "process"] }
+futures-channel.workspace = true
+futures-util.workspace = true
+lexopt.workspace = true
+log.workspace = true
+orbyt-daemon.workspace = true
+rustix = { workspace = true, features = ["process", "pty", "rand", "termios"] }
+thiserror.workspace = true
+
+[lints]
+workspace = true

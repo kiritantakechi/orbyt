@@ -14,3 +14,5 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 /tests/.reports/
+# cargo's builds of the Rust daemons (crates/), outside a firmware build
+/crates/target/

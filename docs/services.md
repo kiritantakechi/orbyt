@@ -154,6 +154,8 @@ chown alice:alice /mnt/data/shares
 
 More shares go under `/mnt/data/shares` in `/etc/config/ksmbd` (or LuCI's Network Shares).
 
+While the shares are served, the router announces them on the LAN, so that Windows lists it under Network (WS-Discovery) and Finder under Locations (mDNS and DNS-SD, `_smb._tcp`), by its host name and ksmbd's workgroup. The announcer, `orbyt-discovery`, is an instance of ksmbd's service on each interface it serves, started and stopped with it (packages 0057), and runs as a user of its own without any privilege (below). A host that does not find the router connects all the same: `\\10.0.0.1\shares` on Windows, `smb://10.0.0.1/shares` on a Mac.
+
 ## VPN
 
 Two ways in, each an fw4 zone of its own that forwards to `lan`, `podman` and `wan` and rejects input to the router itself but DNS (so SMB, SSH and LuCI stay LAN-only): its zone takes TCP and UDP port 53 and nothing else (`98-orbyt-vpn-dns`), and the router answers the LAN's names (`client.lan`) as it does on the LAN. A VPN's device reaches the containers at their addresses on podman's network (10.0.10.0/24), as a LAN host does (`99-orbyt-vpn-containers`); the containers open nothing towards either.
@@ -181,7 +183,7 @@ A service updates its record when the WAN comes up and when its address changes,
 
 ## Key exchange
 
-The router's TLS is OpenSSL's (key-exchange): the web server and uclient-fetch through ustream-ssl, apk, curl, wget and ttyd all use it, and mbedTLS, OpenWrt's default, is not in the image. Each offers and takes X25519MLKEM768 first, the hybrid of X25519 and ML-KEM-768, so that traffic recorded now cannot be read once a quantum computer breaks X25519: a browser that offers it gets it from LuCI over HTTPS, and a server that takes it gets it from the release sync, dynamic DNS and acme.sh. A peer without it still connects, over X25519. SSH takes mlkem768x25519-sha256, which OpenSSH asks for first since 10.0, and sntrup761x25519-sha512, OpenSSH 9's first choice. Signatures are not post-quantum: the certificates and the host key are what they were. tailscaled, cloudflared and honk keep TLS of their own.
+The router's TLS is OpenSSL's (key-exchange): the web server and uclient-fetch through ustream-ssl, apk, curl and wget all use it, and mbedTLS, OpenWrt's default, is not in the image. Each offers and takes X25519MLKEM768 first, the hybrid of X25519 and ML-KEM-768, so that traffic recorded now cannot be read once a quantum computer breaks X25519: a browser that offers it gets it from LuCI over HTTPS, and a server that takes it gets it from the release sync, dynamic DNS and acme.sh. A peer without it still connects, over X25519. SSH takes mlkem768x25519-sha256, which OpenSSH asks for first since 10.0, and sntrup761x25519-sha512, OpenSSH 9's first choice. Signatures are not post-quantum: the certificates and the host key are what they were. tailscaled, cloudflared and honk keep TLS of their own.
 
 ## Certificates
 
@@ -224,23 +226,9 @@ The tests show the router's part against a stand-in that records the dial and an
 
 ## The terminal
 
-The router's shell is in the web interface, under Services → Terminal: ttyd, on port 7681 of the LAN's address alone, and refused from the internet as every other port is. A session begins at the system's login, as one over SSH does: `root` and root's password, and until a password is set, `root` alone. Set one before anyone else is on the LAN (System → Administration).
+The router's shell is in the web interface, under Services → Terminal: a root shell for whoever is logged in to the web interface, with no login of its own. The page draws it with xterm.js; `orbyt-terminal`, a daemon of Orbyt's own, runs the shell on a pseudo-terminal behind the web server's ubus endpoint, which checks the page's session on every call, as it does for every other page. The terminal has no port of its own: it is wherever the web interface is, over the page's own scheme and certificate, and so behind whatever guards the web interface, a Cloudflare Access policy included. Anyone who can log in to the web interface gets root's shell: set root's password before anyone else is on the LAN (System → Administration).
 
-The terminal is served over plain HTTP, and its page shows it when the web interface itself was opened over HTTP. A browser loads nothing served over plain HTTP into a page opened over HTTPS: there the page says so and links to the terminal in a tab of its own. To have the terminal inside a web interface served over HTTPS, give it a second instance with the certificate the web server has (Certificates above), in a template beside the web server's, `uci/ttyd.uci.tmpl`:
-
-```
-set ttyd.tls=ttyd
-set ttyd.tls.interface='@lan'
-set ttyd.tls.command='/bin/login'
-set ttyd.tls.port='7682'
-set ttyd.tls.ssl='1'
-set ttyd.tls.ssl_cert='/etc/ssl/acme/router.example.com.fullchain.crt'
-set ttyd.tls.ssl_key='/etc/ssl/acme/router.example.com.key'
-```
-
-The page then shows the instance of the scheme it was opened with, and the terminal takes a renewed certificate up as the web server does. The certificate the router signs itself for the web interface is not one ttyd reads.
-
-The terminal's server is restarted when it ends, and follows the LAN's interface when that is set up anew (patches to the package's init script, `docs/patches.md`).
+The daemon sends a terminal's output only while its page follows it, and no more than 256 KiB ahead of what the page has drawn, so a page that stops drawing holds the shell back instead of filling the router's memory. A terminal ends when its shell exits, when its page closes it, and 30 seconds after its page stopped following it, so a page that lost its connection can follow it again (Connect again); a page loaded anew opens a new one. The router runs at most eight terminals at once. When the shell exits the page says that the terminal ended; the shell's own status is not shown, as BusyBox's login, which starts it, always ends with 0. procd restarts the daemon when it ends, which ends the terminals it ran.
 
 ## Traffic by device
 
@@ -284,5 +272,6 @@ The daemons that face the network run with the privileges they need alone, which
 | honk | root | `CAP_BPF`, `CAP_PERFMON`, `CAP_NET_ADMIN`, `CAP_NET_RAW`, `CAP_NET_BIND_SERVICE`, `CAP_SYS_ADMIN` |
 | tailscaled | root | `CAP_NET_ADMIN`, `CAP_NET_RAW`, `CAP_NET_BIND_SERVICE` |
 | cloudflared | `cloudflared` | none |
+| orbyt-discovery | `orbyt-discovery` | none |
 
 `grep -E '^(Uid|Cap|NoNewPrivs)' /proc/$(pidof honk-core)/status` shows what one holds; procd's process id for the service is the jail's, whose child is the daemon. Tailscale SSH, which needs the capabilities to switch users, is not set up; turning it on means adding `CAP_SETUID` and `CAP_SETGID` to tailscaled's set. A locally managed tunnel keeps its files in `/etc/cloudflared`, which the connector's group reads.

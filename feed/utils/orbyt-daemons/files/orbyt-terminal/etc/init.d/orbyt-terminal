@@ -1,0 +1,20 @@
+#!/bin/sh /etc/rc.common
+# orbyt-terminal: the shells of LuCI's terminal page, over ubus (rust-daemons D3).
+
+# shellcheck disable=SC2034 # read by /etc/rc.common
+START=95
+# shellcheck disable=SC2034
+STOP=10
+# shellcheck disable=SC2034
+USE_PROCD=1
+
+# Each terminal starts root's login without a password: the page's LuCI
+# session, which uhttpd and rpcd checked, is the login. login gives root's shell
+# from /etc/passwd, its environment and its home; setsid makes the terminal the
+# shell's controlling terminal, as the daemon spawns it without one.
+start_service() {
+	procd_open_instance
+	procd_set_param command /usr/bin/orbyt-terminal --syslog -- /usr/bin/setsid -c /bin/login -f root
+	procd_set_param respawn
+	procd_close_instance
+}

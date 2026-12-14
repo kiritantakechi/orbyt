@@ -19,7 +19,13 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from orbyt_tests import spec
-from orbyt_tests.device.pages import LUCI_EINAT, LUCI_ORBYT, LUCI_TAILSCALE, page_answer
+from orbyt_tests.device.pages import (
+    LUCI_EINAT,
+    LUCI_ORBYT,
+    LUCI_TAILSCALE,
+    ORBYT_TERMINAL,
+    page_answer,
+)
 from orbyt_tests.device.router import ACCESS_DENIED, NULL_SESSION
 from orbyt_tests.model.repository import FEED_DIR, TESTS_DIR
 from orbyt_tests.sandbox.oci import extract_root
@@ -50,10 +56,20 @@ TRANSLATED = re.compile(r"""\b_\(\s*(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")"
 # An operation of a backend in ubus's verbose list: its name and
 # arguments, one to a line.
 OPERATION = re.compile(r'^\s+"(\w+)":\{', re.MULTILINE)
-# The test modules, one directory below the tests' root, and the call
-# that reaches a backend as a page does.
+# The one stylesheet a page links: the terminal's emulator's, which
+# draws the terminal's cells alone (rust-daemons D2).
+EMULATOR_STYLESHEET = (
+    "E('link', { 'rel': 'stylesheet', 'href': L.resource(EMULATOR_STYLESHEET) })"
+)
+EMULATOR_PAGE = "htdocs/luci-static/resources/view/orbyt/terminal.js"
+# What a page may do with an object a daemon makes for each of its
+# sessions, below the daemon's own: follow it.
+SUBSCRIBE = ":subscribe"
+# The test modules, one directory below the tests' root, and the calls
+# that reach an object as a page does: a backend's answer, or any call
+# in the session of a LuCI login.
 TEST_MODULES = "*/test_*.py"
-CALLED_AS_A_PAGE = "page_answer("
+CALLED_AS_A_PAGE = ("page_answer(", "luci_session(")
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,13 +78,22 @@ class App:
 
     ``backend`` is its ubus object, ``reading`` the operation its first
     page reads, ``configurations`` the uci configurations its settings
-    edit.
+    edit, ``daemons`` the objects of its software's own daemons that a
+    page calls itself, each with an object of each of its sessions
+    below it.
     """
 
     software: str
     backend: str
     reading: str
     configurations: frozenset[str]
+    daemons: frozenset[str] = frozenset()
+
+    @property
+    def objects(self) -> frozenset[str]:
+        """Return the objects the app's grant names."""
+        sessions = {f"{daemon}.*" for daemon in self.daemons}
+        return frozenset({self.backend, *self.daemons, *sessions})
 
     @property
     def package(self) -> str:
@@ -102,7 +127,13 @@ class App:
 
 
 APPS = (
-    App("orbyt", LUCI_ORBYT, "slots", frozenset({"orbyt-ab", "orbyt-sync"})),
+    App(
+        "orbyt",
+        LUCI_ORBYT,
+        "slots",
+        frozenset({"orbyt-ab", "orbyt-sync"}),
+        frozenset({ORBYT_TERMINAL}),
+    ),
     App("tailscale", LUCI_TAILSCALE, "status", frozenset()),
     App("einat", LUCI_EINAT, "status", frozenset({"einat"})),
 )
@@ -150,29 +181,44 @@ def _grant(app: App) -> dict[str, Any]:
     return json.loads(app.grant.read_text(encoding="utf-8"))
 
 
-def _operations(router: Router, app: App) -> set[str]:
-    """Return the app's backend's operations, as ubus lists them."""
-    return set(OPERATION.findall(router.run(f"ubus -v list {app.backend}")))
+def _operations(router: Router, path: str) -> set[str]:
+    """Return the operations of ``path``, as ubus lists them."""
+    return set(OPERATION.findall(router.run(f"ubus -v list {path}")))
 
 
-def _granted(app: App) -> set[str]:
-    """Return the operations of the app's backend its grant names."""
+def _granted(app: App) -> dict[str, set[str]]:
+    """Return the operations the app's grant names, by object.
+
+    That is of each object its pages call: the backend and the
+    software's daemons. A session's object below a daemon is followed,
+    not called; the grant names its subscription alone.
+    """
     grants = _grant(app)[app.package]
     return {
-        operation
-        for kind in ("read", "write")
-        for operation in grants[kind].get("ubus", {}).get(app.backend, [])
+        path: {
+            operation
+            for kind in ("read", "write")
+            for operation in grants[kind].get("ubus", {}).get(path, [])
+        }
+        for path in {app.backend, *app.daemons}
     }
 
 
-def _calling(app: App) -> list[str]:
-    """Return the test modules calling the app's backend as a page does.
+def _calling(path: str) -> list[str]:
+    """Return the test modules calling ``path`` as a page does.
 
-    A module names the backend by its constant, LUCI_<SOFTWARE>.
+    A module names the object by its constant in device.pages: a
+    backend's LUCI_<SOFTWARE>, a daemon's after its own name.
     """
-    constant = app.backend.upper().replace(".", "_")
-    texts = (path.read_text(encoding="utf-8") for path in TESTS_DIR.glob(TEST_MODULES))
-    return [text for text in texts if CALLED_AS_A_PAGE in text and constant in text]
+    constant = path.upper().replace(".", "_")
+    texts = (
+        module.read_text(encoding="utf-8") for module in TESTS_DIR.glob(TEST_MODULES)
+    )
+    return [
+        text
+        for text in texts
+        if constant in text and any(call in text for call in CALLED_AS_A_PAGE)
+    ]
 
 
 @spec(CAPABILITY, "One LuCI app for each software", "The apps in the feed")
@@ -212,7 +258,7 @@ def test_each_app_is_its_software_s_own(app: App) -> None:
         backend
         for kind in ("read", "write")
         for backend in grant[app.package][kind].get("ubus", {})
-    } == {app.backend}
+    } == app.objects
     # Nothing of another app: its module, its backend, its grant.
     others = [other for other in APPS if other != app]
     found = {
@@ -231,11 +277,21 @@ def test_the_pages_bring_no_style_of_their_own(app: App) -> None:
     files = _files(app)
     assert files
     assert [path.name for path in files if path.suffix == ".css"] == []
-    found = {
-        str(path.relative_to(app.directory)): match.group(0)
+    texts = {
+        str(path.relative_to(app.directory)): path.read_text(encoding="utf-8")
         for path in files
+    }
+    # The terminal's page links its emulator's stylesheet, once.
+    linked = {name for name, text in texts.items() if EMULATOR_STYLESHEET in text}
+    assert linked == ({EMULATOR_PAGE} if app.daemons else set())
+    for name in linked:
+        assert texts[name].count(EMULATOR_STYLESHEET) == 1
+        texts[name] = texts[name].replace(EMULATOR_STYLESHEET, "")
+    found = {
+        name: match.group(0)
+        for name, text in texts.items()
         for pattern in STYLES
-        if (match := pattern.search(path.read_text(encoding="utf-8")))
+        if (match := pattern.search(text))
     }
     assert found == {}
 
@@ -274,12 +330,14 @@ def test_every_string_of_the_pages_is_translated(router: Router, app: App) -> No
 @spec(CAPABILITY, "Fixed operations for a logged-in administrator", "Without a session")
 @BY_SOFTWARE
 def test_every_operation_is_refused_without_a_session(router: Router, app: App) -> None:
-    operations = _operations(router, app)
-    assert operations
-    answers = {
-        operation: router.ubus(NULL_SESSION, app.backend, operation)[0]
-        for operation in sorted(operations)
-    }
+    answers = {}
+    for path in sorted({app.backend, *app.daemons}):
+        operations = _operations(router, path)
+        assert operations, path
+        answers |= {
+            f"{path} {operation}": router.ubus(NULL_SESSION, path, operation)[0]
+            for operation in sorted(operations)
+        }
     assert {
         operation: status
         for operation, status in answers.items()
@@ -295,13 +353,18 @@ def test_the_grants_name_the_operations_and_the_configurations(
     acl = json.loads(router.run(f"cat /{GRANTS}/{app.package}.json"))
     assert set(acl) == {app.package}
     grants = acl[app.package]
-    granted: set[str] = set()
+    granted: dict[str, set[str]] = {}
     for kind in ("read", "write"):
         assert set(grants[kind]) <= {"ubus", "uci"}, grants[kind]
-        assert set(grants[kind].get("ubus", {})) <= {app.backend}, grants[kind]
+        assert set(grants[kind].get("ubus", {})) <= app.objects, grants[kind]
         assert set(grants[kind].get("uci", [])) == app.configurations, grants[kind]
-        granted |= set(grants[kind].get("ubus", {}).get(app.backend, []))
-    assert granted == _operations(router, app)
+        for path, operations in grants[kind].get("ubus", {}).items():
+            granted.setdefault(path, set()).update(operations)
+    # Every operation of the backend and of the daemons, and of their
+    # sessions' objects only following them.
+    assert granted == {
+        path: _operations(router, path) for path in {app.backend, *app.daemons}
+    } | {f"{daemon}.*": {SUBSCRIBE} for daemon in app.daemons}
     # A logged-in administrator's page is answered.
     answer = page_answer(router, app.backend, app.reading)
     assert answer
@@ -312,12 +375,12 @@ def test_the_grants_name_the_operations_and_the_configurations(
 @BY_SOFTWARE
 def test_every_operation_of_the_pages_has_a_test(app: App) -> None:
     granted = _granted(app)
-    assert granted
+    assert all(granted.values()), granted
     # The operation's name as a string, not a call: a test may loop
     # over operations.
-    modules = _calling(app)
     assert [
-        operation
-        for operation in sorted(granted)
-        if not any(f'"{operation}"' in text for text in modules)
+        f"{path} {operation}"
+        for path, operations in sorted(granted.items())
+        for operation in sorted(operations)
+        if not any(f'"{operation}"' in text for text in _calling(path))
     ] == []

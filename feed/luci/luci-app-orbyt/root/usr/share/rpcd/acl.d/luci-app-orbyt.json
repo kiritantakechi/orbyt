@@ -19,7 +19,9 @@
           "release_sync", "release_check", "release_upgrade",
           "disk_snapshot", "disk_init", "disk_adopt",
           "pod_start", "pod_stop", "pod_restart", "pods_apply"
-        ]
+        ],
+        "orbyt.terminal": [ "open", "input", "resize", "ack", "close" ],
+        "orbyt.terminal.*": [ ":subscribe" ]
       },
       "uci": [ "orbyt-ab", "orbyt-sync" ]
     }
