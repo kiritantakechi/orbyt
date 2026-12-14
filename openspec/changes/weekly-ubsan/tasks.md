@@ -8,7 +8,7 @@
 
 ## 2. The weekly run (design D1, D2)
 
-- [x] 2.1 `build.yml`: the schedule, the `profile` input, `env.PROFILE` in every step that names a profile, the host stage's `profile` output.
+- [x] 2.1 `build.yml`: the schedule, the `profile` input, `env.ORBYT_PROFILE` in every step that names a profile, the host stage's `profile` output; the workflow's variables all named `ORBYT_` (a `PROFILE` reached OpenWrt's make and chose no device).
 - [x] 2.2 The guards: no compiler cache saved, no cache pruned, no image audit, no signing; the concurrency group per profile.
 - [x] 2.3 Tests in `tests/build/test_ci.py`; `docs/ci.md`, `docs/undefined-behavior.md`.
 

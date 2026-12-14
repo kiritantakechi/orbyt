@@ -70,7 +70,7 @@ permissions:
 # package instrumented with UBSan in trap mode (weekly-ubsan D1). Its toolchain
 # is ci's, under the same key (config/profiles).
 env:
-  PROFILE: ${{ github.event_name == 'schedule' && 'ubsan' || inputs.profile || 'ci' }}
+  ORBYT_PROFILE: ${{ github.event_name == 'schedule' && 'ubsan' || inputs.profile || 'ci' }}
 
 # A new run cancels the older run of its ref and profile; a re-run of an older
 # run waits for the newer one instead of cancelling it (release-integrity D1).
@@ -107,7 +107,7 @@ jobs:
       # The toolchain this run hands to toolchain-publish.
       publish: ${{ steps.publish.outcome == 'success' }}
       # The run's profile, for the jobs whose conditions cannot read env.
-      profile: ${{ env.PROFILE }}
+      profile: ${{ env.ORBYT_PROFILE }}
     env:
       ORBYT_WORKDIR: /mnt/orbyt
     steps:
@@ -156,7 +156,7 @@ jobs:
 
       - name: Toolchain cache key
         id: key
-        run: nix develop .#build -c just toolchain-key "$PROFILE" >> "$GITHUB_OUTPUT"
+        run: nix develop .#build -c just toolchain-key "$ORBYT_PROFILE" >> "$GITHUB_OUTPUT"
 
       - name: Restore toolchain
         id: cache
@@ -212,7 +212,7 @@ jobs:
         env:
           ORBYT_COMPILER_CACHE_TRIM: 1
         run: |
-          nix develop .#build -c just toolchain-build "$PROFILE"
+          nix develop .#build -c just toolchain-build "$ORBYT_PROFILE"
           nix develop .#build -c just toolchain-pack "$ORBYT_WORKDIR/toolchain-cache.tar.zst"
 
       # Built or from the registry, for this run's firmware jobs.
@@ -325,7 +325,7 @@ jobs:
           prepare-runner: true
 
       - name: Fetch, patch and configure
-        run: nix develop .#build -c just fetch patch config "$BOARD" "$PROFILE"
+        run: nix develop .#build -c just fetch patch config "$BOARD" "$ORBYT_PROFILE"
 
       - name: Download cache key
         id: download-key
@@ -385,13 +385,13 @@ jobs:
           # The board's own cache: it keeps what this build used (scripts/build.sh).
           ORBYT_COMPILER_CACHE_TRIM: 1
         # Its recipe's dependencies are this job's steps before it.
-        run: nix develop .#build -c just --no-deps build "$BOARD" "$PROFILE"
+        run: nix develop .#build -c just --no-deps build "$BOARD" "$ORBYT_PROFILE"
 
       # The image's packages against what the datapath and the services
       # leave in and out, read offline with the tree's tools, which only
       # this job has. An image that ships: ubsan's holds its probe.
       - name: Image audit
-        if: env.PROFILE == 'ci'
+        if: env.ORBYT_PROFILE == 'ci'
         run: nix develop .#build -c just image-audit "$ORBYT_WORKDIR"/out/"$BOARD"/ci/targets/*-factory.img.gz
 
       - uses: ./.github/actions/emulator
@@ -403,7 +403,7 @@ jobs:
       # The tests that read the build tree, which only this job has; the system
       # tests run on the build's outputs (test-hygiene D8).
       - name: Build tree tests
-        run: nix develop -c just test "$BOARD" "$PROFILE" -m build_tree -rs
+        run: nix develop -c just test "$BOARD" "$ORBYT_PROFILE" -m build_tree -rs
 
       # Off the default branch, only within the quota's room, so that main's
       # caches stay (build-integrity D5): the room for both caches, which every
@@ -412,7 +412,7 @@ jobs:
       # stage is the one the prune keeps (weekly-ubsan D2).
       - name: Room for the caches
         id: room
-        if: always() && env.PROFILE == 'ci'
+        if: always() && env.ORBYT_PROFILE == 'ci'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -445,7 +445,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: firmware-unsigned-${{ matrix.board }}
-          path: ${{ env.ORBYT_WORKDIR }}/out/${{ matrix.board }}/${{ env.PROFILE }}
+          path: ${{ env.ORBYT_WORKDIR }}/out/${{ matrix.board }}/${{ env.ORBYT_PROFILE }}
           if-no-files-found: error
 
   # Every run saves a compiler cache per board, holding what its build used, and,
@@ -533,7 +533,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: firmware-unsigned-${{ matrix.board }}
-          path: ${{ env.ORBYT_WORKDIR }}/out/${{ matrix.board }}/${{ env.PROFILE }}
+          path: ${{ env.ORBYT_WORKDIR }}/out/${{ matrix.board }}/${{ env.ORBYT_PROFILE }}
 
       - uses: ./.github/actions/emulator
         with:
@@ -550,7 +550,7 @@ jobs:
       # The tests that read the build tree ran in the firmware job, where the
       # tree is (test-hygiene D8).
       - name: System tests
-        run: nix develop -c just test "$BOARD" "$PROFILE" ${{ matrix.suite.paths }} -m "not build_tree" -rs
+        run: nix develop -c just test "$BOARD" "$ORBYT_PROFILE" ${{ matrix.suite.paths }} -m "not build_tree" -rs
 
       - if: always() && steps.uv-cache.outputs.cache-hit != 'true'
         uses: ./.github/actions/uv-cache

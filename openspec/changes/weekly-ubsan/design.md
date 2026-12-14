@@ -10,7 +10,7 @@
 
 ### D1. The ubsan profile on ci, built every week
 
-`ubsan: … ci | ubsan`: the image CI tests and ships, instrumented. Its board-neutral seeds are ci's, so its toolchain key is ci's and a ubsan run restores main's toolchain like any run of main. `build.yml` gains a `schedule` (Saturday 18:00 UTC, Sunday 02:00 in Taipei, when no one waits for a build) and a `profile` input to `workflow_dispatch` (`ci` or `ubsan`). The workflow's `env.PROFILE` is `ubsan` for the schedule, the input for a dispatched run, else `ci`; every step that names a profile names `$PROFILE`. The host stage outputs it for the jobs whose conditions cannot read `env`.
+`ubsan: … ci | ubsan`: the image CI tests and ships, instrumented. Its board-neutral seeds are ci's, so its toolchain key is ci's and a ubsan run restores main's toolchain like any run of main. `build.yml` gains a `schedule` (Saturday 18:00 UTC, Sunday 02:00 in Taipei, when no one waits for a build) and a `profile` input to `workflow_dispatch` (`ci` or `ubsan`). The workflow's `env.ORBYT_PROFILE` is `ubsan` for the schedule, the input for a dispatched run, else `ci`; every step that names a profile names `$ORBYT_PROFILE`. The workflow's variables reach every step, OpenWrt's make among them, whose `include/target.mk` takes `PROFILE` from the environment (`PROFILE?=`): named so, the variable chose a device profile `ci` and the build made no image, so the workflow's own variables are the project's by name (`ORBYT_`). The host stage outputs it for the jobs whose conditions cannot read `env`.
 
 The run is the build workflow's, not a workflow of its own: a reusable workflow's caller must grant every permission its jobs ask for, the registry's and the signing's included, even when the jobs are skipped.
 

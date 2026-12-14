@@ -18,12 +18,12 @@ None.
 
 ### Modified Capabilities
 
-- `build/ci`: a weekly build under UBSan (new requirement).
+- `build/ci`: a weekly build under UBSan; the build workflow's variables named for the project (new requirements).
 
 ## Impact
 
 - `config/profiles`, `config/ubsan.seed`: the ubsan profile on ci. A local `just build <board> ubsan` now builds every kmod and no signing key, as ci does.
-- `.github/workflows/build.yml`: the schedule, the `profile` input, `PROFILE` in every step that names a profile, the guards.
+- `.github/workflows/build.yml`: the schedule, the `profile` input, `ORBYT_PROFILE` in every step that names a profile, the guards.
 - `tests/build/test_ci.py`, `tests/unit/test_lib.py`.
 - `docs/ci.md`, `docs/undefined-behavior.md`.
 - `patches/packages/0047`: db's libtool passes every sanitizer option, the first package of the ci profile's that a ubsan build stopped at; `patches/openwrt/0021`: the libtool check reads the libtools a configure made, so db's unused copies stop nothing; `docs/patches.md`. 0021 is in `include/`: the toolchain key moves, and the next runs build the toolchain cold once.
