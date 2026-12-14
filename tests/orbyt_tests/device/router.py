@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Any, cast
 from labgrid.driver import ExecutionError
 
 from orbyt_tests.device.clock import set_clock
-from orbyt_tests.device.paths import UPGRADE_IMAGE, scratch
+from orbyt_tests.device.paths import AUTHORIZED_KEYS, UPGRADE_IMAGE, scratch
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox.net import ip
 
@@ -126,6 +126,23 @@ class Instance:
     command: tuple[str, ...]
     # How often procd started it again after it ended.
     respawns: int
+    # Whether procd starts it again when it ends.
+    respawning: bool
+    # Whether it runs in a jail: its process is then ujail, and the
+    # service's own are ujail's children.
+    jailed: bool
+
+
+def _instance(state: Mapping[str, Any]) -> Instance:
+    """Return an instance as procd's list describes it."""
+    return Instance(
+        pid=int(state["pid"]) if state.get("running") else None,
+        command=tuple(state.get("command", ())),
+        respawns=int(state.get("respawn_count", 0)),
+        # procd's own respawn, or the policy of newer procd.
+        respawning="respawn" in state or "respawn_policy" in state,
+        jailed="jail" in state,
+    )
 
 
 class Session:
@@ -426,6 +443,13 @@ class Router:
             notes=lambda: refused,
         )
 
+    def authorize(self) -> None:
+        """Let the harness's key in as root, for a root with a password.
+
+        A fresh install lets root in without one.
+        """
+        self.put(self.key.with_suffix(".pub"), AUTHORIZED_KEYS)
+
     def wait_ssh(self, timeout: float = BOOT_TIMEOUT) -> None:
         """Wait until the router answers on SSH in any mode."""
         self.disconnect()
@@ -590,6 +614,19 @@ class Router:
         mode, _, owner, group = self.run(f"ls -ln {shlex.quote(path)}").split()[:4]
         return mode, owner, group
 
+    def services(self) -> dict[str, dict[str, Instance]]:
+        """Return the instances procd holds, by service and by name."""
+        listed = cast(
+            "dict[str, dict[str, Any]]", json.loads(self.run("ubus call service list"))
+        )
+        return {
+            service: {
+                name: _instance(state)
+                for name, state in held.get("instances", {}).items()
+            }
+            for service, held in listed.items()
+        }
+
     def instances(self, service: str) -> dict[str, Instance]:
         """Return the instances procd holds of ``service``, by name."""
         request = shlex.quote(json.dumps({"name": service}))
@@ -597,14 +634,7 @@ class Router:
         held = cast(
             "dict[str, dict[str, Any]]", listed.get(service, {}).get("instances", {})
         )
-        return {
-            name: Instance(
-                pid=int(state["pid"]) if state.get("running") else None,
-                command=tuple(state.get("command", ())),
-                respawns=int(state.get("respawn_count", 0)),
-            )
-            for name, state in held.items()
-        }
+        return {name: _instance(state) for name, state in held.items()}
 
     def pids(self, service: str) -> dict[str, int]:
         """Return the process id of each running instance, by name."""

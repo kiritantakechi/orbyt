@@ -25,9 +25,10 @@ from orbyt_tests.device.router import REACHABLE_TIMEOUT
 from orbyt_tests.device.storage import MOUNT
 from orbyt_tests.model.poll import until
 from orbyt_tests.model.repository import feed_variable
-from orbyt_tests.sandbox.internet import RELEASES
+from orbyt_tests.sandbox.internet import CLOUDFLARE_EDGE, RELEASES, SERVERS
 from orbyt_tests.sandbox.isp import DELEGATED_PREFIX, LOGIN, RESOLVER, WAN_PREFIX
 from orbyt_tests.sandbox.net import (
+    DIRECT_NAME,
     DIRECT_TARGET,
     DNS_PORT,
     PROXIED_TARGET,
@@ -477,6 +478,31 @@ def _wait_session(router: Router, isp: Isp, other_than: Session | None) -> Sessi
     )
 
 
+def _dial_in(router: Router, network: Network) -> tuple[dict[str, int], float]:
+    """Push the ISP's account to the router and bring its WAN up.
+
+    Return the leases the router held then, and when the LAN clients
+    asked for theirs again.
+
+    The LAN clients announce themselves again, as they would to a router
+    that has come back: a lease renewal (with their hostname) and a
+    router solicitation. A router back at its snapshot still holds their
+    leases from the boot, which count once renewed; a reset one holds
+    none.
+    """
+    user, password = map(shlex.quote, LOGIN)
+    router.run(
+        f"uci set network.wan.username={user}"
+        f" && uci set network.wan.password={password}"
+        " && uci commit network && ifup wan"
+    )
+    stale = dhcp_leases(router)
+    asked = time.monotonic()
+    for name in LAN_CLIENTS:
+        network.renew(name)
+    return stale, asked
+
+
 def _part(title: str, read: Callable[[], str | None]) -> str:
     """Return ``title`` and what ``read`` returns.
 
@@ -509,22 +535,9 @@ class Online:
     def dial(cls, router: Router, isp: Isp, network: Network) -> Self:
         """Push the credentials and wait until the router is online.
 
-        The router has just jumped back to its snapshot, so the LAN
-        clients announce themselves again, as they would to a router
-        that has come back: a lease renewal (with their hostname) and a
-        router solicitation. The snapshot still holds their leases from
-        the boot; they count once renewed.
+        The router has just jumped back to its snapshot (_dial_in).
         """
-        user, password = map(shlex.quote, LOGIN)
-        router.run(
-            f"uci set network.wan.username={user}"
-            f" && uci set network.wan.password={password}"
-            " && uci commit network && ifup wan"
-        )
-        stale = dhcp_leases(router)
-        asked = time.monotonic()
-        for name in LAN_CLIENTS:
-            network.renew(name)
+        stale, asked = _dial_in(router, network)
         online = cls(
             router,
             isp,
@@ -535,6 +548,55 @@ class Online:
         )
         online.wait_datapath()
         return online
+
+    def dial_again(self) -> Session:
+        """Push the credentials again; wait until the router is online.
+
+        The router forgot them with a factory reset (_dial_in). Return
+        the old session, which ended with it.
+        """
+        self.stale_leases, asked = _dial_in(self.router, self.network)
+        self.asked = dict.fromkeys(LAN_CLIENTS, asked)
+        return self.reconnected()
+
+    def let_internet_through(self) -> None:
+        """Let the emulated internet past dnsmasq's rebind protection.
+
+        Its addresses are documentation ranges, which the protection
+        counts as private; an operator lets a local domain through the
+        same way. The domains are those of its servers' names
+        (internet.SERVERS) and of Cloudflare's edge.
+
+        dnsmasq restarts to take it after the reload has returned, the
+        old instance listening meanwhile, so this waits for the router
+        to answer a LAN query with an address the protection held back
+        (DNS to a private address passes honk natively).
+        """
+        named = (*SERVERS, *CLOUDFLARE_EDGE)
+        domains = sorted({name.split(".", 1)[1] for name, _ in named})
+        self.router.run(
+            " && ".join(
+                f"uci add_list dhcp.@dnsmasq[0].rebind_domain={domain}"
+                for domain in domains
+            )
+            + " && uci commit dhcp && /etc/init.d/dnsmasq reload"
+        )
+        until(
+            lambda: self.resolved(DIRECT_NAME) == [DIRECT_TARGET[0]],
+            timeout=ONLINE_TIMEOUT,
+            what=f"{DIRECT_NAME} resolved by dnsmasq with the exception",
+        )
+
+    def resolved(self, name: str) -> list[str]:
+        """Return the router's answers to a LAN client asking ``name``.
+
+        There are none while the router restarts.
+        """
+        try:
+            seen = self.client().probe("resolve", name, "--server", self.router.address)
+        except subprocess.CalledProcessError:
+            return []
+        return cast("list[str]", seen["answers"])
 
     @property
     def wan_address(self) -> str:

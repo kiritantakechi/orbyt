@@ -23,9 +23,27 @@ if TYPE_CHECKING:
 
 SERVER = "/usr/sbin/uhttpd"
 # The server before the reload, gone during it, and anew on the links.
-OLD = Instance(pid=100, command=(SERVER, "-C", "/etc/uhttpd.crt"), respawns=0)
-ENDED = Instance(pid=None, command=(SERVER, "-C", certs.FULLCHAIN), respawns=0)
-NEW = Instance(pid=200, command=(SERVER, "-C", certs.FULLCHAIN), respawns=0)
+OLD = Instance(
+    pid=100,
+    command=(SERVER, "-C", "/etc/uhttpd.crt"),
+    respawns=0,
+    respawning=True,
+    jailed=False,
+)
+ENDED = Instance(
+    pid=None,
+    command=(SERVER, "-C", certs.FULLCHAIN),
+    respawns=0,
+    respawning=True,
+    jailed=False,
+)
+NEW = Instance(
+    pid=200,
+    command=(SERVER, "-C", certs.FULLCHAIN),
+    respawns=0,
+    respawning=True,
+    jailed=False,
+)
 REFUSED = subprocess.CalledProcessError(7, "curl")
 FORBIDDEN = 403
 

@@ -2,10 +2,12 @@
 
 The drill's router is online, resolves and trusts the emulated internet,
 and has a data disk for its local repository. Before the drill it gets
-the test configuration an administrator would push: the ISP account,
-honk, WireGuard's key and a share user, with config-push from a private
-repository of the test's own; the drill checks that it is still there on
-the upgraded slot.
+the configuration an administrator would push, with config-push from a
+private repository of the test's own: the ISP account, honk, WireGuard's
+key and a share user, and the web interface, DNS, firewall and traffic
+accounting as a router in use has them (general-tests D3). The drill
+checks that it is still there on the upgraded slot, and pushes it again
+to the fresh install it compares the upgrade with.
 """
 
 import hashlib
@@ -27,17 +29,86 @@ if TYPE_CHECKING:
     from orbyt_tests.services.datapath import Online
 
 SHARE_USER = frozendict({"name": "drill", "password": "drill-secret-1"})
+# uci templates beyond the skeleton's, as the maintainer's configuration
+# has them, and what each leaves for the drill to find again.
+TEMPLATES = frozendict(
+    {
+        # The web interface on ports of its own, HTTP sent on to HTTPS:
+        # the health check must find it there.
+        "uhttpd": """
+delete uhttpd.main.listen_http
+add_list uhttpd.main.listen_http='0.0.0.0:20080'
+add_list uhttpd.main.listen_http='[::]:20080'
+delete uhttpd.main.listen_https
+add_list uhttpd.main.listen_https='0.0.0.0:20443'
+add_list uhttpd.main.listen_https='[::]:20443'
+set uhttpd.main.redirect_https='1'
+""",
+        # Every name through honk alone, none through the WAN's
+        # resolvers, and NXDOMAIN for the names that turn browsers' own
+        # DNS and iCloud Private Relay off.
+        "dhcp": """
+set dhcp.@dnsmasq[0].noresolv='1'
+set dhcp.@dnsmasq[0].strictorder='1'
+delete dhcp.@dnsmasq[0].server
+add_list dhcp.@dnsmasq[0].server='127.0.0.1#5353'
+del_list dhcp.@dnsmasq[0].address='/use-application-dns.net/'
+add_list dhcp.@dnsmasq[0].address='/use-application-dns.net/'
+del_list dhcp.@dnsmasq[0].address='/mask.icloud.com/'
+add_list dhcp.@dnsmasq[0].address='/mask.icloud.com/'
+del_list dhcp.@dnsmasq[0].address='/mask-h2.icloud.com/'
+add_list dhcp.@dnsmasq[0].address='/mask-h2.icloud.com/'
+""",
+        # No device's DNS, and no IPv6, to the WAN.
+        "firewall": """
+set firewall.dns_wan=rule
+set firewall.dns_wan.name='Reject-DNS-wan'
+set firewall.dns_wan.src='*'
+set firewall.dns_wan.dest='wan'
+set firewall.dns_wan.proto='tcp udp'
+set firewall.dns_wan.dest_port='53 853'
+set firewall.dns_wan.target='REJECT'
+set firewall.ipv6_wan=rule
+set firewall.ipv6_wan.name='Reject-IPv6-wan'
+set firewall.ipv6_wan.src='*'
+set firewall.ipv6_wan.dest='wan'
+set firewall.ipv6_wan.family='ipv6'
+set firewall.ipv6_wan.proto='all'
+set firewall.ipv6_wan.target='REJECT'
+""",
+        # The containers' and WireGuard's devices counted as the LAN's.
+        "nlbwmon": """
+del_list nlbwmon.@nlbwmon[0].local_network='10.0.10.0/24'
+add_list nlbwmon.@nlbwmon[0].local_network='10.0.10.0/24'
+del_list nlbwmon.@nlbwmon[0].local_network='10.0.80.0/24'
+add_list nlbwmon.@nlbwmon[0].local_network='10.0.80.0/24'
+""",
+    }
+)
+TEMPLATES_SET = frozendict(
+    {
+        "uci get uhttpd.main.listen_http": "0.0.0.0:20080 [::]:20080",
+        "uci get uhttpd.main.listen_https": "0.0.0.0:20443 [::]:20443",
+        "uci get uhttpd.main.redirect_https": "1",
+        "uci get dhcp.@dnsmasq[0].noresolv": "1",
+        "uci get dhcp.@dnsmasq[0].server": "127.0.0.1#5353",
+        "uci get dhcp.@dnsmasq[0].address": (
+            "/use-application-dns.net/ /mask.icloud.com/ /mask-h2.icloud.com/"
+        ),
+        "uci get firewall.dns_wan.target": "REJECT",
+        "uci get firewall.ipv6_wan.family": "ipv6",
+        "uci get nlbwmon.@nlbwmon[0].local_network": "lan 10.0.10.0/24 10.0.80.0/24",
+    }
+)
 
 
-@pytest.fixture(scope="module")
-def drill_configuration(
-    trusted_ca: Online, harness_key: Path, tmp_path_factory: pytest.TempPathFactory
-) -> dict[str, str]:
-    """Push the drill's configuration; return what it set.
+def _configuration(workdir: Path) -> tuple[ConfigRepository, dict[str, str]]:
+    """Return the drill's configuration and what pushing it sets.
 
-    The values are as the drill records them.
+    The values are as the drill records them: each a command on the
+    router and what it prints.
     """
-    repository = ConfigRepository.create(tmp_path_factory.mktemp("drill"))
+    repository = ConfigRepository.create(workdir)
     user, password = LOGIN
     private, _ = key_pair()
     repository.write_secrets(
@@ -51,13 +122,12 @@ def drill_configuration(
         }
     )
     repository.write_proxy("config", PROXY_CONFIG)
+    for config, template in TEMPLATES.items():
+        repository.template(config).write_text(template.lstrip(), encoding="utf-8")
     repository.commit("the drill's configuration")
-    pushed = repository.push(trusted_ca.router.address, harness_key)
-    if pushed.returncode != 0:
-        pytest.fail(f"the configuration's push failed:\n{pushed.stderr}")
     proxy_sha256 = hashlib.sha256(PROXY_CONFIG.encode()).hexdigest()
     zone, offset = TIME_ZONE
-    return {
+    return repository, {
         "uci get network.wan.username": user,
         "uci get network.wan.password": password,
         "uci get network.wg0.private_key": private,
@@ -69,19 +139,23 @@ def drill_configuration(
         "sha256sum </etc/honk/config.dae": f"{proxy_sha256}  -",
         # honk is on by its init script's links, which keep.d carries.
         "/etc/init.d/honk enabled && echo enabled": "enabled",
+        **TEMPLATES_SET,
     }
 
 
 @pytest.fixture(scope="module")
 def drill(
     trusted_ca: Online,
-    drill_configuration: dict[str, str],
     data_disk: Disk,
     signed_boards: Path,
     release_keys: Keys | None,
+    tmp_path_factory: pytest.TempPathFactory,
 ) -> Drill:
-    """Return the drill of the signed build on the configured router."""
-    del data_disk  # the local repository's place
-    drill = Drill(trusted_ca, signed_boards, release_keys)
-    drill.remember(drill_configuration)
+    """Return the drill of the signed build on the configured router.
+
+    The data disk, the local repository's place, is set up before the
+    push, as the fresh install takes it in before its push.
+    """
+    drill = Drill(trusted_ca, signed_boards, release_keys, data_disk)
+    drill.push(*_configuration(tmp_path_factory.mktemp("drill")))
     return drill

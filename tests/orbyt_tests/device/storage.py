@@ -157,6 +157,18 @@ def initialize(router: Router, disk: Disk, answer: str | None = None) -> int:
     )
 
 
+def adopt(router: Router, disk: Disk) -> int:
+    """Run ``orbyt-data adopt`` on ``disk``; return its exit status.
+
+    As an administrator takes an existing data disk in on a reset
+    router.
+    """
+    path = device(router, disk)
+    return router.returncode(
+        f"orbyt-data adopt {shlex.quote(path)}", timeout=INIT_TIMEOUT
+    )
+
+
 def subvolumes(router: Router) -> set[str]:
     """Return the data disk's subvolume paths, relative to its top."""
     listing = router.run(f"btrfs subvolume list {MOUNT}")

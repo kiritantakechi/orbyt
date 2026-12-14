@@ -694,25 +694,46 @@ def test_every_test_module_runs_in_one_job() -> None:
 RESULTS = ("success", "failure", "cancelled", "skipped")
 
 
+# The drill check's runs, by the flag that tells each.
+RUNS = frozendict(
+    {"push": (), "pull request": ("--pull-request",), "bump": ("--bump-pull-request",)}
+)
+
+
+def _drill_check_passes(run: str, system_test: str, sign: str, drill: str) -> bool:
+    """Return what the drill check is to decide, as the spec states it.
+
+    A bump's pull request builds nothing and passes; otherwise the
+    system tests and every drill passed, or, on a push alone, signing
+    and with it every drill did not run.
+    """
+    if run == "bump":
+        return True
+    skipped = run == "push" and sign == drill == "skipped"
+    return system_test == "success" and (drill == "success" or skipped)
+
+
 @spec(CAPABILITY, "The workflows run recipes", "The drill check's decision")
-def test_the_drill_check_decides_from_the_results() -> None:
-    for system_test, sign, drill in itertools.product(RESULTS, repeat=3):
-        result = subprocess.run(
-            [REPO_DIR / "scripts" / "drill-check.sh", system_test, sign, drill],
-            capture_output=True,
-            encoding="utf-8",
-            check=False,
-        )
-        drilled = drill == "success" or sign == drill == "skipped"
-        passes = system_test == "success" and drilled
-        assert (result.returncode == 0) == passes, (system_test, sign, drill)
-    # A bump's pull request, which builds nothing, passes.
-    bump = subprocess.run(
-        [REPO_DIR / "scripts" / "drill-check.sh", "--bump-pull-request"]
-        + ["skipped"] * 3,
-        check=False,
-    )
-    assert bump.returncode == 0
+def test_the_drill_check_decides_from_the_results(
+    subtests: pytest.Subtests,
+) -> None:
+    for run, flags in RUNS.items():
+        with subtests.test(run=run):
+            decided = {
+                results: subprocess.run(
+                    [REPO_DIR / "scripts" / "drill-check.sh", *flags, *results],
+                    capture_output=True,
+                    encoding="utf-8",
+                    check=False,
+                ).returncode
+                == 0
+                for results in itertools.product(RESULTS, repeat=3)
+            }
+            assert [
+                results
+                for results, passed in decided.items()
+                if passed != _drill_check_passes(run, *results)
+            ] == []
 
 
 @spec(CAPABILITY, "The emulator built once per run", "A run's test jobs")

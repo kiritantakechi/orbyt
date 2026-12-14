@@ -1,6 +1,7 @@
 """firmware/base-system: what the image's base system provides.
 
-LAN address, LuCI, shells, zram and what the image leaves out.
+LAN address, LuCI, shells, zram and what the image leaves out, and
+every service started again when it ends.
 """
 
 import re
@@ -8,14 +9,25 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 from orbyt_tests import spec
+from orbyt_tests.device.state import (
+    PROCESSES,
+    bus_objects,
+    parse_parents,
+    process_tree,
+    sockets,
+)
 from orbyt_tests.model.image import DEFAULT_HOSTNAME
+from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox.net import ROUTER_ADDRESS
 from orbyt_tests.sandbox.oci import extract_root
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from orbyt_tests.device.router import Router
+    import pytest
+
+    from orbyt_tests.device.router import Instance, Router
+    from orbyt_tests.services.datapath import Online
 
 CAPABILITY = "firmware/base-system"
 EXCLUDED_PACKAGES = (
@@ -72,6 +84,27 @@ UCODE_KINDS = frozenset(
         "/usr/libexec/orbyt-sync/fetch",
     }
 )
+
+# The instances the test kills not, each with why (general-tests D4):
+# the bus, and the one-shots, which end by design and are not started
+# again. Any other instance runs for good, and procd respawns it.
+NOT_KILLED = frozendict(
+    {
+        "ubus/instance1": (
+            "its clients connect to the bus once: killed, rpcd's and dnsmasq's"
+            " objects stay off it until they restart"
+        ),
+        "orbyt-containers/instance1": "the Pods' apply, which ends once applied",
+        "orbyt-healthcheck/instance1": "the trial's health check, which ends decided",
+        "orbyt-sync/instance1": "the sync of the releases, which ends synced",
+        "orbyt-trial/instance1": "the trial's deadline, which ends with the trial",
+        "urandom_seed/urandom_seed": "the seed of the random pool, written once",
+    }
+)
+# How long procd may take to run a killed instance again and the service
+# to listen and offer its objects again: within 21 s on the emulated
+# R4S, under TCG.
+RESPAWN_TIMEOUT = 120
 
 
 def _report(output: str) -> str:
@@ -236,3 +269,92 @@ def test_every_ucode_file_compiles(router: Router) -> None:
     failed = [line for line in results if not line.startswith("ok ")]
     assert not failed, "\n".join(failed)
     assert {line.removeprefix("ok ") for line in results} >= UCODE_KINDS
+
+
+def _daemons(router: Router, instance: Instance) -> list[int]:
+    """Return the processes that are ``instance``'s daemon.
+
+    That is its process, or for a jailed instance ujail's children.
+    """
+    assert instance.pid is not None
+    if not instance.jailed:
+        return [instance.pid]
+    parents = parse_parents(router.run(PROCESSES))
+    return sorted(pid for pid, parent in parents.items() if parent == instance.pid)
+
+
+def _missing(
+    router: Router, listening: frozenset[str], objects: frozenset[str]
+) -> list[str]:
+    """Return which sockets of ``listening`` and ``objects`` are gone.
+
+    While the router does not answer, as when the harness's connection
+    goes with the LAN while netifd starts again, that is all it says.
+    """
+    if router.try_run(":") is None:
+        return ["(no answer)"]
+    now = {str(socket) for socket in sockets(router)}
+    return sorted(listening - now) + sorted(objects - bus_objects(router))
+
+
+def _kill(router: Router, name: str) -> None:
+    """Kill instance ``name``'s daemon with SIGKILL; wait for it back.
+
+    Back is: procd runs the instance with another process, every socket
+    its processes listened on listens again, and every object the bus
+    offered is offered again.
+    """
+    service, _, instance = name.partition("/")
+    held = router.instances(service).get(instance)
+    assert held is not None, f"procd no longer holds {name}"
+    assert held.pid is not None, f"{name} no longer runs"
+    assert held.respawning, f"procd would not start {name} again: it asks no respawn"
+    old = held.pid
+    tree = process_tree(router, old)
+    listening = frozenset(
+        str(socket) for socket in sockets(router) if socket.pid in tree
+    )
+    objects = bus_objects(router)
+    router.run(f"kill -KILL {' '.join(map(str, _daemons(router, held)))}")
+
+    def back() -> bool:
+        if _missing(router, listening, objects):
+            return False
+        current = router.instances(service).get(instance)
+        return current is not None and current.pid not in {None, old}
+
+    until(
+        back,
+        timeout=RESPAWN_TIMEOUT,
+        every=2,
+        what=f"{name} run again, listening and on the bus as before",
+        notes=lambda: [
+            f"procd holds: {router.instances(service).get(instance)}",
+            f"gone: {' '.join(_missing(router, listening, objects))}",
+        ],
+    )
+
+
+@spec(
+    CAPABILITY,
+    "Every service started again when it ends",
+    "Every running service killed",
+)
+def test_every_service_is_started_again_when_killed(
+    app_pod: Online, proxy: Online, subtests: pytest.Subtests
+) -> None:
+    del proxy  # honk runs, as on a router in use
+    router = app_pod.router
+    running = [
+        f"{service}/{name}"
+        for service, instances in router.services().items()
+        for name, instance in instances.items()
+        if instance.pid is not None
+    ]
+    # The router runs what a router in use runs: the proxy, the shares
+    # and the log on the data disk among them.
+    assert {"honk/instance1", "ksmbd/instance1", "log/logfile"} <= set(running)
+    for name in running:
+        if name not in NOT_KILLED:
+            with subtests.test(instance=name):
+                _kill(router, name)

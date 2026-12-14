@@ -18,9 +18,10 @@
 #                   the keys exist only in the release-signing environment, whose
 #                   reviewers approve every run
 #   drill:          per board, the latest stable release upgraded to the signed
-#                   candidate in the emulator, with the production trust anchors
+#                   candidate in the emulator, with the production trust anchors;
+#                   in a pull request, to its build signed with test keys
 #   upgrade-drill:  the check main's rules require: the system tests passed, and
-#                   every drill passed or signing did not run
+#                   every drill passed or, on a push, signing did not run
 #   publish:        one release of every board: a candidate (pre-release) from a
 #                   bump branch, stable from main; every asset's build provenance
 #                   attested before the release is created
@@ -607,9 +608,16 @@ jobs:
 
   # Per board, the latest stable release (or this build, before the first)
   # upgraded to the signed candidate in the emulator, trusting only its own
-  # release keys: the drill tests, as system-test runs them with test keys.
+  # release keys: the drill tests, as system-test runs them with test keys. A
+  # pull request, which never signs, drills too, beside its system tests: its
+  # build signed with test keys, which the base trusts for the drill
+  # (general-tests D2).
   drill:
-    needs: [host-toolchain, sign]
+    needs: [host-toolchain, firmware, sign]
+    if: >-
+      !cancelled() && needs.firmware.result == 'success' &&
+      (needs.sign.result == 'success' ||
+      github.event_name == 'pull_request' && needs.sign.result == 'skipped')
     name: drill (${{ matrix.board }})
     runs-on: ubuntu-26.04
     timeout-minutes: 120
@@ -635,7 +643,8 @@ jobs:
           name: firmware-unsigned-${{ matrix.board }}
           path: ${{ env.ORBYT_WORKDIR }}/out/${{ matrix.board }}/ci
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - if: needs.sign.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: firmware-signed
           path: ${{ env.ORBYT_WORKDIR }}/signed
@@ -652,9 +661,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: nix develop -c just drill-base "$BOARD"
 
+      # The signed candidate, where signing ran; else the tests sign the
+      # run's own build with keys of their own.
       - name: Upgrade drill
         env:
-          ORBYT_SIGNED: ${{ env.ORBYT_WORKDIR }}/signed/${{ matrix.board }}
+          ORBYT_SIGNED: ${{ needs.sign.result == 'success' && format('{0}/signed/{1}', env.ORBYT_WORKDIR, matrix.board) || '' }}
         run: nix develop -c just test "$BOARD" drill-base -m drill -rs
 
       - name: Test report
@@ -700,13 +711,13 @@ jobs:
 
       - name: Every board's drill
         env:
-          BUMP: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'bump/') && '--bump-pull-request' || '' }}
+          RUN: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'bump/') && '--bump-pull-request' || github.event_name == 'pull_request' && '--pull-request' || '' }}
           SYSTEM_TEST: ${{ needs.system-test.result }}
           SIGN: ${{ needs.sign.result }}
           DRILL: ${{ needs.drill.result }}
         run: |
-          # shellcheck disable=SC2086 # BUMP is the flag or nothing
-          nix develop .#quality -c just drill-check $BUMP "$SYSTEM_TEST" "$SIGN" "$DRILL"
+          # shellcheck disable=SC2086 # RUN is a pull request's flag or nothing
+          nix develop .#quality -c just drill-check $RUN "$SYSTEM_TEST" "$SIGN" "$DRILL"
 
   # One release of every board: a candidate (pre-release) from a bump branch, a
   # stable release from main, as their signed manifests say, never before every

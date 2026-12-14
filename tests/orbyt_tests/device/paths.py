@@ -12,6 +12,8 @@ SCRATCH = PurePosixPath("/tmp")  # noqa: S108 # a path on the router
 # (orbyt-ab's ab.uc).
 HEALTH_CHECKS = PurePosixPath("/etc/healthcheck.d")
 HEALTH_RESULT = "/var/run/orbyt-healthcheck.json"
+# The keys dropbear lets in as root.
+AUTHORIZED_KEYS = "/etc/dropbear/authorized_keys"
 # root's crontab, where the image's daily jobs are.
 CRONTAB = "/etc/crontabs/root"
 # Where an upgrade's image goes before sysupgrade writes it.
