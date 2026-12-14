@@ -15,8 +15,9 @@
   Verify: `just check` (actionlint) and `tests/build/test_ci.py` pass.
 
 - [x] 2.4 Packages patch 0047: db's own libtool passes every sanitizer option (the first dispatched run stopped at db); its write-up in `docs/patches.md`.
+- [x] 2.5 Openwrt patch 0021 checks the libtools a package's configure made, after it, not every copy its source carries (the second run stopped at db's unused copies); its write-up.
 
-  Verify: db built natively with UBSan in trap mode under LTO imports no runtime; `just check` (the write-ups) passes.
+  Verify: db built natively with UBSan in trap mode under LTO imports no runtime; the hook, run as `package.mk` runs it, passes db with 0047 and refuses it without; `just check` (the write-ups) passes.
 
 ## 3. Verification
 
