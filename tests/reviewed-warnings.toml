@@ -203,6 +203,14 @@ reviewed = 2026-10-05
 
 [[warning]]
 package = "ppp"
+option = "-Wstringop-overflow"
+file = "fsm.c"
+function = "fsm_rtermreq"
+reason = "fsm_rtermreq sends datalen 0, which fsm_sdata replaces by mtu only when mtu is negative; mtu is MIN(peer_mru[unit], PPP_MRU) - HEADERLEN, and peer_mru is only ever PPP_MRU or MAX(ho->mru, MINMRU), so mtu >= 124 and the copy runs with no length at all."
+reviewed = 2026-12-14
+
+[[warning]]
+package = "ppp"
 option = "-Wmaybe-uninitialized"
 file = "ipcp.c"
 function = "setnetmask"
@@ -223,55 +231,6 @@ option = "-Wmaybe-uninitialized"
 file = "options.c"
 function = "ppp_get_path"
 reason = "The switch covers every ppp_path_t enumerator (PPP_WITH_PLUGINS is 1), and every caller passes an enumerator constant, so path is always assigned."
-reviewed = 2026-10-05
-
-# iproute2 7.3.0
-[[warning]]
-package = "iproute2"
-option = "-Wstringop-overflow"
-file = "lib/libnetlink.c"
-function = "do_show_or_flush"
-reason = "rtnl_neighdump_req passes ipneigh_dump_filter &req.nlh, req's first member, so it is &req, with reqlen == sizeof (req); addattr_l bounds every write by maxlen, and the filter's two attributes of 8 bytes fit req's 256 spare bytes."
-reviewed = 2026-11-28
-
-[[warning]]
-package = "iproute2"
-option = "-Wstringop-overflow"
-file = "lib/libnetlink.c"
-function = "ipaddr_modify"
-reason = "n is req's first member, so &req.n is &req, and addattr_l bounds every write by maxlen == sizeof (req); nothing else moves nlmsg_len."
-reviewed = 2026-11-28
-
-[[warning]]
-package = "iproute2"
-option = "-Wstringop-overflow"
-file = "lib/libnetlink.c"
-function = "iproute_flush"
-reason = "rtnl_routedump_req passes iproute_dump_filter &req.nlh, req's first member, so it is &req, with reqlen == sizeof (req); addattr_l bounds every write by maxlen, and the filter's two attributes of 8 bytes fit req's 128 spare bytes."
-reviewed = 2026-11-28
-
-[[warning]]
-package = "iproute2"
-option = "-Wstringop-overflow"
-file = "lib/libnetlink.c"
-function = "iproute_list_flush_or_save"
-reason = "rtnl_routedump_req passes iproute_dump_filter &req.nlh, req's first member, so it is &req, with reqlen == sizeof (req); addattr_l bounds every write by maxlen, and the filter's two attributes of 8 bytes fit req's 128 spare bytes."
-reviewed = 2026-11-28
-
-[[warning]]
-package = "iproute2"
-option = "-Wstringop-overflow"
-file = "lib/libnetlink.c"
-function = "mdb_flush"
-reason = "n is req's first member, so &req.n is &req, and addattr_l bounds every write by maxlen == sizeof (req); bridge, the only program with mdb_*, is not in the image."
-reviewed = 2026-10-05
-
-[[warning]]
-package = "iproute2"
-option = "-Wstringop-overflow"
-file = "lib/libnetlink.c"
-function = "mdb_get"
-reason = "n is req's first member, so &req.n is &req, and addattr_l bounds every write by maxlen == sizeof (req); bridge, the only program with mdb_*, is not in the image."
 reviewed = 2026-10-05
 
 # libgcrypt 1.12.4
@@ -310,32 +269,6 @@ function = "sqlite3ColumnSetColl"
 reason = "COLFLAG_HASTYPE is set only together with a non-NULL zCnName that holds \"name\\0type\\0\", so the second sqlite3Strlen30 never sees a NULL name; a NULL name arises only after an allocation failure, where the parser stops."
 reviewed = 2026-10-05
 
-# ucode 2026-10-28, its digest module with libmd 1.2.0
-[[warning]]
-package = "ucode"
-option = "-Wstringop-overread"
-file = "src/sha1.c"
-function = "SHA1Pad"
-reason = "SHA1Pad's updates are of 1 and 8 bytes, so the bulk loop of SHA1Update does not run (i = 64 - j >= 1 makes i + 63 < len false for len <= 8 when j + len > 63), and SHA1Transform only reads context->buffer."
-reviewed = 2026-12-12
-
-[[warning]]
-package = "ucode"
-option = "-Wstringop-overread"
-file = "src/sha1.c"
-function = "SHA1Final"
-reason = "SHA1Final's only update is SHA1Pad's, of 1 and 8 bytes, so the bulk loop of SHA1Update does not run (i = 64 - j >= 1 makes i + 63 < len false for len <= 8 when j + len > 63), and SHA1Transform only reads context->buffer."
-reviewed = 2026-12-12
-
-# util-linux 2.42.2
-[[warning]]
-package = "util-linux"
-option = "-Wstringop-overread"
-file = "lib/sha1.c"
-function = "ul_SHA1Final"
-reason = "In ul_SHA1Final's one-byte updates, the bulk loop of ul_SHA1Update does not run (i = 64 - j >= 1 makes i + 63 < len false for len == 1), so ul_SHA1Transform only reads context->buffer."
-reviewed = 2026-10-05
-
 # zsh 5.9.2
 [[warning]]
 package = "zsh"
@@ -353,7 +286,6 @@ function = "histremovedups"
 reason = "histremovedups frees only ring entries flagged HIST_DUP; curline's flags are never written (static zero) and it is never hashed into histtab, the only place HIST_DUP is set."
 reviewed = 2026-10-05
 
-
 # wget 1.25.0, its gnulib
 [[warning]]
 package = "wget"
@@ -370,3 +302,38 @@ file = "lib/quotearg.c"
 function = "quotearg_buffer_restyled"
 reason = "w is read only where mbrtoc32 returned a character's length, having stored the character; its returns that store none, 0, (size_t) -1 and (size_t) -2, leave the loop before."
 reviewed = 2026-11-28
+
+# crun 1.31
+[[warning]]
+package = "crun"
+option = "-Wmaybe-uninitialized"
+file = "src/libcrun/container.c"
+function = "libcrun_container_update"
+reason = "complete_cpu_max reads has_period and period only after parse_cpu_max returned 0, which sets has_period on every such return and period whenever has_period is true; its other returns are crun_make_error's -status - 1, negative, on which complete_cpu_max returns first."
+reviewed = 2026-12-14
+
+# procd 2026-11-03
+[[warning]]
+package = "procd"
+option = "-Warray-bounds"
+file = "uxc.c"
+function = "list_cb"
+reason = "runtime_alloc copies the container's name, blobmsg_name(cur): the flexible array member name of struct blobmsg_hdr, which GCC takes for empty once blob_data() is cast to the header, though the name lies within the attribute; the copy goes to strlen(name) + 1 bytes of calloc_a."
+reviewed = 2026-12-14
+
+# qosify 2026-10-15
+[[warning]]
+package = "qosify"
+option = "-Warray-bounds"
+file = "interface.c"
+function = "interface_create"
+reason = "The copy's source is the interface's name, blobmsg_name(attr): the flexible array member name of struct blobmsg_hdr, which GCC takes for empty once blob_data() is cast to the header, though the name lies within the attribute; the copy goes to strlen(name) + 1 bytes of calloc_a."
+reviewed = 2026-12-14
+
+[[warning]]
+package = "qosify"
+option = "-Warray-bounds"
+file = "ubus.c"
+function = "qosify_ubus_config"
+reason = "qosify_map_create_class copies the class's name, blobmsg_name(attr): the flexible array member name of struct blobmsg_hdr, which GCC takes for empty once blob_data() is cast to the header, though the name lies within the attribute; the copy goes to strlen(name) + 1 bytes of calloc_a."
+reviewed = 2026-12-14
