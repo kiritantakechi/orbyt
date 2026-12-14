@@ -3,4 +3,4 @@
 # configuration only: the toolchain is built without them (toolchain-o3 D5).
 dev: target toolchain kernel rootfs system datapath services device-sync dev
 ci: target toolchain kernel rootfs system datapath services device-sync ci
-ubsan: target toolchain kernel rootfs system datapath services device-sync dev | ubsan
+ubsan: target toolchain kernel rootfs system datapath services device-sync ci | ubsan

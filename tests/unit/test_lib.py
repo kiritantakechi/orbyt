@@ -443,7 +443,7 @@ def test_the_ubsan_profile_sanitizes_the_toolchain_s_flags(tmp_path: Path) -> No
         return str(found[1])
 
     sanitizers = " -fsanitize=undefined -fsanitize-trap=undefined"
-    assert optimization("ubsan") == optimization("dev") + sanitizers
+    assert optimization("ubsan") == optimization("ci") + sanitizers
 
 
 @pytest.mark.parametrize("profile", PROFILES)
@@ -459,9 +459,9 @@ def test_a_composed_seed_holds_one_line_per_option(
 
 def test_board_only_seeds_leave_the_toolchain_alone(tmp_path: Path) -> None:
     # The toolchain is built from the board-neutral composition, which
-    # its key hashes: the ubsan profile's is the dev profile's, so is
-    # its toolchain.
-    assert _compose("ubsan", "", tmp_path) == _compose("dev", "", tmp_path)
+    # its key hashes: the ubsan profile's is the ci profile's, so is its
+    # toolchain, which a weekly ubsan run takes from main's.
+    assert _compose("ubsan", "", tmp_path) == _compose("ci", "", tmp_path)
 
 
 def test_board_only_seeds_build_apart(tmp_path: Path) -> None:

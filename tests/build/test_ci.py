@@ -55,6 +55,16 @@ MIB = 1024 * 1024
 WORK_VOLUME = ("ORBYT_WORKDIR", "ORBYT_TESTDIR")
 # How a test names a document it reads: the path "docs", then its name.
 DOCUMENT = re.compile(r'"docs"\s*/\s*"([^"]+)"')
+# The run's profile, as the workflow and its jobs read it, and a weekly
+# schedule: one day of the week (weekly-ubsan D1).
+PROFILE_VARIABLE = '"$PROFILE"'
+CI_ONLY = ("env.PROFILE == 'ci'", "needs.host-toolchain.outputs.profile == 'ci'")
+WEEKLY = re.compile(r"^\d+ \d+ \* \* [0-6]$")
+# The commands that build or test a profile, each of which names it.
+PROFILE_COMMANDS = re.compile(
+    r"just (?:toolchain-key|toolchain-build|--no-deps build \S+|test \S+|"
+    r"fetch patch config \S+) (\S+)"
+)
 
 
 def _workflow(path: Path = WORKFLOW) -> dict[str, Any]:
@@ -523,8 +533,11 @@ def test_main_s_run_alone_publishes_a_toolchain_it_attested(tmp_path: Path) -> N
     "Re-run of an older run",
 )
 def test_a_rerun_waits_for_the_newer_run() -> None:
-    concurrency = _workflow()["concurrency"]
-    assert concurrency["group"] == "build-${{ github.ref }}"
+    workflow = _workflow()
+    concurrency = workflow["concurrency"]
+    assert (
+        concurrency["group"] == "build-${{ github.ref }}-" + workflow["env"]["PROFILE"]
+    )
     assert concurrency["cancel-in-progress"] == "${{ github.run_attempt == '1' }}"
 
 
@@ -804,3 +817,69 @@ def test_only_a_job_that_prepares_its_runner_names_the_work_volume() -> None:
                 assert "ORBYT_WORKDIR" in job.get("env", {}), f"{path.name}: {name}"
                 prepared.append(name)
     assert sorted(prepared) == ["drill", "firmware", "host-toolchain", "system-test"]
+
+
+@spec(CAPABILITY, "A weekly build under UBSan", "The weekly run")
+def test_the_weekly_run_builds_and_tests_the_ubsan_profile() -> None:
+    workflow = _workflow()
+    (schedule,) = _triggers()["schedule"]
+    assert WEEKLY.match(schedule["cron"]), schedule
+    profile = workflow["env"]["PROFILE"]
+    assert profile.startswith("${{ github.event_name == 'schedule' && 'ubsan' || "), (
+        profile
+    )
+    inputs = _triggers()["workflow_dispatch"]["inputs"]
+    assert inputs["profile"]["options"] == ["ci", "ubsan"]
+    # Every step that builds or tests a profile names the run's, but the
+    # drill, which runs for ci alone and tests its own base.
+    jobs = workflow["jobs"]
+    named = {
+        (name, found)
+        for name in ("host-toolchain", "firmware", "system-test")
+        for run in _runs(jobs[name])
+        for found in PROFILE_COMMANDS.findall(run)
+    }
+    assert {found for _, found in named} == {PROFILE_VARIABLE}, named
+    assert {name for name, _ in named} == {"host-toolchain", "firmware", "system-test"}
+    uploaded = _step(jobs["firmware"], "Upload unsigned firmware")["with"]["path"]
+    assert uploaded.endswith("/${{ env.PROFILE }}")
+    downloaded = next(
+        step
+        for step in jobs["system-test"]["steps"]
+        if step.get("uses", "").startswith("actions/download-artifact@")
+    )
+    assert downloaded["with"]["path"] == uploaded
+    # Every suite, as for ci: the suites name no profile.
+    assert "profile" not in str(jobs["system-test"]["strategy"]["matrix"])
+
+
+@spec(CAPABILITY, "A weekly build under UBSan", "Nothing kept from a ubsan run")
+def test_a_ubsan_run_keeps_nothing() -> None:
+    jobs = _workflow()["jobs"]
+    firmware = jobs["firmware"]
+    # Both saves follow the room, which a ubsan run does not ask for.
+    assert _step(firmware, "Room for the caches")["if"].endswith(f"&& {CI_ONLY[0]}")
+    for name in ("Save download cache", "Save compiler cache"):
+        assert "steps.room.outputs.save == 'true'" in _step(firmware, name)["if"], name
+    assert _step(firmware, "Image audit")["if"] == CI_ONLY[0]
+    # The prune and the signing, and what follows the signing.
+    for name in ("caches", "sign"):
+        assert "host-toolchain" in jobs[name]["needs"], name
+        assert jobs[name]["if"].endswith(CI_ONLY[1]), name
+    drill = jobs["drill"]
+    assert "sign" in drill["needs"]
+    # Without a condition of its own, a job needs its needs' success.
+    condition = drill.get("if")
+    assert condition is None or "needs.sign.result == 'success'" in condition
+    assert "drill" in jobs["publish"]["needs"]
+    host = jobs["host-toolchain"]
+    assert host["outputs"]["profile"] == "${{ env.PROFILE }}"
+
+
+@spec(CAPABILITY, "A weekly build under UBSan", "The weekly run and a push to main")
+def test_the_weekly_run_and_a_push_run_apart() -> None:
+    workflow = _workflow()
+    group = workflow["concurrency"]["group"]
+    # The group names the profile as env does: a group cannot read env.
+    assert group.endswith("-" + workflow["env"]["PROFILE"])
+    assert "github.event_name == 'schedule' && 'ubsan'" in group

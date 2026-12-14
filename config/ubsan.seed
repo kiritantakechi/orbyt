@@ -1,9 +1,10 @@
 # The ubsan profile (toolchain-o3 D5, docs/undefined-behavior.md): every target
 # package instrumented with UBSan in trap mode, so undefined behavior that runs
 # kills its process with SIGTRAP, and needs no libubsan, which OpenWrt's musl
-# toolchain lacks. A board-only seed: the toolchain, and musl, libgcc and
-# libstdc++ in it, stay the dev profile's, uninstrumented, and so does the kernel,
-# which this option never reaches. UBSan follows config/toolchain.seed's value.
+# toolchain lacks. A board-only seed on the ci profile, so that it tests what CI
+# ships (weekly-ubsan D1): the toolchain, and musl, libgcc and libstdc++ in it,
+# stay ci's, under ci's key and uninstrumented, and so does the kernel, which
+# this option never reaches. UBSan follows config/toolchain.seed's value.
 CONFIG_TARGET_OPTIMIZATION+=" -fsanitize=undefined -fsanitize-trap=undefined"
 # The probe whose trap the profile's system test expects (feed/utils/orbyt-ubsan-probe).
 CONFIG_PACKAGE_orbyt-ubsan-probe=y
