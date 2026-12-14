@@ -710,7 +710,7 @@ def test_a_fact_the_build_did_not_leave_fails(tmp_path: Path) -> None:
         if contents is not None:
             fact.write_text(contents, encoding="utf-8")
         result = library("manifest", read, str(fact))
-        assert result.returncode != 0
+        assert result.returncode != 0, contents
         assert f"the build left no kernel version in {fact}" in result.stderr
     fact.write_text("6.18.60~hash-r1", encoding="utf-8")
     result = library("manifest", read, str(fact))

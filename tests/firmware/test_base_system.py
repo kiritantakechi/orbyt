@@ -134,7 +134,7 @@ def test_default_lan_address(router: Router) -> None:
 
 
 @spec(CAPABILITY, "Default LAN address", "Enter failsafe mode")
-def test_failsafe_address(router: Router) -> None:
+def test_failsafe_mode_keeps_the_lan_address(router: Router) -> None:
     router.reboot_into_failsafe()
     assert router.returncode("[ -e /tmp/.failsafe ]") == 0
     assert f"inet {ROUTER_ADDRESS}/" in router.run("ip -4 addr")
@@ -219,7 +219,7 @@ def test_bash_login_stays_in_bash(router: Router) -> None:
 
 
 @spec(CAPABILITY, "Compressed memory swap", "Check swap device")
-def test_zram_swap(router: Router) -> None:
+def test_swap_is_compressed_in_memory(router: Router) -> None:
     swaps = router.run("cat /proc/swaps")
     assert re.search(r"^/dev/zram0\s+partition\s+1048572\s", swaps, re.MULTILINE), swaps
     assert "[zstd]" in router.run("cat /sys/block/zram0/comp_algorithm")
@@ -233,7 +233,7 @@ def test_no_preset_root_password(router: Router) -> None:
 
 
 @spec(CAPABILITY, "Excluded components", "Check installed packages and executables")
-def test_excluded_components(
+def test_the_excluded_components_are_absent(
     router: Router, emulation_dir: Path, tmp_path: Path
 ) -> None:
     assert _installed(router, *EXCLUDED_PACKAGES) == set()

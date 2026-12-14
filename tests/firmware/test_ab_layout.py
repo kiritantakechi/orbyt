@@ -35,7 +35,7 @@ def _factory_disk(build_output: Path) -> bytes:
 
 
 @spec(CAPABILITY, "Four-partition dual-slot layout", "Inspect the partition table")
-def test_four_partitions(build_output: Path) -> None:
+def test_the_disk_has_four_partitions(build_output: Path) -> None:
     partitions = read_mbr(_factory_disk(build_output)).partitions
     assert [p.number for p in partitions] == [1, 2, 3, 4]
     assert [p.size for p in partitions] == list(PARTITION_SIZES)

@@ -255,7 +255,7 @@ def test_boards_build_apart(build_output: Path) -> None:
         assert any(
             line.startswith("CONFIG_BINARY_FOLDER=") and line.endswith(f'/bin/{name}"')
             for line in config
-        )
+        ), name
         # ...which hold its build objects alone: its own U-Boot, no
         # other board's...
         (build_dir,) = _build_dirs(tree, build)
@@ -269,14 +269,14 @@ def test_boards_build_apart(build_output: Path) -> None:
         # while the tree's last build of the board was of this profile.
         (targets,) = (tree / "bin" / name / "targets").glob("*/*")
         images = {path.name for pattern in IMAGES for path in targets.glob(pattern)}
-        assert len(images) == len(IMAGES)
+        assert len(images) == len(IMAGES), (board.id, images)
         assert all(f"-{board.device}-" in name for name in images), images
         if (targets / "config.buildinfo").read_text(encoding="utf-8") == (
             build / "diffconfig"
         ).read_text(encoding="utf-8"):
             assert {name: sha256(targets / name) for name in images} == {
                 name: manifest.files[f"targets/{name}"] for name in images
-            }
+            }, board.id
 
 
 @spec(CAPABILITY, "One toolchain shared by the boards", "Toolchain free of board flags")
@@ -731,8 +731,8 @@ def test_each_board_keeps_its_build_with_its_toolchain(tmp_path: Path) -> None:
     (tree / "inputs").write_text("9e0f1a2b\n", encoding="utf-8")
     for board in others:
         _check_toolchain(tree, board)
-        assert not _target_built(tree, board)
-        assert _target_built(tree, first)
+        assert not _target_built(tree, board), board
+        assert _target_built(tree, first), board
     # A toolchain in another directory, of another GCC version or C
     # library, takes a board's build anew too.
     _check_toolchain(tree, first, toolchain="toolchain-other")

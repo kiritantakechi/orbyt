@@ -3,7 +3,6 @@
 The upgrade hands the configuration on to the other slot.
 """
 
-import time
 from typing import TYPE_CHECKING
 
 from orbyt_tests import spec
@@ -19,6 +18,7 @@ from orbyt_tests.device.pages import LUCI_ORBYT, page_answer
 from orbyt_tests.device.paths import UPGRADE_IMAGE, scratch
 from orbyt_tests.model.boards import load_all
 from orbyt_tests.model.image import DEFAULT_HOSTNAME
+from orbyt_tests.model.poll import holds
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -391,10 +391,12 @@ def test_a_slow_validation_keeps_the_system_going(router: Router) -> None:
         f" > {VALIDATION} 2>&1;"
         f" echo exit=$? >> {VALIDATION}"
     )
-    deadline = time.monotonic() + SLOW_SECONDS
-    while time.monotonic() < deadline:
-        router.run("ubus -t 10 call system board >/dev/null", timeout=30)
-        time.sleep(5)
+    holds(
+        lambda: router.returncode("ubus -t 10 call system board", timeout=30) == 0,
+        what="procd answering",
+        during=SLOW_SECONDS,
+        every=5,
+    )
     assert router.boot_id() == previous_boot
     assert "watchdog_perform_action" not in emulator.logged()[logged:]
     # Each check that waits on the image now ends. One that reads it

@@ -160,7 +160,9 @@ def _gh_args(gh: Path) -> Sequence[str]:
 
 
 @spec(CAPABILITY, "Publish after signing and drill", "Inspect Release contents")
-def test_release_contents(board: Board, signed_boards: Path, tmp_path: Path) -> None:
+def test_a_release_holds_each_board_s_signed_set(
+    board: Board, signed_boards: Path, tmp_path: Path
+) -> None:
     release = tmp_path / "release"
     assert _publish(signed_boards, release).returncode == 0
     info = read_json(release / RELEASE_FILE, Release)

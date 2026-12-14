@@ -316,7 +316,7 @@ def test_a_confirmation_that_cannot_be_written_is_a_failure(router: Router) -> N
 
 
 @spec(CAPABILITY, "Slot status query", "Query status")
-def test_slot_status(router: Router) -> None:
+def test_the_slot_status_names_the_slot_and_its_state(router: Router) -> None:
     _register(router, "demo", "exit 1")
     _check(router)
     status = dict(

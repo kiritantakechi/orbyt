@@ -101,7 +101,7 @@ def test_mss_fits_the_path(online: Online) -> None:
     assert link[link.index("mtu") + 1] == "1500"
     for target, largest in zip(DIRECT_TARGET, (MSS_MAX, MSS6_MAX), strict=True):
         seen = client.probe("tcp", target)
-        assert isinstance(seen["mss"], int)
+        assert isinstance(seen["mss"], int), (target, seen)
         assert seen["mss"] <= largest, target
     # The path MTU itself: the largest unfragmented ping fits, one byte
     # more does not.

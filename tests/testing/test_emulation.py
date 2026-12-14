@@ -75,12 +75,12 @@ def test_boots_the_shipped_artifacts(
 
 
 @spec(CAPABILITY, "Boot with the board identity", "Read board name")
-def test_board_name(router: Router, board: Board) -> None:
+def test_the_router_names_its_board(router: Router, board: Board) -> None:
     assert router.run("cat /tmp/sysinfo/board_name") == board.board_name
 
 
 @spec(CAPABILITY, "Instruction set matches the device", "Run userspace programs")
-def test_userspace_runs(router: Router) -> None:
+def test_programs_for_the_board_s_instruction_set_run(router: Router) -> None:
     # Programs built for the board's CPU from several packages and
     # languages; an unsupported instruction would kill them with SIGILL.
     for program in (

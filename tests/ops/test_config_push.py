@@ -268,7 +268,8 @@ def pushed(
     repository.commit("the router's configuration")
     result = Pushed(online, repository, harness_key, private)
     first = result.push()
-    assert first.returncode == 0, first.stderr
+    if first.returncode != 0:
+        pytest.fail(f"the first push failed: {first.stderr}")
     # The push does not wait for the certificate; the tests start once
     # its issuance is over.
     _wait_issued(online.router)

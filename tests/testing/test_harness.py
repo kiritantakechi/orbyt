@@ -126,7 +126,9 @@ def _coverage(
 
 
 @spec(CAPABILITY, "One test per spec scenario", "Generate coverage report")
-def test_coverage_report(demo: tuple[Path, Path]) -> None:
+def test_the_coverage_report_names_covered_and_missing_scenarios(
+    demo: tuple[Path, Path],
+) -> None:
     openspec, tests = demo
     result = _coverage(openspec, tests, "--change", "demo-change")
     assert (

@@ -169,7 +169,7 @@ def test_container_reaches_the_internet(pod: Online) -> None:
 
 
 @spec(CAPABILITY, "Single firewall and single NAT", "Expose a container port")
-def test_exposed_port(pod: Online) -> None:
+def test_a_container_port_is_exposed_on_the_wan(pod: Online) -> None:
     router = pod.router
     router.uci(
         "set firewall.web=redirect\n"

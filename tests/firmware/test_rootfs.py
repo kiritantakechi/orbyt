@@ -118,7 +118,7 @@ def test_factory_reset_only_clears_the_overlay(router: Router) -> None:
 
 
 @spec(CAPABILITY, "Complete boot chain", "Inspect the boot chain")
-def test_boot_chain(
+def test_the_boot_chain_is_complete(
     board: Board, build_output: Path, emulation_dir: Path, tmp_path: Path
 ) -> None:
     disk = emulation_dir / "disk.raw"
