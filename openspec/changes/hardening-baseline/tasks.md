@@ -14,12 +14,13 @@
 
 - [x] 2.1 `config/toolchain.seed`: `CONFIG_PKG_CC_STACKPROTECTOR_STRONG`, `CONFIG_PKG_ASLR_PIE_ALL`, `CONFIG_PKG_FORTIFY_SOURCE_3`.
 - [x] 2.2 Openwrt patch 0066: fortify-headers 3.0.3, its write-up in `docs/patches.md`.
-- [x] 2.3 The manifest records `fortify_headers` (`scripts/build.sh`, `tests/orbyt_tests/model/outputs.py`, the fixture).
-- [x] 2.4 `tests/orbyt_tests/model/elf.py`: `position_dependent()`; `tests/firmware/test_toolchain.py`: the flags, the headers' version, no fixed-address program.
-- [x] 2.5 `docs/optimization.md`: the flags table, the hardening paragraph, its opt-out register.
-- [ ] 2.6 Every package of both boards builds; opt-outs registered, and `tests/reviewed-warnings.toml` reviewed for the warnings the flags change.
+- [x] 2.3 Openwrt patch 0068: fortify-headers' `sprintf()` and `vsprintf()` trap at a full buffer, its write-up.
+- [x] 2.4 The manifest records `fortify_headers` (`scripts/build.sh`, `tests/orbyt_tests/model/outputs.py`, the fixture).
+- [x] 2.5 `tests/orbyt_tests/model/elf.py`: `position_dependent()`; `tests/firmware/test_toolchain.py`: the flags, the headers' version, no fixed-address program.
+- [x] 2.6 `docs/optimization.md`: the flags table, the hardening paragraph, its opt-out register.
+- [ ] 2.7 Every package of both boards builds; opt-outs registered, and `tests/reviewed-warnings.toml` reviewed for the warnings the flags change.
 
-  Verify: ucode's flags, as its build evaluates them, end with the three options; fortify-headers 3.0.3 compiles a program that uses every fortified header at levels 1 to 3, C89 to C23, warning-free; `just check` and `just unit-test` pass.
+  Verify: ucode's flags, as its build evaluates them, end with the three options; fortify-headers 3.0.3 compiles a program that uses every fortified header at levels 1 to 3, C89 to C23, warning-free with the headers on `-I`, as OpenWrt includes them; fortify-headers' own tests pass at levels 1 to 3 in qemu-user with 0068, its two new ones failing without it; `just check` and `just unit-test` pass.
 
 ## 3. Pins (design D4)
 
