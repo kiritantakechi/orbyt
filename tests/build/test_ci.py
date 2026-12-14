@@ -57,8 +57,8 @@ WORK_VOLUME = ("ORBYT_WORKDIR", "ORBYT_TESTDIR")
 DOCUMENT = re.compile(r'"docs"\s*/\s*"([^"]+)"')
 # The run's profile, as the workflow and its jobs read it, and a weekly
 # schedule: one day of the week (weekly-ubsan D1).
-PROFILE_VARIABLE = '"$PROFILE"'
-CI_ONLY = ("env.PROFILE == 'ci'", "needs.host-toolchain.outputs.profile == 'ci'")
+PROFILE_VARIABLE = '"$ORBYT_PROFILE"'
+CI_ONLY = ("env.ORBYT_PROFILE == 'ci'", "needs.host-toolchain.outputs.profile == 'ci'")
 WEEKLY = re.compile(r"^\d+ \d+ \* \* [0-6]$")
 # The commands that build or test a profile, each of which names it.
 PROFILE_COMMANDS = re.compile(
@@ -535,9 +535,8 @@ def test_main_s_run_alone_publishes_a_toolchain_it_attested(tmp_path: Path) -> N
 def test_a_rerun_waits_for_the_newer_run() -> None:
     workflow = _workflow()
     concurrency = workflow["concurrency"]
-    assert (
-        concurrency["group"] == "build-${{ github.ref }}-" + workflow["env"]["PROFILE"]
-    )
+    profile = workflow["env"]["ORBYT_PROFILE"]
+    assert concurrency["group"] == "build-${{ github.ref }}-" + profile
     assert concurrency["cancel-in-progress"] == "${{ github.run_attempt == '1' }}"
 
 
@@ -824,7 +823,7 @@ def test_the_weekly_run_builds_and_tests_the_ubsan_profile() -> None:
     workflow = _workflow()
     (schedule,) = _triggers()["schedule"]
     assert WEEKLY.match(schedule["cron"]), schedule
-    profile = workflow["env"]["PROFILE"]
+    profile = workflow["env"]["ORBYT_PROFILE"]
     assert profile.startswith("${{ github.event_name == 'schedule' && 'ubsan' || "), (
         profile
     )
@@ -842,7 +841,7 @@ def test_the_weekly_run_builds_and_tests_the_ubsan_profile() -> None:
     assert {found for _, found in named} == {PROFILE_VARIABLE}, named
     assert {name for name, _ in named} == {"host-toolchain", "firmware", "system-test"}
     uploaded = _step(jobs["firmware"], "Upload unsigned firmware")["with"]["path"]
-    assert uploaded.endswith("/${{ env.PROFILE }}")
+    assert uploaded.endswith("/${{ env.ORBYT_PROFILE }}")
     downloaded = next(
         step
         for step in jobs["system-test"]["steps"]
@@ -873,7 +872,7 @@ def test_a_ubsan_run_keeps_nothing() -> None:
     assert condition is None or "needs.sign.result == 'success'" in condition
     assert "drill" in jobs["publish"]["needs"]
     host = jobs["host-toolchain"]
-    assert host["outputs"]["profile"] == "${{ env.PROFILE }}"
+    assert host["outputs"]["profile"] == "${{ env.ORBYT_PROFILE }}"
 
 
 @spec(CAPABILITY, "A weekly build under UBSan", "The weekly run and a push to main")
@@ -881,5 +880,20 @@ def test_the_weekly_run_and_a_push_run_apart() -> None:
     workflow = _workflow()
     group = workflow["concurrency"]["group"]
     # The group names the profile as env does: a group cannot read env.
-    assert group.endswith("-" + workflow["env"]["PROFILE"])
+    assert group.endswith("-" + workflow["env"]["ORBYT_PROFILE"])
     assert "github.event_name == 'schedule' && 'ubsan'" in group
+
+
+@spec(
+    CAPABILITY,
+    "The build workflow's variables named for the project",
+    "The run's profile in a variable of its own",
+)
+def test_the_run_s_variables_are_the_project_s() -> None:
+    # The workflow's own variables reach every step, OpenWrt's make
+    # among them, which takes some of its variables from the
+    # environment: a PROFILE of ci chose a device profile of that name,
+    # and no image.
+    names = set(_workflow()["env"])
+    assert names, "the workflow names the run's profile"
+    assert {name for name in names if not name.startswith("ORBYT_")} == set()
