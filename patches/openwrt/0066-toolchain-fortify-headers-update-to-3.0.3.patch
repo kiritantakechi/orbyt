@@ -10,10 +10,13 @@ __builtin_dynamic_object_size (GCC 12 and later) instead, and so also
 checks a buffer whose size is known only at run time, such as one from
 malloc(n). Level 2 is still level 1. 3.0.3 is the current release.
 
-The three patches went upstream in other forms: ppoll() is left out
-when _REDIR_TIME64 redirects it, strings.h marks its include_next with
-__extension__, and snprintf() and sprintf() carry a format attribute,
-so GCC does not warn that the format they pass on is not a literal.
+Two of the three patches went upstream in other forms: ppoll() is left
+out when _REDIR_TIME64 redirects it, and strings.h marks its
+include_next with __extension__. The third is refreshed: 3.0.3 gives
+snprintf() and sprintf() a format attribute, which does not keep GCC
+from warning -Wformat-nonliteral of the format they pass on with
+__builtin_va_arg_pack() (GCC bug 110834), so ustream-ssl, libubox and
+ucode, built with -Werror=format-nonliteral, still need the pragma.
 
 The update to 2.3.3 (6268692bd2bf) was reverted (fbe2ad6c6) for build
 failures: FORTIFY_USE_NATIVE_CHK tested by its value (-Werror=undef), a
@@ -25,14 +28,13 @@ C17.
 Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
- toolchain/fortify-headers/Makefile            | 10 +--
- .../patches/001-__ppoll_time64.patch          | 11 ----
- ...002-strings.h-add-__extension__-mark.patch | 24 --------
- ...format-nonliteral-in-snprintf-and-sp.patch | 61 -------------------
- 4 files changed, 5 insertions(+), 101 deletions(-)
+ toolchain/fortify-headers/Makefile            | 10 ++++----
+ .../patches/001-__ppoll_time64.patch          | 11 ---------
+ ...002-strings.h-add-__extension__-mark.patch | 24 -------------------
+ ...format-nonliteral-in-snprintf-and-sp.patch | 20 ++++++++--------
+ 4 files changed, 15 insertions(+), 50 deletions(-)
  delete mode 100644 toolchain/fortify-headers/patches/001-__ppoll_time64.patch
  delete mode 100644 toolchain/fortify-headers/patches/002-strings.h-add-__extension__-mark.patch
- delete mode 100644 toolchain/fortify-headers/patches/003-stdio.h-ignore-Wformat-nonliteral-in-snprintf-and-sp.patch
 
 diff --git a/toolchain/fortify-headers/Makefile b/toolchain/fortify-headers/Makefile
 index 7e6bad5..3d8110c 100644
@@ -106,69 +108,48 @@ index a07bb15..0000000
 - 
 - #if defined(_FORTIFY_SOURCE) && _FORTIFY_SOURCE > 0 && defined(__OPTIMIZE__) && __OPTIMIZE__ > 0
 diff --git a/toolchain/fortify-headers/patches/003-stdio.h-ignore-Wformat-nonliteral-in-snprintf-and-sp.patch b/toolchain/fortify-headers/patches/003-stdio.h-ignore-Wformat-nonliteral-in-snprintf-and-sp.patch
-deleted file mode 100644
-index 7af51d3..0000000
+index 7af51d3..bbb329a 100644
 --- a/toolchain/fortify-headers/patches/003-stdio.h-ignore-Wformat-nonliteral-in-snprintf-and-sp.patch
-+++ /dev/null
-@@ -1,61 +0,0 @@
--From 793d85b802e8b1a179134056894249c5a0270c72 Mon Sep 17 00:00:00 2001
--From: Hauke Mehrtens <hauke@hauke-m.de>
--Date: Sun, 15 Feb 2026 19:03:50 +0100
--Subject: stdio.h: ignore -Wformat-nonliteral in snprintf and sprintf
--
--Some applications might activate -Werror=format-nonliteral when building
--their application. This breaks fortify headers build. Tell GCC to ignore
--such warnings for this code.
--
--This fixes the libubox and ucode build:
--```
--/include/fortify/stdio.h: In function 'snprintf':
--/include/fortify/stdio.h:101:9: error: format not a string literal, argument types not checked [-Werror=format-nonliteral]
--  101 |         return __orig_snprintf(__s, __n, __f, __builtin_va_arg_pack());
--      |         ^~~~~~
--/include/fortify/stdio.h: In function 'sprintf':
--/include/fortify/stdio.h:110:17: error: format not a string literal, argument types not checked [-Werror=format-nonliteral]
--  110 |                 __r = __orig_snprintf(__s, __b, __f, __builtin_va_arg_pack());
--      |                 ^~~
--/include/fortify/stdio.h:114:17: error: format not a string literal, argument types not checked [-Werror=format-nonliteral]
--  114 |                 __r = __orig_sprintf(__s, __f, __builtin_va_arg_pack());
--      |                 ^~~
--cc1: all warnings being treated as errors
--ninja: build stopped: subcommand failed.
--```
--
--Signed-off-by: Hauke Mehrtens <hauke@hauke-m.de>
-----
-- include/stdio.h | 6 ++++++
-- 1 file changed, 6 insertions(+)
--
----- a/include/stdio.h
--+++ b/include/stdio.h
++++ b/toolchain/fortify-headers/patches/003-stdio.h-ignore-Wformat-nonliteral-in-snprintf-and-sp.patch
+@@ -31,31 +31,31 @@ Signed-off-by: Hauke Mehrtens <hauke@hauke-m.de>
+ 
+ --- a/include/stdio.h
+ +++ b/include/stdio.h
 -@@ -98,7 +98,10 @@ _FORTIFY_FN(snprintf) int snprintf(char
-- 
-- 	if (__n > __b)
-- 		__builtin_trap();
--+#pragma GCC diagnostic push
--+#pragma GCC diagnostic ignored "-Wformat-nonliteral"
++@@ -134,7 +134,10 @@ _FORTIFY_FN(snprintf) int snprintf(char *__s, size_t __n,
+  
+  	if (__n > __b)
+  		__builtin_trap();
+ +#pragma GCC diagnostic push
+ +#pragma GCC diagnostic ignored "-Wformat-nonliteral"
 - 	return __orig_snprintf(__s, __n, __f, __builtin_va_arg_pack());
--+#pragma GCC diagnostic pop
-- }
-- 
++ 	return FORTIFY_HEADERS_INTERNAL_CALL(snprintf)(__s, __n, __f, __builtin_va_arg_pack());
+ +#pragma GCC diagnostic pop
+  }
+  
 - _FORTIFY_FN(sprintf) int sprintf(char *__s, const char *__f, ...)
 -@@ -106,6 +109,8 @@ _FORTIFY_FN(sprintf) int sprintf(char *_
 - 	size_t __b = __builtin_object_size(__s, 0);
-- 	int __r;
-- 
--+#pragma GCC diagnostic push
--+#pragma GCC diagnostic ignored "-Wformat-nonliteral"
++ __fortify__format(printf, 2, 3)
++@@ -143,6 +146,8 @@ _FORTIFY_FN(sprintf) int sprintf(char *__s, const char *__f, ...)
++ 	size_t __b = __bos(__s, 2);
+  	int __r;
+  
+ +#pragma GCC diagnostic push
+ +#pragma GCC diagnostic ignored "-Wformat-nonliteral"
 - 	if (__b != (size_t)-1) {
 - 		__r = __orig_snprintf(__s, __b, __f, __builtin_va_arg_pack());
-- 		if (__r != -1 && (size_t)__r >= __b)
++ 	if (__b) {
++ 		__r = FORTIFY_HEADERS_INTERNAL_CALL(snprintf)(__s, __b, __f, __builtin_va_arg_pack());
+  		if (__r != -1 && (size_t)__r >= __b)
 -@@ -114,6 +119,7 @@ _FORTIFY_FN(sprintf) int sprintf(char *_
 - 		__r = __orig_sprintf(__s, __f, __builtin_va_arg_pack());
-- 	}
-- 	return __r;
--+#pragma GCC diagnostic pop
-- }
-- 
++@@ -151,6 +156,7 @@ _FORTIFY_FN(sprintf) int sprintf(char *__s, const char *__f, ...)
++ 		__r = FORTIFY_HEADERS_INTERNAL_CALL(sprintf)(__s, __f, __builtin_va_arg_pack());
+  	}
+  	return __r;
+ +#pragma GCC diagnostic pop
+  }
+  
 - #ifdef __cplusplus
++ #endif /* __fortify_has_builtin(__builtin_va_arg_pack) */

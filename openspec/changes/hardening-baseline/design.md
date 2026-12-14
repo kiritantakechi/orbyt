@@ -30,7 +30,9 @@ Alternatives: GCC's own defaults (`GCC_DEFAULT_PIE`, `GCC_DEFAULT_SSP`) would al
 
 ### D3. fortify-headers 3.0.3, for level 3
 
-Openwrt patch 0066 updates `toolchain/fortify-headers` to 3.0.3 and drops its three patches, which upstream took in other forms. The revert's causes are gone in 3.0.3: no `FORTIFY_USE_NATIVE_CHK` tested by value, no C++ comment, and its one cast keeps `const`. The manifest records the headers' version (`fortify_headers`), which a test requires to be 3 or later: dropping the patch on a bump while upstream stays at 1.1 fails it.
+Openwrt patch 0066 updates `toolchain/fortify-headers` to 3.0.3, drops two of its three patches, which upstream took in other forms, and refreshes the third: GCC still warns `-Wformat-nonliteral` of the format `snprintf()` and `sprintf()` pass on, which ustream-ssl, libubox and ucode make an error. The revert's causes are gone in 3.0.3: no `FORTIFY_USE_NATIVE_CHK` tested by value, no C++ comment, and its one cast keeps `const`. The manifest records the headers' version (`fortify_headers`), which a test requires to be 3 or later: dropping the patch on a bump while upstream stays at 1.1 fails it.
+
+3.0.3's `sprintf()` and `vsprintf()` bound the write by the least room the buffer can have (`__builtin_object_size` type 2) and call the unchecked function when it is 0, which type 2 also is for a known buffer with no room left: a write at a buffer's end goes unchecked, and GCC warns `-Warray-bounds` of that call where it knows the room is gone (mbedtls' `programs/ssl` failed at `-Werror`). Openwrt patch 0068 carries a fortify-headers patch that traps when the most room, type 0, is 0 too, meant for upstream.
 
 Alternative: GCC's own `_FORTIFY_SOURCE` needs the C library's `__*_chk` functions, which musl does not have.
 
