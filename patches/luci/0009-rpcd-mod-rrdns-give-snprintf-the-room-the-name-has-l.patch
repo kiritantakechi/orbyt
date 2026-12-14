@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Tue, 15 Dec 2026 00:40:00 +0800
+Subject: [PATCH] rpcd-mod-rrdns: give snprintf() the room the name has left
+
+rrdns_next_query() writes an IPv6 address's 64 nibble labels into
+dname[73], then "ip6.arpa" behind them with snprintf(), and passes
+p - dname - 1 as its size: 63, where 9 bytes are left. The string fits,
+but the size names memory past the array. At _FORTIFY_SOURCE=3 the
+fortified snprintf() knows the room left and traps: rpcd dies on the
+first reverse lookup of an IPv6 address, and every call waiting on it,
+such as luci-rpc's getHostHints for a LAN host with a global IPv6
+address, times out.
+
+Pass the room left in dname.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ libs/rpcd-mod-rrdns/Makefile    | 1 +
+ libs/rpcd-mod-rrdns/src/rrdns.c | 2 +-
+ 2 files changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/libs/rpcd-mod-rrdns/Makefile b/libs/rpcd-mod-rrdns/Makefile
+index 37f0e04..0f57337 100644
+--- a/libs/rpcd-mod-rrdns/Makefile
++++ b/libs/rpcd-mod-rrdns/Makefile
+@@ -8,6 +8,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=rpcd-mod-rrdns
+ PKG_VERSION:=20170710
++PKG_RELEASE:=2
+ PKG_MAINTAINER:=Jo-Philipp Wich <jo@mein.io>
+ 
+ PKG_LICENSE:=Apache-2.0
+diff --git a/libs/rpcd-mod-rrdns/src/rrdns.c b/libs/rpcd-mod-rrdns/src/rrdns.c
+index 691db9c..dea1b9a 100644
+--- a/libs/rpcd-mod-rrdns/src/rrdns.c
++++ b/libs/rpcd-mod-rrdns/src/rrdns.c
+@@ -160,7 +160,7 @@ rrdns_next_query(struct rrdns_context *rctx)
+ 			*p++ = '.';
+ 		}
+ 
+-		p += snprintf(p, p - dname - 1, "ip6.arpa");
++		p += snprintf(p, sizeof(dname) - (p - dname), "ip6.arpa");
+ 
+ 		family = AF_INET6;
+ 		alen = p - dname;

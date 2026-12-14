@@ -34,6 +34,8 @@ Openwrt patch 0066 updates `toolchain/fortify-headers` to 3.0.3, drops two of it
 
 3.0.3's `sprintf()` and `vsprintf()` bound the write by the least room the buffer can have (`__builtin_object_size` type 2) and call the unchecked function when it is 0, which type 2 also is for a known buffer with no room left: a write at a buffer's end goes unchecked, and GCC warns `-Warray-bounds` of that call where it knows the room is gone (mbedtls' `programs/ssl` failed at `-Werror`). Openwrt patch 0068 carries a fortify-headers patch that traps when the most room, type 0, is 0 too, meant for upstream.
 
+Level 3 also knows the room left behind a pointer into a buffer, and traps a call whose size names more than that, even where the data written fits: rpcd-mod-rrdns passed `snprintf()` 63 for the 9 bytes its reverse name had left, and rpcd died on every IPv6 lookup. Luci patch 0009 passes the room left; the system suites are what finds such a call, as GCC warns of none.
+
 Alternative: GCC's own `_FORTIFY_SOURCE` needs the C library's `__*_chk` functions, which musl does not have.
 
 ### D4. The pins found behind upstream
