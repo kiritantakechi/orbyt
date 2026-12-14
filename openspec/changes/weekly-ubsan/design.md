@@ -24,8 +24,12 @@ The run is the build workflow's, not a workflow of its own: a reusable workflow'
 
 A trap fails the system test it happens in (quality/undefined-behavior), and the run with it. GitHub reports a failed scheduled run to whoever last changed the schedule.
 
+### D3. A trap names its function
+
+The kernel's report gives a trap's process, cut to fifteen characters, and its address as a file and an offset in it. That located a trap when the runs were made by hand, beside a build tree whose files kept their symbols; in CI, the system tests have the image alone, whose files OpenWrt strips. So a `ubsan` build keeps its symbols (`CONFIG_NO_STRIP` in `config/ubsan.seed`; it ships nothing, and its root filesystem has room), and the harness, at the first trap, extracts the image's root filesystem from the emulator's disk, finds the file by its name and adds the function at that offset, from the file's full symbol table (`orbyt_tests.model.elf.function`). The first CI run found a trap in zsh's libncursesw that no local build reproduced, and that its report could not place.
+
 ## Risks / Trade-offs
 
 - The firmware job compiles every C object without a compiler cache: a cold ci build took up to 241 minutes of the job's 330, and instrumented code takes longer. The first runs tell; past the limit, the ubsan run gets a compiler cache of its own under a stage name that the prune keeps apart.
-- System tests under UBSan run slower; a suite near its 150-minute limit may need splitting for this profile.
+- System tests under UBSan run slower; a suite near its 150-minute limit may need splitting for this profile. In the first run the R4S's upgrade suite took 131 minutes, the ci profile's about 75.
 - On ci the profile builds what the dev one did not, every kmod and the packages they bring, and so meets copies of libtool that the last ubsan builds never met. Patch 0021 of the openwrt series stops a package whose libtool drops the sanitizer options and that autoreconf does not regenerate. The first dispatched run stopped at db (Berkeley DB), whose build system is in `dist/`: packages patch 0047 gives that copy the build's change, as openwrt 0056 does binutils'. The second stopped at db's three other copies, for SQL interfaces its build leaves out, so 0021 now checks the libtools a package's configure made, after it, rather than every copy the source carries. The hook is in `include/`, which the toolchain key hashes: this branch's runs and main's first after it build the toolchain cold.

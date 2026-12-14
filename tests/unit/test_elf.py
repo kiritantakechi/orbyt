@@ -1,7 +1,8 @@
 """Unit tests of orbyt_tests.model.elf.
 
 They read ELF files made here: one loaded segment that holds the string
-table, the RELA table and, last, the dynamic entries.
+table, the RELA table and, last, the dynamic entries; or, for symbols,
+one that holds the code, then the symbol tables and section headers.
 """
 
 from orbyt_tests.model.elf import (
@@ -19,7 +20,13 @@ from orbyt_tests.model.elf import (
     PT_LOAD,
     R_AARCH64_RELATIVE,
     RELA_ENTRY,
+    SECTION_HEADER,
+    SHT_DYNSYM,
+    SHT_SYMTAB,
+    STT_FUNC,
+    SYMBOL,
     Relocations,
+    function,
     needed,
     relocations,
 )
@@ -90,3 +97,100 @@ def test_a_file_without_relocations_has_none() -> None:
     found = relocations(_elf(("libc.so",)))
     assert found == Relocations(relative=0, packed=False)
     assert not found.unpacked
+
+
+# The code's offset in the file and its size; a function is at an
+# offset of the code.
+CODE, CODE_SIZE = 0x100, 0x100
+STT_OBJECT = 1
+# The header's size, as a real one's, after its section header fields
+# e_shoff and e_shnum.
+HEADER_SIZE = 64
+SECTION_FIELDS = (40, 60)
+
+
+def _section(kind: int, offset: int, size: int, *, link: int = 0) -> bytes:
+    """Return a section header of ``kind``.
+
+    Its section is the bytes at ``offset``.
+    """
+    raw = bytearray(SECTION_HEADER.size)
+    raw[4:8] = kind.to_bytes(4, "little")
+    raw[24:32] = offset.to_bytes(8, "little")
+    raw[32:40] = size.to_bytes(8, "little")
+    raw[40:44] = link.to_bytes(4, "little")
+    return bytes(raw)
+
+
+def _symbols(*tables: tuple[int, tuple[tuple[str, int, int, int], ...]]) -> bytes:
+    """Return an ELF file with symbol ``tables``, each of its type.
+
+    A symbol is its name, type, offset in the code and size; the code
+    is loaded at BASE.
+    """
+    elf = bytearray(CODE + CODE_SIZE)
+    elf[: ELF_HEADER.size] = ELF_HEADER.pack(IDENT, HEADER_SIZE, 1)
+    elf[HEADER_SIZE : HEADER_SIZE + PROGRAM_HEADER.size] = PROGRAM_HEADER.pack(
+        PT_LOAD, CODE, BASE, CODE_SIZE
+    )
+    sections = [bytes(SECTION_HEADER.size)]
+    for kind, symbols in tables:
+        strings = b"\0"
+        entries = bytes(SYMBOL.size)
+        for name, symbol_type, offset, size in symbols:
+            entries += SYMBOL.pack(len(strings), symbol_type, BASE + offset, size)
+            strings += name.encode() + b"\0"
+        sections.append(_section(kind, len(elf), len(entries), link=len(sections) + 1))
+        elf += entries
+        sections.append(_section(3, len(elf), len(strings)))
+        elf += strings
+    table = len(elf)
+    elf += b"".join(sections)
+    shoff, shnum = SECTION_FIELDS
+    elf[shoff : shoff + 8] = table.to_bytes(8, "little")
+    elf[shnum : shnum + 2] = len(sections).to_bytes(2, "little")
+    return bytes(elf)
+
+
+def test_a_place_in_a_function_is_named_by_it() -> None:
+    elf = _symbols(
+        (
+            SHT_SYMTAB,
+            (("table", STT_OBJECT, 0x00, 0x20), ("main", STT_FUNC, 0x20, 0x40)),
+        )
+    )
+    assert function(elf, CODE + 0x34) == "main+0x14"
+    assert function(elf, CODE + 0x20) == "main+0x0"
+
+
+def test_a_place_in_no_function_is_named_by_none() -> None:
+    elf = _symbols((SHT_SYMTAB, (("main", STT_FUNC, 0x20, 0x40),)))
+    # Past the function, in an object, and outside the loaded code.
+    assert function(elf, CODE + 0x60) is None
+    assert (
+        function(_symbols((SHT_SYMTAB, (("table", STT_OBJECT, 0, 0x20),))), CODE)
+        is None
+    )
+    assert function(elf, 0x10) is None
+
+
+def test_the_full_symbol_table_names_a_local_function() -> None:
+    # The dynamic one has only the exported functions.
+    elf = _symbols(
+        (SHT_DYNSYM, (("exported", STT_FUNC, 0x00, 0x80),)),
+        (
+            SHT_SYMTAB,
+            (("exported", STT_FUNC, 0x00, 0x10), ("local", STT_FUNC, 0x10, 0x70)),
+        ),
+    )
+    assert function(elf, CODE + 0x18) == "local+0x8"
+
+
+def test_the_dynamic_symbols_name_an_exported_function() -> None:
+    elf = _symbols((SHT_DYNSYM, (("exported", STT_FUNC, 0x00, 0x80),)))
+    assert function(elf, CODE + 0x18) == "exported+0x18"
+
+
+def test_a_file_without_section_headers_names_nothing() -> None:
+    # As a stripped one may be.
+    assert function(_elf(("libc.so",)), 0x40) is None

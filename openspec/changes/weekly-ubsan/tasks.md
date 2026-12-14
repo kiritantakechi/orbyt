@@ -22,6 +22,9 @@
 - [x] 2.6 Openwrt patch 0067: ucode writes an empty vector without handing `fwrite()` a null pointer (the first run's system suite trapped in `ucode -c` of every precompiled LuCI template); its write-up. The probe's tests name it by the file it ran, since the kernel keeps fifteen characters of a process's name.
 
   Verify: ucode built natively by GCC 15 with UBSan fails on the image's templates without 0067 and passes with it, writing the same bytes; `just unit-test` (the kernel's report as it is) and `just check` pass.
+- [x] 2.7 A trap names its function (design D3): the ubsan seed keeps the symbols; `model/elf.function`, `device/ubsan.Functions` and the trap's place; the probe's tests expect `main`; `docs/undefined-behavior.md` and its Runs table.
+
+  Verify: `just unit-test` (ELF files made in the tests; traps named through a stand-in); the next dispatched run names the probe's `main` and zsh's trap.
 
 ## 3. Verification
 

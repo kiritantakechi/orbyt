@@ -144,3 +144,36 @@ def test_the_failure_names_each_process() -> None:
     assert re.search(
         r"orbyt-ubsan-pro\[1234\] at pc [0-9a-f]+ in orbyt-ubsan-probe\[", failure
     )
+
+
+def test_a_trap_gives_the_file_and_offset_of_its_address() -> None:
+    (trap,) = parse(TRAP)
+    assert trap.place == ("orbyt-ubsan-probe", 0x720)
+    # A kernel that gives the mapping alone, without the offset.
+    older = Trap(
+        "netifd", 812, "0000aaaac0011111", " in netifd[aaaac0000000+30000]", ""
+    )
+    assert older.place is None
+
+
+def test_a_trap_names_its_function() -> None:
+    # Given the file's name and the offset, the image's copy names it.
+    asked: list[tuple[str, int]] = []
+
+    def functions(name: str, offset: int) -> str | None:
+        asked.append((name, offset))
+        return "main+0x20"
+
+    traps = Traps(cast("Router", _Router(TRAP)), functions)
+    assert [str(trap) for trap in traps.new()] == [
+        (
+            "orbyt-ubsan-pro[1234] at pc 0000000000201720"
+            " in orbyt-ubsan-probe[720,201000+1000] (main+0x20)"
+        )
+    ]
+    assert asked == [("orbyt-ubsan-probe", 0x720)]
+
+
+def test_a_trap_whose_function_is_unknown_names_none() -> None:
+    traps = Traps(cast("Router", _Router(TRAP)), lambda _name, _offset: None)
+    assert [trap.function for trap in traps.new()] == [""]

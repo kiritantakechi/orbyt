@@ -1,9 +1,11 @@
-"""An arm64 ELF file's dynamic section, as far as the tests read it.
+"""An arm64 ELF file's dynamic section and symbols, as tests read them.
 
 That is the libraries a program needs, for the test app's image
-(r4s-services D10), and how it keeps the relocations the dynamic loader
-applies (package-tuning D3). It reads the program headers alone: a
-stripped file may have no section headers.
+(r4s-services D10), how it keeps the relocations the dynamic loader
+applies (package-tuning D3), and the function a place in it belongs to,
+which names where a ubsan build trapped (weekly-ubsan D3). The first two
+read the program headers alone: a stripped file may have no section
+headers; the last needs them, and the symbol tables they point to.
 """
 
 import struct
@@ -17,6 +19,16 @@ ELF_HEADER = struct.Struct("<5s27xQ16xH")
 PROGRAM_HEADER = struct.Struct("<I4xQQ8xQ16x")
 DYNAMIC_ENTRY = struct.Struct("<qQ")
 RELA_ENTRY = struct.Struct("<QQq")
+# The section headers' place and count, a section header (its type,
+# offset, size and linked section) and a symbol (its name, type, value
+# and size).
+SECTIONS = struct.Struct("<40xQ12xH")
+SECTION_HEADER = struct.Struct("<4xI16xQQI20x")
+SYMBOL = struct.Struct("<IB3xQQ")
+SHT_SYMTAB, SHT_DYNSYM = 2, 11
+STT_FUNC = 2
+# ELF64_ST_TYPE: a symbol's type is the low half of its st_info.
+ST_TYPE_MASK = 0xF
 PT_LOAD, PT_DYNAMIC = 1, 2
 DT_NULL, DT_NEEDED, DT_STRTAB, DT_RELA, DT_RELASZ, DT_RELR = 0, 1, 5, 7, 8, 36
 R_AARCH64_RELATIVE = 1027
@@ -133,3 +145,57 @@ def relocations(elf: bytes) -> Relocations:
             for position in range(start, start + rela_size, RELA_ENTRY.size)
         )
     return Relocations(relative, packed=dynamic.value(DT_RELR) is not None)
+
+
+@dataclass(frozen=True, slots=True)
+class _Section:
+    """A section header: its section's type and place, and its link."""
+
+    kind: int
+    offset: int
+    size: int
+    link: int
+
+
+def _sections(elf: bytes) -> tuple[_Section, ...]:
+    """Return the section headers; a stripped file may have none."""
+    table, count = SECTIONS.unpack_from(elf)
+    return tuple(
+        _Section(*SECTION_HEADER.unpack_from(elf, table + index * SECTION_HEADER.size))
+        for index in range(count if table else 0)
+    )
+
+
+def _address(dynamic: _Dynamic, offset: int) -> int | None:
+    """Return the virtual address of a file ``offset``, if loaded."""
+    for segment in dynamic.segments:
+        if segment.kind == PT_LOAD and segment.offset <= offset < (
+            segment.offset + segment.size
+        ):
+            return segment.address + offset - segment.offset
+    return None
+
+
+def function(elf: bytes, offset: int) -> str | None:
+    """Return the function at a file ``offset``, as name+delta.
+
+    The full symbol table names a local function too; without it the
+    dynamic one names only the exported functions. None when neither
+    has a function there, or the file has no section headers.
+    """
+    address = _address(_dynamic(elf), offset)
+    sections = _sections(elf)
+    tables = sorted(
+        (section for section in sections if section.kind in {SHT_SYMTAB, SHT_DYNSYM}),
+        key=lambda section: section.kind != SHT_SYMTAB,
+    )
+    if address is None or not tables:
+        return None
+    table = tables[0]
+    strings = sections[table.link].offset
+    for position in range(table.offset, table.offset + table.size, SYMBOL.size):
+        name, info, value, size = SYMBOL.unpack_from(elf, position)
+        if info & ST_TYPE_MASK == STT_FUNC and value <= address < value + size:
+            label = elf[strings + name : elf.index(b"\0", strings + name)].decode()
+            return f"{label}+{address - value:#x}"
+    return None
