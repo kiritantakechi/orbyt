@@ -88,6 +88,11 @@ LOCK_TIMEOUT = 30
 CRON_TIMEOUT = 90
 # How long a line logged takes to reach the persistent log.
 LOGGED_TIMEOUT = 30
+# The log service's init script, as procd's trigger commands name it,
+# and how long the commands that a disk's removal and return queue take
+# to run, every service's, one at a time.
+LOG_SERVICE = "/etc/init.d/log"
+TRIGGERS_TIMEOUT = 600
 HEALTHCHECK = (
     "uci set orbyt-ab.healthcheck.total=30 && uci set orbyt-ab.healthcheck.interval=3"
     " && uci commit orbyt-ab && orbyt-healthcheck"
@@ -371,18 +376,26 @@ def test_nothing_written_without_the_disk_reaches_the_boot_disk(
 )
 def test_the_log_follows_the_data_disk_back(pod: Online, data_disk: Disk) -> None:
     router = pod.router
-    data_disk.unplug()
-    removed(router, data_disk)
+    # On a busy router, what procd's triggers do on the disk's removal
+    # may run only once the disk is back: the test holds it until then.
+    with router.triggers_held():
+        data_disk.unplug()
+        removed(router, data_disk)
+        until(
+            lambda: mount_options(router) is None,
+            timeout=PLUG_TIMEOUT,
+            what=f"{MOUNT} unmounted",
+        )
+        data_disk.plug(1)
+        wait_mounted(router)
     until(
-        lambda: mount_options(router) is None,
-        timeout=PLUG_TIMEOUT,
-        what=f"{MOUNT} unmounted",
+        lambda: not router.triggered(LOG_SERVICE),
+        timeout=TRIGGERS_TIMEOUT,
+        what="the log service's trigger commands run",
     )
-    data_disk.plug(1)
-    wait_mounted(router)
-    # The mount starts a new reader of the log a moment later, which
-    # takes the lines logged from then on: a line each time, until one
-    # is in the file.
+    # The new reader of the log takes the lines logged from its start,
+    # a moment after its command: a line each time, until one is in the
+    # file.
     back = f"after the disk came back {time.time_ns()}"
     lines = count()
 

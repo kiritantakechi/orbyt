@@ -10,17 +10,18 @@ back and mounted again, the mount trigger starts the service, which
 finds the reader running and leaves it be, so the log never reaches
 the file again until the service is restarted or the system reboots.
 
-Reload the service when the mount point is unmounted: the reload
-leaves the log file out while its mount point is not mounted, which
-stops the reader, and the mount trigger starts a new one once the
-mount point is back.
+Stop the reader when the mount point is unmounted, with a command of
+its own. procd runs its triggers' commands one at a time, so a reload
+on the unmount can run only once the mount point is back, behind other
+services' commands, find it mounted and leave the reader be. The mount
+trigger's command, which runs after the unmount's, starts a new one.
 
 Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
- package/system/ubox/Makefile       | 2 +-
- package/system/ubox/files/log.init | 7 ++++++-
- 2 files changed, 7 insertions(+), 2 deletions(-)
+ package/system/ubox/Makefile       |  2 +-
+ package/system/ubox/files/log.init | 18 +++++++++++++++++-
+ 2 files changed, 18 insertions(+), 2 deletions(-)
 
 diff --git a/package/system/ubox/Makefile b/package/system/ubox/Makefile
 index 11316a2..f715c48 100644
@@ -36,10 +37,19 @@ index 11316a2..f715c48 100644
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/ubox.git
 diff --git a/package/system/ubox/files/log.init b/package/system/ubox/files/log.init
-index a2c4516..6fbde18 100644
+index a2c4516..12b2d0c 100644
 --- a/package/system/ubox/files/log.init
 +++ b/package/system/ubox/files/log.init
-@@ -91,7 +91,12 @@ start_service_remote()
+@@ -8,6 +8,8 @@ PIDCOUNT=0
+ 
+ USE_PROCD=1
+ PROG=/sbin/logread
++EXTRA_COMMANDS="stop_file"
++EXTRA_HELP="	stop_file	Stop writing the log to its file until the next start"
+ 
+ validate_log_section()
+ {
+@@ -91,7 +93,21 @@ start_service_remote()
  
  register_mount_trigger()
  {
@@ -48,8 +58,17 @@ index a2c4516..6fbde18 100644
 +	procd_add_action_mount_trigger start "${log_file}"
 +	# The reader holds the file open: once its mount point is unmounted,
 +	# it writes to a filesystem that is gone, and still would when the
-+	# mount point is mounted again. The reload leaves it out until then.
-+	procd_add_reload_unmount_trigger "${log_file}"
++	# mount point is mounted again. procd runs its triggers' commands one
++	# at a time, so the unmount's may run only once the mount point is
++	# back: it stops the reader whatever is mounted by then, and the
++	# mount's, which runs after it, starts a new one.
++	procd_add_action_unmount_trigger stop_file "${log_file}"
++}
++
++stop_file()
++{
++	procd_lock
++	procd_kill log logfile
  }
  
  service_triggers()
