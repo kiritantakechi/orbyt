@@ -12,6 +12,7 @@ from orbyt_tests import spec
 from orbyt_tests.device.state import (
     ADDRESSES,
     PROCESSES,
+    WILDCARDS,
     bus_objects,
     parse_devices,
     parse_parents,
@@ -290,15 +291,20 @@ def _daemons(router: Router, instance: Instance) -> list[int]:
 def _listening(router: Router, pids: Collection[int] | None = None) -> frozenset[str]:
     """Return the listening sockets, by their addresses' devices.
 
-    Only those of ``pids``, when given. A device made again has another
-    link-local address, as podman's bridge and a Pod's veth have when
-    the Pod starts again: the device is what stays (general-tests D1).
+    Only those of ``pids``, when given, and of those only the ones on
+    every address or on an address a device holds. A device made again
+    has another link-local address, as podman's bridge and a Pod's veth
+    have when the Pod starts again: the device is what stays. A socket
+    on an address that went with its device, as honk's dae0 goes while
+    honk starts again, listens on nothing, and no daemon started again
+    can bind it (general-tests D1, D4).
     """
     devices = parse_devices(router.run(ADDRESSES))
     return frozenset(
         placed(socket, devices)
         for socket in sockets(router)
-        if pids is None or socket.pid in pids
+        if (pids is None or socket.pid in pids)
+        and (socket.address in WILDCARDS or socket.address in devices)
     )
 
 
