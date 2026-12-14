@@ -29,9 +29,9 @@
 
 ## 4. Every page of the menu in a browser (design D5)
 
-- [x] 4.1 Playwright in `tests/pyproject.toml`, Chromium in the test environment.
+- [x] 4.1 Playwright in `tests/pyproject.toml`, Chromium and its fonts in the test environment.
 - [x] 4.2 `orbyt_tests/device/browser.py` and `test_every_page_of_the_menu_draws`.
-- [x] 4.3 The theme's three rules.
+- [x] 4.3 The theme's four rules.
 
   Verify: on the same image in QEMU, with the new stylesheet, all 55 pages pass at both widths; in CI, on both boards.
 
