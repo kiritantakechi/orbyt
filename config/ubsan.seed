@@ -8,6 +8,10 @@
 CONFIG_TARGET_OPTIMIZATION+=" -fsanitize=undefined -fsanitize-trap=undefined"
 # The probe whose trap the profile's system test expects (feed/utils/orbyt-ubsan-probe).
 CONFIG_PACKAGE_orbyt-ubsan-probe=y
-# Programs and libraries keep their symbols, so that a trap's report names the
-# function it trapped in, read from the image's own file (weekly-ubsan D3).
-CONFIG_NO_STRIP=y
+# Programs and libraries keep their symbol tables, so that a trap's report names
+# the function it trapped in, read from the image's own file (weekly-ubsan D3):
+# strip, not sstrip, which drops them, and debugging sections alone. Kernel
+# modules are stripped as before, of the kernel's debugging information above all.
+CONFIG_USE_STRIP=y
+# CONFIG_USE_SSTRIP is not set
+CONFIG_STRIP_ARGS="--strip-debug"
