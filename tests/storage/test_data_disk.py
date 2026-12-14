@@ -19,6 +19,7 @@ import json
 import re
 import time
 from datetime import UTC, datetime, timedelta
+from itertools import count
 from typing import TYPE_CHECKING
 
 import pytest
@@ -379,13 +380,17 @@ def test_the_log_follows_the_data_disk_back(pod: Online, data_disk: Disk) -> Non
     )
     data_disk.plug(1)
     wait_mounted(router)
-    line = f"after the disk came back {time.time_ns()}"
-    router.run(f"logger -t data-disk-test {line!r}")
-    until(
-        lambda: router.returncode(f"grep -qF {line!r} {LOG}") == 0,
-        timeout=LOGGED_TIMEOUT,
-        what="the line in the persistent log",
-    )
+    # The mount starts a new reader of the log a moment later, which
+    # takes the lines logged from then on: a line each time, until one
+    # is in the file.
+    back = f"after the disk came back {time.time_ns()}"
+    lines = count()
+
+    def logged() -> bool:
+        router.run(f"logger -t data-disk-test '{back} {next(lines)}'")
+        return router.returncode(f"grep -qF {back!r} {LOG}") == 0
+
+    until(logged, timeout=LOGGED_TIMEOUT, what="a line in the persistent log")
     # As the module's next tests find the disk.
     app.wait_running(router)
 
