@@ -283,15 +283,6 @@ function = "check_one_cipher_ctr_reset"
 reason = "ivlen is at most 16, the largest block size of libgcrypt's ciphers, so iv[ivlen-(i+1)] stays in iv[16]; tests/basic is a build-time test, not in the image."
 reviewed = 2026-10-05
 
-# libseccomp 2.5.5
-[[warning]]
-package = "libseccomp"
-option = "-Wdangling-pointer"
-file = "gen_bpf.c"
-function = "_gen_bpf_build_bpf"
-reason = "state->arch is scratch state: nothing reads it after _gen_bpf_build_bpf returns, and _state_release clears it, so the dangling value is never used (libseccomp 2.6.0 sets it to NULL)."
-reviewed = 2026-10-05
-
 # pcre2 10.49
 [[warning]]
 package = "pcre2"

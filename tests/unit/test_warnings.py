@@ -253,6 +253,27 @@ def test_a_file_named_through_another_build_directory_reads_alike(
     ]
 
 
+def test_a_build_directory_inside_the_source_is_climbed_out_of(
+    tmp_path: Path,
+) -> None:
+    # meson builds in a directory inside the source (openwrt-build), and
+    # under LTO the link names the files from there: the file is the
+    # source's, as the compile names it.
+    sha1 = f"{BUILD}/util-linux-2.42.4/openwrt-build/../lib/sha1.c"
+    log = f"""\
+{sha1}: In function 'ul_SHA1Final':
+{sha1}:242:9: warning: 'ul_SHA1Transform' reading 64 bytes from a region of \
+size 1 [-Wstringop-overread]
+../lib/sha1.c: In function 'ul_SHA1Final':
+../lib/sha1.c:245:17: warning: 'ul_SHA1Transform' reading 64 bytes from a \
+region of size 1 [-Wstringop-overread]
+"""
+    assert _warnings(tmp_path, log) == [
+        ("-Wstringop-overread", "lib/sha1.c", "ul_SHA1Final", "242"),
+        ("-Wstringop-overread", "lib/sha1.c", "ul_SHA1Final", "245"),
+    ]
+
+
 PACKAGEINFO = """\
 Source-Makefile: package/network/services/ppp/Makefile
 
