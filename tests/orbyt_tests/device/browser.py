@@ -7,19 +7,23 @@ password, and reads the menu as the pages do; a visit opens one page in
 one window and says what went wrong in it.
 """
 
+import os
 import shutil
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast, override
 
 from playwright.sync_api import Error, sync_playwright
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Mapping
+    from collections.abc import Callable, Generator, Mapping
 
     from playwright.sync_api import BrowserContext, ConsoleMessage, Page
 
 CHROMIUM = "chromium"
+# The driver's log of the browser's own output, in its environment.
+DEBUG = "DEBUG"
+BROWSER_OUTPUT = "pw:browser"
 LUCI = "/cgi-bin/luci/"
 MENU = f"{LUCI}admin/menu"
 # The actions of a menu entry that draw a page: a view, a template, a
@@ -78,13 +82,18 @@ def menu_pages(menu: Mapping[str, Any], path: tuple[str, ...] = ()) -> list[str]
     ]
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(slots=True)
 class Session:
-    """A browser logged in to the router's web interface."""
+    """A browser logged in to the router's web interface.
+
+    ``start`` launches a browser and logs it in. A visit has a page of
+    its own, so that one page's end is no other's, and a browser that
+    has gone is started again for the next visit.
+    """
 
     base: str
+    start: Callable[[], BrowserContext]
     context: BrowserContext
-    page: Page
 
     def pages(self) -> list[str]:
         """Return the paths of the pages the session's menu offers."""
@@ -94,11 +103,13 @@ class Session:
     def visit(self, path: str, window: Window) -> list[str]:
         """Open the page at ``path`` in ``window``; say what went wrong.
 
-        That is an uncaught error, an error logged, a page not drawn in
-        time, or a page drawn wider than the window. A failed request is
-        no error of the page's own: the status pages probe for tools
-        that may be missing.
+        That is an uncaught error, an error logged, a page that crashed
+        or was not drawn in time, or a page drawn wider than the window.
+        A failed request is no error of the page's own: the status pages
+        probe for tools that may be missing.
         """
+        if not self.context.browser or not self.context.browser.is_connected():
+            self.context = self.start()
         problems: list[str] = []
 
         def logged(message: ConsoleMessage) -> None:
@@ -110,11 +121,15 @@ class Session:
         def raised(error: Error) -> None:
             problems.append(f"raised: {error.message}")
 
-        page = self.page
+        def crashed(_: Page) -> None:
+            problems.append("crashed")
+
+        page = self.context.new_page()
         page.set_viewport_size({"width": window.width, "height": WINDOW_HEIGHT})
         page.emulate_media(color_scheme=cast("Any", window.scheme))
         page.on("console", logged)
         page.on("pageerror", raised)
+        page.on("crash", crashed)
         try:
             page.goto(f"{self.base}{LUCI}{path}", wait_until="load")
             page.wait_for_function(DRAWN, timeout=DRAW_TIMEOUT_MS)
@@ -124,27 +139,47 @@ class Session:
         except Error as error:
             problems.append(f"not drawn: {error.message.splitlines()[0]}")
         finally:
-            page.remove_listener("console", logged)
-            page.remove_listener("pageerror", raised)
+            if not page.is_closed():
+                page.close()
         return problems
+
+
+@contextmanager
+def _browser_output() -> Generator[None]:
+    """Have the Playwright driver started within log the browser."""
+    before = os.environ.get(DEBUG)
+    os.environ[DEBUG] = BROWSER_OUTPUT
+    try:
+        yield
+    finally:
+        if before is None:
+            del os.environ[DEBUG]
+        else:
+            os.environ[DEBUG] = before
 
 
 @contextmanager
 def session(address: str) -> Generator[Session]:
     """Open a browser logged in to the web interface at ``address``.
 
-    Close it on leaving.
+    Close it on leaving. The browser's own output goes to the test's
+    (``DEBUG=pw:browser``), where a failed visit shows why the browser
+    ended, if it did.
     """
     executable = shutil.which(CHROMIUM)
     if executable is None:
         msg = f"no {CHROMIUM} on PATH: the test environment provides it"
         raise LookupError(msg)
     base = f"http://{address}"
-    with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(
-            executable_path=executable, args=["--no-sandbox"]
-        )
-        try:
+    with ExitStack() as stack:
+        stack.enter_context(_browser_output())
+        playwright = stack.enter_context(sync_playwright())
+
+        def start() -> BrowserContext:
+            browser = playwright.chromium.launch(
+                executable_path=executable, args=["--no-sandbox"]
+            )
+            stack.callback(browser.close)
             context = browser.new_context()
             answer = context.request.post(
                 f"{base}{LUCI}",
@@ -156,6 +191,6 @@ def session(address: str) -> Generator[Session]:
             ):
                 msg = f"LuCI's login was refused: {answer.status}"
                 raise AssertionError(msg)
-            yield Session(base, context, context.new_page())
-        finally:
-            browser.close()
+            return context
+
+        yield Session(base, start, start())

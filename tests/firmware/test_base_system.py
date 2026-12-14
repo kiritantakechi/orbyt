@@ -351,9 +351,12 @@ def test_every_service_is_started_again_when_killed(
         for name, instance in instances.items()
         if instance.pid is not None
     ]
-    # The router runs what a router in use runs: the proxy, the shares
-    # and the log on the data disk among them.
-    assert {"honk/instance1", "ksmbd/instance1", "log/logfile"} <= set(running)
+    # The router runs what a router in use runs: the proxy and the
+    # shares, whatever their init scripts name their instances, and the
+    # log on the data disk among them.
+    services = {name.partition("/")[0] for name in running}
+    assert {"honk", "ksmbd"} <= services, running
+    assert "log/logfile" in running, running
     for name in running:
         if name not in NOT_KILLED:
             with subtests.test(instance=name):
