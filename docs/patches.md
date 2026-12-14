@@ -1277,6 +1277,18 @@ What the patch does: the three strings go into the template, as `build/i18n-scan
 
 Verification log: 2026-12-09: `msgfmt -c` accepts both files, and LuCI's `po2lmo` compiles the catalogue with the three translations in it.
 
+### rpcd-mod-rrdns: the room the name has left
+
+Patch: `patches/luci/0009-rpcd-mod-rrdns-give-snprintf-the-room-the-name-has-l.patch`, for openwrt/luci.
+
+Problem: `rrdns_next_query()` writes an IPv6 address's 64 nibble labels into `dname[73]`, then `ip6.arpa` behind them with `snprintf()`, and gives it `p - dname - 1` as its size: 63, where 9 bytes are left. The string fits, but the size names memory past the array, and a fortified `snprintf()` that knows the room left traps.
+
+Why it matters here: every package is built at `_FORTIFY_SOURCE=3` (firmware/toolchain, "Hardened packages"), whose `snprintf()` reads the room left in `dname` through `__builtin_dynamic_object_size`. rpcd died on the first reverse lookup of an IPv6 address, which `luci-rpc`'s `getHostHints` asks for a LAN host with a global address, and the port mapping page's backend, waiting on it, timed out on both boards (network/port-mapping, "The page and its mappings", run 49253954562).
+
+What the patch does: `snprintf()` gets the room left in `dname`. The package gets a `PKG_RELEASE` of 2.
+
+Verification log: 2026-12-14, on the R4S's ci image in QEMU: `ubus call network.rrdns lookup` with an IPv4 address answers, and with an IPv6 one times out while procd starts a new rpcd. With the patched module, rpcd answers a lookup of two IPv6 addresses and an IPv4 one and keeps running.
+
 ## The daeuniverse series
 
 ### luci-lib-daeuniverse: BusyBox's timeout
