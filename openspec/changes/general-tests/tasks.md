@@ -24,7 +24,7 @@
 
 - [x] 3.1 `test_every_service_is_started_again_when_killed`, one subtest per instance; the harness's instances with their jail; listening sockets and the bus's objects.
 - [x] 3.2 packages 0044 (ksmbd-tools) and openwrt 0064 (ubox), each with its write-up in `docs/patches.md`.
-- [x] 3.3 openwrt 0065: the log file goes with its mount point; `test_the_log_follows_the_data_disk_back`.
+- [x] 3.3 openwrt 0065: the log file goes with its mount point, stopped by a command of its own since the fourth PR run; `test_the_log_follows_the_data_disk_back`, with procd's trigger commands held.
 
   Verify: on the R4S image of the 2026-12-11 release in QEMU, every instance but ksmbd's server and the log file came back with its sockets and objects, and with each init script as its patch has it, those two as well, a login to the share working and the log reaching the disk after it was pulled out and plugged in again; in CI, the tests pass on both boards.
 

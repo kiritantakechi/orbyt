@@ -65,6 +65,14 @@ REACHABLE_TIMEOUT = 5
 RECONNECT_TIMEOUT = 60.0
 # How long a file's copy to the router may take.
 COPY_TIMEOUT = 600
+# What holds procd's trigger commands for a test: a service of the
+# harness's own, the event its one trigger takes, and the file its
+# command waits on; and how long its command may take to start or end,
+# behind the commands queued before it.
+HOLDER = "orbyt-tests-hold"
+HOLD_EVENT = "orbyt-tests.hold"
+HOLD = scratch("triggers-held")
+HOLD_TIMEOUT = 300
 # How long an interactive login may take: zsh's first start after a boot
 # builds its completion dump in /tmp, 21 to 26 s under TCG on an idle
 # host and several times that on a busy one (2026-10-03); later logins
@@ -648,6 +656,57 @@ class Router:
         """Return the commands procd's triggers queued and not ended."""
         report = json.loads(self.run("ubus call service trigger_commands"))
         return cast("list[dict[str, object]]", report["commands"])
+
+    def triggered(self, word: str) -> list[str]:
+        """Return the states of the trigger commands holding ``word``.
+
+        Those queued and not ended, with ``word`` one of their command's
+        words, such as the init script they run.
+        """
+        return [
+            str(command["state"])
+            for command in self.trigger_commands()
+            if word in cast("list[str]", command["command"])
+        ]
+
+    @contextmanager
+    def triggers_held(self) -> Generator[None]:
+        """Hold the commands of procd's triggers inside the block.
+
+        procd runs them one at a time, in the order they came: a command
+        of the harness's own, which waits for a file, holds every one
+        that comes after it until the block ends, as a slow service's
+        command does on a busy router. On leaving, the held commands
+        are free to run, and may still be queued.
+        """
+        wait = f"while [ -e {HOLD} ]; do sleep 1; done"
+        service = {
+            "name": HOLDER,
+            "triggers": [[HOLD_EVENT, [["run_script", "/bin/sh", "-c", wait]], 0]],
+        }
+        event = {"type": HOLD_EVENT, "data": {}}
+        self.run(
+            f"touch {HOLD}"
+            f" && ubus call service set {shlex.quote(json.dumps(service))}"
+            f" && ubus call service event {shlex.quote(json.dumps(event))}"
+        )
+        until(
+            lambda: "running" in self.triggered(wait),
+            timeout=HOLD_TIMEOUT,
+            what="procd's trigger commands held",
+        )
+        try:
+            yield
+        finally:
+            self.run(f"rm -f {HOLD}")
+            until(
+                lambda: not self.triggered(wait),
+                timeout=HOLD_TIMEOUT,
+                what="the command holding procd's trigger commands ended",
+            )
+            self.run(
+                f"ubus call service delete {shlex.quote(json.dumps({'name': HOLDER}))}"
+            )
 
     def boot_id(self) -> str:
         """Return the kernel's boot ID, which changes at every boot."""

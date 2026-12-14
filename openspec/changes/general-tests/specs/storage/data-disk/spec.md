@@ -14,5 +14,5 @@ System logs SHALL be written continuously to `@logs` while the data disk is avai
 - **THEN** the log daemon's buffer in memory is 1 MiB
 
 #### Scenario: The data disk back after a removal
-- **WHEN** the data disk is pulled out while the system runs and plugged in again
-- **THEN** the system's log is written to `@logs` again, from a moment after the disk is mounted
+- **WHEN** the data disk is pulled out while the system runs and plugged in again, before the services have acted on its removal
+- **THEN** once they have acted on its removal and its return, the system's log is written to `@logs` again
