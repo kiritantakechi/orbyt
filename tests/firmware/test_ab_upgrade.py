@@ -3,6 +3,7 @@
 The upgrade hands the configuration on to the other slot.
 """
 
+import tarfile
 from typing import TYPE_CHECKING
 
 from orbyt_tests import spec
@@ -17,7 +18,7 @@ from orbyt_tests.device.ab import (
 from orbyt_tests.device.pages import LUCI_ORBYT, page_answer
 from orbyt_tests.device.paths import UPGRADE_IMAGE, scratch
 from orbyt_tests.model.boards import load_all
-from orbyt_tests.model.image import DEFAULT_HOSTNAME
+from orbyt_tests.model.image import DEFAULT_HOSTNAME, gunzip_first_member
 from orbyt_tests.model.poll import holds
 
 if TYPE_CHECKING:
@@ -42,8 +43,10 @@ VALIDATION_LIMIT = 300
 # a test.
 HOOK = ". /lib/functions.sh && include /lib/upgrade"
 # An upgrade image cut short inside its root member, an uncompressed
-# tar.
+# tar, and how long the router may take to unpack the image once: under
+# TCG, on a slow runner, two passes over it took over 120 s.
 BROKEN_IMAGE = scratch("broken-image.tar")
+UNPACK_LIMIT = 300
 BACKUP = scratch("backup.tgz")
 # The A/B upgrade's file, renamed to be read first; an image for another
 # device and the metadata it is given.
@@ -166,7 +169,7 @@ def test_upgrade_boots_the_new_slot_on_trial(
     CAPABILITY, "The running slot booted again after a failed write", "Write that fails"
 )
 def test_a_write_that_fails_keeps_the_running_slot(
-    router: Router, upgrade_image: Path
+    router: Router, upgrade_image: Path, tmp_path: Path
 ) -> None:
     running = slot(router)
     router.put(upgrade_image, UPGRADE_IMAGE)
@@ -174,15 +177,18 @@ def test_a_write_that_fails_keeps_the_running_slot(
     # memory): inside root, its last and largest member. BusyBox tar
     # reads an archive to its end whichever member it extracts, so every
     # member's read then fails, kernel's too, though its data came
-    # whole: the write stops at the kernel.
+    # whole: the write stops at the kernel. The host reads the image's
+    # size and members, so that the router unpacks it once.
+    unpacked = tmp_path / "image.tar"
+    with upgrade_image.open("rb") as source, unpacked.open("wb") as target:
+        gunzip_first_member(source, target)
+    with tarfile.open(unpacked) as archive:
+        (root,) = [name for name in archive.getnames() if name.endswith("/root")]
+    cut = unpacked.stat().st_size * 9 // 10
     router.run(
-        f"size=$(gzip -dc {UPGRADE_IMAGE} | wc -c)"
-        f" && gzip -dc {UPGRADE_IMAGE} | head -c $((size * 9 / 10)) >{BROKEN_IMAGE}",
-        timeout=120,
+        f"gzip -dc {UPGRADE_IMAGE} | head -c {cut} >{BROKEN_IMAGE}",
+        timeout=UNPACK_LIMIT,
     )
-    # BusyBox tar reads no gzip on its own.
-    members = router.run(f"gzip -dc {UPGRADE_IMAGE} | tar -tf -").split()
-    (root,) = [member for member in members if member.endswith("/root")]
     assert router.returncode(f"tar -xOf {BROKEN_IMAGE} {root} >/dev/null 2>&1") != 0
     before = _switch(router)
     output = router.run(
