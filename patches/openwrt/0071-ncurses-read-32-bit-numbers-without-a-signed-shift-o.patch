@@ -1,0 +1,78 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Tue, 15 Dec 2026 02:40:00 +0800
+Subject: [PATCH] ncurses: read 32-bit numbers without a signed shift overflow
+
+ncurses' reader of terminfo entries in the extended number format
+shifts each number's last byte into an int's sign bit: undefined
+behaviour, which traps in a UBSan build. Every program that reads
+xterm-256color, zsh at a web terminal's login among them, died on it.
+
+Add a patch to ncurses that shifts the bytes as unsigned values. It is
+meant for ncurses upstream.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ package/libs/ncurses/Makefile                 |  2 +-
+ ...bers-without-a-signed-shift-overflow.patch | 38 +++++++++++++++++++
+ 2 files changed, 39 insertions(+), 1 deletion(-)
+ create mode 100644 package/libs/ncurses/patches/100-tinfo-read-32-bit-numbers-without-a-signed-shift-overflow.patch
+
+diff --git a/package/libs/ncurses/Makefile b/package/libs/ncurses/Makefile
+index d5376b6..55b0688 100644
+--- a/package/libs/ncurses/Makefile
++++ b/package/libs/ncurses/Makefile
+@@ -12,7 +12,7 @@ PKG_CPE_ID:=cpe:/a:gnu:ncurses
+ PKG_VERSION_MAJOR:=6.6
+ PKG_SNAPSHOT_DATE:=20260801
+ PKG_VERSION:=$(PKG_VERSION_MAJOR)$(if $(PKG_SNAPSHOT_DATE),.$(PKG_SNAPSHOT_DATE),)
+-PKG_RELEASE:=2
++PKG_RELEASE:=3
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL:=https://github.com/ThomasDickey/ncurses-snapshots.git
+diff --git a/package/libs/ncurses/patches/100-tinfo-read-32-bit-numbers-without-a-signed-shift-overflow.patch b/package/libs/ncurses/patches/100-tinfo-read-32-bit-numbers-without-a-signed-shift-overflow.patch
+new file mode 100644
+index 0000000..1e61b83
+--- /dev/null
++++ b/package/libs/ncurses/patches/100-tinfo-read-32-bit-numbers-without-a-signed-shift-overflow.patch
+@@ -0,0 +1,38 @@
++From: kiritantakechi <kiritantakechi@gmail.com>
++Subject: [PATCH] tinfo: read 32-bit numbers without a signed shift overflow
++
++convert_32bits() assembles each number of an entry in the extended
++number format from its bytes as `ch << (8 * j)`, where ch, an unsigned
++char, is promoted to int. For the last byte, a shift by 24, a byte of
++0x80 or more makes a value an int cannot hold: undefined behaviour,
++which traps under -fsanitize=undefined -fsanitize-trap. Every number
++that is absent (-1) or cancelled (-2) has such a byte, and so does
++every entry tic writes in that format, xterm-256color's among them
++(pairs#0x10000): reading one traps, in tic, tput and every curses
++program alike.
++
++Shift the byte as an unsigned value, and convert the result, as the
++16-bit reader does with its mask. The numbers read are the same.
++
++Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++---
++--- a/ncurses/tinfo/read_entry.c
+++++ b/ncurses/tinfo/read_entry.c
++@@ -88,7 +88,7 @@
++ 	Numbers[i] = 0;
++ 	for (j = 0; j < size; ++j) {
++ 	    unsigned char ch = UChar(*buf++);
++-	    Numbers[i] |= (ch << (8 * j));
+++	    Numbers[i] |= (NCURSES_INT2) ((unsigned) ch << (8 * j));
++ 	}
++ 	/* "unsigned" and NCURSES_INT2 are the same size - no sign-extension */
++ 	TR(TRACE_DATABASE, ("get Numbers[%d]=%d", i, Numbers[i]));
++@@ -105,7 +105,7 @@
++ 	int value = 0;
++ 	for (j = 0; j < SIZEOF_32BITS; ++j) {
++ 	    ch = UChar(*buf++);
++-	    value |= (ch << (8 * j));
+++	    value |= (int) ((unsigned) ch << (8 * j));
++ 	}
++ 	if (value == -1)
++ 	    Numbers[i] = ABSENT_NUMERIC;

@@ -28,6 +28,9 @@
 - [x] 2.8 A ubsan run's drill check named `upgrade-drill of the ubsan build` (design D2): a dispatched run's checks land on the pull request's head; `docs/ci.md`.
 
   Verify: `tests/build/test_ci.py` (the name reads the profile as `env` does) and `tests/release/test_upstream_bump.py` pass; actionlint in `just check`.
+- [x] 2.9 Openwrt patch 0071: ncurses reads the numbers of an entry in the extended number format without shifting a byte into an `int`'s sign bit (the second run named zsh's trap at a web terminal's login: `convert_32bits` in libncursesw, reading xterm-256color); its write-up. The ubsan seed keeps symbol tables with `strip --strip-debug` in place of `CONFIG_NO_STRIP`, which left kernel modules their debugging information.
+
+  Verify: ncurses built natively by GCC 15 with UBSan traps on xterm-256color without 0071 and reads it as an uninstrumented build does with it; `just check` (the write-up) passes.
 
 ## 3. Verification
 

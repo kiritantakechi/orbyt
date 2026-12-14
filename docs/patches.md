@@ -676,6 +676,18 @@ What the patch does: the entries are written only when there are any, as `write_
 
 Verification log: 2026-12-14, ucode at OpenWrt's pin (dfc64d41) built natively by GCC 15.3 with `-fsanitize=undefined`: `ucode -c -T` of the image's sixteen templates failed at `program.c:229` without the patch and passed with it, and each output, and that of a module (`-cmodule`), is byte for byte that of the unpatched ucode built by GCC 16. See also the `ubsan` run in `docs/undefined-behavior.md`.
 
+### ncurses: 32-bit numbers read without a signed shift overflow
+
+Patch: `patches/openwrt/0071-ncurses-read-32-bit-numbers-without-a-signed-shift-o.patch` (adds the ncurses patch `package/libs/ncurses/patches/100-tinfo-read-32-bit-numbers-without-a-signed-shift-overflow.patch`; `PKG_RELEASE` goes to 3), for ncurses, carried by openwrt/openwrt until then.
+
+Problem: `convert_32bits()` in `ncurses/tinfo/read_entry.c` puts each number of an entry in the extended number format together from its four bytes as `ch << (8 * j)`, with `ch` an `unsigned char` promoted to `int`. Shifted by 24, a byte of 0x80 or more makes a value no `int` holds: undefined behavior. An absent number (-1) and a cancelled one (-2) have such a byte, and tic writes an entry in that format whenever one of its numbers exceeds 32767, as xterm-256color's `pairs#0x10000` does. The snapshot of 2026-11-07 reads them the same way.
+
+Why it matters here: the web terminal sets `TERM=xterm-256color`, and its login shell, zsh, reads that entry through libncursesw. Under UBSan the shell died at each login, on both boards ("The system's login before the shell", services/web-terminal), and so does every program that reads such an entry: tic, tput, any curses program.
+
+What the patch does: the byte is shifted as an `unsigned` and the result converted to the number's type, as the 16-bit reader does with its sign mask. The numbers read are the same.
+
+Verification log: 2026-12-14, ncurses at OpenWrt's pin (snapshot 20260801) built natively by GCC 15.3 with `-fsanitize=undefined -fsanitize-trap=undefined`, wide and with extended colors, as OpenWrt configures it: without the patch tic died installing the terminal database, and `tput -T xterm-256color colors` died; with it tic installed the database, tput printed 256 colors and 65536 pairs, and `infocmp -x -1` of xterm-256color, xterm, linux, screen-256color, tmux-256color and vt100 printed what an uninstrumented build prints. The `ubsan` run 49257900639 named the function, `convert_32bits+0xac`.
+
 ## The packages series
 
 ### ksmbd-tools: shares on a disk that is not mounted
