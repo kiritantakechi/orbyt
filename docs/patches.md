@@ -675,7 +675,7 @@ Why it matters here: every package is built at `_FORTIFY_SOURCE=3` (firmware/too
 
 What the patch does: fortify-headers 3.0.3, the current release (2026-11-10). Level 3 reads `__builtin_dynamic_object_size` (GCC 12 and later); level 2 is still level 1. The three patches went upstream in other forms: `ppoll()` is left out when `_REDIR_TIME64` redirects it, `strings.h` marks its `include_next` with `__extension__`, and `snprintf()` and `sprintf()` carry a format attribute, so GCC does not warn that the format they pass on is not a literal. 3.0.3 has no `FORTIFY_USE_NATIVE_CHK` and no C++ comment, and its one cast keeps `const`; its tests build from C89 to C17.
 
-Verification log: 2026-12-14, in the cloud: a program using every fortified header compiles at levels 1 to 3 with GCC 15.3 for aarch64 against musl 1.2.6's headers, from `-std=c89` to `gnu23`, with and without `_GNU_SOURCE`, under `-O3 -flto -Wall -Wextra -Wcast-qual -Wundef -Wformat=2 -Wpedantic -Werror`; `__builtin_dynamic_object_size` is there.
+Verification log: 2026-12-14, in the cloud: a program using every fortified header compiles at levels 1 to 3 with GCC 15.3 for aarch64 against musl 1.2.6's headers, from `-std=c89` to `gnu23`, with and without `_GNU_SOURCE`, under `-O3 -flto -Wall -Wextra -Wcast-qual -Wundef -Wformat=2 -Wpedantic -Werror`; `__builtin_dynamic_object_size` is there. The mirror hash is that of OpenWrt's download run as a regular user, as CI runs it; made the same way, fortify-headers 1.1's and libocispec's hashes of the trees come out as upstream wrote them.
 
 ### ucode: an empty vector written without a null pointer
 
@@ -1081,7 +1081,7 @@ Why it matters here: crun runs the containers of orbyt-containers (services/cont
 
 What the patch does: `PKG_VERSION` and `PKG_HASH` of crun 1.31, and libocispec at the commit 1.31 names as its submodule. crun now hashes with BLAKE3 and embeds it when no libblake3 is found, as here. The update's JSON patch (0003) is refreshed on the moved function. `PKG_RELEASE` goes to 1.
 
-Verification log: 2026-12-14, the series applies; the package's patch applies to 1.31 without fuzz or offset. GitHub's tarball of the tag is `git archive` through `gzip -n`, which gives 1.28's and podman 6.1.2's hashes of the feed, so the hash was computed that way.
+Verification log: 2026-12-14, the series applies; the package's patch applies to 1.31 without fuzz or offset. GitHub's tarball of the tag is `git archive` through `gzip -n`, which gives 1.28's and podman 6.1.2's hashes of the feed, so the hash was computed that way. libocispec's mirror hash is that of OpenWrt's download run as a regular user, as CI runs it: as root, tar keeps `git archive`'s group-writable modes and the hash differs.
 
 ### podman: 6.2.1
 

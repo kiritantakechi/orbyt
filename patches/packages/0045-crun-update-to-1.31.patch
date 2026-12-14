@@ -23,7 +23,7 @@ Upstream-Status: Pending
  2 files changed, 6 insertions(+), 6 deletions(-)
 
 diff --git a/utils/crun/Makefile b/utils/crun/Makefile
-index 62d41fa..9e93676 100644
+index 62d41fa..abd5d60 100644
 --- a/utils/crun/Makefile
 +++ b/utils/crun/Makefile
 @@ -1,12 +1,12 @@
@@ -54,7 +54,7 @@ index 62d41fa..9e93676 100644
    URL:=https://github.com/containers/libocispec.git
    SOURCE_VERSION:=$(LIBOCISPEC_COMMIT)
 -  MIRROR_HASH:=ac132910952d2d5c6bf3c8b891cced10d1c6113d50c78779a6b8d21851dc908a
-+  MIRROR_HASH:=301444117f512fa9b21a703ce518535a2ac2a4c183fe14ece4936ba34e8b330c
++  MIRROR_HASH:=eee3781c821c13430ec3d94afe8a31e784ec9db14a90818318dae4e18fddbb86
    FILE:=libocispec-$(LIBOCISPEC_COMMIT).tar.xz
    SUBDIR:=libocispec
  endef

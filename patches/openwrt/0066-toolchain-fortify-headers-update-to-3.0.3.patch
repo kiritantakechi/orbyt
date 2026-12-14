@@ -35,7 +35,7 @@ Upstream-Status: Pending
  delete mode 100644 toolchain/fortify-headers/patches/003-stdio.h-ignore-Wformat-nonliteral-in-snprintf-and-sp.patch
 
 diff --git a/toolchain/fortify-headers/Makefile b/toolchain/fortify-headers/Makefile
-index 7e6bad5..45c81c5 100644
+index 7e6bad5..3d8110c 100644
 --- a/toolchain/fortify-headers/Makefile
 +++ b/toolchain/fortify-headers/Makefile
 @@ -8,14 +8,14 @@ include $(TOPDIR)/rules.mk
@@ -54,7 +54,7 @@ index 7e6bad5..45c81c5 100644
 -PKG_MIRROR_HASH:=f2ce18b031aecbf43d18142941ece7c90691a8b4e96fbb1d5af94f24e5572dad
 +PKG_SOURCE_DATE:=2026-11-10
 +PKG_SOURCE_VERSION:=580e027ed527940497541c5ef1378cbb32490c07
-+PKG_MIRROR_HASH:=501dc81d9500b912559c4686d95f41852ec67eac4c8da9f9200fe34c6d14d6e0
++PKG_MIRROR_HASH:=b479eb0fd86bce199ef5476073ad809e287ca400947d285bf240f8d2f672557f
  
  include $(INCLUDE_DIR)/toolchain-build.mk
  
