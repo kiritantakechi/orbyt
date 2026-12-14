@@ -1,0 +1,94 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Mon, 14 Dec 2026 17:40:00 +0800
+Subject: [PATCH] catatonit: link as a static PIE
+
+Add a package patch for catatonit's build: it links with -all-static, a
+static program at a fixed address. A static PIE needs no dynamic loader
+either, which a container's init may not count on, and loads at a random
+address; configure now links one where the compiler can.
+
+OpenWrt's GCC links libgcc_s unless -static or -static-libgcc is given,
+and -static-pie is neither, so the package passes -static-libgcc:
+without it the check finds no static PIE and catatonit links as before.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ utils/catatonit/Makefile                      |  6 ++-
+ ...-a-static-PIE-where-the-compiler-can.patch | 42 +++++++++++++++++++
+ 2 files changed, 47 insertions(+), 1 deletion(-)
+ create mode 100644 utils/catatonit/patches/100-build-link-as-a-static-PIE-where-the-compiler-can.patch
+
+diff --git a/utils/catatonit/Makefile b/utils/catatonit/Makefile
+index 7f2073a..4827b32 100644
+--- a/utils/catatonit/Makefile
++++ b/utils/catatonit/Makefile
+@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=catatonit
+ PKG_VERSION:=0.2.1
+-PKG_RELEASE:=1
++PKG_RELEASE:=2
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+ PKG_SOURCE_URL:=https://codeload.github.com/openSUSE/catatonit/tar.gz/v$(PKG_VERSION)?
+@@ -18,6 +18,10 @@ PKG_LICENSE_FILES:=COPYING
+ 
+ include $(INCLUDE_DIR)/package.mk
+ 
++# OpenWrt's GCC links libgcc_s unless -static or -static-libgcc is given,
++# and -static-pie is neither: configure links a static PIE only with it.
++TARGET_LDFLAGS += -static-libgcc
++
+ define Package/catatonit
+   SECTION:=utils
+   CATEGORY:=Utilities
+diff --git a/utils/catatonit/patches/100-build-link-as-a-static-PIE-where-the-compiler-can.patch b/utils/catatonit/patches/100-build-link-as-a-static-PIE-where-the-compiler-can.patch
+new file mode 100644
+index 0000000..99dbdec
+--- /dev/null
++++ b/utils/catatonit/patches/100-build-link-as-a-static-PIE-where-the-compiler-can.patch
+@@ -0,0 +1,42 @@
++From: kiritantakechi <kiritantakechi@gmail.com>
++Subject: [PATCH] build: link as a static PIE where the compiler can
++
++catatonit links with -all-static: a static program, at a fixed address.
++As a container's init it may not count on the container's dynamic
++loader, which a static PIE does not need either, and a static PIE loads
++at a random address, as any position-independent program does. Link one
++where the compiler can (GCC 8 and later, with a C library that has
++rcrt1.o), and a static program as before otherwise.
++
++Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++---
++--- a/configure.ac
+++++ b/configure.ac
++@@ -23,6 +23,18 @@ AM_INIT_AUTOMAKE([-Wall foreign])
++ LT_PREREQ([2.4.2])
++ LT_INIT([disable-shared])
++ 
+++# A static PIE where the compiler links one, so that the init's addresses
+++# are as random as a dynamically linked program's; a plain static program
+++# otherwise.
+++AC_MSG_CHECKING([whether $CC links a static PIE])
+++catatonit_save_LDFLAGS=$LDFLAGS
+++LDFLAGS="$LDFLAGS -static-pie"
+++AC_LINK_IFELSE([AC_LANG_PROGRAM([], [])],
+++	[AC_MSG_RESULT([yes]); STATIC_LDFLAGS=-static-pie],
+++	[AC_MSG_RESULT([no]); STATIC_LDFLAGS=-all-static])
+++LDFLAGS=$catatonit_save_LDFLAGS
+++AC_SUBST([STATIC_LDFLAGS])
+++
++ AC_CHECK_HEADERS([errno.h fcntl.h signal.h stdarg.h stdio.h stdlib.h unistd.h])
++ AC_CHECK_HEADERS([linux/close_range.h sys/prctl.h sys/signalfd.h sys/stat.h sys/types.h sys/wait.h])
++ 
++--- a/Makefile.am
+++++ b/Makefile.am
++@@ -18,5 +18,5 @@
++ 
++ bin_PROGRAMS = catatonit
++ 
++-catatonit_LDFLAGS = -all-static
+++catatonit_LDFLAGS = $(STATIC_LDFLAGS)
++ catatonit_SOURCES = catatonit.c
