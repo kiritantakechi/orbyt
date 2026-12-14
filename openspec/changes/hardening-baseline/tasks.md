@@ -19,9 +19,10 @@
 - [x] 2.5 `tests/orbyt_tests/model/elf.py`: `position_dependent()`; `tests/firmware/test_toolchain.py`: the flags, the headers' version, no fixed-address program.
 - [x] 2.6 `docs/optimization.md`: the flags table, the hardening paragraph, its opt-out register.
 - [x] 2.7 Packages patch 0048: catatonit, the one program left at a fixed address, links as a static PIE; its write-up.
-- [ ] 2.8 Every package of both boards builds; opt-outs registered, and `tests/reviewed-warnings.toml` reviewed for the warnings the flags change.
+- [x] 2.8 Packages patch 0056: podman builds with `-buildmode pie`; `text_relocations()` and the image test that no file has its code relocated; its write-up.
+- [ ] 2.9 Every package of both boards builds; opt-outs registered, and `tests/reviewed-warnings.toml` reviewed for the warnings the flags change.
 
-  Verify: ucode's flags, as its build evaluates them, end with the three options; fortify-headers 3.0.3 compiles a program that uses every fortified header at levels 1 to 3, C89 to C23, warning-free with the headers on `-I`, as OpenWrt includes them; fortify-headers' own tests pass at levels 1 to 3 in qemu-user with 0068, its two new ones failing without it; `just check` and `just unit-test` pass.
+  Verify: ucode's flags, as its build evaluates them, end with the three options; fortify-headers 3.0.3 compiles a program that uses every fortified header at levels 1 to 3, C89 to C23, warning-free with the headers on `-I`, as OpenWrt includes them; fortify-headers' own tests pass at levels 1 to 3 in qemu-user with 0068, its two new ones failing without it; podman, quadlet and rootlessport are PIEs without text relocations, and `podman --version` runs in qemu-user; `just check` and `just unit-test` pass.
 
 ## 3. Pins (design D4)
 
