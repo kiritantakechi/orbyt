@@ -15,4 +15,4 @@ System logs SHALL be written continuously to `@logs` while the data disk is avai
 
 #### Scenario: The data disk back after a removal
 - **WHEN** the data disk is pulled out while the system runs and plugged in again
-- **THEN** what the system logs once the disk is mounted again is written to `@logs`
+- **THEN** the system's log is written to `@logs` again, from a moment after the disk is mounted
