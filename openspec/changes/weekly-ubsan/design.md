@@ -21,6 +21,7 @@ The run is the build workflow's, not a workflow of its own: a reusable workflow'
 - **No image audit**: the audit checks what ships, and a ubsan image holds the probe, which no shipped image may.
 - **Nothing signed, drilled or published**: `sign` runs for ci alone, and the drill and the release follow it.
 - **A group of its own**: the concurrency group names the profile, so the weekly run neither cancels nor is cancelled by a push to main.
+- **Its drill check under another name**: the drill check runs in every run and decides from the jobs' results; with nothing signed it passes when the system tests did. A run dispatched on a pull request's branch reports its checks on the pull request's head, where a ubsan run's `upgrade-drill` would stand beside the ci run's, which the rules require (seen when the first full run's check failed on pull request 43). So a ubsan run names it `upgrade-drill of the ubsan build`; the job's name cannot read `env` and repeats the profile's expression, as the group does.
 
 A trap fails the system test it happens in (quality/undefined-behavior), and the run with it. GitHub reports a failed scheduled run to whoever last changed the schedule.
 
