@@ -5,6 +5,7 @@ every service started again when it ends.
 """
 
 import re
+import time
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
@@ -110,6 +111,12 @@ NOT_KILLED = frozendict(
 # to listen and offer its objects again: within 21 s on the emulated
 # R4S, under TCG.
 RESPAWN_TIMEOUT = 120
+# How long an instance keeps its process, with no trigger's command
+# queued, before the test kills it. What an earlier kill set off runs on
+# after that instance is back: netifd's interfaces come up again, and
+# their events start nlbwmon and the metrics exporter again, between the
+# test's reading of a process and its kill (main's run 49487678307).
+SETTLED = 5
 
 
 def _report(output: str) -> str:
@@ -323,6 +330,44 @@ def _missing(
     )
 
 
+def _running(router: Router, name: str) -> tuple[int, tuple[int, ...]] | None:
+    """Return instance ``name``'s process and daemons, while both run.
+
+    A jailed instance's daemon is ujail's child, which ujail starts
+    after it starts itself.
+    """
+    service, _, instance = name.partition("/")
+    held = router.instances(service).get(instance)
+    if held is None or held.pid is None:
+        return None
+    daemons = tuple(_daemons(router, held))
+    return (held.pid, daemons) if daemons else None
+
+
+def _killed(
+    router: Router, name: str
+) -> tuple[int, frozenset[str], frozenset[str]] | None:
+    """Kill instance ``name``'s daemon with SIGKILL once it holds still.
+
+    That is once its process and daemons stayed the same for SETTLED s
+    with no trigger's command queued in procd. Return the process killed
+    and what listened and was on the bus before; None when procd ran
+    the instance again meanwhile, its kill finding a process gone, for
+    a reading anew.
+    """
+    if router.trigger_commands() or (before := _running(router, name)) is None:
+        return None
+    time.sleep(SETTLED)
+    if router.trigger_commands() or _running(router, name) != before:
+        return None
+    pid, daemons = before
+    listening = _listening(router, process_tree(router, pid))
+    objects = bus_objects(router)
+    if router.returncode(f"kill -KILL {' '.join(map(str, daemons))}") != 0:
+        return None
+    return pid, listening, objects
+
+
 def _kill(router: Router, name: str) -> None:
     """Kill instance ``name``'s daemon with SIGKILL; wait for it back.
 
@@ -333,12 +378,16 @@ def _kill(router: Router, name: str) -> None:
     service, _, instance = name.partition("/")
     held = router.instances(service).get(instance)
     assert held is not None, f"procd no longer holds {name}"
-    assert held.pid is not None, f"{name} no longer runs"
     assert held.respawning, f"procd would not start {name} again: it asks no respawn"
-    old = held.pid
-    listening = _listening(router, process_tree(router, old))
-    objects = bus_objects(router)
-    router.run(f"kill -KILL {' '.join(map(str, _daemons(router, held)))}")
+    old, listening, objects = until(
+        lambda: _killed(router, name),
+        timeout=RESPAWN_TIMEOUT,
+        what=f"{name} holding still, then killed",
+        notes=lambda: [
+            f"procd holds: {router.instances(service).get(instance)}",
+            f"procd's trigger commands: {router.trigger_commands()}",
+        ],
+    )
 
     def back() -> bool:
         if _missing(router, listening, objects):
