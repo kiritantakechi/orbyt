@@ -18,8 +18,11 @@ HONK_BYPASS_MARK=0x100
 # honk_holds <device> [lan|wan]: whether honk's programs of that side (the LAN
 # by default) sit on the device, on ingress and egress: <side>_<direction>_l2 on
 # a device with Ethernet headers, _l3 on one without (pppoe-wan, tailscale0,
-# wg0).
+# wg0). A device that is not there, or no device, holds nothing: sysfs says so,
+# where bpftool, asking the kernel for the device by its name, would have it
+# run the module loader for a module of that name first, each time.
 honk_holds() {
+	[ -n "$1" ] && [ -e "/sys/class/net/$1" ] || return 1
 	honk_programs=$(bpftool net show dev "$1" 2>/dev/null) || return 1
 	for honk_direction in ingress egress; do
 		echo "${honk_programs}" |

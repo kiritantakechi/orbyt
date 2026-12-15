@@ -102,6 +102,12 @@ NULL_SESSION = "0" * 32
 ACCESS_DENIED = -32002
 # How long an open session has to echo a line back.
 ECHO_TIMEOUT = 10.0
+# The kernel's module loader, which it runs to load a module a request
+# names, as a device asked for by a name no device has makes it, and a
+# stand-in that records each request in a file instead.
+MODULE_LOADER = "/proc/sys/kernel/modprobe"
+MODULE_REQUESTS = scratch("module-requests")
+REQUEST_RECORDER = scratch("record-module-request")
 
 
 def _port_open(address: str, port: int) -> bool:
@@ -510,6 +516,29 @@ class Router:
             every=every,
             what=f"{text!r} in the log",
         )
+
+    @contextmanager
+    def module_requests(self) -> Generator[Callable[[], list[str]]]:
+        """Record the modules the kernel is asked for inside the block.
+
+        Yield a function that returns the requests so far, each as the
+        loader's arguments, such as ``-q -- netdev-pppoe-wan``. The
+        kernel runs a stand-in that records them in place of its loader,
+        which loads nothing meanwhile and is put back on leaving.
+        """
+        loader = self.run(f"cat {MODULE_LOADER}")
+        self.run(
+            f"printf '#!/bin/sh\\necho \"$*\" >>{MODULE_REQUESTS}\\n'"
+            f" >{REQUEST_RECORDER} && chmod +x {REQUEST_RECORDER}"
+            f" && : >{MODULE_REQUESTS} && echo {REQUEST_RECORDER} >{MODULE_LOADER}"
+        )
+        try:
+            yield lambda: self.run(f"cat {MODULE_REQUESTS}").splitlines()
+        finally:
+            self.run(
+                f"echo {shlex.quote(loader)} >{MODULE_LOADER}"
+                f" && rm -f {REQUEST_RECORDER} {MODULE_REQUESTS}"
+            )
 
     def http(
         self,
