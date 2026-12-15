@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import urlencode
 
 from orbyt_tests import spec
-from orbyt_tests.device.browser import WINDOWS, session
+from orbyt_tests.device.browser import WINDOWS, longer_server_calls, session
 from orbyt_tests.model.repository import FEED_DIR
 
 if TYPE_CHECKING:
@@ -245,7 +245,7 @@ def test_the_login_and_the_pages_carry_the_mark(router: Router) -> None:
 def test_every_page_of_the_menu_draws(
     router: Router, subtests: pytest.Subtests
 ) -> None:
-    with session(router.address) as browser:
+    with longer_server_calls(router), session(router.address) as browser:
         pages = browser.pages()
         assert _own_pages() <= set(pages)
         for page in pages:

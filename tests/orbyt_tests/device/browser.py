@@ -15,10 +15,14 @@ from typing import TYPE_CHECKING, Any, cast, override
 
 from playwright.sync_api import Error, sync_playwright
 
+from orbyt_tests.model.poll import until
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Mapping
 
     from playwright.sync_api import BrowserContext, ConsoleMessage, Page
+
+    from orbyt_tests.device.router import Router
 
 CHROMIUM = "chromium"
 # The driver's log of the browser's own output, in its environment.
@@ -58,6 +62,46 @@ LONGER_CALLS = f"""(() => {{
         }},
     }});
 }})();"""
+# uhttpd gives a call 60 s, and a call in a batch of calls, as a page
+# sends those it makes at once, what is left of 30 s after the batch's
+# answer before: it closes the connection then, which the page takes for
+# a request its browser aborted (general-tests D5). The emulated router
+# outlasted both with the startup page's list of the init scripts. Here
+# both are as long as the page's draw, for the router's web server.
+SERVER_LIMITS = ("script_timeout", "network_timeout")
+RESTART_SERVER = "/etc/init.d/uhttpd restart"
+# How long the restarted web server has to answer again.
+SERVER_TIMEOUT = 30.0
+
+
+def _restart_server(router: Router, settings: str) -> None:
+    """Apply ``settings`` to the web server, restart it, await it."""
+
+    def answers() -> bool:
+        try:
+            router.http("/", timeout=5)
+        except OSError:
+            return False
+        return True
+
+    router.run(f"{settings} && {RESTART_SERVER}")
+    until(answers, timeout=SERVER_TIMEOUT, what="the restarted web server")
+
+
+@contextmanager
+def longer_server_calls(router: Router) -> Generator[None]:
+    """Give the router's web server the page's draw limit for a call.
+
+    Inside the block, as ``SERVER_LIMITS`` says. The settings are never
+    committed, and are reverted on leaving.
+    """
+    limit = DRAW_TIMEOUT_MS // 1000
+    settings = [f"uci set uhttpd.main.{name}={limit}" for name in SERVER_LIMITS]
+    _restart_server(router, " && ".join(settings))
+    try:
+        yield
+    finally:
+        _restart_server(router, "uci revert uhttpd")
 
 
 @dataclass(frozen=True, slots=True)
