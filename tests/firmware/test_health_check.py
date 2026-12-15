@@ -9,9 +9,15 @@ from typing import TYPE_CHECKING, cast
 
 from orbyt_tests import spec
 from orbyt_tests.device.ab import getenv, setenv, slot
-from orbyt_tests.device.paths import HEALTH_RESULT, health_check, scratch
+from orbyt_tests.device.paths import (
+    HEALTH_CHECKS,
+    HEALTH_RESULT,
+    health_check,
+    scratch,
+)
 from orbyt_tests.device.router import BOOT_ID
 from orbyt_tests.model.poll import until
+from orbyt_tests.sandbox.net import WAN_DEVICE
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -44,6 +50,16 @@ DEMO_RUNS = scratch("demo-runs")
 FAILURES = "/root/demo-failures"
 # Ports an administrator's configuration moves the web interface to.
 MOVED_WEB = frozendict({"listen_http": 20080, "listen_https": 20443})
+# Every registered check, as the health check runs them, whatever each
+# answers.
+EVERY_CHECK = f'for check in {HEALTH_CHECKS}/*; do "$check" || :; done'
+# honk's test of the WAN, which the release sync waits on (honk.sh).
+HONK_HOLDS_THE_WAN = (
+    '. /lib/functions/honk.sh && { honk_holds "$(honk_wan)" wan || :; }'
+)
+# What the kernel's request for a device's module names: netdev-<name>.
+DEVICE_MODULE = "netdev-"
+WAN_GONE_TIMEOUT = 30
 
 
 def _set_limits(limits: Mapping[str, int]) -> str:
@@ -327,3 +343,18 @@ def test_the_slot_status_names_the_slot_and_its_state(router: Router) -> None:
     assert re.fullmatch(
         r"fail at \d{4}-\d\d-\d\d \d\d:\d\d:\d\d \(failed: demo\)", status["health"]
     )
+
+
+@spec(CAPABILITY, "Checks ask for no module", "The WAN not there")
+def test_the_checks_ask_for_no_module_without_the_wan(router: Router) -> None:
+    router.run("ifdown wan")
+    until(
+        lambda: router.returncode(f"[ -e /sys/class/net/{WAN_DEVICE} ]") != 0,
+        timeout=WAN_GONE_TIMEOUT,
+        what=f"{WAN_DEVICE} gone",
+    )
+    with router.module_requests() as requested:
+        router.run(EVERY_CHECK)
+        router.run(HONK_HOLDS_THE_WAN)
+        requests = requested()
+    assert [request for request in requests if DEVICE_MODULE in request] == []

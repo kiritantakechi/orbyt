@@ -8,6 +8,9 @@ enabled=$(uci -q get einat.config.enabled)
 pidof einat >/dev/null || exit 1
 # Without it, einat does not start.
 ifname=$(uci -q get einat.config.ifname) || exit 1
+# Asked of sysfs: ip, asking the kernel for a device that is not there, would
+# have it run the module loader for a module of the device's name first.
+[ -e "/sys/class/net/${ifname}" ] || exit 0
 ip -4 addr show dev "${ifname}" 2>/dev/null | grep -q ' inet ' || exit 0
 programs=$(bpftool net show dev "${ifname}")
 for hook in "tcx/ingress ingress_rev_snat" "tcx/egress egress_snat"; do
