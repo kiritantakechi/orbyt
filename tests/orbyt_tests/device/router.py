@@ -104,10 +104,31 @@ ACCESS_DENIED = -32002
 ECHO_TIMEOUT = 10.0
 # The kernel's module loader, which it runs to load a module a request
 # names, as a device asked for by a name no device has makes it, and a
-# stand-in that records each request in a file instead.
+# stand-in that records each request in a file instead. A process that
+# asks waits in MODULE_WAIT until the loader ends: the stand-in records
+# each waiting process too, by its mark, the value of ASKER in its
+# environment, and by its name.
 MODULE_LOADER = "/proc/sys/kernel/modprobe"
 MODULE_REQUESTS = scratch("module-requests")
 REQUEST_RECORDER = scratch("record-module-request")
+MODULE_WAIT = "call_usermodehelper_exec"
+ASKER = "ORBYT_TESTS_ASKER"
+# One record a request, written at once: two requests can be recorded
+# at the same time.
+RECORDER = rf"""#!/bin/sh
+record="request $*"
+for process in /proc/[0-9]*; do
+    waits=
+    read -r waits 2>/dev/null <"$process/wchan"
+    [ "$waits" = {MODULE_WAIT} ] || continue
+    name=
+    read -r name 2>/dev/null <"$process/comm"
+    mark=$(tr '\0' '\n' 2>/dev/null <"$process/environ" | sed -n 's/^{ASKER}=//p')
+    record="$record
+asker $mark $name"
+done
+printf '%s\n' "$record" >>{MODULE_REQUESTS}
+"""
 
 
 def _port_open(address: str, port: int) -> bool:
@@ -145,6 +166,44 @@ class Instance:
     # Whether it runs in a jail: its process is then ujail, and the
     # service's own are ujail's children.
     jailed: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ModuleRequest:
+    """A module the kernel was asked for, as the stand-in records it."""
+
+    # The loader's arguments, such as ``-q -- netdev-pppoe-wan``.
+    arguments: str
+    # The processes that waited on it, each by its mark ("" without one)
+    # and its name.
+    askers: tuple[tuple[str, str], ...]
+
+    def asked_by(self, mark: str) -> bool:
+        """Return whether a process with ``mark`` waited on it."""
+        return any(asker == mark for asker, _ in self.askers)
+
+
+def _recorded(records: str) -> list[ModuleRequest]:
+    """Return the requests the loader's stand-in recorded, in order."""
+    requests: list[ModuleRequest] = []
+    for line in records.splitlines():
+        kind, _, rest = line.partition(" ")
+        if kind == "request":
+            requests.append(ModuleRequest(rest, ()))
+        elif kind == "asker" and requests:
+            mark, _, name = rest.partition(" ")
+            last = requests.pop()
+            requests.append(ModuleRequest(last.arguments, (*last.askers, (mark, name))))
+    return requests
+
+
+def marked(mark: str, command: str) -> str:
+    """Return ``command`` with ``mark`` in its processes' environment.
+
+    ``Router.module_requests`` records a module request one of them
+    makes as asked by ``mark``.
+    """
+    return f"export {ASKER}={shlex.quote(mark)}; {command}"
 
 
 def _instance(state: Mapping[str, Any]) -> Instance:
@@ -518,22 +577,23 @@ class Router:
         )
 
     @contextmanager
-    def module_requests(self) -> Generator[Callable[[], list[str]]]:
+    def module_requests(self) -> Generator[Callable[[], list[ModuleRequest]]]:
         """Record the modules the kernel is asked for inside the block.
 
-        Yield a function that returns the requests so far, each as the
-        loader's arguments, such as ``-q -- netdev-pppoe-wan``. The
-        kernel runs a stand-in that records them in place of its loader,
-        which loads nothing meanwhile and is put back on leaving.
+        Yield a function that returns the requests so far, each with
+        the processes that asked (``marked`` tells a command's apart).
+        The kernel runs a stand-in that records them in place of its
+        loader, which loads nothing meanwhile and is put back on
+        leaving.
         """
         loader = self.run(f"cat {MODULE_LOADER}")
         self.run(
-            f"printf '#!/bin/sh\\necho \"$*\" >>{MODULE_REQUESTS}\\n'"
+            f"printf %s {shlex.quote(RECORDER)}"
             f" >{REQUEST_RECORDER} && chmod +x {REQUEST_RECORDER}"
             f" && : >{MODULE_REQUESTS} && echo {REQUEST_RECORDER} >{MODULE_LOADER}"
         )
         try:
-            yield lambda: self.run(f"cat {MODULE_REQUESTS}").splitlines()
+            yield lambda: _recorded(self.run(f"cat {MODULE_REQUESTS}"))
         finally:
             self.run(
                 f"echo {shlex.quote(loader)} >{MODULE_LOADER}"

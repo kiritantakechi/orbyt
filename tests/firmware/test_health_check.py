@@ -15,7 +15,7 @@ from orbyt_tests.device.paths import (
     health_check,
     scratch,
 )
-from orbyt_tests.device.router import BOOT_ID
+from orbyt_tests.device.router import BOOT_ID, marked
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox.net import WAN_DEVICE
 
@@ -60,6 +60,11 @@ HONK_HOLDS_THE_WAN = (
 # What the kernel's request for a device's module names: netdev-<name>.
 DEVICE_MODULE = "netdev-"
 WAN_GONE_TIMEOUT = 30
+# The marks the module test gives its commands: the daemons that the WAN
+# going down restarts ask for its device too (run 49570341576, R6S).
+# A command that surely asks shows that the record names who asked.
+CHECKS = "checks"
+SURELY_ASKS = "surely-asks"
 
 
 def _set_limits(limits: Mapping[str, int]) -> str:
@@ -354,7 +359,14 @@ def test_the_checks_ask_for_no_module_without_the_wan(router: Router) -> None:
         what=f"{WAN_DEVICE} gone",
     )
     with router.module_requests() as requested:
-        router.run(EVERY_CHECK)
-        router.run(HONK_HOLDS_THE_WAN)
+        router.run(marked(CHECKS, EVERY_CHECK))
+        router.run(marked(CHECKS, HONK_HOLDS_THE_WAN))
+        router.run(marked(SURELY_ASKS, f"ip link show dev {WAN_DEVICE} || :"))
         requests = requested()
-    assert [request for request in requests if DEVICE_MODULE in request] == []
+    assert any(request.asked_by(SURELY_ASKS) for request in requests), requests
+    asked = [
+        request.arguments
+        for request in requests
+        if request.asked_by(CHECKS) and DEVICE_MODULE in request.arguments
+    ]
+    assert asked == [], requests
