@@ -240,7 +240,7 @@ impl Target<'_> {
     }
 
     fn receive(&mut self, datagram: &Datagram) -> io::Result<()> {
-        let Some(link) = self.links.get(datagram.socket) else {
+        let Some(link) = self.links.get(datagram.link) else {
             return Ok(());
         };
         let Some(request) = std::str::from_utf8(&datagram.bytes)
@@ -274,7 +274,7 @@ impl Target<'_> {
             Kind::Probe { .. } | Kind::Resolve { .. } | Kind::Get => return Ok(()),
         };
         log::debug!("answering {:?} from {}", request.kind, datagram.from);
-        self.repeat(datagram.socket, datagram.from, reply, UNICAST_REPEAT);
+        self.repeat(datagram.link, datagram.from, reply, UNICAST_REPEAT);
         Ok(())
     }
 

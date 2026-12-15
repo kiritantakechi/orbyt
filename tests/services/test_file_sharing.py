@@ -27,6 +27,7 @@ from orbyt_tests.device.storage import (
 )
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox.net import ROUTER_ADDRESS
+from orbyt_tests.services.datapath import proxy_start, proxy_stop, wait_proxy
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -432,6 +433,31 @@ def test_apple_devices_find_the_router(sharing: Online) -> None:
     assert _apple_finds(client, f"{host}.local", "A") == {
         ROUTER_ADDRESS: [ROUTER_ADDRESS]
     }
+
+
+@spec(
+    CAPABILITY,
+    "The shares announced on the LAN",
+    "Announced beside honk's DNS listener",
+)
+def test_the_router_is_announced_beside_honk(sharing: Online) -> None:
+    router, client = sharing.router, sharing.client()
+    # honk's DNS listener takes 127.0.0.1:5353, mDNS's port, after the
+    # announcer has taken its sockets, then the announcer takes them
+    # again after honk.
+    proxy_start(router)
+    try:
+        router.run(f"/etc/init.d/{SERVICE} restart")
+        _wait(
+            router,
+            lambda: _apple_finds(client, SMB_SERVICES, "PTR"),
+            timeout=SMB_TIMEOUT,
+            what="the router announced by mDNS beside honk",
+        )
+        assert _windows_finds(client)
+        wait_proxy(router)
+    finally:
+        proxy_stop(router)
 
 
 @spec(

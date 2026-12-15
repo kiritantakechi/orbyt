@@ -42,6 +42,8 @@ The status a terminal's `exit` carries is login's, 0 whatever the shell's: the p
 
 Each repeated or answered message goes through one schedule with a bound, so a flood of queries cannot grow the daemon's memory.
 
+Its datagram sockets take a group or an address, never every address: honk's DNS listener holds `127.0.0.1:5353`, mDNS's port, without sharing it (no `SO_REUSEADDR`), so it and a socket on every address of the port refuse each other, whichever binds second (run 49350686472: on the data disk's mount the announcer started, and honk's restart failed with `EADDRINUSE`). Each protocol's multicast socket is bound to its group, and sends from there; mDNS adds a socket on the address its multicast leaves from, found by connecting a socket to the group, where the answers to its probes, which ask for them unicast, and unicast queries come. WS-Discovery's clients send it nothing unicast.
+
 ### D5. ksmbd runs the announcer
 
 ksmbd's init script, at the end of its start, opens one `orbyt-discovery` instance for each interface it serves (`/lib/functions/orbyt-discovery.sh`, packages patch 0057), with the interface's device and addresses, the host's name as one DNS label, and ksmbd's workgroup. A start that serves no share opens none, and ksmbd's reloads, on its interfaces' events and on the system's configuration, open them again with what changed. Each instance runs as the user `orbyt-discovery`, with no capability and `no_new_privs`, through procd's jail without namespaces (service-privileges D1).
@@ -50,7 +52,7 @@ ksmbd's init script, at the end of its start, opens one `orbyt-discovery` instan
 
 ### D6. Rust in the quality checks
 
-`just check` runs `rustfmt` everywhere and `clippy` with every warning an error on Linux, and `just unit-test` runs the crates' tests on Linux before the harness's; the daemons build for Linux alone, so macOS reports clippy skipped. Both use the quality shell's Rust, the workspace's minimum. cargo looks for its subcommands in `CARGO_HOME`'s `bin` before `PATH`, where rustup's proxies stand on CI's runners: the checks give cargo a home of the workspace's own.
+`just check` runs `rustfmt` everywhere and `clippy` with every warning an error on Linux, and `just unit-test` runs the crates' tests on Linux before the harness's; the daemons build for Linux alone, so macOS reports clippy skipped. Both use the quality shell's Rust, the workspace's minimum. cargo looks for its subcommands in `CARGO_HOME`'s `bin` before `PATH`, where rustup's proxies stand on CI's runners: the checks run the shell's `cargo-clippy` and `rustfmt` straight. The code standards' tests run both in a copy of the repository, inside `just test`'s private network: `just test` fetches the crates before it closes the network, as it syncs the tests' Python packages, and the tests' cargo stays offline.
 
 ### D7. The dependencies reviewed, one carried with a fix
 
