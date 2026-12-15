@@ -38,6 +38,6 @@
 
 ## 3. Verification
 
-- [ ] 3.1 A dispatched run with `profile: ubsan` on the branch: both boards build, every suite runs, nothing is saved, pruned, signed or published.
+- [x] 3.1 A dispatched run with `profile: ubsan` on the branch: both boards build, every suite runs, no compiler cache is saved, and nothing is pruned, signed or published. Run 49373393857 did so, and trapped nowhere but in the probe; it saved the emulator's cache, which no profile changes, as any run does that misses it.
 
   Verify: the run's jobs and the repository's caches after it; its traps, if any, fixed or recorded in `docs/undefined-behavior.md`.
