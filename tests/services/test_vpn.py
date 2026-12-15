@@ -5,16 +5,19 @@ The tests also show how each passes honk, and Tailscale's page.
 wg-peer connects over WireGuard and routes the LAN and the proxied
 target through its tunnel; ts-peer is a tailnet node that takes the LAN
 through the router's subnet route and, when asked, the router as its
-exit node. honk is on: tailnet and WireGuard traffic alike are split by
-its rules. Tailscale's page is its backend's operations,
-called as the page calls them: the router logged in and out through
-them before the tailnet joins, its settings changed and its connection
-taken down and up again after.
+exit node. A LAN host reaches each of them in turn, at its address in
+the tunnel or the tailnet. honk is on: tailnet and WireGuard traffic
+alike are split by its rules. Tailscale's page is its backend's
+operations, called as the page calls them: the router logged in and out
+through them before the tailnet joins, its settings changed and its
+connection taken down and up again after.
 """
 
 import json
 import re
 import subprocess
+import sys
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -31,6 +34,7 @@ from orbyt_tests.sandbox.net import (
     PROXY,
     ROUTER_ADDRESS,
 )
+from orbyt_tests.sandbox.netprobe import PORT
 from orbyt_tests.services.datapath import PROXY_LAN_L3, hooks
 from orbyt_tests.services.vpn import (
     HEADSCALE_URL,
@@ -41,6 +45,8 @@ from orbyt_tests.services.vpn import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
+
     from orbyt_tests.device.router import Router
     from orbyt_tests.sandbox.net import Netns
     from orbyt_tests.services.datapath import Online
@@ -181,6 +187,54 @@ def test_wireguard_resolves_lan_names(remote: Online, wireguard: WireGuard) -> N
     ) == {"rcode": 0, "answers": [ipv4]}
 
 
+@contextmanager
+def _serving(peer: Netns) -> Generator[None]:
+    """Run a probe server on ``peer`` for the context, once it listens.
+
+    The server answers on every address, the peer's in the tunnel or
+    the tailnet among them. It binds its UDP socket after its TCP ones:
+    once that is bound, both answer.
+    """
+    server = peer.spawn(sys.executable, "-m", "orbyt_tests.sandbox.netprobe", "serve")
+    try:
+        until(
+            lambda: peer.run("ss", "-Hlun", f"sport = :{PORT}"),
+            timeout=BIND_TIMEOUT,
+            what=f"netprobe in {peer.name}",
+        )
+        yield
+    finally:
+        server.terminate()
+        server.wait()
+
+
+def _probe_or_none(source: Netns, kind: str, host: str) -> dict[str, object] | None:
+    """Return what a ``kind`` probe from ``source`` to ``host`` saw.
+
+    Return None without an answer.
+    """
+    try:
+        return dict(source.probe(kind, host))
+    except subprocess.CalledProcessError:
+        return None
+
+
+@spec(
+    CAPABILITY,
+    "The LAN reaches the VPNs' devices",
+    "LAN host reaches a WireGuard device",
+)
+def test_the_lan_reaches_a_wireguard_device(
+    remote: Online, wireguard: WireGuard
+) -> None:
+    host, address = remote.client(), WG_ADDRESSES[1]
+    with _serving(wireguard.peer):
+        # A connection and a datagram, each answered through the tunnel
+        # (99-orbyt-lan-wireguard's forwarding).
+        assert host.probe("tcp", address)["address"]
+        assert host.probe("udp", address)["from"] == address
+
+
 @spec(
     CAPABILITY,
     "Relation to the transparent proxy",
@@ -225,6 +279,29 @@ def test_tailnet_resolves_lan_names(remote: Online, tailnet: Tailnet) -> None:
     ) == {"rcode": 0, "answers": [ipv4]}
 
 
+@spec(
+    CAPABILITY, "The LAN reaches the VPNs' devices", "LAN host reaches a tailnet device"
+)
+def test_the_lan_reaches_a_tailnet_device(remote: Online, tailnet: Tailnet) -> None:
+    host = remote.client()
+    address = tailnet.peer_tailscale("ip", "-4").strip()
+    with _serving(tailnet.peer):
+        # ts-peer answers through the router's subnet route, which it
+        # accepts; the first packets may wait for the tunnel's path.
+        seen = until(
+            lambda: _probe_or_none(host, "tcp", address),
+            timeout=BIND_TIMEOUT,
+            what="ts-peer's TCP answer",
+        )
+        assert seen["address"]
+        seen = until(
+            lambda: _probe_or_none(host, "udp", address),
+            timeout=BIND_TIMEOUT,
+            what="ts-peer's UDP answer",
+        )
+        assert seen["from"] == address
+
+
 def _online_peer(router: Router) -> dict[str, Any] | None:
     """Return ts-peer as Tailscale's page shows it, once online."""
     peers = page_answer(router, LUCI_TAILSCALE, "status")["peers"]
@@ -258,13 +335,6 @@ def test_the_tailscale_page_shows_the_node_and_its_peer(
     assert peer["address"] or peer["relay"], peer
 
 
-def _probe_or_none(peer: Netns, host: str) -> dict[str, object] | None:
-    try:
-        return dict(peer.probe("tcp", host))
-    except subprocess.CalledProcessError:
-        return None
-
-
 @spec(
     CAPABILITY,
     "Relation to the transparent proxy",
@@ -279,7 +349,7 @@ def test_tailnet_is_split_by_honk(remote: Online, tailnet: Tailnet) -> None:
     tailnet.use_exit_node(on=True)
     try:
         seen = until(
-            lambda: _probe_or_none(tailnet.peer, PROXIED_TARGET[0]),
+            lambda: _probe_or_none(tailnet.peer, "tcp", PROXIED_TARGET[0]),
             timeout=BIND_TIMEOUT,
             what="the proxied target through the exit node",
         )
