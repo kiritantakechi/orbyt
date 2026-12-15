@@ -116,17 +116,21 @@ pub(crate) async fn serve(
         });
     }
     let (datagram_sender, mut datagrams) = mpsc::channel(QUEUE);
-    let _readers: Vec<JoinHandle<()>> = links
-        .iter()
-        .enumerate()
-        .map(|(index, link)| {
-            spawn(link::read_datagrams(
-                link.socket.clone(),
-                index,
-                datagram_sender.clone(),
-            ))
-        })
-        .collect();
+    let mut readers: Vec<JoinHandle<()>> = Vec::new();
+    for (index, link) in links.iter().enumerate() {
+        readers.push(spawn(link::read_datagrams(
+            link.socket.clone(),
+            index,
+            datagram_sender.clone(),
+        )));
+        // Answers to the probes, which ask for them unicast, and unicast
+        // queries come to the address the multicast leaves from.
+        readers.push(spawn(link::read_datagrams(
+            net::unicast_socket(interface, link.group)?,
+            index,
+            datagram_sender.clone(),
+        )));
+    }
     drop(datagram_sender);
     let mut responder = Responder::new(host, &links);
     loop {
@@ -379,7 +383,7 @@ impl<'a> Responder<'a> {
         if !unicast.is_empty() {
             let additionals = self.additionals(&unicast);
             let message = self.response(&unicast, &additionals, legacy.then_some(query));
-            self.schedule_send(now, datagram.socket, datagram.from, message);
+            self.schedule_send(now, datagram.link, datagram.from, message);
         }
         multicast.retain(|&index| {
             self.records
@@ -407,8 +411,8 @@ impl<'a> Responder<'a> {
         }
         let additionals = self.additionals(&multicast);
         let message = self.response(&multicast, &additionals, None);
-        if let Some(link) = self.links.get(datagram.socket) {
-            self.schedule_send(at, datagram.socket, link.group, message);
+        if let Some(link) = self.links.get(datagram.link) {
+            self.schedule_send(at, datagram.link, link.group, message);
         }
     }
 

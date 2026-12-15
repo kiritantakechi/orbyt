@@ -45,15 +45,18 @@ def _run(
 ) -> subprocess.CompletedProcess[str]:
     """Run one of the copy's scripts; what it said, as plain text.
 
-    NO_COLOR keeps the checks' colours out of what the tests read: on a
-    CI runner zizmor colours its report even into a pipe.
+    uv and cargo stay offline: the tests run with no network, and take
+    the packages and crates scripts/test.sh fetched before. NO_COLOR
+    keeps the checks' colours out of what the tests read: on a CI
+    runner zizmor colours its report even into a pipe.
     """
+    offline = {"UV_OFFLINE": "1", "CARGO_NET_OFFLINE": "true"}
     return subprocess.run(
         [str(repo / "scripts" / script), *names],
         capture_output=True,
         encoding="utf-8",
         check=False,
-        env={**os.environ, "UV_OFFLINE": "1", "NO_COLOR": "1", **environment},
+        env={**os.environ, **offline, "NO_COLOR": "1", **environment},
     )
 
 
@@ -171,8 +174,8 @@ def test_a_view_using_a_class_it_does_not_require_fails(repo: Path) -> None:
 
 
 # A file of the Rust daemons' workspace, and where the copy's checks
-# build it: beside the repository's own build, whose dependencies they
-# take as they are.
+# and unit tests build it: beside the repository's own build, whose
+# dependencies they take as they are.
 RUST_SOURCE = "crates/orbyt-daemon/src/lib.rs"
 RUST_TARGET = REPO_DIR / "crates" / "target"
 
@@ -490,7 +493,9 @@ def test_a_default_encoding_fails_the_test(repo: Path) -> None:
         '    (tmp_path / "note").write_text("note")\n',
         encoding="utf-8",
     )
-    result = _run(repo, "unit-test.sh", "-k", "test_note")
+    result = _run(
+        repo, "unit-test.sh", "-k", "test_note", CARGO_TARGET_DIR=str(RUST_TARGET)
+    )
     assert result.returncode != 0
     assert "FAILED unit/test_encoding_probe.py::test_note" in result.stdout
     assert "EncodingWarning: 'encoding' argument not specified" in result.stdout

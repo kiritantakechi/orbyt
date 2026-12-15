@@ -18,28 +18,24 @@ const MAX_DATAGRAM: usize = 9000;
 /// A datagram, and where it came from.
 #[derive(Debug)]
 pub(crate) struct Datagram {
-    /// Which of the protocol's sockets it came in on.
-    pub(crate) socket: usize,
+    /// Which of the protocol's links it came in on, by any of its sockets.
+    pub(crate) link: usize,
     /// Its bytes.
     pub(crate) bytes: Vec<u8>,
     /// Its sender.
     pub(crate) from: SocketAddr,
 }
 
-/// Reads `socket`, the protocol's `index`th, into `datagrams` until reading
-/// fails, which is sent too, or the queue is gone.
+/// Reads `socket`, of the protocol's `link`th link, into `datagrams` until
+/// reading fails, which is sent too, or the queue is gone.
 pub(crate) async fn read_datagrams(
     socket: UdpSocket,
-    index: usize,
+    link: usize,
     mut datagrams: mpsc::Sender<io::Result<Datagram>>,
 ) {
     loop {
         let BufResult(received, bytes) = socket.recv_from(Vec::with_capacity(MAX_DATAGRAM)).await;
-        let datagram = received.map(|(_, from)| Datagram {
-            socket: index,
-            bytes,
-            from,
-        });
+        let datagram = received.map(|(_, from)| Datagram { link, bytes, from });
         let failed = datagram.is_err();
         if datagrams.send(datagram).await.is_err() || failed {
             return;

@@ -4,7 +4,9 @@
 # emu-prepare turns the board's build outputs into the emulator's files and the
 # labgrid description of its machine (board-model D7); pytest then runs as root of
 # a private user namespace with its own network (r4s-build-foundation D14), so nothing on the
-# host changes and no real root is needed. The emulator's files go to
+# host changes and no real root is needed. What the tests take from the internet,
+# the tests' Python packages and the Rust daemons' crates, is fetched before:
+# inside, nothing reaches it. The emulator's files go to
 # $ORBYT_TESTDIR/emu and pytest's own, disks and signed builds among them, to
 # $ORBYT_TESTDIR/test/<board>, which each run empties first: /tmp may be memory,
 # and a run's files would stay there. $ORBYT_TESTDIR is off the work volume by
@@ -36,6 +38,8 @@ mkdir -p "${testdir}/test"
 use_tests_venv
 cd "${REPO_DIR}/tests"
 uv sync --locked --quiet
+# The code standards' tests build the daemons in a scratch copy, offline.
+cargo fetch --locked --quiet --manifest-path "${REPO_DIR}/crates/Cargo.toml"
 ORBYT_EMU_DIR=$(uv run --no-sync emu-prepare "${out}" "${testdir}/emu")
 export ORBYT_EMU_DIR
 info "emulator files in ${ORBYT_EMU_DIR}"
