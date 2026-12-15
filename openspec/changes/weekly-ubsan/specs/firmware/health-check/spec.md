@@ -7,4 +7,4 @@ A registered check, and honk's test of the WAN that the release sync waits on, S
 
 #### Scenario: The WAN not there
 - **WHEN** every registered check and honk's test of the WAN run while the WAN has no device
-- **THEN** the kernel is asked for no module of a device's name
+- **THEN** none of them asks the kernel for a module of a device's name

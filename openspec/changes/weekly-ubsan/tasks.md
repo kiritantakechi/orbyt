@@ -32,7 +32,7 @@
 
   Verify: ncurses built natively by GCC 15 with UBSan traps on xterm-256color without 0071 and reads it as an uninstrumented build does with it; `just check` (the write-up) passes.
 
-- [x] 2.10 Checks ask for no module (design D4): honk's `honk_holds` and einat's check ask sysfs for the device before bpftool or ip ask the kernel, which would run its module loader for a device that is not there (the third run's einat check outlasted its 3 s); `Router.module_requests`; the health check's test without the WAN.
+- [x] 2.10 Checks ask for no module (design D4): honk's `honk_holds` and einat's check ask sysfs for the device before bpftool or ip ask the kernel, which would run its module loader for a device that is not there (the third run's einat check outlasted its 3 s); `Router.module_requests`, which records who asked; the health check's test without the WAN.
 
   Verify: in the cloud's QEMU rig, the test fails with the image's scripts and passes with the fixed ones, and puts the kernel's loader back; `just check` and `just unit-test` pass.
 

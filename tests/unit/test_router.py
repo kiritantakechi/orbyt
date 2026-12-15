@@ -3,18 +3,28 @@
 (orbyt_tests.device.router)
 
 procd's list of a service's instances, a uci batch with its commits, a
-file's mode and owner, and the end of the system log, each from a shell
-that answers with a set text; ubus calls as LuCI's pages make them, and
+file's mode and owner, the end of the system log, and the module
+requests the kernel's loader's stand-in recorded, each from a shell that
+answers with a set text; ubus calls as LuCI's pages make them, and
 LuCI's login, from a ubus endpoint that answers with a set reply.
 """
 
 import json
+import subprocess
 from http import HTTPStatus
 
 import pytest
 
 from orbyt_tests.device.paths import ROOT_ALONE
-from orbyt_tests.device.router import ACCESS_DENIED, NULL_SESSION, Instance, Router
+from orbyt_tests.device.router import (
+    ACCESS_DENIED,
+    ASKER,
+    NULL_SESSION,
+    Instance,
+    ModuleRequest,
+    Router,
+    marked,
+)
 
 # What procd lists of a service with one instance that runs, started
 # again twice, and one that has ended and is not started again; and of
@@ -166,6 +176,39 @@ def test_the_log_s_end_is_one_sender_s(monkeypatch: pytest.MonkeyPatch) -> None:
         "logread -e acme | tail -n 20",
         "logread -e orbyt-containers | tail -n 5",
     ]
+
+
+# What the loader's stand-in records of two requests: the first a
+# marked command's process waited on; the second one without a mark, its
+# name with a space in it, and one with the mark.
+RECORDS = """request -q -- netdev-pppoe-wan
+asker checks ip
+request -q -- netdev-
+asker  a daemon
+asker checks bpftool
+"""
+
+
+def test_a_module_request_is_recorded_with_who_waited_on_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    router, _ = _router(monkeypatch, RECORDS)
+    with router.module_requests() as requested:
+        requests = requested()
+    assert requests == [
+        ModuleRequest("-q -- netdev-pppoe-wan", (("checks", "ip"),)),
+        ModuleRequest("-q -- netdev-", (("", "a daemon"), ("checks", "bpftool"))),
+    ]
+    assert [request.asked_by("checks") for request in requests] == [True, True]
+    assert [request.asked_by("") for request in requests] == [False, True]
+
+
+def test_a_marked_command_s_processes_carry_the_mark() -> None:
+    command = marked("the checks", f"sh -c 'echo \"${ASKER}\"'")
+    shown = subprocess.run(
+        ["/bin/sh", "-c", command], capture_output=True, encoding="utf-8", check=True
+    )
+    assert shown.stdout == "the checks\n"
 
 
 def _endpoint(
