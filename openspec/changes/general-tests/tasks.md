@@ -51,6 +51,6 @@
 
 ## 7. Verification
 
-- [ ] 7.1 CI on the branch: the check job, every suite and the drill on both boards.
+- [x] 7.1 CI on the branch: the check job, every suite and the drill on both boards.
 
   Verify: every job passes, the run recorded in `docs/ci.md`.
