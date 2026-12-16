@@ -3,10 +3,9 @@
 # Usage: scripts/compiler-cache-key.sh <stage> >>"$GITHUB_OUTPUT"   (host, or a board)
 # Each stage keeps one compiler cache (build-acceleration D6), keyed by the stage,
 # whose packages no other stage compiles alike, then by the settings of
-# config/ccache.conf, which decide whether a ccache entry can hit (it identifies
-# the compiler by its content), then by the run. Its comments set nothing, so
-# editing them keeps the caches. Go's and sccache's entries name their compiler
-# themselves.
+# config/ccache.conf, which can decide whether a ccache entry can hit, then by
+# the run. Its comments set nothing, so editing them keeps the caches. Go's and
+# sccache's entries name their compiler themselves.
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
