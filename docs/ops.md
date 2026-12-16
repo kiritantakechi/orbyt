@@ -4,7 +4,7 @@ The router's own configuration and secrets live in a private repository of their
 
 ## A new router
 
-1. Write the factory image to the board's boot disk ([migration-single-to-ab.md](migration-single-to-ab.md), step 2) and boot it. It answers at 10.0.0.1 and hands the LAN 10.0.0.100 to 10.0.0.249; the WAN has no PPPoE account until the push brings one.
+1. Write the factory image to the board's boot disk ([migration-single-to-ab.md](migration-single-to-ab.md), step 2) and boot it. It answers at 10.0.0.1, `orbyt.internal` by name, and hands the LAN 10.0.0.100 to 10.0.0.249, each host named `<host>.internal` by the name it gives with its lease; the WAN has no PPPoE account until the push brings one.
 2. From a computer on a LAN port, open `http://10.0.0.1`. root has no password yet: set one under System → Administration → Router Password, and add the public half of the key the push logs in with under SSH-Keys on the same page. Once the push is through, SSH takes that key alone (`uci/dropbear.uci.tmpl`).
 3. Plug in the USB SSD and set it up as the data disk under Services → Data disk, or with `orbyt-data init` ([services.md](services.md)).
 4. Make the private repository (below) and put the router's own settings in it: the PPPoE account and the other secrets, the upload rate in `uci/qosify.uci.tmpl`, honk's nodes in `honk/config.dae.enc`.
