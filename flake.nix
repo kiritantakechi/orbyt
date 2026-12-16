@@ -25,17 +25,17 @@
 
       # The ucode the `ucode` check compiles the device's ucode with
       # (static-checks D3): the commit OpenWrt's package/utils/ucode pins
-      # (2026-10-28), as nixpkgs' of 2025-05 refuses what the image's takes.
+      # (2026-12-13), as nixpkgs' of 2025-05 refuses what the image's takes.
       # nixpkgs builds no ucode for macOS, so the check runs on Linux alone.
       checkUcode =
         pkgs:
         pkgs.ucode.overrideAttrs {
-          version = "0-unstable-2026-10-28";
+          version = "0-unstable-2026-12-13";
           src = pkgs.fetchFromGitHub {
             owner = "ucode-lang";
             repo = "ucode";
-            rev = "dfc64d41fd720163ac21d9feb9cb224d1a80fd75";
-            hash = "sha256-lR+vAgOwzbGcfCeAfDpvfAP2Doe1r5jpGVwz6BGx+JA=";
+            rev = "fda347dd78e9e5be0bc52ec64ee8b99103ee4cbe";
+            hash = "sha256-8cHwhVO5I0QOkOYFXcAJZTCr+Bpzwg8Vhsr423vaI/g=";
           };
           # nixpkgs' backports, which this commit already has.
           patches = [ ];
