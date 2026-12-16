@@ -1,0 +1,53 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Thu, 17 Dec 2026 04:50:00 +0800
+Subject: [PATCH] dnsmasq: a reload that restarts an instance succeeds
+
+reload_service() ends with a loop that sends SIGHUP to each instance
+whose configuration the reload left as it was: `[ same ] && signal`.
+For an instance whose configuration changed, which procd restarts
+instead, the test is false. When that instance is the last one the
+loop sees, the false test is the status of the loop, of the function
+and of the init script: `/etc/init.d/dnsmasq reload` exits 1 after any
+change to the configuration of a single instance, although the reload
+did what it should.
+
+Test with if, so that an instance left alone is no failure.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ package/network/services/dnsmasq/Makefile           | 2 +-
+ package/network/services/dnsmasq/files/dnsmasq.init | 4 +++-
+ 2 files changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/package/network/services/dnsmasq/Makefile b/package/network/services/dnsmasq/Makefile
+index 9d5e333..9aa8db8 100644
+--- a/package/network/services/dnsmasq/Makefile
++++ b/package/network/services/dnsmasq/Makefile
+@@ -10,7 +10,7 @@ include $(TOPDIR)/rules.mk
+ PKG_NAME:=dnsmasq
+ PKG_UPSTREAM_VERSION:=2.93
+ PKG_VERSION:=$(subst test,~~test,$(subst rc,~rc,$(PKG_UPSTREAM_VERSION)))
+-PKG_RELEASE:=21
++PKG_RELEASE:=22
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_UPSTREAM_VERSION).tar.xz
+ PKG_SOURCE_URL:=https://thekelleys.org.uk/dnsmasq/
+diff --git a/package/network/services/dnsmasq/files/dnsmasq.init b/package/network/services/dnsmasq/files/dnsmasq.init
+index fe1cb04..f342985 100755
+--- a/package/network/services/dnsmasq/files/dnsmasq.init
++++ b/package/network/services/dnsmasq/files/dnsmasq.init
+@@ -1505,9 +1505,11 @@ reload_service() {
+ 	# its configuration file or its parameters have changed, has just
+ 	# read them, and the signal would reach it before dnsmasq runs in
+ 	# its jail. That ends the instance or leaves it without a listener.
++	# Leaving an instance alone is no failure of the reload.
+ 	for cfg in $running; do
+-		[ "${cfg#*:}" = "$(instance_sum "${cfg%%:*}")" ] &&
++		if [ "${cfg#*:}" = "$(instance_sum "${cfg%%:*}")" ]; then
+ 			procd_send_signal dnsmasq "${cfg%%:*}"
++		fi
+ 	done
+ }
+ 
