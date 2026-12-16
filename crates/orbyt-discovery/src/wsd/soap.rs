@@ -10,6 +10,8 @@ use quick_xml::{
     name::{Namespace, QName, ResolveResult},
 };
 
+use crate::host::{Label, Workgroup};
+
 /// SOAP 1.2's envelope.
 const SOAP: &str = "http://www.w3.org/2003/05/soap-envelope";
 /// WS-Addressing of 2004/08, which WS-Discovery of 2005/04 uses.
@@ -256,9 +258,9 @@ pub(crate) struct Endpoint {
     /// The endpoint's UUID.
     pub(crate) uuid: String,
     /// The router's name.
-    pub(crate) host: String,
+    pub(crate) host: Label,
     /// Its workgroup.
-    pub(crate) workgroup: String,
+    pub(crate) workgroup: Workgroup,
 }
 
 /// The `AppSequence` header of a message a target service sends: when the
@@ -425,9 +427,9 @@ pub(crate) fn get_response(endpoint: &Endpoint, get: &Request, message_id: &str)
         relates_to: Some(&get.message_id),
         sequence: None,
     };
-    let host = escape(&endpoint.host);
+    let host = escape(endpoint.host.as_str());
     let uuid = escape(&endpoint.uuid);
-    let workgroup = escape(&endpoint.workgroup);
+    let workgroup = escape(endpoint.workgroup.as_str());
     let body = format!(
         "<wsx:Metadata>\
          <wsx:MetadataSection Dialect=\"{WSDP}/ThisDevice\"><wsdp:ThisDevice>\
@@ -459,8 +461,8 @@ mod tests {
     fn endpoint() -> Endpoint {
         Endpoint {
             uuid: "12345678-1234-8234-9234-123456789abc".to_owned(),
-            host: "Orbyt".to_owned(),
-            workgroup: "WORK&GROUP".to_owned(),
+            host: Label::try_from("Orbyt".to_owned()).unwrap(),
+            workgroup: Workgroup::try_from("HOME_LAN".to_owned()).unwrap(),
         }
     }
 
@@ -596,7 +598,7 @@ mod tests {
     #[test]
     fn metadata_names_the_computer_and_its_workgroup() {
         let get = get_response(&endpoint(), &read(PROBE).unwrap(), "m5");
-        assert!(get.contains("<pub:Computer>Orbyt/Workgroup:WORK&amp;GROUP</pub:Computer>"));
+        assert!(get.contains("<pub:Computer>Orbyt/Workgroup:HOME_LAN</pub:Computer>"));
         assert!(get.contains(
             "<wsa:RelatesTo>urn:uuid:0e8a3d5c-1111-4c4c-9a9a-123456789abc</wsa:RelatesTo>"
         ));

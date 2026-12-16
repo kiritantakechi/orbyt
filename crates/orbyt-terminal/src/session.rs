@@ -21,7 +21,8 @@ use compio::{
     time::{sleep_until, timeout},
 };
 use futures_channel::mpsc;
-use futures_util::{FutureExt, SinkExt, StreamExt, future, select_biased};
+use futures_util::{FutureExt, SinkExt, StreamExt, select_biased};
+use orbyt_daemon::OptionFutureExt as _;
 use rustix::process::{Pid, Signal};
 
 use crate::{
@@ -117,7 +118,7 @@ pub(crate) fn start(
 
 /// What woke the session.
 #[derive(Debug)]
-enum Step {
+enum Event {
     Command(Option<Command>),
     Output(Option<io::Result<Vec<u8>>>),
     Exited(Result<io::Result<ExitStatus>, compio::runtime::JoinError>),
@@ -147,11 +148,11 @@ async fn run(
     let (input, inputs) = mpsc::channel(INPUT_CAPACITY);
     let reader = spawn(read_output(Rc::clone(&master), output_sender));
     let writer = spawn(write_input(Rc::clone(&master), inputs, outbox.clone()));
-    let mut terminal = Terminal::new(object, Rc::clone(&master), outbox, input);
-    let end = terminal.serve(&mut commands, &mut output, &mut exit).await;
+    let mut session = Session::new(object, Rc::clone(&master), outbox, input);
+    let end = session.serve(&mut commands, &mut output, &mut exit).await;
     // Nothing is read or written from here on: the master closes with the
     // last of its owners, and the kernel hangs up the shell's terminal.
-    let mut outbox = terminal.into_outbox();
+    let mut outbox = session.into_outbox();
     drop(commands);
     _ = reader.cancel().await;
     _ = writer.cancel().await;
@@ -195,7 +196,7 @@ fn signal(pid: Option<Pid>, signal: Signal) {
 
 /// The state of a session while its shell runs.
 #[derive(Debug)]
-struct Terminal {
+struct Session {
     object: u32,
     master: Rc<AsyncFd<OwnedFd>>,
     outbox: Outbox,
@@ -212,7 +213,7 @@ struct Terminal {
     heartbeat: Option<Instant>,
 }
 
-impl Terminal {
+impl Session {
     fn new(
         object: u32,
         master: Rc<AsyncFd<OwnedFd>>,
@@ -244,17 +245,17 @@ impl Terminal {
             let pumping = self.subscribed && self.output_open && self.sent - self.acked < WINDOW;
             let waiting = self.exited.is_none();
             let wake = [self.deadline, self.heartbeat].into_iter().flatten().min();
-            let step = select_biased! {
-                command = commands.next() => Step::Command(command),
-                status = when(waiting, &mut *exit).fuse() => Step::Exited(status),
-                read = when(pumping, output.next()).fuse() => Step::Output(read),
-                () = when(wake.is_some(), sleep_until(wake.unwrap_or_else(Instant::now))).fuse() => Step::Timer,
+            let event = select_biased! {
+                command = commands.next() => Event::Command(command),
+                status = waiting.then_some(&mut *exit).or_pending().fuse() => Event::Exited(status),
+                read = pumping.then_some(output.next()).or_pending().fuse() => Event::Output(read),
+                () = wake.map(sleep_until).or_pending().fuse() => Event::Timer,
             };
-            let outcome = match step {
-                Step::Command(command) => self.command(command).await,
-                Step::Output(read) => self.output(read).await,
-                Step::Exited(status) => Ok(self.exited(status)),
-                Step::Timer => self.timer().await,
+            let outcome = match event {
+                Event::Command(command) => self.command(command).await,
+                Event::Output(read) => self.output(read).await,
+                Event::Exited(status) => Ok(self.exited(status)),
+                Event::Timer => self.timer().await,
             };
             match outcome {
                 Ok(None) => {}
@@ -389,16 +390,6 @@ impl Terminal {
     /// The session's outbox; the rest, its master among them, is dropped.
     fn into_outbox(self) -> Outbox {
         self.outbox
-    }
-}
-
-/// `future` when `enabled`, else a future that never completes, so a
-/// branch of `select_biased!` can be turned off.
-async fn when<F: Future>(enabled: bool, future: F) -> F::Output {
-    if enabled {
-        future.await
-    } else {
-        future::pending().await
     }
 }
 

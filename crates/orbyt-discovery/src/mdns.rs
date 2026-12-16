@@ -9,26 +9,25 @@ mod dns;
 use std::{
     io,
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
-    rc::Rc,
+    ops::Range,
     time::{Duration, Instant},
 };
 
 use compio::{
-    net::UdpSocket,
     runtime::{JoinHandle, spawn},
     time::sleep_until,
 };
 use futures_channel::{mpsc, oneshot};
 use futures_util::{FutureExt, StreamExt, select_biased};
+use orbyt_daemon::OptionFutureExt as _;
 
 use self::dns::{Data, Message, Name, Question, Record, kind};
 use crate::{
     host::Host,
-    link::{self, Datagram},
+    link::{self, Datagram, Link, Outgoing},
     net::{self, Interface},
     random,
     schedule::Schedule,
-    when,
 };
 
 /// mDNS's port.
@@ -55,36 +54,20 @@ const PROBES: u32 = 3;
 const PROBE_INTERVAL: Duration = Duration::from_millis(250);
 /// How many announcements go out, how far apart.
 const ANNOUNCEMENTS: u32 = 2;
-const ANNOUNCE_INTERVAL: Duration = Duration::from_secs(1);
-/// How long an answer of shared records waits, so others' answers can
-/// suppress it (RFC 6762 §6).
-const SHARED_DELAY_MIN: Duration = Duration::from_millis(20);
-const SHARED_DELAY_MAX: Duration = Duration::from_millis(120);
+const ANNOUNCEMENT_INTERVAL: Duration = Duration::from_secs(1);
+/// How long an answer of shared records waits, at random, so others'
+/// answers can suppress it (RFC 6762 §6).
+const SHARED_DELAY: Range<Duration> = Duration::from_millis(20)..Duration::from_millis(120);
 /// How soon a record is multicast again at the most (RFC 6762 §6).
 const REPEAT_LIMIT: Duration = Duration::from_secs(1);
 /// How many other names are tried before the responder gives up.
 const MAX_RENAMES: u32 = 32;
 /// How many datagrams wait for the loop.
-const QUEUE: usize = 16;
-
-/// One of the families the router is announced in.
-#[derive(Debug)]
-struct Link {
-    socket: UdpSocket,
-    group: SocketAddr,
-}
-
-/// A message to send.
-#[derive(Debug)]
-struct Outgoing {
-    link: usize,
-    to: SocketAddr,
-    message: Rc<[u8]>,
-}
+const QUEUE_CAPACITY: usize = 16;
 
 /// What woke the loop.
 #[derive(Debug)]
-enum Woke {
+enum Event {
     Stop,
     Datagram(Option<io::Result<Datagram>>),
     Timer,
@@ -100,32 +83,18 @@ pub(crate) async fn serve(
     interface: &Interface,
     mut stop: oneshot::Receiver<()>,
 ) -> io::Result<()> {
-    let mut links = Vec::new();
-    if host.ipv4().next().is_some() {
-        let group = SocketAddr::from((GROUP_V4, PORT));
-        links.push(Link {
-            socket: net::multicast_socket(interface, group, TTL)?,
-            group,
-        });
-    }
-    if host.ipv6().next().is_some() {
-        let group = SocketAddr::from((GROUP_V6, PORT));
-        links.push(Link {
-            socket: net::multicast_socket(interface, group, TTL)?,
-            group,
-        });
-    }
-    let (datagram_sender, mut datagrams) = mpsc::channel(QUEUE);
+    let links = open_links(host, interface)?;
+    let (datagram_sender, mut datagrams) = mpsc::channel(QUEUE_CAPACITY);
     let mut readers: Vec<JoinHandle<()>> = Vec::new();
     for (index, link) in links.iter().enumerate() {
-        readers.push(spawn(link::read_datagrams(
+        readers.push(spawn(link::receive_datagrams(
             link.socket.clone(),
             index,
             datagram_sender.clone(),
         )));
         // Answers to the probes, which ask for them unicast, and unicast
         // queries come to the address the multicast leaves from.
-        readers.push(spawn(link::read_datagrams(
+        readers.push(spawn(link::receive_datagrams(
             net::unicast_socket(interface, link.group)?,
             index,
             datagram_sender.clone(),
@@ -134,25 +103,41 @@ pub(crate) async fn serve(
     drop(datagram_sender);
     let mut responder = Responder::new(host, &links);
     loop {
-        let deadline = [responder.next_step, responder.schedule.next_due()]
+        let due = [responder.next_step, responder.schedule.next_due()]
             .into_iter()
             .flatten()
             .min();
-        let woke = select_biased! {
-            _ = stop => Woke::Stop,
-            datagram = datagrams.next() => Woke::Datagram(datagram),
-            () = when(deadline.is_some(), sleep_until(deadline.unwrap_or_else(Instant::now))).fuse() => Woke::Timer,
+        let event = select_biased! {
+            _ = stop => Event::Stop,
+            datagram = datagrams.next() => Event::Datagram(datagram),
+            () = due.map(sleep_until).or_pending().fuse() => Event::Timer,
         };
-        match woke {
-            Woke::Stop => {
+        match event {
+            Event::Stop => {
                 responder.goodbye().await;
                 return Ok(());
             }
-            Woke::Datagram(Some(datagram)) => responder.receive(&datagram?),
-            Woke::Datagram(None) => return Err(io::Error::other("a socket's reader stopped")),
-            Woke::Timer => responder.tick().await?,
+            Event::Datagram(Some(datagram)) => responder.receive(&datagram?),
+            Event::Datagram(None) => return Err(io::Error::other("a socket's reader stopped")),
+            Event::Timer => {
+                responder.send_due().await;
+                responder.step().await?;
+            }
         }
     }
+}
+
+/// Joins mDNS's group in each family the router has an address in.
+fn open_links(host: &Host, interface: &Interface) -> io::Result<Vec<Link>> {
+    let groups = [
+        host.ipv4().next().map(|_| IpAddr::V4(GROUP_V4)),
+        host.ipv6().next().map(|_| IpAddr::V6(GROUP_V6)),
+    ];
+    groups
+        .into_iter()
+        .flatten()
+        .map(|group| Link::join(interface, SocketAddr::new(group, PORT), TTL))
+        .collect()
 }
 
 /// Where the responder is with its names.
@@ -213,8 +198,9 @@ impl<'a> Responder<'a> {
     fn name(&mut self) {
         let local = Name::new(["local"]);
         let smb = Name::new(["_smb", "_tcp", "local"]);
-        self.host_name = local.child(&host_label(&self.host.name, self.host_renames));
-        self.instance_name = smb.child(&instance_label(&self.host.name, self.service_renames));
+        let name = self.host.name.as_str();
+        self.host_name = local.child(&host_label(name, self.host_renames));
+        self.instance_name = smb.child(&instance_label(name, self.service_renames));
         let unique = |name: &Name, ttl, data| Owned {
             record: Record {
                 name: name.clone(),
@@ -265,13 +251,20 @@ impl<'a> Responder<'a> {
         self.next_step = Some(Instant::now() + random::delay(Duration::ZERO..PROBE_INTERVAL));
     }
 
-    async fn tick(&mut self) -> io::Result<()> {
+    /// Sends the answers that are due.
+    async fn send_due(&mut self) {
         let now = Instant::now();
         while let Some(outgoing) = self.schedule.pop_due(now) {
             if let Some(link) = self.links.get(outgoing.link) {
-                send(link, outgoing.to, &outgoing.message).await;
+                link.send(outgoing.to, &outgoing.message).await;
             }
         }
+    }
+
+    /// Takes the names' next step when it is due: the next probe, or the
+    /// next announcement.
+    async fn step(&mut self) -> io::Result<()> {
+        let now = Instant::now();
         if self.next_step.is_none_or(|step| step > now) {
             return Ok(());
         }
@@ -300,7 +293,7 @@ impl<'a> Responder<'a> {
                 self.multicast(&self.response(&all, &[], None)).await;
                 let sent = sent + 1;
                 (self.phase, self.next_step) = if sent < ANNOUNCEMENTS {
-                    (Phase::Announcing(sent), Some(now + ANNOUNCE_INTERVAL))
+                    (Phase::Announcing(sent), Some(now + ANNOUNCEMENT_INTERVAL))
                 } else {
                     (Phase::Running, None)
                 };
@@ -400,7 +393,7 @@ impl<'a> Responder<'a> {
                 .is_some_and(|owned| !owned.record.flush)
         });
         let at = if shared {
-            now + random::delay(SHARED_DELAY_MIN..SHARED_DELAY_MAX)
+            now + random::delay(SHARED_DELAY)
         } else {
             now
         };
@@ -509,7 +502,7 @@ impl<'a> Responder<'a> {
 
     async fn multicast(&self, message: &[u8]) {
         for link in self.links {
-            send(link, link.group, message).await;
+            link.send(link.group, message).await;
         }
     }
 
@@ -557,14 +550,6 @@ fn instance_label(name: &str, renames: u32) -> String {
         name.to_owned()
     } else {
         format!("{name} ({})", renames + 1)
-    }
-}
-
-/// Sends `message` to `to`. A datagram that cannot go is lost, as UDP's are.
-async fn send(link: &Link, to: SocketAddr, message: &[u8]) {
-    let compio::BufResult(sent, _) = link.socket.send_to(message.to_vec(), to).await;
-    if let Err(error) = sent {
-        log::debug!("cannot send to {to}: {error}");
     }
 }
 

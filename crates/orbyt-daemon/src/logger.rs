@@ -9,6 +9,8 @@ use std::{
 
 use log::{Level, LevelFilter, Log, Metadata, Record};
 
+use crate::flags::Logging;
+
 /// The socket syslog(3) writes to, which logd reads on OpenWrt.
 const SYSLOG_SOCKET: &str = "/dev/log";
 
@@ -17,7 +19,7 @@ const FACILITY_DAEMON: u8 = 3 << 3;
 
 /// Where a daemon's records go.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Sink {
+pub(crate) enum Sink {
     /// The system log, each record at its own priority, as `logread` shows
     /// it. The init script asks for it.
     Syslog,
@@ -27,41 +29,13 @@ pub enum Sink {
 
 /// Why the logger could not be installed.
 #[derive(Debug, thiserror::Error)]
-pub enum InstallError {
+pub(crate) enum InstallError {
     /// The system log's socket refused the connection.
     #[error("cannot reach the system log at {SYSLOG_SOCKET}")]
     Syslog(#[source] io::Error),
     /// Another logger was installed first.
     #[error("a logger is already installed")]
     Installed(#[source] log::SetLoggerError),
-}
-
-/// Installs the process's logger: `ident` names the daemon in every record,
-/// and records below `level` are dropped.
-///
-/// # Errors
-///
-/// [`InstallError::Syslog`] when `sink` is [`Sink::Syslog`] and the socket
-/// cannot be reached; [`InstallError::Installed`] when this is not the first
-/// logger of the process.
-pub fn install_logger(
-    ident: &'static str,
-    sink: Sink,
-    level: LevelFilter,
-) -> Result<(), InstallError> {
-    let target = match sink {
-        Sink::Syslog => Target::Syslog(connect_syslog().map_err(InstallError::Syslog)?),
-        Sink::Stderr => Target::Stderr,
-    };
-    let logger = Logger {
-        ident,
-        pid: process::id(),
-        level,
-        target,
-    };
-    log::set_boxed_logger(Box::new(logger)).map_err(InstallError::Installed)?;
-    log::set_max_level(level);
-    Ok(())
 }
 
 fn connect_syslog() -> io::Result<UnixDatagram> {
@@ -79,12 +53,40 @@ enum Target {
     Stderr,
 }
 
+/// The process's logger.
 #[derive(Debug)]
-struct Logger {
+pub(crate) struct Logger {
     ident: &'static str,
     pid: u32,
     level: LevelFilter,
     target: Target,
+}
+
+impl Logger {
+    /// Installs the process's logger: `ident` names the daemon in every
+    /// record, and `logging` says where records go and which are kept.
+    ///
+    /// # Errors
+    ///
+    /// [`InstallError::Syslog`] when the records go to the system log and
+    /// its socket cannot be reached; [`InstallError::Installed`] when this is
+    /// not the first logger of the process.
+    pub(crate) fn install(ident: &'static str, logging: Logging) -> Result<(), InstallError> {
+        let Logging { sink, level } = logging;
+        let target = match sink {
+            Sink::Syslog => Target::Syslog(connect_syslog().map_err(InstallError::Syslog)?),
+            Sink::Stderr => Target::Stderr,
+        };
+        let logger = Self {
+            ident,
+            pid: process::id(),
+            level,
+            target,
+        };
+        log::set_boxed_logger(Box::new(logger)).map_err(InstallError::Installed)?;
+        log::set_max_level(level);
+        Ok(())
+    }
 }
 
 impl Log for Logger {

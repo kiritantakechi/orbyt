@@ -13,6 +13,7 @@ use std::{
 use compio::time::timeout;
 use futures_channel::mpsc;
 use futures_util::{FutureExt, SinkExt, StreamExt, future, select_biased};
+use orbyt_daemon::{Random, Stop};
 
 use crate::{
     pty::Size,
@@ -94,7 +95,7 @@ pub(crate) enum ServeError {
 /// When ubusd cannot be reached or refuses the object, or the connection
 /// fails while serving.
 pub(crate) async fn serve(config: &Config) -> Result<(), ServeError> {
-    let stop = pin!(orbyt_daemon::stop_requested().fuse());
+    let stop = pin!(Stop::requested().fuse());
     let mut bus = Bus::connect(&config.socket).await?;
     let object = bus.add_first_object(OBJECT, METHODS).await?;
     log::info!("serving {OBJECT}");
@@ -103,8 +104,7 @@ pub(crate) async fn serve(config: &Config) -> Result<(), ServeError> {
         bus,
         object,
         command: &config.command,
-        terminals: HashMap::new(),
-        objects: HashMap::new(),
+        terminals: Terminals::default(),
         opening: HashMap::new(),
         ended_sender,
         ended,
@@ -122,6 +122,54 @@ struct Terminal {
     handle: Handle,
 }
 
+/// The open terminals, by id and by object, the two kept in step.
+#[derive(Debug, Default)]
+struct Terminals {
+    by_id: HashMap<String, Terminal>,
+    /// The id of each terminal's object.
+    ids: HashMap<u32, String>,
+}
+
+impl Terminals {
+    fn len(&self) -> usize {
+        self.by_id.len()
+    }
+
+    fn is_empty(&self) -> bool {
+        self.by_id.is_empty()
+    }
+
+    fn insert(&mut self, id: String, object: u32, terminal: Terminal) {
+        self.ids.insert(object, id.clone());
+        self.by_id.insert(id, terminal);
+    }
+
+    fn by_id_mut(&mut self, id: &str) -> Option<&mut Terminal> {
+        self.by_id.get_mut(id)
+    }
+
+    fn by_object_mut(&mut self, object: u32) -> Option<&mut Terminal> {
+        self.ids.get(&object).and_then(|id| self.by_id.get_mut(id))
+    }
+
+    fn values_mut(&mut self) -> impl Iterator<Item = &mut Terminal> {
+        self.by_id.values_mut()
+    }
+
+    /// Removes the terminal of `object`, once its session has ended, and
+    /// waits for the session's task to finish.
+    async fn forget(&mut self, object: u32) {
+        if let Some(terminal) = self
+            .ids
+            .remove(&object)
+            .and_then(|id| self.by_id.remove(&id))
+        {
+            // Telling the server was the session's last act.
+            _ = terminal.handle.task.await;
+        }
+    }
+}
+
 /// A terminal whose object ubusd is adding.
 #[derive(Debug)]
 struct Opening {
@@ -134,7 +182,7 @@ struct Opening {
 
 /// What woke the server.
 #[derive(Debug)]
-enum Step {
+enum Event {
     Stop(io::Result<()>),
     Ended(Option<Ended>),
     Message(Result<Incoming, BusError>),
@@ -145,10 +193,7 @@ struct Server<'a> {
     bus: Bus,
     object: u32,
     command: &'a [OsString],
-    /// The terminals, by id.
-    terminals: HashMap<String, Terminal>,
-    /// The id of each terminal's object.
-    objects: HashMap<u32, String>,
+    terminals: Terminals,
     /// The terminals being opened, by the sequence number of their request.
     opening: HashMap<u16, Opening>,
     ended_sender: mpsc::Sender<Ended>,
@@ -161,19 +206,19 @@ impl Server<'_> {
         mut stop: impl future::FusedFuture<Output = io::Result<()>> + Unpin,
     ) -> Result<(), ServeError> {
         loop {
-            let woke = select_biased! {
-                stopped = stop => Step::Stop(stopped),
-                ended = self.ended.next() => Step::Ended(ended),
-                message = self.bus.next().fuse() => Step::Message(message),
+            let event = select_biased! {
+                stopped = stop => Event::Stop(stopped),
+                ended = self.ended.next() => Event::Ended(ended),
+                message = self.bus.next().fuse() => Event::Message(message),
             };
-            match woke {
-                Step::Stop(stopped) => return stopped.map_err(ServeError::Signal),
-                Step::Ended(ended) => {
+            match event {
+                Event::Stop(stopped) => return stopped.map_err(ServeError::Signal),
+                Event::Ended(ended) => {
                     if let Some(ended) = ended {
                         self.forget(ended).await?;
                     }
                 }
-                Step::Message(message) => self.handle(message?).await?,
+                Event::Message(message) => self.handle(message?).await?,
             }
         }
     }
@@ -193,11 +238,7 @@ impl Server<'_> {
                 None => Ok(()),
             },
             Incoming::Subscribers { object, active } => {
-                if let Some(terminal) = self
-                    .objects
-                    .get(&object)
-                    .and_then(|id| self.terminals.get_mut(id))
-                {
+                if let Some(terminal) = self.terminals.by_object_mut(object) {
                     // A session that is ending takes no more commands.
                     let _ending = terminal
                         .handle
@@ -275,9 +316,8 @@ impl Server<'_> {
         ) {
             Ok(handle) => {
                 log::info!("opened terminal {object:08x}");
-                self.objects.insert(object, id.clone());
                 self.terminals
-                    .insert(id.clone(), Terminal { owner, handle });
+                    .insert(id.clone(), object, Terminal { owner, handle });
                 let data = Table::default().with("id", Value::String(id));
                 self.reply(&call, Some(&data), Status::Ok).await
             }
@@ -313,7 +353,7 @@ impl Server<'_> {
             .get("id")
             .and_then(Value::as_str)
             .ok_or(Status::InvalidArgument)?;
-        let terminal = self.terminals.get_mut(id).ok_or(Status::NotFound)?;
+        let terminal = self.terminals.by_id_mut(id).ok_or(Status::NotFound)?;
         if terminal.owner.as_deref() == owner(args) {
             Ok(terminal)
         } else {
@@ -322,14 +362,7 @@ impl Server<'_> {
     }
 
     async fn forget(&mut self, ended: Ended) -> Result<(), BusError> {
-        if let Some(terminal) = self
-            .objects
-            .remove(&ended.object)
-            .and_then(|id| self.terminals.remove(&id))
-        {
-            // Telling the server was the session's last act.
-            _ = terminal.handle.task.await;
-        }
+        self.terminals.forget(ended.object).await;
         self.remove_object(ended.object).await
     }
 
@@ -356,19 +389,13 @@ impl Server<'_> {
             let _ending = terminal.handle.commands.send(Command::Close).await;
         }
         let terminals = &mut self.terminals;
-        let objects = &mut self.objects;
         let ended = &mut self.ended;
         let all_ended = async {
             while !terminals.is_empty() {
                 let Some(ended) = ended.next().await else {
                     return;
                 };
-                if let Some(terminal) = objects
-                    .remove(&ended.object)
-                    .and_then(|id| terminals.remove(&id))
-                {
-                    _ = terminal.handle.task.await;
-                }
+                terminals.forget(ended.object).await;
             }
         };
         if timeout(STOP_LIMIT, all_ended).await.is_err() {
@@ -431,12 +458,7 @@ async fn deliver(commands: &mut mpsc::Sender<Command>, command: Command) -> Resu
 
 /// 128 random bits in hexadecimal: a terminal's id, which names its object.
 fn random_id() -> io::Result<String> {
-    let mut bytes = [0; 16];
-    let filled = rustix::rand::getrandom(&mut bytes, rustix::rand::GetRandomFlags::empty())?;
-    if filled != bytes.len() {
-        return Err(io::Error::other("the kernel gave too few random bytes"));
-    }
-    Ok(bytes
+    Ok(Random::bytes::<16>()?
         .iter()
         .fold(String::with_capacity(32), |mut id, byte| {
             // Writing to a String cannot fail.

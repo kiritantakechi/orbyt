@@ -138,12 +138,13 @@ fn parse(buffer: &[u8]) -> Option<Parsed> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::host::{Label, Workgroup};
 
     fn endpoint() -> Endpoint {
         Endpoint {
             uuid: "12345678-1234-8234-9234-123456789abc".to_owned(),
-            host: "Orbyt".to_owned(),
-            workgroup: "WORKGROUP".to_owned(),
+            host: Label::try_from("Orbyt".to_owned()).unwrap(),
+            workgroup: Workgroup::try_from("WORKGROUP".to_owned()).unwrap(),
         }
     }
 

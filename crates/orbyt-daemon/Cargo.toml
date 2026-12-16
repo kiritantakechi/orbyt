@@ -1,6 +1,6 @@
 [package]
 name = "orbyt-daemon"
-description = "What Orbyt's daemons share: logging to logd, the signals that stop them, how a failure is printed"
+description = "What Orbyt's daemons share: their common flags and run, logging to logd, the signals that stop them, how a failure is logged"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,9 +11,10 @@ publish.workspace = true
 [dependencies]
 compio.workspace = true
 futures-util.workspace = true
-thiserror.workspace = true
+lexopt.workspace = true
 log.workspace = true
-rustix = { workspace = true, features = ["process"] }
+rustix = { workspace = true, features = ["process", "rand"] }
+thiserror.workspace = true
 
 [lints]
 workspace = true

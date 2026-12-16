@@ -3,22 +3,7 @@
 
 use std::{io, ops::Range, time::Duration};
 
-use rustix::rand::{GetRandomFlags, getrandom};
-
-/// `N` random bytes.
-///
-/// # Errors
-///
-/// When the kernel gives fewer.
-pub(crate) fn bytes<const N: usize>() -> io::Result<[u8; N]> {
-    let mut bytes = [0; N];
-    let filled = getrandom(&mut bytes, GetRandomFlags::empty())?;
-    if filled == N {
-        Ok(bytes)
-    } else {
-        Err(io::Error::other("the kernel gave too few random bytes"))
-    }
-}
+use orbyt_daemon::Random;
 
 /// A random delay in `range`, or its start when the kernel gives no
 /// randomness: a delay spreads answers out, and an early one is still
@@ -28,7 +13,7 @@ pub(crate) fn delay(range: Range<Duration>) -> Duration {
     let Ok(span_ms) = u64::try_from(span.as_millis()) else {
         return range.start;
     };
-    let offset = bytes::<8>()
+    let offset = Random::bytes::<8>()
         .map(u64::from_be_bytes)
         .map_or(0, |random| random % span_ms.max(1));
     range.start + Duration::from_millis(offset)
@@ -40,7 +25,7 @@ pub(crate) fn delay(range: Range<Duration>) -> Duration {
 ///
 /// When the kernel gives no randomness.
 pub(crate) fn uuid() -> io::Result<String> {
-    let mut bytes = bytes::<16>()?;
+    let mut bytes = Random::bytes::<16>()?;
     if let Some(version) = bytes.get_mut(6) {
         *version = (*version & 0x0f) | 0x40;
     }

@@ -1,7 +1,10 @@
 //! What is announced: the router's name, its workgroup, and the addresses
 //! of the LAN interface the share is on.
 
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::{
+    fmt,
+    net::{IpAddr, Ipv4Addr, Ipv6Addr},
+};
 
 use crate::random;
 
@@ -10,10 +13,10 @@ use crate::random;
 pub(crate) struct Host {
     /// The interface everything is announced on, and listened for.
     pub(crate) interface: String,
-    /// The router's name: one DNS label.
-    pub(crate) name: String,
+    /// The router's name.
+    pub(crate) name: Label,
     /// The SMB workgroup Windows groups the router under.
-    pub(crate) workgroup: String,
+    pub(crate) workgroup: Workgroup,
     /// The interface's addresses.
     pub(crate) addresses: Vec<IpAddr>,
 }
@@ -43,7 +46,7 @@ impl Host {
         const PRIME: u128 = 0x0000_0000_0100_0000_0000_0000_0000_013b;
         let hash = "orbyt-discovery:"
             .bytes()
-            .chain(self.name.to_ascii_lowercase().bytes())
+            .chain(self.name.as_str().to_ascii_lowercase().bytes())
             .fold(OFFSET, |hash, byte| {
                 (hash ^ u128::from(byte)).wrapping_mul(PRIME)
             });
@@ -52,26 +55,85 @@ impl Host {
     }
 }
 
-/// Whether `name` is one DNS label of letters, digits and inner hyphens,
-/// which a host name must be to be `name.local`.
-pub(crate) fn is_host_label(name: &str) -> bool {
-    (1..=63).contains(&name.len())
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-        && !name.starts_with('-')
-        && !name.ends_with('-')
+/// One DNS label of letters, digits and inner hyphens, which a host name
+/// must be to be `<name>.local`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Label(String);
+
+/// A NetBIOS workgroup of 1 to 15 letters, digits, hyphens or underscores,
+/// which no message it is sent in has to escape.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Workgroup(String);
+
+impl Label {
+    pub(crate) fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl Workgroup {
+    pub(crate) fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for Label {
+    /// The text refused.
+    type Error = String;
+
+    fn try_from(name: String) -> Result<Self, Self::Error> {
+        let fits = (1..=63).contains(&name.len())
+            && name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+            && !name.starts_with('-')
+            && !name.ends_with('-');
+        if fits { Ok(Self(name)) } else { Err(name) }
+    }
+}
+
+impl TryFrom<String> for Workgroup {
+    /// The text refused.
+    type Error = String;
+
+    fn try_from(name: String) -> Result<Self, Self::Error> {
+        let fits = (1..=15).contains(&name.len())
+            && name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
+        if fits { Ok(Self(name)) } else { Err(name) }
+    }
+}
+
+impl fmt::Display for Label {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl fmt::Display for Workgroup {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn label(name: &str) -> Result<Label, String> {
+        Label::try_from(name.to_owned())
+    }
+
+    fn workgroup(name: &str) -> Result<Workgroup, String> {
+        Workgroup::try_from(name.to_owned())
+    }
+
     fn host(name: &str) -> Host {
         Host {
             interface: "br-lan".to_owned(),
-            name: name.to_owned(),
-            workgroup: "WORKGROUP".to_owned(),
+            name: label(name).unwrap(),
+            workgroup: workgroup("WORKGROUP").unwrap(),
             addresses: vec!["10.0.0.1".parse().unwrap(), "fd00::1".parse().unwrap()],
         }
     }
@@ -103,11 +165,18 @@ mod tests {
     }
 
     #[test]
-    fn host_label_takes_letters_digits_and_inner_hyphens() {
-        assert!(is_host_label("Orbyt-R4S"));
-        assert!(!is_host_label(""));
-        assert!(!is_host_label("-orbyt"));
-        assert!(!is_host_label("orbyt.lan"));
-        assert!(!is_host_label(&"a".repeat(64)));
+    fn label_takes_letters_digits_and_inner_hyphens() {
+        assert_eq!(label("Orbyt-R4S").unwrap().as_str(), "Orbyt-R4S");
+        for name in ["", "-orbyt", "orbyt-", "orbyt.lan", &"a".repeat(64)] {
+            assert_eq!(label(name), Err(name.to_owned()));
+        }
+    }
+
+    #[test]
+    fn workgroup_takes_what_needs_no_escaping() {
+        assert_eq!(workgroup("HOME_LAN-2").unwrap().as_str(), "HOME_LAN-2");
+        for name in ["", "A<B", "WORK&GROUP", "SIXTEENLETTERSXX"] {
+            assert_eq!(workgroup(name), Err(name.to_owned()));
+        }
     }
 }

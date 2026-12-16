@@ -203,7 +203,7 @@ def test_a_rust_warning_fails(repo: Path) -> None:
 def test_unformatted_rust_fails(repo: Path) -> None:
     source = repo / RUST_SOURCE
     text = source.read_text(encoding="utf-8")
-    broken = text.replace("pub const EXIT_USAGE: u8 = 2;", "pub const EXIT_USAGE:u8=2;")
+    broken = text.replace("    random::Random,", "    random :: Random,")
     assert broken != text
     source.write_text(broken, encoding="utf-8")
     result = _run(repo, "check.sh", "rustfmt")

@@ -4,10 +4,9 @@
 use std::{ffi::OsString, net::IpAddr};
 
 use lexopt::{Arg, Parser, ValueExt as _};
-use log::LevelFilter;
-use orbyt_daemon::Sink;
+use orbyt_daemon::{Flags, Request};
 
-use crate::host::{self, Host};
+use crate::host::{Host, Label, Workgroup};
 
 /// The workgroup Windows puts a share in unless told otherwise.
 const WORKGROUP: &str = "WORKGROUP";
@@ -36,43 +35,15 @@ Example: orbyt-discovery --syslog --interface br-lan --hostname OpenWrt
          --workgroup WORKGROUP --address 10.0.0.1
 ";
 
-/// What the command line asks for.
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Request {
-    /// Announce the router.
-    Serve(HiArgs),
-    /// Print the help.
-    Help,
-    /// Print the version.
-    Version,
-}
-
-/// The arguments as parsed: one field per flag.
+/// The daemon's own flags, as parsed: one field per flag, beside the flags
+/// every daemon takes.
 #[derive(Debug, Default)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "one field per flag, as the parsed arguments are"
-)]
 struct LowArgs {
+    flags: Flags,
     interface: Option<String>,
     hostname: Option<String>,
     workgroup: Option<String>,
     addresses: Vec<IpAddr>,
-    syslog: bool,
-    verbose: bool,
-    help: bool,
-    version: bool,
-}
-
-/// The arguments resolved into what the daemon does.
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) struct HiArgs {
-    /// What is announced, and where.
-    pub(crate) host: Host,
-    /// Where records go.
-    pub(crate) sink: Sink,
-    /// Which records are kept.
-    pub(crate) level: LevelFilter,
 }
 
 /// Why the command line is wrong.
@@ -99,68 +70,38 @@ pub(crate) enum UsageError {
 ///
 /// When a flag is unknown or lacks its value, a flag every run needs is
 /// missing, or a name is not one the LAN can be told.
-pub(crate) fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Request, UsageError> {
+pub(crate) fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Request<Host>, UsageError> {
     let low = LowArgs::parse(Parser::from_args(args))?;
-    if low.help {
-        return Ok(Request::Help);
-    }
-    if low.version {
-        return Ok(Request::Version);
-    }
-    let interface = low.interface.ok_or(UsageError::Missing("interface"))?;
-    let name = low.hostname.ok_or(UsageError::Missing("hostname"))?;
-    if !host::is_host_label(&name) {
-        return Err(UsageError::Hostname(name));
-    }
-    let workgroup = low.workgroup.unwrap_or_else(|| WORKGROUP.to_owned());
-    if !is_workgroup(&workgroup) {
-        return Err(UsageError::Workgroup(workgroup));
-    }
-    if low.addresses.is_empty() {
-        return Err(UsageError::Missing("address"));
-    }
-    Ok(Request::Serve(HiArgs {
-        host: Host {
+    low.flags.request(|| {
+        let interface = low.interface.ok_or(UsageError::Missing("interface"))?;
+        let name = low.hostname.ok_or(UsageError::Missing("hostname"))?;
+        let name = Label::try_from(name).map_err(UsageError::Hostname)?;
+        let workgroup = low.workgroup.unwrap_or_else(|| WORKGROUP.to_owned());
+        let workgroup = Workgroup::try_from(workgroup).map_err(UsageError::Workgroup)?;
+        if low.addresses.is_empty() {
+            return Err(UsageError::Missing("address"));
+        }
+        Ok(Host {
             interface,
             name,
             workgroup,
             addresses: low.addresses,
-        },
-        sink: if low.syslog {
-            Sink::Syslog
-        } else {
-            Sink::Stderr
-        },
-        level: if low.verbose {
-            LevelFilter::Debug
-        } else {
-            LevelFilter::Info
-        },
-    }))
-}
-
-/// Whether `name` is a NetBIOS workgroup that needs no escaping anywhere it
-/// is sent.
-fn is_workgroup(name: &str) -> bool {
-    (1..=15).contains(&name.len())
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+        })
+    })
 }
 
 impl LowArgs {
     fn parse(mut parser: Parser) -> Result<Self, lexopt::Error> {
         let mut low = Self::default();
         while let Some(arg) = parser.next()? {
+            if low.flags.take(&arg) {
+                continue;
+            }
             match arg {
                 Arg::Long("interface") => low.interface = Some(parser.value()?.string()?),
                 Arg::Long("hostname") => low.hostname = Some(parser.value()?.string()?),
                 Arg::Long("workgroup") => low.workgroup = Some(parser.value()?.string()?),
                 Arg::Long("address") => low.addresses.push(parser.value()?.parse()?),
-                Arg::Long("syslog") => low.syslog = true,
-                Arg::Short('v') | Arg::Long("verbose") => low.verbose = true,
-                Arg::Short('h') | Arg::Long("help") => low.help = true,
-                Arg::Short('V') | Arg::Long("version") => low.version = true,
                 Arg::Short(_) | Arg::Long(_) | Arg::Value(_) => return Err(arg.unexpected()),
             }
         }
@@ -183,16 +124,21 @@ mod tests {
         "10.0.0.1",
     ];
 
-    fn parse_str(args: &[&str]) -> Result<Request, UsageError> {
+    fn parse_str(args: &[&str]) -> Result<Request<Host>, UsageError> {
         parse(args.iter().map(OsString::from))
     }
 
-    fn serve(extra: &[&str]) -> HiArgs {
+    /// What the required flags and `extra` ask for.
+    fn serve(extra: &[&str]) -> Request<Host> {
         let args: Vec<&str> = REQUIRED.iter().chain(extra).copied().collect();
-        let Ok(Request::Serve(hi)) = parse_str(&args) else {
-            panic!("{args:?} asks for no daemon");
+        parse_str(&args).unwrap()
+    }
+
+    fn host(extra: &[&str]) -> Host {
+        let Request::Serve { settings, .. } = serve(extra) else {
+            panic!("{extra:?} asks for no daemon");
         };
-        hi
+        settings
     }
 
     fn usage_error(args: &[&str]) -> UsageError {
@@ -205,27 +151,20 @@ mod tests {
     #[test]
     fn required_flags_make_the_host() {
         assert_eq!(
-            serve(&[]).host,
+            host(&[]),
             Host {
                 interface: "br-lan".to_owned(),
-                name: "OpenWrt".to_owned(),
-                workgroup: WORKGROUP.to_owned(),
+                name: Label::try_from("OpenWrt".to_owned()).unwrap(),
+                workgroup: Workgroup::try_from(WORKGROUP.to_owned()).unwrap(),
                 addresses: vec![IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1))],
             }
         );
     }
 
     #[test]
-    fn defaults_log_info_to_standard_error() {
-        let hi = serve(&[]);
-        assert_eq!(hi.sink, Sink::Stderr);
-        assert_eq!(hi.level, LevelFilter::Info);
-    }
-
-    #[test]
     fn address_flag_repeats() {
         assert_eq!(
-            serve(&["--address", "fe80::1"]).host.addresses,
+            host(&["--address", "fe80::1"]).addresses,
             [
                 IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1)),
                 IpAddr::V6(Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 1)),
@@ -235,14 +174,22 @@ mod tests {
 
     #[test]
     fn workgroup_flag_sets_the_workgroup() {
-        assert_eq!(serve(&["--workgroup", "HOME"]).host.workgroup, "HOME");
+        assert_eq!(host(&["--workgroup", "HOME"]).workgroup.as_str(), "HOME");
     }
 
     #[test]
-    fn syslog_and_verbose_flags_are_taken() {
-        let hi = serve(&["--syslog", "-v"]);
-        assert_eq!(hi.sink, Sink::Syslog);
-        assert_eq!(hi.level, LevelFilter::Debug);
+    fn common_flags_mix_with_the_daemon_s_own() {
+        let Request::Serve { logging, settings } = serve(&["--syslog", "-v"]) else {
+            panic!("the common flags ask for no daemon");
+        };
+        let Request::Serve {
+            logging: default, ..
+        } = serve(&[])
+        else {
+            panic!("the required flags ask for no daemon");
+        };
+        assert_ne!(logging, default);
+        assert_eq!(settings, host(&[]));
     }
 
     #[test]
@@ -275,7 +222,7 @@ mod tests {
     fn hostname_must_be_one_label() {
         let mut args = REQUIRED;
         args[3] = "router.lan";
-        assert!(matches!(usage_error(&args), UsageError::Hostname(_)));
+        assert!(matches!(usage_error(&args), UsageError::Hostname(name) if name == "router.lan"));
     }
 
     #[test]
