@@ -22,7 +22,7 @@ Upstream-Status: Pending
  2 files changed, 2 insertions(+), 1 deletion(-)
 
 diff --git a/libs/rpcd-mod-rrdns/Makefile b/libs/rpcd-mod-rrdns/Makefile
-index 37f0e04..0f57337 100644
+index 9d8dd78..72be0a3 100644
 --- a/libs/rpcd-mod-rrdns/Makefile
 +++ b/libs/rpcd-mod-rrdns/Makefile
 @@ -8,6 +8,7 @@ include $(TOPDIR)/rules.mk
@@ -30,7 +30,7 @@ index 37f0e04..0f57337 100644
  PKG_NAME:=rpcd-mod-rrdns
  PKG_VERSION:=20170710
 +PKG_RELEASE:=2
- PKG_MAINTAINER:=Jo-Philipp Wich <jo@mein.io>
+ PKG_MAINTAINER:=
  
  PKG_LICENSE:=Apache-2.0
 diff --git a/libs/rpcd-mod-rrdns/src/rrdns.c b/libs/rpcd-mod-rrdns/src/rrdns.c

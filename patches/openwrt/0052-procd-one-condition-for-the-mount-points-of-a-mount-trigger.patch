@@ -17,15 +17,15 @@ Upstream-Status: Pending
  2 files changed, 10 insertions(+), 2 deletions(-)
 
 diff --git a/package/system/procd/Makefile b/package/system/procd/Makefile
-index efebcad..3c9191f 100644
+index 207fccd..efb497f 100644
 --- a/package/system/procd/Makefile
 +++ b/package/system/procd/Makefile
 @@ -8,7 +8,7 @@
  include $(TOPDIR)/rules.mk
  
  PKG_NAME:=procd
--PKG_RELEASE:=9
-+PKG_RELEASE:=10
+-PKG_RELEASE:=7
++PKG_RELEASE:=8
  
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/procd.git

@@ -26,15 +26,15 @@ Upstream-Status: Pending
  create mode 100644 package/system/procd/patches/104-service-pass-object-registrations-to-the-triggers.patch
 
 diff --git a/package/system/procd/Makefile b/package/system/procd/Makefile
-index e3f6bc6..0e29baf 100644
+index 559f7b5..7658834 100644
 --- a/package/system/procd/Makefile
 +++ b/package/system/procd/Makefile
 @@ -8,7 +8,7 @@
  include $(TOPDIR)/rules.mk
  
  PKG_NAME:=procd
--PKG_RELEASE:=11
-+PKG_RELEASE:=12
+-PKG_RELEASE:=9
++PKG_RELEASE:=10
  
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/procd.git

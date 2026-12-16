@@ -21,15 +21,15 @@ Upstream-Status: Pending
  2 files changed, 5 insertions(+), 1 deletion(-)
 
 diff --git a/package/network/services/dropbear/Makefile b/package/network/services/dropbear/Makefile
-index aa1390a..71c39ba 100644
+index 73aa43d..5b194fd 100644
 --- a/package/network/services/dropbear/Makefile
 +++ b/package/network/services/dropbear/Makefile
 @@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
  
  PKG_NAME:=dropbear
- PKG_VERSION:=2026.94
--PKG_RELEASE:=4
-+PKG_RELEASE:=5
+ PKG_VERSION:=2026.95
+-PKG_RELEASE:=1
++PKG_RELEASE:=2
  
  PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.bz2
  PKG_SOURCE_URL:= \

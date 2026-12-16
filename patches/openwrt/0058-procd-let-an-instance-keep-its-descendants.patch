@@ -26,15 +26,15 @@ Upstream-Status: Pending
  create mode 100644 package/system/procd/patches/106-instance-let-an-instance-keep-its-descendants.patch
 
 diff --git a/package/system/procd/Makefile b/package/system/procd/Makefile
-index 14d0d20..d535c04 100644
+index 9071e62..c5e6675 100644
 --- a/package/system/procd/Makefile
 +++ b/package/system/procd/Makefile
 @@ -8,7 +8,7 @@
  include $(TOPDIR)/rules.mk
  
  PKG_NAME:=procd
--PKG_RELEASE:=13
-+PKG_RELEASE:=14
+-PKG_RELEASE:=11
++PKG_RELEASE:=12
  
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/procd.git

@@ -24,7 +24,7 @@ Upstream-Status: Pending
 
 diff --git a/tools/libtool/patches/150-pass-every-sanitizer-option-through-to-the-link.patch b/tools/libtool/patches/150-pass-every-sanitizer-option-through-to-the-link.patch
 new file mode 100644
-index 0000000..a7c78cc
+index 0000000..dad227d
 --- /dev/null
 +++ b/tools/libtool/patches/150-pass-every-sanitizer-option-through-to-the-link.patch
 @@ -0,0 +1,40 @@
@@ -49,7 +49,7 @@ index 0000000..a7c78cc
 +---
 +--- a/build-aux/ltmain.in
 ++++ b/build-aux/ltmain.in
-+@@ -5562,7 +5562,8 @@
++@@ -5673,7 +5673,8 @@
 +       # -stdlib=*            select c++ std lib with clang
 +       # -fdiagnostics-color* simply affects output
 +       # -frecord-gcc-switches used to verify flags were respected
@@ -59,12 +59,12 @@ index 0000000..a7c78cc
 +       # -fno-sanitize*       Clang/GCC memory and address sanitizer
 +       # -shared-libsan       Link with shared sanitizer runtimes (Clang)
 +       # -static-libsan       Link with static sanitizer runtimes (Clang)
-+@@ -5579,7 +5580,7 @@
-+       -t[45]*|-txscale*|-p|-pg|--coverage|-fprofile-*|-F*|@*|-tp=*|--sysroot=*| \
++@@ -5691,7 +5692,7 @@
++       -t[45]*|-txscale*|-p|-pg|--coverage|-fprofile-*|-F*|@*|-tp=*|--sysroot=*|--target=*| \
 +       -O*|-g*|-flto*|-fwhopr*|-fuse-linker-plugin|-fstack-protector*|-no-canonical-prefixes| \
-+       -stdlib=*|-rtlib=*|--unwindlib=*| \
++       -stdlib=*|-resource-dir=*|-rtlib=*|--unwindlib=*| \
 +-      -specs=*|-fsanitize=*|-fno-sanitize*|-shared-libsan|-static-libsan| \
 ++      -specs=*|-fsanitize*|-fno-sanitize*|-shared-libsan|-static-libsan| \
 +       -ffile-prefix-map=*|-fdebug-prefix-map=*|-fmacro-prefix-map=*|-fprofile-prefix-map=*| \
 +       -fdiagnostics-color*|-frecord-gcc-switches| \
-+       -fuse-ld=*|-static-*|-fcilkplus|-Wa,*|-Werror|-Werror=*)
++       -fuse-ld=*|-static-*|-fcilkplus|-W*)
