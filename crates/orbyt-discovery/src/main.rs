@@ -16,82 +16,48 @@ mod random;
 mod schedule;
 mod wsd;
 
-use std::{
-    io::{self, Write as _},
-    pin::pin,
-    process::ExitCode,
-};
+use std::{env, io, pin::pin, process::ExitCode};
 
-use compio::runtime::Runtime;
 use futures_channel::oneshot;
-use futures_util::{FutureExt as _, future, select_biased};
-use orbyt_daemon::EXIT_USAGE;
+use futures_util::{FutureExt as _, select_biased};
+use orbyt_daemon::{Daemon, ErrorExt as _, Stop};
 
-use crate::{
-    args::{HiArgs, Request},
-    host::Host,
-    net::Interface,
-};
+use crate::{host::Host, net::Interface};
 
-/// The daemon's name in its records.
-const IDENT: &str = "orbyt-discovery";
+/// The daemon, as its records and messages name it.
+const DAEMON: Daemon = Daemon::new("orbyt-discovery", env!("CARGO_PKG_VERSION"), args::HELP);
 
-/// Why the daemon failed.
+/// Why the daemon stopped serving.
 #[derive(Debug, thiserror::Error)]
-enum Failure {
-    #[error("cannot start the logger")]
-    Logger(#[from] orbyt_daemon::InstallError),
-    #[error("cannot start the runtime")]
-    Runtime(#[source] io::Error),
+enum ServeError {
+    /// The interface to announce on is not there.
     #[error("no interface {name}")]
     Interface {
         name: String,
         #[source]
         source: io::Error,
     },
-    #[error("cannot wait for signals")]
+    /// The stop signals cannot be caught.
+    #[error("cannot catch the stop signals")]
     Signal(#[source] io::Error),
+    /// WS-Discovery's responder failed.
     #[error("WS-Discovery failed")]
     Wsd(#[source] io::Error),
+    /// mDNS's responder failed.
     #[error("mDNS failed")]
     Mdns(#[source] io::Error),
-    #[error("cannot write to standard output")]
-    Stdout(#[source] io::Error),
 }
 
 fn main() -> ExitCode {
-    let request = match args::parse(std::env::args_os().skip(1)) {
-        Ok(request) => request,
-        Err(error) => {
-            eprintln!("{IDENT}: {error}\nTry '{IDENT} --help'.");
-            return ExitCode::from(EXIT_USAGE);
-        }
-    };
-    match run(request) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(failure) => {
-            orbyt_daemon::report(&failure);
-            ExitCode::FAILURE
-        }
-    }
-}
-
-fn run(request: Request) -> Result<(), Failure> {
-    match request {
-        Request::Help => print(args::HELP),
-        Request::Version => print(&format!("{IDENT} {}\n", env!("CARGO_PKG_VERSION"))),
-        Request::Serve(HiArgs { host, sink, level }) => {
-            orbyt_daemon::install_logger(IDENT, sink, level)?;
-            let runtime = Runtime::new().map_err(Failure::Runtime)?;
-            runtime.block_on(serve(&host))
-        }
-    }
+    DAEMON.main(args::parse(env::args_os().skip(1)), async |host| {
+        serve(&host).await
+    })
 }
 
 /// Runs both responders until a signal asks them to stop or one of them
 /// fails; either way, the other says goodbye before the daemon exits.
-async fn serve(host: &Host) -> Result<(), Failure> {
-    let interface = Interface::find(&host.interface).map_err(|source| Failure::Interface {
+async fn serve(host: &Host) -> Result<(), ServeError> {
+    let interface = Interface::find(&host.interface).map_err(|source| ServeError::Interface {
         name: host.interface.clone(),
         source,
     })?;
@@ -99,7 +65,7 @@ async fn serve(host: &Host) -> Result<(), Failure> {
     let (stop_mdns, mdns_stopped) = oneshot::channel();
     let mut wsd = pin!(wsd::serve(host, &interface, wsd_stopped).fuse());
     let mut mdns = pin!(mdns::serve(host, &interface, mdns_stopped).fuse());
-    let mut signalled = pin!(orbyt_daemon::stop_requested().fuse());
+    let mut signalled = pin!(Stop::requested().fuse());
     let mut stops = Some((stop_wsd, stop_mdns));
     let (mut wsd_outcome, mut mdns_outcome, mut signal_outcome) = (None, None, Ok(()));
     while wsd_outcome.is_none() || mdns_outcome.is_none() {
@@ -117,30 +83,12 @@ async fn serve(host: &Host) -> Result<(), Failure> {
         }
     }
     let failures = [
-        signal_outcome.map_err(Failure::Signal),
-        wsd_outcome.unwrap_or(Ok(())).map_err(Failure::Wsd),
-        mdns_outcome.unwrap_or(Ok(())).map_err(Failure::Mdns),
+        signal_outcome.map_err(ServeError::Signal),
+        wsd_outcome.unwrap_or(Ok(())).map_err(ServeError::Wsd),
+        mdns_outcome.unwrap_or(Ok(())).map_err(ServeError::Mdns),
     ];
     let mut failures = failures.into_iter().filter_map(Result::err);
     let first = failures.next();
-    failures.for_each(|failure| orbyt_daemon::report(&failure));
+    failures.for_each(|failure| failure.report());
     first.map_or(Ok(()), Err)
-}
-
-/// Resolves when `future` does, or never when `enabled` is false: a branch
-/// of a `select!` that only some turns of a loop wait on.
-pub(crate) async fn when<F: Future>(enabled: bool, future: F) -> F::Output {
-    if enabled {
-        future.await
-    } else {
-        future::pending().await
-    }
-}
-
-fn print(text: &str) -> Result<(), Failure> {
-    let mut stdout = io::stdout().lock();
-    stdout
-        .write_all(text.as_bytes())
-        .and_then(|()| stdout.flush())
-        .map_err(Failure::Stdout)
 }

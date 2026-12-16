@@ -1,18 +1,24 @@
-//! What Orbyt's daemons share: the logger whose records reach logd, the
-//! signals that stop a daemon, and how a failure is logged.
+//! What Orbyt's daemons share: the flags every one takes, the run from its
+//! command line to its exit status, the logger whose records reach logd, the
+//! signals that stop it, how a failure is logged, and the waits and the
+//! randomness of its loops.
 //!
 //! Every daemon exits 0 when a signal stopped it, 1 when it failed and 2 when
-//! its arguments were wrong ([`EXIT_USAGE`]).
+//! its arguments were wrong ([`Daemon::main`]).
 
+mod daemon;
+mod flags;
 mod logger;
+mod random;
 mod report;
 mod stop;
+mod wait;
 
 pub use crate::{
-    logger::{InstallError, Sink, install_logger},
-    report::report,
-    stop::stop_requested,
+    daemon::Daemon,
+    flags::{Flags, Logging, Request},
+    random::Random,
+    report::ErrorExt,
+    stop::Stop,
+    wait::OptionFutureExt,
 };
-
-/// The exit status of a run whose arguments were wrong.
-pub const EXIT_USAGE: u8 = 2;

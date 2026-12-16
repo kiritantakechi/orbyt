@@ -58,23 +58,32 @@ explicit_outlives_requirements = "warn"
 
 [workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }
+
+# Always defects: deny them.
 unwrap_used = "deny"
 expect_used = "deny"
 panic = "deny"
 todo = "deny"
 unimplemented = "deny"
-indexing_slicing = "deny"
+indexing_slicing = "deny"            # `get` returns an `Option` instead
 dbg_macro = "deny"
 mem_forget = "deny"
+exit = "deny"                        # only `main` ends the process
+
+# `#[expect(…, reason = "…")]`, not `#[allow]`: a suppression that stops
+# being needed becomes a warning.
 allow_attributes = "warn"
 allow_attributes_without_reason = "warn"
-cast_possible_truncation = "warn"
-cast_precision_loss = "warn"
-cast_sign_loss = "warn"
-float_cmp = "warn"
-redundant_test_prefix = "warn"
-mod_module_files = "warn"
-wildcard_enum_match_arm = "warn"
+
+# Restriction lints that decide a rule of the style on their own.
+redundant_test_prefix = "warn"       # `#[test]` already marks a test
+mod_module_files = "warn"            # `foo.rs` beside `foo/`, never `foo/mod.rs`
+wildcard_enum_match_arm = "warn"     # a new variant breaks every match over its enum
+
+# `nursery` stays off, and this lint of it is allowed by name as well: it
+# asks for plain `pub` on a `pub(crate)` item of a private module, the
+# reverse of what `unreachable_pub` asks.
+redundant_pub_crate = "allow"
 
 [workspace.lints.rustdoc]
 broken_intra_doc_links = "deny"

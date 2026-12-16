@@ -15,69 +15,15 @@ mod server;
 mod session;
 mod ubus;
 
-use std::{
-    io::{self, Write as _},
-    process::ExitCode,
-};
+use std::{env, process::ExitCode};
 
-use compio::runtime::Runtime;
-use orbyt_daemon::EXIT_USAGE;
+use orbyt_daemon::Daemon;
 
-use crate::args::{HiArgs, Request};
-
-/// The daemon's name in its records.
-const IDENT: &str = "orbyt-terminal";
-
-/// Why the daemon failed.
-#[derive(Debug, thiserror::Error)]
-enum Failure {
-    #[error("cannot start the logger")]
-    Logger(#[from] orbyt_daemon::InstallError),
-    #[error("cannot start the runtime")]
-    Runtime(#[source] io::Error),
-    #[error(transparent)]
-    Serve(#[from] server::ServeError),
-    #[error("cannot write to standard output")]
-    Stdout(#[source] io::Error),
-}
+/// The daemon, as its records and messages name it.
+const DAEMON: Daemon = Daemon::new("orbyt-terminal", env!("CARGO_PKG_VERSION"), args::HELP);
 
 fn main() -> ExitCode {
-    let request = match args::parse(std::env::args_os().skip(1)) {
-        Ok(request) => request,
-        Err(error) => {
-            eprintln!("{IDENT}: {error}\nTry '{IDENT} --help'.");
-            return ExitCode::from(EXIT_USAGE);
-        }
-    };
-    match run(request) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(failure) => {
-            orbyt_daemon::report(&failure);
-            ExitCode::FAILURE
-        }
-    }
-}
-
-fn run(request: Request) -> Result<(), Failure> {
-    match request {
-        Request::Help => print(args::HELP),
-        Request::Version => print(&format!("{IDENT} {}\n", env!("CARGO_PKG_VERSION"))),
-        Request::Serve(HiArgs {
-            config,
-            sink,
-            level,
-        }) => {
-            orbyt_daemon::install_logger(IDENT, sink, level)?;
-            let runtime = Runtime::new().map_err(Failure::Runtime)?;
-            Ok(runtime.block_on(server::serve(&config))?)
-        }
-    }
-}
-
-fn print(text: &str) -> Result<(), Failure> {
-    let mut stdout = io::stdout().lock();
-    stdout
-        .write_all(text.as_bytes())
-        .and_then(|()| stdout.flush())
-        .map_err(Failure::Stdout)
+    DAEMON.main(args::parse(env::args_os().skip(1)), async |config| {
+        server::serve(&config).await
+    })
 }

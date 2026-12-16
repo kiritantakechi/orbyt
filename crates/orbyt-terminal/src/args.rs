@@ -3,8 +3,7 @@
 use std::{ffi::OsString, path::PathBuf};
 
 use lexopt::{Arg, Parser};
-use log::LevelFilter;
-use orbyt_daemon::Sink;
+use orbyt_daemon::{Flags, Request};
 
 use crate::server::Config;
 
@@ -34,41 +33,13 @@ Exit status: 0 once stopped by SIGTERM or SIGINT, 1 on a failure,
 Example: orbyt-terminal --syslog -- /usr/bin/setsid -c /bin/login -f root
 ";
 
-/// What the command line asks for.
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Request {
-    /// Serve terminals.
-    Serve(HiArgs),
-    /// Print the help.
-    Help,
-    /// Print the version.
-    Version,
-}
-
-/// The arguments as parsed: one field per flag.
+/// The daemon's own flags, as parsed: one field per flag, beside the flags
+/// every daemon takes.
 #[derive(Debug, Default)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "one field per flag, as the parsed arguments are"
-)]
 struct LowArgs {
+    flags: Flags,
     socket: Option<PathBuf>,
-    syslog: bool,
-    verbose: bool,
-    help: bool,
-    version: bool,
     command: Vec<OsString>,
-}
-
-/// The arguments resolved into what the daemon does.
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) struct HiArgs {
-    /// What is served.
-    pub(crate) config: Config,
-    /// Where records go.
-    pub(crate) sink: Sink,
-    /// Which records are kept.
-    pub(crate) level: LevelFilter,
 }
 
 /// Why the command line is wrong.
@@ -87,45 +58,30 @@ pub(crate) enum UsageError {
 /// # Errors
 ///
 /// When a flag is unknown or lacks its value, or no command follows them.
-pub(crate) fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Request, UsageError> {
+pub(crate) fn parse(
+    args: impl IntoIterator<Item = OsString>,
+) -> Result<Request<Config>, UsageError> {
     let low = LowArgs::parse(Parser::from_args(args))?;
-    if low.help {
-        return Ok(Request::Help);
-    }
-    if low.version {
-        return Ok(Request::Version);
-    }
-    if low.command.is_empty() {
-        return Err(UsageError::NoCommand);
-    }
-    Ok(Request::Serve(HiArgs {
-        config: Config {
+    low.flags.request(|| {
+        if low.command.is_empty() {
+            return Err(UsageError::NoCommand);
+        }
+        Ok(Config {
             socket: low.socket.unwrap_or_else(|| PathBuf::from(SOCKET)),
             command: low.command,
-        },
-        sink: if low.syslog {
-            Sink::Syslog
-        } else {
-            Sink::Stderr
-        },
-        level: if low.verbose {
-            LevelFilter::Debug
-        } else {
-            LevelFilter::Info
-        },
-    }))
+        })
+    })
 }
 
 impl LowArgs {
     fn parse(mut parser: Parser) -> Result<Self, lexopt::Error> {
         let mut low = Self::default();
         while let Some(arg) = parser.next()? {
+            if low.flags.take(&arg) {
+                continue;
+            }
             match arg {
                 Arg::Long("socket") => low.socket = Some(parser.value()?.into()),
-                Arg::Long("syslog") => low.syslog = true,
-                Arg::Short('v') | Arg::Long("verbose") => low.verbose = true,
-                Arg::Short('h') | Arg::Long("help") => low.help = true,
-                Arg::Short('V') | Arg::Long("version") => low.version = true,
                 Arg::Value(program) => {
                     // The command's own flags are its own.
                     low.command.push(program);
@@ -142,67 +98,48 @@ impl LowArgs {
 mod tests {
     use super::*;
 
-    fn parse_str(args: &[&str]) -> Result<Request, UsageError> {
+    fn parse_str(args: &[&str]) -> Result<Request<Config>, UsageError> {
         parse(args.iter().map(OsString::from))
     }
 
-    fn serve(args: &[&str]) -> HiArgs {
-        let Request::Serve(hi) = parse_str(args).unwrap() else {
+    fn config(args: &[&str]) -> Config {
+        let Request::Serve { settings, .. } = parse_str(args).unwrap() else {
             panic!("{args:?} asks for no daemon");
         };
-        hi
+        settings
     }
 
     #[test]
     fn command_keeps_its_own_flags() {
-        let hi = serve(&["--", "/usr/bin/setsid", "-c", "/bin/login", "-f", "root"]);
+        let config = config(&["--", "/usr/bin/setsid", "-c", "/bin/login", "-f", "root"]);
         assert_eq!(
-            hi.config.command,
+            config.command,
             ["/usr/bin/setsid", "-c", "/bin/login", "-f", "root"]
         );
     }
 
     #[test]
     fn command_without_a_separator_is_taken() {
-        assert_eq!(serve(&["sh", "-l"]).config.command, ["sh", "-l"]);
+        assert_eq!(config(&["sh", "-l"]).command, ["sh", "-l"]);
     }
 
     #[test]
-    fn defaults_are_openwrt_s() {
-        let hi = serve(&["sh"]);
-        assert_eq!(hi.config.socket, PathBuf::from(SOCKET));
-        assert_eq!(hi.sink, Sink::Stderr);
-        assert_eq!(hi.level, LevelFilter::Info);
+    fn socket_defaults_to_openwrt_s() {
+        assert_eq!(config(&["sh"]).socket, PathBuf::from(SOCKET));
     }
 
     #[test]
     fn socket_flag_sets_the_socket() {
         assert_eq!(
-            serve(&["--socket", "/tmp/u.sock", "sh"]).config.socket,
+            config(&["--socket", "/tmp/u.sock", "sh"]).socket,
             PathBuf::from("/tmp/u.sock")
         );
     }
 
     #[test]
-    fn syslog_flag_sets_the_sink() {
-        assert_eq!(serve(&["--syslog", "sh"]).sink, Sink::Syslog);
-    }
-
-    #[test]
-    fn verbose_flag_keeps_debug_records() {
-        assert_eq!(serve(&["-v", "sh"]).level, LevelFilter::Debug);
-        assert_eq!(serve(&["--verbose", "sh"]).level, LevelFilter::Debug);
-    }
-
-    #[test]
-    fn help_flag_asks_for_help() {
-        assert_eq!(parse_str(&["--help"]).unwrap(), Request::Help);
+    fn common_flags_come_before_the_command() {
         assert_eq!(parse_str(&["-h", "sh"]).unwrap(), Request::Help);
-    }
-
-    #[test]
-    fn version_flag_asks_for_the_version() {
-        assert_eq!(parse_str(&["-V"]).unwrap(), Request::Version);
+        assert_eq!(config(&["--syslog", "sh", "-v"]).command, ["sh", "-v"]);
     }
 
     #[test]
