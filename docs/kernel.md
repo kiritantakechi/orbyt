@@ -20,7 +20,7 @@ BBRv1 stays as mainline has it, under its own name, `bbr`, and `kmod-tcp-bbr` sh
 
 The release has no ECN support (its README): BBRv3 reacts to loss and delay only, and the stack negotiates ECN as `net.ipv4.tcp_ecn` says, as for CUBIC. The patches change none of the stack's ECN code.
 
-The kernel's build applies the patches with GNU patch's default fuzz; on 6.18.66 they need none. On a kernel move, check them without fuzz: copy `generic/files/*` into the kernel tarball's tree, then apply `generic/backport-6.18`, `pending-6.18`, `hack-6.18` and `rockchip/patches-6.18`, each in name order, with `patch -p1 -F0`. Refresh a patch that fails in a git tree of that kernel, write the series again with `git -c core.abbrev=9 format-patch --zero-commit --no-signature -N` and rename the files `960-bbr3-NN-…`; then compile `net/` for arm64 with `CONFIG_TCP_CONG_BBR3=m`.
+The kernel's build applies the patches with GNU patch's default fuzz; on 6.18.67 they need none. On a kernel move, check them without fuzz: copy `generic/files/*` into the kernel tarball's tree, then apply `generic/backport-6.18`, `pending-6.18`, `hack-6.18` and `rockchip/patches-6.18`, each in name order, with `patch -p1 -F0`. Refresh a patch that fails in a git tree of that kernel, write the series again with `git -c core.abbrev=9 format-patch --zero-commit --no-signature -N` and rename the files `960-bbr3-NN-…`; then compile `net/` for arm64 with `CONFIG_TCP_CONG_BBR3=m`.
 
 ## Hardening
 

@@ -172,7 +172,7 @@ Why it matters here: in the `ubsan` profile, libmd, libmnl and musl-fts failed t
 
 What the patch does: libtool passes every option that starts with `-fsanitize` through, as it already does those that start with `-fno-sanitize`. Upstream, the patch belongs to libtool's `build-aux/ltmain.in`.
 
-Verification log: 2026-10-06, on the VM: libmd, libmnl and musl-fts linked under LTO with `-fsanitize-trap` and no call into a runtime once their libtool passed every sanitizer option (patch 0021 gives their own copies this patch's change).
+Verification log: 2026-10-06, on the VM: libmd, libmnl and musl-fts linked under LTO with `-fsanitize-trap` and no call into a runtime once their libtool passed every sanitizer option (patch 0021 gives their own copies this patch's change). 2026-12-16: refreshed for libtool 2.6.2 (openwrt 97ac10f), whose option list gained `--target=*`, `-resource-dir=*` and `-W*` beside the changed line; 2.6.2 still passes `-fsanitize=*` alone. The patch applies without fuzz after OpenWrt's libtool patches.
 
 ### gcc: each LTRANS job's output whole
 
@@ -411,7 +411,7 @@ Problem: procd's `system` object validates an upgrade image, for `validate_firmw
 
 Why it matters here: in the emulator on a slow host, the A/B tests' upgrades reset the router now and then before they began, and the trial came back on the wrong slot (CI runs 37293958173, 38252151081 and 38696888543). On the VM, with the session on four host cores that `stress-ng` slows, the A/B upgrade module reset seven times a run, and a monitor in the guest found procd in `anon_pipe_read` for the last 22 to 28 s before each reset (`procd-async-validation`).
 
-What the patch does: a validation keeps its pipe's read end, non-blocking, in procd's event loop, with its own JSON tokenizer, result and error message, and the request deferred. When the output holds a whole JSON object, fails or ends, it answers the request: `validate_firmware_image` with the result, and `sysupgrade` by checking the result and starting the upgrade, with the same replies and statuses as before. Both ends of the pipe are close-on-exec, so the services procd starts meanwhile do not inherit them. `PKG_RELEASE` goes to 5.
+What the patch does: a validation keeps its pipe's read end, non-blocking, in procd's event loop, with its own JSON tokenizer, result and error message, and the request deferred. When the output holds a whole JSON object, fails or ends, it answers the request: `validate_firmware_image` with the result, and `sysupgrade` by checking the result and starting the upgrade, with the same replies and statuses as before. Both ends of the pipe are close-on-exec, so the services procd starts meanwhile do not inherit them. `PKG_RELEASE` goes to 3.
 
 Alternatives considered: pinging the watchdog while reading would leave ubus and service supervision waiting; a thread would be the first in procd, whose event loop already serves the job; a time limit on the validation would be a new policy, which the old code did not have.
 
@@ -454,7 +454,7 @@ Problem: procd runs its triggers' commands one at a time, each after its trigger
 
 Why it matters here: config-push judges a service after its reload. Under CI's load uhttpd's reload began 41 s after `reload_config` had returned, behind dae's, ksmbd's, dnsmasq's and others', and the push had accepted a configuration that stopped uhttpd by then (device-integrity D8).
 
-What the patch does: the service object's new method `trigger_commands` lists the commands yet to end, each `delayed` (with the milliseconds left), `queued` behind others, or `running` (with its process). The list is empty once procd has run them all. `PKG_RELEASE` goes to 6.
+What the patch does: the service object's new method `trigger_commands` lists the commands yet to end, each `delayed` (with the milliseconds left), `queued` behind others, or `running` (with its process). The list is empty once procd has run them all. `PKG_RELEASE` goes to 4.
 
 Verification log: the ops/config-push test "A service that stops with its new configuration" holds a 30 s command ahead of uhttpd's reload.
 
@@ -490,7 +490,7 @@ Problem: procd runs the boot's `S` scripts and the shutdown's `K` scripts in one
 
 Why it matters here: orbyt-ab's trial supervisor turns a hung trial boot into a counted reboot (trial-guards D1), which is exactly a reboot while a boot script hangs. On the emulator, a uci-defaults script looping forever on a trial slot kept the system at `- shutdown -` for the ten minutes the probe watched, the script still running, and the rollback test of a hung boot timed out after 30 minutes on its first trial boot.
 
-What the patch does: `rcS()` cancels what is left of the previous run instead of setting the queue up anew. The scripts not yet started are dropped; the running one gets SIGTERM and, 10 s later, SIGKILL, as a `shutdown` script past its 15 s already does; the shutdown's scripts start once it has ended. Every script of that queue gets the 10 s from SIGTERM to SIGKILL (none is cancelled otherwise), the queue is set up once, as procd's queue of single init scripts (`rc()`) is, and a script dropped before it started closes no output: its pipe was never opened, where the completion closed descriptor 0 for it. `PKG_RELEASE` goes to 8.
+What the patch does: `rcS()` cancels what is left of the previous run instead of setting the queue up anew. The scripts not yet started are dropped; the running one gets SIGTERM and, 10 s later, SIGKILL, as a `shutdown` script past its 15 s already does; the shutdown's scripts start once it has ended. Every script of that queue gets the 10 s from SIGTERM to SIGKILL (none is cancelled otherwise), the queue is set up once, as procd's queue of single init scripts (`rc()`) is, and a script dropped before it started closes no output: its pipe was never opened, where the completion closed descriptor 0 for it. `PKG_RELEASE` goes to 6.
 
 Alternatives considered: a forced reboot (`reboot -f`) in orbyt-ab's supervisor once a plain one has not completed in time would leave every other reboot during a hung boot script hanging, and skip the `K` scripts and the unmount; a time limit on `boot` runs would be a new policy, and a first boot's uci-defaults may take minutes.
 
@@ -540,7 +540,7 @@ Problem: procd listens to `ubus.object.add` only to subscribe to the objects ser
 
 Why it matters here: qosify takes its configuration over ubus once its daemon is up (patch 0006).
 
-What the patch does: procd passes every `ubus.object.add` to the triggers too, and `procd.sh` gains `procd_add_object_trigger <object> <command>...` and `procd_add_reload_object_trigger <object>`, which run a command, or reload the init script, whenever the object of that path appears, after procd's usual reload delay. `PKG_RELEASE` goes to 12.
+What the patch does: procd passes every `ubus.object.add` to the triggers too, and `procd.sh` gains `procd_add_object_trigger <object> <command>...` and `procd_add_reload_object_trigger <object>`, which run a command, or reload the init script, whenever the object of that path appears, after procd's usual reload delay. `PKG_RELEASE` goes to 10.
 
 Verification log: 2026-11-21, the series applies.
 
@@ -552,7 +552,7 @@ Problem: procd's service list says `running` for an instance as long as its proc
 
 Why it matters here: honk's init restarts a running honk when the data disk is mounted or unmounted, and leaves a stopped one stopped (firmware-hygiene D9); honk can take seconds to shut down, and the R6S's suite found it started again after its stop.
 
-What the patch does: procd reports an instance it stops for good, its process still running, as `stopping`, and `procd_running` counts only an instance that runs and is not stopping. `PKG_RELEASE` goes to 13.
+What the patch does: procd reports an instance it stops for good, its process still running, as `stopping`, and `procd_running` counts only an instance that runs and is not stopping. `PKG_RELEASE` goes to 11.
 
 Verification log: 2026-11-21, on the emulated R4S: honk held still (SIGSTOP), the data disk unmounted and honk stopped before procd ran the unmount's command; before the patch honk ran again after its stop, two runs of two.
 
@@ -576,7 +576,7 @@ Problem: uhttpd's init script reloads the server on the ACME wrapper's `acme.ren
 
 Why it matters here: services/certificates requires that LuCI be served with the certificate as soon as it is issued, without a restart by hand (acme-certificates D7).
 
-What the patch does: the init script reloads on `acme.issue` as on `acme.renew`. `PKG_RELEASE` goes to 2.
+What the patch does: the init script reloads on `acme.issue` as on `acme.renew`. `PKG_RELEASE` goes to 3.
 
 Verification log: 2026-11-28, on the emulated R4S, before the patch: with `cert` and `key` at the links and nothing in their place, an issuance made the links, and uhttpd, its process unchanged, served the pair it had loaded until `/etc/init.d/uhttpd reload`, after which it served the issued certificate. With the patch a LAN client is served the issued certificate within a minute of the issuance, no reload between ("Served once issued"), and the renewed one after a renewal.
 
@@ -588,7 +588,7 @@ Problem: since procd's "service: clean up descendant processes for non-jail inst
 
 Why it matters here: config-push applies the private configuration over SSH, service by service, and checks each one after its reload (ops/config-push); the skeleton turns password logins off (`dropbear.uci.tmpl`), which restarts dropbear, and the push ended there, with the services after it never pushed (patch 0059).
 
-What the patch does: procd takes the instance parameter `keep_descendants`, and `procd_set_param` sets it. The processes such an instance leaves in its cgroup stay when its process exits, when procd kills it after its term timeout and when the instance goes, as systemd's `KillMode=process` keeps sshd's sessions; its next run joins the cgroup they are in (patch 0047). A jailed instance's still go. `PKG_RELEASE` goes to 14.
+What the patch does: procd takes the instance parameter `keep_descendants`, and `procd_set_param` sets it. The processes such an instance leaves in its cgroup stay when its process exits, when procd kills it after its term timeout and when the instance goes, as systemd's `KillMode=process` keeps sshd's sessions; its next run joins the cgroup they are in (patch 0047). A jailed instance's still go. `PKG_RELEASE` goes to 12.
 
 Verification log: 2026-12-10, the series applies and procd's `service/instance.c` compiles; before the patch the R6S's push of the skeleton ended at dropbear (run 48290797563, `ops`: "Connection to 10.0.0.1 closed by remote host"), and the configuration push's suite, whose push changes dropbear's settings, is the patch's check.
 
@@ -600,7 +600,7 @@ Problem: dropbear's sessions are its children, in its instance's cgroup, and pro
 
 Why it matters here: the configuration push turns password logins off over SSH (ops/config-push, the skeleton's `dropbear.uci.tmpl`), and the reload it brings ended the push's own session before the push could check dropbear and go on to the next service.
 
-What the patch does: the init script sets `keep_descendants` on dropbear's instance (patch 0058). `PKG_RELEASE` goes to 5.
+What the patch does: the init script sets `keep_descendants` on dropbear's instance (patch 0058). `PKG_RELEASE` goes to 2.
 
 Verification log: 2026-12-10, the series applies; the configuration push's suite, which turns password logins off over the push's own SSH session, is the patch's check (run 48290797563 failed there without it).
 
@@ -862,7 +862,7 @@ Problem: the updater's functions put a service's password among a process's argu
 
 Why it matters here: the Cloudflare API token that updates the WAN's records may edit the zone's DNS, and services/dynamic-dns requires that it appear in no process's arguments (dynamic-dns D4).
 
-What the patch does: `urlencode` gives awk the string in its environment (`ENVIRON`), which only root can read, and the same awk masks the password in a log line, replacing it as it is written. A password with a backslash is thereby encoded as it is, where `-v` interpreted escapes, and one with a character special to `sed` is masked. `PKG_RELEASE` goes to 3.
+What the patch does: `urlencode` gives awk the string in its environment (`ENVIRON`), which only root can read, and the same awk masks the password in a log line, replacing it as it is written. A password with a backslash is thereby encoded as it is, where `-v` interpreted escapes, and one with a character special to `sed` is masked. `PKG_RELEASE` goes to 6.
 
 Verification log: 2026-11-28, on the emulated R4S, awk and sed recording their arguments through an update (`tests/services/test_dynamic_dns.py`, "No process's arguments"): before the patch awk's arguments held the token, as `-v str=<token>`.
 
@@ -874,7 +874,7 @@ Problem: the Cloudflare provider puts the API token, or the account's e-mail add
 
 Why it matters here: as for patch 0019: the token must be in no process's arguments (dynamic-dns D5).
 
-What the patch does: before each request the provider writes the headers to `<run directory>/<section>.hdr`, readable by root alone, cURL reads them from it (`--header @file`, cURL 7.55), and the provider removes the file after the request. The command line it logs names the file. An updater killed during a request leaves the file, root's alone on the run directory's tmpfs, until its next request writes it anew. `PKG_RELEASE` goes to 4.
+What the patch does: before each request the provider writes the headers to `<run directory>/<section>.hdr`, readable by root alone, cURL reads them from it (`--header @file`, cURL 7.55), and the provider removes the file after the request. The command line it logs names the file. An updater killed during a request leaves the file, root's alone on the run directory's tmpfs, until its next request writes it anew. `PKG_RELEASE` goes to 7.
 
 Verification log: 2026-11-28, on the emulated R4S, the stand-in for Cloudflare's API holding its answer (the same test): before the patch cURL's command line held the token while the request waited.
 
@@ -886,7 +886,7 @@ Problem: acme.sh gives curl each request's headers as arguments, `-H` for each o
 
 Why it matters here: the Cloudflare API token that proves the router's name may edit the zone's DNS, and services/certificates requires that it appear in no process's arguments (acme-certificates D5).
 
-What the patch does: before each request acme.sh writes the headers to a temporary file that only its user reads, curl reads them from it (`-H @file`, curl 7.55), and acme.sh removes the file after the request, in `_post` and `_get` alike. Every DNS API is covered, as all set their headers through `_H1` to `_H5`. wget's requests are unchanged: wget takes a header on its command line or from a startup file, and one given to it replaces the user's own; acme.sh uses curl where there is one, which the image has. `PKG_RELEASE` goes to 3. The patch it adds follows acme.sh 3.1.8 (0051).
+What the patch does: before each request acme.sh writes the headers to a temporary file that only its user reads, curl reads them from it (`-H @file`, curl 7.55), and acme.sh removes the file after the request, in `_post` and `_get` alike. Every DNS API is covered, as all set their headers through `_H1` to `_H5`. wget's requests are unchanged: wget takes a header on its command line or from a startup file, and one given to it replaces the user's own; acme.sh uses curl where there is one, which the image has. `PKG_RELEASE` goes to 2. The patch it adds follows acme.sh 3.1.8, which openwrt/packages builds since 2026-12-10 (68508b4).
 
 Verification log: 2026-11-28, on the emulated R4S, the stand-in for Cloudflare's API holding its answer during an issuance: before the patch curl ran as `curl --silent ... -H Content-Type: application/json -H Authorization: Bearer <token> ... https://api.cloudflare.com/client/v4/zones?name=...`. With the patch its line named the header file, `-H @<file>`, and no process's arguments held the token; services/certificates' "No process's arguments" passes. 2026-12-14: refreshed for acme.sh 3.1.8, where the two functions moved: it applies there and is the diff made anew from 3.1.8's file.
 
@@ -898,7 +898,7 @@ Problem: the wrapper's hook links an issued certificate, its key and its chains 
 
 Why it matters here: a push brings the certificate and the web server's configuration for it together, and the issuance takes a minute: the web server is always configured first (acme-certificates D6).
 
-What the patch does: the hook makes each link with `ln -sf`. The directory is the hook's, and what an issuance puts there is the certificate. `PKG_RELEASE` goes to 4.
+What the patch does: the hook makes each link with `ln -sf`. The directory is the hook's, and what an issuance puts there is the certificate. `PKG_RELEASE` goes to 3.
 
 Verification log: 2026-11-28, on the emulated R4S, before the patch: uhttpd, reloaded with `cert` and `key` at the links, left a self-signed pair there as regular files; the issuance that followed made the hook's three other links and left those two, and uhttpd served the self-signed pair on. With the patch, in the same order, the links replace the pair, and services/certificates' "Served once issued" passes.
 
@@ -1006,7 +1006,7 @@ Problem: an updater checks its record as it starts and then sleeps for its check
 
 Why it matters here: a redial takes a few seconds from the WAN's going down to its coming up, and the IPv6 interface, an alias on the WAN's device, goes down first: the WAN's `ifdown` waits behind the scripts of that event, the firewall's reload, the accounting's and the port mapper's among them. On a slow or busy router they take longer than the redial. The release verification of 2026-11-30 (build 46311665624) failed on the R4S that way: a minute after a redial the A record held the old address (dynamic-dns-ifup).
 
-What the patch does: on `ifup` the script stops the service's updater, sleeps a second and starts it, the sequence it already had for an `ifupdate` with new addresses, which now takes the same path; the pause is for the updater that ends, whose exit handler removes the section's data files. Where no updater runs, the stop does nothing. `PKG_RELEASE` goes to 5. The cost is a second in netifd's hotplug queue for each service at its interface's `ifup`.
+What the patch does: on `ifup` the script stops the service's updater, sleeps a second and starts it, the sequence it already had for an `ifupdate` with new addresses, which now takes the same path; the pause is for the updater that ends, whose exit handler removes the section's data files. Where no updater runs, the stop does nothing. `PKG_RELEASE` goes to 8. The cost is a second in netifd's hotplug queue for each service at its interface's `ifup`.
 
 Verification log: 2026-11-30, on the emulated R4S, before the patch. On four loaded cores, as a slow CI runner has them, the WAN came up at 03:10:50 after a redial; 72 s later the A service's log ended at the wait it began before the redial, with no stop and no start, while the AAAA service's log held its stop at 03:10:56 and its start at 03:11:38. Unloaded, with the script run for `ifup` of `wan` alone and the A record on another address (`tests/services/test_dynamic_dns.py`, `test_an_ifup_alone_has_the_record_checked`), the record was not written and the A service's log showed no stop and no start. With the patch, the same day: the services suite and the reviewed-warnings register's tests passed on the R4S (86 passed, 2 skipped), the dynamic DNS module and the register's on the R6S (16 passed, 2 skipped), 49 warnings of the register's kinds in each build, as before. On the four loaded cores the module passed twice (11 passed); in the run whose logs were read from the router, the WAN came up at 05:51:30, the A service's updater was stopped at 05:51:54 and started at 05:52:01, and the record held the new address at 05:52:44, 74 s after the WAN came up.
 
@@ -1190,18 +1190,6 @@ What the patch does: `PKG_VERSION` and `PKG_HASH` of 2.90.2; the C99 patch is re
 
 Verification log: 2026-12-14, the series applies; the tarball's hash is Buildroot's, from GNOME's own sums. The C99 patch applies to 2.90.2's meson.build, taken from the tag. GNOME's servers cannot be reached from the cloud this was prepared in, so the R4S tree compiled 2.90.1, the release before, with the patch as refreshed; the library's soname is `libglib-2.0.so.0`. CI builds 2.90.2 itself.
 
-### gpgme: 2.3.1
-
-Patch: `patches/packages/0055-gpgme-update-to-2.3.1.patch`, for openwrt/packages.
-
-Problem: openwrt/packages, at its pin of 2026-12-07, builds GPGME 2.1.2; upstream's release is 2.3.1. 2.3.0 fixes a double free in the code that reads gpg's status lines (CVE-2026-129975), and 2.3.1 a regression of 2.3.0.
-
-Why it matters here: podman links it, for the signatures of images it pulls (services/containers).
-
-What the patch does: `PKG_VERSION` and `PKG_HASH` of 2.3.1. The interface only grows, and the library's ABI is compatible with 2.1.2's; libassuan 3.0.2 and libgpg-error 1.61 meet 2.3.1's requirements.
-
-Verification log: 2026-12-14, the series applies; the tarball's hash is nixpkgs', FreeBSD's and Void's. The R4S tree compiles it against libassuan and libgpg-error as pinned, and the library's soname stays `libgpgme.so.45`.
-
 ### podman: a PIE where Go packages are
 
 Patch: `patches/packages/0056-podman-build-as-a-PIE-where-Go-packages-are.patch`, for openwrt/packages.
@@ -1263,18 +1251,6 @@ Why it matters here: network/port-mapping requires the mappings in force in the 
 What the patch does: the backend reads a rule with or without its counter.
 
 Verification log: 2026-11-29, on the emulated R4S, before the patch: with a mapping of TCP port 40008 in force, its rule in `upnp_prerouting` with a counter, `ubus call luci.upnp get_status` listed no rule for it (the module's page test failed on that). The patched pattern, run under ucode on a rule with a counter and on one without, reads the protocol, both ports and the address of each. With the patch, on the image: `get_status` lists the mapping with its ports and the host's address ("The page and its mappings").
-
-### luci-app-cloudflared: the tunnels page's notes in Simplified Chinese
-
-Patch: `patches/luci/0007-luci-app-cloudflared-the-tunnels-page-s-notes-in-Sim.patch`, for openwrt/luci: the template's part for a pull request, the translations for LuCI's Weblate, where LuCI takes them alone.
-
-Problem: the tunnels page says why it lists no tunnel in one of two notes, one for a tunnel run on a token, which has no origin certificate, and one for any other failure, with "unknown error" where the command said nothing (luci 5d57d29). The template has none of the three strings yet, so a page in Simplified Chinese shows them in English.
-
-Why it matters here: the image's tunnel runs on a token (cloudflare-tunnel D7), so the page shows the first note every time it opens, and services/cloudflare-tunnel requires the tunnel's pages in Simplified Chinese when that is the interface's language.
-
-What the patch does: the three strings go into the template, as `build/i18n-scan.pl` finds them, and into the zh_Hans catalogue with their translations, in the terms the catalogue already uses (源站证书, 令牌, the “配置” tab).
-
-Verification log: 2026-12-09: `msgfmt -c` accepts both files, and LuCI's `po2lmo` compiles the catalogue with the three translations in it.
 
 ### rpcd-mod-rrdns: the room the name has left
 

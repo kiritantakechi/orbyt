@@ -59,7 +59,7 @@ index 0000000..1ba16bc
 +	shift 4
 +done
 diff --git a/target/linux/rockchip/image/Makefile b/target/linux/rockchip/image/Makefile
-index d46d192..0b4063f 100644
+index 860e71c..9d8caa7 100644
 --- a/target/linux/rockchip/image/Makefile
 +++ b/target/linux/rockchip/image/Makefile
 @@ -3,6 +3,9 @@
@@ -107,8 +107,8 @@ index d46d192..0b4063f 100644
 +# upgrade image, whose kernel member is the boot partition of the slot.
 +define Device/orbyt-ab
 +  IMAGES := factory.img.gz sysupgrade.tar.gz
-+  IMAGE/factory.img.gz = boot-common | ab-boot | ab-disk | gzip
-+  IMAGE/sysupgrade.tar.gz = boot-common | ab-boot | sysupgrade-tar kernel=$$$$@.bootfs | gzip | append-metadata
++  IMAGE/factory.img.gz = boot-common | ab-boot | ab-disk | libdeflate-gzip
++  IMAGE/sysupgrade.tar.gz = boot-common | ab-boot | sysupgrade-tar kernel=$$$$@.bootfs | libdeflate-gzip | append-metadata
  endef
  
  include $(SUBTARGET).mk
