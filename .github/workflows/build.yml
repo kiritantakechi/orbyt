@@ -506,8 +506,16 @@ jobs:
               firmware/test_web_pages.py quality testing unit
           - name: network
             paths: network
+          # The data disk and what it holds, the containers and the shares,
+          # apart from the other services: together they outgrew one job.
+          - name: storage
+            paths: storage services/test_containers.py services/test_file_sharing.py
           - name: services
-            paths: storage services
+            paths: >-
+              services/test_certificates.py services/test_cloudflare_tunnel.py
+              services/test_dynamic_dns.py services/test_monitoring.py
+              services/test_traffic_accounting.py services/test_vpn.py
+              services/test_web_terminal.py
           - name: release
             paths: release/test_device_sync.py release/test_publishing.py release/test_signing.py
           # The drill pushes a whole configuration twice, to the router it
