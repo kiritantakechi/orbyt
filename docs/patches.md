@@ -713,6 +713,18 @@ What the patch does: the byte is shifted as an `unsigned` and the result convert
 
 Verification log: 2026-12-14, ncurses at OpenWrt's pin (snapshot 20260801) built natively by GCC 15.3 with `-fsanitize=undefined -fsanitize-trap=undefined`, wide and with extended colors, as OpenWrt configures it: without the patch tic died installing the terminal database, and `tput -T xterm-256color colors` died; with it tic installed the database, tput printed 256 colors and 65536 pairs, and `infocmp -x -1` of xterm-256color, xterm, linux, screen-256color, tmux-256color and vt100 printed what an uninstrumented build prints. The `ubsan` run 49257900639 named the function, `convert_32bits+0xac`.
 
+### dnsmasq: a reload that restarts an instance succeeds
+
+Patch: `patches/openwrt/0072-dnsmasq-a-reload-that-restarts-an-instance-succeeds.patch` (`PKG_RELEASE` goes to 22), for openwrt/openwrt.
+
+Problem: since openwrt 73fb6cc (2026-12-04), `reload_service()` in dnsmasq's init script ends with a loop that sends SIGHUP only to the instances whose configuration the reload left as it was, as `[ same ] && procd_send_signal ...`. For an instance whose configuration changed, which procd restarts instead, the test is false, and when that instance is the last one the loop sees, its false test is the status of the loop, of the function and of the init script: `/etc/init.d/dnsmasq reload` exits 1, with nothing on stderr, after any change to the configuration of a single instance, although the reload did what it should.
+
+Why it matters here: the router has one instance, so every reload after a change reports a failure. The tests let the emulated internet past dnsmasq's rebind protection that way, and the first tested build of the bump of 2026-12-14 failed there the upgrade drills of both boards ("Drill passes", release/upstream-bump), and tests of every other suite but boot and upgrade at their setup; any script that checks the reload's status, an operator's as well, takes the reload for failed.
+
+What the patch does: the loop tests with `if`, so that an instance left alone is no failure. The signals sent are the same.
+
+Verification log: 2026-12-16, the loop of `reload_service()` alone, in BusyBox 1.37's ash with stand-ins for `instance_sum` and `procd_send_signal`: for one instance whose configuration changed, the loop as it was exits 1 and the patched one 0; for one whose configuration stayed, both send the signal and exit 0; for none, both exit 0.
+
 ## The packages series
 
 ### ksmbd-tools: shares on a disk that is not mounted
