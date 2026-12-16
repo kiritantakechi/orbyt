@@ -23,6 +23,9 @@ if TYPE_CHECKING:
 # The hostname of a fresh configuration: the image's name (orbyt-brand
 # D3).
 DEFAULT_HOSTNAME = "orbyt"
+# The LAN's domain, under which dnsmasq answers its hosts' names: the
+# top-level domain reserved for private networks (internal-domain D1).
+DEFAULT_DOMAIN = "internal"
 SECTOR = 512
 # Each slot's partitions on the boot disk: its boot partition (ext4, the
 # kernel FIT), then its root (EROFS, then the overlay area)

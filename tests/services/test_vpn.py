@@ -25,6 +25,7 @@ import pytest
 from orbyt_tests import spec
 from orbyt_tests.device.pages import LUCI_TAILSCALE, page_answer
 from orbyt_tests.device.privileges import daemon, privileges
+from orbyt_tests.model.image import DEFAULT_DOMAIN
 from orbyt_tests.model.poll import until
 from orbyt_tests.model.repository import REPO_DIR
 from orbyt_tests.sandbox.net import (
@@ -183,7 +184,7 @@ def test_wireguard_resolves_lan_names(remote: Online, wireguard: WireGuard) -> N
     # the host gave with its lease.
     ipv4, _ = remote.addresses("client-a")
     assert wireguard.peer.probe(
-        "resolve", "client-a.lan", "--server", WG_ADDRESSES[0]
+        "resolve", f"client-a.{DEFAULT_DOMAIN}", "--server", WG_ADDRESSES[0]
     ) == {"rcode": 0, "answers": [ipv4]}
 
 
@@ -275,7 +276,7 @@ def test_tailnet_resolves_lan_names(remote: Online, tailnet: Tailnet) -> None:
     # route reaches, by the name the host gave with its lease.
     ipv4, _ = remote.addresses("client-a")
     assert tailnet.peer.probe(
-        "resolve", "client-a.lan", "--server", ROUTER_ADDRESS
+        "resolve", f"client-a.{DEFAULT_DOMAIN}", "--server", ROUTER_ADDRESS
     ) == {"rcode": 0, "answers": [ipv4]}
 
 
