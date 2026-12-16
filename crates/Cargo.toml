@@ -6,8 +6,6 @@
 [workspace]
 resolver = "3"
 members = ["orbyt-daemon", "orbyt-discovery", "orbyt-terminal"]
-# Published crates carried with a fix, each beside its patch ([patch.crates-io]).
-exclude = ["vendor"]
 
 [workspace.package]
 version = "0.1.0"
@@ -83,12 +81,3 @@ broken_intra_doc_links = "deny"
 
 # No [profile.release]: the image's comes from OpenWrt's rust-values.mk
 # (CARGO_PROFILE_RELEASE_*, packages patch 0040), which overrides this file.
-
-# Crates carried with a fix until a release has it, each the published
-# source with the patch beside it applied (docs/patches.md). A dependency
-# that moves past the carried version leaves the patch unused, which the
-# unit tests catch (Cargo.lock's [[patch.unused]]).
-[patch.crates-io]
-# compio-driver's operations rebuild `ThinCell<RawOp<dyn Carry>>` from a
-# vtable pointer kept as an integer: undefined behaviour under Miri.
-thin-cell = { path = "vendor/thin-cell" }

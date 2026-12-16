@@ -2,16 +2,17 @@
 
 Reviewed: 2026-12-14, for rust-daemons (D7), on the maintainer's ask to confirm that every dependency is current and backed by someone trustworthy ("保证安全不小作坊就行"). It covers the crates `orbyt-terminal` and `orbyt-discovery` are built with, as `crates/Cargo.lock` pins them, and xterm.js, which `orbyt-terminal` installs for LuCI's terminal page. The workspace's own crates forbid `unsafe` code.
 
+Re-checked: 2026-12-16, for thin-cell 0.2.2, the release with the fix this review had carried (below); the lockfile changed in that crate alone.
+
 ## What the build takes
 
 | Input | Source | Pin |
 |---|---|---|
-| The workspace's crates | crates.io, `crates/Cargo.lock` | 89 crates, a sha256 each |
-| thin-cell 0.2.1 | `crates/vendor/thin-cell`: the published crate with a fix | the repository; the patch beside it |
+| The workspace's crates | crates.io, `crates/Cargo.lock` | 90 crates, a sha256 each |
 | @xterm/xterm 6.0.0, @xterm/addon-fit 0.11.0 | registry.npmjs.org tarballs | `HASH` in `feed/utils/orbyt-daemons/Makefile` |
 
-- **Every crates.io package carries a checksum.** Cargo.lock (version 4) lists 93 packages: 89 from crates.io, each with a sha256 `checksum`, the 3 workspace crates and thin-cell's copy; no git source. OpenWrt's `rust-package.mk` builds each daemon with `cargo install --locked` (`RUST_PKG_LOCKED` defaults to 1), so Cargo refuses a lockfile change and checks every crate it downloads against its checksum.
-- **What the build compiles.** `cargo tree --locked -e normal,build` gives the same 63 crates for `aarch64-unknown-linux-musl` and `x86_64-unknown-linux-musl`. 54 are linked into the daemons; 9 run only on the build host, as procedural macros or build-script helpers: syn, quote, proc-macro2, unicode-ident, thiserror-impl, futures-macro, pastey, cfg_aliases and version_check. The lockfile's other 27 entries are for other systems (Windows, Hermit, errno where rustix goes through libc) and the test-only dependencies of compio's crates (loom and its tree), never built for the router.
+- **Every crates.io package carries a checksum.** Cargo.lock (version 4) lists 93 packages: 90 from crates.io, each with a sha256 `checksum`, and the 3 workspace crates; no git source. OpenWrt's `rust-package.mk` builds each daemon with `cargo install --locked` (`RUST_PKG_LOCKED` defaults to 1), so Cargo refuses a lockfile change and checks every crate it downloads against its checksum.
+- **What the build compiles.** `cargo tree --locked -e normal,build` gives the same 64 crates for `aarch64-unknown-linux-musl` and `x86_64-unknown-linux-musl`. 55 are linked into the daemons; 9 run only on the build host, as procedural macros or build-script helpers: syn, quote, proc-macro2, unicode-ident, thiserror-impl, futures-macro, pastey, cfg_aliases and version_check. The lockfile's other 27 entries are for other systems (Windows, Hermit, errno where rustix goes through libc) and the test-only dependencies of compio's crates (loom and its tree), never built for the router.
 - **compio's `macros` feature is off.** The daemons start their runtime with `Runtime::new()` and `block_on`, not `#[compio::main]`; the feature took 13 more build-host crates (compio-macros, darling and its two parts, ident_case, strsim, proc-macro-crate, toml_edit, toml_parser, toml_datetime, winnow, indexmap, hashbrown, equivalent).
 
 ## Versions
@@ -44,7 +45,7 @@ compio is the runtime the maintainer chose. It is the one part of the tree that 
 
 ## Known advisories
 
-- **RustSec:** cargo-audit 0.23.0 against rustsec/advisory-db at `65a1036c` (2026-12-14) matches none of the lockfile's crates, unmaintained, unsound and yanked entries included. cargo-deny 0.22.3 passes `advisories` (unmaintained ones too), `licenses`, `bans` (one version of each crate) and `sources` (crates.io only), with the settings under [Re-check on upgrade](#re-check-on-upgrade).
+- **RustSec:** cargo-audit 0.23.0 against rustsec/advisory-db at `65a1036c` (2026-12-14) matches none of the lockfile's crates, unmaintained, unsound and yanked entries included. cargo-deny 0.22.3 passes `advisories` (unmaintained ones too), `licenses`, `bans` (one version of each crate) and `sources` (crates.io only), with the settings under [Re-check on upgrade](#re-check-on-upgrade). On 2026-12-16, with thin-cell 0.2.2, both pass again, against the database at `6ec1da01`.
 - **Fixed in our versions:** quick-xml's RUSTSEC-2026-0194 and RUSTSEC-2026-0195 (quadratic time on duplicate attributes, and unbounded namespace declarations in `NsReader`; fixed in 0.41.0), spin's RUSTSEC-2023-0031 (0.9.8) and nix's RUSTSEC-2021-0119 (0.23.0). orbyt-discovery parses WS-Discovery with `NsReader`, from datagrams of at most 9,000 bytes and metadata requests of at most 64 KiB.
 - **npm:** the registry's advisory endpoint has none for @xterm/xterm 6.0.0 or @xterm/addon-fit 0.11.0.
 - OSV was not queried: api.osv.dev is outside the review's network.
@@ -55,12 +56,12 @@ Every `unsafe` the daemons run is in dependencies; most of it is in system bindi
 
 | Crate | Under Miri |
 |---|---|
-| thin-cell 0.2.1 | undefined behaviour, carried with a fix (below) |
+| thin-cell 0.2.2 | its 37 unit tests, 13 doc tests, and the 22 of tests/unsync.rs and 121 of tests/sync.rs pass, `test_cast_back` among them (nightly 2026-12-15); 0.2.1 had undefined behaviour (below) |
 | compio-send-wrapper 0.7.2 | 16 tests pass; Miri reports leaks only from a test that panics on purpose |
 | synchrony 0.1.9 | its 4 tests cover only `atomic`; `bilock`, `waker_slot`, `async_flag` and `event`, which compio enables, have no tests in the crate |
 | local-event 0.1.3, mod_use 0.2.3 | no `unsafe` |
 
-**thin-cell.** `ThinCell<dyn Trait>` keeps a vtable pointer as a `usize` and rebuilds the wide pointer from it, without the pointer's provenance: undefined behaviour, which Miri reports at the first borrow. compio-driver keeps every operation in a `ThinCell<RawOp<dyn Carry>>`, so both daemons take that path on each I/O. It depends on no input and today's compilers emit the intended code, but nothing obliges them to. The maintainer chose to carry the fix until a release has it (2026-12-14): `crates/vendor/thin-cell` is the published crate with `crates/vendor/thin-cell.patch` applied, and `[patch.crates-io]` builds it; the write-up is in `docs/patches.md`. thin-cell's multi-threaded flavour also fails under Miri, in a guard that releases its lock while it still holds `&mut T`; compio does not use that flavour.
+**thin-cell.** 0.2.1's `ThinCell<dyn Trait>` kept a vtable pointer as a `usize` and rebuilt the wide pointer from it, without the pointer's provenance: undefined behaviour, which Miri reported at the first borrow. compio-driver keeps every operation in a `ThinCell<RawOp<dyn Carry>>`, so both daemons took that path on each I/O. The maintainer carried a fix from 2026-12-14 and sent it upstream with a second, for the multi-threaded flavour's guard, which released its lock while it still held `&mut T` (compio-rs/thin-cell pull requests 13 and 14). thin-cell 0.2.2, published by George-Miao the same day from commit `33e1656`, is 0.2.1 with both, Miri in its CI, and synchrony's bounds moved to 0.1.8; its sha256, `f2036388a5cdd9853ca295ef7a85c77ddfcba3057e604c779519c1fe91090e7f`, is the index's, and the daemons take it from crates.io since 2026-12-16.
 
 ## Build scripts and binaries
 
@@ -72,12 +73,11 @@ From each crate's `license` field, checked by cargo-deny against the allow-list 
 
 ## Conclusion
 
-**Accepted, with conditions.** Every crate is pinned by checksum and built `--locked`, and each is the newest release its dependents allow; RustSec, cargo-deny and npm's database report nothing; the licences are permissive; no build script downloads anything and no prebuilt code is linked. 45 of the 63 crates come from the Rust project, from publishers the main audit sets trust, or from established projects; lexopt, flume and slotmap have one maintainer each and wide use. compio's 15 crates have no outside audit, and the one fault their tests found under Miri is fixed here.
+**Accepted, with conditions.** Every crate is pinned by checksum and built `--locked`, and each is the newest release its dependents allow; RustSec, cargo-deny and npm's database report nothing; the licences are permissive; no build script downloads anything and no prebuilt code is linked. 45 of the 63 crates come from the Rust project, from publishers the main audit sets trust, or from established projects; lexopt, flume and slotmap have one maintainer each and wide use. compio's 15 crates have no outside audit, and the one fault their tests found under Miri is fixed in thin-cell 0.2.2.
 
 Conditions:
 1. **Build only from the lockfile:** keep `--locked` (never `RUST_PKG_LOCKED:=0`), and change `Cargo.lock` only in a pull request that repeats the checks below.
-2. **Drop thin-cell's copy once a release has the fix:** the build tests fail if a compio update leaves the copy unused (build/upstream-pinning); then check the new thin-cell under Miri before deleting `crates/vendor/thin-cell` and its patch. The patch is meant for upstream, not submitted.
-3. **Re-review on every lockfile change** (below).
+2. **Re-review on every lockfile change** (below).
 
 ## Re-check on upgrade
 
@@ -106,8 +106,7 @@ Conditions:
 
 4. **Build scripts:** new or changed ones download nothing and run nothing but `rustc`; no prebuilt objects.
 5. **compio's crates:** a new compio, synchrony or thin-cell runs its tests under Miri (`cargo +nightly miri test`); thin-cell's `test_cast_back` must pass.
-6. **thin-cell's copy:** the published crate's sha256 equals the crates.io index's (`a9d3c47fea6e344ef1ac01be266c27945ec30ae8049c3292c897f0878de5c784` for 0.2.1), and the copy is its `Cargo.toml`, `LICENSE`, `README.md`, `src` and `tests` with the patch applied, nothing else.
-7. **xterm.js:** a new version's sha256 from the tarball the registry serves, and npm's advisories for it.
+6. **xterm.js:** a new version's sha256 from the tarball the registry serves, and npm's advisories for it.
 
 ## Not verified
 
