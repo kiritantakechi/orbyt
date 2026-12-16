@@ -72,10 +72,14 @@ def _uncommented(css: str) -> str:
 
 
 def _classes(css: str) -> set[str]:
-    """Return the class names in the selectors of a stylesheet."""
+    """Return the class names in the selectors of a stylesheet.
+
+    An attribute selector's value names no class, though it may hold a
+    dot: ``[data-widget="CBI.Value"]``, ``[src$=".svg"]``.
+    """
     text = _uncommented(css)
     selectors = (
-        sel
+        re.sub(r"\[[^\]]*\]", "", sel)
         for sel in re.findall(r"([^{}]+)\{", text)
         if not sel.lstrip().startswith("@")
     )
