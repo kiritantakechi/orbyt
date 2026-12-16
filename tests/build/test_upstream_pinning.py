@@ -6,25 +6,18 @@ it (orbyt_tests.model.series, as patch.sh applies it).
 """
 
 import os
-import shutil
 from typing import TYPE_CHECKING
 
 from orbyt_tests import spec
-from orbyt_tests.model import process
 from orbyt_tests.model.patches import (
     DOC,
-    VENDOR,
-    carried_crates,
     misshapen,
     repository_patches,
-    unpatched,
     unstated,
-    unused_carried,
     without_patch,
     without_write_up,
     write_ups,
 )
-from orbyt_tests.model.repository import REPO_DIR
 from orbyt_tests.model.series import Series
 
 if TYPE_CHECKING:
@@ -33,7 +26,6 @@ if TYPE_CHECKING:
 CAPABILITY = "build/upstream-pinning"
 STATUS = "An upstream status in every patch"
 WRITE_UP = "A write-up for every patch meant for upstream"
-CARRIED = "Published crates carried with a fix"
 # A user's git configuration: it fixes whitespace on apply, signs every
 # commit with a signing program that fails, and converts line endings on
 # checkout.
@@ -112,31 +104,3 @@ def test_the_series_commit_ignores_the_user_s_git_configuration(tmp_path: Path) 
     assert own.returncode == 0, own.stderr
     assert series.head == head
     assert {path.name: path.read_bytes() for path in series.files()} == files
-
-
-@spec(CAPABILITY, CARRIED, "A carried crate left out of the build")
-def test_every_carried_crate_is_built() -> None:
-    carried = carried_crates()
-    assert carried
-    lock = (REPO_DIR / "crates" / "Cargo.lock").read_text(encoding="utf-8")
-    assert unused_carried(lock, carried) == []
-    # A dependency moved past the carried version: Cargo takes the
-    # release from crates.io and keeps the patch as unused.
-    moved = f'{lock}\n[[patch.unused]]\nname = "{carried[0]}"\nversion = "0.0.0"\n'
-    assert unused_carried(moved, carried) == [carried[0]]
-
-
-@spec(CAPABILITY, CARRIED, "A carried crate without its fix")
-def test_every_carried_crate_holds_its_patch(tmp_path: Path) -> None:
-    carried = carried_crates()
-    assert unpatched(REPO_DIR, carried) == []
-    # The published source: a copy, the first crate's patch reversed.
-    shutil.copytree(REPO_DIR / VENDOR, tmp_path / VENDOR)
-    name = carried[0]
-    process.run(
-        *("git", "apply", "--reverse"),
-        f"--directory={(VENDOR / name).as_posix()}",
-        VENDOR / f"{name}.patch",
-        cwd=tmp_path,
-    )
-    assert unpatched(tmp_path, carried) == [name]

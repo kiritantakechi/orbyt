@@ -56,7 +56,7 @@ ksmbd's init script, at the end of its start, opens one `orbyt-discovery` instan
 
 ### D7. The dependencies reviewed, one carried with a fix
 
-Every crate comes from crates.io at the version `Cargo.lock` pins, checked by its checksum, and `docs/supply-chain/orbyt-daemons.md` reviews them: versions, publishers and public audits, advisories, `unsafe`, build scripts and licences. compio's helper crates have no outside audit; their tests under Miri found undefined behaviour in thin-cell, which every compio operation goes through. thin-cell is carried with a fix, `crates/vendor/thin-cell` built through `[patch.crates-io]`, until a release has it; the build tests fail if the copy falls out of the build. compio's unused `macros` feature is off.
+Every crate comes from crates.io at the version `Cargo.lock` pins, checked by its checksum, and `docs/supply-chain/orbyt-daemons.md` reviews them: versions, publishers and public audits, advisories, `unsafe`, build scripts and licences. compio's helper crates have no outside audit; their tests under Miri found undefined behaviour in thin-cell, which every compio operation goes through. thin-cell is carried with a fix, `crates/vendor/thin-cell` built through `[patch.crates-io]`, until a release has it; the build tests fail if the copy falls out of the build. compio's unused `macros` feature is off. thin-cell 0.2.2 (2026-12-14) has the fix, from the maintainer's pull requests 13 and 14 upstream: the daemons take it from crates.io, and the copy, its patch, its checks and the requirement that carried it went before this change was archived.
 
 Alternatives (the maintainer's choice, 2026-12-14): reporting the fault alone would leave it in every build until a release; tokio, the most audited runtime, would mean rewriting both daemons' I/O, on a runtime the maintainer did not ask for.
 
@@ -64,4 +64,4 @@ Alternatives (the maintainer's choice, 2026-12-14): reporting the fault alone wo
 
 - A browser that cannot reach the web server's ubus endpoint, as behind a proxy that buffers responses, sees no output: the heartbeat keeps a stream that is open from timing out, not one that is buffered.
 - The announcer answers on the interfaces ksmbd serves alone; a share served on more than the LAN would be announced there too.
-- The workspace's dependencies come from crates.io at the build, as every Rust package of OpenWrt's does; `Cargo.lock` pins them. thin-cell's copy is ours to drop once a release has the fix, and compio's crates are reviewed by no one else.
+- The workspace's dependencies come from crates.io at the build, as every Rust package of OpenWrt's does; `Cargo.lock` pins them. compio's crates are reviewed by no one else.
