@@ -27,6 +27,24 @@ The firmware SHALL provide Tailscale and SHALL be able to advertise the LAN subn
 - **WHEN** another device in the tailnet asks the router's LAN address, through the subnet route, for the name of a LAN host
 - **THEN** it gets the host's LAN address
 
+### Requirement: The LAN reaches the VPNs' devices
+A LAN host SHALL be able to open connections, TCP and UDP alike, to a WireGuard device at its address in the tunnel and to a tailnet device at its tailnet address, through the router, as the devices of both reach the LAN's hosts.
+
+#### Scenario: LAN host reaches a WireGuard device
+- **WHEN** a LAN host opens a TCP connection and sends a UDP datagram to a connected WireGuard device's address in the tunnel
+- **THEN** the device answers both
+
+#### Scenario: LAN host reaches a tailnet device
+- **WHEN** a LAN host opens a TCP connection and sends a UDP datagram to a tailnet device's address in the tailnet
+- **THEN** the device answers both
+
+### Requirement: tailscaled with a VPN's capabilities alone
+The router SHALL run tailscaled as root with the network's administration, raw sockets and binding low ports as its only capabilities, effective, permitted and bounding alike, and SHALL keep it from gaining another through a program it runs (no_new_privs).
+
+#### Scenario: Inspect tailscaled's privileges
+- **WHEN** the router is logged in to the tailnet with its LAN advertised
+- **THEN** tailscaled runs as root with CAP_NET_ADMIN, CAP_NET_RAW and CAP_NET_BIND_SERVICE alone in its effective, permitted and bounding sets, and has no_new_privs set
+
 ### Requirement: Relation to the transparent proxy
 Traffic entering through Tailscale or through WireGuard SHALL be split by honk according to the rules, the same as LAN traffic.
 

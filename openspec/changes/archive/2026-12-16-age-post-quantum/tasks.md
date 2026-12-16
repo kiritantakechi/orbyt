@@ -10,6 +10,6 @@
 
 ## 2. Verification
 
-- [ ] 2.1 CI on the branch: the check job, and every suite on both boards.
+- [x] 2.1 CI on the branch: the check job, and every suite on both boards.
 
   Verify: every job passes, the run recorded in `docs/ci.md`.

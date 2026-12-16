@@ -89,6 +89,14 @@ The web interface SHALL show each declared Pod, whether it runs, its containers 
 - **WHEN** the administrator opens a Pod's logs and its declaration from the page
 - **THEN** the page shows its containers' recent output and the declaration as the data disk holds it, and offers no way to change it
 
+#### Scenario: A Pod restarted from the page
+- **WHEN** the administrator restarts a running Pod from the page
+- **THEN** its containers are started anew, and the Pod runs and serves again
+
+#### Scenario: The declarations played again from the page
+- **WHEN** a declared Pod was stopped outside the page, and the administrator plays the declarations again from the page
+- **THEN** the Pod runs and serves again, as at the data disk's mount
+
 ### Requirement: Reached from the LAN and the VPNs
 A container SHALL be reachable at its address on the container network from the LAN, from WireGuard devices and from tailnet devices (through a subnet route for that network that the router advertises; the router as their exit node keeps its own networks from them), as a LAN host is. Containers MUST NOT open connections to the LAN.
 

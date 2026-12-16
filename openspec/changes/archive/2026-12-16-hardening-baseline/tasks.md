@@ -16,7 +16,7 @@
 - [x] 2.2 Openwrt patch 0066: fortify-headers 3.0.3, its write-up in `docs/patches.md`.
 - [x] 2.3 Openwrt patch 0068: fortify-headers' `sprintf()` and `vsprintf()` trap at a full buffer, its write-up.
 - [x] 2.4 The manifest records `fortify_headers` (`scripts/build.sh`, `tests/orbyt_tests/model/outputs.py`, the fixture).
-- [x] 2.5 `tests/orbyt_tests/model/elf.py`: `position_dependent()`; `tests/firmware/test_toolchain.py`: the flags, the headers' version, no fixed-address program.
+- [x] 2.5 `tests/orbyt_tests/model/elf.py`: `is_position_dependent()`; `tests/firmware/test_toolchain.py`: the flags, the headers' version, no fixed-address program.
 - [x] 2.6 `docs/optimization.md`: the flags table, the hardening paragraph, its opt-out register.
 - [x] 2.7 Packages patch 0048: catatonit, the one program left at a fixed address, links as a static PIE; its write-up.
 - [x] 2.8 Packages patch 0056: podman builds with `-buildmode pie`; `text_relocations()` and the image test that no file has its code relocated; its write-up.

@@ -20,7 +20,7 @@
 ## 3. Measured (design D6, risks)
 
 - [x] 3.1 Build the R4S's dev profile with and without the change and record the sizes of the root filesystem, the images and the Rust programs in `docs/optimization.md`.
-- [ ] 3.2 Every suite passes in CI on both boards.
+- [x] 3.2 Every suite passes in CI on both boards.
 
 ## 4. Documents
 

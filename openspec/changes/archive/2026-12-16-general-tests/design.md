@@ -2,7 +2,7 @@
 
 ## Context
 
-- The drill (`orbyt_tests/services/drill.py`) boots the drill base, pushes a configuration, syncs the signed candidate, upgrades and waits for the confirmation or the rollback; `configuration_kept()` reads back the commands the push recorded. CI's drill job runs it from the latest stable release, after signing, on main and bump branches; system-test's `release` suite runs it from the build to itself with the session's test keys.
+- The drill (`orbyt_tests/services/drill.py`) boots the drill base, pushes a configuration, syncs the signed candidate, upgrades and waits for the confirmation or the rollback; `is_configuration_kept()` reads back the commands the push recorded. CI's drill job runs it from the latest stable release, after signing, on main and bump branches; system-test's `release` suite runs it from the build to itself with the session's test keys.
 - `uci-defaults` scripts guard themselves with a marker that `keep.d` carries, so a kept configuration never sees a first boot's setting again: by the owner's decision of 2026-12-12 there are no migrations, and a fresh install with the same configuration is what an upgrade must equal.
 - procd lists every instance with `ubus call service list`: its pid, whether it runs, its `respawn` (or `respawn_policy`) and its `jail`. A jailed instance's pid is ujail's; the daemon is its child.
 - LuCI's menu endpoint (`admin/menu`) returns the menu for the session: a node whose `depends` fail carries `satisfied: false`, and a node without a title is a route, not an entry. The theme draws a view into `#view`, which shows a spinner until the view's `render()` resolves.

@@ -16,7 +16,7 @@
 
 ## 3. Verification
 
-- [ ] 3.1 CI on the branch: the check job, and every suite on both boards.
-- [ ] 3.2 The next weekly bump's run summary and pull request carry the report.
+- [x] 3.1 CI on the branch: the check job, and every suite on both boards.
+- [x] 3.2 The next weekly bump's run summary and pull request carry the report.
 
   Verify: every job passes, the run recorded in `docs/ci.md`; the next weekly bump's run shows the report in its summary and its pull request.

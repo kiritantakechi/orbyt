@@ -23,5 +23,5 @@
 
 ## 4. Verification
 
-- [ ] 4.1 CI on the branch: every suite passes on both boards.
-- [ ] 4.2 The run's row in `docs/ci.md`.
+- [x] 4.1 CI on the branch: every suite passes on both boards.
+- [x] 4.2 The run's row in `docs/ci.md`.

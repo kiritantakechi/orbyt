@@ -23,6 +23,6 @@
 
 ## 4. Verification
 
-- [ ] 4.1 CI on the branch: every suite on both boards.
+- [x] 4.1 CI on the branch: every suite on both boards.
 
   Verify: every job passes, the UB register check among them; the run is recorded in `docs/ci.md`.
