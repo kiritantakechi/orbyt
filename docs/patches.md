@@ -1032,7 +1032,7 @@ Why it matters here: network/port-mapping keeps a host off the ports below 1024 
 
 What the patch does: a pinhole to an internal port below 1024, a wildcard 0 among them, is refused with `NOT_AUTHORIZED`, before an existing one is looked up, as `AddPinhole` refuses it. Ports from 1024 up are opened as before; IPv4 mappings are unchanged. `PKG_RELEASE` goes to 4.
 
-Verification log: 2026-12-09, in the cloud, whose kernel has no IPv6, so no daemon ran there: miniupnpd 2.3.11's source (the release tarball, `PKG_HASH` matched), configured with the package's options, defines `ENABLE_PCP`, `ENABLE_IPV6` and so `ENABLE_UPNPPINHOLE`, and the patched `pcpserver.c` compiles with `-Wall -Wextra` and no warning. On the image: "A low port by PCP".
+Verification log: 2026-12-09, in the cloud, whose kernel has no IPv6, so no daemon ran there: miniupnpd 2.3.11's source (the release tarball, `PKG_HASH` matched), configured with the package's options, defines `ENABLE_PCP`, `ENABLE_IPV6` and so `ENABLE_UPNPPINHOLE`, and the patched `pcpserver.c` compiles with `-Wall -Wextra` and no warning. On the image: "A low port by PCP", which CI run 48465544116 passed on both boards.
 
 ### rust: target crates compiled as the target's C, for its level and CPU
 

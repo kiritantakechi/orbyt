@@ -15,5 +15,5 @@
 
 ## 3. Verification
 
-- [ ] 3.1 CI on the branch: every suite passes on both boards, services/vpn's two new tests among them.
-- [ ] 3.2 The run's row in `docs/ci.md`.
+- [x] 3.1 CI on the branch: every suite passes on both boards, services/vpn's two new tests among them.
+- [x] 3.2 The run's row in `docs/ci.md`.

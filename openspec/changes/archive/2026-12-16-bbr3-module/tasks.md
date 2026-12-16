@@ -17,7 +17,7 @@
 
 ## 3. Firmware
 
-- [ ] 3.1 Every suite passes in CI on both boards.
+- [x] 3.1 Every suite passes in CI on both boards.
 
 ## 4. Documents
 

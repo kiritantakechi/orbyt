@@ -31,6 +31,13 @@ Other components SHALL be able to register additional checks by installing a che
 - **WHEN** a check does not return within the per-check time limit
 - **THEN** that check counts as failed, and the overall result is failure
 
+### Requirement: Checks ask for no module
+A registered check, and honk's test of the WAN that the release sync waits on, SHALL look a network device up only once it exists: the kernel MUST NOT be asked to load a module for a device that is not there, as it is when a device is asked for by a name no device has.
+
+#### Scenario: The WAN not there
+- **WHEN** every registered check and honk's test of the WAN run while the WAN has no device
+- **THEN** none of them asks the kernel for a module of a device's name
+
 ### Requirement: A result handled by the trial boot state
 If the system is in the trial boot state (`upgrade_available` is 1):
 - when the checks pass within the total time limit, the health check SHALL reset `bootcount` to zero and clear `upgrade_available` to 0, which confirms the current slot;

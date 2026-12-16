@@ -16,7 +16,7 @@
 
 ## 3. Verification
 
-- [ ] 3.1 CI on the branch: the check job, and every suite on both boards, the host stage reading the registry without error.
-- [ ] 3.2 Main's first run after the merge publishes its toolchain, attested; a later run whose cache lacks it takes it from the registry.
+- [x] 3.1 CI on the branch: the check job, and every suite on both boards, the host stage reading the registry without error.
+- [x] 3.2 Main's first run after the merge publishes its toolchain, attested; a later run whose cache lacks it takes it from the registry.
 
   Verify: every job passes, the run recorded in `docs/ci.md`; the package `toolchain` holds main's key, and `gh attestation verify` accepts it.

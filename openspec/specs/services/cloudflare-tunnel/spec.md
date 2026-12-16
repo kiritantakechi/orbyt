@@ -50,6 +50,13 @@ The image SHALL carry no tunnel token. On the router every file that holds the t
 - **WHEN** the connector has started with its logging at the most detailed level
 - **THEN** neither the system log nor any file under the router's log directory holds the token
 
+### Requirement: The connector without privileges
+The router SHALL run the connector as a user and group of its own, not root's, with no capability in any of its sets, and SHALL keep it from gaining a privilege through a program it runs (no_new_privs).
+
+#### Scenario: The connector's user
+- **WHEN** the connector runs with its token
+- **THEN** its process runs as the connector's own user, which is not root, holds no capability, effective, permitted or bounding, and has no_new_privs set
+
 ### Requirement: A changed configuration takes effect
 A change to the tunnel's configuration SHALL take effect once the configuration is reloaded, without a restart by hand: a connector that runs with another token SHALL be replaced by one that runs with the new one.
 

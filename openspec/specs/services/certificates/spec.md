@@ -13,6 +13,13 @@ For each enabled certificate, the router SHALL obtain a certificate for the conf
 - **WHEN** a certificate is configured with its name, enabled, and the configuration reloaded
 - **THEN** the router holds a certificate for the name with its key and chain, issued by the authority, and the zone holds no challenge record afterwards
 
+### Requirement: Keys on ECDSA P-384
+The router's certificates and its ACME account SHALL use ECDSA keys on the P-384 curve: the configuration's certificate names that key type, and a certificate that names none gets it by default. A key made on P-256 before SHALL be replaced by a P-384 key at its certificate's next renewal.
+
+#### Scenario: The keys of an issued certificate
+- **WHEN** the certificate has been issued
+- **THEN** its private key and the ACME account's key are ECDSA keys on P-384
+
 ### Requirement: The web interface over HTTPS
 With the web server configured for a certificate, the web interface SHALL be served over HTTPS with that certificate as soon as it is issued, without a restart by hand, to a client that reaches the router by the certificate's name, whatever the web server served over HTTPS before. Until then the web interface SHALL stay reachable over HTTP, and over HTTPS it answers with a certificate the router signed itself.
 

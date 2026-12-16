@@ -14,13 +14,13 @@
 
 - [x] 2.1 `scripts/github-audit.sh` reads the setting; `tests/unit/test_github_audit.py`.
 - [x] 2.2 `docs/release-flow.md`: setting immutability up.
-- [ ] 2.3 Release immutability enabled on the repository.
+- [x] 2.3 Release immutability enabled on the repository.
 
   Verify: `just github-audit` with the maintainer's token reports it.
 
 ## 3. Verification
 
-- [ ] 3.1 CI on the branch: the check job, and every suite on both boards.
+- [x] 3.1 CI on the branch: the check job, and every suite on both boards.
 - [ ] 3.2 The first release published after the merge carries attestations.
 
   Verify: every job passes, the run recorded in `docs/ci.md`; `gh attestation verify` accepts the first release's assets.

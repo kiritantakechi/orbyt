@@ -180,6 +180,13 @@ In the router's own network namespace, honk SHALL listen on no port other than i
 - **WHEN** honk runs with the native API off and the listening sockets of the router's network namespace are inspected
 - **THEN** honk's only listener there is the DNS listener on 127.0.0.1
 
+### Requirement: honk with its datapath's capabilities alone
+The router SHALL run honk as root with the capabilities its datapath takes as its only ones, effective, permitted and bounding alike: eBPF and performance monitoring, the network's administration, raw sockets, binding low ports, and system administration for its network namespace's mounts. It SHALL keep honk from gaining another through a program it runs (no_new_privs).
+
+#### Scenario: Inspect honk's privileges
+- **WHEN** honk runs with the test configuration
+- **THEN** honk runs as root with CAP_BPF, CAP_PERFMON, CAP_NET_ADMIN, CAP_NET_RAW, CAP_NET_BIND_SERVICE and CAP_SYS_ADMIN alone in its effective, permitted and bounding sets, and has no_new_privs set
+
 ### Requirement: A client never gets a connection its target has closed
 honk MAY connect to a proxied target ahead of the client the connection is for. A connection made ahead that its target has closed SHALL NOT be given to a client, whatever the target sent on it before closing: the client's connection SHALL then be made anew. A connection made ahead whose target has sent bytes and keeps it open MAY be given to a client, with those bytes.
 

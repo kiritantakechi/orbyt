@@ -54,6 +54,28 @@ Beside the sources it builds, the host stage's cache key SHALL be determined onl
 - **WHEN** a seed's comment changes, and nothing else of the key's inputs changes
 - **THEN** the host stage's cache still hits
 
+### Requirement: Main's toolchains kept in the registry
+Main's runs SHALL keep each toolchain archive they build or restore, which the registry does not hold yet, in the repository's package registry under its key, attested by the run. Only a job that builds nothing SHALL be able to write to the registry.
+
+#### Scenario: Who publishes
+- **WHEN** the workflows' jobs are inspected
+- **THEN** one job alone may write to the registry; it runs on main's pushes, builds nothing, and publishes the archive the host stage handed it after attesting it, under its key, linked to the repository
+
+### Requirement: A lost toolchain taken from the registry
+A host stage whose cache lacks the toolchain of its key, and a firmware job whose cache lost it, SHALL take it from the registry when main's run of the build workflow attested it. The host stage SHALL build the toolchain only when the registry holds none so attested.
+
+#### Scenario: The cache lost main's toolchain
+- **WHEN** a run's cache holds no toolchain of its key, and main's run published and attested it
+- **THEN** the host stage takes the registry's archive, builds no toolchain, and saves it for the run's firmware jobs
+
+#### Scenario: An archive without main's attestation
+- **WHEN** the registry holds an archive under the key that main's run of the build workflow did not attest
+- **THEN** the host stage leaves it, says so on the run, and builds the toolchain
+
+#### Scenario: A key the registry lacks
+- **WHEN** neither the cache nor the registry holds the toolchain of the run's key
+- **THEN** the host stage builds it
+
 ### Requirement: A compiler cache for each stage
 Every stage SHALL keep a compiler cache for each language it compiles: C and C++, Go, and Rust. Each stage's compiler cache SHALL hold only what that stage's latest build used, so that the caches of all stages fit the repository's cache quota.
 
@@ -82,6 +104,25 @@ The firmware stage SHALL build all kernel module packages and place them in the 
 #### Scenario: Repository contains all kmods
 - **WHEN** the firmware stage completes
 - **THEN** the package repository contains every `kmod-*` package this build can produce, and the kernel version identifier they depend on matches the image kernel
+
+### Requirement: A weekly build under UBSan
+Every week CI SHALL build every board from main with the `ubsan` profile, on the toolchain of the `ci` profile, and run every system test suite on each build. Such a run SHALL save no compiler cache, prune no cache, audit no image, sign, drill and publish nothing, and report its drill check under a name other than the check main's rules require, and it SHALL neither cancel a run of the `ci` profile nor be cancelled by one.
+
+#### Scenario: The weekly run
+- **WHEN** the build workflow's schedule starts a run
+- **THEN** every board is built with the `ubsan` profile on the `ci` profile's toolchain, and every system test suite runs on its build
+
+#### Scenario: Nothing kept from a ubsan run
+- **WHEN** a run builds the `ubsan` profile
+- **THEN** it saves no compiler cache, prunes no cache, audits no image, and signs, drills and publishes nothing
+
+#### Scenario: The weekly run and a push to main
+- **WHEN** main is pushed while the weekly run builds
+- **THEN** neither run cancels the other
+
+#### Scenario: A ubsan run on a pull request's branch
+- **WHEN** a run of the `ubsan` profile is dispatched on the branch of a pull request
+- **THEN** its drill check bears a name of its own, and the pull request's `upgrade-drill` is reported by the pull request's own run alone
 
 ### Requirement: Image and kmods under one manifest
 Each build SHALL output a manifest that records at least: the board it was built for and its OpenWrt device, the build run identifier, the hash of `upstream.lock`, the commit of this repository it was built from, the kernel version identifier (vermagic), and the checksum of every file it hands on, each named by its path in the build: the images, the package indexes and the packages among them. The image and the package repository MUST be handed to the downstream release process as one unit.
@@ -191,8 +232,15 @@ Every checkout of the workflows SHALL leave no credential in the repository's gi
 Every step of the workflows SHALL run a `just` recipe or a pinned action, but for the runner's preparation, which comes before Nix, and the sign job, which runs the pinned signing tools alone (release/signing); what a step decides (which boards may be signed, whether the drill check passes, the pull request a bump opens) SHALL live in a script that the tests can run outside CI. What runs the build workflow, and each cache key, SHALL be written once, where the workflow and the scripts read it.
 
 #### Scenario: The drill check's decision
-- **WHEN** the tests run the drill check's script with each combination of the system tests', the signing's and the drills' results
-- **THEN** it passes exactly when the system tests passed and every drill passed or signing did not run
+- **WHEN** the tests run the drill check's script with each combination of the system tests', the signing's and the drills' results, for a push and for a pull request
+- **THEN** it passes exactly when the system tests passed and every drill passed, or, on a push alone, when signing and with it every drill did not run
+
+### Requirement: The build workflow's variables named for the project
+The build workflow SHALL name every variable it gives all its steps, the run's profile among them, for the project (`ORBYT_`), so that no build tool those steps run takes one for a variable of its own.
+
+#### Scenario: The run's profile in a variable of its own
+- **WHEN** the workflow gives its steps the run's profile
+- **THEN** the variable is named for the project, and OpenWrt's build, which takes `PROFILE` from the environment, builds the boards' devices
 
 ### Requirement: The emulator built once per run
 The tests' emulator, which no public binary cache holds, SHALL be built at most once per run, in its host stage, and not at all when the repository's cache already holds the build of the same inputs. Every job that tests in the emulator SHALL take that build instead of building it again.

@@ -7,11 +7,11 @@ Defines the image's own pages in the web interface: one LuCI app for each softwa
 ## Requirements
 
 ### Requirement: LuCI's widgets alone
-The image's own pages SHALL draw everything they show with LuCI's own widgets and markup: they MUST NOT carry a stylesheet, a style element or a style attribute of their own, so that every theme the image carries draws them as it draws LuCI's own pages.
+The image's own pages SHALL draw everything they show with LuCI's own widgets and markup: they MUST NOT carry a stylesheet, a style element or a style attribute of their own, so that every theme the image carries draws them as it draws LuCI's own pages. The terminal's page alone SHALL link its emulator's stylesheet, which draws the terminal's cells and nothing else.
 
 #### Scenario: The pages' files
 - **WHEN** the files of the image's own pages are searched for a stylesheet, a style element or a style attribute
-- **THEN** none is found
+- **THEN** none is found but the terminal page's link to its emulator's stylesheet
 
 ### Requirement: One order on every page
 Each of the image's own pages SHALL show its state first, then the operations it offers, then its settings, and SHALL keep its state current while it is open.
@@ -28,15 +28,15 @@ Every string the image's own pages show SHALL have a Simplified Chinese translat
 - **THEN** each has a translation, and the router holds each app's catalogue
 
 ### Requirement: Fixed operations for a logged-in administrator
-Each app's pages SHALL reach the router through the fixed operations of the app's own backend and the configurations of its own software alone, each granted to a logged-in administrator alone. They MUST NOT be granted a command to run or a file to write.
+Each app's pages SHALL reach the router through the fixed operations of the app's own backend, of its own software's daemons, and the configurations of its own software alone, each granted to a logged-in administrator alone. They MUST NOT be granted a command to run or a file to write; the terminal's page alone reaches a shell, through its daemon's operations.
 
 #### Scenario: Without a session
-- **WHEN** each operation of each app's backend is called without a logged-in session
+- **WHEN** each operation of each app's backend and daemons is called without a logged-in session
 - **THEN** each is refused
 
 #### Scenario: The grants
 - **WHEN** the access each app is granted is read on the router
-- **THEN** it names the app's own backend's operations and its software's configurations, and no command and no file to write
+- **THEN** it names the operations of the app's own backend and of its software's daemons, and its software's configurations, and no command and no file to write
 
 ### Requirement: Asked before what cannot be undone
 An operation of the pages that reboots the router, upgrades it or erases a disk SHALL run only once the administrator confirmed it in the page. Cancelled, it MUST NOT run.
@@ -58,3 +58,10 @@ The image's own pages SHALL come as LuCI apps built as LuCI's own are: one packa
 #### Scenario: The apps in the feed
 - **WHEN** the image's feed of LuCI apps is read
 - **THEN** each app is named after one software, its menu entries, access grant, backend, views and catalogue carry that name, and none of its files names another app's module, backend or grant
+
+### Requirement: Every operation of the pages tested
+Every operation an app's grant names SHALL have a system test that calls it as the app's pages call it, with a logged-in administrator's session.
+
+#### Scenario: An operation no test calls
+- **WHEN** the operations the apps' grants name are compared with the operations the tests call as a page does
+- **THEN** each granted operation is called by a test

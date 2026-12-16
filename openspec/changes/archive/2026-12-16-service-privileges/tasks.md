@@ -18,6 +18,6 @@
 
 ## 3. Verification
 
-- [ ] 3.1 CI on the branch: the check job, and every suite on both boards, the network and services suites with the jailed daemons.
+- [x] 3.1 CI on the branch: the check job, and every suite on both boards, the network and services suites with the jailed daemons.
 
   Verify: every job passes, the run recorded in `docs/ci.md`.

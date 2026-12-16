@@ -52,6 +52,10 @@ System logs SHALL be written continuously to `@logs` while the data disk is avai
 - **WHEN** the system runs with its logs on the data disk
 - **THEN** the log daemon's buffer in memory is 1 MiB
 
+#### Scenario: The data disk back after a removal
+- **WHEN** the data disk is pulled out while the system runs and plugged in again, before the services have acted on its removal
+- **THEN** once they have acted on its removal and its return, the system's log is written to `@logs` again
+
 ### Requirement: Periodic read-only snapshots
 `@containers` and `@shares` SHALL each get a daily read-only snapshot, stored in `.snapshots`. Each SHALL keep the snapshots of the 7 most recent days on which it got one, however long ago those days are, and no other. The administrator SHALL be able to take a snapshot manually at any time. The administrator SHALL be able to restore a single file from a snapshot.
 

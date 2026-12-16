@@ -35,6 +35,6 @@
 
 ## 5. Verification
 
-- [ ] 5.1 CI on the branch: the check job, and every suite on both boards, the terminal's and file sharing's among them.
+- [x] 5.1 CI on the branch: the check job, and every suite on both boards, the terminal's and file sharing's among them.
 
   Verify: every job passes, the run recorded in `docs/ci.md`.
