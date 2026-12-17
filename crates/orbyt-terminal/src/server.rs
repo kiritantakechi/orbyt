@@ -5,10 +5,7 @@
 //! session's id as `ubus_rpc_session`; a terminal answers only the session
 //! that opened it.
 
-use std::{
-    collections::HashMap, ffi::OsString, fmt::Write as _, io, path::PathBuf, pin::pin,
-    time::Duration,
-};
+use std::{collections::HashMap, ffi::OsString, io, path::PathBuf, pin::pin, time::Duration};
 
 use compio::time::timeout;
 use futures_channel::mpsc;
@@ -458,11 +455,5 @@ async fn deliver(commands: &mut mpsc::Sender<Command>, command: Command) -> Resu
 
 /// 128 random bits in hexadecimal: a terminal's id, which names its object.
 fn random_id() -> io::Result<String> {
-    Ok(Random::bytes::<16>()?
-        .iter()
-        .fold(String::with_capacity(32), |mut id, byte| {
-            // Writing to a String cannot fail.
-            let _infallible = write!(id, "{byte:02x}");
-            id
-        }))
+    Random::bytes::<16>().map(|bytes| format!("{:032x}", u128::from_be_bytes(bytes)))
 }

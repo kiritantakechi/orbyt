@@ -8,9 +8,9 @@ mod bus;
 mod message;
 
 pub(crate) use self::{
-    blobmsg::{Table, Value},
+    blobmsg::{ArgType, Table, Value},
     bus::{Bus, BusError, Outbox},
-    message::{ArgType, Incoming, Invocation, Method, Status, add_object, remove_object},
+    message::{Incoming, Invocation, Method, Status, add_object, remove_object},
 };
 
 /// Why bytes are not a well-formed message, or a message cannot be written.

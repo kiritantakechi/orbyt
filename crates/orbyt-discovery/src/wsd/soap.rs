@@ -52,8 +52,6 @@ const TYPE_NAMES: [(&str, &str); 2] = [(WSDP, "Device"), (PUB, "Computer")];
 pub(crate) struct Request {
     /// The request's message id, which a reply relates to.
     pub(crate) message_id: String,
-    /// Who the request is for.
-    pub(crate) to: Option<String>,
     /// What it asks.
     pub(crate) kind: Kind,
 }
@@ -99,10 +97,51 @@ impl Request {
 enum Field {
     Action,
     MessageId,
-    To,
     Types,
     Address,
 }
+
+/// An element's place in an envelope: the namespace and local name of each
+/// element down to it.
+type Path<'a> = &'a [(&'a str, &'a str)];
+
+/// Where each [`Field`] is.
+const FIELDS: [(Field, Path<'_>); 4] = [
+    (
+        Field::Action,
+        &[(SOAP, "Envelope"), (SOAP, "Header"), (WSA, "Action")],
+    ),
+    (
+        Field::MessageId,
+        &[(SOAP, "Envelope"), (SOAP, "Header"), (WSA, "MessageID")],
+    ),
+    (
+        Field::Types,
+        &[
+            (SOAP, "Envelope"),
+            (SOAP, "Body"),
+            (WSD, "Probe"),
+            (WSD, "Types"),
+        ],
+    ),
+    (
+        Field::Address,
+        &[
+            (SOAP, "Envelope"),
+            (SOAP, "Body"),
+            (WSD, "Resolve"),
+            (WSA, "EndpointReference"),
+            (WSA, "Address"),
+        ],
+    ),
+];
+/// Where a probe names its scopes.
+const SCOPES: Path<'_> = &[
+    (SOAP, "Envelope"),
+    (SOAP, "Body"),
+    (WSD, "Probe"),
+    (WSD, "Scopes"),
+];
 
 /// Reads the request in `xml`; anything that is not a probe, a resolve or a
 /// metadata request, or is not well-formed, is `None`.
@@ -123,30 +162,14 @@ pub(crate) fn read(xml: &str) -> Option<Request> {
                 if let Some(field) = field(&path) {
                     texts.push((field, String::new()));
                 }
-                scoped |= is(
-                    &path,
-                    &[
-                        (SOAP, "Envelope"),
-                        (SOAP, "Body"),
-                        (WSD, "Probe"),
-                        (WSD, "Scopes"),
-                    ],
-                );
+                scoped |= is(&path, SCOPES);
             }
             Event::Empty(empty) => {
                 path.push((
                     namespace_of(&namespace),
                     empty.local_name().as_ref().to_owned(),
                 ));
-                scoped |= is(
-                    &path,
-                    &[
-                        (SOAP, "Envelope"),
-                        (SOAP, "Body"),
-                        (WSD, "Probe"),
-                        (WSD, "Scopes"),
-                    ],
-                );
+                scoped |= is(&path, SCOPES);
                 path.pop();
             }
             Event::End(_) => {
@@ -202,7 +225,6 @@ pub(crate) fn read(xml: &str) -> Option<Request> {
     };
     Some(Request {
         message_id: text(Field::MessageId)?,
-        to: text(Field::To),
         kind,
     })
 }
@@ -214,7 +236,7 @@ fn namespace_of(namespace: &ResolveResult<'_>) -> String {
     }
 }
 
-fn is(path: &[(String, String)], wanted: &[(&str, &str)]) -> bool {
+fn is(path: &[(String, String)], wanted: Path<'_>) -> bool {
     path.len() == wanted.len()
         && path
             .iter()
@@ -225,31 +247,9 @@ fn is(path: &[(String, String)], wanted: &[(&str, &str)]) -> bool {
 }
 
 fn field(path: &[(String, String)]) -> Option<Field> {
-    const HEADER: [(&str, &str); 2] = [(SOAP, "Envelope"), (SOAP, "Header")];
-    const BODY: [(&str, &str); 2] = [(SOAP, "Envelope"), (SOAP, "Body")];
-    let in_header = |name| is(path, &[HEADER[0], HEADER[1], (WSA, name)]);
-    if in_header("Action") {
-        Some(Field::Action)
-    } else if in_header("MessageID") {
-        Some(Field::MessageId)
-    } else if in_header("To") {
-        Some(Field::To)
-    } else if is(path, &[BODY[0], BODY[1], (WSD, "Probe"), (WSD, "Types")]) {
-        Some(Field::Types)
-    } else if is(
-        path,
-        &[
-            BODY[0],
-            BODY[1],
-            (WSD, "Resolve"),
-            (WSA, "EndpointReference"),
-            (WSA, "Address"),
-        ],
-    ) {
-        Some(Field::Address)
-    } else {
-        None
-    }
+    FIELDS
+        .iter()
+        .find_map(|&(field, wanted)| is(path, wanted).then_some(field))
 }
 
 /// The router as its messages describe it.

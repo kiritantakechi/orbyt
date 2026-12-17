@@ -239,7 +239,9 @@ impl<'a> Responder<'a> {
                         port: SMB_PORT,
                     },
                 ),
-                unique(&self.instance_name, OTHER_TTL, Data::Txt(Vec::new())),
+                // Nothing to say about the share: one empty string, the
+                // least a TXT record holds (RFC 6763 §6.1).
+                unique(&self.instance_name, OTHER_TTL, Data::Txt(vec![Vec::new()])),
                 shared(smb.clone(), Data::Ptr(self.instance_name.clone())),
                 shared(
                     Name::new(["_services", "_dns-sd", "_udp", "local"]),
@@ -274,36 +276,37 @@ impl<'a> Responder<'a> {
                 self.phase = Phase::Probing(sent + 1);
                 self.next_step = Some(now + PROBE_INTERVAL);
             }
-            Phase::Probing(_) | Phase::Announcing(_) => {
-                let sent = match self.phase {
-                    Phase::Announcing(sent) => sent,
-                    Phase::Probing(_) | Phase::Running => 0,
-                };
-                if sent == 0 {
-                    log::info!(
-                        "announcing {} and {} to Apple devices",
-                        self.host_name,
-                        self.instance_name
-                    );
-                }
-                self.records
-                    .iter_mut()
-                    .for_each(|owned| owned.multicast = Some(now));
-                let all: Vec<usize> = (0..self.records.len()).collect();
-                self.multicast(&self.response(&all, &[], None)).await;
-                let sent = sent + 1;
-                (self.phase, self.next_step) = if sent < ANNOUNCEMENTS {
-                    (Phase::Announcing(sent), Some(now + ANNOUNCEMENT_INTERVAL))
-                } else {
-                    (Phase::Running, None)
-                };
-            }
+            Phase::Probing(_) => self.announce(now, 0).await,
+            Phase::Announcing(sent) => self.announce(now, sent).await,
             Phase::Running => self.next_step = None,
         }
         if self.host_renames + self.service_renames > MAX_RENAMES {
             return Err(io::Error::other("every name tried is taken on the LAN"));
         }
         Ok(())
+    }
+
+    /// Multicasts every record, after `sent` announcements of them, and
+    /// says when the next is due.
+    async fn announce(&mut self, now: Instant, sent: u32) {
+        if sent == 0 {
+            log::info!(
+                "announcing {} and {} to Apple devices",
+                self.host_name,
+                self.instance_name
+            );
+        }
+        self.records
+            .iter_mut()
+            .for_each(|owned| owned.multicast = Some(now));
+        let all: Vec<usize> = (0..self.records.len()).collect();
+        self.multicast(&self.response(&all, &[], None)).await;
+        let sent = sent + 1;
+        (self.phase, self.next_step) = if sent < ANNOUNCEMENTS {
+            (Phase::Announcing(sent), Some(now + ANNOUNCEMENT_INTERVAL))
+        } else {
+            (Phase::Running, None)
+        };
     }
 
     fn receive(&mut self, datagram: &Datagram) {
@@ -387,11 +390,7 @@ impl<'a> Responder<'a> {
         if multicast.is_empty() {
             return;
         }
-        let shared = multicast.iter().any(|&index| {
-            self.records
-                .get(index)
-                .is_some_and(|owned| !owned.record.flush)
-        });
+        let shared = self.records_at(&multicast).any(|owned| !owned.record.flush);
         let at = if shared {
             now + random::delay(SHARED_DELAY)
         } else {
@@ -409,16 +408,19 @@ impl<'a> Responder<'a> {
         }
     }
 
+    /// The records at `indices`.
+    fn records_at(&self, indices: &[usize]) -> impl Iterator<Item = &Owned> {
+        indices.iter().filter_map(|&index| self.records.get(index))
+    }
+
     /// The records that go with `answers` (RFC 6763 §12): a service's SRV,
     /// TXT and addresses with its PTR, the addresses with an SRV.
     fn additionals(&self, answers: &[usize]) -> Vec<usize> {
         let answered = |kind| {
-            answers
-                .iter()
-                .filter_map(|&index| self.records.get(index))
+            self.records_at(answers)
                 .any(|owned| owned.record.data.kind() == kind)
         };
-        let points_to_instance = answers.iter().filter_map(|&index| self.records.get(index)).any(|owned| {
+        let points_to_instance = self.records_at(answers).any(|owned| {
             matches!(&owned.record.data, Data::Ptr(target) if *target == self.instance_name)
         });
         let wants_service = points_to_instance;
@@ -444,9 +446,7 @@ impl<'a> Responder<'a> {
         query: Option<&Message>,
     ) -> Vec<u8> {
         let records = |indices: &[usize]| {
-            indices
-                .iter()
-                .filter_map(|&index| self.records.get(index))
+            self.records_at(indices)
                 .map(|owned| match query {
                     Some(_) => Record {
                         flush: false,

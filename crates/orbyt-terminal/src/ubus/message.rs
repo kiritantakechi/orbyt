@@ -4,7 +4,7 @@
 use super::{
     FormatError,
     blob::{self, BlobBuf},
-    blobmsg::Table,
+    blobmsg::{ArgType, Table, Value},
 };
 
 /// The length of a message's header: version, type, sequence number, peer.
@@ -259,27 +259,6 @@ pub(crate) struct Method {
     pub(crate) args: &'static [(&'static str, ArgType)],
 }
 
-/// The type of a method's argument.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ArgType {
-    /// A string.
-    String,
-    /// A 32-bit integer.
-    Int32,
-    /// A 64-bit integer.
-    Int64,
-}
-
-impl ArgType {
-    fn blobmsg_type(self) -> i32 {
-        match self {
-            Self::String => 3,
-            Self::Int64 => 4,
-            Self::Int32 => 5,
-        }
-    }
-}
-
 /// A request to ubusd to add an object at `path` with `methods`. The
 /// signature goes even when it is empty: ubusd gives an object without one
 /// no type, and lookups skip an object without a type.
@@ -291,10 +270,10 @@ pub(crate) fn add_object(seq: u16, path: &str, methods: &[Method]) -> Result<Vec
         let args = method
             .args
             .iter()
-            .fold(Table::default(), |args, (name, kind)| {
-                args.with(name, super::Value::Int32(kind.blobmsg_type()))
+            .fold(Table::default(), |args, (name, arg)| {
+                args.with(name, Value::Int32(arg.kind().into()))
             });
-        table.with(method.name, super::Value::Table(args))
+        table.with(method.name, Value::Table(args))
     });
     table.encode(&mut buf);
     buf.close(signature);
@@ -360,7 +339,7 @@ fn put_string(buf: &mut BlobBuf, id: u8, string: &str) {
 /// them.
 fn encode(kind: u8, seq: u16, peer: u32, attrs: BlobBuf) -> Result<Vec<u8>, FormatError> {
     let attrs = attrs.into_bytes();
-    let len = HEADER_LEN + blob::HEADER_LEN + attrs.len();
+    let len = PREFIX_LEN + attrs.len();
     if len > MAX_LEN {
         return Err(FormatError::Length(len));
     }
@@ -377,7 +356,6 @@ fn encode(kind: u8, seq: u16, peer: u32, attrs: BlobBuf) -> Result<Vec<u8>, Form
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ubus::Value;
 
     fn read(bytes: &[u8]) -> Incoming {
         let (prefix, _) = bytes.split_first_chunk::<PREFIX_LEN>().unwrap();
