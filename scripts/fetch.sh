@@ -25,7 +25,7 @@ done
 
 # Shared download cache, kept outside the tree so CI can cache it on its own.
 mkdir -p "${ORBYT_WORKDIR}/dl"
-ln -sfn "${ORBYT_WORKDIR}/dl" "${tree}/dl"
+symlink "${ORBYT_WORKDIR}/dl" "${tree}/dl"
 
 # Every feed is pinned by SHA (src-git <name> <url>^<sha>); our own feed is linked.
 feeds_conf="${tree}/feeds.conf"
@@ -36,11 +36,11 @@ for feed in ${feeds}; do
 	printf 'src-git %s %s^%s\n' "${feed}" "${url}" "${sha}" >>"${feeds_conf}"
 done
 printf 'src-link orbyt %s\n' "${REPO_DIR}/feed" >>"${feeds_conf}"
-ln -sfn "${REPO_DIR}/feed" "${tree}/feeds/orbyt"
+symlink "${REPO_DIR}/feed" "${tree}/feeds/orbyt"
 # The A/B U-Boot sources and the board table, read by uboot-rockchip, our
 # uboot-orbyt-qemu and the image recipe; in place before patch builds the
 # package indexes, since those Makefiles include them.
 mkdir -p "${tree}/env"
-ln -sfn "${REPO_DIR}/uboot" "${tree}/env/uboot"
+symlink "${REPO_DIR}/uboot" "${tree}/env/uboot"
 write_board_table "${tree}"
 info "sources ready in ${tree}"
