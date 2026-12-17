@@ -97,6 +97,7 @@ return view.extend({
 			this.terminal.open(this.screen);
 			this.size();
 			new window.ResizeObserver(() => this.size()).observe(this.screen.parentNode);
+			window.addEventListener('resize', () => this.size());
 			window.addEventListener('pagehide', () => this.leave());
 			this.start();
 		});
@@ -111,7 +112,8 @@ return view.extend({
 	},
 
 	// size(): as many columns as the page's width takes, and as many rows as
-	// the window has room for below the terminal's top.
+	// the window has room for below the terminal's top; taken again as either
+	// changes.
 	size() {
 		const proposed = this.fitter.proposeDimensions();
 
@@ -161,18 +163,19 @@ return view.extend({
 				cache: 'no-store'
 			});
 
-			// uhttpd answers a refused or unknown subscription with JSON.
+			// uhttpd answers a refused or unknown subscription with JSON: the
+			// terminal is no more, as one that exited.
 			if (!response.ok || !(response.headers.get('Content-Type') ?? '').startsWith('text/event-stream'))
-				return this.stopped(_('The terminal has ended.'));
-
-			await events(response, (name, data) => {
-				if (name == 'output')
-					this.draw(bytes(data.data), data.end);
-				else if (name == 'ping')
-					this.acknowledge();
-				else if (name == 'exit')
-					exited = true;
-			});
+				exited = true;
+			else
+				await events(response, (name, data) => {
+					if (name == 'output')
+						this.draw(bytes(data.data), data.end);
+					else if (name == 'ping')
+						this.acknowledge();
+					else if (name == 'exit')
+						exited = true;
+				});
 		}
 		catch {
 			// A connection lost is said below, as a stream that ended.
@@ -190,6 +193,14 @@ return view.extend({
 		else {
 			this.stopped(_('The connection to the terminal was lost.'), true);
 		}
+	},
+
+	// resume(): follow the terminal again after a connection lost, which is
+	// no longer said.
+	resume() {
+		this.say('');
+		this.terminal.focus();
+		this.follow();
 	},
 
 	// draw(output, end): draw a chunk of output, which ends at end in the
@@ -245,7 +256,7 @@ return view.extend({
 	stopped(message, resumable) {
 		this.say(message, E('button', {
 			'class': 'cbi-button cbi-button-action',
-			'click': ui.createHandlerFn(this, () => resumable ? this.follow() : this.start())
+			'click': ui.createHandlerFn(this, () => resumable ? this.resume() : this.start())
 		}, [ resumable ? _('Connect again') : _('Open a new terminal') ]));
 	},
 
