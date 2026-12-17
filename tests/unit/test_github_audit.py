@@ -17,6 +17,8 @@ from orbyt_tests.model.repository import REPO_DIR
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from orbyt_tests.model.data import JSONObject
+
 AUDIT = REPO_DIR / "scripts" / "github-audit.sh"
 REPOSITORY = "owner/repository"
 PUSH_CREDENTIAL = "BUMP_PUSH_TOKEN"
@@ -38,7 +40,7 @@ def _tag_ruleset(
     include: tuple[str, ...] = (RELEASE_TAGS,),
     exclude: tuple[str, ...] = (),
     rules: tuple[str, ...] = ("deletion", "update", "non_fast_forward"),
-) -> dict[str, Any]:
+) -> JSONObject:
     """Return the API's answers for the repository's one tag ruleset."""
     base = f"repos/{REPOSITORY}/rulesets"
     return {
@@ -108,7 +110,7 @@ def _settings(
     }
 
 
-def _audit(tmp_path: Path, answers: dict[str, Any]) -> subprocess.CompletedProcess[str]:
+def _audit(tmp_path: Path, answers: JSONObject) -> subprocess.CompletedProcess[str]:
     """Run github-audit.sh with the stand-in answering ``answers``."""
     directory = tmp_path / "bin"
     directory.mkdir()
@@ -151,7 +153,7 @@ def test_a_repository_set_up_passes(tmp_path: Path) -> None:
     ids=["no reviewer", "administrators bypass", "any branch", "no environment"],
 )
 def test_a_repository_without_approval_fails(
-    tmp_path: Path, answers: dict[str, Any], finding: str
+    tmp_path: Path, answers: JSONObject, finding: str
 ) -> None:
     result = _audit(tmp_path, answers)
     assert result.returncode != 0
@@ -191,9 +193,7 @@ def test_a_main_that_can_be_deleted_or_rewritten_fails(
     ],
     ids=["none", "evaluated", "other tags", "an exclusion", "movable", "deletable"],
 )
-def test_release_tags_that_can_move_fail(
-    tmp_path: Path, ruleset: dict[str, Any]
-) -> None:
+def test_release_tags_that_can_move_fail(tmp_path: Path, ruleset: JSONObject) -> None:
     answers = {
         path: answer
         for path, answer in _settings().items()

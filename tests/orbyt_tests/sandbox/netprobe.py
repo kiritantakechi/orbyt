@@ -68,6 +68,8 @@ from xml.sax.saxutils import escape
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Iterator, Sequence
 
+    from orbyt_tests.model.data import JSONObject
+
 PORT = 8007
 HTTP_PORT = 80
 BULK_PORT = 8008
@@ -158,7 +160,7 @@ MDNS_HOPS = 255
 
 type Seen = dict[str, object]
 # A command line argument: its name or flag, and the keywords of
-# add_argument.
+# add_argument, which takes them as Any: a type, a default, an action.
 type Argument = tuple[str, dict[str, Any]]
 
 
@@ -785,7 +787,7 @@ class WebInterface:
 
     def call(
         self, path: str, method: str, arguments: dict[str, object]
-    ) -> tuple[int, dict[str, Any]]:
+    ) -> tuple[int, JSONObject]:
         """Call ``path``'s ``method`` through the web server's endpoint.
 
         Return ubus's status and the reply's data; a call the session
@@ -886,7 +888,7 @@ class Typist:
         return {"held": held}
 
 
-def _events(response: http.client.HTTPResponse) -> Iterator[tuple[str, Any]]:
+def _events(response: http.client.HTTPResponse) -> Iterator[tuple[str, JSONObject]]:
     """Yield a stream's server-sent events: each one's name and data.
 
     The stream ends when the server closes it.

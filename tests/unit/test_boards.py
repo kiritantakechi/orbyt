@@ -6,12 +6,12 @@ They cover the board descriptions and their schema.
 import json
 import re
 import shutil
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
 from orbyt_tests.model.boards import BOARDS_DIR, Description, load, load_all
-from orbyt_tests.model.data import DataError, read_json
+from orbyt_tests.model.data import DataError, JSONObject, read_json
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -39,19 +39,19 @@ def test_an_unknown_board_names_the_known_ones() -> None:
         load("r9s")
 
 
-def _no_cpu(description: dict[str, Any]) -> None:
+def _no_cpu(description: JSONObject) -> None:
     del description["cpu"]
 
 
-def _cores_in_words(description: dict[str, Any]) -> None:
+def _cores_in_words(description: JSONObject) -> None:
     description["soc"]["cores"][0] = "little"
 
 
-def _an_id(description: dict[str, Any]) -> None:
+def _an_id(description: JSONObject) -> None:
     description["id"] = "r6s"
 
 
-def _two_wan_ports(description: dict[str, Any]) -> None:
+def _two_wan_ports(description: JSONObject) -> None:
     description["ports"][0]["role"] = "wan"
 
 
@@ -66,7 +66,7 @@ def _two_wan_ports(description: dict[str, Any]) -> None:
     ids=["missing field", "wrong type", "id in the file", "two WAN ports"],
 )
 def test_a_broken_description_is_refused(
-    tmp_path: Path, breakage: Callable[[dict[str, Any]], None], field: str
+    tmp_path: Path, breakage: Callable[[JSONObject], None], field: str
 ) -> None:
     boards = tmp_path / "boards"
     shutil.copytree(BOARDS_DIR, boards)

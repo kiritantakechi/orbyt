@@ -19,7 +19,7 @@ import os
 import re
 import shutil
 import subprocess
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 import pytest
 import yaml
@@ -28,7 +28,7 @@ from orbyt_tests import spec
 from orbyt_tests.device.state import differences
 from orbyt_tests.model import git
 from orbyt_tests.model.boards import load_all
-from orbyt_tests.model.data import read_json, write_json
+from orbyt_tests.model.data import JSONObject, read_json, write_json
 from orbyt_tests.model.outputs import MANIFEST_FILE, Manifest
 from orbyt_tests.model.repository import REPO_DIR
 
@@ -276,9 +276,9 @@ def _github(tmp_path: Path, *, branch_commits: int = 0) -> tuple[Path, Path]:
     return origin, clone
 
 
-def _bump_steps() -> list[dict[str, Any]]:
+def _bump_steps() -> list[JSONObject]:
     return cast(
-        "list[dict[str, Any]]",
+        "list[JSONObject]",
         yaml.safe_load((WORKFLOWS / "bump.yml").read_text(encoding="utf-8"))["jobs"][
             "bump"
         ]["steps"],
@@ -613,14 +613,14 @@ def test_the_report_goes_below_the_pull_request_s_text(
     assert text.read_text(encoding="utf-8") == expected
 
 
-def _build_jobs() -> dict[str, Any]:
+def _build_jobs() -> JSONObject:
     return cast(
-        "dict[str, Any]",
+        "JSONObject",
         yaml.safe_load((WORKFLOWS / "build.yml").read_text(encoding="utf-8"))["jobs"],
     )
 
 
-def _needs(job: dict[str, Any]) -> list[str]:
+def _needs(job: JSONObject) -> list[str]:
     needs = job.get("needs", [])
     return [needs] if isinstance(needs, str) else list(needs)
 

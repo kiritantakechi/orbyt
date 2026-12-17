@@ -11,14 +11,14 @@ import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, cast
+from typing import cast
 
 import pytest
 import yaml
 
 from orbyt_tests import spec
 from orbyt_tests.model.boards import BOARDS_DIR, Board, Description, load_all
-from orbyt_tests.model.data import read_json, write_json
+from orbyt_tests.model.data import JSONObject, read_json, write_json
 from orbyt_tests.model.outputs import (
     MANIFEST_FILE,
     TOOLCHAIN_FILE,
@@ -173,7 +173,7 @@ def test_every_board_goes_through_the_pipeline() -> None:
         check=True,
     ).stdout
     assert json.loads(listed) == [board.id for board in load_all()]
-    jobs = cast("dict[str, Any]", yaml.safe_load(WORKFLOW.read_text(encoding="utf-8")))[
+    jobs = cast("JSONObject", yaml.safe_load(WORKFLOW.read_text(encoding="utf-8")))[
         "jobs"
     ]
     # host-toolchain lists the boards, as just boards prints them...

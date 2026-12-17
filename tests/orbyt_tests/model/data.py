@@ -8,7 +8,7 @@ problem. See module-boundaries D7.
 """
 
 import tomllib
-from typing import TYPE_CHECKING, get_origin
+from typing import TYPE_CHECKING, Any, get_origin
 
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
@@ -16,6 +16,12 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 type Location = tuple[int | str, ...]
+# A JSON object read without a schema, as json.loads and yaml.safe_load
+# give it: its values nest to any depth and a caller reads them by key,
+# which no annotation short of a schema describes. Hence Any, here and
+# nowhere else for JSON; a mapping whose values nobody reads into is
+# dict[str, object].
+type JSONObject = dict[str, Any]
 
 
 class DataError(ValueError):

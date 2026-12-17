@@ -18,7 +18,7 @@ import shutil
 import subprocess
 import tarfile
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -29,7 +29,7 @@ from orbyt_tests.device.paths import CRONTAB, scratch
 from orbyt_tests.device.storage import MOUNT, wait_mounted
 from orbyt_tests.device.trust import trust_ca, trust_keys
 from orbyt_tests.model.boards import load_all
-from orbyt_tests.model.data import read_json, write_json
+from orbyt_tests.model.data import JSONObject, read_json, write_json
 from orbyt_tests.model.keys import RELEASE
 from orbyt_tests.model.outputs import RELEASE_FILE, Manifest, Release, Stamp
 from orbyt_tests.model.poll import holds, until
@@ -738,7 +738,7 @@ def test_another_board_s_build_is_refused(
     assert tag not in stand_in.kept()
 
 
-def _settled(router: Router) -> dict[str, Any] | None:
+def _settled(router: Router) -> JSONObject | None:
     """Return the releases' page once no sync runs.
 
     None while one does.

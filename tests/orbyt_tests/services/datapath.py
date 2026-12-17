@@ -17,7 +17,7 @@ import time
 from collections import defaultdict
 from dataclasses import dataclass, field
 from functools import partial
-from typing import TYPE_CHECKING, Any, Self, cast
+from typing import TYPE_CHECKING, Self, cast
 
 from orbyt_tests.device.arguments import command_lines
 from orbyt_tests.device.paths import health_check, scratch
@@ -42,6 +42,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
     from orbyt_tests.device.router import Router
+    from orbyt_tests.model.data import JSONObject
     from orbyt_tests.sandbox.isp import ISP, Session
     from orbyt_tests.sandbox.net import Netns, Network
 
@@ -298,7 +299,7 @@ def native_api(
     return int(status), body
 
 
-def tc_programs(router: Router, device: str) -> list[dict[str, Any]]:
+def tc_programs(router: Router, device: str) -> list[JSONObject]:
     """Return bpftool's records of ``device``'s tc hook programs.
 
     The records are in run order.
@@ -308,7 +309,7 @@ def tc_programs(router: Router, device: str) -> list[dict[str, Any]]:
     id ("prog_id" on tcx, "id" on clsact).
     """
     (shown,) = json.loads(router.run(f"bpftool -j net show dev {device}"))
-    return cast("list[dict[str, Any]]", shown["tc"])
+    return cast("list[JSONObject]", shown["tc"])
 
 
 def hooks(router: Router, device: str) -> dict[str, list[str]]:
@@ -374,12 +375,12 @@ def as_lifeline(router: Router, name: str) -> str:
     return path
 
 
-def interface(router: Router, name: str) -> dict[str, Any]:
+def interface(router: Router, name: str) -> JSONObject:
     """Return netifd's status of a logical interface."""
-    return cast("dict[str, Any]", json.loads(router.run(f"ifstatus {name}")))
+    return cast("JSONObject", json.loads(router.run(f"ifstatus {name}")))
 
 
-def is_wan6_settled(status: dict[str, Any]) -> bool:
+def is_wan6_settled(status: JSONObject) -> bool:
     """Return whether wan6 holds the delegated prefix and a WAN address.
 
     The address is odhcp6c's, in the prefix the ISP advertises.
@@ -391,7 +392,7 @@ def is_wan6_settled(status: dict[str, Any]) -> bool:
     )
 
 
-def is_wan6_steady(status: dict[str, Any]) -> bool:
+def is_wan6_steady(status: JSONObject) -> bool:
     """Return whether wan6 has settled and been up WAN6_STEADY s.
 
     Settled is not enough: wan6 can go down and up once more after it
@@ -460,7 +461,7 @@ def _session(router: Router, isp: ISP, other_than: Session | None) -> Session | 
     shown = router.try_run("ifstatus wan")
     if shown is None:
         return None
-    status = cast("dict[str, Any]", json.loads(shown))
+    status = cast("JSONObject", json.loads(shown))
     addresses = status.get("ipv4-address") or []
     if not status.get("up") or not addresses:
         return None

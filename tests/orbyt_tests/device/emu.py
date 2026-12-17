@@ -12,7 +12,7 @@ import threading
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from pexpect import TIMEOUT
 
@@ -26,6 +26,8 @@ if TYPE_CHECKING:
 
     from labgrid import Target
     from labgrid.driver import QEMUDriver
+
+    from orbyt_tests.model.data import JSONObject
 
 # QEMU's own account of the machine, beside the console log: its
 # watchdog's actions and the shutdowns it is asked for, with the time,
@@ -282,7 +284,7 @@ class Emulator:
 
         Return 0 for none.
         """
-        blocks = cast("list[dict[str, Any]]", self.qemu.monitor_command("query-block"))
+        blocks = cast("list[JSONObject]", self.qemu.monitor_command("query-block"))
         # A device's qdev is its id, or its QOM path, which holds the
         # id.
         (disk,) = (

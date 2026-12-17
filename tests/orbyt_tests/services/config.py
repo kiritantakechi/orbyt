@@ -16,7 +16,7 @@ import os
 import re
 import subprocess
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Self, cast
+from typing import TYPE_CHECKING, Self, cast
 
 from orbyt_tests.model import git, process
 from orbyt_tests.model.repository import REPO_DIR
@@ -24,6 +24,8 @@ from orbyt_tests.model.repository import REPO_DIR
 if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
+
+    from orbyt_tests.model.data import JSONObject
 
 SCRIPTS = REPO_DIR / "scripts"
 # The uci templates of the private repository's skeleton.
@@ -112,17 +114,17 @@ class ConfigRepository:
         ).stdout
         (self.directory / name).write_bytes(encrypted)
 
-    def write_secrets(self, secrets: dict[str, Any]) -> None:
+    def write_secrets(self, secrets: JSONObject) -> None:
         """Replace the secrets.
 
         YAML is JSON's superset: JSON goes in as it is.
         """
         self._encrypt("secrets/secrets.enc.yaml", json.dumps(secrets).encode())
 
-    def read_secrets(self) -> dict[str, Any]:
+    def read_secrets(self) -> JSONObject:
         """Return the secrets as committed, decrypted."""
         return cast(
-            "dict[str, Any]",
+            "JSONObject",
             json.loads(
                 process.run(
                     *("sops", "decrypt", "--output-type", "json"),

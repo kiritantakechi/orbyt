@@ -16,7 +16,7 @@ import os
 import re
 import subprocess
 from collections import Counter
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 import pytest
 import yaml
@@ -34,6 +34,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from orbyt_tests.device.router import Router
+    from orbyt_tests.model.data import JSONObject
     from orbyt_tests.model.outputs import Manifest
 
 CAPABILITY = "build/ci"
@@ -67,25 +68,23 @@ PROFILE_COMMANDS = re.compile(
 )
 
 
-def _workflow(path: Path = WORKFLOW) -> dict[str, Any]:
-    return cast("dict[str, Any]", yaml.safe_load(path.read_text(encoding="utf-8")))
+def _workflow(path: Path = WORKFLOW) -> JSONObject:
+    return cast("JSONObject", yaml.safe_load(path.read_text(encoding="utf-8")))
 
 
-def _triggers(path: Path = WORKFLOW) -> dict[str, Any]:
+def _triggers(path: Path = WORKFLOW) -> JSONObject:
     """Return a workflow's events, its key ``on``.
 
     YAML 1.1 reads the key as true.
     """
-    return cast(
-        "dict[str, Any]", yaml.safe_load(path.read_text(encoding="utf-8"))[True]
-    )
+    return cast("JSONObject", yaml.safe_load(path.read_text(encoding="utf-8"))[True])
 
 
-def _step(job: dict[str, Any], name: str) -> dict[str, Any]:
+def _step(job: JSONObject, name: str) -> JSONObject:
     return next(step for step in job["steps"] if step.get("name") == name)
 
 
-def _runs(job: dict[str, Any]) -> list[str]:
+def _runs(job: JSONObject) -> list[str]:
     """Return the commands a job runs, in order.
 
     A step that uses one of the repository's own actions runs that
@@ -614,7 +613,7 @@ def _action_files() -> list[Path]:
     return [*sorted(WORKFLOWS.glob("*.yml")), *sorted(ACTIONS.glob("*/action.yml"))]
 
 
-def _dependabot(ecosystem: str) -> dict[str, Any]:
+def _dependabot(ecosystem: str) -> JSONObject:
     """Return what Dependabot updates of one package ecosystem."""
     config = yaml.safe_load(DEPENDABOT.read_text(encoding="utf-8"))
     (update,) = [
@@ -622,7 +621,7 @@ def _dependabot(ecosystem: str) -> dict[str, Any]:
         for update in config["updates"]
         if update["package-ecosystem"] == ecosystem
     ]
-    return cast("dict[str, Any]", update)
+    return cast("JSONObject", update)
 
 
 @spec(CAPABILITY, "Every action pinned to a commit", "Actions the workflows use")
@@ -783,7 +782,7 @@ def test_every_job_that_emulates_takes_the_run_s_emulator(tmp_path: Path) -> Non
     assert sorted(key for _, key in left) == ["emulator-new", "toolchain-1"]
 
 
-def _prepares_its_runner(job: dict[str, Any]) -> bool:
+def _prepares_its_runner(job: JSONObject) -> bool:
     """Return whether a job prepares its runner.
 
     Preparing the runner makes the work volume.

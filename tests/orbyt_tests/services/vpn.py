@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from collections.abc import Generator, Sequence
 
     from orbyt_tests.device.router import Router
+    from orbyt_tests.model.data import JSONObject
     from orbyt_tests.sandbox.net import Netns, Network
     from orbyt_tests.services.datapath import Online
 
@@ -171,8 +172,8 @@ def _headscale(network: Network, *args: str) -> Any:  # noqa: ANN401 # JSON
     return json.loads(output) if output.strip() else None
 
 
-def _nodes(network: Network) -> list[dict[str, Any]]:
-    return cast("list[dict[str, Any]]", _headscale(network, "nodes", "list") or [])
+def _nodes(network: Network) -> list[JSONObject]:
+    return cast("list[JSONObject]", _headscale(network, "nodes", "list") or [])
 
 
 def _node(network: Network, name: str) -> int:
@@ -207,12 +208,12 @@ def clear(network: Network) -> None:
         _headscale(network, "nodes", "delete", identifier, "--force")
 
 
-def _user(network: Network) -> dict[str, Any]:
+def _user(network: Network) -> JSONObject:
     """Return the tailnet's user, made first if headscale has none."""
-    users = cast("list[dict[str, Any]]", _headscale(network, "users", "list") or [])
+    users = cast("list[JSONObject]", _headscale(network, "users", "list") or [])
     if not any(user["name"] == TAILNET_USER for user in users):
         _headscale(network, "users", "create", TAILNET_USER)
-        users = cast("list[dict[str, Any]]", _headscale(network, "users", "list"))
+        users = cast("list[JSONObject]", _headscale(network, "users", "list"))
     (user,) = (user for user in users if user["name"] == TAILNET_USER)
     return user
 
