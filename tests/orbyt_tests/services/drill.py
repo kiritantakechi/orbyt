@@ -160,7 +160,7 @@ class Drill:
         self.repository = repository
         self.pushed.update(pushed)
 
-    def configuration_kept(self) -> bool:
+    def is_configuration_kept(self) -> bool:
         """Return whether every recorded command prints as it did.
 
         That is what it printed for the push.
@@ -261,7 +261,7 @@ class Drill:
         # rolls back after the boot limit.
         rolled_back = re.compile(rf"Bootlimit \({BOOT_LIMIT}\) exceeded")
 
-        def ended() -> bool:
+        def has_ended() -> bool:
             if rolled_back.search(console.text(since)):
                 return True
             status = _status(router)
@@ -271,7 +271,7 @@ class Drill:
             )
 
         until(
-            ended,
+            has_ended,
             timeout=DRILL_TIMEOUT,
             every=5,
             what=f"end of the drill of {tag}, confirmed or rolled back",

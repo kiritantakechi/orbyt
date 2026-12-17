@@ -349,7 +349,7 @@ def test_shares_go_with_the_data_disk_whatever_runs_on_its_unmount(
     )
 
 
-def _offered(router: Router, share: str) -> bool:
+def _is_offered(router: Router, share: str) -> bool:
     """Return whether a reloaded ksmbd offers ``share``."""
     router.run("/etc/init.d/ksmbd reload")
     return f"[{share}]" in router.run(f"cat {KSMBD_CONF}").splitlines()
@@ -375,10 +375,10 @@ def test_a_share_within_nested_mount_points_waits_for_both(sharing: Online) -> N
         f" && mount -t tmpfs outer {OUTER} && mkdir -p {INNER}"
     )
     try:
-        assert not _offered(router, NESTED_SHARE)
+        assert not _is_offered(router, NESTED_SHARE)
         # Both mounted, it is offered.
         router.run(f"mount -t tmpfs inner {INNER} && mkdir -p {INNER}/share")
-        assert _offered(router, NESTED_SHARE)
+        assert _is_offered(router, NESTED_SHARE)
     finally:
         router.run(
             f"umount {INNER} 2>/dev/null; umount {OUTER};"

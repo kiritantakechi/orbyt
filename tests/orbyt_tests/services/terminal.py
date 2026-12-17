@@ -109,7 +109,7 @@ def wait_served(online: Online, *, old: int | None = None) -> None:
     """
     router = online.router
 
-    def served() -> bool:
+    def is_served() -> bool:
         pid = daemon(router)
         if pid is None or pid == old:
             return False
@@ -120,7 +120,7 @@ def wait_served(online: Online, *, old: int | None = None) -> None:
         return seen["session"] == "reached"
 
     until(
-        served,
+        is_served,
         timeout=SERVED_TIMEOUT,
         what="a terminal served",
         notes=lambda: [router.log(SERVICE)],

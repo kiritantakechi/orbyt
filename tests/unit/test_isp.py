@@ -31,7 +31,7 @@ if TYPE_CHECKING:
 UP_TIMEOUT = 30
 
 
-def _in_pool(address: str) -> bool:
+def _is_in_pool(address: str) -> bool:
     offset = int(ipaddress.IPv4Address(address)) - int(
         ipaddress.IPv4Address(POOL_START)
     )
@@ -104,7 +104,7 @@ def test_dial_gets_a_pool_address_and_a_prefix(
     dial: Callable[[], Dial], isp: ISP
 ) -> None:
     session = dial()
-    assert _in_pool(session.address)
+    assert _is_in_pool(session.address)
     assert isp.session(session.address).interface.startswith("ppp")
     assert session.offer() == {"prefix": str(DELEGATED_PREFIX), "dns": [RESOLVER[1]]}
 
@@ -115,7 +115,7 @@ def test_redial_gets_a_different_address(dial: Callable[[], Dial], isp: ISP) -> 
     first.ended()
     second = dial()
     assert second.address != first.address
-    assert _in_pool(second.address)
+    assert _is_in_pool(second.address)
 
 
 def test_wrong_password_is_refused(dialer: Netns) -> None:

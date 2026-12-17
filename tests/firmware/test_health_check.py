@@ -284,7 +284,7 @@ def test_a_switch_written_during_the_checks_stays(router: Router) -> None:
         other,
         "1",
     )
-    assert not router.logged("is confirmed", by="orbyt-healthcheck")
+    assert not router.has_logged("is confirmed", by="orbyt-healthcheck")
     assert router.boot_id() == previous_boot
 
 
@@ -299,7 +299,7 @@ def test_confirmed_failure_only_records(router: Router) -> None:
     previous_boot = router.boot_id()
     assert _check(router)["result"] == "fail"
     assert router.boot_id() == previous_boot
-    assert router.logged("is unhealthy: demo", by="orbyt-healthcheck")
+    assert router.has_logged("is unhealthy: demo", by="orbyt-healthcheck")
 
 
 @spec(
@@ -333,7 +333,7 @@ def test_a_confirmation_that_cannot_be_written_is_a_failure(router: Router) -> N
     assert (result["result"], result["failed"]) == ("fail", ["confirm"])
     assert router.boot_id() == previous_boot
     assert getenv(router, "upgrade_available") == "1"
-    assert not router.logged("is confirmed", by="orbyt-healthcheck")
+    assert not router.has_logged("is confirmed", by="orbyt-healthcheck")
 
 
 @spec(CAPABILITY, "Slot status query", "Query status")
@@ -363,10 +363,10 @@ def test_the_checks_ask_for_no_module_without_the_wan(router: Router) -> None:
         router.run(marked(CHECKS, HONK_HOLDS_THE_WAN))
         router.run(marked(SURELY_ASKS, f"ip link show dev {WAN_DEVICE} || :"))
         requests = requested()
-    assert any(request.asked_by(SURELY_ASKS) for request in requests), requests
+    assert any(request.was_asked_by(SURELY_ASKS) for request in requests), requests
     asked = [
         request.arguments
         for request in requests
-        if request.asked_by(CHECKS) and DEVICE_MODULE in request.arguments
+        if request.was_asked_by(CHECKS) and DEVICE_MODULE in request.arguments
     ]
     assert asked == [], requests

@@ -348,14 +348,14 @@ class Emulator:
         # The drive is free once the disk device has let it go, which
         # QEMU finishes a little after the device is gone.
         until(
-            lambda: not self._drive_in_use(name),
+            lambda: not self._is_drive_in_use(name),
             timeout=UNPLUG_TIMEOUT,
             every=0.2,
             what=f"unplug of {name}",
         )
         self.qemu.monitor_command("blockdev-del", {"node-name": name})
 
-    def _drive_in_use(self, name: str) -> bool:
+    def _is_drive_in_use(self, name: str) -> bool:
         """Return whether a block backend still holds drive ``name``."""
         blocks = self.qemu.monitor_command("query-block")
         return any(

@@ -92,7 +92,7 @@ def test_an_upgrade_leaves_no_example(services: DDNS) -> None:
 
 @spec(CAPABILITY, "The WAN's addresses in DNS", "Records after dialing in")
 def test_both_records_hold_the_wan_s_addresses(services: DDNS) -> None:
-    assert services.current()
+    assert services.is_current()
     assert set(ddns.updaters(services.router)) == set(ddns.SERVICES)
 
 
@@ -251,16 +251,16 @@ def test_the_page_s_backend_lists_the_services(services: DDNS) -> None:
     assert router.returncode(f"[ -s {CATALOGUE} ]") == 0
     addresses = ddns.wan_addresses(services.online)
 
-    def listed() -> bool:
+    def is_listed() -> bool:
         state = ddns.status(router)
         return set(state) == set(ddns.SERVICES) and all(
             isinstance(state[name].get("pid"), int)
-            and ddns.same(str(state[name].get("ip")), addresses[kind])
+            and ddns.is_same(str(state[name].get("ip")), addresses[kind])
             for name, kind in ddns.SERVICES.items()
         )
 
     until(
-        listed,
+        is_listed,
         timeout=ddns.UPDATE_TIMEOUT,
         what="services listed with their records' addresses",
         notes=lambda: [f"status: {ddns.status(router)}"],

@@ -212,7 +212,7 @@ def test_the_token_s_files_are_root_s_alone(certificate: Certs) -> None:
 def _issue_anew(certificate: Certs) -> None:
     """Start an issuance from nothing, as the first one was."""
     router = certificate.router
-    assert not certs.running(router)
+    assert not certs.is_running(router)
     router.run(f"rm -rf {certs.STATE} && {certs.RENEW} >/dev/null")
 
 

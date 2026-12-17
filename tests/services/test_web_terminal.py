@@ -94,7 +94,7 @@ def _calls(terminal_id: str) -> dict[str, dict[str, object]]:
     }
 
 
-def _gone(router: Router, terminal_id: str, shells: set[int]) -> bool:
+def _is_gone(router: Router, terminal_id: str, shells: set[int]) -> bool:
     """Return whether a terminal and its shell's processes are gone."""
     return terminal_id not in terminal.terminals(router) and not terminal.running(
         router, shells
@@ -224,7 +224,7 @@ def test_a_terminal_ends_with_its_page(served: Online, logged_in: str) -> None:
         status, _ = router.ubus(logged_in, ORBYT_TERMINAL, "close", {"id": terminal_id})
         assert status == 0
         until(
-            lambda: _gone(router, terminal_id, shells),
+            lambda: _is_gone(router, terminal_id, shells),
             timeout=END_TIMEOUT,
             what="the closed terminal gone",
         )
@@ -236,7 +236,7 @@ def test_a_terminal_ends_with_its_page(served: Online, logged_in: str) -> None:
             assert answer.startswith(EVENT_STREAM), answer
         assert terminal_id in terminal.terminals(router)
         until(
-            lambda: _gone(router, terminal_id, shells),
+            lambda: _is_gone(router, terminal_id, shells),
             timeout=UNFOLLOWED + END_TIMEOUT,
             what="the terminal left gone",
         )

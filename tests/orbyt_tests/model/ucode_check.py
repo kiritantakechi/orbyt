@@ -46,7 +46,7 @@ class Source:
 
 
 def _is_ucode(name: str) -> bool:
-    """Tell whether the repository file ``name`` is ucode."""
+    """Return whether the repository file ``name`` is ucode."""
     if name.endswith((".uc", ".ut")) or RPCD_PLUGINS in name:
         return True
     if not name.startswith(DEVICE_CODE):
@@ -103,8 +103,8 @@ def _module_dirs() -> list[Path]:
     )
 
 
-def _in_repository(module: str, directories: list[Path]) -> bool:
-    """Tell whether ``module`` is one of the repository's own."""
+def _is_in_repository(module: str, directories: list[Path]) -> bool:
+    """Return whether ``module`` is one of the repository's own."""
     relative = module.replace(".", "/") + ".uc"
     return any((directory / relative).is_file() for directory in directories)
 
@@ -123,7 +123,7 @@ def write_stand_ins(
     exported: dict[str, set[str]] = {}
     for source in found:
         for module, names in imports(source.path.read_text(encoding="utf-8")):
-            if module.startswith(".") or _in_repository(module, directories):
+            if module.startswith(".") or _is_in_repository(module, directories):
                 continue
             exported.setdefault(module, set()).update(names)
     for module, names in exported.items():

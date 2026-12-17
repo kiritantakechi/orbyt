@@ -379,7 +379,7 @@ def interface(router: Router, name: str) -> dict[str, Any]:
     return cast("dict[str, Any]", json.loads(router.run(f"ifstatus {name}")))
 
 
-def wan6_settled(status: dict[str, Any]) -> bool:
+def is_wan6_settled(status: dict[str, Any]) -> bool:
     """Return whether wan6 holds the delegated prefix and a WAN address.
 
     The address is odhcp6c's, in the prefix the ISP advertises.
@@ -391,16 +391,16 @@ def wan6_settled(status: dict[str, Any]) -> bool:
     )
 
 
-def wan6_steady(status: dict[str, Any]) -> bool:
+def is_wan6_steady(status: dict[str, Any]) -> bool:
     """Return whether wan6 has settled and been up WAN6_STEADY s.
 
     Settled is not enough: wan6 can go down and up once more after it
     settled, and its uptime starts again with that.
     """
-    return wan6_settled(status) and int(status.get("uptime", 0)) >= WAN6_STEADY
+    return is_wan6_settled(status) and int(status.get("uptime", 0)) >= WAN6_STEADY
 
 
-def iface_hotplug_running(lines: str) -> bool:
+def is_iface_hotplug_running(lines: str) -> bool:
     """Return whether an interface event's hotplug handlers run.
 
     ``lines`` is every process's command line, one a line.
@@ -686,7 +686,7 @@ class Online:
             what="einat's firewall rules",
         )
         until(
-            lambda: wan6_steady(interface(self.router, "wan6")),
+            lambda: is_wan6_steady(interface(self.router, "wan6")),
             timeout=ONLINE_TIMEOUT,
             what=f"delegated prefix and the ISP's advertisement for {WAN6_STEADY} s",
             notes=lambda: [self.router.run("ifstatus wan6")],
@@ -694,7 +694,7 @@ class Online:
         self._wait_hotplug()
         for name in LAN_CLIENTS:
             until(
-                lambda n=name: self._lan_ready(n),
+                lambda n=name: self._is_lan_ready(n),
                 timeout=ONLINE_TIMEOUT,
                 what=f"{name} addresses and routes",
                 every=3,
@@ -707,14 +707,14 @@ class Online:
         """
         quiet = 0
 
-        def done() -> bool:
+        def is_done() -> bool:
             nonlocal quiet
-            running = iface_hotplug_running(command_lines(self.router))
+            running = is_iface_hotplug_running(command_lines(self.router))
             quiet = 0 if running else quiet + 1
             return quiet >= QUIET_POLLS
 
         until(
-            done,
+            is_done,
             timeout=ONLINE_TIMEOUT,
             what="the interface events' hotplug handlers done",
             notes=lambda: [
@@ -724,7 +724,7 @@ class Online:
             ],
         )
 
-    def _lan_ready(self, name: str) -> bool:
+    def _is_lan_ready(self, name: str) -> bool:
         """Return whether a LAN client is ready.
 
         A client is ready once it is set up and the router knows it.
@@ -767,7 +767,7 @@ class Online:
             for name in LAN_CLIENTS
             for command in CLIENT_STATE
         ]
-        if self.router.reachable():
+        if self.router.is_reachable():
             parts += [
                 _part(f"router$ {command}", partial(self.router.try_run, command))
                 for command in ROUTER_STATE
@@ -795,7 +795,7 @@ def wait_proxy(router: Router, *, replacing: str = "") -> None:
     killed leaves its table behind (fail-closed) without a queue.
     """
 
-    def up() -> bool:
+    def is_up() -> bool:
         pid = proxy_pid(router)
         return (
             pid not in {"", replacing}
@@ -807,7 +807,7 @@ def wait_proxy(router: Router, *, replacing: str = "") -> None:
             and router.returncode(f"pid={pid}; {QUEUE_OWNED}") == 0
         )
 
-    until(up, timeout=PROXY_TIMEOUT, what="honk's datapath on br-lan and the WAN")
+    until(is_up, timeout=PROXY_TIMEOUT, what="honk's datapath on br-lan and the WAN")
 
 
 def wait_proxy_gone(router: Router) -> None:

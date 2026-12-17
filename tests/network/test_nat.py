@@ -121,7 +121,7 @@ def _inbound_accepted(online: Online) -> int:
     return sum(counts) if counts else -1
 
 
-def _einat_rules(online: Online) -> bool:
+def _has_einat_rules(online: Online) -> bool:
     """Return whether fw4 has einat's rules.
 
     procd hands them over with einat.
@@ -348,7 +348,7 @@ def test_stopping_einat_falls_back_to_masquerade(
     # fw4 reloads without einat's rules a moment later; masquerade then
     # applies.
     until(
-        lambda: not _einat_rules(online),
+        lambda: not _has_einat_rules(online),
         timeout=RECOVERY,
         what="einat's rules withdrawn",
     )

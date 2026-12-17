@@ -106,7 +106,7 @@ def test_the_web_interface_takes_ml_kem(router: Router) -> None:
 )
 def test_ssh_takes_ml_kem_and_sntrup(router: Router) -> None:
     for exchange in SSH_EXCHANGES:
-        assert router.reachable(TIMEOUT, key_exchange=exchange), exchange
+        assert router.is_reachable(TIMEOUT, key_exchange=exchange), exchange
 
 
 # Last: it dials in, and the module then keeps the router.

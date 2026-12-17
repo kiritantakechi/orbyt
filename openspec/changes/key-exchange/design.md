@@ -33,7 +33,7 @@
 
 - The web server: a client on the runner offers X25519MLKEM768 alone (Python's `ssl`, its OpenSSL 3.5) and reads the group agreed.
 - The router's clients: a server on the emulated internet (`orbyt_tests.sandbox.group_echo`), at the Releases stand-in's address on a port of its own, takes X25519MLKEM768 and no other group and answers with the group agreed, with a `Content-Length`: uclient-fetch counts a body that only the close ends as cut, as from openssl's `s_server -www`. uclient-fetch and curl on the router fetch it. The stand-ins themselves keep their defaults (Context).
-- SSH: `Router.reachable` offers one key exchange alone, each of the two in turn.
+- SSH: `Router.is_reachable` offers one key exchange alone, each of the two in turn.
 - The packages: none named for mbedTLS, the three in their OpenSSL builds, and curl reports OpenSSL.
 
 ### D4. ustream-ssl's OpenSSL backend as its mbedTLS backend

@@ -199,8 +199,8 @@ def test_a_module_request_is_recorded_with_who_waited_on_it(
         ModuleRequest("-q -- netdev-pppoe-wan", (("checks", "ip"),)),
         ModuleRequest("-q -- netdev-", (("", "a daemon"), ("checks", "bpftool"))),
     ]
-    assert [request.asked_by("checks") for request in requests] == [True, True]
-    assert [request.asked_by("") for request in requests] == [False, True]
+    assert [request.was_asked_by("checks") for request in requests] == [True, True]
+    assert [request.was_asked_by("") for request in requests] == [False, True]
 
 
 def test_a_marked_command_s_processes_carry_the_mark() -> None:

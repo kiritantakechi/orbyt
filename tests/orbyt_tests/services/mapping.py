@@ -110,14 +110,14 @@ def reached(online: Online, port: int, *, protocol: str = "tcp") -> Seen:
 def wait_carried(online: Online, port: int) -> None:
     """Wait until the internet's connection to a mapped port arrives."""
 
-    def carried() -> bool:
+    def is_carried() -> bool:
         try:
             return dialed(online, port) == "accepted"
         except subprocess.CalledProcessError:
             return False
 
     until(
-        carried,
+        is_carried,
         timeout=CARRIED_TIMEOUT,
         what=f"a connection through port {port}",
         notes=lambda: [

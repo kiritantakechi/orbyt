@@ -176,7 +176,7 @@ def _secrets(
 def _wait_issued(router: Router) -> None:
     """Wait until the pushed certificate is issued and linked."""
     until(
-        lambda: certs.issued(router),
+        lambda: certs.is_issued(router),
         timeout=certs.ISSUE_TIMEOUT,
         what="pushed certificate issued",
         notes=lambda: [router.log(certs.SERVICE)],
@@ -596,7 +596,7 @@ def test_secrets_on_the_device_are_root_s(pushed: Pushed) -> None:
     assert entry == _pwddb_entry(router, reference, added), entry
 
 
-def _tailscale_running(router: Router) -> bool:
+def _is_tailscale_running(router: Router) -> bool:
     status = router.run("tailscale status --json 2>/dev/null || true")
     state: object = json.loads(status).get("BackendState") if status else None
     return state == "Running"
@@ -606,7 +606,7 @@ def _tailscale_running(router: Router) -> bool:
 def test_a_refused_tailscale_login_is_put_back(pushed: Pushed) -> None:
     router = pushed.router
     until(
-        lambda: _tailscale_running(router),
+        lambda: _is_tailscale_running(router),
         timeout=TAILSCALE_TIMEOUT,
         what="tailscale up",
     )
@@ -621,7 +621,7 @@ def test_a_refused_tailscale_login_is_put_back(pushed: Pushed) -> None:
         pushed.repository.discard()
     _assert_put_back(result, "tailscale")
     until(
-        lambda: _tailscale_running(router),
+        lambda: _is_tailscale_running(router),
         timeout=TAILSCALE_TIMEOUT,
         what="tailscale back",
     )
@@ -971,7 +971,7 @@ def test_the_configuration_survives_an_upgrade(
 ) -> None:
     router = pushed.router
     until(
-        lambda: _tailscale_running(router),
+        lambda: _is_tailscale_running(router),
         timeout=TAILSCALE_TIMEOUT,
         what="tailscale up",
     )
@@ -995,7 +995,7 @@ def test_the_configuration_survives_an_upgrade(
     assert router.returncode("/etc/init.d/honk enabled") == 0
     wait_proxy(router)
     until(
-        lambda: _tailscale_running(router),
+        lambda: _is_tailscale_running(router),
         timeout=TAILSCALE_TIMEOUT,
         what="tailscale up",
     )

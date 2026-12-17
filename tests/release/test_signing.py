@@ -284,7 +284,7 @@ def test_the_maintainer_s_keys_sign_a_release(
     assert len(list((keys.keyring / APK_KEYS).iterdir())) == 1
 
 
-def _verified(router: Router, index: Path) -> bool:
+def _is_verified(router: Router, index: Path) -> bool:
     """Return whether the router's apk trusts ``index``'s signature."""
     router.put(index, ON_ROUTER)
     return router.returncode(f"apk verify {ON_ROUTER}") == 0
@@ -293,7 +293,7 @@ def _verified(router: Router, index: Path) -> bool:
 @spec(CAPABILITY, "Indexes and images signed once verified", "Signed package index")
 def test_the_router_reads_the_signed_index(router: Router, signed_repo: Path) -> None:
     # The router trusts the session's release keys alone (conftest).
-    assert _verified(router, signed_repo / INDEX)
+    assert _is_verified(router, signed_repo / INDEX)
     listed = router.run(
         f"apk --repositories-file /dev/null --repository {ON_ROUTER} search kmod-"
     )
@@ -321,7 +321,7 @@ def test_an_index_of_another_key_is_refused(
     router: Router, signed_repo: Path, tmp_path: Path
 ) -> None:
     other = Keys.make(tmp_path / "other", "other")
-    assert not _verified(
+    assert not _is_verified(
         router, other.sign_index(signed_repo / INDEX, tmp_path / "other.adb")
     )
     refused = router.run(
@@ -339,6 +339,8 @@ def test_old_and_new_keys_during_a_rotation(
     new = Keys.make(tmp_path / "new", "new")
     for key in (new.keyring / APK_KEYS).iterdir():
         router.put(key, f"/{APK_KEYS}/{key.name}")
-    assert _verified(router, signed_repo / INDEX)
-    assert _verified(router, new.sign_index(signed_repo / INDEX, tmp_path / "new.adb"))
+    assert _is_verified(router, signed_repo / INDEX)
+    assert _is_verified(
+        router, new.sign_index(signed_repo / INDEX, tmp_path / "new.adb")
+    )
     del release_keys  # the old key, trusted since boot
