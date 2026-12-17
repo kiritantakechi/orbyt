@@ -204,6 +204,8 @@ def test_the_data_disk_mounts_its_subvolumes(
         initialize(router, spare, answer=device(router, spare).removeprefix("/dev/"))
         != 0
     )
+    # Nor a disk that was confirmed, while the data disk is mounted.
+    assert initialize(router, spare) != 0
     assert spare.blank_still
 
 
