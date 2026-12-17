@@ -31,6 +31,8 @@ const ROUTE = /^([0-9]{1,3}\.){3}[0-9]{1,3}\/[0-9]{1,2}$|^[0-9A-Fa-f:]+\/[0-9]{1
 // The default routes, which the exit node's setting advertises.
 const EXIT_ROUTES = [ '0.0.0.0/0', '::/0' ];
 const SERVER = /^(https?:\/\/[A-Za-z0-9.-]+(:[0-9]+)?(\/[A-Za-z0-9._~\/-]*)?)?$/;
+// A login's link, which the page opens: a web address, of no other scheme.
+const LOGIN_URL = /^https?:\/\//;
 // An auth key: printable characters, no space, at most AUTH_KEY_LENGTH of
 // them. The length is counted apart: musl's patterns repeat at most 255 times.
 const AUTH_KEY = /^[[:graph:]]*$/;
@@ -238,7 +240,7 @@ const methods = {
 				running: true,
 				state: status.BackendState,
 				logged_in: logged_in(status),
-				login_url: length(status.AuthURL) ? status.AuthURL : null,
+				login_url: match(status.AuthURL ?? '', LOGIN_URL) ? status.AuthURL : null,
 				log: logged(),
 				tailnet: status.CurrentTailnet?.Name,
 				self: logged_in(status) && status.Self ? node(status.Self) : null,
