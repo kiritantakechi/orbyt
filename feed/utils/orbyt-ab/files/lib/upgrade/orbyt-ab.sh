@@ -57,11 +57,18 @@ orbyt_ab_put_config() {
 }
 
 # orbyt_ab_erofs_size <device>: print the size of the EROFS image the device starts
-# with: blocks (superblock offset 36) shifted by blkszbits (offset 12).
+# with: blocks (superblock offset 36) shifted by blkszbits (offset 12). Fails
+# when the device does not start with one, by the superblock's magic (offset 0,
+# 0xE0F5E1E2), as when it cannot be read: a size of nothing would put the overlay
+# at the device's start.
 orbyt_ab_erofs_size() {
+	orbyt_magic=$(dd if="$1" bs=4 skip=256 count=1 2>/dev/null | hexdump -e '1/4 "%u"')
+	[ "${orbyt_magic}" = 3774210530 ] || return 1
 	orbyt_bits=$(dd if="$1" bs=1 skip=1036 count=1 2>/dev/null | hexdump -e '1/1 "%u"')
 	orbyt_blocks=$(dd if="$1" bs=4 skip=265 count=1 2>/dev/null | hexdump -e '1/4 "%u"')
-	echo "$((orbyt_blocks << orbyt_bits))"
+	orbyt_size=$((orbyt_blocks << orbyt_bits))
+	[ "${orbyt_size}" -gt 0 ] || return 1
+	echo "${orbyt_size}"
 }
 
 # orbyt_ab_check_image <image>: accept only a single-slot upgrade image, a tar of
@@ -139,8 +146,14 @@ EOF
 	fi
 
 	# fstools keeps the overlay after EROFS, rounded up to 64 KiB. Clearing the
-	# start of the old one makes the new system format a fresh overlay.
-	orbyt_overlay=$((($(orbyt_ab_erofs_size "/dev/${orbyt_root_dev}") + 65535) / 65536))
+	# start of the old one makes the new system format a fresh overlay. The size
+	# is read back from the slot: where that is not the image just written,
+	# nothing says where its overlay starts, and nothing is cleared.
+	if ! orbyt_size=$(orbyt_ab_erofs_size "/dev/${orbyt_root_dev}"); then
+		echo "Slot ${orbyt_target} does not start with the EROFS image written to it; slot ${orbyt_running} stays"
+		return 1
+	fi
+	orbyt_overlay=$(((orbyt_size + 65535) / 65536))
 	if ! dd if=/dev/zero of="/dev/${orbyt_root_dev}" bs=64k seek="${orbyt_overlay}" count=16 conv=fsync; then
 		echo "Clearing the overlay of slot ${orbyt_target} failed; slot ${orbyt_running} stays"
 		return 1
