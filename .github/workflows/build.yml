@@ -9,8 +9,9 @@
 #   toolchain-publish: on main, a toolchain the registry lacks, attested
 #   firmware:       per board, the target code only (ci profile: all kmods), unsigned
 #   caches:         of this ref's caches, only the current and newest stay: the
-#                   toolchain, and one download cache and compiler cache per stage;
-#                   on main, the caches of merged or deleted branches go
+#                   toolchain, one download cache, one emulator and one compiler
+#                   cache per stage; on main, the caches of merged or deleted
+#                   branches go
 #   system-test:    per board, the system tests against the shipped image, JUnit
 #                   reports, in parallel emulators (the drill among them, with
 #                   test keys)
