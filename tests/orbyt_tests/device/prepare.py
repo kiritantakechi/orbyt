@@ -264,7 +264,7 @@ def prepare(build: Build, root: Path) -> Path:
     return directory
 
 
-def _current(record: Path) -> bool:
+def _is_current(record: Path) -> bool:
     """Return whether an emulator directory's build still has its files.
 
     The build is the one the directory was made from.
@@ -289,7 +289,7 @@ def _current(record: Path) -> bool:
 def prune(root: Path) -> None:
     """Remove the emulator directories of changed or gone builds."""
     for record in root.glob(f"*/{SOURCE_FILE}"):
-        if not _current(record):
+        if not _is_current(record):
             shutil.rmtree(record.parent)
 
 

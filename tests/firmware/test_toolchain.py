@@ -16,9 +16,9 @@ import pytest
 from orbyt_tests import spec
 from orbyt_tests.model.elf import (
     IDENT,
-    position_dependent,
+    has_text_relocations,
+    is_position_dependent,
     relocations,
-    text_relocations,
 )
 from orbyt_tests.model.repository import REPO_DIR
 from orbyt_tests.sandbox.oci import extract_root
@@ -216,11 +216,13 @@ def test_fortify_headers_implement_level_3(manifest: Manifest) -> None:
 
 @spec(CAPABILITY, "Hardened packages", "Read the image's programs")
 def test_no_program_at_a_fixed_address(image_root: Path) -> None:
-    fixed = [name for name, elf in _elf_files(image_root) if position_dependent(elf)]
+    fixed = [name for name, elf in _elf_files(image_root) if is_position_dependent(elf)]
     assert fixed == []
 
 
 @spec(CAPABILITY, "Hardened packages", "Read the image's dynamic entries")
 def test_no_file_relocates_its_code(image_root: Path) -> None:
-    relocated = [name for name, elf in _elf_files(image_root) if text_relocations(elf)]
+    relocated = [
+        name for name, elf in _elf_files(image_root) if has_text_relocations(elf)
+    ]
     assert relocated == []

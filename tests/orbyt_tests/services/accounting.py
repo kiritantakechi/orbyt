@@ -74,7 +74,7 @@ class Transfer:
     received: int
 
     def holds(self, counted: int) -> bool:
-        """Tell whether a count is this transfer and its headers."""
+        """Return whether a count is this transfer and its headers."""
         return self.received <= counted <= self.sent * (1 + HEADERS)
 
 

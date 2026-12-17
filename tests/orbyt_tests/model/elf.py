@@ -212,7 +212,7 @@ def function(elf: bytes, offset: int) -> str | None:
     return None
 
 
-def position_dependent(elf: bytes) -> bool:
+def is_position_dependent(elf: bytes) -> bool:
     """Return whether an arm64 ELF file is linked at a fixed address.
 
     That is a program built without PIE (``ET_EXEC``). A PIE program, a
@@ -224,7 +224,7 @@ def position_dependent(elf: bytes) -> bool:
     return (machine, kind) == (EM_AARCH64, ET_EXEC)
 
 
-def text_relocations(elf: bytes) -> bool:
+def has_text_relocations(elf: bytes) -> bool:
     """Return whether an arm64 ELF file has its code relocated.
 
     That is relocations in a read-only segment, which its linker marks

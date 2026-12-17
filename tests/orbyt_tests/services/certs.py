@@ -109,7 +109,7 @@ def batch(token: str, *more: str) -> str:
     return config.batch(named(config.skeleton(SERVICE)), {SECRET: token}, *more)
 
 
-def running(router: Router) -> bool:
+def is_running(router: Router) -> bool:
     """Return whether an issuance or renewal runs."""
     return router.returncode(f"pgrep -f {HOOK} >/dev/null") == 0
 
@@ -120,11 +120,11 @@ def serial(router: Router) -> str:
     return shown.strip().removeprefix("serial=")
 
 
-def issued(router: Router) -> bool:
+def is_issued(router: Router) -> bool:
     """Return whether the links lead to a certificate, no run on."""
     return router.returncode(
         f"[ -L {FULLCHAIN} ] && [ -L {KEY} ] && [ -s {FULLCHAIN} ]"
-    ) == 0 and not running(router)
+    ) == 0 and not is_running(router)
 
 
 @dataclass(frozen=True, slots=True)
@@ -200,7 +200,7 @@ class Certs:
     def wait_issued(self) -> None:
         """Wait until the certificate is issued and linked."""
         until(
-            lambda: issued(self.router),
+            lambda: is_issued(self.router),
             timeout=ISSUE_TIMEOUT,
             what="certificate issued and linked",
             notes=lambda: [
@@ -228,9 +228,9 @@ class Certs:
     def run(self) -> None:
         """Run the nightly check now, and wait until it is over."""
         self.router.run(f"{RENEW} >/dev/null")
-        until(lambda: running(self.router), timeout=30, what="check started")
+        until(lambda: is_running(self.router), timeout=30, what="check started")
         until(
-            lambda: not running(self.router),
+            lambda: not is_running(self.router),
             timeout=ISSUE_TIMEOUT,
             what="check over",
             notes=lambda: [self.router.log(SERVICE)],

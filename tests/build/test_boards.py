@@ -503,7 +503,7 @@ def _build_target(tree: Path, board: str) -> None:
         built.touch()
 
 
-def _target_built(tree: Path, board: str) -> bool:
+def _is_target_built(tree: Path, board: str) -> bool:
     """Return whether ``board``'s build and staging dirs are built."""
     return all(
         (tree / top / f"target_{board}" / "built").exists()
@@ -698,7 +698,7 @@ def test_buildbot_mode_keeps_the_toolchain(tmp_path: Path) -> None:
     _check_toolchain(tree, board, CONFIG_BUILDBOT="y")
     assert compiler.exists()
     assert record.read_text(encoding="utf-8") == INPUTS
-    assert _target_built(tree, board)
+    assert _is_target_built(tree, board)
 
 
 @spec(
@@ -717,26 +717,26 @@ def test_each_board_keeps_its_build_with_its_toolchain(tmp_path: Path) -> None:
     # The record names the toolchain alone, so a build in any profile
     # keeps it.
     _check_toolchain(tree, first)
-    assert _target_built(tree, first)
+    assert _is_target_built(tree, first)
     # A toolchain built anew for the board-neutral configuration leaves
     # every board's build alone until that board is built next.
     (tree / "inputs").write_text("5a6b7c8d\n", encoding="utf-8")
     _check_toolchain(tree)
-    assert all(_target_built(tree, board) for board in (first, *others))
+    assert all(_is_target_built(tree, board) for board in (first, *others))
     _check_toolchain(tree, first)
-    assert not _target_built(tree, first)
-    assert all(_target_built(tree, board) for board in others)
+    assert not _is_target_built(tree, first)
+    assert all(_is_target_built(tree, board) for board in others)
     _build_target(tree, first)
     # So does one built anew for another board's build.
     (tree / "inputs").write_text("9e0f1a2b\n", encoding="utf-8")
     for board in others:
         _check_toolchain(tree, board)
-        assert not _target_built(tree, board), board
-        assert _target_built(tree, first), board
+        assert not _is_target_built(tree, board), board
+        assert _is_target_built(tree, first), board
     # A toolchain in another directory, of another GCC version or C
     # library, takes a board's build anew too.
     _check_toolchain(tree, first, toolchain="toolchain-other")
-    assert not _target_built(tree, first)
+    assert not _is_target_built(tree, first)
 
 
 def _recorded_toolchain(tree: Path, inputs: str) -> tuple[Path, Path]:

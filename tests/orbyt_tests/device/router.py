@@ -131,7 +131,7 @@ printf '%s\n' "$record" >>{MODULE_REQUESTS}
 """
 
 
-def _port_open(address: str, port: int) -> bool:
+def _is_port_open(address: str, port: int) -> bool:
     try:
         with socket.create_connection((address, port), timeout=2):
             return True
@@ -178,7 +178,7 @@ class ModuleRequest:
     # and its name.
     askers: tuple[tuple[str, str], ...]
 
-    def asked_by(self, mark: str) -> bool:
+    def was_asked_by(self, mark: str) -> bool:
         """Return whether a process with ``mark`` waited on it."""
         return any(asker == mark for asker, _ in self.askers)
 
@@ -349,7 +349,7 @@ class Router:
             f"root@{self.address}",
         ]
 
-    def reachable(
+    def is_reachable(
         self, timeout: int = REACHABLE_TIMEOUT, *, key_exchange: str = ""
     ) -> bool:
         """Return whether the router takes a new SSH connection in time.
@@ -491,7 +491,7 @@ class Router:
         """
         refused: list[str] = []
 
-        def copied() -> bool:
+        def has_copied() -> bool:
             with local.open("rb") as source:
                 copy = subprocess.run(
                     [*self._ssh(), f"cat > {shlex.quote(remote)}"],
@@ -509,7 +509,7 @@ class Router:
             return copy.returncode == 0
 
         until(
-            copied,
+            has_copied,
             timeout=RECONNECT_TIMEOUT,
             every=2,
             what=f"copy of {local.name} to the router",
@@ -527,7 +527,7 @@ class Router:
         """Wait until the router answers on SSH in any mode."""
         self.disconnect()
         until(
-            lambda: _port_open(self.address, SSH_PORT),
+            lambda: _is_port_open(self.address, SSH_PORT),
             timeout=timeout,
             every=2,
             what=f"SSH at {self.address}:{SSH_PORT}",
@@ -553,7 +553,7 @@ class Router:
         """
         return self.run(f"logread -e {shlex.quote(by)} | tail -n {lines}")
 
-    def logged(self, text: str, *, by: str | None = None) -> bool:
+    def has_logged(self, text: str, *, by: str | None = None) -> bool:
         """Return whether the system log holds ``text`` since the boot.
 
         ``by`` is a pattern of logread's -e that the line matches, such
@@ -567,10 +567,10 @@ class Router:
     ) -> None:
         """Wait until the system log holds ``text``.
 
-        ``by`` narrows the log as ``logged`` does.
+        ``by`` narrows the log as ``has_logged`` does.
         """
         until(
-            lambda: self.logged(text, by=by),
+            lambda: self.has_logged(text, by=by),
             timeout=timeout,
             every=every,
             what=f"{text!r} in the log",

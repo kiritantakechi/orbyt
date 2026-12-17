@@ -399,11 +399,11 @@ def test_the_log_follows_the_data_disk_back(pod: Online, data_disk: Disk) -> Non
     back = f"after the disk came back {time.time_ns()}"
     lines = count()
 
-    def logged() -> bool:
+    def is_logged() -> bool:
         router.run(f"logger -t data-disk-test '{back} {next(lines)}'")
         return router.returncode(f"grep -qF {back!r} {LOG}") == 0
 
-    until(logged, timeout=LOGGED_TIMEOUT, what="a line in the persistent log")
+    until(is_logged, timeout=LOGGED_TIMEOUT, what="a line in the persistent log")
     # As the module's next tests find the disk.
     app.wait_running(router)
 

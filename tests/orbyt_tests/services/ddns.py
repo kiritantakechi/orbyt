@@ -106,7 +106,7 @@ def wan_addresses(online: Online) -> dict[RecordType, str]:
     }
 
 
-def same(one: str, other: str) -> bool:
+def is_same(one: str, other: str) -> bool:
     """Return whether two addresses are one, however each is written."""
     try:
         return ipaddress.ip_address(one) == ipaddress.ip_address(other)
@@ -128,10 +128,10 @@ class DDNS:
         """The router the services run on."""
         return self.online.router
 
-    def current(self) -> bool:
+    def is_current(self) -> bool:
         """Return whether both records hold the WAN's addresses."""
         return all(
-            same(cloudflare.content(self.root, HOST, kind), address)
+            is_same(cloudflare.content(self.root, HOST, kind), address)
             for kind, address in wan_addresses(self.online).items()
         )
 
@@ -151,7 +151,7 @@ class DDNS:
     def wait_current(self) -> None:
         """Wait until both records hold the WAN's addresses."""
         until(
-            self.current,
+            self.is_current,
             timeout=UPDATE_TIMEOUT,
             what="records on the WAN's addresses",
             notes=self.notes,
@@ -160,13 +160,13 @@ class DDNS:
     def restart(self) -> None:
         """Restart the services; forget what the stand-in was asked.
 
-        ``settled`` then tells when each has done its first round.
+        ``is_settled`` then tells when each has done its first round.
         """
         self.router.run(f"rm -f {RUN}/*.nextcheck")
         cloudflare.forget(self.root)
         self.router.run("/etc/init.d/ddns restart")
 
-    def settled(self) -> bool:
+    def is_settled(self) -> bool:
         """Return whether each updater waits for its next check.
 
         Each service's mark is tested by its name, not looked for in a
@@ -181,7 +181,7 @@ class DDNS:
     def wait_settled(self) -> None:
         """Wait until each updater has done its round and waits."""
         until(
-            self.settled,
+            self.is_settled,
             timeout=UPDATE_TIMEOUT,
             what="updaters waiting for their next check",
             notes=self.notes,

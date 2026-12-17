@@ -12,9 +12,9 @@ import pytest
 from orbyt_tests.sandbox.isp import DELEGATED_PREFIX
 from orbyt_tests.services.datapath import (
     WAN6_STEADY,
-    iface_hotplug_running,
-    wan6_settled,
-    wan6_steady,
+    is_iface_hotplug_running,
+    is_wan6_settled,
+    is_wan6_steady,
 )
 
 DELEGATED = frozendict({"address": str(DELEGATED_PREFIX.network_address), "mask": 56})
@@ -34,7 +34,7 @@ LISTING = "sh -c for cmdline in /proc/[0-9]*/cmdline; do tr '\\0' ' ' <$cmdline;
 def test_wan6_settles_with_the_delegation_and_an_advertised_address(
     addresses: list[dict[str, object]],
 ) -> None:
-    assert wan6_settled({"ipv6-prefix": [DELEGATED], "ipv6-address": addresses})
+    assert is_wan6_settled({"ipv6-prefix": [DELEGATED], "ipv6-address": addresses})
 
 
 @pytest.mark.parametrize(
@@ -49,20 +49,20 @@ def test_wan6_settles_with_the_delegation_and_an_advertised_address(
     ids=["no-address", "address-elsewhere", "no-delegation"],
 )
 def test_wan6_has_not_settled_without_both(status: dict[str, object]) -> None:
-    assert not wan6_settled(status)
+    assert not is_wan6_settled(status)
 
 
 def test_wan6_is_steady_once_up_long_enough_settled() -> None:
     settled = {"ipv6-prefix": [DELEGATED], "ipv6-address": [ADVERTISED]}
-    assert wan6_steady({**settled, "uptime": WAN6_STEADY})
+    assert is_wan6_steady({**settled, "uptime": WAN6_STEADY})
     # Settled, but just up again: it went down and up once more, as in
     # run 47518900393 (uptime 1).
-    assert not wan6_steady({**settled, "uptime": 1})
-    assert not wan6_steady({**settled, "uptime": WAN6_STEADY - 1})
+    assert not is_wan6_steady({**settled, "uptime": 1})
+    assert not is_wan6_steady({**settled, "uptime": WAN6_STEADY - 1})
     # Down: netifd reports no uptime.
-    assert not wan6_steady(settled)
+    assert not is_wan6_steady(settled)
     # Up long enough, not settled.
-    assert not wan6_steady({"ipv6-prefix": [], "ipv6-address": [], "uptime": 600})
+    assert not is_wan6_steady({"ipv6-prefix": [], "ipv6-address": [], "uptime": 600})
 
 
 @pytest.mark.parametrize(
@@ -77,4 +77,4 @@ def test_wan6_is_steady_once_up_long_enough_settled() -> None:
 def test_iface_hotplug_handlers_are_told_by_their_command_line(
     lines: str, *, running: bool
 ) -> None:
-    assert iface_hotplug_running(lines) is running
+    assert is_iface_hotplug_running(lines) is running

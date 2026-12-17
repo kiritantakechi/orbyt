@@ -389,14 +389,14 @@ def _kill(router: Router, name: str) -> None:
         ],
     )
 
-    def back() -> bool:
+    def is_back() -> bool:
         if _missing(router, listening, objects):
             return False
         current = router.instances(service).get(instance)
         return current is not None and current.pid not in {None, old}
 
     until(
-        back,
+        is_back,
         timeout=RESPAWN_TIMEOUT,
         every=2,
         what=f"{name} run again, listening and on the bus as before",

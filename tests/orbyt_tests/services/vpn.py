@@ -131,7 +131,7 @@ class WireGuard:
             # Past the limit, both ends as they stand, their private
             # keys hidden by wg.
             until(
-                tunnel.handshaken,
+                tunnel.has_handshaken,
                 timeout=HANDSHAKE_TIMEOUT,
                 what="a WireGuard handshake",
                 notes=lambda: [
@@ -157,7 +157,7 @@ class WireGuard:
         (line,) = self.peer.run("wg", "show", "wg0", "endpoints").splitlines()
         return line.split()[1]
 
-    def handshaken(self) -> bool:
+    def has_handshaken(self) -> bool:
         """Return whether wg-peer has handshaken with the router."""
         handshakes = self.peer.run("wg", "show", "wg0", "latest-handshakes").split()
         return len(handshakes) == 2 and handshakes[1] != "0"  # noqa: PLR2004 # one peer: key, time
@@ -337,13 +337,13 @@ class Tailnet:
         # A route is not yet a path: the first packets wait for the
         # tunnel.
         until(
-            tailnet.reachable,
+            tailnet.is_reachable,
             timeout=TAILSCALE_TIMEOUT,
             what="the router over the tailnet",
         )
         return tailnet
 
-    def reachable(self) -> bool:
+    def is_reachable(self) -> bool:
         """Return whether the router answers.
 
         The probe is ts-peer's tailscale ping.

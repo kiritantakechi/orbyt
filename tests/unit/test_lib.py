@@ -497,7 +497,7 @@ def _github_glob(pattern: str) -> re.Pattern[str]:
 
 
 def _github_reads(patterns: list[str], path: str) -> bool:
-    """Say whether a change to ``path`` runs a workflow, as GitHub does.
+    """Return whether GitHub runs a workflow for a change to ``path``.
 
     The workflow is filtered by ``patterns``.
     """

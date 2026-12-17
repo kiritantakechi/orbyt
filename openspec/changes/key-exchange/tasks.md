@@ -8,7 +8,7 @@
 
 ## 2. Tests and documents (design D3)
 
-- [x] 2.1 `tests/firmware/test_key_exchange.py`; `Router.reachable` with one key exchange; `orbyt_tests.sandbox.group_echo` and `serve_https`'s `groups`; the `system` suite runs the module.
+- [x] 2.1 `tests/firmware/test_key_exchange.py`; `Router.is_reachable` with one key exchange; `orbyt_tests.sandbox.group_echo` and `serve_https`'s `groups`; the `system` suite runs the module.
 - [x] 2.2 `docs/services.md`: the key exchange.
 
   Verify: `just check` and `just unit-test` pass; the system suite passes in CI on both boards.

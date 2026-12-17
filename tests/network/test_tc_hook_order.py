@@ -67,13 +67,13 @@ def _filters(router: Router) -> str:
     return router.run(shown).strip()
 
 
-def _running_anew(router: Router, process: str, old: str) -> bool:
+def _is_running_anew(router: Router, process: str, old: str) -> bool:
     """Return whether one ``process`` runs, and not ``old``."""
     pid = router.run(f"pidof {process} || true")
     return pid not in {"", old} and " " not in pid
 
 
-def _in_order(router: Router) -> bool:
+def _is_in_order(router: Router) -> bool:
     return (
         wan_holds(hooks(router, WAN_DEVICE), *WAN_COMPONENTS)
         and _filters(router) == ""
@@ -122,7 +122,7 @@ def without_tcx(proxy: Online, internet_zone: Online) -> Iterator[Online]:
         yield proxy
     finally:
         _set_tcx(router, "")
-        until(lambda: _in_order(router), timeout=SETTLE, what="qosify on tcx again")
+        until(lambda: _is_in_order(router), timeout=SETTLE, what="qosify on tcx again")
 
 
 @spec(CAPABILITY, "Programs and order on the WAN port", "Check the WAN port")
@@ -183,7 +183,7 @@ def test_the_router_s_direct_traffic_reaches_qosify_after_honk(
     old = router.run("pidof qosify || true")
     router.run("/etc/init.d/qosify restart")
     until(
-        lambda: _running_anew(router, "qosify", old) and _in_order(router),
+        lambda: _is_running_anew(router, "qosify", old) and _is_in_order(router),
         timeout=SETTLE,
         what="qosify anew, after honk",
     )
@@ -223,17 +223,17 @@ def test_order_survives_restarts_and_a_redial(proxy: Online) -> None:
             wait_proxy(router, replacing=old)
         else:
             until(
-                lambda process=process, old=old: _running_anew(router, process, old),
+                lambda process=process, old=old: _is_running_anew(router, process, old),
                 timeout=SETTLE,
                 what=f"{process} running anew",
             )
         until(
-            lambda: _in_order(router),
+            lambda: _is_in_order(router),
             timeout=SETTLE,
             what=f"the order after restarting {step}",
         )
     proxy.redial()
-    until(lambda: _in_order(router), timeout=SETTLE, what="the order after a redial")
+    until(lambda: _is_in_order(router), timeout=SETTLE, what="the order after a redial")
 
 
 @spec(CAPABILITY, "Centralized mark bit allocation", "Overlapping mark configured")

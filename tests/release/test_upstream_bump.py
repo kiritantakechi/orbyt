@@ -1007,10 +1007,10 @@ def test_the_drill_passes(drill: Drill) -> None:
     outcome = drill.run()
     assert outcome.confirmed, outcome
     assert outcome.slot != outcome.base_slot
-    assert drill.configuration_kept(), json.dumps(drill.pushed)
+    assert drill.is_configuration_kept(), json.dumps(drill.pushed)
     upgraded = drill.state()
     drill.install_fresh()
-    assert drill.configuration_kept(), json.dumps(drill.pushed)
+    assert drill.is_configuration_kept(), json.dumps(drill.pushed)
     assert differences(upgraded, drill.state(), ("upgraded", "fresh")) == []
 
 

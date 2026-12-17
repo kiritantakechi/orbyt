@@ -103,7 +103,7 @@ def _logged_in(router: Router) -> dict[str, Any] | None:
     return shown if shown["logged_in"] and shown["state"] == "Running" else None
 
 
-def _logged_out(router: Router) -> bool:
+def _is_logged_out(router: Router) -> bool:
     """Return whether the node is logged out."""
     return not page_answer(router, LUCI_TAILSCALE, "status")["logged_in"]
 
@@ -139,7 +139,7 @@ def test_a_node_logged_in_and_out_from_the_page(trusted_ca: Online) -> None:
             "error": "logged_in"
         }
         assert page_answer(router, LUCI_TAILSCALE, "logout") == {"ok": True}
-        until(lambda: _logged_out(router), timeout=BIND_TIMEOUT, what="the logout")
+        until(lambda: _is_logged_out(router), timeout=BIND_TIMEOUT, what="the logout")
         # With an auth key, at once; the key in no file afterwards and
         # never in the log.
         key = preauth_key(network)
@@ -150,13 +150,13 @@ def test_a_node_logged_in_and_out_from_the_page(trusted_ca: Online) -> None:
         assert key not in router.run("logread")
         # What is not a control server's address is refused.
         assert page_answer(router, LUCI_TAILSCALE, "logout") == {"ok": True}
-        until(lambda: _logged_out(router), timeout=BIND_TIMEOUT, what="the logout")
+        until(lambda: _is_logged_out(router), timeout=BIND_TIMEOUT, what="the logout")
         refused = {"server": "file:///etc/passwd", "key": ""}
         assert page_answer(router, LUCI_TAILSCALE, "login", refused) == {
             "error": "login"
         }
     finally:
-        if not _logged_out(router):
+        if not _is_logged_out(router):
             router.run("tailscale logout")
         clear(network)
 
@@ -443,12 +443,12 @@ def test_disconnected_and_connected_from_the_page(
         shown = page_answer(router, LUCI_TAILSCALE, "status")
         assert (shown["state"], shown["logged_in"]) == ("Stopped", True)
         until(
-            lambda: not tailnet.reachable(),
+            lambda: not tailnet.is_reachable(),
             timeout=BIND_TIMEOUT,
             what="the router out of the tailnet",
         )
     finally:
         connected = page_answer(router, LUCI_TAILSCALE, "up")
     assert connected == {"ok": True}
-    until(tailnet.reachable, timeout=BIND_TIMEOUT, what="the router in the tailnet")
+    until(tailnet.is_reachable, timeout=BIND_TIMEOUT, what="the router in the tailnet")
     assert page_answer(router, LUCI_TAILSCALE, "status")["state"] == "Running"

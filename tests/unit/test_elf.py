@@ -34,10 +34,10 @@ from orbyt_tests.model.elf import (
     SYMBOL,
     Relocations,
     function,
+    has_text_relocations,
+    is_position_dependent,
     needed,
-    position_dependent,
     relocations,
-    text_relocations,
 )
 
 # The segment is loaded at an address other than its file offset, as a
@@ -218,24 +218,24 @@ def _typed(kind: int, machine: int = EM_AARCH64) -> bytes:
 
 
 def test_a_program_linked_at_a_fixed_address() -> None:
-    assert position_dependent(_typed(ET_EXEC))
+    assert is_position_dependent(_typed(ET_EXEC))
 
 
 def test_pie_programs_libraries_and_modules_are_not() -> None:
-    assert not position_dependent(_typed(ET_DYN))
-    assert not position_dependent(_typed(ET_REL))
+    assert not is_position_dependent(_typed(ET_DYN))
+    assert not is_position_dependent(_typed(ET_REL))
 
 
 def test_a_file_for_another_machine_is_not_one_of_the_programs() -> None:
-    assert not position_dependent(_typed(ET_EXEC, EM_X86_64))
+    assert not is_position_dependent(_typed(ET_EXEC, EM_X86_64))
 
 
 def test_code_relocated_by_either_mark() -> None:
-    assert text_relocations(_elf(more=((DT_TEXTREL, 0),)))
-    assert text_relocations(_elf(more=((DT_FLAGS, DF_TEXTREL),)))
+    assert has_text_relocations(_elf(more=((DT_TEXTREL, 0),)))
+    assert has_text_relocations(_elf(more=((DT_FLAGS, DF_TEXTREL),)))
 
 
 def test_a_file_that_relocates_only_data_does_not() -> None:
     bind_now = 0x8  # DF_BIND_NOW
-    assert not text_relocations(_elf(rela=(R_AARCH64_RELATIVE,), relr=True))
-    assert not text_relocations(_elf(more=((DT_FLAGS, bind_now),)))
+    assert not has_text_relocations(_elf(rela=(R_AARCH64_RELATIVE,), relr=True))
+    assert not has_text_relocations(_elf(more=((DT_FLAGS, bind_now),)))

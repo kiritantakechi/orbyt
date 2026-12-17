@@ -63,7 +63,7 @@ def _fresh(domain: str = "any.example.net") -> str:
     return f"{uuid.uuid4().hex[:12]}.{domain}"
 
 
-def _cached(online: Online, name: str) -> bool:
+def _is_cached(online: Online, name: str) -> bool:
     """Return whether honk's DNS cache holds ``name``."""
     path = f"/api/v1/dns/cache?name={quote(name)}"
     status, body = native_api(online.client(), online.router.address, path)
@@ -99,7 +99,7 @@ def test_local_names_stay_local(proxy: Online) -> None:
     ipv4_b, _ = proxy.addresses("client-b")
     name = f"client-b.{DEFAULT_DOMAIN}"
     assert _resolve(proxy, name) == {"rcode": 0, "answers": [ipv4_b]}
-    assert not _cached(proxy, name)
+    assert not _is_cached(proxy, name)
 
 
 @spec(
@@ -112,7 +112,7 @@ def test_unknown_local_names_stay_local(proxy: Online) -> None:
     # the WAN's resolvers behind it.
     name = _fresh(DEFAULT_DOMAIN)
     assert _resolve(proxy, name) == {"rcode": NAME_ERROR, "answers": []}
-    assert not _cached(proxy, name)
+    assert not _is_cached(proxy, name)
 
 
 @spec(CAPABILITY, "The LAN's names under internal", "An upgrade from the domain lan")
@@ -143,7 +143,7 @@ def test_an_upgrade_moves_the_lan_s_domain(proxy: Online) -> None:
 def test_external_names_go_through_honk(proxy: Online) -> None:
     name = _fresh()
     assert _resolve(proxy, name) == {"rcode": 0, "answers": [DIRECT_TARGET[0]]}
-    assert _cached(proxy, name)
+    assert _is_cached(proxy, name)
 
 
 @spec(
@@ -160,7 +160,7 @@ def test_external_names_go_through_honk_over_tcp(proxy: Online) -> None:
         "resolve", name, "--server", proxy.router.address, "--tcp"
     )
     assert seen == {"rcode": 0, "answers": [DIRECT_TARGET[0]]}
-    assert _cached(proxy, name)
+    assert _is_cached(proxy, name)
 
 
 @spec(
@@ -174,7 +174,7 @@ def test_the_router_answers_its_own_names(proxy: Online) -> None:
     # router's address to dnsmasq.
     name = f"{DEFAULT_HOSTNAME}.{DEFAULT_DOMAIN}"
     assert _resolve(proxy, name) == {"rcode": 0, "answers": [ROUTER_ADDRESS]}
-    assert not _cached(proxy, name)
+    assert not _is_cached(proxy, name)
 
 
 @spec(

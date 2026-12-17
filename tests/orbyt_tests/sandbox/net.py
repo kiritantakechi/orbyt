@@ -590,7 +590,7 @@ class Netns(AbstractContextManager["Netns"]):
         self._daemons.callback(started.wait)
         self._daemons.callback(started.terminate)
 
-        def ready() -> bool:
+        def is_ready() -> bool:
             if (code := started.poll()) is not None:
                 msg = f"{self.name}: {command[0]} exited with {code} while starting"
                 raise RuntimeError(msg)
@@ -606,7 +606,7 @@ class Netns(AbstractContextManager["Netns"]):
             return False
 
         until(
-            ready,
+            is_ready,
             timeout=DAEMON_READY_TIMEOUT,
             every=0.1,
             what=f"{command[0]} ready in {self.name}",
