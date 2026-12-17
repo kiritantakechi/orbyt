@@ -28,7 +28,7 @@ USE_PROCD=1
 #
 # honk starts at boot while this script is enabled, as daeuniverse's LuCI page
 # switches it. The image ships it disabled, and an upgrade keeps its rc.d links
-# (/lib/upgrade/keep.d/orbyt-config).
+# (/lib/upgrade/keep.d/honk).
 # shellcheck source=../../../utils/orbyt-data/files/lib/functions/orbyt-data.sh
 . /lib/functions/orbyt-data.sh
 # shellcheck source=./honk.sh
