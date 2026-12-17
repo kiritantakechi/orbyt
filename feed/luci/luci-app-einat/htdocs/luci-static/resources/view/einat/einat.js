@@ -19,12 +19,13 @@ const INTERVAL = 5;
 const EPHEMERAL = [ 32768, 60999 ];
 
 // A section of the form map that draws the state with a function of its own,
-// draw(state), and draws it again with each new state.
+// draw(state), and draws it again with each state that differs from the last.
 const Panel = form.AbstractSection.extend({
 	__init__(map, title, draw) {
 		this.super('__init__', [ map, 'panel', title ]);
 		this.draw = draw;
 		this.state = null;
+		this.drawn = null;
 		this.node = null;
 	},
 
@@ -37,6 +38,14 @@ const Panel = form.AbstractSection.extend({
 	},
 
 	update(state) {
+		const read = JSON.stringify(state);
+
+		// A state that reads as the one drawn leaves the panel as it is: what
+		// is selected in it stays, and so does a button whose operation runs.
+		if (read == this.drawn)
+			return;
+
+		this.drawn = read;
 		this.state = state;
 
 		if (this.node)

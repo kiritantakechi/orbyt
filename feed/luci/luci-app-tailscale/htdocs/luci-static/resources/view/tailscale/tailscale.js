@@ -16,7 +16,8 @@
 // operations, then its settings.
 
 // The backend's operations the page calls, each a function that takes its
-// parameters in their order: call.login(server, key).
+// parameters in their order: call.login(server, key). A call that rpcd refuses
+// or that gets no answer in time fails; it answers nothing.
 const call = Object.fromEntries(Object.entries({
 	status: [],
 	login: [ 'server', 'key' ],
@@ -24,7 +25,7 @@ const call = Object.fromEntries(Object.entries({
 	up: [],
 	down: [],
 	set: [ 'hostname', 'routes', 'exit_node', 'accept_routes' ]
-}).map(([ method, params ]) => [ method, rpc.declare({ object: 'luci.tailscale', method, params }) ]));
+}).map(([ method, params ]) => [ method, rpc.declare({ object: 'luci.tailscale', method, params, reject: true }) ]));
 
 const FAILURES = {
 	stopped: _('tailscaled is not running.'),
@@ -49,12 +50,13 @@ const SERVER = /^(https?:\/\/[A-Za-z0-9.-]+(:[0-9]+)?(\/[A-Za-z0-9._~\/-]*)?)?$/
 const EXIT_ROUTES = [ '0.0.0.0/0', '::/0' ];
 
 // A section of the form map that draws the state with a function of its own,
-// draw(state), and draws it again with each new state.
+// draw(state), and draws it again with each state that differs from the last.
 const Panel = form.AbstractSection.extend({
 	__init__(map, title, draw) {
 		this.super('__init__', [ map, 'panel', title ]);
 		this.draw = draw;
 		this.state = null;
+		this.drawn = null;
 		this.node = null;
 	},
 
@@ -67,6 +69,14 @@ const Panel = form.AbstractSection.extend({
 	},
 
 	update(state) {
+		const read = JSON.stringify(state);
+
+		// A state that reads as the one drawn leaves the panel as it is: what
+		// is selected in it stays, and so does a button whose operation runs.
+		if (read == this.drawn)
+			return;
+
+		this.drawn = read;
 		this.state = state;
 
 		if (this.node)
@@ -133,13 +143,23 @@ function field(title, contents, description) {
 	]);
 }
 
+// failed(error): say that an operation's call failed, as done() says the
+// failure an operation answered, with what the call said.
+function failed(error) {
+	ui.addNotification(null, [
+		E('p', {}, [ _('The operation failed.') ]),
+		E('pre', {}, [ error.message ])
+	], 'danger');
+}
+
 // button(role, text, handle, disabled): a button of LuCI's role (action,
-// positive, negative) that shows its spinner while handle() runs.
+// positive, negative) that shows its spinner while handle() runs, and says a
+// call of it that failed.
 function button(role, text, handle, disabled) {
 	return E('button', {
 		'class': `cbi-button cbi-button-${role}`,
 		'disabled': disabled ? '' : null,
-		'click': ui.createHandlerFn(null, handle)
+		'click': ui.createHandlerFn(null, () => Promise.resolve(handle()).catch(failed))
 	}, [ text ]);
 }
 
@@ -182,8 +202,9 @@ function done(result, success) {
 }
 
 // dialog(role, title, body, confirm, run, ready): a modal whose confirming
-// button, of LuCI's role, closes it and runs run(); ready(), when given,
-// enables the button while it holds, as the fields change.
+// button, of LuCI's role, closes it and runs run(), and says a call of it that
+// failed; ready(), when given, enables the button while it holds, as the
+// fields change.
 function dialog(role, title, body, confirm, run, ready) {
 	const go = E('button', {
 		'class': `cbi-button cbi-button-${role} important`,
@@ -191,7 +212,7 @@ function dialog(role, title, body, confirm, run, ready) {
 		'click': () => {
 			ui.hideModal();
 
-			return run();
+			return Promise.resolve(run()).catch(failed);
 		}
 	}, [ confirm ]);
 
@@ -412,13 +433,13 @@ return view.extend({
 	},
 
 	// The settings through tailscale set, once the form holds them; an invalid
-	// field is said by the form's own dialog.
+	// field is said by the form's own dialog, a call that failed as a button's.
 	handleSaveApply() {
 		return this.map.save().then(() => {
 			const get = (option) => this.map.data.get('json', 'settings', option);
 
 			return call.set(get('hostname') ?? '', L.toArray(get('routes')), get('exit_node') == '1', get('accept_routes') == '1')
-				.then((result) => done(result, _('The settings are applied.')));
+				.then((result) => done(result, _('The settings are applied.')), failed);
 		}, () => false);
 	}
 });
