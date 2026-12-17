@@ -57,6 +57,11 @@ api=$(setting api)
 repository=$(setting repository)
 channel=$(setting channel)
 keep=$(setting keep)
+# How many releases stay is a number from 1 up: the current one is among them.
+case "${keep}" in
+	'' | 0* | *[!0-9]*) die "orbyt-sync.main.keep is '${keep}': a number of releases from 1 up" ;;
+	*) ;;
+esac
 device=$(orbyt_sync_device)
 case "${1:-}" in
 	--candidate) channel=candidate ;;

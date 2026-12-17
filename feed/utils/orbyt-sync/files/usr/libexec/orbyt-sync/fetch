@@ -101,7 +101,9 @@ function release(url) {
 	return json(join('', parts));
 }
 
-// asset(found, name, path): download the release's asset name as path.
+// asset(found, name, path): download the release's asset name as path. A piece
+// the disk does not take, a full one say, fails the download by its own cause,
+// not later as a file that does not verify.
 function asset(found, name, path) {
 	let url = filter(map(found.assets ?? [], (a) => a.browser_download_url),
 		(u) => match(u, /[^\/]+$/)?.[0] == name)[0];
@@ -110,15 +112,20 @@ function asset(found, name, path) {
 		fail(`${found.tag_name} has no ${name}`);
 
 	let file;
-	let written = get(url, (data) => file.write(data), () => {
+	let stored;
+	let written = get(url, (data) => stored = stored && file.write(data) != null, () => {
 		file?.close();
 		file = open(path, 'w') ?? fail(`cannot write ${path}`);
+		stored = true;
 	});
 
-	file.close();
+	stored = file.close() && stored;
 
 	if (!written)
 		fail(`downloading ${name} of ${found.tag_name} failed`);
+
+	if (!stored)
+		fail(`cannot write ${path}`);
 }
 
 // image(manifest, device): the upgrade image the manifest names (the manifest helper).
