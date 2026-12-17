@@ -4,6 +4,7 @@
 use std::{
     io::{self, Write as _},
     os::unix::net::UnixDatagram,
+    path::Path,
     process,
 };
 
@@ -16,6 +17,15 @@ const SYSLOG_SOCKET: &str = "/dev/log";
 
 /// The syslog facility of a daemon (`LOG_DAEMON`), shifted into place.
 const FACILITY_DAEMON: u8 = 3 << 3;
+
+/// What a send fails with once the logd its socket was connected to is gone,
+/// as syslog(3) tells it.
+const GONE: [io::ErrorKind; 4] = [
+    io::ErrorKind::ConnectionRefused,
+    io::ErrorKind::ConnectionReset,
+    io::ErrorKind::NotConnected,
+    io::ErrorKind::BrokenPipe,
+];
 
 /// Where a daemon's records go.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,13 +48,30 @@ pub(crate) enum InstallError {
     Installed(#[source] log::SetLoggerError),
 }
 
-fn connect_syslog() -> io::Result<UnixDatagram> {
+fn connect_syslog(path: &Path) -> io::Result<UnixDatagram> {
     let socket = UnixDatagram::unbound()?;
-    socket.connect(SYSLOG_SOCKET)?;
+    socket.connect(path)?;
     // A logd that falls behind drops this daemon's records rather than
     // stopping the daemon.
     socket.set_nonblocking(true)?;
     Ok(socket)
+}
+
+/// Sends `line` through `socket`, which was connected to the system log's
+/// socket at `path`. A logd that was restarted reads a new socket there: the
+/// record that finds the old one gone connects to the new one and is sent
+/// again, as syslog(3) does, so the daemon's later records are not lost.
+fn send_syslog(socket: &UnixDatagram, path: &Path, line: &[u8]) -> io::Result<()> {
+    socket
+        .send(line)
+        .or_else(|error| {
+            if GONE.contains(&error.kind()) {
+                socket.connect(path).and_then(|()| socket.send(line))
+            } else {
+                Err(error)
+            }
+        })
+        .map(drop)
 }
 
 #[derive(Debug)]
@@ -74,7 +101,9 @@ impl Logger {
     pub(crate) fn install(ident: &'static str, logging: Logging) -> Result<(), InstallError> {
         let Logging { sink, level } = logging;
         let target = match sink {
-            Sink::Syslog => Target::Syslog(connect_syslog().map_err(InstallError::Syslog)?),
+            Sink::Syslog => Target::Syslog(
+                connect_syslog(Path::new(SYSLOG_SOCKET)).map_err(InstallError::Syslog)?,
+            ),
             Sink::Stderr => Target::Stderr,
         };
         let logger = Self {
@@ -101,9 +130,11 @@ impl Log for Logger {
         // A record the log cannot take is lost: there is nowhere left to
         // report that, and the daemon must go on serving.
         let _lost = match &self.target {
-            Target::Syslog(socket) => socket
-                .send(syslog_line(self.ident, self.pid, record.level(), record.args()).as_bytes())
-                .map(drop),
+            Target::Syslog(socket) => send_syslog(
+                socket,
+                Path::new(SYSLOG_SOCKET),
+                syslog_line(self.ident, self.pid, record.level(), record.args()).as_bytes(),
+            ),
             Target::Stderr => io::stderr()
                 .lock()
                 .write_all(stderr_line(self.ident, record.level(), record.args()).as_bytes()),
@@ -153,5 +184,27 @@ mod tests {
     fn stderr_line_is_one_line() {
         let line = stderr_line("orbyt-x", Level::Error, &format_args!("gone"));
         assert_eq!(line, "orbyt-x: error: gone\n");
+    }
+
+    #[test]
+    fn a_record_after_logd_restarted_reaches_its_new_socket() {
+        let path = std::env::temp_dir().join(format!("orbyt-daemon-logger-{}", process::id()));
+        let logd = UnixDatagram::bind(&path).unwrap();
+        let socket = connect_syslog(&path).unwrap();
+        let mut record = [0; 16];
+
+        send_syslog(&socket, &path, b"before").unwrap();
+        let length = logd.recv(&mut record).unwrap();
+        assert_eq!(record.get(..length), Some(b"before".as_slice()));
+
+        drop(logd);
+        std::fs::remove_file(&path).unwrap();
+        let logd = UnixDatagram::bind(&path).unwrap();
+
+        send_syslog(&socket, &path, b"after").unwrap();
+        let length = logd.recv(&mut record).unwrap();
+        assert_eq!(record.get(..length), Some(b"after".as_slice()));
+
+        std::fs::remove_file(&path).unwrap();
     }
 }
