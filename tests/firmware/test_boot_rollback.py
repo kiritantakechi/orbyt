@@ -14,6 +14,7 @@ from orbyt_tests.device.ab import (
     BOOT_LIMIT,
     ENV_COPIES,
     ENV_SIZE,
+    FW_ENV,
     getenv,
     newest_env_copy,
     partition,
@@ -61,6 +62,9 @@ TRIAL_DEADLINE = 60
 # A uci-defaults script, which the boot script S10boot runs, and an
 # upgrade carries.
 HANG = "/etc/uci-defaults/95-orbyt-test-hang"
+# A disk the router does not boot from, which a configuration made on
+# another boot disk names.
+ELSEWHERE = "/dev/mmcblk9"
 
 
 def _names(env_file: Path) -> set[str]:
@@ -70,6 +74,16 @@ def _names(env_file: Path) -> set[str]:
             r"^([A-Za-z_]\w*)=", env_file.read_text(encoding="utf-8"), re.MULTILINE
         )
     )
+
+
+def _configured(router: Router) -> list[tuple[str, int, int]]:
+    """Return the places fw_env.config names: device, offset, size."""
+    return [
+        (device, int(offset, 16), int(size, 16))
+        for device, offset, size, *_ in map(
+            str.split, router.run(f"grep -v '^#' {FW_ENV}").splitlines()
+        )
+    ]
 
 
 def _trial(router: Router) -> None:
@@ -189,14 +203,34 @@ def test_the_environment_is_where_the_bootloader_names_it(router: Router) -> Non
         tuple(int(part, 16) for part in copy.split("@")) for copy in named[1].split(",")
     ]
     assert copies == [(ENV_SIZE, offset) for offset in ENV_COPIES]
-    configured = [
-        (device, int(offset, 16), int(size, 16))
-        for device, offset, size, *_ in map(
-            str.split, router.run("cat /etc/fw_env.config").splitlines()
-        )
-    ]
-    assert configured == [(BOOT_DEVICE, offset, ENV_SIZE) for offset in ENV_COPIES]
+    places = [(BOOT_DEVICE, offset, ENV_SIZE) for offset in ENV_COPIES]
+    assert _configured(router) == places
     setenv(router, orbyt_probe="written")
+    assert getenv(router, "orbyt_probe") == "written"
+    # A kept configuration that names those places stays as it is, its
+    # owner's comment included.
+    router.run(f"echo '# kept' >>{FW_ENV}")
+    kept = router.run(f"cat {FW_ENV}")
+    router.reboot()
+    assert router.run(f"cat {FW_ENV}") == kept
+    # One that names another place, as a backup made on another boot
+    # disk does, gives way to the bootloader's at the next boot: a write
+    # there would not reach the bootloader.
+    router.run(
+        f"uci set ubootenv.@ubootenv[0].dev={ELSEWHERE}"
+        f" && uci set ubootenv.@ubootenv[1].dev={ELSEWHERE}"
+        " && uci commit ubootenv"
+        f" && sed -i 's|^{BOOT_DEVICE} |{ELSEWHERE} |' {FW_ENV}"
+    )
+    assert _configured(router) == [
+        (ELSEWHERE, offset, ENV_SIZE) for offset in ENV_COPIES
+    ]
+    router.reboot()
+    assert "the kept configuration names another place" in router.run("dmesg")
+    assert _configured(router) == places
+    assert router.run("uci -q show ubootenv | grep -c '\\.dev='") == str(
+        len(ENV_COPIES)
+    )
     assert getenv(router, "orbyt_probe") == "written"
 
 
@@ -216,7 +250,7 @@ def test_no_upgrade_without_the_bootloader_s_environment(
     # What a bootloader without orbyt.env= leaves: no configuration.
     router.run(
         "while uci -q delete ubootenv.@ubootenv[0]; do :; done && uci commit ubootenv"
-        " && rm /etc/fw_env.config"
+        f" && rm {FW_ENV}"
     )
     other = "b" if slot(router) == "a" else "a"
     before = slot_sha256(router, other)
