@@ -83,6 +83,28 @@ impl Value {
     }
 }
 
+/// The type of a method's argument: the types of blobmsg an object here
+/// asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ArgType {
+    /// A string.
+    String,
+    /// A 32-bit integer.
+    Int32,
+    /// A 64-bit integer.
+    Int64,
+}
+
+impl ArgType {
+    pub(super) fn kind(self) -> u8 {
+        match self {
+            Self::String => kind::STRING,
+            Self::Int32 => kind::INT32,
+            Self::Int64 => kind::INT64,
+        }
+    }
+}
+
 /// Named values, in the order they were written.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Table {

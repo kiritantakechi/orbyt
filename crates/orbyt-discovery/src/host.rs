@@ -23,7 +23,7 @@ pub(crate) struct Host {
 
 impl Host {
     /// The interface's IPv4 addresses.
-    pub(crate) fn ipv4(&self) -> impl Iterator<Item = Ipv4Addr> + '_ {
+    pub(crate) fn ipv4(&self) -> impl Iterator<Item = Ipv4Addr> {
         self.addresses.iter().filter_map(|address| match address {
             IpAddr::V4(address) => Some(*address),
             IpAddr::V6(_) => None,
@@ -31,7 +31,7 @@ impl Host {
     }
 
     /// The interface's IPv6 addresses.
-    pub(crate) fn ipv6(&self) -> impl Iterator<Item = Ipv6Addr> + '_ {
+    pub(crate) fn ipv6(&self) -> impl Iterator<Item = Ipv6Addr> {
         self.addresses.iter().filter_map(|address| match address {
             IpAddr::V4(_) => None,
             IpAddr::V6(address) => Some(*address),

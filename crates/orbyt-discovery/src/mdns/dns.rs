@@ -120,7 +120,8 @@ pub(crate) enum Data {
         /// The port.
         port: u16,
     },
-    /// Text strings.
+    /// Text strings, as the record holds them: an empty record is one empty
+    /// string (RFC 6763 §6.1).
     Txt(Vec<Vec<u8>>),
     /// A type this responder does not read: its type and bytes.
     Other(u16, Vec<u8>),
@@ -150,7 +151,6 @@ impl Data {
                 out.extend_from_slice(&port.to_be_bytes());
                 target.write(out);
             }
-            Self::Txt(strings) if strings.is_empty() => out.push(0),
             Self::Txt(strings) => {
                 for string in strings {
                     let string = string.get(..255).unwrap_or(string);
@@ -457,10 +457,10 @@ mod tests {
                     port: 445,
                 },
             )],
-            additionals: vec![record(
-                &service.child("Orbyt"),
-                Data::Txt(vec![b"a=b".to_vec()]),
-            )],
+            additionals: vec![
+                record(&service.child("Orbyt"), Data::Txt(vec![b"a=b".to_vec()])),
+                record(&service.child("Empty"), Data::Txt(vec![Vec::new()])),
+            ],
         };
         assert_eq!(Message::read(&message.write()).unwrap(), message);
     }
@@ -468,8 +468,9 @@ mod tests {
     #[test]
     fn empty_text_record_is_one_empty_string() {
         let mut out = Vec::new();
-        Data::Txt(Vec::new()).write(&mut out);
+        Data::Txt(vec![Vec::new()]).write(&mut out);
         assert_eq!(out, [0]);
+        assert_eq!(read_strings(&out).unwrap(), [Vec::<u8>::new()]);
     }
 
     #[test]
