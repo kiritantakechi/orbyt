@@ -88,7 +88,7 @@ return view.extend({
 				page.button('action', _('Sync now'), handleSync, !state.mounted || state.syncing)
 			], _('Fetches the newest release of the channel and makes it current once its signature and files are verified, as the daily sync does.')),
 			page.action(_('Upgrade'), [
-				page.button('negative', _('Upgrade to the current release…'), () => handleUpgrade(state), !state.current)
+				page.button('negative', _('Upgrade to the current release…'), () => handleUpgrade(state), !state.current || state.syncing)
 			], _('Writes the current release to the slot that is not running and boots it on trial, as orbyt-update does.'))
 		]);
 
