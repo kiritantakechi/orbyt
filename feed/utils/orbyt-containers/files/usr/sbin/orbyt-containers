@@ -22,30 +22,31 @@ die() {
 	exit 1
 }
 
-# up <declaration>: bring the Pod of one declaration up, played again only if
-# the declaration changed since it was last applied, and recorded as applied
-# only once it played. Its status is its last command's: the caller tests it, so
-# set -e does not hold inside.
+# up <name>: bring the Pod <name> up, played again only if its declaration
+# changed since it was last applied, and recorded as applied only once it
+# played. Its status is its last command's: the caller tests it, so set -e does
+# not hold inside.
 up() {
-	name=${1##*/}
-	name=${name%.yaml}
 	options=
-	[ ! -e "${PODS}/${name}.options" ] || options=$(cat "${PODS}/${name}.options")
-	hash=$(printf '%s\n' "${options}" | cat - "$1" | sha256sum)
+	[ ! -e "${PODS}/$1.options" ] || options=$(cat "${PODS}/$1.options")
+	hash=$(printf '%s\n' "${options}" | cat - "${PODS}/$1.yaml" | sha256sum)
 	hash=${hash%% *}
-	applied=$(cat "${APPLIED}/${name}" 2>/dev/null || true)
-	if [ "${applied}" = "${hash}" ] && podman pod exists "${name}"; then
-		podman pod start "${name}" >/dev/null
+	applied=$(cat "${APPLIED}/$1" 2>/dev/null || true)
+	if [ "${applied}" = "${hash}" ] && podman pod exists "$1"; then
+		podman pod start "$1" >/dev/null
 	else
 		# shellcheck disable=SC2086 # the options are separate words
-		podman kube play --replace --network=podman ${options} "$1" >/dev/null &&
-			echo "${hash}" >"${APPLIED}/${name}"
+		podman kube play --replace --network=podman ${options} \
+			"${PODS}/$1.yaml" >/dev/null &&
+			echo "${hash}" >"${APPLIED}/$1"
 	fi
 }
 
 # apply: bring every declared Pod up; fail at the end, naming each Pod that did
-# not come up.
+# not come up. The declarations are on the data disk: without it, fail at once.
 apply() {
+	# shellcheck disable=SC2310 # a predicate: its status is its answer
+	orbyt_data_mounted || die "the data disk is not mounted"
 	mkdir -p "${APPLIED}"
 	down=
 	for declaration in "${PODS}"/*.yaml; do
@@ -53,7 +54,7 @@ apply() {
 		name=${declaration##*/}
 		name=${name%.yaml}
 		# shellcheck disable=SC2310 # up reports its own failure
-		if up "${declaration}"; then
+		if up "${name}"; then
 			echo "orbyt-containers: ${name} is up"
 		else
 			echo "orbyt-containers: ${name} did not come up" >&2
@@ -66,8 +67,6 @@ apply() {
 	}
 }
 
-# shellcheck disable=SC2310 # a predicate: its status is its answer
-orbyt_data_mounted || die "the data disk is not mounted"
 case "${1:-}" in
 	apply) apply ;;
 	*) die "usage: orbyt-containers apply" ;;
