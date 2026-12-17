@@ -20,7 +20,10 @@ for (let chip in chips) {
 	for (let input in fs.lsdir(dir, 'temp*_input')) {
 		let sensor = substr(input, 0, -6);
 
-		m_temp({ chip, sensor }, int(oneline(dir + input)) / 1000.0);
+		let temp = oneline(dir + input);
+
+		if (temp != null)
+			m_temp({ chip, sensor }, int(temp) / 1000.0);
 
 		let crit = oneline(dir + sensor + '_crit');
 
