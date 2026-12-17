@@ -4,12 +4,13 @@ The library is scripts/lib/ (module-boundaries D1, D3).
 """
 
 import os
-import subprocess
 from typing import TYPE_CHECKING
 
+from orbyt_tests.model import process
 from orbyt_tests.model.repository import REPO_DIR
 
 if TYPE_CHECKING:
+    import subprocess
     from collections.abc import Mapping
     from pathlib import Path
 
@@ -32,14 +33,7 @@ def library(
     ``args`` are its arguments.
     """
     script = f'. "{CORE}" && use {modules} && {command}'
-    return subprocess.run(
-        ["sh", "-c", script, str(SCRIPT), *args],
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
-        cwd=cwd,
-        env=env,
-    )
+    return process.result("sh", "-c", script, SCRIPT, *args, cwd=cwd, env=env)
 
 
 def awk_program(
@@ -52,11 +46,11 @@ def awk_program(
 
     It runs in the C locale, as its module does.
     """
-    return subprocess.run(
-        ["awk", "-f", str(LIBRARY / name), *args],
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
+    return process.result(
+        "awk",
+        "-f",
+        LIBRARY / name,
+        *args,
         cwd=cwd,
         env={**os.environ, **(env or {}), "LC_ALL": "C"},
     )

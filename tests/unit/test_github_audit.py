@@ -7,14 +7,15 @@ that way.
 
 import json
 import os
-import subprocess
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from orbyt_tests.model import process
 from orbyt_tests.model.repository import REPO_DIR
 
 if TYPE_CHECKING:
+    import subprocess
     from pathlib import Path
 
     from orbyt_tests.model.data import JSONObject
@@ -120,11 +121,9 @@ def _audit(tmp_path: Path, answers: JSONObject) -> subprocess.CompletedProcess[s
         (directory / f"{path.replace('/', '_')}.json").write_text(
             json.dumps(answer), encoding="utf-8"
         )
-    return subprocess.run(
-        [AUDIT, REPOSITORY],
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
+    return process.result(
+        AUDIT,
+        REPOSITORY,
         env={**os.environ, "PATH": f"{directory}{os.pathsep}{os.environ['PATH']}"},
     )
 

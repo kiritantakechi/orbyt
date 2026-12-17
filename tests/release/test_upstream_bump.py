@@ -26,7 +26,7 @@ import yaml
 
 from orbyt_tests import spec
 from orbyt_tests.device.state import differences
-from orbyt_tests.model import git
+from orbyt_tests.model import git, process
 from orbyt_tests.model.boards import load_all
 from orbyt_tests.model.data import JSONObject, read_json, write_json
 from orbyt_tests.model.outputs import MANIFEST_FILE, Manifest
@@ -160,17 +160,12 @@ def _upstreams(tmp_path: Path, commits: int) -> tuple[Path, dict[str, str]]:
 def _bump(
     lock: Path, description: Path, *options: str
 ) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [
-            REPO_DIR / "scripts" / "upstream-bump.sh",
-            description,
-            "--lock",
-            lock,
-            *options,
-        ],
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
+    return process.result(
+        REPO_DIR / "scripts" / "upstream-bump.sh",
+        description,
+        "--lock",
+        lock,
+        *options,
     )
 
 
@@ -318,12 +313,10 @@ def _open_pull_request(  # noqa: PLR0913 # each is one state of the repository o
     (directory / "pulls").write_text(pulls, encoding="utf-8")
     if refused:
         (directory / "refuse").touch()
-    result = subprocess.run(
-        [REPO_DIR / "scripts" / "bump-open.sh", runner / "pull-request.md"],
+    result = process.result(
+        REPO_DIR / "scripts" / "bump-open.sh",
+        runner / "pull-request.md",
         cwd=clone,
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
         env={
             **os.environ,
             "PATH": f"{directory}{os.pathsep}{os.environ['PATH']}",
@@ -478,11 +471,11 @@ def _pin_audit(
     github = tmp_path / "github"
     for name, tagged in tags.items():
         _tagged(github, name, tagged)
-    return subprocess.run(
-        [REPO_DIR / "scripts" / "pin-audit.sh", "--root", root, *args],
-        capture_output=True,
-        encoding="utf-8",
-        check=True,
+    return process.run(
+        REPO_DIR / "scripts" / "pin-audit.sh",
+        "--root",
+        root,
+        *args,
         env={
             **os.environ,
             **git.IDENTITY,
@@ -490,7 +483,7 @@ def _pin_audit(
             "GIT_CONFIG_KEY_0": f"url.{github.as_uri()}/.insteadOf",
             "GIT_CONFIG_VALUE_0": "https://github.com/",
         },
-    ).stdout
+    )
 
 
 def _rows(report: str) -> dict[str, list[str]]:
@@ -688,15 +681,10 @@ def test_a_bump_s_pull_request_run_builds_nothing_and_reports_no_drill_check() -
     # bump's pull request the check passes, naming the run that reports
     # it; in another pull request's run the same results fail it.
     for bump in (True, False):
-        result = subprocess.run(
-            [
-                REPO_DIR / "scripts" / "drill-check.sh",
-                flag if bump else "--pull-request",
-                *("skipped", "skipped", "skipped"),
-            ],
-            capture_output=True,
-            encoding="utf-8",
-            check=False,
+        result = process.result(
+            REPO_DIR / "scripts" / "drill-check.sh",
+            flag if bump else "--pull-request",
+            *("skipped", "skipped", "skipped"),
         )
         assert (result.returncode == 0) == bump, result.stderr
         assert ("its branch's push run reports" in result.stderr) == bump
@@ -729,14 +717,9 @@ def test_a_pull_request_drills_its_own_build_with_test_keys() -> None:
     )
     assert run["env"]["ORBYT_SIGNED"].endswith(" || '' }}")
     # The drill check requires it: a pull request's skipped drill fails.
-    result = subprocess.run(
-        [
-            REPO_DIR / "scripts" / "drill-check.sh",
-            *("--pull-request", "success", "skipped", "skipped"),
-        ],
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
+    result = process.result(
+        REPO_DIR / "scripts" / "drill-check.sh",
+        *("--pull-request", "success", "skipped", "skipped"),
     )
     assert result.returncode != 0
     assert "every board's drill must pass" in result.stderr
@@ -789,11 +772,8 @@ def _patch_step(
     git.run(tmp_path, "clone", "-q", str(openwrt), str(tree))
     git.run(tree, "checkout", "-q", "--detach", heads["openwrt"])
     (tree / "feeds.conf").touch()
-    return subprocess.run(
-        [repository / "scripts" / "patch.sh"],
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
+    return process.result(
+        repository / "scripts" / "patch.sh",
         env={**os.environ, **git.IDENTITY, "ORBYT_WORKDIR": str(work)},
     )
 
@@ -893,11 +873,9 @@ def _drill_base(
         (gh / "latest.json").write_text(
             json.dumps({"tag_name": latest, "assets": assets}), encoding="utf-8"
         )
-    return subprocess.run(
-        [DRILL_BASE, board.id],
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
+    return process.result(
+        DRILL_BASE,
+        board.id,
         env={
             **os.environ,
             "PATH": f"{gh}{os.pathsep}{os.environ['PATH']}",

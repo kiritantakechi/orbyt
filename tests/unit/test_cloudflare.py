@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from orbyt_tests.model import process
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox import cloudflare
 from orbyt_tests.sandbox.cloudflare import Account, Record, Zone
@@ -52,8 +53,8 @@ def _curl(
     network: Network, path: str, *options: str, token: str = TOKEN
 ) -> subprocess.CompletedProcess[str]:
     """Ask the API as the provider does, a bearer token in a header."""
-    return subprocess.run(
-        network["inet"].argv(
+    return process.result(
+        *network["inet"].argv(
             "curl",
             "--silent",
             *("--cacert", str(network.layout.pki.ca)),
@@ -61,10 +62,7 @@ def _curl(
             *("--header", "Content-Type: application/json"),
             *options,
             f"{API}{path}",
-        ),
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
+        )
     )
 
 

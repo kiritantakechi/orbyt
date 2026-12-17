@@ -286,11 +286,8 @@ def test_no_secret_in_the_history(pushed: Pushed, tmp_path: Path) -> None:
         It scans the repository's history.
         """
         report = tmp_path / f"{directory.name}.json"
-        scan = subprocess.run(
-            ["gitleaks", "git", "--no-banner", "--report-path", report, directory],
-            capture_output=True,
-            encoding="utf-8",
-            check=False,
+        scan = process.result(
+            "gitleaks", "git", "--no-banner", "--report-path", report, directory
         )
         return (
             None

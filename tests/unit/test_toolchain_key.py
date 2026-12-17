@@ -8,12 +8,11 @@ commit of its own, in a work directory outside the repository.
 """
 
 import os
-import subprocess
 from typing import TYPE_CHECKING
 
 import pytest
 
-from orbyt_tests.model import git
+from orbyt_tests.model import git, process
 from orbyt_tests.model.repository import REPO_DIR
 
 if TYPE_CHECKING:
@@ -72,12 +71,8 @@ def workdir(tmp_path: Path) -> Path:
 
 
 def _key(workdir: Path, **env: str) -> str:
-    result = subprocess.run(
-        [SCRIPT],
-        env={**os.environ, "ORBYT_WORKDIR": str(workdir), **env},
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
+    result = process.result(
+        SCRIPT, env={**os.environ, "ORBYT_WORKDIR": str(workdir), **env}
     )
     assert result.returncode == 0, result.stderr
     return result.stdout.strip()

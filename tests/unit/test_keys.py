@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from orbyt_tests.model import process
 from orbyt_tests.model.keys import APK_KEYS, FIRMWARE_KEYS, Keys
 
 if TYPE_CHECKING:
@@ -18,9 +19,7 @@ INDEX = "targets/packages/packages.adb"
 
 
 def _returncode(*command: str | Path) -> int:
-    return subprocess.run(
-        [str(arg) for arg in command], capture_output=True, check=False
-    ).returncode
+    return process.result(*command).returncode
 
 
 @pytest.fixture

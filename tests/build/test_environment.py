@@ -8,13 +8,12 @@ import hashlib
 import json
 import os
 import shutil
-import subprocess
 from typing import TYPE_CHECKING
 
 import pytest
 
 from orbyt_tests import spec
-from orbyt_tests.model import git
+from orbyt_tests.model import git, process
 from orbyt_tests.model.boards import load_all
 from orbyt_tests.model.repository import REPO_DIR
 from orbyt_tests.model.series import Series
@@ -56,12 +55,9 @@ def test_macos_is_refused(
 ) -> None:
     workdir = tmp_path / "work"
     workdir.mkdir()
-    result = subprocess.run(
-        [str(REPO_DIR / "scripts" / f"{entry_point}.sh")],
+    result = process.result(
+        REPO_DIR / "scripts" / f"{entry_point}.sh",
         env={**macos, "ORBYT_WORKDIR": str(workdir)},
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
     )
     assert result.returncode != 0
     assert "only on Linux" in result.stderr
@@ -72,19 +68,14 @@ def test_macos_is_refused(
 def test_failed_step_stops_the_build(tmp_path: Path) -> None:
     not_a_directory = tmp_path / "work"
     not_a_directory.write_text("", encoding="utf-8")
-    result = subprocess.run(
-        [
-            "just",
-            "--justfile",
-            str(REPO_DIR / "justfile"),
-            "build",
-            load_all()[0].id,
-            "dev",
-        ],
+    result = process.result(
+        "just",
+        "--justfile",
+        REPO_DIR / "justfile",
+        "build",
+        load_all()[0].id,
+        "dev",
         env={**os.environ, "ORBYT_WORKDIR": str(not_a_directory)},
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
     )
     assert result.returncode != 0
     assert "scripts/fetch.sh" in result.stderr
@@ -98,12 +89,9 @@ def test_an_argument_reaches_its_script_whole(tmp_path: Path, shape: str) -> Non
     justfile = REPO_DIR / "justfile"
     # No recipe pastes an argument into its command line: just passes
     # them on.
-    dump = subprocess.run(
-        ["just", "--justfile", justfile, "--dump", "--dump-format", "json"],
-        capture_output=True,
-        encoding="utf-8",
-        check=True,
-    ).stdout
+    dump = process.run(
+        "just", "--justfile", justfile, "--dump", "--dump-format", "json"
+    )
     recipes = json.loads(dump)["recipes"]
     pasted = [
         name
@@ -119,12 +107,7 @@ def test_an_argument_reaches_its_script_whole(tmp_path: Path, shape: str) -> Non
     argument = (
         f"{board}; touch {ran}" if shape == "a command after a blank" else f"{board}'s"
     )
-    result = subprocess.run(
-        ["just", "--justfile", justfile, "boards", argument],
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
-    )
+    result = process.result("just", "--justfile", justfile, "boards", argument)
     assert result.returncode != 0
     assert f"no board '{argument}'" in result.stderr
     assert not ran.exists()
@@ -268,11 +251,9 @@ def test_a_fork_s_clone_fetches_the_fork_s_releases(tmp_path: Path) -> None:
     environment = {
         name: value for name, value in os.environ.items() if name != "GITHUB_REPOSITORY"
     }
-    result = subprocess.run(
-        [clone / "scripts" / "drill-base.sh", board.id],
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
+    result = process.result(
+        clone / "scripts" / "drill-base.sh",
+        board.id,
         env={
             **environment,
             "PATH": f"{gh}{os.pathsep}{os.environ['PATH']}",

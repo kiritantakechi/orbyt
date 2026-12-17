@@ -23,6 +23,7 @@ from orbyt_tests.device.arguments import command_lines
 from orbyt_tests.device.paths import health_check, scratch
 from orbyt_tests.device.router import REACHABLE_TIMEOUT
 from orbyt_tests.device.storage import MOUNT
+from orbyt_tests.model import process
 from orbyt_tests.model.poll import until
 from orbyt_tests.model.repository import feed_variable
 from orbyt_tests.sandbox.internet import CLOUDFLARE_EDGE, RELEASES, SERVERS
@@ -285,15 +286,12 @@ def native_api(
     # curl fails without an answer, and prints the status 000 then. It
     # takes the encodings a browser takes: honk stores its web UI
     # compressed.
-    result = subprocess.run(
-        source.argv(
+    result = process.result(
+        *source.argv(
             "curl",
             *("-s", "--compressed", "-m", "10", "-w", "\\n%{http_code}", *header),
             f"http://{address}:{NATIVE_API_PORT}{path}",
-        ),
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
+        )
     )
     body, _, status = result.stdout.rpartition("\n")
     return int(status), body

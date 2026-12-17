@@ -9,14 +9,15 @@ it afterwards. A registry, a directory, gets a stand-in oras
 import json
 import os
 import shlex
-import subprocess
 import sys
 from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING
 
+from orbyt_tests.model import process
 from orbyt_tests.model.repository import REPO_DIR
 
 if TYPE_CHECKING:
+    import subprocess
     from pathlib import Path
 
 SCRIPTS = REPO_DIR / "scripts"
@@ -124,11 +125,9 @@ def run_script(
     if registry is not None:
         install_oras(directory, registry)
     described = directory / "github.json"
-    result = subprocess.run(
-        [SCRIPTS / script, *args],
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
+    result = process.result(
+        SCRIPTS / script,
+        *args,
         env={
             **os.environ,
             "PATH": f"{directory}{os.pathsep}{os.environ['PATH']}",

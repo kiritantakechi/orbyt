@@ -32,17 +32,17 @@ def _note_output(
             error.add_note(f"{stream}:\n{text.strip()}")
 
 
-def run(
+def result(
     *argv: Argument,
     timeout: float | None = None,
     stdin: str | None = None,
     env: Mapping[str, str] | None = None,
     cwd: Path | None = None,
-) -> str:
-    """Run a command; return its standard output.
+) -> subprocess.CompletedProcess[str]:
+    """Run a command; return how it ended and what it said.
 
-    A command that fails raises CalledProcessError, with its standard
-    output and standard error as notes; one that runs past ``timeout``
+    For a command that may fail: its status, its standard output and
+    its standard error are the result's. One that runs past ``timeout``
     raises TimeoutExpired, with its command line and what it said until
     then as notes.
     """
@@ -50,18 +50,37 @@ def run(
     try:
         return subprocess.run(
             command,
-            check=True,
+            check=False,
             capture_output=True,
             encoding="utf-8",
             timeout=timeout,
             input=stdin,
             env=env,
             cwd=cwd,
-        ).stdout
-    except subprocess.CalledProcessError as error:
-        _note_output(error)
-        raise
+        )
     except subprocess.TimeoutExpired as error:
         error.add_note(" ".join(command))
         _note_output(error)
         raise
+
+
+def run(
+    *argv: Argument,
+    timeout: float | None = None,
+    stdin: str | None = None,
+    env: Mapping[str, str] | None = None,
+    cwd: Path | None = None,
+) -> str:
+    """Run a command that must succeed; return its standard output.
+
+    A command that fails raises CalledProcessError, with its standard
+    output and standard error as notes; one that runs past ``timeout``
+    raises as ``result``'s does.
+    """
+    ended = result(*argv, timeout=timeout, stdin=stdin, env=env, cwd=cwd)
+    try:
+        ended.check_returncode()
+    except subprocess.CalledProcessError as error:
+        _note_output(error)
+        raise
+    return ended.stdout

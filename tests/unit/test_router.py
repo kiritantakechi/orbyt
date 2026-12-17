@@ -10,7 +10,6 @@ LuCI's login, from a ubus endpoint that answers with a set reply.
 """
 
 import json
-import subprocess
 from http import HTTPStatus
 
 import pytest
@@ -25,6 +24,7 @@ from orbyt_tests.device.router import (
     Router,
     marked,
 )
+from orbyt_tests.model import process
 
 # What procd lists of a service with one instance that runs, started
 # again twice, and one that has ended and is not started again; and of
@@ -205,10 +205,8 @@ def test_a_module_request_is_recorded_with_who_waited_on_it(
 
 def test_a_marked_command_s_processes_carry_the_mark() -> None:
     command = marked("the checks", f"sh -c 'echo \"${ASKER}\"'")
-    shown = subprocess.run(
-        ["/bin/sh", "-c", command], capture_output=True, encoding="utf-8", check=True
-    )
-    assert shown.stdout == "the checks\n"
+    shown = process.run("/bin/sh", "-c", command)
+    assert shown == "the checks\n"
 
 
 def _endpoint(

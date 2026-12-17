@@ -14,7 +14,6 @@ import hashlib
 import itertools
 import os
 import re
-import subprocess
 from collections import Counter
 from typing import TYPE_CHECKING, cast
 
@@ -22,7 +21,7 @@ import pytest
 import yaml
 
 from orbyt_tests import spec
-from orbyt_tests.model import git
+from orbyt_tests.model import git, process
 from orbyt_tests.model.boards import load
 from orbyt_tests.model.fake_oras import artifact
 from orbyt_tests.model.github import HEAD, MAIN, REPOSITORY, Repository, run_script
@@ -31,6 +30,7 @@ from orbyt_tests.model.repository import REPO_DIR, TESTS_DIR
 from orbyt_tests.model.shell import library
 
 if TYPE_CHECKING:
+    import subprocess
     from pathlib import Path
 
     from orbyt_tests.device.router import Router
@@ -128,12 +128,7 @@ def test_the_manifest_describes_the_build(
     # Its vermagic is the one of the image's kernel and of every kmod.
     vermagic = f"~{manifest.vermagic}-"
     assert vermagic in router.run("apk list -I kernel")
-    index = subprocess.run(
-        ["apk", "adbdump", build_output / KMODS],
-        capture_output=True,
-        encoding="utf-8",
-        check=True,
-    ).stdout
+    index = process.run("apk", "adbdump", build_output / KMODS)
     kernels = set(re.findall(r"kernel=([^\s\"']+)", index))
     assert kernels
     assert all(vermagic in kernel for kernel in kernels), kernels
@@ -733,11 +728,8 @@ def test_the_drill_check_decides_from_the_results(
     for run, flags in RUNS.items():
         with subtests.test(run=run):
             decided = {
-                results: subprocess.run(
-                    [REPO_DIR / "scripts" / "drill-check.sh", *flags, *results],
-                    capture_output=True,
-                    encoding="utf-8",
-                    check=False,
+                results: process.result(
+                    REPO_DIR / "scripts" / "drill-check.sh", *flags, *results
                 ).returncode
                 == 0
                 for results in itertools.product(RESULTS, repeat=3)
