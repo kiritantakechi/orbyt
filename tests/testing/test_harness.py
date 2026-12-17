@@ -263,7 +263,7 @@ def _break(entry: dict[str, object], breakage: str) -> str:
 
 
 @dataclass(frozen=True, slots=True)
-class _JsonFile:
+class _JSONFile:
     """A JSON data file the tests read, and how.
 
     One document, or a list of entries.
@@ -290,7 +290,7 @@ class _JsonFile:
 
 
 @dataclass(frozen=True, slots=True)
-class _TomlFile:
+class _TOMLFile:
     """A TOML data file the tests read.
 
     The entries of one array of tables.
@@ -328,28 +328,28 @@ class _TomlFile:
 # each.
 DATA_FILES = frozendict(
     {
-        "board description": _JsonFile(
+        "board description": _JSONFile(
             BOARDS_DIR / "r4s.json", lambda p: read_json(p, Description)
         ),
-        "verified elsewhere": _TomlFile(
+        "verified elsewhere": _TOMLFile(
             TESTS_DIR / "verified-elsewhere.toml", "scenario", VerifiedElsewhere
         ),
-        "reviewed warnings": _TomlFile(
+        "reviewed warnings": _TOMLFile(
             TESTS_DIR / "reviewed-warnings.toml", "warning", Review
         ),
-        "manifest": _JsonFile(
+        "manifest": _JSONFile(
             FIXTURES / "manifest.json", lambda p: read_json(p, Manifest)
         ),
-        "warnings report": _JsonFile(
+        "warnings report": _JSONFile(
             FIXTURES / "warnings.json", lambda p: list(read_json(p, list[Diagnostic]))
         ),
-        "emulation source": _JsonFile(
+        "emulation source": _JSONFile(
             FIXTURES / "source.json", lambda p: read_json(p, EmulationSource)
         ),
-        "toolchain record": _JsonFile(
+        "toolchain record": _JSONFile(
             FIXTURES / "orbyt-toolchain.json", lambda p: read_json(p, ToolchainRecord)
         ),
-        "release": _JsonFile(
+        "release": _JSONFile(
             FIXTURES / "release.json", lambda p: read_json(p, Release)
         ),
     }

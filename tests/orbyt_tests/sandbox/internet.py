@@ -58,7 +58,7 @@ ACME_VALIDITY = timedelta(days=6)
 SERVERS = (REGISTRY, HEADSCALE, RELEASES, CLOUDFLARE, ACME)
 
 
-def configure(layout: Layout) -> pki.Pki:
+def configure(layout: Layout) -> pki.PKI:
     """Write the CA, hosts file and server configuration."""
     certificates = pki.issue(
         layout.pki.directory,

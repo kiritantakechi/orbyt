@@ -9,6 +9,9 @@ output-format = "concise"
 
 [lint]
 select = ["ALL"]
+# The imperative summary line: the google convention switches it off, and
+# naming it here is how a rule comes back on top of a convention.
+extend-select = ["D401"]
 ignore = [
     # ruff's formatter-conflict list; D203 goes with the google convention.
     "W191", "E111", "E114", "E117",

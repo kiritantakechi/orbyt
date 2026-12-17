@@ -38,7 +38,7 @@ class Loader(_Facts):
     offset: Annotated[int, Field(ge=0)]
 
 
-class Soc(_Facts):
+class SOC(_Facts):
     """The SoC: its compatible, the loader its boot ROM runs, its cores.
 
     ``cores`` holds each core's capacity, in CPU order, as the SoC's
@@ -92,7 +92,7 @@ class Description(_Facts):
     model: str
     device: str
     board_name: str
-    soc: Soc
+    soc: SOC
     cpu: str
     uboot: UBoot
     boot_disk: Literal["sd", "emmc"]

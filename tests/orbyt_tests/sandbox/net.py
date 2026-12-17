@@ -123,7 +123,7 @@ class Daemon:
     ``listening`` are the ``ss`` arguments that list the socket it
     serves on, ``makes`` a file it makes. In either, and in the
     command, ``{workdir}`` is replaced with the namespace's directory,
-    and ``{pki}`` with the sandbox's test CA (a ``Pki``). With neither,
+    and ``{pki}`` with the sandbox's test CA (a ``PKI``). With neither,
     the tests wait for its service themselves (the ISP's sessions), and
     the sandbox sees only that it does not exit at once (test-hygiene
     D3).

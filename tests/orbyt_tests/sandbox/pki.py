@@ -30,7 +30,7 @@ VALIDITY = timedelta(days=30)
 
 
 @dataclass(frozen=True, slots=True)
-class Pki:
+class PKI:
     """Where the CA and the servers' certificate are."""
 
     directory: Path
@@ -64,13 +64,13 @@ def _openssl(*args: str | Path) -> None:
     process.run("openssl", *args)
 
 
-def issue(directory: Path, names: Sequence[str], addresses: Sequence[str]) -> Pki:
+def issue(directory: Path, names: Sequence[str], addresses: Sequence[str]) -> PKI:
     """Create a CA in ``directory`` and a certificate for the hosts.
 
     The certificate covers ``names`` and ``addresses``.
     """
     directory.mkdir(parents=True)
-    pki = Pki(directory)
+    pki = PKI(directory)
     key = ("-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes")
     not_after = f"{datetime.now(UTC) + VALIDITY:%Y%m%d%H%M%SZ}"
     validity = ("-not_before", NOT_BEFORE, "-not_after", not_after)

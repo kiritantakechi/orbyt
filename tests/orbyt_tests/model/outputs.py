@@ -22,7 +22,7 @@ SOURCE_FILE = "source.json"
 TOOLCHAIN_FILE = "orbyt-toolchain.json"
 RELEASE_FILE = "release.json"
 
-type Sha256 = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+type SHA256 = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 
 
 def sha256(path: Path) -> str:
@@ -92,15 +92,15 @@ class Manifest(_Record):
     # _FORTIFY_SOURCE checks (hardening-baseline D3). A build before it
     # records none.
     fortify_headers: str | None = None
-    upstream_lock_sha256: Sha256
-    patches_sha256: Sha256
+    upstream_lock_sha256: SHA256
+    patches_sha256: SHA256
     # This repository's commit, -dirty when the checkout differed from
     # it in any file, an untracked one that is not ignored included.
     commit: Annotated[str, Field(pattern=r"^[0-9a-f]{40}(-dirty)?$")]
     openwrt_head: Annotated[str, Field(pattern=r"^[0-9a-f]{40}$")]
     kernel_version: str
     vermagic: str
-    files: dict[str, Sha256]
+    files: dict[str, SHA256]
     release: Stamp | None = None
 
 
@@ -113,9 +113,9 @@ class EmulationSource(_Record):
     build: Path
     board: str
     image: Path
-    image_sha256: Sha256
+    image_sha256: SHA256
     firmware: Path
-    firmware_sha256: Sha256
+    firmware_sha256: SHA256
 
 
 class ToolchainRecord(_Record):
@@ -130,9 +130,9 @@ class ToolchainRecord(_Record):
     """
 
     cflags: Flags
-    libc: Sha256
+    libc: SHA256
     environment: Annotated[str, Field(pattern=r"^[0-9a-z]{32}-orbyt-build-inputs$")]
-    rust_std: Sha256 | None = None
+    rust_std: SHA256 | None = None
 
 
 class Release(_Record):

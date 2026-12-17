@@ -71,7 +71,7 @@ class Session:
     peer: str
 
 
-class Isp:
+class ISP:
     """The tests' handle on the ISP: its sessions, and hanging up."""
 
     def __init__(self, netns: Netns, workdir: Path) -> None:

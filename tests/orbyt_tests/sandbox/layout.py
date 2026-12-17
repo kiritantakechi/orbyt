@@ -8,7 +8,7 @@ them (test-hygiene D5).
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from orbyt_tests.sandbox.pki import Pki
+from orbyt_tests.sandbox.pki import PKI
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -21,9 +21,9 @@ class Layout:
     root: Path
 
     @property
-    def pki(self) -> Pki:
+    def pki(self) -> PKI:
         """The test CA and the servers' certificate."""
-        return Pki(self.root / "pki")
+        return PKI(self.root / "pki")
 
     @property
     def etc(self) -> Path:

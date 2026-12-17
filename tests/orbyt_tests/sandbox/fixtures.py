@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, override
 import pytest
 
 from orbyt_tests.sandbox.internet import REGISTRY
-from orbyt_tests.sandbox.isp import Isp
+from orbyt_tests.sandbox.isp import ISP
 from orbyt_tests.sandbox.net import RUNNER_ADDRESS, Network, topology
 from orbyt_tests.sandbox.oci import IMAGE, TAG, extract_root, image_layout, push
 
@@ -41,9 +41,9 @@ def network(
 
 
 @pytest.fixture(scope="session")
-def isp(network: Network) -> Isp:
+def isp(network: Network) -> ISP:
     """Return the handle on the emulated ISP's sessions."""
-    return Isp(network["isp"], network.layout.namespace("isp"))
+    return ISP(network["isp"], network.layout.namespace("isp"))
 
 
 @pytest.fixture(scope="session")
