@@ -86,8 +86,9 @@ function active(program, argument) {
 }
 
 // logged(...tags): the system log's last lines that the tools wrote, by their
-// tags; blank ones left out. logread picks them out of a log of up to 64 MiB
-// (92-orbyt-services), in its own pattern's grammar, POSIX's basic one.
+// tags; blank ones left out. logread picks them out of logd's buffer in memory
+// (1 MiB, 97-orbyt-log-buffer), in its own pattern's grammar, POSIX's basic
+// one: a line the buffer has rolled past is not among them.
 function logged(...tags) {
 	let mine = `^\\(${join('\\|', tags)}\\)\\(\\[[0-9]*\\]\\)\\{0,1\\}: .*[^[:space:]]`;
 	let lines = filter(split(run(`logread -e ${quoted(mine)}`).output, '\n'), length);
@@ -203,6 +204,9 @@ function disk_refused(disk) {
 // --- The releases
 
 const REPO = `${DATA}/repo`;
+// The lock orbyt-sync takes for a sync, in memory: there from the first sync
+// of this boot on, whatever the log still holds of it.
+const SYNC_LOCK = '/var/lock/orbyt-sync.lock';
 
 // device(): the router's OpenWrt device, after which a release names its
 // asset set (orbyt_sync_device).
@@ -377,7 +381,7 @@ const methods = {
 				channel: cursor().get('orbyt-sync', 'main', 'channel'),
 				mounted: mounted() != null,
 				syncing: active('orbyt-sync'),
-				synced: length(logged('orbyt-sync')) > 0,
+				synced: access(SYNC_LOCK),
 				log: logged('orbyt-sync', 'orbyt-update'),
 				current: null,
 				releases: []

@@ -778,6 +778,9 @@ def test_a_sync_from_the_page(stand_in: Releases, data_disk: Disk) -> None:
     )
     shown = until(lambda: _settled(router), timeout=60, what="the sync ended")
     assert shown["current"] == tag
+    # A sync since the boot, which the page knows by the sync's lock:
+    # the log's lines of it roll away.
+    assert shown["synced"]
     assert any(f"{tag} is current" in line for line in shown["log"]), shown["log"]
 
 

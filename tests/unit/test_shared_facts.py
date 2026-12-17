@@ -25,6 +25,18 @@ IMAGES = (
     / "openwrt"
     / "0004-rockchip-A-B-factory-and-single-slot-upgrade-images.patch"
 )
+TOOLS = FEED_DIR / "utils"
+PAGE = (
+    FEED_DIR
+    / "luci"
+    / "luci-app-orbyt"
+    / "root"
+    / "usr"
+    / "share"
+    / "rpcd"
+    / "ucode"
+    / "luci.orbyt"
+)
 
 
 def _option(name: str) -> int:
@@ -99,6 +111,27 @@ def test_the_slots_partitions_agree() -> None:
     assert [
         number for which in ("a", "b") for number in SLOT_PARTITIONS[which]
     ] == list(range(1, 5))
+
+
+@pytest.mark.parametrize(
+    ("constant", "tool"), [("DISK_LOCK", "orbyt-data"), ("SYNC_LOCK", "orbyt-sync")]
+)
+def test_the_page_reads_the_tools_own_locks(constant: str, tool: str) -> None:
+    # The page asks a tool's lock whether the tool runs, or has run
+    # since the boot: the file the tool itself takes.
+    read = re.search(
+        rf"^const {constant} = '(\S+)';$",
+        PAGE.read_text(encoding="utf-8"),
+        re.MULTILINE,
+    )
+    taken = re.search(
+        r"^LOCK=(\S+)$",
+        (TOOLS / tool / "files" / "usr" / "sbin" / tool).read_text(encoding="utf-8"),
+        re.MULTILINE,
+    )
+    assert read is not None
+    assert taken is not None
+    assert read[1] == taken[1]
 
 
 @pytest.mark.build_tree
