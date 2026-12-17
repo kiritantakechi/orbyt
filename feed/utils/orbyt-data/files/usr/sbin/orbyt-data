@@ -9,11 +9,11 @@
 # (section orbytdata, which the image's defaults hold disabled until then).
 # adopt names a disk that holds a data disk's filesystem already, as an existing
 # data disk on a new or reset router, the same way, and erases nothing. One
-# disk is set up or taken in at a time: another asked for meanwhile, from the
-# web interface or here, is refused. disks lists the USB disks, one
-# "device<TAB>size<TAB>model<TAB>data" per line, data being "data" for a disk
-# that adopt takes and "-" otherwise, for the web interface's Data disk page
-# (web-pages D4).
+# disk is set up or taken in at a time, and none while a data disk is mounted:
+# another asked for meanwhile, from the web interface or here, is refused.
+# disks lists the USB disks, one "device<TAB>size<TAB>model<TAB>data" per line,
+# data being "data" for a disk that adopt takes and "-" otherwise, for the web
+# interface's Data disk page (web-pages D4).
 set -eu
 # shellcheck source=../../lib/functions/orbyt-data.sh
 . /lib/functions/orbyt-data.sh
@@ -98,7 +98,8 @@ name() {
 }
 
 # init <device>: erase a USB disk, once its full name is typed again, into the
-# data disk's filesystem and subvolumes, and name it as the data disk.
+# data disk's filesystem and subvolumes, and name it as the data disk, unless
+# one is mounted already.
 init() {
 	device=$1
 	usb "${device}"
@@ -106,6 +107,8 @@ init() {
 	read -r answer || answer=
 	[ "${answer}" = "${device}" ] || die "not confirmed; ${device} is untouched"
 	hold
+	# shellcheck disable=SC2310 # a predicate: its status is its answer
+	! orbyt_data_mounted || die "a data disk is mounted at ${ORBYT_DATA} already; ${device} is untouched"
 
 	grep "^${device}" /proc/mounts | while read -r mounted _; do umount "${mounted}"; done
 	mkfs.btrfs -q -f -L "${ORBYT_DATA_LABEL}" "${device}"
