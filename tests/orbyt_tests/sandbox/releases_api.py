@@ -17,9 +17,9 @@ import threading
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, override
+from typing import TYPE_CHECKING, override
 
-from orbyt_tests.model.data import read_json
+from orbyt_tests.model.data import JSONObject, read_json
 from orbyt_tests.model.outputs import RELEASE_FILE, Release
 from orbyt_tests.sandbox.pki import serve_https
 from orbyt_tests.sandbox.releases import CUT, DOWNLOADS, PUBLISHED
@@ -35,7 +35,7 @@ CHUNK = 1 << 16
 _RECORDING = threading.Lock()
 
 
-def _releases(directory: Path, base: str) -> list[dict[str, Any]]:
+def _releases(directory: Path, base: str) -> list[JSONObject]:
     """Return a repository's releases in API form, newest first."""
     found = []
     for release in directory.iterdir() if directory.is_dir() else ():
@@ -96,7 +96,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _listed(self, owner: str, name: str) -> list[dict[str, Any]]:
+    def _listed(self, owner: str, name: str) -> list[JSONObject]:
         return _releases(
             self.root / owner / name, f"{self.base}/{owner}/{name}/releases"
         )

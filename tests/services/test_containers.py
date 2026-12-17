@@ -13,7 +13,7 @@ import shlex
 import subprocess
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
@@ -37,6 +37,7 @@ from orbyt_tests.services.datapath import (
 if TYPE_CHECKING:
     from orbyt_tests.device.router import Router
     from orbyt_tests.device.storage import Disk
+    from orbyt_tests.model.data import JSONObject
     from orbyt_tests.sandbox.net import Netns
     from orbyt_tests.sandbox.netprobe import Seen
     from orbyt_tests.services.datapath import Online
@@ -309,7 +310,7 @@ def test_the_network_s_dns_outlives_the_pods_service(pod: Online) -> None:
     assert app.ADDRESS in answer, answer
 
 
-def _shown(router: Router) -> dict[str, Any]:
+def _shown(router: Router) -> JSONObject:
     """Return the app Pod as the containers' page shows it."""
     shown = page_answer(router, LUCI_ORBYT, "pods")
     assert shown["mounted"] is True

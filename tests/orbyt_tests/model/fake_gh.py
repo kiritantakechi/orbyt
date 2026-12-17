@@ -19,7 +19,10 @@ import json
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from orbyt_tests.model.data import JSONObject
 
 # When the stand-in's pull requests were merged: any time will do.
 MERGED_AT = "2026-01-01T00:00:00Z"
@@ -47,13 +50,13 @@ def _answer(args: list[str], value: object) -> None:
         )
 
 
-def _caches(github: dict[str, Any], ref: str | None) -> list[dict[str, Any]]:
+def _caches(github: JSONObject, ref: str | None) -> list[JSONObject]:
     """Return the caches of ``ref``, or all, newest first."""
     found = [cache for cache in github["caches"] if ref is None or cache["ref"] == ref]
     return sorted(found, key=lambda cache: cache["id"], reverse=True)
 
 
-def _api(github: dict[str, Any], args: list[str]) -> None:
+def _api(github: JSONObject, args: list[str]) -> None:
     """Answer a call of gh api."""
     path = next(arg for arg in args[1:] if not arg.startswith("--"))
     base = f"repos/{github['repository']}"
@@ -92,7 +95,7 @@ def _api(github: dict[str, Any], args: list[str]) -> None:
         sys.exit(f"no answer for {path}")
 
 
-def _verify(github: dict[str, Any], args: list[str]) -> None:
+def _verify(github: JSONObject, args: list[str]) -> None:
     """Answer gh attestation verify of a file, as main's build signs.
 
     It passes for a file main's run of the build workflow attested, on

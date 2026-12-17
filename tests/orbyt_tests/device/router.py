@@ -18,7 +18,7 @@ import urllib.request
 from contextlib import contextmanager
 from dataclasses import dataclass
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from labgrid.driver import ExecutionError
 
@@ -35,6 +35,7 @@ if TYPE_CHECKING:
     from labgrid.driver import SSHDriver
 
     from orbyt_tests.device.emu import Emulator
+    from orbyt_tests.model.data import JSONObject
 
 SSH_PORT = 22
 # Terminal control in a login session's output: CSI sequences and
@@ -206,7 +207,7 @@ def marked(mark: str, command: str) -> str:
     return f"export {ASKER}={shlex.quote(mark)}; {command}"
 
 
-def _instance(state: Mapping[str, Any]) -> Instance:
+def _instance(state: JSONObject) -> Instance:
     """Return an instance as procd's list describes it."""
     return Instance(
         pid=int(state["pid"]) if state.get("running") else None,
@@ -633,7 +634,7 @@ class Router:
         arguments: Mapping[str, object] | None = None,
         *,
         timeout: float = 30,
-    ) -> tuple[int, dict[str, Any]]:
+    ) -> tuple[int, JSONObject]:
         """Call ``path``'s ``method`` in ``session`` as LuCI's pages do.
 
         The call goes to the web server's ubus endpoint, which must
@@ -653,11 +654,11 @@ class Router:
         if status != HTTPStatus.OK:
             msg = f"the ubus endpoint answered {status} to {path} {method}: {body}"
             raise AssertionError(msg)
-        reply = cast("dict[str, Any]", json.loads(body))
+        reply = cast("JSONObject", json.loads(body))
         if "error" in reply:
             return int(reply["error"]["code"]), {}
-        result = cast("list[Any]", reply["result"])
-        data = cast("dict[str, Any]", result[1]) if len(result) > 1 else {}
+        result = reply["result"]
+        data = cast("JSONObject", result[1]) if len(result) > 1 else {}
         return int(result[0]), data
 
     def luci_session(self) -> str:
@@ -714,7 +715,7 @@ class Router:
     def services(self) -> dict[str, dict[str, Instance]]:
         """Return the instances procd holds, by service and by name."""
         listed = cast(
-            "dict[str, dict[str, Any]]", json.loads(self.run("ubus call service list"))
+            "dict[str, JSONObject]", json.loads(self.run("ubus call service list"))
         )
         return {
             service: {
@@ -729,7 +730,7 @@ class Router:
         request = shlex.quote(json.dumps({"name": service}))
         listed = json.loads(self.run(f"ubus call service list {request}"))
         held = cast(
-            "dict[str, dict[str, Any]]", listed.get(service, {}).get("instances", {})
+            "dict[str, JSONObject]", listed.get(service, {}).get("instances", {})
         )
         return {name: _instance(state) for name, state in held.items()}
 

@@ -4,7 +4,7 @@ The module is the machine standing in for each board.
 """
 
 import shlex
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -15,8 +15,10 @@ from orbyt_tests.sandbox.net import segments, taps
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from orbyt_tests.model.data import JSONObject
 
-def _options(driver: dict[str, Any], name: str) -> list[dict[str, str]]:
+
+def _options(driver: JSONObject, name: str) -> list[dict[str, str]]:
     """Return the values of a QEMU option in the driver's arguments.
 
     Each value is a key=value map. A value's first item, a device or

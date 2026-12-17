@@ -10,7 +10,7 @@ the sandbox's CA.
 import ipaddress
 import json
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox import cloudflare
@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from orbyt_tests.device.router import Router
+    from orbyt_tests.model.data import JSONObject
     from orbyt_tests.sandbox.cloudflare import RecordType
     from orbyt_tests.services.datapath import Online
 
@@ -91,10 +92,10 @@ def updaters(router: Router) -> dict[str, int]:
     return router.pids(SERVICE)
 
 
-def status(router: Router) -> dict[str, dict[str, Any]]:
+def status(router: Router) -> dict[str, JSONObject]:
     """Return the services' state as LuCI's page asks for it."""
     shown = router.run("ubus call luci.ddns get_services_status")
-    return cast("dict[str, dict[str, Any]]", json.loads(shown))
+    return cast("dict[str, JSONObject]", json.loads(shown))
 
 
 def wan_addresses(online: Online) -> dict[RecordType, str]:

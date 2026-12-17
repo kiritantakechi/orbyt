@@ -17,14 +17,14 @@ import subprocess
 import tarfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 import pytest
 import yaml
 
 from orbyt_tests import spec
 from orbyt_tests.model.boards import load_all
-from orbyt_tests.model.data import read_json, write_json
+from orbyt_tests.model.data import JSONObject, read_json, write_json
 from orbyt_tests.model.github import REPOSITORY, Repository, install
 from orbyt_tests.model.keys import RELEASE
 from orbyt_tests.model.outputs import (
@@ -217,9 +217,7 @@ def test_a_release_holds_each_board_s_signed_set(
 def test_nothing_is_published_without_the_drill(
     results: tuple[str, str, str], *, passes: bool
 ) -> None:
-    jobs = cast("dict[str, Any]", yaml.safe_load(BUILD.read_text(encoding="utf-8")))[
-        "jobs"
-    ]
+    jobs = cast("JSONObject", yaml.safe_load(BUILD.read_text(encoding="utf-8")))["jobs"]
     # publish runs only after every board's drill and the check
     # succeeded (no always() or failure()).
     assert jobs["publish"]["needs"] == ["drill", "upgrade-drill"]

@@ -14,7 +14,7 @@ module.
 import json
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -34,6 +34,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from orbyt_tests.device.router import Router
+    from orbyt_tests.model.data import JSONObject
 
 CAPABILITY = "firmware/web-pages"
 LUCI_DIR = FEED_DIR / "luci"
@@ -176,7 +177,7 @@ def _translations(catalogue: Path) -> dict[str, str]:
     }
 
 
-def _grant(app: App) -> dict[str, Any]:
+def _grant(app: App) -> JSONObject:
     """Return the app's access grant, by its group."""
     return json.loads(app.grant.read_text(encoding="utf-8"))
 

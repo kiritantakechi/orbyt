@@ -12,7 +12,7 @@ release image trusts the production ones.
 import re
 import shutil
 import subprocess
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 import pytest
 import yaml
@@ -20,7 +20,7 @@ import yaml
 from orbyt_tests import spec
 from orbyt_tests.device.paths import scratch
 from orbyt_tests.model.boards import load_all
-from orbyt_tests.model.data import read_json, write_json
+from orbyt_tests.model.data import JSONObject, read_json, write_json
 from orbyt_tests.model.keys import APK_KEYS, FIRMWARE_KEYS, RELEASE_SIGN, Keys, sign
 from orbyt_tests.model.outputs import MANIFEST_FILE, Manifest, Stamp, sha256
 from orbyt_tests.model.repository import FEED_DIR, REPO_DIR
@@ -59,12 +59,12 @@ MAIN_CODE = "${{ github.ref == 'refs/heads/main' && github.sha || 'refs/heads/ma
 CHANNEL = "${{ github.ref == 'refs/heads/main' && 'stable' || 'candidate' }}"
 
 
-def _jobs() -> dict[str, tuple[str, dict[str, Any]]]:
+def _jobs() -> dict[str, tuple[str, JSONObject]]:
     """Return every job of every workflow, by workflow/job name."""
     jobs = {}
     for workflow in sorted(WORKFLOWS.glob("*.yml")):
         definition = cast(
-            "dict[str, Any]", yaml.safe_load(workflow.read_text(encoding="utf-8"))
+            "JSONObject", yaml.safe_load(workflow.read_text(encoding="utf-8"))
         )
         for name, job in definition["jobs"].items():
             jobs[f"{workflow.stem}/{name}"] = (yaml.safe_dump(job), job)
@@ -110,9 +110,9 @@ def test_signing_runs_main_s_code() -> None:
         assert checkout["with"]["ref"] == MAIN_CODE, name
 
 
-def _sign_step() -> dict[str, Any]:
+def _sign_step() -> JSONObject:
     (step,) = [step for step in _jobs()["build/sign"][1]["steps"] if "run" in step]
-    return cast("dict[str, Any]", step)
+    return cast("JSONObject", step)
 
 
 @spec(CAPABILITY, "Each build signed as a release", "Signed manifest")

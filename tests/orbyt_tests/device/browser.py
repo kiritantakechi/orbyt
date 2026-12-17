@@ -11,18 +11,19 @@ import os
 import shutil
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, cast, override
+from typing import TYPE_CHECKING, Literal, cast, override
 
 from playwright.sync_api import Error, sync_playwright
 
 from orbyt_tests.model.poll import until
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator, Mapping
+    from collections.abc import Callable, Generator
 
     from playwright.sync_api import BrowserContext, ConsoleMessage, Page
 
     from orbyt_tests.device.router import Router
+    from orbyt_tests.model.data import JSONObject
 
 CHROMIUM = "chromium"
 # The driver's log of the browser's own output, in its environment.
@@ -109,7 +110,7 @@ class Window:
     """A browser window: its width in pixels and its colour scheme."""
 
     width: int
-    scheme: str
+    scheme: Literal["light", "dark"]
 
     @override
     def __str__(self) -> str:
@@ -121,7 +122,7 @@ class Window:
 WINDOWS = (Window(1280, "light"), Window(375, "dark"))
 
 
-def menu_pages(menu: Mapping[str, Any], path: tuple[str, ...] = ()) -> list[str]:
+def menu_pages(menu: JSONObject, path: tuple[str, ...] = ()) -> list[str]:
     """Return the paths of the pages ``menu`` offers, in its order.
 
     A page is an entry with no entries below it, a title and an action
@@ -130,7 +131,7 @@ def menu_pages(menu: Mapping[str, Any], path: tuple[str, ...] = ()) -> list[str]
     """
     if menu.get("satisfied") is False or (path and "title" not in menu):
         return []
-    children = cast("dict[str, Mapping[str, Any]]", menu.get("children", {}))
+    children = cast("dict[str, JSONObject]", menu.get("children", {}))
     if not children:
         drawn = menu.get("action", {}).get("type") in DRAWING
         return ["/".join(path)] if drawn else []
@@ -158,7 +159,7 @@ class Session:
     def pages(self) -> list[str]:
         """Return the paths of the pages the session's menu offers."""
         menu = self.context.request.get(f"{self.base}{MENU}")
-        return menu_pages(cast("Mapping[str, Any]", menu.json()))
+        return menu_pages(cast("JSONObject", menu.json()))
 
     def visit(self, path: str, window: Window) -> list[str]:
         """Open the page at ``path`` in ``window``; say what went wrong.
@@ -186,7 +187,7 @@ class Session:
 
         page = self.context.new_page()
         page.set_viewport_size({"width": window.width, "height": WINDOW_HEIGHT})
-        page.emulate_media(color_scheme=cast("Any", window.scheme))
+        page.emulate_media(color_scheme=window.scheme)
         page.on("console", logged)
         page.on("pageerror", raised)
         page.on("crash", crashed)

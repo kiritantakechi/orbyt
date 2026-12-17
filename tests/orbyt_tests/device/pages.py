@@ -5,12 +5,13 @@ app's own ubus object, in the session of the administrator logged in to
 LuCI (web-pages D4, D10; luci-apps D3).
 """
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from orbyt_tests.device.router import Router
+    from orbyt_tests.model.data import JSONObject
 
 # Each app's backend, named after its software.
 LUCI_ORBYT = "luci.orbyt"
@@ -29,7 +30,7 @@ def page_answer(
     arguments: Mapping[str, object] | None = None,
     *,
     timeout: float = 30,
-) -> dict[str, Any]:
+) -> JSONObject:
     """Return what an app's ``backend`` answers a page's ``operation``.
 
     The call is made as a logged-in administrator's page makes it, and

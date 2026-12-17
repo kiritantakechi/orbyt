@@ -21,13 +21,13 @@ import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Self
+from typing import Self
 
 import yaml
 
 from orbyt_tests.model import process
 from orbyt_tests.model.boards import Board, load
-from orbyt_tests.model.data import DataError, read_json, write_json
+from orbyt_tests.model.data import DataError, JSONObject, read_json, write_json
 from orbyt_tests.model.image import gunzip_first_member
 from orbyt_tests.model.outputs import (
     MANIFEST_FILE,
@@ -95,7 +95,7 @@ class Machine:
             "-nographic",
         )
 
-    def description(self, directory: Path) -> dict[str, Any]:
+    def description(self, directory: Path) -> JSONObject:
         """Return the labgrid target description of the machine.
 
         The machine boots ``directory``'s files.

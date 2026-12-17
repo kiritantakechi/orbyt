@@ -18,7 +18,7 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any, Literal, cast
+from typing import TYPE_CHECKING, Literal, cast
 
 import pytest
 import yaml
@@ -30,7 +30,7 @@ from orbyt_tests.device.router import SSH_PORT
 from orbyt_tests.model import process
 from orbyt_tests.model.boards import BOARDS_DIR, Description
 from orbyt_tests.model.coverage import VerifiedElsewhere
-from orbyt_tests.model.data import DataError, read_json, read_toml
+from orbyt_tests.model.data import DataError, JSONObject, read_json, read_toml
 from orbyt_tests.model.outputs import (
     EmulationSource,
     Manifest,
@@ -498,7 +498,7 @@ def test_a_namespace_whose_daemon_exits_is_taken_down(network: Network) -> None:
 @spec(CAPABILITY, "Tests that need the build tree", "The system suite on CI")
 def test_ci_runs_the_build_tree_tests_where_the_tree_is() -> None:
     workflow = REPO_DIR / ".github" / "workflows" / "build.yml"
-    jobs = cast("dict[str, Any]", yaml.safe_load(workflow.read_text(encoding="utf-8")))[
+    jobs = cast("JSONObject", yaml.safe_load(workflow.read_text(encoding="utf-8")))[
         "jobs"
     ]
 
@@ -543,7 +543,7 @@ def _collected(*args: str) -> set[str]:
 )
 def test_the_check_workflow_runs_the_unit_tests_that_need_no_build() -> None:
     workflow = REPO_DIR / ".github" / "workflows" / "check.yml"
-    jobs = cast("dict[str, Any]", yaml.safe_load(workflow.read_text(encoding="utf-8")))[
+    jobs = cast("JSONObject", yaml.safe_load(workflow.read_text(encoding="utf-8")))[
         "jobs"
     ]
     runs = [step.get("run", "") for step in jobs["check"]["steps"]]

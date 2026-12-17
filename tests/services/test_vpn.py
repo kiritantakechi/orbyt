@@ -18,7 +18,7 @@ import re
 import subprocess
 import sys
 from contextlib import contextmanager
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -49,6 +49,7 @@ if TYPE_CHECKING:
     from collections.abc import Generator
 
     from orbyt_tests.device.router import Router
+    from orbyt_tests.model.data import JSONObject
     from orbyt_tests.sandbox.net import Netns
     from orbyt_tests.services.datapath import Online
     from orbyt_tests.services.vpn import Tailnet, WireGuard
@@ -97,7 +98,7 @@ def test_the_tailscale_page_says_the_node_is_not_logged_in(remote: Online) -> No
     assert shown["lan"] == LAN_PREFIX
 
 
-def _logged_in(router: Router) -> dict[str, Any] | None:
+def _logged_in(router: Router) -> JSONObject | None:
     """Return Tailscale's page once the node is logged in, connected."""
     shown = page_answer(router, LUCI_TAILSCALE, "status")
     return shown if shown["logged_in"] and shown["state"] == "Running" else None
@@ -303,7 +304,7 @@ def test_the_lan_reaches_a_tailnet_device(remote: Online, tailnet: Tailnet) -> N
         assert seen["from"] == address
 
 
-def _online_peer(router: Router) -> dict[str, Any] | None:
+def _online_peer(router: Router) -> JSONObject | None:
     """Return ts-peer as Tailscale's page shows it, once online."""
     peers = page_answer(router, LUCI_TAILSCALE, "status")["peers"]
     found = [peer for peer in peers if peer["name"] == PEER_NAME]
