@@ -8,7 +8,6 @@ import os
 import pkgutil
 import re
 import shutil
-import subprocess
 import sys
 from typing import TYPE_CHECKING
 
@@ -16,10 +15,11 @@ import pytest
 
 import orbyt_tests
 from orbyt_tests import spec
-from orbyt_tests.model import git
+from orbyt_tests.model import git, process
 from orbyt_tests.model.repository import REPO_DIR, repository_files
 
 if TYPE_CHECKING:
+    import subprocess
     from pathlib import Path
 
 CAPABILITY = "quality/code-standards"
@@ -51,11 +51,9 @@ def _run(
     runner zizmor colours its report even into a pipe.
     """
     offline = {"UV_OFFLINE": "1", "CARGO_NET_OFFLINE": "true"}
-    return subprocess.run(
-        [str(repo / "scripts" / script), *names],
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
+    return process.result(
+        repo / "scripts" / script,
+        *names,
         env={**os.environ, **offline, "NO_COLOR": "1", **environment},
     )
 
@@ -423,12 +421,7 @@ def test_a_harness_module_that_nothing_imports_fails(repo: Path) -> None:
 @spec(CAPABILITY, "Symmetric naming", "Unpaired operation")
 def test_paired_operations_are_complete() -> None:
     recipes = set(
-        subprocess.run(
-            ["just", "--justfile", str(REPO_DIR / "justfile"), "--summary"],
-            capture_output=True,
-            encoding="utf-8",
-            check=True,
-        ).stdout.split()
+        process.run("just", "--justfile", REPO_DIR / "justfile", "--summary").split()
     )
     assert {"workdir-mount", "workdir-unmount"} <= recipes
     for verb, counterpart in SYMMETRIC_VERBS:

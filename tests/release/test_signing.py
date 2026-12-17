@@ -19,6 +19,7 @@ import yaml
 
 from orbyt_tests import spec
 from orbyt_tests.device.paths import scratch
+from orbyt_tests.model import process
 from orbyt_tests.model.boards import load_all
 from orbyt_tests.model.data import JSONObject, read_json, write_json
 from orbyt_tests.model.keys import APK_KEYS, FIRMWARE_KEYS, RELEASE_SIGN, Keys, sign
@@ -154,17 +155,12 @@ def test_nothing_is_signed_as_no_release(
     refusal: str,
 ) -> None:
     channel, sequence = asked
-    result = subprocess.run(
-        [
-            *(RELEASE_SIGN, build_output, tmp_path / "signed"),
-            *("--board", read_json(build_output / MANIFEST_FILE, Manifest).board),
-            *("--channel", channel, "--sequence", sequence),
-            *("--apk-key", release_keys.apk, "--fw-key", release_keys.firmware),
-            *("--keyring", release_keys.keyring),
-        ],
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
+    result = process.result(
+        *(RELEASE_SIGN, build_output, tmp_path / "signed"),
+        *("--board", read_json(build_output / MANIFEST_FILE, Manifest).board),
+        *("--channel", channel, "--sequence", sequence),
+        *("--apk-key", release_keys.apk, "--fw-key", release_keys.firmware),
+        *("--keyring", release_keys.keyring),
     )
     assert result.returncode != 0
     assert refusal in result.stderr, result.stderr

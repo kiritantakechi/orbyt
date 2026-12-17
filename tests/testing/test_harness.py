@@ -81,13 +81,7 @@ def test_covered() -> None:
 
 
 def _python(*args: str, cwd: Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [sys.executable, *args],
-        cwd=cwd,
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
-    )
+    return process.result(sys.executable, *args, cwd=cwd)
 
 
 def _tool(name: str) -> str:
@@ -230,9 +224,7 @@ def test_stale_lock_is_rejected(tmp_path: Path) -> None:
         ),
         encoding="utf-8",
     )
-    result = subprocess.run(
-        [*uv, "sync", "--locked"], capture_output=True, encoding="utf-8", check=False
-    )
+    result = process.result(*uv, "sync", "--locked")
     assert result.returncode != 0
     assert "needs to be updated" in result.stderr
 
@@ -241,12 +233,8 @@ def test_stale_lock_is_rejected(tmp_path: Path) -> None:
 def test_type_error_is_reported(tmp_path: Path) -> None:
     shutil.copy(TESTS_DIR / "ty.toml", tmp_path / "ty.toml")
     (tmp_path / "broken.py").write_text('count: int = "three"\n', encoding="utf-8")
-    result = subprocess.run(
-        [_tool("ty"), "check", "--output-format", "concise", "broken.py"],
-        cwd=tmp_path,
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
+    result = process.result(
+        _tool("ty"), "check", "--output-format", "concise", "broken.py", cwd=tmp_path
     )
     assert result.returncode != 0
     assert "broken.py:1:" in result.stdout
@@ -438,6 +426,9 @@ def test_a_failed_command_carries_what_it_said() -> None:
     # command said until then.
     with pytest.raises(subprocess.TimeoutExpired, match="still connecting"):
         process.run("sh", "-c", "echo still connecting; exec sleep 5", timeout=0.5)
+    # A command that may fail hands back how it ended and what it said.
+    ended = process.result("sh", "-c", "echo out; echo err >&2; exit 3")
+    assert (ended.returncode, ended.stdout, ended.stderr) == (3, "out\n", "err\n")
 
 
 # A server that binds its port a while after it starts.
@@ -528,14 +519,17 @@ COLLECT = ("-p", "no:cacheprovider")
 
 def _collected(*args: str) -> set[str]:
     """Return the tests pytest collects from tests/ with ``args``."""
-    result = subprocess.run(
-        [sys.executable, "-m", "pytest", "--collect-only", "-q", *COLLECT, *args],
+    result = process.run(
+        sys.executable,
+        "-m",
+        "pytest",
+        "--collect-only",
+        "-q",
+        *COLLECT,
+        *args,
         cwd=TESTS_DIR,
-        capture_output=True,
-        encoding="utf-8",
-        check=True,
     )
-    return {line for line in result.stdout.splitlines() if "::" in line}
+    return {line for line in result.splitlines() if "::" in line}
 
 
 @spec(

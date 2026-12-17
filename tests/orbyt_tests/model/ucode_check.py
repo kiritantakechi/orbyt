@@ -14,12 +14,12 @@ the programs import of it.
 
 import argparse
 import re
-import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from orbyt_tests.model import process
 from orbyt_tests.model.repository import REPO_DIR, repository_files
 
 INTERPRETERS = frozenset({"#!/usr/bin/ucode", "#!/usr/bin/env ucode"})
@@ -143,11 +143,8 @@ def compile_errors() -> list[str]:
         search = [f"{scratch}/*.uc", *(f"{path}/*.uc" for path in directories)]
         library = [argument for pattern in search for argument in ("-L", pattern)]
         for source in found:
-            result = subprocess.run(
-                ["ucode", *source.flags, "-o", "/dev/null", *library, source.path],
-                capture_output=True,
-                encoding="utf-8",
-                check=False,
+            result = process.result(
+                "ucode", *source.flags, "-o", "/dev/null", *library, source.path
             )
             if result.returncode != 0:
                 report = (result.stderr or result.stdout).strip()

@@ -13,7 +13,6 @@ and answers for the branch it publishes from. The workflow checks read
 import json
 import os
 import re
-import subprocess
 import tarfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,6 +22,7 @@ import pytest
 import yaml
 
 from orbyt_tests import spec
+from orbyt_tests.model import process
 from orbyt_tests.model.boards import load_all
 from orbyt_tests.model.data import JSONObject, read_json, write_json
 from orbyt_tests.model.github import REPOSITORY, Repository, install
@@ -39,6 +39,7 @@ from orbyt_tests.model.repository import REPO_DIR
 from orbyt_tests.model.trees import linked_copy, replace
 
 if TYPE_CHECKING:
+    import subprocess
     from collections.abc import Sequence
 
     from orbyt_tests.model.boards import Board
@@ -118,22 +119,12 @@ def _publish(  # noqa: PLR0913 # the builds, the release, and the run's own circ
         environment |= {"GITHUB_REF": ref, "GITHUB_REPOSITORY": REPOSITORY}
     held = ",".join(sorted(path.name for path in signed.iterdir()))
     boards = () if every_board else ("--boards", held)
-    result = subprocess.run(
-        [ASSEMBLE, signed, release, *boards, *options],
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
-        env=environment,
+    result = process.result(
+        ASSEMBLE, signed, release, *boards, *options, env=environment
     )
     if gh is None or result.returncode != 0:
         return result
-    return subprocess.run(
-        [PUBLISH, release],
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
-        env=environment,
-    )
+    return process.result(PUBLISH, release, env=environment)
 
 
 @pytest.fixture
@@ -177,24 +168,14 @@ def test_a_release_holds_each_board_s_signed_set(
     assert {*named, "SHA256SUMS"} <= assets
     assert any(f"-{device}-" in name and name.endswith(FACTORY) for name in assets)
     assert any(f"-{device}-" in name and name.endswith(UPGRADE) for name in assets)
-    sums = subprocess.run(
-        ["sha256sum", "--check", "SHA256SUMS"],
-        cwd=release,
-        capture_output=True,
-        check=False,
-    )
+    sums = process.result("sha256sum", "--check", "SHA256SUMS", cwd=release)
     assert sums.returncode == 0
     # The kmods in the repository depend on the kernel the manifest
     # names.
     manifest = read_json(release / f"{device}-{MANIFEST_FILE}", Manifest)
     with tarfile.open(release / f"{device}-repo.tar") as repo:
         repo.extract(KMODS, tmp_path / "repo", filter="data")
-    index = subprocess.run(
-        ["apk", "adbdump", tmp_path / "repo" / KMODS],
-        capture_output=True,
-        encoding="utf-8",
-        check=True,
-    ).stdout
+    index = process.run("apk", "adbdump", tmp_path / "repo" / KMODS)
     kernels = set(re.findall(r"kernel=([^\s\"']+)", index))
     assert kernels
     assert all(manifest.vermagic in kernel for kernel in kernels), kernels
@@ -233,11 +214,7 @@ def test_nothing_is_published_without_the_drill(
     names = ("SYSTEM_TEST", "SIGN", "DRILL")
     assert set(names) <= set(step["env"])
     assert '"$SYSTEM_TEST" "$SIGN" "$DRILL"' in step["run"]
-    result = subprocess.run(
-        [REPO_DIR / "scripts" / "drill-check.sh", *results],
-        capture_output=True,
-        check=False,
-    )
+    result = process.result(REPO_DIR / "scripts" / "drill-check.sh", *results)
     assert (result.returncode == 0) == passes
 
 
@@ -571,13 +548,7 @@ def _assembled(release: Path) -> Path:
     )
     (release / f"{board.device}-repo.tar").write_bytes(b"the repository")
     assets = sorted(path.name for path in release.iterdir())
-    sums = subprocess.run(
-        ["sha256sum", "--", *assets],
-        cwd=release,
-        capture_output=True,
-        encoding="utf-8",
-        check=True,
-    ).stdout
+    sums = process.run("sha256sum", "--", *assets, cwd=release)
     (release / "SHA256SUMS").write_text(sums, encoding="utf-8")
     info = Release(
         tag="r20261213-0000000-1",
@@ -594,11 +565,9 @@ def _publish_assembled(release: Path, gh: Path) -> subprocess.CompletedProcess[s
     """Run release-publish.sh on ``release`` from main, as it stands."""
     install(gh, Repository(heads={"main": BUILT}))
     path = f"{gh}{os.pathsep}{os.environ['PATH']}"
-    return subprocess.run(
-        [PUBLISH, release],
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
+    return process.result(
+        PUBLISH,
+        release,
         env=os.environ
         | {"PATH": path, "GITHUB_REF": MAIN_REF, "GITHUB_REPOSITORY": REPOSITORY},
     )

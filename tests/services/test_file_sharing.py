@@ -10,7 +10,6 @@ by WS-Discovery, and as Apple devices do, by mDNS.
 
 import json
 import shlex
-import subprocess
 import urllib.parse
 from typing import TYPE_CHECKING, cast
 
@@ -25,6 +24,7 @@ from orbyt_tests.device.storage import (
     mount_options,
     wait_mounted,
 )
+from orbyt_tests.model import process
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox.net import ROUTER_ADDRESS
 from orbyt_tests.services.datapath import proxy_start, proxy_stop, wait_proxy
@@ -137,12 +137,8 @@ def _smbclient(client: Netns, *args: str) -> tuple[int, str]:
 
     It runs with its defaults and no smb.conf.
     """
-    result = subprocess.run(
-        client.argv("smbclient", "--configfile=/dev/null", *args),
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
-        timeout=SMB_TIMEOUT,
+    result = process.result(
+        *client.argv("smbclient", "--configfile=/dev/null", *args), timeout=SMB_TIMEOUT
     )
     return result.returncode, result.stdout + result.stderr
 

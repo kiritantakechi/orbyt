@@ -17,6 +17,7 @@ import pytest
 import yaml
 
 from orbyt_tests import spec
+from orbyt_tests.model import process
 from orbyt_tests.model.boards import BOARDS_DIR, Board, Description, load_all
 from orbyt_tests.model.data import JSONObject, read_json, write_json
 from orbyt_tests.model.outputs import (
@@ -115,12 +116,7 @@ def test_a_malformed_description_is_named(tmp_path: Path) -> None:
     del description["cpu"]
     description["emulator"]["cores"] = "eight"
     (boards / "r6s.json").write_text(json.dumps(description), encoding="utf-8")
-    result = subprocess.run(
-        [BOARD_SCHEMA, "--boards", boards],
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
-    )
+    result = process.result(BOARD_SCHEMA, "--boards", boards)
     assert result.returncode != 0
     assert "r6s.json: cpu: Field required" in result.stderr
     assert "r6s.json: emulator.cores:" in result.stderr
@@ -166,12 +162,7 @@ def test_no_board_is_named_outside_its_description() -> None:
 
 @spec(CAPABILITY, "Supported boards", "Every board goes through the pipeline")
 def test_every_board_goes_through_the_pipeline() -> None:
-    listed = subprocess.run(
-        ["just", "--justfile", REPO_DIR / "justfile", "boards"],
-        capture_output=True,
-        encoding="utf-8",
-        check=True,
-    ).stdout
+    listed = process.run("just", "--justfile", REPO_DIR / "justfile", "boards")
     assert json.loads(listed) == [board.id for board in load_all()]
     jobs = cast("JSONObject", yaml.safe_load(WORKFLOW.read_text(encoding="utf-8")))[
         "jobs"
@@ -213,12 +204,13 @@ def test_every_board_goes_through_the_pipeline() -> None:
 @spec(CAPABILITY, "One build per board from one tree", "Build an unknown board")
 @pytest.mark.parametrize("recipe", BOARD_RECIPES)
 def test_an_unknown_board_is_refused(recipe: str, tmp_path: Path) -> None:
-    result = subprocess.run(
-        ["just", "--justfile", REPO_DIR / "justfile", recipe, "nope"],
+    result = process.result(
+        "just",
+        "--justfile",
+        REPO_DIR / "justfile",
+        recipe,
+        "nope",
         env={**os.environ, "ORBYT_WORKDIR": str(tmp_path)},
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
     )
     known = " ".join(board.id for board in load_all())
     assert result.returncode != 0
@@ -596,12 +588,8 @@ def _tree_to_build_toolchain(
 
 
 def _toolchain_build(tree: Path, **env: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [REPO_DIR / "scripts" / "toolchain-build.sh"],
-        env=_script_env(tree.parent, **env),
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
+    return process.result(
+        REPO_DIR / "scripts" / "toolchain-build.sh", env=_script_env(tree.parent, **env)
     )
 
 
@@ -815,12 +803,8 @@ def test_a_board_toolchain_is_refused(
 ) -> None:
     board = load_all()[0]
     tree = _tree_with_toolchain(tmp_path, board, record)
-    result = subprocess.run(
-        [REPO_DIR / "scripts" / "build.sh", board.id],
-        env=_script_env(tmp_path),
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
+    result = process.result(
+        REPO_DIR / "scripts" / "build.sh", board.id, env=_script_env(tmp_path)
     )
     # A refused toolchain stops the build before anything is built; a
     # board-neutral one lets it start.
@@ -835,12 +819,10 @@ def test_a_board_toolchain_is_refused(
 def test_a_board_build_that_compiles_the_toolchain_fails(tmp_path: Path) -> None:
     board = load_all()[0]
     tree = _tree_with_toolchain(tmp_path, board, _neutral_record())
-    result = subprocess.run(
-        [REPO_DIR / "scripts" / "build.sh", board.id],
+    result = process.result(
+        REPO_DIR / "scripts" / "build.sh",
+        board.id,
         env=_script_env(tmp_path, COMPILED="package/feeds/packages/rust"),
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
     )
     assert (tree / "built").exists()
     assert result.returncode != 0
