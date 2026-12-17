@@ -8,9 +8,12 @@ from typing import TYPE_CHECKING
 
 from orbyt_tests import spec
 from orbyt_tests.device.ab import (
+    FW_ENV,
     boot_area_sha256,
+    erofs_size,
     getenv,
     other,
+    partition,
     setenv,
     slot,
     slot_sha256,
@@ -18,7 +21,11 @@ from orbyt_tests.device.ab import (
 from orbyt_tests.device.pages import LUCI_ORBYT, page_answer
 from orbyt_tests.device.paths import UPGRADE_IMAGE, scratch
 from orbyt_tests.model.boards import load_all
-from orbyt_tests.model.image import DEFAULT_HOSTNAME, gunzip_first_member
+from orbyt_tests.model.image import (
+    DEFAULT_HOSTNAME,
+    SLOT_PARTITIONS,
+    gunzip_first_member,
+)
 from orbyt_tests.model.poll import holds
 
 if TYPE_CHECKING:
@@ -63,9 +70,8 @@ WRITE_LIMIT = 600
 CONFIRM_TIMEOUT = 400
 # A trial's boot count, as the slots' page reads it.
 TRIAL_BOOT = 2
-# Where fw_printenv reads where the U-Boot environment is, and where
-# a test puts it aside: without it, the environment cannot be read.
-FW_ENV = "/etc/fw_env.config"
+# Where a test puts fw_printenv's configuration aside: without it, the
+# environment cannot be read.
 FW_ENV_ASIDE = scratch("fw_env.config")
 
 
@@ -190,6 +196,15 @@ def test_a_write_that_fails_keeps_the_running_slot(
         timeout=UNPACK_LIMIT,
     )
     assert router.returncode(f"tar -xOf {BROKEN_IMAGE} {root} >/dev/null 2>&1") != 0
+    # The overlay's place is the size the write reads back from the
+    # slot: the image's where a slot starts with one, as the running
+    # slot does, and a failure where it does not, which fails the write
+    # before it clears anything. A size of nothing would clear the
+    # slot's start.
+    _, system = (partition(number) for number in SLOT_PARTITIONS[running])
+    read_back = router.run(f"{HOOK} && orbyt_ab_erofs_size {system}")
+    assert int(read_back.splitlines()[-1]) == erofs_size(router, system)
+    assert router.returncode(f"{HOOK} && orbyt_ab_erofs_size {BROKEN_IMAGE}") != 0
     before = _switch(router)
     output = router.run(
         f"{HOOK} && platform_do_upgrade {BROKEN_IMAGE} 2>&1; echo exit=$?",

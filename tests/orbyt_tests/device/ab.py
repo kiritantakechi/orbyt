@@ -25,6 +25,9 @@ ENV_COPIES, ENV_SIZE = (0x3F8000, 0x400000), 0x8000
 # A copy's serial flag, after its CRC: U-Boot reads the valid copy with
 # the higher.
 ENV_FLAG = 4
+# Where fw_printenv and fw_setenv read where the copies are: a device,
+# an offset and a size to a line.
+FW_ENV = "/etc/fw_env.config"
 # The area U-Boot and the partition table occupy before boot-A, without
 # the environment: MBR, loader (sector 64 on) and u-boot.itb (8 MiB on).
 BOOT_AREA = ((0, 0x200), (0x8000, ENV_COPIES[0]), (0x800000, 0x2000000))
