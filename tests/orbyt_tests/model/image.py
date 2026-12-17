@@ -139,7 +139,7 @@ def default_environment(binary: bytes, marker: str) -> dict[str, str]:
 
 
 @dataclass(frozen=True, slots=True)
-class FitNode:
+class FITNode:
     """One FIT image or configuration, with its listed properties."""
 
     index: int
@@ -155,22 +155,22 @@ class FitNode:
 
 
 @dataclass(frozen=True, slots=True)
-class Fit:
+class FIT:
     """The images and configurations of a FIT, keyed by name."""
 
-    images: dict[str, FitNode]
-    configurations: dict[str, FitNode]
+    images: dict[str, FITNode]
+    configurations: dict[str, FITNode]
     default: str
 
     @property
-    def configuration(self) -> FitNode:
+    def configuration(self) -> FITNode:
         """Return the default configuration.
 
         It is the one bootm and SPL boot.
         """
         return self.configurations[self.default]
 
-    def selected(self, key: str) -> FitNode:
+    def selected(self, key: str) -> FITNode:
         """Return the image the default configuration selects.
 
         ``key`` is Kernel, FDT, and so on.
@@ -182,20 +182,20 @@ class Fit:
         return self.images[name]
 
 
-def parse_fit(listing: str) -> Fit:
+def parse_fit(listing: str) -> FIT:
     """Parse a ``dumpimage -l`` listing of a FIT.
 
     Nodes start at one space of indent, their properties at two, and the
     further values of a list property (Compatible, Loadables) are
     indented deeper still.
     """
-    nodes: dict[str, dict[str, FitNode]] = {"Image": {}, "Configuration": {}}
+    nodes: dict[str, dict[str, FITNode]] = {"Image": {}, "Configuration": {}}
     default: str | None = None
-    node: FitNode | None = None
+    node: FITNode | None = None
     values: list[str] = []
     for line in listing.splitlines():
         if match := _FIT_NODE.match(line):
-            node = FitNode(int(match["index"]), match["name"], {})
+            node = FITNode(int(match["index"]), match["name"], {})
             nodes[match["kind"]][node.name] = node
         elif match := _FIT_DEFAULT.match(line):
             default, node = str(match["name"]), None
@@ -206,7 +206,7 @@ def parse_fit(listing: str) -> Fit:
     if default is None:
         msg = "the FIT has no default configuration"
         raise LookupError(msg)
-    return Fit(nodes["Image"], nodes["Configuration"], default)
+    return FIT(nodes["Image"], nodes["Configuration"], default)
 
 
 def boot_files(
@@ -229,12 +229,12 @@ def boot_files(
     filesystem.unlink()
 
 
-def read_fit(path: Path) -> Fit:
+def read_fit(path: Path) -> FIT:
     """List a FIT image file."""
     return parse_fit(process.run("dumpimage", "-l", str(path)))
 
 
-def extract_fit_image(path: Path, image: FitNode, output: Path) -> None:
+def extract_fit_image(path: Path, image: FITNode, output: Path) -> None:
     """Write one image of a FIT file to ``output``, as stored.
 
     The image stays compressed.

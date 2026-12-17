@@ -14,7 +14,7 @@ from orbyt_tests.model.keys import APK_KEYS, FIRMWARE_KEYS
 if TYPE_CHECKING:
     from orbyt_tests.device.router import Router
     from orbyt_tests.model.keys import Keys
-    from orbyt_tests.sandbox.pki import Pki
+    from orbyt_tests.sandbox.pki import PKI
 
 # Where the router trusts the CA: the file its Go programs (podman,
 # tailscale) find among the system's certificates, and the bundle, which
@@ -23,7 +23,7 @@ CA_ON_ROUTER = "/etc/ssl/certs/orbyt-test-ca.crt"
 BUNDLE = "/etc/ssl/certs/ca-certificates.crt"
 
 
-def trust_ca(router: Router, pki: Pki) -> None:
+def trust_ca(router: Router, pki: PKI) -> None:
     """Have ``router`` trust the sandbox's test CA, of ``pki``.
 
     The bundle takes the CA once, however often this is asked.

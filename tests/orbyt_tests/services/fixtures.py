@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
     from orbyt_tests.device.router import Router
     from orbyt_tests.device.storage import Disk
-    from orbyt_tests.sandbox.isp import Isp
+    from orbyt_tests.sandbox.isp import ISP
     from orbyt_tests.sandbox.net import Network
 
 
@@ -51,7 +51,7 @@ def pytest_runtest_makereport(
 
 
 @pytest.fixture(scope="module")
-def online(module_router: Router, isp: Isp, network: Network) -> Online:
+def online(module_router: Router, isp: ISP, network: Network) -> Online:
     """Dial in at the ISP for the module."""
     return Online.dial(module_router, isp, network)
 

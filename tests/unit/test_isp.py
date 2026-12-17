@@ -25,7 +25,7 @@ from orbyt_tests.sandbox.net import Namespace, Port
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
-    from orbyt_tests.sandbox.isp import Isp
+    from orbyt_tests.sandbox.isp import ISP
     from orbyt_tests.sandbox.net import Netns, Network
 
 UP_TIMEOUT = 30
@@ -101,7 +101,7 @@ def dial(dialer: Netns) -> Iterator[Callable[[], Dial]]:
 
 
 def test_dial_gets_a_pool_address_and_a_prefix(
-    dial: Callable[[], Dial], isp: Isp
+    dial: Callable[[], Dial], isp: ISP
 ) -> None:
     session = dial()
     assert _in_pool(session.address)
@@ -109,7 +109,7 @@ def test_dial_gets_a_pool_address_and_a_prefix(
     assert session.offer() == {"prefix": str(DELEGATED_PREFIX), "dns": [RESOLVER[1]]}
 
 
-def test_redial_gets_a_different_address(dial: Callable[[], Dial], isp: Isp) -> None:
+def test_redial_gets_a_different_address(dial: Callable[[], Dial], isp: ISP) -> None:
     first = dial()
     isp.hang_up(isp.session(first.address))
     first.ended()

@@ -48,7 +48,7 @@ if TYPE_CHECKING:
     from orbyt_tests.device.storage import Disk
     from orbyt_tests.model.boards import Board
     from orbyt_tests.model.keys import Keys
-    from orbyt_tests.sandbox.isp import Isp
+    from orbyt_tests.sandbox.isp import ISP
     from orbyt_tests.services.datapath import Online
 
 CAPABILITY = "release/device-sync"
@@ -245,7 +245,7 @@ def test_without_the_data_disk(stand_in: Releases) -> None:
 
 @spec(CAPABILITY, "Sync through the proxy", "Router cannot reach GitHub directly")
 def test_sync_goes_through_the_proxy(
-    stand_in: Releases, data_disk: Disk, isp: Isp
+    stand_in: Releases, data_disk: Disk, isp: ISP
 ) -> None:
     del data_disk  # the local repository's place
     router = stand_in.router
@@ -266,7 +266,7 @@ def test_sync_goes_through_the_proxy(
 
 @spec(CAPABILITY, "The sync waits for its datapath", "The sync starts before the proxy")
 def test_the_sync_waits_for_the_proxy(
-    stand_in: Releases, data_disk: Disk, isp: Isp
+    stand_in: Releases, data_disk: Disk, isp: ISP
 ) -> None:
     del data_disk  # the local repository's place
     router = stand_in.router

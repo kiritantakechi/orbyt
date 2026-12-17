@@ -42,7 +42,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
     from orbyt_tests.device.router import Router
-    from orbyt_tests.sandbox.isp import Isp, Session
+    from orbyt_tests.sandbox.isp import ISP, Session
     from orbyt_tests.sandbox.net import Netns, Network
 
 ONLINE_TIMEOUT = 180
@@ -453,7 +453,7 @@ def dhcp_leases(router: Router) -> dict[str, int]:
     return leases
 
 
-def _session(router: Router, isp: Isp, other_than: Session | None) -> Session | None:
+def _session(router: Router, isp: ISP, other_than: Session | None) -> Session | None:
     # ifup reloads netifd first, which can leave a slow router's netifd
     # without an answer for a while (CI's run 38138320189): no answer is
     # no session yet.
@@ -470,7 +470,7 @@ def _session(router: Router, isp: Isp, other_than: Session | None) -> Session | 
     return isp.session(peer)
 
 
-def _wait_session(router: Router, isp: Isp, other_than: Session | None) -> Session:
+def _wait_session(router: Router, isp: ISP, other_than: Session | None) -> Session:
     return until(
         lambda: _session(router, isp, other_than),
         timeout=ONLINE_TIMEOUT,
@@ -522,7 +522,7 @@ class Online:
     """The router dialed in at the ISP, its LAN clients configured."""
 
     router: Router
-    isp: Isp
+    isp: ISP
     network: Network
     session: Session
     recovery: float = 0.0
@@ -532,7 +532,7 @@ class Online:
     asked: dict[str, float] = field(default_factory=dict, repr=False)
 
     @classmethod
-    def dial(cls, router: Router, isp: Isp, network: Network) -> Self:
+    def dial(cls, router: Router, isp: ISP, network: Network) -> Self:
         """Push the credentials and wait until the router is online.
 
         The router has just jumped back to its snapshot (_dial_in).

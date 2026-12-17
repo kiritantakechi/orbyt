@@ -17,7 +17,7 @@ from orbyt_tests.device.paths import ROOT_ALONE, scratch
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox import cloudflare
 from orbyt_tests.services import ddns
-from orbyt_tests.services.ddns import Ddns
+from orbyt_tests.services.ddns import DDNS
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -44,7 +44,7 @@ CATALOGUE = "/usr/lib/lua/luci/i18n/ddns.zh-cn.lmo"
 
 
 @pytest.fixture(scope="module")
-def services(trusted_ca: Online) -> Iterator[Ddns]:
+def services(trusted_ca: Online) -> Iterator[DDNS]:
     """Run the two services against the stand-in's account.
 
     Both records then hold the WAN's addresses.
@@ -56,19 +56,19 @@ def services(trusted_ca: Online) -> Iterator[Ddns]:
     cloudflare.forget(root)
     router.uci(ddns.batch(ddns.TOKEN), ddns.SERVICE)
     router.run("reload_config")
-    running = Ddns(trusted_ca, root, preset)
+    running = DDNS(trusted_ca, root, preset)
     running.wait_current()
     yield running
     cloudflare.forget(root)
 
 
 @spec(CAPABILITY, "No service until configured", "A fresh install")
-def test_a_fresh_install_has_no_service(services: Ddns) -> None:
+def test_a_fresh_install_has_no_service(services: DDNS) -> None:
     assert services.preset == ()
 
 
 @spec(CAPABILITY, "No service until configured", "An upgrade that brings dynamic DNS")
-def test_an_upgrade_leaves_no_example(services: Ddns) -> None:
+def test_an_upgrade_leaves_no_example(services: DDNS) -> None:
     router = services.router
     saved = scratch("ddns-saved")
     router.run(f"cp -p {ddns.CONFIG} {saved}")
@@ -91,13 +91,13 @@ def test_an_upgrade_leaves_no_example(services: Ddns) -> None:
 
 
 @spec(CAPABILITY, "The WAN's addresses in DNS", "Records after dialing in")
-def test_both_records_hold_the_wan_s_addresses(services: Ddns) -> None:
+def test_both_records_hold_the_wan_s_addresses(services: DDNS) -> None:
     assert services.current()
     assert set(ddns.updaters(services.router)) == set(ddns.SERVICES)
 
 
 @spec(CAPABILITY, "Updates when the address changes", "A new address after a redial")
-def test_a_redial_s_address_reaches_the_record(services: Ddns) -> None:
+def test_a_redial_s_address_reaches_the_record(services: DDNS) -> None:
     before = services.online.wan_address
     services.online.redial()
     after = services.online.wan_address
@@ -113,7 +113,7 @@ def test_a_redial_s_address_reaches_the_record(services: Ddns) -> None:
 
 
 @spec(CAPABILITY, "Updates when the address changes", "A record already current")
-def test_a_current_record_is_read_and_not_written(services: Ddns) -> None:
+def test_a_current_record_is_read_and_not_written(services: DDNS) -> None:
     services.restart()
     services.wait_settled()
     asked = cloudflare.requests(services.root)
@@ -126,7 +126,7 @@ def test_a_current_record_is_read_and_not_written(services: Ddns) -> None:
 @spec(
     CAPABILITY, "Updates when the address changes", "An ifup with no ifdown before it"
 )
-def test_an_ifup_alone_has_the_record_checked(services: Ddns) -> None:
+def test_an_ifup_alone_has_the_record_checked(services: DDNS) -> None:
     router, root = services.router, services.root
     services.wait_settled()
     before = ddns.updaters(router)
@@ -153,13 +153,13 @@ def test_an_ifup_alone_has_the_record_checked(services: Ddns) -> None:
 
 
 @spec(CAPABILITY, "The API token kept secret", "Readable by root alone")
-def test_the_token_s_file_is_root_s_alone(services: Ddns) -> None:
+def test_the_token_s_file_is_root_s_alone(services: DDNS) -> None:
     assert services.router.listed(ddns.CONFIG) == ROOT_ALONE
     assert ddns.TOKEN in services.router.run(f"cat {ddns.CONFIG}")
 
 
 @spec(CAPABILITY, "The API token kept secret", "No process's arguments")
-def test_the_token_is_in_no_process_s_arguments(services: Ddns) -> None:
+def test_the_token_is_in_no_process_s_arguments(services: DDNS) -> None:
     router, root = services.router, services.root
     router.run(f"rm -f {AWK_ARGUMENTS} {SED_ARGUMENTS}")
     # An update is due: the A record holds another address.
@@ -194,7 +194,7 @@ def test_the_token_is_in_no_process_s_arguments(services: Ddns) -> None:
 
 
 @spec(CAPABILITY, "The API token kept secret", "Not in the logs")
-def test_the_token_is_in_no_log(services: Ddns) -> None:
+def test_the_token_is_in_no_log(services: DDNS) -> None:
     router, root = services.router, services.root
     # An update at the log's most detailed: the file takes every level,
     # the section's options and each command among them.
@@ -212,7 +212,7 @@ def test_the_token_is_in_no_log(services: Ddns) -> None:
 
 
 @spec(CAPABILITY, "A changed configuration takes effect", "A new token")
-def test_a_new_token_is_used_after_a_reload(services: Ddns) -> None:
+def test_a_new_token_is_used_after_a_reload(services: DDNS) -> None:
     router, root = services.router, services.root
 
     def write(token: str) -> None:
@@ -245,7 +245,7 @@ def test_a_new_token_is_used_after_a_reload(services: Ddns) -> None:
 
 
 @spec(CAPABILITY, "Dynamic DNS in the web interface", "The services' state")
-def test_the_page_s_backend_lists_the_services(services: Ddns) -> None:
+def test_the_page_s_backend_lists_the_services(services: DDNS) -> None:
     router: Router = services.router
     assert "admin/services/ddns" in json.loads(router.run(f"cat {MENU}"))
     assert router.returncode(f"[ -s {CATALOGUE} ]") == 0

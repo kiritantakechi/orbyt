@@ -494,7 +494,7 @@ def _pin_audit(
 
 
 def _rows(report: str) -> dict[str, list[str]]:
-    """The report's rows by their pins: the cells after the first."""
+    """Key the report's rows by pin: the cells after the first."""
     rows = (line.strip("|").split(" | ") for line in report.splitlines())
     return {
         cells[0].strip(): [cell.strip() for cell in cells[1:]]

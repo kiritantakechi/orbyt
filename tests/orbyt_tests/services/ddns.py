@@ -115,7 +115,7 @@ def same(one: str, other: str) -> bool:
 
 
 @dataclass(frozen=True, slots=True)
-class Ddns:
+class DDNS:
     """The two services on the online router, and their account."""
 
     online: Online
