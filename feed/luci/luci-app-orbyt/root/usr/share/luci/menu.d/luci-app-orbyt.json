@@ -25,6 +25,19 @@
     }
   },
 
+  "admin/system/orbyt-terminal": {
+    "title": "Terminal",
+    "order": 73,
+    "action": {
+      "type": "view",
+      "path": "orbyt/terminal"
+    },
+    "depends": {
+      "acl": [ "luci-app-orbyt" ],
+      "fs": { "/usr/bin/orbyt-terminal": "executable" }
+    }
+  },
+
   "admin/services/orbyt-disk": {
     "title": "Data disk",
     "order": 61,
@@ -48,19 +61,6 @@
     "depends": {
       "acl": [ "luci-app-orbyt" ],
       "fs": { "/usr/sbin/orbyt-containers": "executable" }
-    }
-  },
-
-  "admin/services/orbyt-terminal": {
-    "title": "Terminal",
-    "order": 63,
-    "action": {
-      "type": "view",
-      "path": "orbyt/terminal"
-    },
-    "depends": {
-      "acl": [ "luci-app-orbyt" ],
-      "fs": { "/usr/bin/orbyt-terminal": "executable" }
     }
   }
 }

@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 
 CAPABILITY = "services/web-terminal"
 MENU = "/usr/share/luci/menu.d/luci-app-orbyt.json"
-ENTRY = "admin/services/orbyt-terminal"
+ENTRY = "admin/system/orbyt-terminal"
 VIEW = "/www/luci-static/resources/view/orbyt/terminal.js"
 # The emulator the page draws with, among LuCI's resources.
 EMULATOR = tuple(
