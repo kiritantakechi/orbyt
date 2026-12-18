@@ -12,7 +12,10 @@ from orbyt_tests import spec
 from orbyt_tests.model.patches import (
     DOC,
     misshapen,
+    overlong,
+    patch_texts,
     repository_patches,
+    unrefreshed,
     unstated,
     without_patch,
     without_write_up,
@@ -26,6 +29,35 @@ if TYPE_CHECKING:
 CAPABILITY = "build/upstream-pinning"
 STATUS = "An upstream status in every patch"
 WRITE_UP = "A write-up for every patch meant for upstream"
+FORM = "Patches in their upstream's form"
+# A series patch of OpenWrt's that adds a package patch, in the form
+# OpenWrt's refresh writes.
+SAMPLE = """From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: A <a@example.org>
+Date: Fri, 18 Dec 2026 12:00:00 +0800
+Subject: [PATCH] procd: one change
+
+What it does.
+
+Signed-off-by: A <a@example.org>
+Upstream-Status: Pending
+---
+diff --git a/package/x/patches/100-one.patch b/package/x/patches/100-one.patch
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/package/x/patches/100-one.patch
+@@ -0,0 +1,9 @@
++From: A <a@example.org>
++Date: Fri, 18 Dec 2026 12:00:00 +0800
++Subject: [PATCH] system: one change
++
++---
++--- a/system.c
+++++ b/system.c
++@@ -1 +1 @@ static int f(void)
++-a
+"""
 # A user's git configuration: it fixes whitespace on apply, signs every
 # commit with a signing program that fails, and converts line endings on
 # checkout.
@@ -104,3 +136,28 @@ def test_the_series_commit_ignores_the_user_s_git_configuration(tmp_path: Path) 
     assert own.returncode == 0, own.stderr
     assert series.head == head
     assert {path.name: path.read_bytes() for path in series.files()} == files
+
+
+@spec(CAPABILITY, FORM, "A subject past OpenWrt's limit")
+def test_the_openwrt_series_keep_openwrt_s_limits() -> None:
+    assert overlong(patch_texts()) == []
+    path = "patches/openwrt/0001-one.patch"
+    long_subject = SAMPLE.replace("procd: one change", "procd: " + "x" * 54)
+    long_line = SAMPLE.replace("What it does.", "y" * 76)
+    assert overlong({path: SAMPLE}) == []
+    assert overlong({path: long_subject}) == [f"{path}: a subject of 61 characters"]
+    assert overlong({path: long_line}) == [f"{path}: a line of 76 characters"]
+
+
+@spec(CAPABILITY, FORM, "A package patch not in refresh form")
+def test_package_patches_are_in_refresh_form() -> None:
+    assert unrefreshed(patch_texts()) == []
+    path = "patches/openwrt/0001-one.patch"
+    with_git = SAMPLE.replace(
+        "+--- a/system.c", "+index 1234567..89abcde 100644\n+--- a/system.c"
+    )
+    undated = SAMPLE.replace("+Date: Fri, 18 Dec 2026 12:00:00 +0800\n", "")
+    inner = "package/x/patches/100-one.patch"
+    assert unrefreshed({path: SAMPLE}) == []
+    assert unrefreshed({path: with_git}) == [f"{path}: {inner}"]
+    assert unrefreshed({path: undated}) == [f"{path}: {inner}"]

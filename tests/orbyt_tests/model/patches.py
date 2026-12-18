@@ -36,6 +36,28 @@ GROUPS = (
 )
 
 
+# The series that go to OpenWrt's repositories, whose commit checks hold
+# a subject to 60 characters and a line of the message to 75, trailers
+# aside (docs/patches.md).
+OPENWRT_SERIES = (
+    "patches/openwrt/",
+    "patches/packages/",
+    "patches/luci/",
+    "patches/daeuniverse/",
+)
+SUBJECT_LIMIT = 60
+LINE_LIMIT = 75
+# A package patch that a series patch adds, and its lines.
+ADDED_PATCH = re.compile(
+    r"(?m)^diff --git a/\S+ b/(?P<path>\S+/patches[^/\s]*/[^/\s]+\.patch)\n"
+    r"new file mode \d+\n(?:index \S+\n)?--- /dev/null\n\+\+\+ b/\S+\n"
+    r"@@ [^\n]*\n(?P<lines>(?:\+[^\n]*\n)*)"
+)
+# The git-am header of a package patch, as make package/<name>/refresh
+# keeps it.
+HEADER = ("From: ", "Date: ", "Subject: ")
+
+
 def upstream_status(text: str) -> str | None:
     """Return the Upstream-Status trailer of a patch's text, or None.
 
@@ -151,3 +173,75 @@ def misshapen(doc: str) -> list[str]:
         if place(before) > place(after)
     ]
     return problems
+
+
+def message(text: str) -> tuple[str, list[str]]:
+    """Return a format-patch file's subject and its message's lines."""
+    head = text.split("\n---\n", 1)[0]
+    headers, _, body = head.partition("\n\n")
+    lines = headers.splitlines()
+    start = next(i for i, line in enumerate(lines) if line.startswith("Subject: "))
+    subject = " ".join(
+        line.strip()
+        for line in itertools.takewhile(
+            lambda line: line == lines[start] or line.startswith(" "),
+            lines[start:],
+        )
+    )
+    subject = re.sub(r"^Subject: (?:\[PATCH[^]]*\] )?", "", subject)
+    return subject, body.splitlines()
+
+
+def overlong(texts: dict[str, str]) -> list[str]:
+    """Return what passes OpenWrt's limits in the series that go there.
+
+    That is a subject longer than 60 characters, and a line of the
+    message longer than 75 that is not a trailer, each named by its
+    patch. A backport keeps upstream's subject and message.
+    """
+    problems: list[str] = []
+    for path, text in texts.items():
+        status = upstream_status(text) or ""
+        if not path.startswith(OPENWRT_SERIES) or status.startswith("Backport"):
+            continue
+        subject, lines = message(text)
+        if len(subject) > SUBJECT_LIMIT:
+            problems.append(f"{path}: a subject of {len(subject)} characters")
+        problems.extend(
+            f"{path}: a line of {len(line)} characters"
+            for line in lines
+            if len(line) > LINE_LIMIT and not TRAILER.match(line)
+        )
+    return problems
+
+
+def unrefreshed(texts: dict[str, str]) -> list[str]:
+    """Return the package patches not in OpenWrt's refresh form.
+
+    That is a package patch a series patch adds without its From, Date
+    or Subject header, or with git's own lines (``diff --git``,
+    ``index``), each named by its series patch and its own path.
+    """
+    problems: list[str] = []
+    for path, text in texts.items():
+        for added in ADDED_PATCH.finditer(text):
+            lines = [line[1:] for line in added["lines"].splitlines()]
+            missing = [
+                header.rstrip(": ")
+                for header in HEADER
+                if not any(line.startswith(header) for line in lines)
+            ]
+            git_lines = [
+                line for line in lines if line.startswith(("diff --git ", "index "))
+            ]
+            if missing or git_lines:
+                problems.append(f"{path}: {added['path']}")
+    return problems
+
+
+def patch_texts() -> dict[str, str]:
+    """Return the text of every patch file of the repository."""
+    return {
+        path: (REPO_DIR / path).read_text(encoding="utf-8")
+        for path in sorted(repository_files("*.patch", "*.diff"))
+    }
