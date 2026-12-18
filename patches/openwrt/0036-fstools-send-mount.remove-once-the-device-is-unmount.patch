@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Mon, 12 Oct 2026 06:27:31 +0800
 Subject: [PATCH] fstools: send mount.remove once the device is unmounted
 
@@ -16,7 +16,7 @@ Carry the fstools patch that unmounts first and sends mount.remove once
 the unmount is done, with the mount point of the device unmounted. It is
 meant for fstools upstream.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/system/fstools/Makefile               |   2 +-
@@ -39,11 +39,11 @@ index 3276808..29d7338 100644
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/fstools.git
 diff --git a/package/system/fstools/patches/101-blockd-send-mount.remove-once-the-device-is-unmounted.patch b/package/system/fstools/patches/101-blockd-send-mount.remove-once-the-device-is-unmounted.patch
 new file mode 100644
-index 0000000..3bbb287
+index 0000000..c915a17
 --- /dev/null
 +++ b/package/system/fstools/patches/101-blockd-send-mount.remove-once-the-device-is-unmounted.patch
 @@ -0,0 +1,119 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Mon, 12 Oct 2026 06:27:31 +0800
 +Subject: [PATCH] blockd: send mount.remove once the device is unmounted
 +
@@ -64,7 +64,7 @@ index 0000000..3bbb287
 +unmount, which they may need to prepare for. A failed unmount sends no
 +event: the mount point is still there.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/block.c
 ++++ b/block.c

@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Tue, 29 Sep 2026 06:30:00 +0800
 Subject: [PATCH] qosify: configure the daemon whenever it comes up
 
@@ -17,7 +17,7 @@ after a respawn. Leave rc.common's service_running, which tells whether
 the service runs, as it is. umdns and bridger configure their daemons
 from service_running too.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/network/config/qosify/Makefile          | 2 +-

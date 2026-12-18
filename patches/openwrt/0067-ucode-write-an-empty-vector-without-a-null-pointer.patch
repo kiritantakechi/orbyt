@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Mon, 14 Dec 2026 16:40:00 +0800
 Subject: [PATCH] ucode: write an empty vector without a null pointer
 
@@ -12,7 +12,7 @@ died on it.
 Add a patch to ucode that writes the entries only when there are any.
 It is meant for ucode upstream.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/utils/ucode/Makefile                  |  2 +-
@@ -35,11 +35,11 @@ index 607154a..bb715c8 100644
  PKG_SOURCE_URL=https://github.com/ucode-lang/ucode.git
 diff --git a/package/utils/ucode/patches/130-program-write-an-empty-vector-without-a-null-pointer.patch b/package/utils/ucode/patches/130-program-write-an-empty-vector-without-a-null-pointer.patch
 new file mode 100644
-index 0000000..976cc48
+index 0000000..1370f9c
 --- /dev/null
 +++ b/package/utils/ucode/patches/130-program-write-an-empty-vector-without-a-null-pointer.patch
 @@ -0,0 +1,33 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Mon, 14 Dec 2026 16:40:00 +0800
 +Subject: [PATCH] program: write an empty vector without a null pointer
 +
@@ -56,7 +56,7 @@ index 0000000..976cc48
 +Write the entries only when there are any, as write_vallist() already
 +does for its data. The bytes written are the same.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/program.c
 ++++ b/program.c

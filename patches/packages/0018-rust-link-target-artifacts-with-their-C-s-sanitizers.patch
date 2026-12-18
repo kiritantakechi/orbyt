@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sun, 22 Nov 2026 07:40:00 +0800
 Subject: [PATCH] rust: link target artifacts with their C's sanitizers
 
@@ -16,7 +16,7 @@ of undefined __ubsan_handle_* in a binary linking SQLite and aws-lc.
 Pass the sanitizer options of TARGET_CFLAGS to the target's link, as
 link arguments. A build without sanitizers is unchanged.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  lang/rust/rust-values.mk | 7 +++++++

@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sun, 29 Nov 2026 09:00:00 +0800
 Subject: [PATCH] miniupnpd: respawn the daemon
 
@@ -11,7 +11,7 @@ nobody to expire them or to answer the hosts that would renew them.
 The daemon does not end by design while it is enabled. Respawn it, with
 procd's defaults: it reads its mappings back from its lease file.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  net/miniupnpd/Makefile             | 2 +-

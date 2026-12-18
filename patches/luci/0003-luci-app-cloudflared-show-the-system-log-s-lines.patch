@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sat, 28 Nov 2026 19:20:00 +0800
 Subject: [PATCH] luci-app-cloudflared: show the system log's lines
 
@@ -14,7 +14,7 @@ Show its lines from there with LuCI's own log view, as luci-app-acme
 does, with that view's filters in place of the page's own, and let the
 ACL read the log in place of the file.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  .../resources/view/cloudflared/log.js         | 120 +-----------------

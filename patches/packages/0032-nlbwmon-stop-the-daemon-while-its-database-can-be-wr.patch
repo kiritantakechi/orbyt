@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sun, 29 Nov 2026 20:30:00 +0800
 Subject: [PATCH] nlbwmon: stop the daemon while its database can be written
 
@@ -15,7 +15,7 @@ for anyone who keeps the database where a reboot would keep it.
 Give the script a STOP ahead of the unmount: the daemon is stopped
 while the directory is still writable, and writes what it has.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  net/nlbwmon/Makefile           | 2 +-

@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Mon, 7 Dec 2026 21:03:52 +0800
 Subject: [PATCH] fix(sysctl): leave a WAN's accept_ra of 0 alone
 
@@ -19,7 +19,7 @@ Write 2 only when the interface's accept_ra is not 0, or cannot be
 read; a value of 0 is left as it is. A unit test covers the choice,
 and the global reference, in both languages, says when honk writes.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  crates/honk-core/src/sysctl.rs | 25 +++++++++++++++++++++++--

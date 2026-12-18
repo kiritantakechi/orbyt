@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sat, 21 Nov 2026 23:00:00 +0800
 Subject: [PATCH] procd: an instance procd stops is not running
 
@@ -14,7 +14,7 @@ Carry the procd patch that reports such an instance as "stopping", and
 have procd_running count only an instance that runs and is not
 stopping. The procd patch is meant for procd upstream.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/system/procd/Makefile                 |  2 +-
@@ -66,11 +66,11 @@ index 635b3ac..e718639 100644
  _procd_kill() {
 diff --git a/package/system/procd/patches/105-instance-report-an-instance-stopped-for-good.patch b/package/system/procd/patches/105-instance-report-an-instance-stopped-for-good.patch
 new file mode 100644
-index 0000000..b12d3a3
+index 0000000..3bb1c72
 --- /dev/null
 +++ b/package/system/procd/patches/105-instance-report-an-instance-stopped-for-good.patch
 @@ -0,0 +1,23 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Sat, 21 Nov 2026 23:00:00 +0800
 +Subject: [PATCH] instance: report an instance stopped for good
 +
@@ -79,7 +79,7 @@ index 0000000..b12d3a3
 +and the dump says "running" all that while, so that a script cannot
 +tell it from one that runs on. Report such an instance as "stopping".
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/service/instance.c
 ++++ b/service/instance.c

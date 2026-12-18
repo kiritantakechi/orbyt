@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sat, 12 Dec 2026 23:10:00 +0800
 Subject: [PATCH] rust: link target artifacts with TARGET_LDFLAGS' -z options
 
@@ -14,7 +14,7 @@ package's binaries carry a few kilobytes of RELR.
 Pass the -z options of TARGET_LDFLAGS to the target's link, as link
 arguments, as OpenWrt's own Rust package helpers do.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Backport [openwrt/openwrt 32f1c26eb631, its include/rust-values.mk]
 ---
  lang/rust/rust-values.mk | 5 +++++

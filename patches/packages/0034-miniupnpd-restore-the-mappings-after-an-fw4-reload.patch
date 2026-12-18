@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sun, 29 Nov 2026 09:10:00 +0800
 Subject: [PATCH] miniupnpd: restore the mappings after an fw4 reload
 
@@ -18,7 +18,7 @@ the script restarts it if it runs: it reads its mappings back from its
 lease file, and its new epoch tells NAT-PMP and PCP clients to renew,
 as the protocols expect of a gateway that lost its state.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  net/miniupnpd/Makefile                          |  6 +++++-

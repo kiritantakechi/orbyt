@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Fri, 13 Nov 2026 00:27:05 +0800
 Subject: [PATCH] build: add TARGET_DISABLED_SERVICES to disable services
 
@@ -14,7 +14,7 @@ prepare_rootfs wherever a build from source prepares a root filesystem.
 The rootfs cache key reads .config, so a changed list builds the root
 filesystem anew.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  config/Config-images.in | 8 ++++++++

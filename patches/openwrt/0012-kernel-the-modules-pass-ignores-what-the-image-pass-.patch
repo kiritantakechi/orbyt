@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sun, 4 Oct 2026 02:54:18 +0800
 Subject: [PATCH] kernel: the modules pass ignores what the image pass writes
 
@@ -18,7 +18,7 @@ input of the modules pass: leave it out of the modules pass's scan, as
 the build system files at the top of the tree are. A file that is an
 input, such as a module's source, still makes the modules pass build.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  include/kernel-defaults.mk | 7 ++++++-

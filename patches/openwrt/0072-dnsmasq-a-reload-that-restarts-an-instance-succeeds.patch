@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Thu, 17 Dec 2026 04:50:00 +0800
 Subject: [PATCH] dnsmasq: a reload that restarts an instance succeeds
 
@@ -14,7 +14,7 @@ did what it should.
 
 Test with if, so that an instance left alone is no failure.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/network/services/dnsmasq/Makefile           | 2 +-

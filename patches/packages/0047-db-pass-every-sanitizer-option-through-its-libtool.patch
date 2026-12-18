@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Mon, 14 Dec 2026 10:30:00 +0800
 Subject: [PATCH] db: pass every sanitizer option through its libtool
 
@@ -15,7 +15,7 @@ Add a patch to db's ltmain.sh that passes every option that starts with
 -fsanitize or -fno-sanitize through, the change of the build's own
 libtool (tools/libtool). A build without sanitizers is unchanged.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  libs/db/Makefile                              |  2 +-
@@ -38,11 +38,11 @@ index 2c93324..3746a98 100644
  PKG_SOURCE_URL:=https://download.oracle.com/berkeley-db/
 diff --git a/libs/db/patches/170-ltmain-pass-every-sanitizer-option-through-to-the-link.patch b/libs/db/patches/170-ltmain-pass-every-sanitizer-option-through-to-the-link.patch
 new file mode 100644
-index 0000000..f6daac1
+index 0000000..86d1226
 --- /dev/null
 +++ b/libs/db/patches/170-ltmain-pass-every-sanitizer-option-through-to-the-link.patch
 @@ -0,0 +1,31 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Mon, 14 Dec 2026 10:30:00 +0800
 +Subject: [PATCH] ltmain.sh: pass every sanitizer option to the link
 +
@@ -56,7 +56,7 @@ index 0000000..f6daac1
 +as OpenWrt's own libtool does: the change proposed for libtool itself.
 +A build without sanitizers is unchanged.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/dist/ltmain.sh
 ++++ b/dist/ltmain.sh

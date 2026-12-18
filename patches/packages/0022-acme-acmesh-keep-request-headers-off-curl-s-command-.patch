@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sat, 28 Nov 2026 15:00:00 +0800
 Subject: [PATCH] acme-acmesh: keep request headers off curl's command line
 
@@ -16,7 +16,7 @@ acme.sh's _H1 to _H5. wget has no such way that leaves the user's
 startup file in place, so its requests are unchanged; acme.sh uses curl
 where there is one. The patch is meant for acme.sh upstream.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  net/acme-acmesh/Makefile                      |   2 +-
@@ -39,11 +39,11 @@ index 4853f10..8073744 100644
  PKG_SOURCE_URL:=https://codeload.github.com/acmesh-official/acme.sh/tar.gz/$(PKG_VERSION)?
 diff --git a/net/acme-acmesh/patches/100-curl-take-the-request-headers-from-a-file.patch b/net/acme-acmesh/patches/100-curl-take-the-request-headers-from-a-file.patch
 new file mode 100644
-index 0000000..42a02d9
+index 0000000..6fc335b
 --- /dev/null
 +++ b/net/acme-acmesh/patches/100-curl-take-the-request-headers-from-a-file.patch
 @@ -0,0 +1,105 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Sat, 28 Nov 2026 15:00:00 +0800
 +Subject: [PATCH] curl: take the request headers from a file
 +
@@ -58,7 +58,7 @@ index 0000000..42a02d9
 +line or from a startup file that replaces the user's own, so its
 +requests stay as they are; acme.sh uses curl where there is one.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/acme.sh
 ++++ b/acme.sh

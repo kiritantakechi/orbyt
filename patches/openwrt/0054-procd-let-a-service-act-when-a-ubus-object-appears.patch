@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sat, 21 Nov 2026 16:00:00 +0800
 Subject: [PATCH] procd: let a service act when a ubus object appears
 
@@ -16,7 +16,7 @@ procd_add_reload_object_trigger to procd.sh, which run a command, or
 reload the init script, whenever the object of a given path appears.
 The procd patch is meant for procd upstream.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/system/procd/Makefile                 |  2 +-
@@ -92,11 +92,11 @@ index b770395..635b3ac 100644
  	procd_add_restart_mount_trigger \
 diff --git a/package/system/procd/patches/104-service-pass-object-registrations-to-the-triggers.patch b/package/system/procd/patches/104-service-pass-object-registrations-to-the-triggers.patch
 new file mode 100644
-index 0000000..38010fd
+index 0000000..ea0c4f4
 --- /dev/null
 +++ b/package/system/procd/patches/104-service-pass-object-registrations-to-the-triggers.patch
 @@ -0,0 +1,23 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Sat, 21 Nov 2026 16:00:00 +0800
 +Subject: [PATCH] service: pass object registrations to the triggers
 +
@@ -105,7 +105,7 @@ index 0000000..38010fd
 +service's trigger can act when an object appears, as when its daemon
 +has started or been respawned.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/service/watch.c
 ++++ b/service/watch.c

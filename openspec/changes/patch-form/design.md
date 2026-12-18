@@ -17,3 +17,7 @@ Every series patch is git format-patch output of its series commit (`--zero-comm
 ### D3. Upstream's idiom first
 
 Code in a patch follows the file it changes. procd uses `pipe()` and `fcntl()` where a newer program would call `pipe2()`, honk's netlink parser `try_into().expect("four bytes")`, ddns-scripts one-line awk programs: the patches keep those. procd.sh already calls `jsonfilter -s`, so the patches do too.
+
+### D4. The maintainer's real name
+
+A patch written here names its author Takechi Kiritan, the maintainer's name, at the same address, in From and Signed-off-by, and the kernel patches' `[name: note]` lines name the same person; so does `PKG_MAINTAINER` of every package in Orbyt's feed. OpenWrt's packages and LuCI ask for a real name, LuCI a first and a last. A patch by someone else keeps its author. The series is exported anew (D2), so the `index` lines of the package patches it adds follow their new text.

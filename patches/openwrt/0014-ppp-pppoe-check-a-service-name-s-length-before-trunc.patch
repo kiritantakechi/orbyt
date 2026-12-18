@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Mon, 5 Oct 2026 08:41:45 +0800
 Subject: [PATCH] ppp: pppoe: check a service name's length before truncation
 
@@ -13,7 +13,7 @@ states.
 Found reviewing the -O3 build's warnings of discovery.c (sendPADI's tag
 header, -Warray-bounds), next to the lines GCC flagged.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/network/services/ppp/Makefile         |  2 +-
@@ -36,11 +36,11 @@ index 01659fc..f5e3d16 100644
  PKG_SOURCE_URL:=https://download.samba.org/pub/ppp
 diff --git a/package/network/services/ppp/patches/209-pppoe-check-a-service-name-s-length-before-truncating-it.patch b/package/network/services/ppp/patches/209-pppoe-check-a-service-name-s-length-before-truncating-it.patch
 new file mode 100644
-index 0000000..c059c79
+index 0000000..3dd2e59
 --- /dev/null
 +++ b/package/network/services/ppp/patches/209-pppoe-check-a-service-name-s-length-before-truncating-it.patch
 @@ -0,0 +1,55 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Mon, 5 Oct 2026 08:41:45 +0800
 +Subject: [PATCH] pppoe: check a service name's length before truncation
 +
@@ -56,7 +56,7 @@ index 0000000..c059c79
 +fit fails discovery with "Would create too-long packet", as any other
 +tag that does not fit does, and copy as many bytes as the tag states.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/pppd/plugins/pppoe/discovery.c
 ++++ b/pppd/plugins/pppoe/discovery.c

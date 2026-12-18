@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Tue, 6 Oct 2026 02:40:53 +0800
 Subject: [PATCH] build: link with the sanitizers packages compile with
 
@@ -15,7 +15,7 @@ checks as calls into libubsan, which the musl toolchain does not have.
 Add the sanitizer options of TARGET_CFLAGS to TARGET_LDFLAGS. A build
 without sanitizers is unchanged.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  include/package.mk | 3 +++

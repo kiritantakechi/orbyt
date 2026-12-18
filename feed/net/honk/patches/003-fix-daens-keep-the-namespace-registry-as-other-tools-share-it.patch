@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Fri, 13 Nov 2026 12:00:00 +0800
 Subject: [PATCH] fix(daens): keep the namespace registry as other tools share
  it
@@ -33,7 +33,7 @@ namespace before the setup, while the registry is no mountpoint, and
 one during it, and checks that both still name a namespace after the
 cleanup.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  crates/honk-core/src/daens.rs | 158 ++++++++++++++++++++++++----------

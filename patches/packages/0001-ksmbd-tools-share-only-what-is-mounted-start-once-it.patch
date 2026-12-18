@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Tue, 29 Sep 2026 13:30:00 +0800
 Subject: [PATCH] ksmbd-tools: share only what is mounted, start once it is
 
@@ -19,7 +19,7 @@ and its triggers with it, until it has started again, so a disk that
 comes back while the service restarts would go unnoticed. With every
 share waiting for its mount, stop a running server and start nothing.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  net/ksmbd-tools/Makefile         |  2 +-

@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Tue, 6 Oct 2026 09:25:16 +0800
 Subject: [PATCH] libubox: blobmsg_json: do not assume aligned 64-bit integers
 
@@ -11,7 +11,7 @@ reply with a 64-bit value.
 Add a patch to libubox that reads the value with blobmsg_get_u64(), as
 the DOUBLE case does. It is meant for libubox upstream.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/libs/libubox/Makefile                 |  2 +-
@@ -34,11 +34,11 @@ index 7dbd576..8636da6 100644
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/libubox.git
 diff --git a/package/libs/libubox/patches/100-blobmsg_json-read-64-bit-integers-without-assuming-alignment.patch b/package/libs/libubox/patches/100-blobmsg_json-read-64-bit-integers-without-assuming-alignment.patch
 new file mode 100644
-index 0000000..44538c1
+index 0000000..a67db0a
 --- /dev/null
 +++ b/package/libs/libubox/patches/100-blobmsg_json-read-64-bit-integers-without-assuming-alignment.patch
 @@ -0,0 +1,26 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Tue, 6 Oct 2026 09:25:16 +0800
 +Subject: [PATCH] blobmsg_json: do not assume aligned 64-bit integers
 +
@@ -51,7 +51,7 @@ index 0000000..44538c1
 +Read the value with blobmsg_get_u64(), which reads two aligned 32-bit
 +words, as the DOUBLE case already does through blobmsg_get_double().
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/blobmsg_json.c
 ++++ b/blobmsg_json.c

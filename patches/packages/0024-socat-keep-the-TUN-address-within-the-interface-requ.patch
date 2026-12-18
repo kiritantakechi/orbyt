@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sat, 28 Nov 2026 16:00:00 +0800
 Subject: [PATCH] socat: keep the TUN address within the interface request
 
@@ -14,7 +14,7 @@ Add a patch to socat that initializes the address as the IPv4 address
 the lines after it set and the ioctls take. The patch is meant for
 socat upstream.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  net/socat/Makefile                            |  2 +-
@@ -37,11 +37,11 @@ index f6b5ea7..26ddd51 100644
  PKG_SOURCE_URL:=http://www.dest-unreach.org/socat/download
 diff --git a/net/socat/patches/100-tun-initialize-the-interface-address-as-an-IPv4-address.patch b/net/socat/patches/100-tun-initialize-the-interface-address-as-an-IPv4-address.patch
 new file mode 100644
-index 0000000..912b71a
+index 0000000..482ec26
 --- /dev/null
 +++ b/net/socat/patches/100-tun-initialize-the-interface-address-as-an-IPv4-address.patch
 @@ -0,0 +1,32 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Sat, 28 Nov 2026 16:00:00 +0800
 +Subject: [PATCH] TUN: initialize the interface address as an IPv4 address
 +
@@ -57,7 +57,7 @@ index 0000000..912b71a
 +and SIOCSIFNETMASK whatever pf is, so initialize the address as the
 +struct sockaddr_in they take it for.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/xio-tun.c
 ++++ b/xio-tun.c

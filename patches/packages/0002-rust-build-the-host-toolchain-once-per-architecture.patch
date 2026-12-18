@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sat, 3 Oct 2026 22:17:18 +0800
 Subject: [PATCH] rust: build the host toolchain once per architecture
 
@@ -13,7 +13,7 @@ install it as every other host package, in build_dir/hostpkg and
 staging_dir/hostpkg, where package builds find cargo and rustc on their
 PATH.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Inappropriate [every board of this tree shares one architecture]
 ---
  lang/rust/Makefile | 22 +++++++++++++---------

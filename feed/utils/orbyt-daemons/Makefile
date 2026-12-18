@@ -11,7 +11,7 @@ PKG_NAME:=orbyt-daemons
 PKG_VERSION:=0.1.0
 PKG_RELEASE:=4
 
-PKG_MAINTAINER:=kiritantakechi <kiritantakechi@gmail.com>
+PKG_MAINTAINER:=Takechi Kiritan <kiritantakechi@gmail.com>
 PKG_LICENSE:=GPL-2.0-only MIT
 
 PKG_BUILD_DEPENDS:=rust/host

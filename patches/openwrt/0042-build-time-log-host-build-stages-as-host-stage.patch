@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Mon, 26 Oct 2026 19:30:00 +0800
 Subject: [PATCH] build: time-log host build stages as host-<stage>
 
@@ -14,7 +14,7 @@ Name the stages of a host build host-prepare, host-configure,
 host-compile and host-install, as its make targets and its logs are
 named.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  include/host-build.mk | 16 ++++++++--------

@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Mon, 14 Dec 2026 08:00:00 +0800
 Subject: [PATCH] ubox: respawn the log's readers
 
@@ -12,7 +12,7 @@ meanwhile, with nothing said about it.
 Neither ends by design while the service runs. Respawn both, with
 procd's defaults.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/system/ubox/Makefile       | 2 +-

@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Tue, 6 Oct 2026 04:48:53 +0800
 Subject: [PATCH] build: sanitizing builds use the build's libtool
 
@@ -23,7 +23,7 @@ db's SQL interfaces, which db's build leaves out, and neither does a
 package that does not use libtool, whatever copy it carries. A build
 without sanitizers is unchanged.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  include/autotools.mk | 25 +++++++++++++++++++++++++

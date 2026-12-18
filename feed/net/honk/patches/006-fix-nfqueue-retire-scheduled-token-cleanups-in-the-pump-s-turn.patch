@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sun, 15 Nov 2026 12:00:00 +0800
 Subject: [PATCH] fix(nfqueue): retire scheduled token cleanups in the pump's
  turn
@@ -45,7 +45,7 @@ retirement: none in that time); and a late request of a batch is never
 applied, its staging left to its token cleanup. The design document
 describes the drain.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  .../honk-core/src/control/nfqueue/commit.rs   |   6 +-

@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sun, 29 Nov 2026 16:24:43 +0800
 Subject: [PATCH] fix(pool): a ready entry its peer closed is dead, unread or
  not
@@ -30,7 +30,7 @@ the peek (it never observes the FIN); and bytes from a peer that
 waits, handed out and read. The outbound design, in both languages,
 says what makes a ready entry stale.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  crates/honk-core/src/pool.rs          | 124 ++++++++++++++++++++------

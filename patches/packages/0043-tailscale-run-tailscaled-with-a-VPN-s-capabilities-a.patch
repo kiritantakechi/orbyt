@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sun, 13 Dec 2026 23:45:00 +0800
 Subject: [PATCH] tailscale: run tailscaled with a VPN's capabilities alone
 
@@ -18,7 +18,7 @@ the device cannot be made: the package depends on kmod-tun, which the
 system loads at boot. Tailscale SSH, which this package does not set
 up, would need the capabilities to switch users as well.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  net/tailscale/Makefile                      |  5 +++--

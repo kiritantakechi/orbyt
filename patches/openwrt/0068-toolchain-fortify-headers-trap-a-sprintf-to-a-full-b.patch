@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Mon, 14 Dec 2026 15:30:00 +0800
 Subject: [PATCH] toolchain: fortify-headers: trap a sprintf to a full buffer
 
@@ -16,7 +16,7 @@ Carry the fortify-headers patch that traps when the most room, type 0,
 is 0 too, with a test of each function. It is meant for fortify-headers
 upstream.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  toolchain/fortify-headers/Makefile            |   2 +-
@@ -39,11 +39,11 @@ index 3d8110c..069adfe 100644
  PKG_SOURCE_URL:=https://github.com/jvoisin/$(PKG_NAME).git
 diff --git a/toolchain/fortify-headers/patches/100-stdio-trap-a-sprintf-to-a-full-buffer.patch b/toolchain/fortify-headers/patches/100-stdio-trap-a-sprintf-to-a-full-buffer.patch
 new file mode 100644
-index 0000000..7023a20
+index 0000000..eb07209
 --- /dev/null
 +++ b/toolchain/fortify-headers/patches/100-stdio-trap-a-sprintf-to-a-full-buffer.patch
 @@ -0,0 +1,101 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Mon, 14 Dec 2026 15:20:00 +0800
 +Subject: [PATCH] stdio: trap a sprintf to a full buffer
 +
@@ -65,7 +65,7 @@ index 0000000..7023a20
 +too. It is (size_t)-1 for an unknown object, which keeps the unchecked
 +call. Test both functions at the end of a buffer.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +Upstream-Status: Pending
 +---
 +--- a/include/stdio.h

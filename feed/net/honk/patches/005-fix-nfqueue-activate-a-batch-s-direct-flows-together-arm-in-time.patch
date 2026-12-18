@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sat, 14 Nov 2026 12:00:00 +0800
 Subject: [PATCH] fix(nfqueue): activate a batch's direct flows together, arm
  in time
@@ -66,7 +66,7 @@ reserves the activation work of the flows its batch may still arm (of
 those before it alone: armed); and the reserve follows the recorded
 work, up to its bound. The design document describes both.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  .../honk-core/src/control/nfqueue/commit.rs   | 133 ++++++--

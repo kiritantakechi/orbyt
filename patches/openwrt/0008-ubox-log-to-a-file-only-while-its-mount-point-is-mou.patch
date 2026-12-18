@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Tue, 29 Sep 2026 15:00:00 +0800
 Subject: [PATCH] ubox: log to a file only while its mount point is mounted
 
@@ -17,7 +17,7 @@ it once the mount point is mounted, as at boot.
 
 boot() set _BOOT for that check only, and goes with it.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/system/ubox/Makefile       |  2 +-

@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Wed, 14 Oct 2026 23:24:14 +0800
 Subject: [PATCH] podman: lock overlay's home mount for lazy feature probes
 
@@ -14,7 +14,7 @@ storage busy.
 Carry the storage patch that locks the home's mount for these probes. It
 is meant for go.podman.io/storage, which podman vendors.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  utils/podman/Makefile                         |   2 +-
@@ -37,11 +37,11 @@ index 0f5cc83..32525aa 100644
  PKG_SOURCE_URL:=https://github.com/podman-container-tools/podman/archive/v$(PKG_VERSION)
 diff --git a/utils/podman/patches/021-overlay-lock-home-s-mount-for-the-lazy-feature-probes.patch b/utils/podman/patches/021-overlay-lock-home-s-mount-for-the-lazy-feature-probes.patch
 new file mode 100644
-index 0000000..f3740f2
+index 0000000..3029ee8
 --- /dev/null
 +++ b/utils/podman/patches/021-overlay-lock-home-s-mount-for-the-lazy-feature-probes.patch
 @@ -0,0 +1,137 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Wed, 14 Oct 2026 23:24:14 +0800
 +Subject: [PATCH] overlay: lock home's mount for the lazy feature probes
 +
@@ -70,7 +70,7 @@ index 0000000..f3740f2
 +Cleanup unmounts it, and while a probe that runs after Init mounts under
 +it.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/vendor/go.podman.io/storage/drivers/overlay/overlay.go
 ++++ b/vendor/go.podman.io/storage/drivers/overlay/overlay.go
