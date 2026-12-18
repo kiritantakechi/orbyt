@@ -24,7 +24,7 @@ Upstream-Status: Pending
  1 file changed, 11 insertions(+), 1 deletion(-)
 
 diff --git a/lang/rust/rust-values.mk b/lang/rust/rust-values.mk
-index a2ef733f..0e1acb4b 100644
+index a2ef733..0e1acb4 100644
 --- a/lang/rust/rust-values.mk
 +++ b/lang/rust/rust-values.mk
 @@ -116,9 +116,18 @@ ifneq ($(CONFIG_RUST_SCCACHE),)

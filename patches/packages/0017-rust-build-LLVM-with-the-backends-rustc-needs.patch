@@ -16,7 +16,7 @@ Upstream-Status: Inappropriate [the backends this tree's Rust programs compile f
  1 file changed, 16 insertions(+), 1 deletion(-)
 
 diff --git a/lang/rust/Makefile b/lang/rust/Makefile
-index 57aba99..73ee0cf 100644
+index 9d10d58..3592cdf 100644
 --- a/lang/rust/Makefile
 +++ b/lang/rust/Makefile
 @@ -62,7 +62,21 @@ HOST_CONFIGURE_VARS += CARGO_HOME="$(CARGO_HOME)"

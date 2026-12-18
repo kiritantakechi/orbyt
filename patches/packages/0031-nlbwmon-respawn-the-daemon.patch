@@ -20,6 +20,7 @@ Upstream-Status: Pending
  2 files changed, 2 insertions(+), 1 deletion(-)
 
 diff --git a/net/nlbwmon/Makefile b/net/nlbwmon/Makefile
+index 3389c65..4996620 100644
 --- a/net/nlbwmon/Makefile
 +++ b/net/nlbwmon/Makefile
 @@ -1,7 +1,7 @@
@@ -32,9 +33,10 @@ diff --git a/net/nlbwmon/Makefile b/net/nlbwmon/Makefile
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL:=https://github.com/jow-/nlbwmon.git
 diff --git a/net/nlbwmon/files/nlbwmon.init b/net/nlbwmon/files/nlbwmon.init
+index c12b838..a2f26c4 100755
 --- a/net/nlbwmon/files/nlbwmon.init
 +++ b/net/nlbwmon/files/nlbwmon.init
-@@ -83,6 +83,7 @@
+@@ -83,6 +83,7 @@ start_service() {
  	procd_set_param stderr 1
  	procd_set_param command "$PROG"
  	procd_set_param nice "$NICEPRIO"

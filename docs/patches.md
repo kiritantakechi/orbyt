@@ -15,6 +15,17 @@ A patch fixes a fault where it lies, in the component whose code is wrong: a pac
 
 `Inappropriate` is for what only exists in this project, such as its A/B slot layout and its boards' images.
 
+## Form
+
+A patch takes the form its upstream expects (patch-form):
+
+- A patch of the openwrt, packages, luci and daeuniverse series is `git format-patch` output of its series commit, as `just patch` applies it: `git -c core.abbrev=7 format-patch -N -1 --zero-commit --no-signature`. Its subject stays within 60 characters and its message lines within 75, trailers aside, as OpenWrt's commit checks ask; a backport keeps upstream's message. A shorter subject renames the file; its number stays.
+- A package patch that a series patch adds, under `package/*/patches` or a feed's, is in the form `make package/<name>/refresh` writes: quilt with `QUILT_DIFF_OPTS=-p` and `refresh -p ab --no-index --no-timestamps`, at the source the series pins, under a git-am header (From, Date, Subject, the message, `---`), so that its own project can take it with `git am`. A backport keeps upstream's header.
+- A patch of honk's (`feed/net/honk/patches`) has a Conventional Commits subject, as honk's history does.
+- Code in a patch follows the file it changes: the upstream's idiom comes first, even where a newer one exists.
+
+`tests/build/test_upstream_pinning.py` checks the limits and the package patches' form.
+
 ## Upstream status
 
 Every patch file states its upstream status in an `Upstream-Status` trailer, in OpenEmbedded's vocabulary, which Buildroot follows as well:
@@ -92,7 +103,7 @@ Verification log: 2026-10-01, with every CPU of the VM kept busy, the second red
 
 ### build: stamps that hold across checkouts and follow the flags
 
-Patch: `patches/openwrt/0011-build-name-prepared-stamps-after-content-and-the-tar.patch`, for openwrt/openwrt.
+Patch: `patches/openwrt/0011-build-name-prepared-stamps-after-content-and-target-.patch`, for openwrt/openwrt.
 
 Problem: the prepared stamps of packages and of the kernel are named after a hash of their files, which covers the files' modification times unless `CONFIG_AUTOREMOVE` is set. Another checkout of the same sources gives every file a new time, and with it every stamp a new name: a host package built in one checkout is prepared and built again in the other. And no stamp names the flags the packages are compiled with: changing `CONFIG_TARGET_OPTIMIZATION` or `CONFIG_EXTRA_OPTIMIZATION` rebuilds nothing, and every package keeps its objects of the old flags.
 
@@ -152,7 +163,7 @@ Verification log: 2026-10-05, on the VM: the make that GCC ran for bash's LTRANS
 
 ### build: sanitizers at the link
 
-Patch: `patches/openwrt/0017-build-link-with-the-sanitizers-the-packages-are-comp.patch`, for openwrt/openwrt.
+Patch: `patches/openwrt/0017-build-link-with-the-sanitizers-packages-compile-with.patch`, for openwrt/openwrt.
 
 Problem: a sanitizer is a link option too: the link adds the sanitizer's runtime, or with `-fsanitize-trap` leaves it out, and under LTO GCC expands the checks only at the link, as traps or as calls into the runtime, by the options on the link line (lto-wrapper passes no sanitizer option on from the objects). Packages compile with `TARGET_CFLAGS`, but many link with `TARGET_LDFLAGS` alone, as make's built-in rule and meson do.
 
@@ -164,7 +175,7 @@ Verification log: 2026-10-06, on the VM, in the R4S's `ubsan` tree: without the 
 
 ### libtool: every sanitizer option passed to the link
 
-Patch: `patches/openwrt/0019-tools-libtool-pass-every-sanitizer-option-through-to.patch` (adds the libtool patch `tools/libtool/patches/150-pass-every-sanitizer-option-through-to-the-link.patch`), for GNU libtool, carried by openwrt/openwrt until then.
+Patch: `patches/openwrt/0019-tools-libtool-pass-every-sanitizer-option-to-the-lin.patch` (adds the libtool patch `tools/libtool/patches/150-pass-every-sanitizer-option-through-to-the-link.patch`), for GNU libtool, carried by openwrt/openwrt until then.
 
 Problem: libtool passes `-fsanitize=*` to the compiler driver that links, but drops the sanitizers' other options, `-fsanitize-trap=*` and `-fsanitize-recover=*` among them. Those decide what the link does: with `-fsanitize=undefined` alone GCC links libubsan, while with `-fsanitize-trap=undefined` too it needs no runtime; and under LTO GCC expands the checks at the link by the options on its line.
 
@@ -188,7 +199,7 @@ Verification log: see the builds of both boards in `docs/undefined-behavior.md` 
 
 ### build: the build's libtool for the packages, in a build that sanitizes
 
-Patch: `patches/openwrt/0021-build-the-build-s-libtool-for-the-packages-in-a-buil.patch`, for openwrt/openwrt.
+Patch: `patches/openwrt/0021-build-sanitizing-builds-use-the-build-s-libtool.patch`, for openwrt/openwrt.
 
 Problem: most packages built with autotools carry their own copy of libtool, which passes `-fsanitize=` to the link but drops the sanitizers' other options, `-fsanitize-trap` among them. Patch 0019 fixes libtool itself, but reaches only the packages that OpenWrt regenerates with its own libtool, those that ask for the libtool or autoreconf fixup.
 
@@ -200,7 +211,7 @@ Verification log: 2026-10-06, on the VM, in the R4S's `ubsan` tree, of the patch
 
 ### busybox: printf without arithmetic on a null pointer
 
-Patch: `patches/openwrt/0022-busybox-printf-no-arithmetic-on-a-null-pointer.patch` (adds the busybox patch `package/utils/busybox/patches/800-printf-do-not-subtract-from-a-null-pointer.patch`), for busybox, carried by openwrt/openwrt until then.
+Patch: `patches/openwrt/0022-busybox-printf-do-not-subtract-from-a-null-pointer.patch` (adds the busybox patch `package/utils/busybox/patches/800-printf-do-not-subtract-from-a-null-pointer.patch`), for busybox, carried by openwrt/openwrt until then.
 
 Problem: `print_direc()` tells a `*` for the width from the one of `.*` by comparing the place of the first `*` less one with that of `.*`. In a conversion without a `*`, `strchr()` returns NULL, and the comparison subtracts one from a null pointer, which is undefined behavior.
 
@@ -212,7 +223,7 @@ Verification log: see the `ubsan` run in `docs/undefined-behavior.md`.
 
 ### ubox: logd's log copied into the new buffer
 
-Patch: `patches/openwrt/0024-ubox-logd-copy-the-log-into-the-new-buffer-when-it-g.patch` (adds the ubox patch `package/system/ubox/patches/101-logd-advance-in-the-new-buffer-when-it-copies-the-log.patch`), for git.openwrt.org/project/ubox, carried by openwrt/openwrt until then.
+Patch: `patches/openwrt/0024-ubox-logd-advance-in-the-new-buffer-when-it-copies-t.patch` (adds the ubox patch `package/system/ubox/patches/101-logd-advance-in-the-new-buffer-when-it-copies-the-log.patch`), for git.openwrt.org/project/ubox, carried by openwrt/openwrt until then.
 
 Problem: when the log buffer grows, `log_buffer_init()` copies the entries into the new buffer, but moves the destination past each copy by the old entry's size from the old entry's address. From the second entry on it copies into the old buffer, frees that buffer, and leaves `newest` pointing into it.
 
@@ -224,7 +235,7 @@ Verification log: see the `ubsan` run in `docs/undefined-behavior.md`.
 
 ### libubox: 64-bit integers read without assuming alignment
 
-Patch: `patches/openwrt/0025-libubox-blobmsg_json-read-64-bit-integers-without-as.patch` (adds the libubox patch `package/libs/libubox/patches/100-blobmsg_json-read-64-bit-integers-without-assuming-alignment.patch`), for git.openwrt.org/project/libubox, carried by openwrt/openwrt until then.
+Patch: `patches/openwrt/0025-libubox-blobmsg_json-do-not-assume-aligned-64-bit-in.patch` (adds the libubox patch `package/libs/libubox/patches/100-blobmsg_json-read-64-bit-integers-without-assuming-alignment.patch`), for git.openwrt.org/project/libubox, carried by openwrt/openwrt until then.
 
 Problem: blob attributes are padded to four bytes, so the data of an `INT64` attribute is only four-byte aligned, and `blobmsg_format_element()` read it with a 64-bit load, which is undefined behavior.
 
@@ -260,7 +271,7 @@ Verification log: see the `ubsan` run in `docs/undefined-behavior.md`.
 
 ### gcc: no flexible array size without its object's initializer
 
-Patch: `patches/openwrt/0028-toolchain-gcc-no-flexible-array-size-without-its-obj.patch` (adds the GCC patch `toolchain/gcc/patches-15.x/991-tree-no-flexible-array-size-without-its-object-s-initializer.patch`), for GCC, carried by openwrt/openwrt until then.
+Patch: `patches/openwrt/0028-toolchain-gcc-flexible-array-size-needs-the-initiali.patch` (adds the GCC patch `toolchain/gcc/patches-15.x/991-tree-no-flexible-array-size-without-its-object-s-initializer.patch`), for GCC, carried by openwrt/openwrt until then.
 
 Problem: `component_ref_size()` takes the size of an initialized flexible array member from its object's initializer, and gives up for an extern object, whose initializer it cannot see. Under LTO, a partition other than the one that defines the object cannot see the initializer either, as `DECL_INITIAL` is `error_mark_node` there. It then took the size of the struct alone, so the member looked empty, and `-fsanitize=object-size` turned every function there that reads it into a trap.
 
@@ -296,7 +307,7 @@ Verification log: see the `ubsan` run in `docs/undefined-behavior.md`.
 
 ### ucode: ubus values read without assuming their alignment
 
-Patch: `patches/openwrt/0031-ucode-ubus-read-blob-values-without-assuming-their-a.patch` (adds the ucode patch `package/utils/ucode/patches/120-ubus-read-blob-values-without-assuming-their-alignment.patch`), for github.com/ucode-lang/ucode, carried by openwrt/openwrt until then.
+Patch: `patches/openwrt/0031-ucode-ubus-read-blob-values-without-assuming-alignme.patch` (adds the ucode patch `package/utils/ucode/patches/120-ubus-read-blob-values-without-assuming-their-alignment.patch`), for github.com/ucode-lang/ucode, carried by openwrt/openwrt until then.
 
 Problem: the ubus module's `blob_to_ucv()` reads 64-bit integers and doubles through a `uint64_t` pointer, but blob attributes are padded to four bytes, so their data is only four-byte aligned: a misaligned load, which is undefined behavior. It is the fault of patch 0025, in ucode's copy of the conversion.
 
@@ -320,7 +331,7 @@ Verification log: see the `ubsan` run in `docs/undefined-behavior.md`.
 
 ### base-files: the firmware keys in /etc/usign/keys
 
-Patch: `patches/openwrt/0033-base-files-fwtool-read-the-firmware-keys-from-etc-us.patch`, for openwrt/openwrt.
+Patch: `patches/openwrt/0033-base-files-fwtool-read-firmware-keys-from-etc-usign-.patch`, for openwrt/openwrt.
 
 Problem: sysupgrade checks an image's signature with ucert against the keys in `/etc/opkg/keys` (`fwtool_check_signature()`). They are usign keys, kept in opkg's directory, which an image built with apk no longer needs for anything else.
 
@@ -332,7 +343,7 @@ Verification log: the firmware/ab-upgrade tests take a signed upgrade and refuse
 
 ### qosify: tcx links, and DNS names learnt on each device
 
-Patch: `patches/openwrt/0034-qosify-attach-as-tcx-links-and-learn-DNS-names-on-ea.patch` (adds the qosify patches `package/network/config/qosify/patches/102-dns-learn-from-a-packet-socket-on-each-device.patch` and `103-interface-attach-the-classifiers-as-tcx-links.patch`, and passes the `defaults` option `tcx` on in the init script), for git.openwrt.org/project/qosify, carried by openwrt/openwrt until then.
+Patch: `patches/openwrt/0034-qosify-attach-as-tcx-links-learn-DNS-names-on-each-d.patch` (adds the qosify patches `package/network/config/qosify/patches/102-dns-learn-from-a-packet-socket-on-each-device.patch` and `103-interface-attach-the-classifiers-as-tcx-links.patch`, and passes the `defaults` option `tcx` on in the init script), for git.openwrt.org/project/qosify, carried by openwrt/openwrt until then.
 
 Problem: qosify attaches its classifiers as `cls_bpf` filters under `clsact`, and redirects with tc filters: two flower filters, one for IPv4 and one for IPv6, redirect DNS replies to `ifb-dns`, and a mirred filter sends the ingress to the interface's ifb when it is shaped. All of them stay on the device when qosify is killed. A program attached as a tcx link runs before them whatever either asks for. DNS learning reads the mirrored packets from a raw socket on `ifb-dns` as Ethernet frames, but the packets of a device without a link-layer header, such as pppoe-wan, come without one, so qosify learns no name there.
 
@@ -436,7 +447,7 @@ Verification log: the `build/boards` test "A fragment leaves a question for the 
 
 ### build: a host build's stages named after its logs in the time log
 
-Patch: `patches/openwrt/0042-build-name-a-host-build-s-stages-after-its-logs-in-t.patch`, for openwrt/openwrt.
+Patch: `patches/openwrt/0042-build-time-log-host-build-stages-as-host-stage.patch`, for openwrt/openwrt.
 
 Problem: the build time log (b95b0928ac, "build: add per stage build time profiling") names each stage by its package's directory, the host build's stages as the target build's: "compile" of `package/feeds/packages/rust` is either. A host build logs to `host-compile.txt`, a target build to `compile.txt`, and nothing in the time log says which of them ran. When both run at once, `build-time-report.pl` pairs the begin and end events by stage and name, so each takes the other's.
 
@@ -460,7 +471,7 @@ Verification log: the ops/config-push test "A service that stops with its new co
 
 ### build: services disabled in the image
 
-Patch: `patches/openwrt/0046-build-disable-the-services-TARGET_DISABLED_SERVICES-.patch`, for openwrt/openwrt.
+Patch: `patches/openwrt/0046-build-add-TARGET_DISABLED_SERVICES-to-disable-servic.patch`, for openwrt/openwrt.
 
 Problem: `prepare_rootfs` enables every init script of the image except those its third argument names. The image builder passes `DISABLED_SERVICES` there; a build from source passes nothing. A package cannot ship its service disabled itself either: its `postinst` runs before `default_postinst` enables its init scripts.
 
@@ -484,7 +495,7 @@ Verification log: 2026-11-13, procd 6 in the R4S image: the transparent-proxy te
 
 ### procd: a shutdown cancels the boot scripts still running
 
-Patch: `patches/openwrt/0048-procd-cancel-the-boot-scripts-still-running-when-the.patch` (adds the procd patch `package/system/procd/patches/103-rcS-cancel-the-boot-scripts-still-running-when-the-shutdown-starts.patch`), for openwrt/procd.
+Patch: `patches/openwrt/0048-procd-cancel-running-boot-scripts-when-shutdown-star.patch` (adds the procd patch `package/system/procd/patches/103-rcS-cancel-the-boot-scripts-still-running-when-the-shutdown-starts.patch`), for openwrt/procd.
 
 Problem: procd runs the boot's `S` scripts and the shutdown's `K` scripts in one runqueue, one script at a time, and `rcS()` set that queue up anew for each run with libubox's `runqueue_init()`, which empties the task lists but keeps the count of running tasks. A shutdown that starts while a boot script still runs therefore starts none of its `K` scripts until that script returns, and nothing ends it before the halt: a boot script that never returns (one waiting for a device that never comes, a loop) keeps the system in procd's shutdown state for good, procd feeding the watchdog meanwhile. A reboot then never completes, whoever asked for it.
 
@@ -498,7 +509,7 @@ Verification log: 2026-11-17, the firmware/boot-rollback test of a boot script t
 
 ### procd: the script a mount trigger runs named from $initscript
 
-Patch: `patches/openwrt/0051-procd-name-the-script-a-mount-trigger-runs-from-initscript.patch`, for openwrt/openwrt.
+Patch: `patches/openwrt/0051-procd-name-the-script-a-mount-trigger-runs-from-init.patch`, for openwrt/openwrt.
 
 Problem: `_procd_add_mount_trigger` ran `/etc/init.d/$name`, a variable of whoever called it: a trigger an init script registered with it directly, or from a function with a `$name` of its own, ran another script or none.
 
@@ -510,7 +521,7 @@ Verification log: 2026-10-12, the triggers `procd.sh` builds, with the build tre
 
 ### procd: one condition for the mount points of a mount trigger
 
-Patch: `patches/openwrt/0052-procd-one-condition-for-the-mount-points-of-a-mount-trigger.patch`, for openwrt/openwrt.
+Patch: `patches/openwrt/0052-procd-one-condition-for-the-mount-points-of-a-mount-.patch`, for openwrt/openwrt.
 
 Problem: the mount helpers passed the mount points of their paths as one argument, joined by newlines, so paths on several mount points gave a single `eq` against the whole list, which no event matched.
 
@@ -522,7 +533,7 @@ Verification log: 2026-10-12, one `or` for two mount points; 2026-10-26, with an
 
 ### procd: a mount point with a space in it counted as mounted
 
-Patch: `patches/openwrt/0053-procd-a-mount-point-with-a-space-in-it-counts-as-mounted.patch`, for openwrt/openwrt.
+Patch: `patches/openwrt/0053-procd-a-mount-point-with-a-space-in-it-counts-as-mou.patch`, for openwrt/openwrt.
 
 Problem: `procd_mountpoints_ready <path>...`, upstream's check since a530a202, tells whether every fstab mount point that holds the paths is mounted. It took a mount point with a space in it for one never mounted: it split the list of mount points on any white space, and compared each with the second field of `/proc/mounts` as the kernel escapes it (`\040` for a space).
 
@@ -606,7 +617,7 @@ Verification log: 2026-12-10, the series applies; the configuration push's suite
 
 ### build: calls within a package's shared libraries bound at build time
 
-Patch: `patches/openwrt/0060-build-bind-calls-within-a-package-s-shared-libraries.patch`, for openwrt/openwrt.
+Patch: `patches/openwrt/0060-build-optionally-bind-calls-within-shared-libraries.patch`, for openwrt/openwrt.
 
 Problem: a shared library compiled with `-fPIC` calls a function it exports itself through its symbol table, and the compiler inlines no such call, since another object loaded first, by `LD_PRELOAD`, may define the function anew; under LTO too. A program does not pay for that: GCC binds its calls at build time. So a library whose functions call one another, such as ucode's VM calling the value functions libucode exports, makes an indirect call for each, and LTO inlines none of them. OpenWrt has no option for `-fno-semantic-interposition`, and its optimization flags reach the toolchain's libraries too, where musl keeps `malloc` and its siblings replaceable on purpose.
 
@@ -618,7 +629,7 @@ Verification log: 2026-12-12, the R4S's dev profile built with it (on 2a2ab84): 
 
 ### ustream-ssl: the server's name checked when init ends the handshake
 
-Patch: `patches/openwrt/0062-ustream-ssl-check-the-server-s-name-when-init-ends-th.patch` (adds the ustream-ssl patch `package/libs/ustream-ssl/patches/100-ustream-openssl-check-server_name-when-no-peer-name-is-set.patch`), for ustream-ssl and openwrt/openwrt.
+Patch: `patches/openwrt/0062-ustream-ssl-check-server_name-when-no-peer-name-is-s.patch` (adds the ustream-ssl patch `package/libs/ustream-ssl/patches/100-ustream-openssl-check-server_name-when-no-peer-name-is-set.patch`), for ustream-ssl and openwrt/openwrt.
 
 Problem: a ustream-ssl client names the server before `ustream_ssl_init` (`server_name`, its SNI) and the peer whose certificate it checks only after it (`set_peer_cn`), which needs the session that init creates; init already runs the handshake's first step. When the server's whole answer is in before the client reads it, that step completes the handshake, and the OpenSSL backend checks the certificate against no name: `valid_cn` stays false, and uclient, which reads it as the handshake ends, fails the request before sending it ("Failed to send request"). The mbedTLS backend checks `server_name` during the handshake and has no such window.
 
@@ -714,7 +725,7 @@ Verification log: 2026-12-14, ncurses at OpenWrt's pin (snapshot 20260801) built
 
 ### dnsmasq: a reload that restarts an instance succeeds
 
-Patch: `patches/openwrt/0072-dnsmasq-a-reload-that-restarts-an-instance-succeeds.patch` (`PKG_RELEASE` goes to 22), for openwrt/openwrt.
+Patch: `patches/openwrt/0072-dnsmasq-a-reload-that-restarts-an-instance-succeeds.patch` (`PKG_RELEASE` goes to 22), for openwrt/openwrt. Upstream has the same change under review as openwrt/openwrt#27478, not this project's; the patch goes when either lands.
 
 Problem: since openwrt 73fb6cc (2026-12-04), `reload_service()` in dnsmasq's init script ends with a loop that sends SIGHUP only to the instances whose configuration the reload left as it was, as `[ same ] && procd_send_signal ...`. For an instance whose configuration changed, which procd restarts instead, the test is false, and when that instance is the last one the loop sees, its false test is the status of the loop, of the function and of the init script: `/etc/init.d/dnsmasq reload` exits 1, with nothing on stderr, after any change to the configuration of a single instance, although the reload did what it should.
 
@@ -728,7 +739,7 @@ Verification log: 2026-12-16, the loop of `reload_service()` alone, in BusyBox 1
 
 ### ksmbd-tools: shares on a disk that is not mounted
 
-Patch: `patches/packages/0001-ksmbd-tools-share-only-what-is-mounted-and-start-onc.patch`, for openwrt/packages.
+Patch: `patches/packages/0001-ksmbd-tools-share-only-what-is-mounted-start-once-it.patch`, for openwrt/packages.
 
 Problem: ksmbd's init script shares every configured path whether or not the disk it belongs on is mounted. A share on a USB disk that is late or absent then shares the empty directory underneath, on the router's flash: what clients write there fills the flash, and disappears from view once the disk is mounted over it. Nothing starts the service again when the disk arrives, and nothing withdraws a share whose disk is unmounted while the service runs.
 
@@ -784,7 +795,7 @@ Verification log: the services/containers test "Runtime commands at the same tim
 
 ### podman: the storage's feature probes leave no mounts behind
 
-Patch: `patches/packages/0007-podman-lock-the-storage-s-home-mount-for-its-lazy-fe.patch` (adds the podman patch `utils/podman/patches/021-overlay-lock-home-s-mount-for-the-lazy-feature-probes.patch`, to its vendored copy of go.podman.io/storage), for go.podman.io/storage, carried by openwrt/packages until then.
+Patch: `patches/packages/0007-podman-lock-overlay-s-home-mount-for-lazy-feature-pr.patch` (adds the podman patch `utils/podman/patches/021-overlay-lock-home-s-mount-for-the-lazy-feature-probes.patch`, to its vendored copy of go.podman.io/storage), for go.podman.io/storage, carried by openwrt/packages until then.
 
 Problem: the storage's overlay driver probes three kernel features when it is first asked about them, after its initialization: idmapped lower layers, in `Status()`, which `podman info` calls, and in the creation of a layer or a container; volatile mounts, in `Status()` and when it mounts a layer; and data-only lower layers. Each probe mounts in a new directory under the driver's home, then unmounts by path. The store holds its graph lock while the driver initializes, which binds the home onto itself unless it is a mount point already (`mount.MakePrivate`), and while `Cleanup()` unmounts the home at a command's end. It does not hold it for `Status()` or the creations. When another process binds the home while a probe has its mounts under the home's previous mount, the bind hides them. podman warns `Unmount ".../overlay/compat1721885628/lower-mapped": invalid argument`, the probe's directory cannot be removed, and the mounts stay until a reboot.
 
@@ -796,7 +807,7 @@ Verification log: the services/containers test "Runtime commands at the same tim
 
 ### netavark: aardvark-dns in a cgroup of its own without systemd
 
-Patch: `patches/packages/0009-netavark-run-aardvark-dns-in-a-cgroup-of-its-own-wit.patch` (adds the netavark patch `010-aardvark-run-aardvark-dns-in-a-cgroup-of-its-own-without-systemd.patch`), for netavark, carried by openwrt/packages until then.
+Patch: `patches/packages/0009-netavark-give-aardvark-dns-its-own-cgroup-without-sy.patch` (adds the netavark patch `010-aardvark-run-aardvark-dns-in-a-cgroup-of-its-own-without-systemd.patch`), for netavark, carried by openwrt/packages until then.
 
 Problem: netavark starts aardvark-dns, the DNS server of a network with DNS enabled, when a container on it needs one, and aardvark-dns then outlives that run of netavark and serves every container of its networks until the last one goes. With systemd it runs in a scope of its own (`systemd-run --scope`); without systemd it stays in the cgroup of whatever ran netavark. procd's 39b5aac8c1 (2026-10-18, in OpenWrt's procd of the pins of 2026-10-25) kills what a service leaves in its cgroup once the service's main process exits, as OpenRC's `rc_cgroup_cleanup` does when a service stops. aardvark-dns then died with the first service that ran a container and ended, its pid file staying behind. The next run of netavark that removed the network's last container found no process behind the pid file, started aardvark-dns on a configuration without a container, which exits at once, and failed: `aardvark-dns failed to start: Error from child process`.
 
@@ -820,7 +831,7 @@ Verification log: 2026-11-13, at 1.99.1: the R4S tree builds rust/host and with 
 
 ### rust: the LLVM rustc links, installed for host tools
 
-Patch: `patches/packages/0012-rust-install-the-LLVM-rustc-links-for-host-tools-tha.patch`, for openwrt/packages.
+Patch: `patches/packages/0012-rust-install-rustc-s-LLVM-for-host-tools-that-link-i.patch`, for openwrt/packages.
 
 Problem: rust/host builds LLVM for rustc and keeps it to itself. A host tool that works on rustc's LLVM bitcode needs an LLVM that reads it: the same version, or a newer one.
 
@@ -844,7 +855,7 @@ Verification log: 2026-11-13, bpf-linker/host's build scripts link with the host
 
 ### rust: LLVM built through ccache
 
-Patch: `patches/packages/0016-rust-build-LLVM-through-ccache-when-the-build-uses-it.patch`, for openwrt/packages.
+Patch: `patches/packages/0016-rust-build-LLVM-through-ccache-when-the-build-uses-i.patch`, for openwrt/packages.
 
 Problem: with `CONFIG_CCACHE`, the build's C and C++ go through ccache, but rust/host's LLVM, most of the host toolchain's build time, did not: a host toolchain built again, as after a change of its flags, compiled all of LLVM again.
 
@@ -856,7 +867,7 @@ Verification log: 2026-10-03, in the patch it was part of (packages/0002 until 2
 
 ### rust: target links with the sanitizers their C is compiled with
 
-Patch: `patches/packages/0018-rust-link-target-artifacts-with-the-sanitizers-their.patch`, for openwrt/packages.
+Patch: `patches/packages/0018-rust-link-target-artifacts-with-their-C-s-sanitizers.patch`, for openwrt/packages.
 
 Problem: a crate that builds C, as libsqlite3-sys and aws-lc-sys do with cc-rs, compiles it with `TARGET_CFLAGS`, and the C links into the target artifact through the target's compiler. OpenWrt's package build gives a link the sanitizer options of `TARGET_CFLAGS` (`TARGET_LDFLAGS`, patch 0017 of the openwrt series), but a Rust package's link takes only `RUSTFLAGS`.
 
@@ -868,7 +879,7 @@ Verification log: 2026-11-22, on the VM: the R4S's whole `ubsan` build stopped a
 
 ### ddns-scripts: the password off awk's and sed's command lines
 
-Patch: `patches/packages/0019-ddns-scripts-keep-the-password-off-awk-s-and-sed-s-comm.patch`, for openwrt/packages.
+Patch: `patches/packages/0019-ddns-scripts-no-password-on-awk-s-or-sed-s-command-l.patch`, for openwrt/packages.
 
 Problem: the updater's functions put a service's password among a process's arguments, which every local user can read in `/proc`, although `/etc/config/ddns` is root's alone. `urlencode` hands awk its string as `-v str=...`: the password at every start, and every line the log file takes, the dump of the section's options with the password among them. `write_log` then masks the password in that line with `sed`, the encoded password as its pattern. Both run for every provider, many times a minute while a service logs.
 
@@ -880,7 +891,7 @@ Verification log: 2026-11-28, on the emulated R4S, awk and sed recording their a
 
 ### ddns-scripts: Cloudflare's headers in a file
 
-Patch: `patches/packages/0020-ddns-scripts-cloudflare-pass-cURL-its-headers-in-a-file.patch`, for openwrt/packages.
+Patch: `patches/packages/0020-ddns-scripts-cloudflare-pass-cURL-its-headers-in-a-f.patch`, for openwrt/packages.
 
 Problem: the Cloudflare provider puts the API token, or the account's e-mail address and global key, on cURL's command line as `--header` arguments, where every local user can read them in `/proc` for as long as the request runs.
 
@@ -892,7 +903,7 @@ Verification log: 2026-11-28, on the emulated R4S, the stand-in for Cloudflare's
 
 ### acme-acmesh: the request headers off curl's command line
 
-Patch: `patches/packages/0022-acme-acmesh-keep-the-request-headers-off-curl-s-command.patch`, for openwrt/packages; the patch it adds to acme.sh, `net/acme-acmesh/patches/100-curl-take-the-request-headers-from-a-file.patch`, is meant for acme.sh upstream.
+Patch: `patches/packages/0022-acme-acmesh-keep-request-headers-off-curl-s-command-.patch`, for openwrt/packages; the patch it adds to acme.sh, `net/acme-acmesh/patches/100-curl-take-the-request-headers-from-a-file.patch`, is meant for acme.sh upstream.
 
 Problem: acme.sh gives curl each request's headers as arguments, `-H` for each of its `_H1` to `_H5`. A DNS API sets its credential among them: with `dns_cf`, every request to Cloudflare runs as `curl ... -H "Authorization: Bearer <token>"`, which every local user can read in `/proc` for as long as the request runs, although `/etc/config/acme` and acme.sh's own `account.conf` are root's alone.
 
@@ -904,7 +915,7 @@ Verification log: 2026-11-28, on the emulated R4S, the stand-in for Cloudflare's
 
 ### acme-acmesh: a certificate linked whatever stands in the link's place
 
-Patch: `patches/packages/0023-acme-acmesh-link-a-certificate-whatever-stands-in-the-l.patch`, for openwrt/packages.
+Patch: `patches/packages/0023-acme-acmesh-replace-whatever-stands-at-a-certificate.patch`, for openwrt/packages.
 
 Problem: the wrapper's hook links an issued certificate, its key and its chains into `/etc/ssl/acme`, each link only if nothing exists at its place. A web server configured for those paths before the first issuance may have filled them: uhttpd's init script generates a self-signed pair where its `cert` and `key` options point when it finds none there and has openssl or px5g. The issued certificate is then never linked, and the server goes on with the self-signed pair for good. A link left dangling does not exist for the test either, and `ln` fails on it.
 
@@ -916,7 +927,7 @@ Verification log: 2026-11-28, on the emulated R4S, before the patch: uhttpd, rel
 
 ### socat: the TUN address within the interface request
 
-Patch: `patches/packages/0024-socat-keep-the-TUN-address-within-the-interface-request.patch`, for openwrt/packages; the patch it adds to socat, `net/socat/patches/100-tun-initialize-the-interface-address-as-an-IPv4-address.patch`, is meant for socat upstream.
+Patch: `patches/packages/0024-socat-keep-the-TUN-address-within-the-interface-requ.patch`, for openwrt/packages; the patch it adds to socat, `net/socat/patches/100-tun-initialize-the-interface-address-as-an-IPv4-address.patch`, is meant for socat upstream.
 
 Problem: socat's TUN address prepares the interface's address in a `struct ifreq` with `socket_init()` for the address family its `pf` option names, through a cast of `ifr_addr` to socat's union of all socket addresses. The member has room for a `struct sockaddr`, with 8 bytes more to the end of the struct on a 64-bit system; with `pf=ip6` the function writes a `struct sockaddr_in6`, 28 bytes, with `pf=unix` a `struct sockaddr_un`, and for a family it does not know the whole union, each past the end of the struct on the stack.
 
@@ -1000,7 +1011,7 @@ Verification log: 2026-11-29, on the emulated R4S, before the patch: `kill -9` o
 
 ### miniupnpd: the mappings written again after a firewall reload
 
-Patch: `patches/packages/0034-miniupnpd-write-the-mappings-again-after-a-firewall-.patch`, for openwrt/packages.
+Patch: `patches/packages/0034-miniupnpd-restore-the-mappings-after-an-fw4-reload.patch`, for openwrt/packages.
 
 Problem: with fw4, miniupnpd's rules are in chains of fw4's own table, which fw4 makes anew at every reload: the chains come back empty, miniupnpd is told nothing, and it goes on answering for mappings that carry no packet. A reload comes with every interface that goes up, a dial of the WAN above all, and with every service that brings firewall rules.
 
@@ -1036,7 +1047,7 @@ Verification log: 2026-12-09, in the cloud, whose kernel has no IPv6, so no daem
 
 ### rust: target crates compiled as the target's C, for its level and CPU
 
-Patch: `patches/packages/0040-rust-compile-target-crates-as-the-target-s-C-for-its.patch`, for openwrt/packages.
+Patch: `patches/packages/0040-rust-compile-target-crates-at-the-C-s-level-and-CPU.patch`, for openwrt/packages.
 
 Problem: `rust-values.mk` compiles every target crate at `opt-level=z`, whatever the configuration's optimization flags say, and its environment variable overrides the crate's own release profile; it names no CPU, so rustc compiles for the architecture's baseline. A build that compiles its C at `-O3` for its board's cores (`-mcpu=cortex-a72.cortex-a53+crypto`) gets Rust binaries optimized for size, for any core.
 
@@ -1048,7 +1059,7 @@ Verification log: 2026-12-12, the series applies; the variables, evaluated with 
 
 ### golang: GOARM64 from the cores TARGET_CFLAGS compiles for
 
-Patch: `patches/packages/0041-golang-take-GOARM64-from-the-cores-TARGET_CFLAGS-com.patch`, for openwrt/packages.
+Patch: `patches/packages/0041-golang-take-GOARM64-from-TARGET_CFLAGS-cores.patch`, for openwrt/packages.
 
 Problem: `golang-values.mk` takes `GOARM64` from `CONFIG_CPU_TYPE` alone. rockchip/armv8's is `generic`, for every board from the RK3328 to the RK3588, so Go packages compile for v8.0 also where the configuration's optimization flags give the C the board's cores; a big.LITTLE pair such as `cortex-a76.cortex-a55` would match no core of the lists either.
 
@@ -1156,7 +1167,7 @@ Verification log: 2026-12-14, the series applies; the tarball's hash is nixpkgs'
 
 ### btrfs-progs: 7.3
 
-Patch: `patches/packages/0050-btrfs-progs-update-to-7.3.patch`, for openwrt/packages.
+Patch: `patches/packages/0050-btrfs-progs-update-to-7.3.patch`, for openwrt/packages. Upstream took the same update after this tree's pin (openwrt/packages 3a33dba): the patch goes at the next bump.
 
 Problem: openwrt/packages, at its pin of 2026-12-07, builds btrfs-progs 6.11, of 2024-09; upstream's release is 7.3. Since 6.11 the checker finds and repairs missing orphan items of deleted subvolumes and inode references from directory items, scrub's estimate no longer wraps, and balance's usage filter applies to ranges as documented (6.19.1).
 
@@ -1254,7 +1265,7 @@ Verification log: 2026-11-28, on the emulated R4S: `ubus call file read` of a 20
 
 ### luci-app-upnp: mappings listed whose rules count packets
 
-Patch: `patches/luci/0006-luci-app-upnp-list-the-mappings-of-rules-that-count-.patch`, for openwrt/luci.
+Patch: `patches/luci/0006-luci-app-upnp-list-the-mappings-of-rules-that-count-.patch`, for openwrt/luci. Upstream has the same fix under review as openwrt/luci#9269 and #9200, not this project's; the patch goes when one lands.
 
 Problem: the page's backend reads the active mappings from miniupnpd's nftables chain, a line of `nft list` at a time, and expects `dnat` right after the port. miniupnpd 2.3 writes its rules with a counter between the two (`th dport 40000 counter packets 0 bytes 0 dnat ip to ...`): no line matches, and the page lists no mapping, however many are in force.
 
@@ -1308,7 +1319,7 @@ Verification log: 2026-09-29, QEMU 11.1.1 builds with the patch, and the emulati
 
 ### Pebble: no authorization reused at a reuse percentage of 0
 
-Patch: `patches/pebble/0001-wfe-reuse-no-authorization-at-PEBBLE_AUTHZREUSE-0.patch`, for letsencrypt/pebble.
+Patch: `patches/pebble/0001-wfe-reuse-no-authorization-at-PEBBLE_AUTHZREUSE-0.patch`, for letsencrypt/pebble. Upstream has the same fix under review as letsencrypt/pebble#585 (issue #584), not this project's; the patch goes when it lands.
 
 Problem: when an order names an identifier for which the account holds a valid authorization, Pebble makes a new one only if `rand.Intn(100)` is greater than the reuse percentage (`PEBBLE_AUTHZREUSE`). `rand.Intn(100)` is 0 in one order of 100, so at 0 Pebble still reuses the valid authorization in 1 % of orders (and at 50 in 51 %): such an order is ready without a challenge.
 
@@ -1334,7 +1345,7 @@ Verification log: 2026-09-29, the patch applies to einat-ebpf 0.1.11 (`ba647ce`)
 
 ### honk: a prebuilt eBPF object
 
-Patch: `feed/net/honk/patches/001-build-take-a-prebuilt-eBPF-object.patch`, for daeuniverse/honk.
+Patch: `feed/net/honk/patches/001-build-core-take-a-prebuilt-eBPF-object.patch`, for daeuniverse/honk. Upstream solved it otherwise after beta.7 (HONK_EBPF_PREBUILT_DIR, daeuniverse/honk#483): the patch goes when honk moves past beta.7.
 
 Problem: honk-core's build script embeds an eBPF object it finds only when a `.toolchain` file beside it names the nightly that `crates/honk-ebpf/rust-toolchain.toml` pins; otherwise it builds the object with `cargo +<nightly>`, which only rustup provides.
 
@@ -1348,7 +1359,7 @@ Verification log: 2026-11-13, honk-core's build embeds the package's object (`eB
 
 ### honk: check, offline admission of a configuration
 
-Patch: `feed/net/honk/patches/002-cli-add-check-offline-admission-of-a-configuration.patch`, for daeuniverse/honk.
+Patch: `feed/net/honk/patches/002-feat-cli-add-check-offline-admission-of-a-configuration.patch`, for daeuniverse/honk.
 
 Problem: honk-core cannot say whether it would take a configuration without starting, which binds its listeners and attaches its programs. A reload is no answer: SIGHUP keeps the old configuration on refusal and says so only in the log.
 
@@ -1362,7 +1373,7 @@ Verification log: 2026-11-13, honk-core's unit tests on the VM (aarch64 Linux, t
 
 ### honk: the namespace registry, shared
 
-Patch: `feed/net/honk/patches/003-daens-keep-the-namespace-registry-as-other-tools-share-it.patch`, for daeuniverse/honk.
+Patch: `feed/net/honk/patches/003-fix-daens-keep-the-namespace-registry-as-other-tools-share-it.patch`, for daeuniverse/honk.
 
 Problem: honk binds its `daens` namespace into `/run/netns`, the registry of named network namespaces that `ip netns` keeps and podman shares for its containers' namespaces. Where the registry was no mountpoint, honk mounted a tmpfs over it, and it unmounted that tmpfs on stop, taking along every namespace registered there while it ran. It judged whether the registry was a mountpoint by comparing the unresolved path with `/proc/mounts`, which lists resolved paths: where `/run` or `/var/run` is a symlink the comparison never matches, so every start mounted another tmpfs over the registry, hiding the namespaces registered before it, and a stale `daens` mount of a run that did not clean up was never detached.
 
@@ -1376,7 +1387,7 @@ Verification log: 2026-11-13, honk-core's unit tests on the VM (aarch64 Linux, t
 
 ### honk: a verdict for a packet no longer queued
 
-Patch: `feed/net/honk/patches/004-nfqueue-a-verdict-for-a-packet-no-longer-queued-ends-nothing.patch`, for daeuniverse/honk.
+Patch: `feed/net/honk/patches/004-fix-nfqueue-a-verdict-for-a-packet-no-longer-queued-ends-nothing.patch`, for daeuniverse/honk.
 
 Problem: honk sends its NFQUEUE verdicts on the queue's socket, where its listener reads, without asking for acknowledgements, and the kernel answers a verdict there only when it fails. The listener took every message but a queued packet for a protocol failure, so the kernel's answer to a verdict whose packet it had already dropped ended the listener and honk with it: `NFQUEUE listener failed: unexpected netfilter netlink message type 2` (honk #476). The kernel drops queued packets on its own: every packet of every queue whenever any netfilter hook of the namespace is unregistered (`nfqnl_nf_hook_drop` flushes them all, Linux 6.18), as a firewall replacing its table does, and those of a device that goes down; a verdict that comes after finds no packet (`ENOENT`).
 
@@ -1390,7 +1401,7 @@ Verification log: 2026-11-13, honk-nfqueue's tests on the VM (aarch64 Linux, the
 
 ### honk: direct flows activated together, armed only in time
 
-Patch: `feed/net/honk/patches/005-nfqueue-activate-a-batch-s-direct-flows-together-and-arm-only-in-time.patch`, for daeuniverse/honk.
+Patch: `feed/net/honk/patches/005-fix-nfqueue-activate-a-batch-s-direct-flows-together-arm-in-time.patch`, for daeuniverse/honk.
 
 Problem: honk's commit pump arms a batch of direct UDP flows under one backend acquisition, then activated them one at a time, each flow accepting its held originals, acquiring the backend write lock again and updating its conn state in a blocking section of its own. A batch of N flows waited N times behind whatever held the backend meanwhile, and the pump took no new commits until its last activation. Under a sustained arrival of new direct flows, requests aged in its queue, the next batch was armed close to its three-second hold, and an armed flow that misses the hold ends the process by honk's design (`DirectArmed flow lost its initializer before activation`): every queued packet has one three-second receipt-to-verdict deadline, and once a direct flow has armed, userspace can no longer tell safely which of its originals the kernel accepted.
 
@@ -1404,7 +1415,7 @@ Verification log: 2026-11-14, honk-core's tests on the VM (aarch64 Linux, the tr
 
 ### honk: scheduled token cleanups, retired together in the pump's turn
 
-Patch: `feed/net/honk/patches/006-nfqueue-retire-scheduled-token-cleanups-together-in-the-pump-s-turn.patch`, for daeuniverse/honk.
+Patch: `feed/net/honk/patches/006-fix-nfqueue-retire-scheduled-token-cleanups-in-the-pump-s-turn.patch`, for daeuniverse/honk.
 
 Problem: a packet honk sheds before its flow reaches the correlator (its ingest queue full, the backend not readable within the hold) schedules a token cleanup that retires the flow's kernel staging, which otherwise lasts until 120 s after the flow's first packet, every packet of the flow queued and dropped meanwhile. The watchdog drained the scheduled cleanups each tick one at a time, each in a fenced retirement batch of one that waits for a grace period of its own, and gave up until its next tick whenever another writer held the backend. The set is bounded by the queue's length (4096), and reaching the bound is fatal: `scheduled cleanup set reached NFQUEUE maxlen`.
 
@@ -1418,7 +1429,7 @@ Verification log: 2026-11-15, honk-core's unit tests on the VM (aarch64 Linux, t
 
 ### honk: token cleanups past the bound, left to the janitor
 
-Patch: `feed/net/honk/patches/007-nfqueue-leave-token-cleanups-past-the-bound-to-the-janitor.patch`, for daeuniverse/honk.
+Patch: `feed/net/honk/patches/007-fix-nfqueue-leave-token-cleanups-past-the-bound-to-the-janitor.patch`, for daeuniverse/honk.
 
 Problem: the scheduled cleanups are bounded by the queue's length (4096), and reaching the bound is fatal (`scheduled cleanup set reached NFQUEUE maxlen`), as if a cleanup could not outnumber the queue's packets. It can: a cleanup outlives the packet it came from, which is shed at once while its token cleanup waits for the drain. When flows are shed faster than their staging can be retired, the set fills however fast the drain is, and honk exits.
 
@@ -1432,7 +1443,7 @@ Verification log: 2026-11-15, honk-core's unit tests as 006's; the test of a ful
 
 ### honk: a ready connection its target has closed
 
-Patch: `feed/net/honk/patches/008-pool-a-ready-entry-its-peer-has-closed-is-dead-whatever-is-unread.patch`, for daeuniverse/honk.
+Patch: `feed/net/honk/patches/008-fix-pool-a-ready-entry-its-peer-closed-is-dead-unread-or-not.patch`, for daeuniverse/honk. Upstream solved it otherwise after beta.7 (POLLRDHUP, daeuniverse/honk#585): the patch goes when honk moves past beta.7.
 
 Problem: honk dials a proxied target ahead of its next client. Once two connections have gone to a target through a node within a minute, it keeps up to eight *ready* connections to that target, the node's handshake done, for 30 s each, and hands one as it is to the next client instead of dialing. Before it hands one over, and from a janitor every ten seconds, it checks that the connection is alive by peeking one byte from its socket: 0, the peer's FIN, means dead, and a byte means alive. A target that answers a connection at once and closes it leaves bytes and a FIN pending, and the peek returns the bytes: it never reaches the FIN behind them. honk then hands the next client a connection its target closed seconds ago, and the client reads an answer made before it connected. Upstream's design keeps a ready connection with buffered target data on purpose (`doc/en/design/outbound.md`: such data "remains valid and does not make it stale"), which is right while the target keeps the connection open; its main branch has the same check (read 2026-11-29).
 
@@ -1448,7 +1459,7 @@ Verification log: 2026-11-29, honk-core's unit tests on the VM (aarch64 Linux, t
 
 ### honk: a WAN egress pass continues the tcx chain
 
-Patch: `feed/net/honk/patches/009-ebpf-a-WAN-egress-pass-continues-the-tcx-chain.patch`, for daeuniverse/honk.
+Patch: `feed/net/honk/patches/009-fix-ebpf-a-WAN-egress-pass-continues-the-tcx-chain.patch`, for daeuniverse/honk.
 
 Problem: honk's `wan_egress` program runs after the route lookup, on what the router itself sends out of the WAN. Its direct verdict, and its guard for honk's own sockets and for classified packets, returned `TC_ACT_OK`, which ends the tcx chain: a program attached after honk's on the same hook never saw those packets, nor did any legacy `clsact` filter. Its other passes (forwarded, multicast, VLAN-tagged, unparsed) already returned `NEXT`.
 
@@ -1460,7 +1471,7 @@ Verification log: 2026-12-07, in the cloud: honk-ebpf's objects, normal and rout
 
 ### honk: a WAN's accept_ra of 0 left alone
 
-Patch: `feed/net/honk/patches/010-sysctl-leave-a-WAN-s-accept_ra-of-0-alone.patch`, for daeuniverse/honk.
+Patch: `feed/net/honk/patches/010-fix-sysctl-leave-a-WAN-s-accept_ra-of-0-alone.patch`, for daeuniverse/honk.
 
 Problem: honk pins `net.ipv6.conf.all.forwarding` to 1, with which the kernel ignores router advertisements on an interface whose `accept_ra` is 1, so it writes `accept_ra=2` on every WAN root to keep an RA-learned default route, and writes it again a second later. On an interface at 0 the kernel takes no advertisement with forwarding or without it, and the 0 says that user space handles them.
 
@@ -1472,7 +1483,7 @@ Verification log: 2026-12-07, in the cloud: honk-core's sysctl tests pass with t
 
 ### honk: pooled connections from a lost address dropped
 
-Patch: `feed/net/honk/patches/011-pool-drop-connections-from-an-address-the-host-no-longer-has.patch`, for daeuniverse/honk.
+Patch: `feed/net/honk/patches/011-fix-pool-drop-connections-from-an-address-the-host-lost.patch`, for daeuniverse/honk.
 
 Problem: honk keeps connections to its nodes in a pool: bare ones, connected to the node, for 60 s after their last use, and ready ones, whose handshake to a target is done, for 30 s. A connection keeps the local address it was dialed from. Once the host loses that address, the connection sends nothing more: the kernel finds no route from that source and only retransmits. The socket shows neither an error nor the node's close, so honk's checks before reuse keep it, and the flow that takes it waits out its timeout; a ready entry skips the handshake, so the flow's own request goes into it.
 

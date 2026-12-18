@@ -16,12 +16,12 @@ Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/network/config/netifd/Makefile        |  2 +-
- ...er_of_safe-of-nodes-that-may-be-null.patch | 68 +++++++++++++++++++
- 2 files changed, 69 insertions(+), 1 deletion(-)
+ ...er_of_safe-of-nodes-that-may-be-null.patch | 69 +++++++++++++++++++
+ 2 files changed, 70 insertions(+), 1 deletion(-)
  create mode 100644 package/network/config/netifd/patches/100-netifd-take-container_of_safe-of-nodes-that-may-be-null.patch
 
 diff --git a/package/network/config/netifd/Makefile b/package/network/config/netifd/Makefile
-index d947910..6eaba94 100644
+index 6848b5f..032323f 100644
 --- a/package/network/config/netifd/Makefile
 +++ b/package/network/config/netifd/Makefile
 @@ -1,7 +1,7 @@
@@ -35,11 +35,12 @@ index d947910..6eaba94 100644
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/netifd.git
 diff --git a/package/network/config/netifd/patches/100-netifd-take-container_of_safe-of-nodes-that-may-be-null.patch b/package/network/config/netifd/patches/100-netifd-take-container_of_safe-of-nodes-that-may-be-null.patch
 new file mode 100644
-index 0000000..7f51c07
+index 0000000..c5e20f8
 --- /dev/null
 +++ b/package/network/config/netifd/patches/100-netifd-take-container_of_safe-of-nodes-that-may-be-null.patch
-@@ -0,0 +1,68 @@
+@@ -0,0 +1,69 @@
 +From: kiritantakechi <kiritantakechi@gmail.com>
++Date: Tue, 6 Oct 2026 09:25:16 +0800
 +Subject: [PATCH] netifd: take container_of_safe of nodes that may be null
 +
 +The vlist update callbacks get the old or the new node as NULL when an
@@ -58,7 +59,7 @@ index 0000000..7f51c07
 +---
 +--- a/interface.c
 ++++ b/interface.c
-+@@ -1667,8 +1667,8 @@
++@@ -1901,8 +1901,8 @@ static void
 + interface_update(struct vlist_tree *tree, struct vlist_node *node_new,
 + 		 struct vlist_node *node_old)
 + {
@@ -71,7 +72,7 @@ index 0000000..7f51c07
 + 		D(INTERFACE, "Update interface '%s'", if_new->name);
 +--- a/interface-ip.c
 ++++ b/interface-ip.c
-+@@ -884,8 +884,8 @@
++@@ -946,8 +946,8 @@ interface_update_proto_neighbor(struct v
 + 	ip = container_of(tree, struct interface_ip_settings, neighbor);
 + 	dev = ip->iface->l3_dev.dev;
 + 
@@ -82,7 +83,7 @@ index 0000000..7f51c07
 + 
 + 	if (node_old && node_new) {
 + 		keep = (!memcmp(neighbor_old->macaddr, neighbor_new->macaddr, sizeof(neighbor_old->macaddr)) &&
-+@@ -924,8 +924,8 @@
++@@ -986,8 +986,8 @@ __interface_update_route(struct interfac
 + 	if (!node_new || !node_old)
 + 		iface->updated |= IUF_ROUTE;
 + 
@@ -93,7 +94,7 @@ index 0000000..7f51c07
 + 
 + 	if (node_old && node_new)
 + 		keep = !memcmp(&route_old->nexthop, &route_new->nexthop, sizeof(route_old->nexthop)) &&
-+@@ -1390,10 +1390,10 @@
++@@ -1521,10 +1521,10 @@ interface_update_prefix(struct vlist_tre
 + 			     struct vlist_node *node_old)
 + {
 + 	struct device_prefix *prefix_old, *prefix_new;

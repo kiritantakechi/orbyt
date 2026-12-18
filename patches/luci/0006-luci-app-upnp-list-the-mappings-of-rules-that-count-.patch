@@ -18,13 +18,14 @@ Read a rule with or without its counter.
 Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
- ...ci-app-upnp/root/usr/share/rpcd/ucode/luci.upnp | 6 +++---
+ .../luci-app-upnp/root/usr/share/rpcd/ucode/luci.upnp       | 6 +++---
  1 file changed, 3 insertions(+), 3 deletions(-)
 
 diff --git a/applications/luci-app-upnp/root/usr/share/rpcd/ucode/luci.upnp b/applications/luci-app-upnp/root/usr/share/rpcd/ucode/luci.upnp
+index f72b57b..e45ebee 100644
 --- a/applications/luci-app-upnp/root/usr/share/rpcd/ucode/luci.upnp
 +++ b/applications/luci-app-upnp/root/usr/share/rpcd/ucode/luci.upnp
-@@ -67,15 +67,15 @@
+@@ -67,15 +67,15 @@ const methods = {
  
  			if (nft) {
  				for (let line = nft.read('line'), num = 1; length(line); line = nft.read('line')) {

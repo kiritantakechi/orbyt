@@ -22,9 +22,10 @@ Upstream-Status: Pending
  2 files changed, 2 insertions(+), 2 deletions(-)
 
 diff --git a/net/cloudflared/Makefile b/net/cloudflared/Makefile
+index 85194b6..3cae974 100644
 --- a/net/cloudflared/Makefile
 +++ b/net/cloudflared/Makefile
-@@ -6,7 +6,7 @@
+@@ -6,7 +6,7 @@ include $(TOPDIR)/rules.mk
  
  PKG_NAME:=cloudflared
  PKG_VERSION:=2026.12.0
@@ -34,9 +35,10 @@ diff --git a/net/cloudflared/Makefile b/net/cloudflared/Makefile
  PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
  PKG_SOURCE_URL:=https://codeload.github.com/cloudflare/cloudflared/tar.gz/$(PKG_VERSION)?
 diff --git a/net/cloudflared/files/cloudflared.config b/net/cloudflared/files/cloudflared.config
+index ecaa887..a8f057a 100644
 --- a/net/cloudflared/files/cloudflared.config
 +++ b/net/cloudflared/files/cloudflared.config
-@@ -14,5 +14,5 @@
+@@ -14,5 +14,5 @@ config cloudflared 'config'
  	option tag ''
  	option metrics ''
  	option loglevel 'info'

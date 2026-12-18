@@ -21,14 +21,14 @@ Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/boot/uboot-rockchip/Makefile          |  2 +-
- ...olddefconfig-after-merging-fragments.patch | 33 +++++++++
- ...zero-if-int-hex-symbol-lacks-default.patch | 68 +++++++++++++++++++
- 3 files changed, 102 insertions(+), 1 deletion(-)
+ ...olddefconfig-after-merging-fragments.patch | 31 +++++++++
+ ...zero-if-int-hex-symbol-lacks-default.patch | 66 +++++++++++++++++++
+ 3 files changed, 98 insertions(+), 1 deletion(-)
  create mode 100644 package/boot/uboot-rockchip/patches/120-kconfig-run-olddefconfig-after-merging-fragments.patch
  create mode 100644 package/boot/uboot-rockchip/patches/121-kconfig-default-to-zero-if-int-hex-symbol-lacks-default.patch
 
 diff --git a/package/boot/uboot-rockchip/Makefile b/package/boot/uboot-rockchip/Makefile
-index 683cb40..4061ead 100644
+index 141ebec..16056d0 100644
 --- a/package/boot/uboot-rockchip/Makefile
 +++ b/package/boot/uboot-rockchip/Makefile
 @@ -6,7 +6,7 @@ include $(TOPDIR)/rules.mk
@@ -42,10 +42,10 @@ index 683cb40..4061ead 100644
  PKG_MAINTAINER:=Sarah Maedel <openwrt@tbspace.de>
 diff --git a/package/boot/uboot-rockchip/patches/120-kconfig-run-olddefconfig-after-merging-fragments.patch b/package/boot/uboot-rockchip/patches/120-kconfig-run-olddefconfig-after-merging-fragments.patch
 new file mode 100644
-index 0000000..49409d3
+index 0000000..3eae4b6
 --- /dev/null
 +++ b/package/boot/uboot-rockchip/patches/120-kconfig-run-olddefconfig-after-merging-fragments.patch
-@@ -0,0 +1,33 @@
+@@ -0,0 +1,31 @@
 +From 3266c806dc8692e079768ee2814498dcd6a91e61 Mon Sep 17 00:00:00 2001
 +From: Masahiro Yamada <yamada.masahiro@socionext.com>
 +Date: Wed, 5 Jun 2019 03:14:53 +0900
@@ -66,11 +66,9 @@ index 0000000..49409d3
 + scripts/kconfig/Makefile | 2 +-
 + 1 file changed, 1 insertion(+), 1 deletion(-)
 +
-+diff --git a/scripts/kconfig/Makefile b/scripts/kconfig/Makefile
-+index abc34f6..53c1b43 100644
 +--- a/scripts/kconfig/Makefile
 ++++ b/scripts/kconfig/Makefile
-+@@ -108,7 +108,7 @@ configfiles=$(wildcard $(srctree)/kernel/configs/$@ \
++@@ -108,7 +108,7 @@ configfiles=$(wildcard $(srctree)/kernel
 + %.config: $(obj)/conf
 + 	$(if $(call configfiles),, $(error No configuration exists for this target on this architecture))
 + 	$(Q)$(CONFIG_SHELL) $(srctree)/scripts/kconfig/merge_config.sh -m .config $(configfiles)
@@ -81,10 +79,10 @@ index 0000000..49409d3
 + kvmconfig: kvm_guest.config
 diff --git a/package/boot/uboot-rockchip/patches/121-kconfig-default-to-zero-if-int-hex-symbol-lacks-default.patch b/package/boot/uboot-rockchip/patches/121-kconfig-default-to-zero-if-int-hex-symbol-lacks-default.patch
 new file mode 100644
-index 0000000..78d9a1a
+index 0000000..0a2194a
 --- /dev/null
 +++ b/package/boot/uboot-rockchip/patches/121-kconfig-default-to-zero-if-int-hex-symbol-lacks-default.patch
-@@ -0,0 +1,68 @@
+@@ -0,0 +1,66 @@
 +From 6262afa10ef7cc8fdf39b81a36f9546b68810431 Mon Sep 17 00:00:00 2001
 +From: Masahiro Yamada <masahiroy@kernel.org>
 +Date: Sun, 26 Nov 2023 01:35:59 +0900
@@ -111,8 +109,6 @@ index 0000000..78d9a1a
 + scripts/kconfig/symbol.c | 20 ++++++++++++++------
 + 1 file changed, 14 insertions(+), 6 deletions(-)
 +
-+diff --git a/scripts/kconfig/symbol.c b/scripts/kconfig/symbol.c
-+index 5245804..7905c1c 100644
 +--- a/scripts/kconfig/symbol.c
 ++++ b/scripts/kconfig/symbol.c
 +@@ -343,7 +343,13 @@ void sym_calc_value(struct symbol *sym)
@@ -129,7 +125,7 @@ index 0000000..78d9a1a
 + 	case S_STRING:
 + 		newval = symbol_empty.curr;
 + 		break;
-+@@ -753,15 +759,17 @@ const char *sym_get_string_default(struct symbol *sym)
++@@ -753,15 +759,17 @@ const char *sym_get_string_default(struc
 + 		case yes: return "y";
 + 		}
 + 	case S_INT:

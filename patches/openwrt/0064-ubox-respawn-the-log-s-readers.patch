@@ -20,7 +20,7 @@ Upstream-Status: Pending
  2 files changed, 3 insertions(+), 1 deletion(-)
 
 diff --git a/package/system/ubox/Makefile b/package/system/ubox/Makefile
-index 5e40a3e..11316a2 100644
+index ac373ee..a039020 100644
 --- a/package/system/ubox/Makefile
 +++ b/package/system/ubox/Makefile
 @@ -1,7 +1,7 @@

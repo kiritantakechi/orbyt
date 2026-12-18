@@ -1,0 +1,67 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiritantakechi <kiritantakechi@gmail.com>
+Date: Tue, 6 Oct 2026 04:48:53 +0800
+Subject: [PATCH] build: sanitizing builds use the build's libtool
+
+A link that libtool runs takes only the options libtool passes on, and
+the copies of libtool that packages carry pass -fsanitize= but drop the
+sanitizers' other options, -fsanitize-trap among them. With
+CONFIG_TARGET_OPTIMIZATION holding -fsanitize=undefined
+-fsanitize-trap=undefined, a library that such a libtool linked asked
+for libubsan, which the musl toolchain does not have, and failed to
+link: libmd among others.
+
+In a build whose TARGET_CFLAGS sanitize, a package whose build system
+uses libtool and carries an ltmain.sh that drops them gets the build's
+libtool by autoreconf, as PKG_FIXUP:=libtool does: the build's libtool
+passes every sanitizer option on to the link (tools/libtool,
+150-pass-every-sanitizer-option-through-to-the-link.patch). Once the
+package is configured, a libtool its configure made that still drops
+them, in a package whose build system does not regenerate, stops the
+build. A copy that no configure reads stops nothing, such as those of
+db's SQL interfaces, which db's build leaves out, and neither does a
+package that does not use libtool, whatever copy it carries. A build
+without sanitizers is unchanged.
+
+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ include/autotools.mk | 25 +++++++++++++++++++++++++
+ 1 file changed, 25 insertions(+)
+
+diff --git a/include/autotools.mk b/include/autotools.mk
+index 203756b..ceba21f 100644
+--- a/include/autotools.mk
++++ b/include/autotools.mk
+@@ -140,6 +140,31 @@ ifneq ($(filter autoreconf,$(PKG_FIXUP)),)
+   endif
+ endif
+ 
++# In a build that sanitizes, every libtool that links a package's libraries
++# passes the sanitizer options on, as the build's does (tools/libtool): the
++# copies packages carry pass -fsanitize= but drop the others, -fsanitize-trap
++# among them. A package whose build system uses libtool and carries such a copy
++# gets the build's by autoreconf, as PKG_FIXUP:=libtool does, and one whose
++# configure made a libtool that still drops them stops the build. A copy that
++# no configure reads stops nothing.
++define libtool_sanitize_target
++	if [ -n "$$$$(find $(PKG_BUILD_DIR) \( -name configure.ac -o -name configure.in \) -exec grep -l -E 'LT_INIT|A[CM]_PROG_LIBTOOL' {} +)" ] && \
++		[ -n "$$$$(find $(PKG_BUILD_DIR) -name ltmain.sh -exec grep -L -e '-fsanitize\*|' {} +)" ]; then \
++		$(call autoreconf_target) true; \
++	fi;
++endef
++
++define libtool_sanitize_check
++	libtools=$$$$(find $(PKG_BUILD_DIR) -type f -name libtool -newer $(STAMP_PREPARED) -exec grep -l -e '^# Generated automatically by' {} + | xargs -r grep -L -e '-fsanitize\*|'); \
++	if [ -n "$$$$libtools" ]; then echo "autotools.mk: a libtool that drops the sanitizer options:" $$$$libtools >&2; exit 1; fi;
++endef
++
++ifneq ($(filter -fsanitize%,$(TARGET_CFLAGS)),)
++  PKG_BUILD_DEPENDS += libtool
++  Hooks/Configure/Pre += libtool_sanitize_target
++  Hooks/Configure/Post += libtool_sanitize_check
++endif
++
+ 
+ HOST_FIXUP?=$(PKG_FIXUP)
+ HOST_LIBTOOL_PATHS?=$(if $(PKG_LIBTOOL_PATHS),$(PKG_LIBTOOL_PATHS),.)

@@ -21,8 +21,8 @@ Upstream-Status: Pending
 ---
  package/system/procd/Makefile                 |   2 +-
  package/system/procd/files/procd.sh           |   2 +-
- ...let-an-instance-keep-its-descendants.patch | 140 ++++++++++++++++++
- 3 files changed, 142 insertions(+), 2 deletions(-)
+ ...let-an-instance-keep-its-descendants.patch | 133 ++++++++++++++++++
+ 3 files changed, 135 insertions(+), 2 deletions(-)
  create mode 100644 package/system/procd/patches/106-instance-let-an-instance-keep-its-descendants.patch
 
 diff --git a/package/system/procd/Makefile b/package/system/procd/Makefile
@@ -39,7 +39,7 @@ index 9071e62..c5e6675 100644
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/procd.git
 diff --git a/package/system/procd/files/procd.sh b/package/system/procd/files/procd.sh
-index 4760002..c7b4067 100644
+index e718639..1667e64 100644
 --- a/package/system/procd/files/procd.sh
 +++ b/package/system/procd/files/procd.sh
 @@ -269,7 +269,7 @@ _procd_set_param() {
@@ -53,11 +53,12 @@ index 4760002..c7b4067 100644
  	esac
 diff --git a/package/system/procd/patches/106-instance-let-an-instance-keep-its-descendants.patch b/package/system/procd/patches/106-instance-let-an-instance-keep-its-descendants.patch
 new file mode 100644
-index 0000000..e5cefd8
+index 0000000..286da54
 --- /dev/null
 +++ b/package/system/procd/patches/106-instance-let-an-instance-keep-its-descendants.patch
-@@ -0,0 +1,140 @@
+@@ -0,0 +1,133 @@
 +From: kiritantakechi <kiritantakechi@gmail.com>
++Date: Thu, 10 Dec 2026 00:40:00 +0800
 +Subject: [PATCH] instance: let an instance keep its descendants
 +
 +Since "service: clean up descendant processes for non-jail instances",
@@ -74,12 +75,6 @@ index 0000000..e5cefd8
 +
 +Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
 +---
-+ service/instance.c | 32 +++++++++++++++++++++++++++++---
-+ service/instance.h |  1 +
-+ 2 files changed, 30 insertions(+), 3 deletions(-)
-+
-+diff --git a/service/instance.c b/service/instance.c
-+index 1fc8648..6651b7b 100644
 +--- a/service/instance.c
 ++++ b/service/instance.c
 +@@ -84,6 +84,7 @@ enum {
@@ -90,7 +85,7 @@ index 0000000..e5cefd8
 + 	__INSTANCE_ATTR_MAX
 + };
 + 
-+@@ -122,6 +123,7 @@ static const struct blobmsg_policy instance_attr[__INSTANCE_ATTR_MAX] = {
++@@ -122,6 +123,7 @@ static const struct blobmsg_policy insta
 + 	[INSTANCE_ATTR_TMPOVERLAYSIZE] = { "tmpoverlaysize", BLOBMSG_TYPE_STRING },
 + 	[INSTANCE_ATTR_BUNDLE] = { "bundle", BLOBMSG_TYPE_STRING },
 + 	[INSTANCE_ATTR_WATCHDOG] = { "watchdog", BLOBMSG_TYPE_ARRAY },
@@ -98,7 +93,7 @@ index 0000000..e5cefd8
 + };
 + 
 + enum {
-+@@ -826,6 +828,19 @@ instance_remove_cgroup(const char *service, const char *instance)
++@@ -820,6 +822,19 @@ instance_remove_cgroup(const char *servi
 + 	instance_rmdir_cgroup(service, instance);
 + }
 + 
@@ -118,7 +113,7 @@ index 0000000..e5cefd8
 + static void
 + instance_free_stdio(struct service_instance *in)
 + {
-+@@ -1295,7 +1310,7 @@ instance_timeout(struct uloop_timeout *t)
++@@ -1289,7 +1304,7 @@ instance_timeout(struct uloop_timeout *t
 + 	if (in->halt) {
 + 		LOG("Instance %s::%s pid %d not stopped on SIGTERM, sending SIGKILL instead\n",
 + 				in->srv->name, in->name, in->proc.pid);
@@ -127,7 +122,7 @@ index 0000000..e5cefd8
 + 			instance_kill_cgroup(in->srv->name, in->name);
 + 
 + 		instance_signal(in, SIGKILL);
-+@@ -1532,7 +1547,7 @@ instance_exit(struct uloop_process *p, int ret)
++@@ -1526,7 +1541,7 @@ instance_exit(struct uloop_process *p, i
 + 
 + 	service_event("instance.stop", in->srv->name, in->name);
 + 
@@ -136,7 +131,7 @@ index 0000000..e5cefd8
 + 		instance_exit_done(in);
 + 		return;
 + 	}
-+@@ -1715,6 +1730,9 @@ instance_config_changed(struct service_instance *in, struct service_instance *in
++@@ -1709,6 +1724,9 @@ instance_config_changed(struct service_i
 + 	if (in->no_new_privs != in_new->no_new_privs)
 + 		return true;
 + 
@@ -146,7 +141,7 @@ index 0000000..e5cefd8
 + 	if (string_changed(in->jail.name, in_new->jail.name))
 + 		return true;
 + 
-+@@ -2175,6 +2193,9 @@ instance_config_parse(struct service_instance *in)
++@@ -2173,6 +2191,9 @@ instance_config_parse(struct service_ins
 + 	if (tb[INSTANCE_ATTR_NO_NEW_PRIVS])
 + 		in->no_new_privs = blobmsg_get_bool(tb[INSTANCE_ATTR_NO_NEW_PRIVS]);
 + 
@@ -156,7 +151,7 @@ index 0000000..e5cefd8
 + 	if (!in->trace && tb[INSTANCE_ATTR_SECCOMP])
 + 		in->seccomp = strdup(blobmsg_get_string(tb[INSTANCE_ATTR_SECCOMP]));
 + 
-+@@ -2369,6 +2390,7 @@ instance_config_move(struct service_instance *in, struct service_instance *in_sr
++@@ -2374,6 +2395,7 @@ instance_config_move(struct service_inst
 + 	in->syslog_facility = in_src->syslog_facility;
 + 	in->require_jail = in_src->require_jail;
 + 	in->no_new_privs = in_src->no_new_privs;
@@ -164,7 +159,7 @@ index 0000000..e5cefd8
 + 	in->immediately = in_src->immediately;
 + 	in->uid = in_src->uid;
 + 	in->pw_gid = in_src->pw_gid;
-+@@ -2510,8 +2532,10 @@ instance_free(struct service_instance *in)
++@@ -2515,8 +2537,10 @@ instance_free(struct service_instance *i
 + 	instance_cgroup_wait_stop(in);
 + 	trigger_del(in);
 + 	watch_del(in);
@@ -176,7 +171,7 @@ index 0000000..e5cefd8
 + 
 + 	instance_config_cleanup(in);
 + 	free(in->config);
-+@@ -2703,6 +2727,8 @@ void instance_dump(struct blob_buf *b, struct service_instance *in, int verbose)
++@@ -2708,6 +2732,8 @@ void instance_dump(struct blob_buf *b, s
 + 
 + 	if (in->no_new_privs)
 + 		blobmsg_add_u8(b, "no_new_privs", true);
@@ -185,8 +180,6 @@ index 0000000..e5cefd8
 + 
 + 	if (in->seccomp)
 + 		blobmsg_add_string(b, "seccomp", in->seccomp);
-+diff --git a/service/instance.h b/service/instance.h
-+index 5b24e95..8de4cbb 100644
 +--- a/service/instance.h
 ++++ b/service/instance.h
 +@@ -100,6 +100,7 @@ struct service_instance {

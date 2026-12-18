@@ -17,11 +17,12 @@ ACL read the log in place of the file.
 Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
- ...s/luci-static/resources/view/cloudflared/log.js | 120 +----------------------
- .../usr/share/rpcd/acl.d/luci-app-cloudflared.json |   4 +-
+ .../resources/view/cloudflared/log.js         | 120 +-----------------
+ .../rpcd/acl.d/luci-app-cloudflared.json      |   4 +-
  2 files changed, 4 insertions(+), 120 deletions(-)
 
 diff --git a/applications/luci-app-cloudflared/htdocs/luci-static/resources/view/cloudflared/log.js b/applications/luci-app-cloudflared/htdocs/luci-static/resources/view/cloudflared/log.js
+index cec38f2..b9e376e 100644
 --- a/applications/luci-app-cloudflared/htdocs/luci-static/resources/view/cloudflared/log.js
 +++ b/applications/luci-app-cloudflared/htdocs/luci-static/resources/view/cloudflared/log.js
 @@ -4,122 +4,6 @@
@@ -150,6 +151,7 @@ diff --git a/applications/luci-app-cloudflared/htdocs/luci-static/resources/view
 -});
 +return views.LogreadBox('cloudflared', _('Log'));
 diff --git a/applications/luci-app-cloudflared/root/usr/share/rpcd/acl.d/luci-app-cloudflared.json b/applications/luci-app-cloudflared/root/usr/share/rpcd/acl.d/luci-app-cloudflared.json
+index 287110f..00e2731 100644
 --- a/applications/luci-app-cloudflared/root/usr/share/rpcd/acl.d/luci-app-cloudflared.json
 +++ b/applications/luci-app-cloudflared/root/usr/share/rpcd/acl.d/luci-app-cloudflared.json
 @@ -4,11 +4,11 @@
