@@ -24,6 +24,10 @@ const INPUT_MAX = 8 * 1024;
 // The fewest rows the terminal has, however short the window.
 const MIN_ROWS = 10;
 
+// The terminal's face: the system's own monospace where the browser knows one,
+// before its generic one, which some browsers draw in Courier.
+const FONT = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
+
 // xterm.js and its addon that sizes the terminal to its element, as ES
 // modules.
 const EMULATOR = 'xterm/xterm.js';
@@ -85,7 +89,7 @@ return view.extend({
 		this.state = E('div', { 'class': 'cbi-section-descr' });
 		this.terminal = new emulator.Terminal({
 			cursorBlink: true,
-			fontFamily: 'monospace',
+			fontFamily: FONT,
 			scrollback: 5000
 		});
 		this.fitter = new fit.FitAddon();
