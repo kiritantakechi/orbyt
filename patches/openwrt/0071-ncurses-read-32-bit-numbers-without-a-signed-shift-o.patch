@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Tue, 15 Dec 2026 02:40:00 +0800
 Subject: [PATCH] ncurses: read 32-bit numbers without a signed shift overflow
 
@@ -11,7 +11,7 @@ xterm-256color, zsh at a web terminal's login among them, died on it.
 Add a patch to ncurses that shifts the bytes as unsigned values. It is
 meant for ncurses upstream.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/libs/ncurses/Makefile                 |  2 +-
@@ -34,11 +34,11 @@ index d5376b6..55b0688 100644
  PKG_SOURCE_URL:=https://github.com/ThomasDickey/ncurses-snapshots.git
 diff --git a/package/libs/ncurses/patches/100-tinfo-read-32-bit-numbers-without-a-signed-shift-overflow.patch b/package/libs/ncurses/patches/100-tinfo-read-32-bit-numbers-without-a-signed-shift-overflow.patch
 new file mode 100644
-index 0000000..8db7ddf
+index 0000000..9144527
 --- /dev/null
 +++ b/package/libs/ncurses/patches/100-tinfo-read-32-bit-numbers-without-a-signed-shift-overflow.patch
 @@ -0,0 +1,39 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Tue, 15 Dec 2026 02:40:00 +0800
 +Subject: [PATCH] tinfo: read 32-bit numbers without a signed shift overflow
 +
@@ -55,7 +55,7 @@ index 0000000..8db7ddf
 +Shift the byte as an unsigned value, and convert the result, as the
 +16-bit reader does with its mask. The numbers read are the same.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/ncurses/tinfo/read_entry.c
 ++++ b/ncurses/tinfo/read_entry.c

@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sun, 4 Oct 2026 04:15:57 +0800
 Subject: [PATCH] luci-base: build po2lmo and jsmin in the host build dir
 
@@ -9,7 +9,7 @@ then newer than that stamp, so every build prepared luci-base again,
 for the host and for the target, and packaged it anew. Host/Prepare
 already copies src/ into the host build directory: build there.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  modules/luci-base/Makefile | 6 +++---

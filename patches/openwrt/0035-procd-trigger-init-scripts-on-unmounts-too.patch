@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Mon, 12 Oct 2026 06:25:11 +0800
 Subject: [PATCH] procd: trigger init scripts on unmounts too
 
@@ -13,7 +13,7 @@ which register mount.remove as the mount helpers register mount.add,
 through one helper for both events. The trigger of a single mount point
 stays as it was, and _procd_add_mount_trigger keeps its arguments.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/system/procd/Makefile       |  2 +-

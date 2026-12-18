@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Tue, 6 Oct 2026 02:40:53 +0800
 Subject: [PATCH] toolchain: gcc: write each LTRANS job's output whole
 
@@ -15,7 +15,7 @@ Add a patch to GCC that runs that make with --output-sync=target, which
 writes each job's output once the job ends. The patch is meant for GCC
 upstream.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  ...write-each-LTRANS-job-s-output-whole.patch | 35 +++++++++++++++++++
@@ -24,11 +24,11 @@ Upstream-Status: Pending
 
 diff --git a/toolchain/gcc/patches-15.x/990-lto-wrapper-write-each-LTRANS-job-s-output-whole.patch b/toolchain/gcc/patches-15.x/990-lto-wrapper-write-each-LTRANS-job-s-output-whole.patch
 new file mode 100644
-index 0000000..4727c49
+index 0000000..00e4882
 --- /dev/null
 +++ b/toolchain/gcc/patches-15.x/990-lto-wrapper-write-each-LTRANS-job-s-output-whole.patch
 @@ -0,0 +1,35 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Tue, 6 Oct 2026 02:40:53 +0800
 +Subject: [PATCH] lto-wrapper: write each LTRANS job's output whole
 +
@@ -49,7 +49,7 @@ index 0000000..4727c49
 +
 +	* lto-wrapper.cc (run_gcc): Run make with --output-sync=target.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/gcc/lto-wrapper.cc
 ++++ b/gcc/lto-wrapper.cc

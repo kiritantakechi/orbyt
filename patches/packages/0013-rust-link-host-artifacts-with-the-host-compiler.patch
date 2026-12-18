@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Fri, 13 Nov 2026 15:00:00 +0800
 Subject: [PATCH] rust: link host artifacts with the host compiler
 
@@ -17,7 +17,7 @@ triple, in the variables of host builds and of target builds alike. A
 setting named for the triple takes precedence over one a crate sets for
 a cfg(), so every host artifact links as OpenWrt's host tools do.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  lang/rust/rust-values.mk | 12 +++++++++++-

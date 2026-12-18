@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sat, 12 Dec 2026 23:20:00 +0800
 Subject: [PATCH] rust: compile target crates at the C's level and CPU
 
@@ -22,7 +22,7 @@ features of the same name, crypto being aes and sha2; generic adds no
 flag. The standard library is built for the architecture as before;
 under LTO its code is compiled with the package's.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  lang/rust/rust-values.mk | 28 +++++++++++++++++++++++++++-

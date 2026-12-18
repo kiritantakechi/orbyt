@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Tue, 17 Nov 2026 09:55:37 +0800
 Subject: [PATCH] procd: cancel running boot scripts when shutdown starts
 
@@ -17,7 +17,7 @@ shutdown starts: those yet to start are dropped, the running one gets
 SIGTERM and, 10 s later, SIGKILL, as a shutdown script past its time
 does. It is meant for procd upstream.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/system/procd/Makefile                 |  2 +-
@@ -40,11 +40,11 @@ index c1a44fd..b194e3b 100644
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/procd.git
 diff --git a/package/system/procd/patches/103-rcS-cancel-the-boot-scripts-still-running-when-the-shutdown-starts.patch b/package/system/procd/patches/103-rcS-cancel-the-boot-scripts-still-running-when-the-shutdown-starts.patch
 new file mode 100644
-index 0000000..da81540
+index 0000000..d280b14
 --- /dev/null
 +++ b/package/system/procd/patches/103-rcS-cancel-the-boot-scripts-still-running-when-the-shutdown-starts.patch
 @@ -0,0 +1,73 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Tue, 17 Nov 2026 09:55:37 +0800
 +Subject: [PATCH] rcS: cancel running boot scripts when shutdown starts
 +
@@ -64,7 +64,7 @@ index 0000000..da81540
 +queue of single init scripts is, and a script dropped before it
 +started closes no output, since it has none.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/rcS.c
 ++++ b/rcS.c

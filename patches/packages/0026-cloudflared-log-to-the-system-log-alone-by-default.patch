@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sat, 28 Nov 2026 19:10:00 +0800
 Subject: [PATCH] cloudflared: log to the system log alone by default
 
@@ -14,7 +14,7 @@ size, with the same lines. Leave the option out of the default
 configuration, commented as the other optional ones are, for who wants
 a file.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  net/cloudflared/Makefile                 | 2 +-

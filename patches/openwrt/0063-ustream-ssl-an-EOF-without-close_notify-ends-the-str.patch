@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Mon, 14 Dec 2026 07:15:00 +0800
 Subject: [PATCH] ustream-ssl: an EOF without close_notify ends the stream
 
@@ -15,7 +15,7 @@ that such an EOF ends the stream again; uclient still fails a cut
 body, by its Content-Length or chunks. It is meant for ustream-ssl
 upstream.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/libs/ustream-ssl/Makefile             |  2 +-
@@ -38,11 +38,11 @@ index 34e1c0f..a2ffb72 100644
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/ustream-ssl.git
 diff --git a/package/libs/ustream-ssl/patches/101-ustream-openssl-an-EOF-without-close_notify-ends-the-stream.patch b/package/libs/ustream-ssl/patches/101-ustream-openssl-an-EOF-without-close_notify-ends-the-stream.patch
 new file mode 100644
-index 0000000..7ef0386
+index 0000000..6c9917f
 --- /dev/null
 +++ b/package/libs/ustream-ssl/patches/101-ustream-openssl-an-EOF-without-close_notify-ends-the-stream.patch
 @@ -0,0 +1,35 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Mon, 14 Dec 2026 07:15:00 +0800
 +Subject: [PATCH] ustream-openssl: an EOF without close_notify ends the stream
 +
@@ -58,7 +58,7 @@ index 0000000..7ef0386
 +EOF ends the stream. A cut message is still told by its framing:
 +uclient fails a body shorter than its Content-Length or its chunks.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/ustream-openssl.c
 ++++ b/ustream-openssl.c

@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Mon, 12 Oct 2026 21:14:10 +0800
 Subject: [PATCH] toolchain: rebuild it and its targets when its inputs change
 
@@ -35,7 +35,7 @@ mkhash, stops the build instead of removing the toolchain.
 toolchain/build_version is a file of toolchain/, so bumping it still
 rebuilds; check-toolchain-clean.sh and toolchain_rebuild_check go.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  .gitignore                       |  1 -

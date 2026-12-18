@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sun, 22 Nov 2026 22:00:00 +0800
 Subject: [PATCH] binutils: pass every sanitizer option through its libtool
 
@@ -17,7 +17,7 @@ has (tools/libtool), which passes every option that starts with
 -fsanitize through. A build without sanitizers is unchanged. The patch
 is meant for binutils upstream.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  ...sanitizer-option-through-to-the-link.patch | 39 +++++++++++++++++++
@@ -26,11 +26,11 @@ Upstream-Status: Pending
 
 diff --git a/package/devel/binutils/patches/100-ltmain-pass-every-sanitizer-option-through-to-the-link.patch b/package/devel/binutils/patches/100-ltmain-pass-every-sanitizer-option-through-to-the-link.patch
 new file mode 100644
-index 0000000..89e7272
+index 0000000..4fab8ee
 --- /dev/null
 +++ b/package/devel/binutils/patches/100-ltmain-pass-every-sanitizer-option-through-to-the-link.patch
 @@ -0,0 +1,39 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Sun, 22 Nov 2026 22:00:00 +0800
 +Subject: [PATCH] ltmain.sh: pass every sanitizer option to the link
 +
@@ -46,7 +46,7 @@ index 0000000..89e7272
 +Pass every option that starts with -fsanitize through, as
 +-fno-sanitize* already is: the change proposed for libtool itself.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/ltmain.sh
 ++++ b/ltmain.sh

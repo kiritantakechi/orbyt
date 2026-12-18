@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sun, 15 Nov 2026 12:16:28 +0800
 Subject: [PATCH] fix(nfqueue): leave token cleanups past the bound to the
  janitor
@@ -35,7 +35,7 @@ counted and without a fatal, and still takes a flow cleanup (with the
 fatal bound: the set refuses both). The API's metrics test reads the
 counter. The design and API references describe it.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  crates/honk-core/src/clash_api.rs             |  1 +

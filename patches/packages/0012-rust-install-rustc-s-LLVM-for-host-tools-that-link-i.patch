@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Fri, 13 Nov 2026 00:03:28 +0800
 Subject: [PATCH] rust: install rustc's LLVM for host tools that link it
 
@@ -14,7 +14,7 @@ headers, to the dist rust/host builds, and install it under a prefix of
 its own, RUST_LLVM_PREFIX (rust-values.mk), so that llvm-config stays off
 the PATH of other packages, which would otherwise find it and link LLVM.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  lang/rust/Makefile       | 6 ++++--

@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sun, 29 Nov 2026 09:40:00 +0800
 Subject: [PATCH] luci-app-upnp: list the mappings of rules that count packets
 
@@ -15,7 +15,7 @@ force.
 
 Read a rule with or without its counter.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  .../luci-app-upnp/root/usr/share/rpcd/ucode/luci.upnp       | 6 +++---

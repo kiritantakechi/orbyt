@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sat, 21 Nov 2026 15:00:00 +0800
 Subject: [PATCH] procd: a mount point with a space in it counts as mounted
 
@@ -9,7 +9,7 @@ escapes it (\040 for a space): a mount point with a space in it counted
 as never mounted. Split the list on lines, as procd_get_mountpoints
 writes it, and unescape the field.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/system/procd/Makefile       |  2 +-

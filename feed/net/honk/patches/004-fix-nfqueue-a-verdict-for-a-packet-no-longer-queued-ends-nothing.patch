@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Fri, 13 Nov 2026 12:00:00 +0800
 Subject: [PATCH] fix(nfqueue): a verdict for a packet no longer queued ends
  nothing
@@ -27,7 +27,7 @@ holds a queued packet's verdict, brings its device down, sends the
 verdict and checks that the listener goes on serving. Both fail without
 the change.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  crates/honk-nfqueue/src/kernel_tests.rs |  87 ++++++++++++++++++-

@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sun, 13 Dec 2026 23:40:00 +0800
 Subject: [PATCH] cloudflared: run the connector as a user of its own
 
@@ -19,7 +19,7 @@ switches the user itself. A locally managed tunnel's files are given to
 the group to read at each start, and a configured log file to the user
 to write, as the user can create no file in /var/log.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  net/cloudflared/Makefile                      |  5 ++++-

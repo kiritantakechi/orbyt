@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Fri, 9 Oct 2026 22:17:38 +0800
 Subject: [PATCH] luci-base: hash without shifting a negative value
 
@@ -13,7 +13,7 @@ render.
 Shift the value as uint32_t, which keeps every hash as GCC computed it,
 so that catalogs made by po2lmo still match.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  modules/luci-base/src/lib/lmo.c | 2 +-

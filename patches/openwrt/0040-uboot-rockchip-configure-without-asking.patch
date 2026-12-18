@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sun, 18 Oct 2026 20:29:07 +0800
 Subject: [PATCH] uboot-rockchip: configure without asking
 
@@ -17,7 +17,7 @@ Backport the two Linux fixes U-Boot's Kconfig lacks: the merge runs
 olddefconfig (3266c806dc86), and such a symbol defaults to zero
 (6262afa10ef7). Both are meant for U-Boot upstream.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/boot/uboot-rockchip/Makefile          |  2 +-
@@ -42,7 +42,7 @@ index 141ebec..16056d0 100644
  PKG_MAINTAINER:=Sarah Maedel <openwrt@tbspace.de>
 diff --git a/package/boot/uboot-rockchip/patches/120-kconfig-run-olddefconfig-after-merging-fragments.patch b/package/boot/uboot-rockchip/patches/120-kconfig-run-olddefconfig-after-merging-fragments.patch
 new file mode 100644
-index 0000000..3eae4b6
+index 0000000..d83b2c9
 --- /dev/null
 +++ b/package/boot/uboot-rockchip/patches/120-kconfig-run-olddefconfig-after-merging-fragments.patch
 @@ -0,0 +1,31 @@
@@ -61,7 +61,7 @@ index 0000000..3eae4b6
 +  an empty value, which `yes ""` cannot answer: a defconfig with
 +  CONFIG_ENV_IS_IN_FLASH and a fragment with CONFIG_ENV_REDUNDANT=y bring
 +  up ENV_ADDR_REDUND, and the merge asks for it for ever ]
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 + scripts/kconfig/Makefile | 2 +-
 + 1 file changed, 1 insertion(+), 1 deletion(-)
@@ -79,7 +79,7 @@ index 0000000..3eae4b6
 + kvmconfig: kvm_guest.config
 diff --git a/package/boot/uboot-rockchip/patches/121-kconfig-default-to-zero-if-int-hex-symbol-lacks-default.patch b/package/boot/uboot-rockchip/patches/121-kconfig-default-to-zero-if-int-hex-symbol-lacks-default.patch
 new file mode 100644
-index 0000000..0a2194a
+index 0000000..d6acb66
 --- /dev/null
 +++ b/package/boot/uboot-rockchip/patches/121-kconfig-default-to-zero-if-int-hex-symbol-lacks-default.patch
 @@ -0,0 +1,66 @@
@@ -104,7 +104,7 @@ index 0000000..0a2194a
 +  cases set the tristate as well. Without it, an oldconfig or syncconfig
 +  that reads no input asks such a symbol for ever, as one does after a
 +  build adjusts a merged .config with scripts/config ]
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 + scripts/kconfig/symbol.c | 20 ++++++++++++++------
 + 1 file changed, 14 insertions(+), 6 deletions(-)

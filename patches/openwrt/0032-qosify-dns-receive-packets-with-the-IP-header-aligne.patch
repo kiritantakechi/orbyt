@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sat, 10 Oct 2026 15:12:37 +0800
 Subject: [PATCH] qosify: dns: receive packets with the IP header aligned
 
@@ -11,7 +11,7 @@ behaviour, which traps in a UBSan build.
 Add a patch to qosify that receives the packets two bytes into an
 aligned buffer, as NET_IP_ALIGN does. It is meant for qosify upstream.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/network/config/qosify/Makefile        |  2 +-
@@ -34,11 +34,11 @@ index 9113a03..7e0a9fa 100644
  PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
 diff --git a/package/network/config/qosify/patches/101-dns-receive-packets-with-the-IP-header-aligned.patch b/package/network/config/qosify/patches/101-dns-receive-packets-with-the-IP-header-aligned.patch
 new file mode 100644
-index 0000000..4bd13aa
+index 0000000..4c3b69e
 --- /dev/null
 +++ b/package/network/config/qosify/patches/101-dns-receive-packets-with-the-IP-header-aligned.patch
 @@ -0,0 +1,43 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Sat, 10 Oct 2026 15:12:37 +0800
 +Subject: [PATCH] dns: receive packets with the IP header aligned
 +
@@ -54,7 +54,7 @@ index 0000000..4bd13aa
 +NET_IP_ALIGN does, so that the IP header is aligned, with a VLAN tag
 +or without.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/dns.c
 ++++ b/dns.c

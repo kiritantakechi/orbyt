@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sat, 28 Nov 2026 15:10:00 +0800
 Subject: [PATCH] acme-acmesh: replace whatever stands at a certificate link
 
@@ -15,7 +15,7 @@ for the test either, made ln fail instead.
 Make each link with ln -sf: the directory is the hook's, and what an
 issuance puts there is the certificate.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  net/acme-acmesh/Makefile      |  2 +-

@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Thu, 1 Oct 2026 15:55:00 +0800
 Subject: [PATCH] qosify: start an interface anew on a replaced device
 
@@ -11,7 +11,7 @@ leaves it without shaping or classification.
 Carry the qosify patch that remembers the device an interface was set
 up on, and starts the interface anew on any other.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/network/config/qosify/Makefile        |  2 +-
@@ -34,11 +34,11 @@ index 4f4d345..9113a03 100644
  PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
 diff --git a/package/network/config/qosify/patches/100-interface-start-an-interface-anew-on-a-replaced-device.patch b/package/network/config/qosify/patches/100-interface-start-an-interface-anew-on-a-replaced-device.patch
 new file mode 100644
-index 0000000..3626a02
+index 0000000..df2d4f5
 --- /dev/null
 +++ b/package/network/config/qosify/patches/100-interface-start-an-interface-anew-on-a-replaced-device.patch
 @@ -0,0 +1,86 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Thu, 1 Oct 2026 15:55:00 +0800
 +Subject: [PATCH] interface: start an interface anew on a replaced device
 +
@@ -52,7 +52,7 @@ index 0000000..3626a02
 +Remember the index of the device an interface was set up on, and start
 +the interface anew when its device has another name or another index.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/interface.c
 ++++ b/interface.c
