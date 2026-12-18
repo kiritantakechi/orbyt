@@ -17,8 +17,8 @@ Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/system/procd/Makefile                 |   2 +-
- ...mages-without-blocking-the-main-loop.patch | 443 ++++++++++++++++++
- 2 files changed, 444 insertions(+), 1 deletion(-)
+ ...mages-without-blocking-the-main-loop.patch | 439 ++++++++++++++++++
+ 2 files changed, 440 insertions(+), 1 deletion(-)
  create mode 100644 package/system/procd/patches/100-system-validate-images-without-blocking-the-main-loop.patch
 
 diff --git a/package/system/procd/Makefile b/package/system/procd/Makefile
@@ -36,11 +36,12 @@ index 349cf8b..2a1d522 100644
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/procd.git
 diff --git a/package/system/procd/patches/100-system-validate-images-without-blocking-the-main-loop.patch b/package/system/procd/patches/100-system-validate-images-without-blocking-the-main-loop.patch
 new file mode 100644
-index 0000000..a641225
+index 0000000..cfc1b5c
 --- /dev/null
 +++ b/package/system/procd/patches/100-system-validate-images-without-blocking-the-main-loop.patch
-@@ -0,0 +1,443 @@
+@@ -0,0 +1,439 @@
 +From: kiritantakechi <kiritantakechi@gmail.com>
++Date: Sat, 17 Oct 2026 15:36:30 +0800
 +Subject: [PATCH] system: validate images without blocking the main loop
 +
 +validate_firmware_image and sysupgrade run
@@ -62,14 +63,9 @@ index 0000000..a641225
 +
 +Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
 +---
-+ system.c | 267 +++++++++++++++++++++++++++++++++++++++----------------
-+ 1 file changed, 188 insertions(+), 79 deletions(-)
-+
-+diff --git a/system.c b/system.c
-+index 8c7fc07..c448571 100644
 +--- a/system.c
 ++++ b/system.c
-+@@ -583,119 +583,182 @@ static int proc_signal(struct ubus_context *ctx, struct ubus_object *obj,
++@@ -583,119 +583,182 @@ static int proc_signal(struct ubus_conte
 + 	return 0;
 + }
 + 
@@ -225,23 +221,18 @@ index 0000000..a641225
 +-		vjson_error(err, "no JSON input");
 ++	if (v->state == VJSON_CONTINUE)
 ++		v->state = vjson_error(v, "incomplete JSON input");
-+ 
-+-	json_tokener_free(tok);
-+-	return r;
+++
 ++	uloop_fd_delete(fd);
 ++	close(fd->fd);
 ++	v->done(v);
 ++	validation_free(v);
-+ }
-+ 
-+ /**
-+- * validate_firmware_image_call - perform validation & store result in global b
+++}
+++
+++/**
 ++ * validation_new - a validation whose end done() answers
-+  *
-+- * @file: firmware image path
+++ *
 ++ * @msg: the request's message, copied for done() if given
-+  */
-+-static enum vjson_state validate_firmware_image_call(const char *file, char **err)
+++ */
 ++static struct validation *validation_new(struct ubus_context *ctx, struct blob_attr *msg,
 ++					 void (*done)(struct validation *v))
 ++{
@@ -267,16 +258,21 @@ index 0000000..a641225
 ++		free(v);
 ++		return NULL;
 ++	}
-++
++ 
++-	json_tokener_free(tok);
++-	return r;
 ++	return v;
-++}
-++
-++/**
++ }
++ 
++ /**
++- * validate_firmware_image_call - perform validation & store result in global b
 ++ * validation_run - start the validation of @file in the main loop
-++ *
++  *
++- * @file: firmware image path
 ++ * Returns VJSON_CONTINUE once the validation script runs, or VJSON_ERROR with
 ++ * the reason in v->err.
-++ */
++  */
++-static enum vjson_state validate_firmware_image_call(const char *file, char **err)
 ++static enum vjson_state validation_run(struct validation *v, const char *file)
 + {
 + 	const char *path = "/usr/libexec/validate_firmware_image";
@@ -302,7 +298,7 @@ index 0000000..a641225
 + 	switch (fork()) {
 + 	case -1:
 + 		_errno = errno;
-+@@ -703,7 +766,7 @@ static enum vjson_state validate_firmware_image_call(const char *file, char **er
++@@ -703,7 +766,7 @@ static enum vjson_state validate_firmwar
 + 		close(fds[0]);
 + 		close(fds[1]);
 + 
@@ -311,7 +307,7 @@ index 0000000..a641225
 + 				   strerror(_errno), _errno);
 + 	case 0:
 + 		/* Set stdin & stderr to /dev/null */
-+@@ -726,10 +789,12 @@ static enum vjson_state validate_firmware_image_call(const char *file, char **er
++@@ -726,10 +789,12 @@ static enum vjson_state validate_firmwar
 + 	/* Parent process */
 + 	close(fds[1]);
 + 
@@ -327,7 +323,7 @@ index 0000000..a641225
 + }
 + 
 + enum {
-+@@ -741,14 +806,24 @@ static const struct blobmsg_policy validate_firmware_image_policy[__VALIDATE_FIR
++@@ -741,14 +806,24 @@ static const struct blobmsg_policy valid
 + 	[VALIDATE_FIRMWARE_IMAGE_PATH] = { .name = "path", .type = BLOBMSG_TYPE_STRING },
 + };
 + 
@@ -354,7 +350,7 @@ index 0000000..a641225
 + 
 + 	if (!msg)
 + 		return UBUS_STATUS_INVALID_ARGUMENT;
-+@@ -757,11 +832,16 @@ static int validate_firmware_image(struct ubus_context *ctx,
++@@ -757,11 +832,16 @@ static int validate_firmware_image(struc
 + 	if (!tb[VALIDATE_FIRMWARE_IMAGE_PATH])
 + 		return UBUS_STATUS_INVALID_ARGUMENT;
 + 
@@ -374,7 +370,7 @@ index 0000000..a641225
 + 
 + 	return UBUS_STATUS_OK;
 + }
-+@@ -800,9 +880,11 @@ static void sysupgrade_error(struct ubus_context *ctx,
++@@ -800,9 +880,11 @@ static void sysupgrade_error(struct ubus
 + 	ubus_send_reply(ctx, req, b.head);
 + }
 + 
@@ -389,7 +385,7 @@ index 0000000..a641225
 + {
 + 	enum {
 + 		VALIDATION_VALID,
-+@@ -818,27 +900,18 @@ static int sysupgrade(struct ubus_context *ctx, struct ubus_object *obj,
++@@ -818,27 +900,18 @@ static int sysupgrade(struct ubus_contex
 + 	struct blob_attr *validation[__VALIDATION_MAX];
 + 	struct blob_attr *tb[__SYSUPGRADE_MAX];
 + 	bool valid, forceable, allow_backup;
@@ -422,7 +418,7 @@ index 0000000..a641225
 + 		return UBUS_STATUS_INVALID_ARGUMENT;
 + 	}
 + 
-+@@ -848,14 +921,14 @@ static int sysupgrade(struct ubus_context *ctx, struct ubus_object *obj,
++@@ -848,14 +921,14 @@ static int sysupgrade(struct ubus_contex
 + 
 + 	if (!valid) {
 + 		if (!forceable) {
@@ -440,7 +436,7 @@ index 0000000..a641225
 + 		return UBUS_STATUS_NOT_SUPPORTED;
 + 	}
 + 
-+@@ -871,6 +944,42 @@ static int sysupgrade(struct ubus_context *ctx, struct ubus_object *obj,
++@@ -871,6 +944,42 @@ static int sysupgrade(struct ubus_contex
 + 	return UBUS_STATUS_UNKNOWN_ERROR;
 + }
 + 

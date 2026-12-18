@@ -28,7 +28,7 @@ Upstream-Status: Pending
  create mode 100644 net/tailscale/files/tailscaled.capabilities
 
 diff --git a/net/tailscale/Makefile b/net/tailscale/Makefile
-index 64e241f..3127f88 100644
+index 64e241f..e122f97 100644
 --- a/net/tailscale/Makefile
 +++ b/net/tailscale/Makefile
 @@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
@@ -50,7 +50,7 @@ index 64e241f..3127f88 100644
  	$(LN) tailscaled $(1)/usr/sbin/tailscale
  	$(INSTALL_BIN) ./files//tailscale.init $(1)/etc/init.d/tailscale
  	$(INSTALL_DATA) ./files//tailscale.conf $(1)/etc/config/tailscale
-+	$(INSTALL_DATA) ./files//tailscaled.capabilities $(1)/etc/capabilities/tailscaled.json
++	$(INSTALL_DATA) ./files/tailscaled.capabilities $(1)/etc/capabilities/tailscaled.json
  endef
  
  $(eval $(call BuildPackage,tailscale))

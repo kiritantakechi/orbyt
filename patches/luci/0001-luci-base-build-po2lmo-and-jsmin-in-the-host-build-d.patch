@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: kiritantakechi <kiritantakechi@gmail.com>
 Date: Sun, 4 Oct 2026 04:15:57 +0800
-Subject: [PATCH] luci-base: build po2lmo and jsmin in the host build directory
+Subject: [PATCH] luci-base: build po2lmo and jsmin in the host build dir
 
 The host build compiled both tools in the package's own source
 directory, after its prepared stamp. Their objects and binaries were

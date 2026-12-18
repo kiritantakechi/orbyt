@@ -15,8 +15,8 @@ Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/libs/ncurses/Makefile                 |  2 +-
- ...bers-without-a-signed-shift-overflow.patch | 38 +++++++++++++++++++
- 2 files changed, 39 insertions(+), 1 deletion(-)
+ ...bers-without-a-signed-shift-overflow.patch | 39 +++++++++++++++++++
+ 2 files changed, 40 insertions(+), 1 deletion(-)
  create mode 100644 package/libs/ncurses/patches/100-tinfo-read-32-bit-numbers-without-a-signed-shift-overflow.patch
 
 diff --git a/package/libs/ncurses/Makefile b/package/libs/ncurses/Makefile
@@ -34,11 +34,12 @@ index d5376b6..55b0688 100644
  PKG_SOURCE_URL:=https://github.com/ThomasDickey/ncurses-snapshots.git
 diff --git a/package/libs/ncurses/patches/100-tinfo-read-32-bit-numbers-without-a-signed-shift-overflow.patch b/package/libs/ncurses/patches/100-tinfo-read-32-bit-numbers-without-a-signed-shift-overflow.patch
 new file mode 100644
-index 0000000..1e61b83
+index 0000000..8db7ddf
 --- /dev/null
 +++ b/package/libs/ncurses/patches/100-tinfo-read-32-bit-numbers-without-a-signed-shift-overflow.patch
-@@ -0,0 +1,38 @@
+@@ -0,0 +1,39 @@
 +From: kiritantakechi <kiritantakechi@gmail.com>
++Date: Tue, 15 Dec 2026 02:40:00 +0800
 +Subject: [PATCH] tinfo: read 32-bit numbers without a signed shift overflow
 +
 +convert_32bits() assembles each number of an entry in the extended
@@ -58,7 +59,7 @@ index 0000000..1e61b83
 +---
 +--- a/ncurses/tinfo/read_entry.c
 ++++ b/ncurses/tinfo/read_entry.c
-+@@ -88,7 +88,7 @@
++@@ -88,7 +88,7 @@ convert_32bits(const char *buf, NCURSES_
 + 	Numbers[i] = 0;
 + 	for (j = 0; j < size; ++j) {
 + 	    unsigned char ch = UChar(*buf++);
@@ -67,7 +68,7 @@ index 0000000..1e61b83
 + 	}
 + 	/* "unsigned" and NCURSES_INT2 are the same size - no sign-extension */
 + 	TR(TRACE_DATABASE, ("get Numbers[%d]=%d", i, Numbers[i]));
-+@@ -105,7 +105,7 @@
++@@ -105,7 +105,7 @@ convert_32bits(const char *buf, NCURSES_
 + 	int value = 0;
 + 	for (j = 0; j < SIZEOF_32BITS; ++j) {
 + 	    ch = UChar(*buf++);

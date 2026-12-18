@@ -22,9 +22,10 @@ Upstream-Status: Pending
  2 files changed, 5 insertions(+), 3 deletions(-)
 
 diff --git a/net/cloudflared/Makefile b/net/cloudflared/Makefile
+index 8cc8632..85194b6 100644
 --- a/net/cloudflared/Makefile
 +++ b/net/cloudflared/Makefile
-@@ -6,7 +6,7 @@
+@@ -6,7 +6,7 @@ include $(TOPDIR)/rules.mk
  
  PKG_NAME:=cloudflared
  PKG_VERSION:=2026.12.0
@@ -34,9 +35,10 @@ diff --git a/net/cloudflared/Makefile b/net/cloudflared/Makefile
  PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
  PKG_SOURCE_URL:=https://codeload.github.com/cloudflare/cloudflared/tar.gz/$(PKG_VERSION)?
 diff --git a/net/cloudflared/files/cloudflared.init b/net/cloudflared/files/cloudflared.init
+index 5852b7f..c8974a0 100755
 --- a/net/cloudflared/files/cloudflared.init
 +++ b/net/cloudflared/files/cloudflared.init
-@@ -48,8 +48,10 @@
+@@ -48,8 +48,10 @@ start_service() {
  	procd_append_param command "run"
  
  	if [ -n "$token" ]; then

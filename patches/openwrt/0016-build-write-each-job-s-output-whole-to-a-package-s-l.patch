@@ -24,7 +24,7 @@ Upstream-Status: Pending
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/include/package.mk b/include/package.mk
-index 823a055..c71a75b 100644
+index b25ee7f..5a5685d 100644
 --- a/include/package.mk
 +++ b/include/package.mk
 @@ -24,7 +24,7 @@ PKG_SOURCE_DATE_EPOCH = $(if $(DUMP),,$(call source_date_epoch,$(if \
