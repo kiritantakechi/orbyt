@@ -61,7 +61,8 @@ return view.extend({
 			_('The router has two slots for its system, A and B. An upgrade writes the slot that is not running and boots it on trial; the health check confirms it, or the router goes back to the other slot.'));
 
 		const shown = m.section(page.Panel, _('State'), null, (state) => state.error ? [
-			page.label('bad', _('The slots cannot be read.')), E('pre', {}, [ state.output ?? '' ])
+			page.rows([ [ _('State'), page.label('bad', _('The slots cannot be read.')) ] ]),
+			E('pre', {}, [ state.output ?? '' ])
 		] : [
 			page.rows([
 				[ _('Running slot'), slotName(state.slot) ],
@@ -71,9 +72,9 @@ return view.extend({
 			page.messages(state.log)
 		]);
 
-		const operations = m.section(page.Panel, _('Operations'), null, (state) => state.error ? [] : [
+		const operations = m.section(page.Panel, _('Operations'), null, (state) => [
 			page.action(_('Switch slot'), [
-				page.button('negative', _('Switch to slot %s…').format(slotName(state.other)), () => handleSwitch(state), state.state == 'unknown')
+				page.button('negative', _('Switch to slot %s…').format(slotName(state.other)), () => handleSwitch(state), state.error || state.state == 'unknown')
 			], _('Boots the other slot on trial, as orbyt-slot switch does: for example to go back to the previous version.'))
 		]);
 

@@ -14,7 +14,7 @@ The image's own pages come as LuCI's own do, one app for each software: `luci-ap
 |---|---|---|
 | System → Boot slots | `luci-app-orbyt` | the running slot, confirmed or on trial, and the last health check; the switch to the other slot; the health check's time limits |
 | System → Release updates | `luci-app-orbyt` | the running system, the local repository's releases and the last sync; a sync now, an upgrade to the current release; the channel and the releases kept |
-| Services → Data disk | `luci-app-orbyt` | the disk, its use, its snapshots; snapshots now; the USB disks, one set up as the data disk or an existing one taken in |
+| Services → Data disk | `luci-app-orbyt` | the disk, its use, its snapshots and the USB disks, one set up as the data disk or an existing one taken in; snapshots now |
 | Services → Containers | `luci-app-orbyt` | each Pod, its containers and address; start, stop, restart, its logs and its declaration; the declarations played again |
 | Network → Full-cone NAT | `luci-app-einat` | einat on the WAN and its public address; its interface and public port range |
 | VPN → Tailscale | `luci-app-tailscale` | the node, its routes and exit node with the tailnet's approval, its peers; a login through a link or with an auth key, a logout, a disconnect and a connect; its name, advertised routes, exit node offer and acceptance of other nodes' routes |

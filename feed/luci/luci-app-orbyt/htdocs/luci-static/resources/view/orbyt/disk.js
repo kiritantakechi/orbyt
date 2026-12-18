@@ -3,9 +3,9 @@
 'require view';
 'require orbyt.page as page';
 
-// Services → Data disk (web-pages D5): the data disk, its use, its subvolumes
-// and snapshots; a snapshot now; the USB disks, one set up as the data disk or
-// an existing one taken in.
+// Services → Data disk (web-pages D5): the data disk, its use and its
+// subvolumes, their snapshots, and the USB disks, one set up as the data disk
+// or an existing one taken in; a snapshot now.
 
 const call = page.operations({
 	disk: [],
@@ -89,15 +89,13 @@ return view.extend({
 
 		const snapshots = m.section(page.Panel, _('Snapshots'),
 			_('Every day at 03:17 the router takes a read-only snapshot of the containers and the shares, and keeps those of the last seven days. A file comes back by copying it out of a snapshot, under /mnt/data/.snapshots.'),
-			(state) => state.mounted ? [
-				page.table([ _('Subvolume'), _('Snapshots'), _('Newest'), _('Oldest') ], Object.keys(state.snapshots).map((of) => {
+			(state) => [
+				page.table([ _('Subvolume'), _('Snapshots'), _('Newest'), _('Oldest') ], state.mounted ? Object.keys(state.snapshots).map((of) => {
 					const taken = state.snapshots[of];
 
 					return [ of, String(taken.length), taken.length ? snapshotTime(taken[0]) : '-', taken.length ? snapshotTime(taken[taken.length - 1]) : '-' ];
-				}), _('No snapshot yet.')),
-				page.action(_('Snapshot'), [ page.button('action', _('Take snapshots now'), handleSnapshot) ],
-					_('A read-only snapshot of the containers and the shares, as orbyt-snap now takes.'))
-			] : [ E('em', {}, [ _('Snapshots need the data disk.') ]) ]);
+				}) : [], state.mounted ? _('No snapshot yet.') : _('Snapshots need the data disk.'))
+			]);
 
 		const disks = m.section(page.Panel, _('USB disks'),
 			_('A disk set up here is erased and becomes the data disk. A disk that already holds a data disk, from another router or before a reset, is taken in as it is.'),
@@ -105,7 +103,12 @@ return view.extend({
 				page.table([ _('Device'), _('Size'), _('Model'), _('Filesystems'), '' ], diskRows(state), _('No USB disk is plugged in.'))
 			]);
 
-		page.follow(call.disk, [ shown, snapshots, disks ], state);
+		const operations = m.section(page.Panel, _('Operations'), null, (state) => [
+			page.action(_('Snapshot'), [ page.button('action', _('Take snapshots now'), handleSnapshot, !state.mounted) ],
+				_('A read-only snapshot of the containers and the shares, as orbyt-snap now takes.'))
+		]);
+
+		page.follow(call.disk, [ shown, snapshots, disks, operations ], state);
 
 		return m.render();
 	},

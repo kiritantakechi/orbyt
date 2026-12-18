@@ -106,11 +106,10 @@ return view.extend({
 		const m = new form.JSONMap({}, _('Containers'),
 			_('Apps run as Pods of containers, each declared on the data disk in /mnt/data/containers/pods and played once the disk is mounted. The configuration push writes the declarations; this page starts and stops the Pods and shows them.'));
 
-		const shown = m.section(page.Panel, _('Pods'), null, (state) => state.mounted ? [
-			page.table([ _('Pod'), _('State'), _('Containers'), _('Address'), '' ], state.pods.map(podRow), _('No Pod is declared.')),
+		const shown = m.section(page.Panel, _('Pods'), null, (state) => [
+			page.table([ _('Pod'), _('State'), _('Containers'), _('Address'), '' ], state.mounted ? state.pods.map(podRow) : [],
+				state.mounted ? _('No Pod is declared.') : FAILURES.unmounted),
 			page.messages(state.log)
-		] : [
-			page.label('warn', FAILURES.unmounted)
 		]);
 
 		const operations = m.section(page.Panel, _('Operations'), null, (state) => [
