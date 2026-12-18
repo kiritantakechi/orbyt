@@ -59,14 +59,14 @@ index 62d41fa..abd5d60 100644
    SUBDIR:=libocispec
  endef
 diff --git a/utils/crun/patches/100-update-check-the-generated-JSON-before-using-it.patch b/utils/crun/patches/100-update-check-the-generated-JSON-before-using-it.patch
-index 06fe970..2463be7 100644
+index 471b1c8..91bb101 100644
 --- a/utils/crun/patches/100-update-check-the-generated-JSON-before-using-it.patch
 +++ b/utils/crun/patches/100-update-check-the-generated-JSON-before-using-it.patch
-@@ -11,7 +11,7 @@ Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+@@ -12,7 +12,7 @@ Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
  ---
  --- a/src/libcrun/container.c
  +++ b/src/libcrun/container.c
--@@ -4296,7 +4296,11 @@ libcrun_container_update_from_values (li
+-@@ -4297,7 +4297,11 @@ libcrun_container_update_from_values (li
 +@@ -4795,7 +4795,11 @@ libcrun_container_update_from_values (li
   
     json_gen_map_close (gen);

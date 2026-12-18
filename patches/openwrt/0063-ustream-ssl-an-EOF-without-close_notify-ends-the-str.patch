@@ -19,8 +19,8 @@ Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/libs/ustream-ssl/Makefile             |  2 +-
- ...without-close_notify-ends-the-stream.patch | 39 +++++++++++++++++++
- 2 files changed, 40 insertions(+), 1 deletion(-)
+ ...without-close_notify-ends-the-stream.patch | 35 +++++++++++++++++++
+ 2 files changed, 36 insertions(+), 1 deletion(-)
  create mode 100644 package/libs/ustream-ssl/patches/101-ustream-openssl-an-EOF-without-close_notify-ends-the-stream.patch
 
 diff --git a/package/libs/ustream-ssl/Makefile b/package/libs/ustream-ssl/Makefile
@@ -38,11 +38,12 @@ index 34e1c0f..a2ffb72 100644
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/ustream-ssl.git
 diff --git a/package/libs/ustream-ssl/patches/101-ustream-openssl-an-EOF-without-close_notify-ends-the-stream.patch b/package/libs/ustream-ssl/patches/101-ustream-openssl-an-EOF-without-close_notify-ends-the-stream.patch
 new file mode 100644
-index 0000000..655bc17
+index 0000000..7ef0386
 --- /dev/null
 +++ b/package/libs/ustream-ssl/patches/101-ustream-openssl-an-EOF-without-close_notify-ends-the-stream.patch
-@@ -0,0 +1,39 @@
+@@ -0,0 +1,35 @@
 +From: kiritantakechi <kiritantakechi@gmail.com>
++Date: Mon, 14 Dec 2026 07:15:00 +0800
 +Subject: [PATCH] ustream-openssl: an EOF without close_notify ends the stream
 +
 +Since OpenSSL 3.0, SSL_read() reports a peer that closes the connection
@@ -59,11 +60,6 @@ index 0000000..655bc17
 +
 +Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
 +---
-+ ustream-openssl.c | 8 ++++++++
-+ 1 file changed, 8 insertions(+)
-+
-+diff --git a/ustream-openssl.c b/ustream-openssl.c
-+index 5afb122..a9449a0 100644
 +--- a/ustream-openssl.c
 ++++ b/ustream-openssl.c
 +@@ -149,6 +149,14 @@ __ustream_ssl_context_new(bool server)

@@ -37,7 +37,7 @@ index ed81cfc..cfb6d9d 100644
  		// configuration is the single source of truth.
  		webUiFlag: {
 diff --git a/luci-app-honk/root/usr/share/rpcd/acl.d/luci-app-honk.json b/luci-app-honk/root/usr/share/rpcd/acl.d/luci-app-honk.json
-index 35b9ec1..1a2a7b7 100644
+index 1b1c839..3450899 100644
 --- a/luci-app-honk/root/usr/share/rpcd/acl.d/luci-app-honk.json
 +++ b/luci-app-honk/root/usr/share/rpcd/acl.d/luci-app-honk.json
 @@ -7,7 +7,8 @@

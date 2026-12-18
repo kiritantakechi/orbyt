@@ -20,20 +20,21 @@ devel branch (1c20880e, 2026-09-23):
   never set, when expanding the word turns posix mode on.
 - 105: pushd -N overflows a subtraction for N = INTMAX_MIN.
 
-Found reviewing the -O3 build's warnings of bash (docs/undefined-behavior.md),
-100 to 104 among them and 105 next to them.
+Found reviewing the -O3 build's warnings of bash
+(docs/undefined-behavior.md), 100 to 104 among them and 105 next to
+them.
 
 Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  utils/bash/Makefile                           |  2 +-
- ...command-s-flags-without-a-SIMPLE_COM.patch | 27 +++++++
- ...tore-extglob-only-when-it-was-forced.patch | 70 ++++++++++++++++++
- ...n-array-up-again-after-its-subscript.patch | 74 +++++++++++++++++++
- ...t-no-words-in-a-string-of-delimiters.patch | 23 ++++++
- ...l-restore-a-word-s-flags-in-any-mode.patch | 35 +++++++++
- ...heck-an-offset-before-subtracting-it.patch | 31 ++++++++
- 7 files changed, 261 insertions(+), 1 deletion(-)
+ ...command-s-flags-without-a-SIMPLE_COM.patch | 28 +++++++
+ ...tore-extglob-only-when-it-was-forced.patch | 71 ++++++++++++++++++
+ ...n-array-up-again-after-its-subscript.patch | 75 +++++++++++++++++++
+ ...t-no-words-in-a-string-of-delimiters.patch | 24 ++++++
+ ...l-restore-a-word-s-flags-in-any-mode.patch | 36 +++++++++
+ ...heck-an-offset-before-subtracting-it.patch | 32 ++++++++
+ 7 files changed, 267 insertions(+), 1 deletion(-)
  create mode 100644 utils/bash/patches/100-make_command-clear-a-command-s-flags-without-a-SIMPLE_COM.patch
  create mode 100644 utils/bash/patches/101-parse_comsub-restore-extglob-only-when-it-was-forced.patch
  create mode 100644 utils/bash/patches/102-array_value_internal-look-an-array-up-again-after-its-subscript.patch
@@ -56,11 +57,12 @@ index 43c8d9c..8c1ff2f 100644
  PKG_SOURCE_URL:=@GNU/bash
 diff --git a/utils/bash/patches/100-make_command-clear-a-command-s-flags-without-a-SIMPLE_COM.patch b/utils/bash/patches/100-make_command-clear-a-command-s-flags-without-a-SIMPLE_COM.patch
 new file mode 100644
-index 0000000..8a6baee
+index 0000000..b17f123
 --- /dev/null
 +++ b/utils/bash/patches/100-make_command-clear-a-command-s-flags-without-a-SIMPLE_COM.patch
-@@ -0,0 +1,27 @@
+@@ -0,0 +1,28 @@
 +From: kiritantakechi <kiritantakechi@gmail.com>
++Date: Mon, 5 Oct 2026 09:01:54 +0800
 +Subject: [PATCH] make_command: clear a command's flags without a SIMPLE_COM
 +
 +make_command clears the new command's flags through temp->value.Simple,
@@ -74,7 +76,7 @@ index 0000000..8a6baee
 +---
 +--- a/make_cmd.c
 ++++ b/make_cmd.c
-+@@ -168,7 +168,11 @@
++@@ -168,7 +168,11 @@ make_command (enum command_type type, SI
 +   temp = (COMMAND *)xmalloc (sizeof (COMMAND));
 +   temp->type = type;
 +   temp->value.Simple = pointer;
@@ -89,11 +91,12 @@ index 0000000..8a6baee
 + }
 diff --git a/utils/bash/patches/101-parse_comsub-restore-extglob-only-when-it-was-forced.patch b/utils/bash/patches/101-parse_comsub-restore-extglob-only-when-it-was-forced.patch
 new file mode 100644
-index 0000000..29b239e
+index 0000000..47c9533
 --- /dev/null
 +++ b/utils/bash/patches/101-parse_comsub-restore-extglob-only-when-it-was-forced.patch
-@@ -0,0 +1,70 @@
+@@ -0,0 +1,71 @@
 +From: kiritantakechi <kiritantakechi@gmail.com>
++Date: Mon, 5 Oct 2026 09:01:54 +0800
 +Subject: [PATCH] parse_comsub: restore extglob only when it was forced
 +
 +parse_comsub forces extended_glob on, and saves its value, when the
@@ -107,7 +110,7 @@ index 0000000..29b239e
 +---
 +--- a/parse.y
 ++++ b/parse.y
-+@@ -4451,7 +4451,7 @@
++@@ -4451,7 +4451,7 @@ static char *
 + parse_comsub (int qc, int open, int close, size_t *lenp, int flags)
 + {
 +   int peekc, r;
@@ -116,7 +119,7 @@ index 0000000..29b239e
 +   int start_lineno, save_lineno;
 +   int was_word, was_newline, was_semi, was_amp;
 +   char *ret, *tcmd;
-+@@ -4535,7 +4535,7 @@
++@@ -4535,7 +4535,7 @@ parse_comsub (int qc, int open, int clos
 + #if defined (EXTENDED_GLOB)
 +   /* If (parser_state & PST_EXTPAT), we're parsing an extended pattern for a
 +      conditional command and have already set extended_glob appropriately. */
@@ -125,7 +128,7 @@ index 0000000..29b239e
 +     {
 +       local_extglob = extended_glob;
 +       extended_glob = 1;
-+@@ -4567,7 +4567,7 @@
++@@ -4567,7 +4567,7 @@ parse_comsub (int qc, int open, int clos
 +     }
 + 
 + #if defined (EXTENDED_GLOB)
@@ -136,7 +139,7 @@ index 0000000..29b239e
 + 
 +--- a/y.tab.c
 ++++ b/y.tab.c
-+@@ -6810,7 +6810,7 @@
++@@ -6810,7 +6810,7 @@ static char *
 + parse_comsub (int qc, int open, int close, size_t *lenp, int flags)
 + {
 +   int peekc, r;
@@ -145,7 +148,7 @@ index 0000000..29b239e
 +   int start_lineno, save_lineno;
 +   int was_word, was_newline, was_semi, was_amp;
 +   char *ret, *tcmd;
-+@@ -6894,7 +6894,7 @@
++@@ -6894,7 +6894,7 @@ parse_comsub (int qc, int open, int clos
 + #if defined (EXTENDED_GLOB)
 +   /* If (parser_state & PST_EXTPAT), we're parsing an extended pattern for a
 +      conditional command and have already set extended_glob appropriately. */
@@ -154,7 +157,7 @@ index 0000000..29b239e
 +     {
 +       local_extglob = extended_glob;
 +       extended_glob = 1;
-+@@ -6926,7 +6926,7 @@
++@@ -6926,7 +6926,7 @@ parse_comsub (int qc, int open, int clos
 +     }
 + 
 + #if defined (EXTENDED_GLOB)
@@ -165,11 +168,12 @@ index 0000000..29b239e
 + 
 diff --git a/utils/bash/patches/102-array_value_internal-look-an-array-up-again-after-its-subscript.patch b/utils/bash/patches/102-array_value_internal-look-an-array-up-again-after-its-subscript.patch
 new file mode 100644
-index 0000000..0e5743c
+index 0000000..a1d9a69
 --- /dev/null
 +++ b/utils/bash/patches/102-array_value_internal-look-an-array-up-again-after-its-subscript.patch
-@@ -0,0 +1,74 @@
+@@ -0,0 +1,75 @@
 +From: kiritantakechi <kiritantakechi@gmail.com>
++Date: Mon, 5 Oct 2026 09:01:54 +0800
 +Subject: [PATCH] array_value_internal: look an array up again after its subscript
 +
 +Expanding an array's subscript can run commands, such as ${ ...; }, that
@@ -183,7 +187,7 @@ index 0000000..0e5743c
 +---
 +--- a/arrayfunc.c
 ++++ b/arrayfunc.c
-+@@ -1569,11 +1569,15 @@
++@@ -1569,11 +1569,15 @@ array_value_internal (const char *s, int
 +     {
 +       if (estatep)
 + 	estatep->subtype = 0;
@@ -200,7 +204,7 @@ index 0000000..0e5743c
 + 	      if (ind < 0)
 + 		{
 + 		  /* negative subscripts to indexed arrays count back from end */
-+@@ -1590,7 +1594,7 @@
++@@ -1590,7 +1594,7 @@ array_value_internal (const char *s, int
 + 	  if (estatep && var)
 + 	    estatep->type = array_p (var) ? ARRAY_INDEXED : ARRAY_SCALAR;
 + 	}
@@ -209,7 +213,7 @@ index 0000000..0e5743c
 + 	{
 + 	  t[len - 1] = '\0';
 + 	  if (estatep)
-+@@ -1602,6 +1606,8 @@
++@@ -1602,6 +1606,8 @@ array_value_internal (const char *s, int
 + 	  else
 + 	    akey = savestring (t);
 + 	  t[len - 1] = ']';
@@ -218,7 +222,7 @@ index 0000000..0e5743c
 + 	  if (akey == 0 || *akey == 0)
 + 	    {
 + 	      FREE (akey);
-+@@ -1609,19 +1615,21 @@
++@@ -1609,19 +1615,21 @@ array_value_internal (const char *s, int
 + 	    }
 + 	}
 + 
@@ -245,11 +249,12 @@ index 0000000..0e5743c
 + 	  if (estatep && estatep->key && (flags & AV_USEIND))
 diff --git a/utils/bash/patches/103-split_at_delims-count-no-words-in-a-string-of-delimiters.patch b/utils/bash/patches/103-split_at_delims-count-no-words-in-a-string-of-delimiters.patch
 new file mode 100644
-index 0000000..2ec8651
+index 0000000..13646c3
 --- /dev/null
 +++ b/utils/bash/patches/103-split_at_delims-count-no-words-in-a-string-of-delimiters.patch
-@@ -0,0 +1,23 @@
+@@ -0,0 +1,24 @@
 +From: kiritantakechi <kiritantakechi@gmail.com>
++Date: Mon, 5 Oct 2026 09:01:54 +0800
 +Subject: [PATCH] split_at_delims: count no words in a string of delimiters
 +
 +split_at_delims returns early, without storing the number of words and
@@ -261,7 +266,7 @@ index 0000000..2ec8651
 +---
 +--- a/subst.c
 ++++ b/subst.c
-+@@ -2678,6 +2678,10 @@
++@@ -2678,6 +2678,10 @@ split_at_delims (const char *string, int
 +     ;
 +   if (string[i] == '\0')
 +     {
@@ -274,11 +279,12 @@ index 0000000..2ec8651
 +     }
 diff --git a/utils/bash/patches/104-do_redirection_internal-restore-a-word-s-flags-in-any-mode.patch b/utils/bash/patches/104-do_redirection_internal-restore-a-word-s-flags-in-any-mode.patch
 new file mode 100644
-index 0000000..4e405ba
+index 0000000..b8d4a63
 --- /dev/null
 +++ b/utils/bash/patches/104-do_redirection_internal-restore-a-word-s-flags-in-any-mode.patch
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,36 @@
 +From: kiritantakechi <kiritantakechi@gmail.com>
++Date: Mon, 5 Oct 2026 09:01:54 +0800
 +Subject: [PATCH] do_redirection_internal: restore a word's flags in any mode
 +
 +do_redirection_internal saves a redirection word's flags, and restores
@@ -292,7 +298,7 @@ index 0000000..4e405ba
 +---
 +--- a/redir.c
 ++++ b/redir.c
-+@@ -923,17 +923,14 @@
++@@ -923,17 +923,14 @@ do_redirection_internal (REDIRECT *redir
 +     case r_append_err_and_out:	/* command &>> filename */
 +     case r_input_output:
 +     case r_output_force:
@@ -315,11 +321,12 @@ index 0000000..4e405ba
 + 	return (AMBIGUOUS_REDIRECT);
 diff --git a/utils/bash/patches/105-pushd-check-an-offset-before-subtracting-it.patch b/utils/bash/patches/105-pushd-check-an-offset-before-subtracting-it.patch
 new file mode 100644
-index 0000000..e0e907e
+index 0000000..e37493a
 --- /dev/null
 +++ b/utils/bash/patches/105-pushd-check-an-offset-before-subtracting-it.patch
-@@ -0,0 +1,31 @@
+@@ -0,0 +1,32 @@
 +From: kiritantakechi <kiritantakechi@gmail.com>
++Date: Mon, 5 Oct 2026 09:01:54 +0800
 +Subject: [PATCH] pushd: check an offset before subtracting it
 +
 +pushd -N counts N places from the right before it checks N, so
@@ -330,7 +337,7 @@ index 0000000..e0e907e
 +---
 +--- a/builtins/pushd.def
 ++++ b/builtins/pushd.def
-+@@ -234,14 +234,16 @@
++@@ -234,14 +234,16 @@ pushd_builtin (WORD_LIST *list)
 + 	      return (EX_USAGE);
 + 	    }
 + 

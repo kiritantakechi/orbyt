@@ -23,6 +23,7 @@ Upstream-Status: Pending
  2 files changed, 2 insertions(+), 1 deletion(-)
 
 diff --git a/net/nlbwmon/Makefile b/net/nlbwmon/Makefile
+index 4996620..9c0b396 100644
 --- a/net/nlbwmon/Makefile
 +++ b/net/nlbwmon/Makefile
 @@ -1,7 +1,7 @@
@@ -35,6 +36,7 @@ diff --git a/net/nlbwmon/Makefile b/net/nlbwmon/Makefile
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL:=https://github.com/jow-/nlbwmon.git
 diff --git a/net/nlbwmon/files/nlbwmon.init b/net/nlbwmon/files/nlbwmon.init
+index a2f26c4..7a49a59 100755
 --- a/net/nlbwmon/files/nlbwmon.init
 +++ b/net/nlbwmon/files/nlbwmon.init
 @@ -1,6 +1,7 @@

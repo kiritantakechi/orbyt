@@ -21,8 +21,8 @@ Upstream-Status: Pending
 ---
  package/system/procd/Makefile                 |  2 +-
  package/system/procd/files/procd.sh           | 34 +++++++++++++++++++
- ...object-registrations-to-the-triggers.patch | 27 +++++++++++++++
- 3 files changed, 62 insertions(+), 1 deletion(-)
+ ...object-registrations-to-the-triggers.patch | 23 +++++++++++++
+ 3 files changed, 58 insertions(+), 1 deletion(-)
  create mode 100644 package/system/procd/patches/104-service-pass-object-registrations-to-the-triggers.patch
 
 diff --git a/package/system/procd/Makefile b/package/system/procd/Makefile
@@ -39,7 +39,7 @@ index 559f7b5..7658834 100644
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/procd.git
 diff --git a/package/system/procd/files/procd.sh b/package/system/procd/files/procd.sh
-index d9b31f0..b145292 100644
+index b770395..635b3ac 100644
 --- a/package/system/procd/files/procd.sh
 +++ b/package/system/procd/files/procd.sh
 @@ -311,6 +311,38 @@ _procd_add_reload_interface_trigger() {
@@ -74,14 +74,14 @@ index d9b31f0..b145292 100644
 +	local name=$(basename ${script:-$initscript})
 +
 +	_procd_open_trigger
-+	_procd_add_object_trigger $1 /etc/init.d/$name reload
++	_procd_add_object_trigger "$1" /etc/init.d/$name reload
 +	_procd_close_trigger
 +}
 +
  _procd_add_data_trigger() {
  	json_add_array
  	_procd_add_array_data "service.data.update"
-@@ -784,6 +816,8 @@ _procd_wrapper \
+@@ -790,6 +822,8 @@ _procd_wrapper \
  	procd_add_reload_trigger \
  	procd_add_reload_data_trigger \
  	procd_add_reload_interface_trigger \
@@ -92,11 +92,12 @@ index d9b31f0..b145292 100644
  	procd_add_restart_mount_trigger \
 diff --git a/package/system/procd/patches/104-service-pass-object-registrations-to-the-triggers.patch b/package/system/procd/patches/104-service-pass-object-registrations-to-the-triggers.patch
 new file mode 100644
-index 0000000..b7a8cc3
+index 0000000..38010fd
 --- /dev/null
 +++ b/package/system/procd/patches/104-service-pass-object-registrations-to-the-triggers.patch
-@@ -0,0 +1,27 @@
+@@ -0,0 +1,23 @@
 +From: kiritantakechi <kiritantakechi@gmail.com>
++Date: Sat, 21 Nov 2026 16:00:00 +0800
 +Subject: [PATCH] service: pass object registrations to the triggers
 +
 +watch_subscribe_cb took ubus.object.add events only to subscribe to the
@@ -106,14 +107,9 @@ index 0000000..b7a8cc3
 +
 +Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
 +---
-+ service/watch.c | 3 +++
-+ 1 file changed, 3 insertions(+)
-+
-+diff --git a/service/watch.c b/service/watch.c
-+index da0723d..004f811 100644
 +--- a/service/watch.c
 ++++ b/service/watch.c
-+@@ -44,6 +44,9 @@ static void watch_subscribe_cb(struct ubus_context *ctx, struct ubus_event_handl
++@@ -44,6 +44,9 @@ static void watch_subscribe_cb(struct ub
 + 	if (strcmp(type, "ubus.object.add") != 0)
 + 		return;
 + 

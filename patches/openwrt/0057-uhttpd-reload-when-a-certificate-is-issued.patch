@@ -19,6 +19,7 @@ Upstream-Status: Pending
  2 files changed, 2 insertions(+), 1 deletion(-)
 
 diff --git a/package/network/services/uhttpd/Makefile b/package/network/services/uhttpd/Makefile
+index a7b8a80..7872243 100644
 --- a/package/network/services/uhttpd/Makefile
 +++ b/package/network/services/uhttpd/Makefile
 @@ -5,7 +5,7 @@
@@ -31,9 +32,10 @@ diff --git a/package/network/services/uhttpd/Makefile b/package/network/services
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/uhttpd.git
 diff --git a/package/network/services/uhttpd/files/uhttpd.init b/package/network/services/uhttpd/files/uhttpd.init
+index bce959e..976b9d6 100755
 --- a/package/network/services/uhttpd/files/uhttpd.init
 +++ b/package/network/services/uhttpd/files/uhttpd.init
-@@ -293,6 +293,7 @@
+@@ -293,6 +293,7 @@ service_triggers()
  	local iface ifaces all=0
  
  	procd_add_reload_trigger "uhttpd"
