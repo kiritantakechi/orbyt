@@ -111,11 +111,15 @@ NOT_KILLED = frozendict(
 # to listen and offer its objects again: within 21 s on the emulated
 # R4S, under TCG.
 RESPAWN_TIMEOUT = 120
-# How long an instance keeps its process, with no trigger's command
-# queued, before the test kills it. What an earlier kill set off runs on
-# after that instance is back: netifd's interfaces come up again, and
-# their events start nlbwmon and the metrics exporter again, between the
-# test's reading of a process and its kill (main's run 49487678307).
+# How long an instance keeps its process, with no command of its own
+# service's triggers queued, before the test kills it. What an earlier
+# kill set off runs on after that instance is back: netifd's interfaces
+# come up again, and their events start nlbwmon and the metrics exporter
+# again, between the test's reading of a process and its kill (main's
+# run 49487678307). Other services' commands do not count:
+# packet_steering and sysntpd reload on every interface event, which
+# kept procd's queue busy past RESPAWN_TIMEOUT on the emulated R6S while
+# cron held still (main's runs 50076636842 and 50305118942).
 SETTLED = 5
 
 
@@ -350,15 +354,16 @@ def _killed(
     """Kill instance ``name``'s daemon with SIGKILL once it holds still.
 
     That is once its process and daemons stayed the same for SETTLED s
-    with no trigger's command queued in procd. Return the process killed
-    and what listened and was on the bus before; None when procd ran
-    the instance again meanwhile, its kill finding a process gone, for
-    a reading anew.
+    with no command of its service's triggers queued in procd. Return
+    the process killed and what listened and was on the bus before; None
+    when procd ran the instance again meanwhile, its kill finding a
+    process gone, for a reading anew.
     """
-    if router.trigger_commands() or (before := _running(router, name)) is None:
+    script = f"/etc/init.d/{name.partition('/')[0]}"
+    if router.triggered(script) or (before := _running(router, name)) is None:
         return None
     time.sleep(SETTLED)
-    if router.trigger_commands() or _running(router, name) != before:
+    if router.triggered(script) or _running(router, name) != before:
         return None
     pid, daemons = before
     listening = _listening(router, process_tree(router, pid))
