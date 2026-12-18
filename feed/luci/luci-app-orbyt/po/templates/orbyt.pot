@@ -114,7 +114,7 @@ msgstr ""
 
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/pods.js:106
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/pods.js:110
-#: applications/luci-app-orbyt/root/usr/share/luci/menu.d/luci-app-orbyt.json:42
+#: applications/luci-app-orbyt/root/usr/share/luci/menu.d/luci-app-orbyt.json:55
 msgid "Containers"
 msgstr ""
 
@@ -136,7 +136,7 @@ msgstr ""
 
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/disk.js:74
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/disk.js:79
-#: applications/luci-app-orbyt/root/usr/share/luci/menu.d/luci-app-orbyt.json:29
+#: applications/luci-app-orbyt/root/usr/share/luci/menu.d/luci-app-orbyt.json:42
 msgid "Data disk"
 msgstr ""
 
@@ -529,7 +529,7 @@ msgid "Take snapshots now"
 msgstr ""
 
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/terminal.js:110
-#: applications/luci-app-orbyt/root/usr/share/luci/menu.d/luci-app-orbyt.json:55
+#: applications/luci-app-orbyt/root/usr/share/luci/menu.d/luci-app-orbyt.json:29
 msgid "Terminal"
 msgstr ""
 
