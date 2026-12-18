@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sat, 21 Nov 2026 12:00:00 +0800
 Subject: [PATCH] rockchip: hand the upgrade to the A/B slots
 
@@ -12,7 +12,7 @@ depended on the order of /lib/upgrade's files, and a renamed file made
 the whole-disk check refuse every upgrade image. The metadata check
 stays the platform's.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Inappropriate [Orbyt's A/B slot layout]
 ---
  .../armv8/base-files/lib/upgrade/platform.sh       | 14 +++++---------

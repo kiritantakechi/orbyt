@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sat, 21 Nov 2026 14:00:00 +0800
 Subject: [PATCH] rust: build LLVM through ccache when the build uses it
 
@@ -8,7 +8,7 @@ rust/host's LLVM, most of its build time, did not: a host toolchain
 built again, as after a change of its flags, compiled all of LLVM
 again. Give rustbuild the build's ccache (build.ccache).
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  lang/rust/Makefile | 1 +

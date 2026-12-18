@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Mon, 28 Sep 2026 08:14:22 +0800
 Subject: [PATCH] build: make the EROFS compression selectable
 
@@ -14,7 +14,7 @@ whenever EROFS is enabled. Add an explicit compression choice instead:
 lz4hc stays the default, so existing builds are unchanged, and LZMA
 becomes available on request (it selects the kernel LZMA support).
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  config/Config-images.in | 15 +++++++++++++++

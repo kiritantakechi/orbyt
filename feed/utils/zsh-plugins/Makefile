@@ -11,7 +11,7 @@ PKG_SOURCE:=zsh-autosuggestions-$(AUTOSUGGESTIONS_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/zsh-users/zsh-autosuggestions/tar.gz/v$(AUTOSUGGESTIONS_VERSION)?
 PKG_HASH:=0df7affff21cd87ed298e6a3970ed08a1dd66a6efa676454ee5b091ad503badf
 
-PKG_MAINTAINER:=kiritantakechi <kiritantakechi@gmail.com>
+PKG_MAINTAINER:=Takechi Kiritan <kiritantakechi@gmail.com>
 PKG_LICENSE:=MIT BSD-3-Clause
 
 include $(INCLUDE_DIR)/package.mk

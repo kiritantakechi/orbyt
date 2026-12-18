@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sat, 21 Nov 2026 15:00:00 +0800
 Subject: [PATCH] procd: name the script a mount trigger runs from $initscript
 
@@ -9,7 +9,7 @@ from a function with a $name of its own, ran another script or none.
 Name the script in _procd_add_mount_trigger itself, from $initscript,
 as the mount helpers named it for their call.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/system/procd/Makefile       | 2 +-

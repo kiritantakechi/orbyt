@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Tue, 6 Oct 2026 09:25:16 +0800
 Subject: [PATCH] ubox: logd: advance in the new buffer when it copies the log
 
@@ -11,7 +11,7 @@ it.
 Add a patch to ubox that moves past each copy in the new buffer. It is
 meant for ubox upstream.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/system/ubox/Makefile                  |  2 +-
@@ -34,11 +34,11 @@ index 2eed14a..ac373ee 100644
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/ubox.git
 diff --git a/package/system/ubox/patches/101-logd-advance-in-the-new-buffer-when-it-copies-the-log.patch b/package/system/ubox/patches/101-logd-advance-in-the-new-buffer-when-it-copies-the-log.patch
 new file mode 100644
-index 0000000..37c5b34
+index 0000000..c60c48f
 --- /dev/null
 +++ b/package/system/ubox/patches/101-logd-advance-in-the-new-buffer-when-it-copies-the-log.patch
 @@ -0,0 +1,25 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Tue, 6 Oct 2026 09:25:16 +0800
 +Subject: [PATCH] logd: advance in the new buffer when it copies the log
 +
@@ -50,7 +50,7 @@ index 0000000..37c5b34
 +
 +Move past each copy in the new buffer.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/log/syslog.c
 ++++ b/log/syslog.c

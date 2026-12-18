@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sat, 10 Oct 2026 12:44:45 +0800
 Subject: [PATCH] ucode: ubus: read blob values without assuming alignment
 
@@ -11,7 +11,7 @@ build, so that uhttpd's ucode handlers died converting such a reply.
 Add a patch to ucode that reads every scalar with libubox's
 blobmsg_get_*() accessors. It is meant for ucode upstream.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/utils/ucode/Makefile                  |  2 +-
@@ -34,11 +34,11 @@ index 69a7c6d..607154a 100644
  PKG_SOURCE_URL=https://github.com/ucode-lang/ucode.git
 diff --git a/package/utils/ucode/patches/120-ubus-read-blob-values-without-assuming-their-alignment.patch b/package/utils/ucode/patches/120-ubus-read-blob-values-without-assuming-their-alignment.patch
 new file mode 100644
-index 0000000..107603a
+index 0000000..5366fca
 --- /dev/null
 +++ b/package/utils/ucode/patches/120-ubus-read-blob-values-without-assuming-their-alignment.patch
 @@ -0,0 +1,51 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Sat, 10 Oct 2026 12:44:45 +0800
 +Subject: [PATCH] ubus: read blob values without assuming their alignment
 +
@@ -52,7 +52,7 @@ index 0000000..107603a
 +blobmsg_get_u64() reads two aligned 32-bit words, as libubox's own
 +blobmsg_format_json() does for 64-bit integers.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/lib/ubus.c
 ++++ b/lib/ubus.c

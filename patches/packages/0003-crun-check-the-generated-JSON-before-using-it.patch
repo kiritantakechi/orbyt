@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Mon, 5 Oct 2026 08:46:27 +0800
 Subject: [PATCH] crun: check the generated JSON before using it
 
@@ -12,7 +12,7 @@ callers of json_gen_get_buf do.
 Found reviewing the -O3 build's warnings of crun: 'buf' may be used
 uninitialized (-Wmaybe-uninitialized).
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  utils/crun/Makefile                           |  2 +-
@@ -35,11 +35,11 @@ index 8ff34ec..62d41fa 100644
  PKG_SOURCE_URL:=https://codeload.github.com/containers/crun/tar.gz/$(PKG_VERSION)?
 diff --git a/utils/crun/patches/100-update-check-the-generated-JSON-before-using-it.patch b/utils/crun/patches/100-update-check-the-generated-JSON-before-using-it.patch
 new file mode 100644
-index 0000000..471b1c8
+index 0000000..2a68d6c
 --- /dev/null
 +++ b/utils/crun/patches/100-update-check-the-generated-JSON-before-using-it.patch
 @@ -0,0 +1,27 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Mon, 5 Oct 2026 08:46:27 +0800
 +Subject: [PATCH] update: check the generated JSON before using it
 +
@@ -49,7 +49,7 @@ index 0000000..471b1c8
 +libcrun_container_update and parse_json_file. Fail the update instead,
 +as the other callers of json_gen_get_buf do.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/src/libcrun/container.c
 ++++ b/src/libcrun/container.c

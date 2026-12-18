@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Mon, 14 Dec 2026 22:35:00 +0800
 Subject: [PATCH] btrfs-progs: update to 7.3
 
@@ -14,7 +14,7 @@ which the kernel supports since 6.1 and which shortens a large
 filesystem's mount; filesystems made before keep their features.
 The configure options the package passes are unchanged.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  utils/btrfs-progs/Makefile | 6 +++---

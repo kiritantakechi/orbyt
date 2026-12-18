@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Mon, 26 Oct 2026 18:30:00 +0800
 Subject: [PATCH] netavark: give aardvark-dns its own cgroup without systemd
 
@@ -10,7 +10,7 @@ it died with the first such service to end, and stopping the network's
 last container then failed. Add a patch that runs aardvark-dns in a
 cgroup of its own, as systemd-run --scope does with systemd.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  net/netavark/Makefile                         |   2 +-
@@ -33,11 +33,11 @@ index 1ba3ec9..0daa116 100644
  PKG_SOURCE_URL:=https://codeload.github.com/containers/netavark/tar.gz/v$(PKG_VERSION)?
 diff --git a/net/netavark/patches/010-aardvark-run-aardvark-dns-in-a-cgroup-of-its-own-without-systemd.patch b/net/netavark/patches/010-aardvark-run-aardvark-dns-in-a-cgroup-of-its-own-without-systemd.patch
 new file mode 100644
-index 0000000..327c5a6
+index 0000000..cb6fd4e
 --- /dev/null
 +++ b/net/netavark/patches/010-aardvark-run-aardvark-dns-in-a-cgroup-of-its-own-without-systemd.patch
 @@ -0,0 +1,151 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Mon, 26 Oct 2026 18:30:00 +0800
 +Subject: [PATCH] aardvark: run aardvark-dns in a cgroup of its own without systemd
 +
@@ -60,7 +60,7 @@ index 0000000..327c5a6
 +forks runs there too. A rootless netavark has no say over the
 +hierarchy, and keeps running aardvark-dns where it is.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +Upstream-Status: Pending
 +---
 +--- a/src/dns/aardvark.rs

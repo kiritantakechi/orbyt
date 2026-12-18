@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Tue, 6 Oct 2026 09:25:16 +0800
 Subject: [PATCH] busybox: printf: do not subtract from a null pointer
 
@@ -12,7 +12,7 @@ UBSan build's boot traps hundreds of times.
 Add a patch to busybox that compares only when there is a '*'. It is
 meant for busybox upstream.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/utils/busybox/Makefile                |  2 +-
@@ -35,11 +35,11 @@ index bb2be39..9ab0a8c 100644
  PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.bz2
 diff --git a/package/utils/busybox/patches/800-printf-do-not-subtract-from-a-null-pointer.patch b/package/utils/busybox/patches/800-printf-do-not-subtract-from-a-null-pointer.patch
 new file mode 100644
-index 0000000..005c89e
+index 0000000..1d11faa
 --- /dev/null
 +++ b/package/utils/busybox/patches/800-printf-do-not-subtract-from-a-null-pointer.patch
 @@ -0,0 +1,26 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Tue, 6 Oct 2026 09:25:16 +0800
 +Subject: [PATCH] printf: do not subtract from a null pointer
 +
@@ -52,7 +52,7 @@ index 0000000..005c89e
 +
 +Compare only when the conversion has a '*'.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/coreutils/printf.c
 ++++ b/coreutils/printf.c

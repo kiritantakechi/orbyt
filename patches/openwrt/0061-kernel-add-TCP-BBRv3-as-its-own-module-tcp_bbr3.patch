@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sun, 13 Dec 2026 20:55:00 +0800
 Subject: [PATCH] kernel: add TCP BBRv3 as its own module, tcp_bbr3
 
@@ -41,7 +41,7 @@ Covered by tests/firmware/test_kernel.py: "Check congestion control
 settings" (bbr3 is the default), "Router-originated connections use
 BBR", "BBRv1 stays available" and "Audit BBRv1's source".
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Backport [google/bbr bbr-v3-2026-09-16-01 674859761ded, ported to 6.18]
 ---
  .../kernel/linux/files/sysctl-tcp-bbr3.conf   |    4 +
@@ -198,7 +198,7 @@ index 0000000..6f8b454
 + 
 diff --git a/target/linux/generic/hack-6.18/960-bbr3-02-net-tcp_bbr-v2-shrink-delivered_mstamp-first_tx_msta.patch b/target/linux/generic/hack-6.18/960-bbr3-02-net-tcp_bbr-v2-shrink-delivered_mstamp-first_tx_msta.patch
 new file mode 100644
-index 0000000..5fd9376
+index 0000000..3d30afa
 --- /dev/null
 +++ b/target/linux/generic/hack-6.18/960-bbr3-02-net-tcp_bbr-v2-shrink-delivered_mstamp-first_tx_msta.patch
 @@ -0,0 +1,81 @@
@@ -221,9 +221,9 @@ index 0000000..5fd9376
 +Effort: net-tcp_bbr
 +Origin-9xx-SHA1: 238a7e6b5d51625fef1ce7769826a7b21b02ae55
 +Change-Id: I3b779603797263b52a61ad57c565eb91fe42680c
-+[kiritantakechi: ported to 6.18, which keeps the rate sample code in
++[Takechi Kiritan: ported to 6.18, which keeps the rate sample code in
 +net/ipv4/tcp_rate.c.]
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 + include/net/tcp.h   | 9 +++++++--
 + net/ipv4/tcp_rate.c | 8 ++++----
@@ -285,7 +285,7 @@ index 0000000..5fd9376
 + 
 diff --git a/target/linux/generic/hack-6.18/960-bbr3-03-net-tcp_bbr-v2-snapshot-packets-in-flight-at-transmi.patch b/target/linux/generic/hack-6.18/960-bbr3-03-net-tcp_bbr-v2-snapshot-packets-in-flight-at-transmi.patch
 new file mode 100644
-index 0000000..901c602
+index 0000000..0efee4f
 --- /dev/null
 +++ b/target/linux/generic/hack-6.18/960-bbr3-03-net-tcp_bbr-v2-snapshot-packets-in-flight-at-transmi.patch
 @@ -0,0 +1,118 @@
@@ -309,10 +309,10 @@ index 0000000..901c602
 +Origin-9xx-SHA1: e880fc907d06ea7354333f60f712748ebce9497b
 +Origin-9xx-SHA1: 330f825a08a6fe92cef74d799cc468864c479f63
 +Change-Id: I7314047d0ff14dd261a04b1969a46dc658c8836a
-+[kiritantakechi: ported to 6.18, which keeps the rate sample code in
++[Takechi Kiritan: ported to 6.18, which keeps the rate sample code in
 +net/ipv4/tcp_rate.c: tcp_set_tx_in_flight() is defined there, and
 +declared in tcp.h for tcp_write_xmit().]
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 + include/net/tcp.h     |  6 ++++++
 + net/ipv4/tcp_output.c |  1 +
@@ -409,7 +409,7 @@ index 0000000..901c602
 + 		/* Record send time of most recently ACKed packet: */
 diff --git a/target/linux/generic/hack-6.18/960-bbr3-04-net-tcp_bbr-v2-count-packets-lost-over-TCP-rate-samp.patch b/target/linux/generic/hack-6.18/960-bbr3-04-net-tcp_bbr-v2-count-packets-lost-over-TCP-rate-samp.patch
 new file mode 100644
-index 0000000..771fdad
+index 0000000..84bfcc6
 --- /dev/null
 +++ b/target/linux/generic/hack-6.18/960-bbr3-04-net-tcp_bbr-v2-count-packets-lost-over-TCP-rate-samp.patch
 @@ -0,0 +1,76 @@
@@ -426,9 +426,9 @@ index 0000000..771fdad
 +Effort: net-tcp_bbr
 +Origin-9xx-SHA1: 4527e26b2bd7756a88b5b9ef1ada3da33dd609ab
 +Change-Id: I594c2500868d9c530770e7ddd68ffc87c57f4fd5
-+[kiritantakechi: ported to 6.18, which keeps the rate sample code in
++[Takechi Kiritan: ported to 6.18, which keeps the rate sample code in
 +net/ipv4/tcp_rate.c.]
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 + include/net/tcp.h   | 5 ++++-
 + net/ipv4/tcp_rate.c | 3 +++
@@ -538,7 +538,7 @@ index 0000000..b076e0a
 + 	tcp_xmit_recovery(sk, rexmit);
 diff --git a/target/linux/generic/hack-6.18/960-bbr3-06-net-tcp_bbr-v2-introduce-ca_ops-skb_marked_lost-CC-m.patch b/target/linux/generic/hack-6.18/960-bbr3-06-net-tcp_bbr-v2-introduce-ca_ops-skb_marked_lost-CC-m.patch
 new file mode 100644
-index 0000000..449bfe4
+index 0000000..52b3f04
 --- /dev/null
 +++ b/target/linux/generic/hack-6.18/960-bbr3-06-net-tcp_bbr-v2-introduce-ca_ops-skb_marked_lost-CC-m.patch
 @@ -0,0 +1,63 @@
@@ -566,9 +566,9 @@ index 0000000..449bfe4
 +Effort: net-tcp_bbr
 +Origin-9xx-SHA1: afcbebe3374e4632ac6714d39e4dc8a8455956f4
 +Change-Id: I54826ab53df636be537e5d3c618a46145d12d51a
-+[kiritantakechi: ported to 6.18, whose struct tcp_congestion_ops has
++[Takechi Kiritan: ported to 6.18, whose struct tcp_congestion_ops has
 +cong_control after min_tso_segs.]
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 + include/net/tcp.h    | 3 +++
 + net/ipv4/tcp_input.c | 5 +++++
@@ -779,7 +779,7 @@ index 0000000..e5f350d
 + 	/* Link BUFF into the send queue. */
 diff --git a/target/linux/generic/hack-6.18/960-bbr3-09-net-tcp-add-fast_ack_mode-1-skip-rwin-check-in-tcp_f.patch b/target/linux/generic/hack-6.18/960-bbr3-09-net-tcp-add-fast_ack_mode-1-skip-rwin-check-in-tcp_f.patch
 new file mode 100644
-index 0000000..dfab023
+index 0000000..637357d
 --- /dev/null
 +++ b/target/linux/generic/hack-6.18/960-bbr3-09-net-tcp-add-fast_ack_mode-1-skip-rwin-check-in-tcp_f.patch
 @@ -0,0 +1,83 @@
@@ -797,9 +797,9 @@ index 0000000..dfab023
 +they want to generate ACKs quickly.
 +
 +Change-Id: Iaa0a0fd7108221f883137a79d5bfa724f1b096d4
-+[kiritantakechi: ported to 6.18.66, whose tcp_disconnect() also resets
++[Takechi Kiritan: ported to 6.18.66, whose tcp_disconnect() also resets
 +rcv_collapse_credit.]
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 + include/linux/tcp.h  | 3 ++-
 + net/ipv4/tcp.c       | 1 +
@@ -976,7 +976,7 @@ index 0000000..bb5140c
 + 		tcp_end_cwnd_reduction(sk);
 diff --git a/target/linux/generic/hack-6.18/960-bbr3-12-net-tcp_bbr-v2-introduce-is_acking_tlp_retrans_seq-i.patch b/target/linux/generic/hack-6.18/960-bbr3-12-net-tcp_bbr-v2-introduce-is_acking_tlp_retrans_seq-i.patch
 new file mode 100644
-index 0000000..38e62d1
+index 0000000..49f04ba
 --- /dev/null
 +++ b/target/linux/generic/hack-6.18/960-bbr3-12-net-tcp_bbr-v2-introduce-is_acking_tlp_retrans_seq-i.patch
 @@ -0,0 +1,79 @@
@@ -995,9 +995,9 @@ index 0000000..38e62d1
 +
 +Effort: net-tcp_bbr
 +Change-Id: I2e6494332167e75efcbdc99bd5c119034e9c39b4
-+[kiritantakechi: ported to 6.18, whose tcp_ack() tests tp->tlp_high_seq
++[Takechi Kiritan: ported to 6.18, whose tcp_ack() tests tp->tlp_high_seq
 +without unlikely().]
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 + include/net/tcp.h    |  1 +
 + net/ipv4/tcp_input.c | 12 +++++++++---
@@ -1061,7 +1061,7 @@ index 0000000..38e62d1
 + old_ack:
 diff --git a/target/linux/generic/hack-6.18/960-bbr3-13-tcp_bbr3-add-BBRv3-congestion-control.patch b/target/linux/generic/hack-6.18/960-bbr3-13-tcp_bbr3-add-BBRv3-congestion-control.patch
 new file mode 100644
-index 0000000..0596f39
+index 0000000..cb5cfaf
 --- /dev/null
 +++ b/target/linux/generic/hack-6.18/960-bbr3-13-tcp_bbr3-add-BBRv3-congestion-control.patch
 @@ -0,0 +1,2563 @@
@@ -1213,11 +1213,11 @@ index 0000000..0596f39
 +Signed-off-by: Arjun Roy <arjunroy@google.com>
 +Signed-off-by: David Morley <morleyd@google.com>
 +Change-Id: I486a85f24b4326a8cc07c1d3e8aebb8e54d777d1
-+[kiritantakechi: ported to 6.18, which has no cwnd_event_tx_start()
++[Takechi Kiritan: ported to 6.18, which has no cwnd_event_tx_start()
 +callback: bbr3_cwnd_event() takes CA_EVENT_TX_START, as 6.18's
 +bbr_cwnd_event() does, and bbr3_cwnd_event_tx_start() is a helper
 +without a kfunc entry.]
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 + include/net/inet_connection_sock.h |    4 +-
 + include/net/tcp.h                  |    2 +-

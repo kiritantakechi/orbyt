@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Tue, 29 Sep 2026 01:30:00 +0800
 Subject: [PATCH] hw/sd/sdhci-pci: migrate the PCI device state
 
@@ -15,7 +15,7 @@ The device's migration section is now named sdhci-pci rather than
 sdhci, so a stream from an earlier QEMU no longer loads into sdhci-pci.
 Such a stream holds no PCI state, and its guest lost the card anyway.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  hw/sd/sdhci-pci.c | 24 ++++++++++++++++++++++++

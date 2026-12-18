@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sat, 10 Oct 2026 03:01:57 +0800
 Subject: [PATCH] fstools: format a UUID without assuming its alignment
 
@@ -11,7 +11,7 @@ info fails on every btrfs filesystem.
 Add a patch to fstools that formats the UUID a byte at a time. It is
 meant for fstools upstream.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/system/fstools/Makefile               |  2 +-
@@ -34,11 +34,11 @@ index e06d115..3276808 100644
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/fstools.git
 diff --git a/package/system/fstools/patches/100-libblkid-tiny-format-a-UUID-without-assuming-its-alignment.patch b/package/system/fstools/patches/100-libblkid-tiny-format-a-UUID-without-assuming-its-alignment.patch
 new file mode 100644
-index 0000000..0df8152
+index 0000000..ccb494f
 --- /dev/null
 +++ b/package/system/fstools/patches/100-libblkid-tiny-format-a-UUID-without-assuming-its-alignment.patch
 @@ -0,0 +1,36 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Sat, 10 Oct 2026 03:01:57 +0800
 +Subject: [PATCH] libblkid-tiny: format a UUID without assuming its alignment
 +
@@ -52,7 +52,7 @@ index 0000000..0df8152
 +
 +Format the UUID a byte at a time, which gives the same text.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/libblkid-tiny/libblkid-tiny.c
 ++++ b/libblkid-tiny/libblkid-tiny.c

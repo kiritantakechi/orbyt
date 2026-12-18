@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Fri, 13 Nov 2026 17:00:00 +0800
 Subject: [PATCH] procd: keep the cgroup of an instance that runs again
 
@@ -15,7 +15,7 @@ once the new one ran).
 Carry the procd patch that removes the cgroups only with the instance,
 as instance_free already does. It is meant for procd upstream.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/system/procd/Makefile                 |  2 +-
@@ -38,11 +38,11 @@ index 215c7ce..c1a44fd 100644
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/procd.git
 diff --git a/package/system/procd/patches/102-instance-keep-the-cgroup-of-an-instance-that-runs-again.patch b/package/system/procd/patches/102-instance-keep-the-cgroup-of-an-instance-that-runs-again.patch
 new file mode 100644
-index 0000000..14fc466
+index 0000000..e0cef98
 --- /dev/null
 +++ b/package/system/procd/patches/102-instance-keep-the-cgroup-of-an-instance-that-runs-again.patch
 @@ -0,0 +1,31 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Fri, 13 Nov 2026 17:00:00 +0800
 +Subject: [PATCH] instance: keep the cgroup of an instance that runs again
 +
@@ -59,7 +59,7 @@ index 0000000..14fc466
 +registered keeps its empty cgroup, as it keeps a program attached to
 +it (instance_set_vrf), until it starts again or is deleted.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/service/instance.c
 ++++ b/service/instance.c

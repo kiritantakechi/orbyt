@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Tue, 29 Sep 2026 08:40:00 +0800
 Subject: [PATCH] rockchip: wait for a NIC's IRQ only on that NIC's own event
 
@@ -16,7 +16,7 @@ is brought up, as r8169 and stmmac do, which can be after the NIC's own
 event stopped waiting, and the next net device to appear then sets it,
 as before.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  .../armv8/base-files/etc/hotplug.d/net/40-net-smp-affinity  | 6 ++++++

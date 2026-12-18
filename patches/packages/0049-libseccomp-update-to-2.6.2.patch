@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Mon, 14 Dec 2026 22:30:00 +0800
 Subject: [PATCH] libseccomp: update to 2.6.2
 
@@ -17,7 +17,7 @@ corruption with oversized filters, an endless loop and a crash. 2.5.5's
 system call table ends at Linux 6.7, 2.6.2's at 7.1. The library's ABI
 is unchanged (libseccomp.so.2), and the coverage patch applies as it is.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  libs/libseccomp/Makefile | 4 ++--

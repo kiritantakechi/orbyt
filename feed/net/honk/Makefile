@@ -18,7 +18,7 @@ PKG_SOURCE_URL:=https://codeload.github.com/daeuniverse/honk/tar.gz/refs/tags/$(
 PKG_HASH:=0b262b2021b8de2f2bf69359e1184c6d8f279a55f3d076cc9acfd94d05f194e9
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(patsubst v%,%,$(HONK_TAG))
 
-PKG_MAINTAINER:=kiritantakechi <kiritantakechi@gmail.com>
+PKG_MAINTAINER:=Takechi Kiritan <kiritantakechi@gmail.com>
 PKG_LICENSE:=GPL-3.0-only
 PKG_LICENSE_FILES:=LICENSE
 

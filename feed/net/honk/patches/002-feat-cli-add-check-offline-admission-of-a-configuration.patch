@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Fri, 13 Nov 2026 12:00:00 +0800
 Subject: [PATCH] feat(cli): add check, offline admission of a configuration
 
@@ -45,7 +45,7 @@ tests load geodata from their own data directory alone
 tests): a machine's own geodata, such as the weekly CI's in /etc/dae,
 would otherwise be found.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  crates/honk-core/src/check.rs                 | 187 ++++++++++++++++++

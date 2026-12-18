@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sun, 13 Dec 2026 07:06:00 +0800
 Subject: [PATCH] luci-app-honk: Honk in the menu and over its page
 
@@ -11,7 +11,7 @@ Services, honk stood alone in lower case.
 The entry's title and the page's heading are Honk. What the page says
 of the program, in its notes and log, keeps its name as it is.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Inappropriate [policy: the menu's entries start with a capital]
 ---
  luci-app-honk/htdocs/luci-static/resources/view/honk/main.js | 2 +-

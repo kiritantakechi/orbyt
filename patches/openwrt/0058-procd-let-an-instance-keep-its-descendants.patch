@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Thu, 10 Dec 2026 00:40:00 +0800
 Subject: [PATCH] procd: let an instance keep its descendants
 
@@ -16,7 +16,7 @@ keep_descendants, which leaves the processes an instance leaves in its
 cgroup alone, as systemd's KillMode=process does for sshd, and let
 procd_set_param set it. The procd patch is meant for procd upstream.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/system/procd/Makefile                 |   2 +-
@@ -53,11 +53,11 @@ index e718639..1667e64 100644
  	esac
 diff --git a/package/system/procd/patches/106-instance-let-an-instance-keep-its-descendants.patch b/package/system/procd/patches/106-instance-let-an-instance-keep-its-descendants.patch
 new file mode 100644
-index 0000000..286da54
+index 0000000..6efda78
 --- /dev/null
 +++ b/package/system/procd/patches/106-instance-let-an-instance-keep-its-descendants.patch
 @@ -0,0 +1,133 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Thu, 10 Dec 2026 00:40:00 +0800
 +Subject: [PATCH] instance: let an instance keep its descendants
 +
@@ -73,7 +73,7 @@ index 0000000..286da54
 +after its term timeout and when the instance goes, as systemd's
 +KillMode=process keeps sshd's sessions. A jailed instance's still go.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/service/instance.c
 ++++ b/service/instance.c

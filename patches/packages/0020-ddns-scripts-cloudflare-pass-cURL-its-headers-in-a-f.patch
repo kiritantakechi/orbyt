@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sat, 28 Nov 2026 10:10:00 +0800
 Subject: [PATCH] ddns-scripts: cloudflare: pass cURL its headers in a file
 
@@ -13,7 +13,7 @@ alone, before each request, have cURL read them from it (--header
 @file, cURL 7.55), and remove it after the request. The command line
 the provider logs names the file.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  net/ddns-scripts/Makefile                     |  2 +-

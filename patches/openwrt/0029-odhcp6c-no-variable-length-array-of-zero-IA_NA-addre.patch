@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Fri, 9 Oct 2026 22:17:38 +0800
 Subject: [PATCH] odhcp6c: no variable length array of zero IA_NA addresses
 
@@ -11,7 +11,7 @@ build when odhcp6c sends its first Solicit.
 Add a patch to odhcp6c that allocates them with alloca(), as it already
 does the IA_PD options. It is meant for odhcp6c upstream.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/network/ipv6/odhcp6c/Makefile         |  2 +-
@@ -34,11 +34,11 @@ index caa3d65..2f33ec6 100644
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/odhcp6c.git
 diff --git a/package/network/ipv6/odhcp6c/patches/100-dhcpv6-no-variable-length-array-of-zero-IA_NA-addresses.patch b/package/network/ipv6/odhcp6c/patches/100-dhcpv6-no-variable-length-array-of-zero-IA_NA-addresses.patch
 new file mode 100644
-index 0000000..d84a2d5
+index 0000000..93a12f1
 --- /dev/null
 +++ b/package/network/ipv6/odhcp6c/patches/100-dhcpv6-no-variable-length-array-of-zero-IA_NA-addresses.patch
 @@ -0,0 +1,36 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Fri, 9 Oct 2026 22:17:38 +0800
 +Subject: [PATCH] dhcpv6: no variable length array of zero IA_NA addresses
 +
@@ -52,7 +52,7 @@ index 0000000..d84a2d5
 +Allocate the addresses with alloca(), as the IA_PD options already are,
 +and take their length from their count.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/src/dhcpv6.c
 ++++ b/src/dhcpv6.c

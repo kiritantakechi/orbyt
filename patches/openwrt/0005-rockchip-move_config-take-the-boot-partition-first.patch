@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Mon, 28 Sep 2026 23:55:25 +0800
 Subject: [PATCH] rockchip: move_config: take the boot partition first
 
@@ -11,7 +11,7 @@ kernel command line names, by PARTUUID or by device, and sysfs gives its
 number, whatever the partition table. Single-slot images keep using
 partition 1.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Inappropriate [Orbyt's A/B slot layout]
 ---
  .../base-files/lib/preinit/79_move_config     | 21 +++++++++++++++++--

@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sun, 8 Nov 2026 19:30:00 +0800
 Subject: [PATCH] procd: report the trigger commands yet to run
 
@@ -14,7 +14,7 @@ Carry the procd patch that lists these commands in a new
 "trigger_commands" method of the service object. It is meant for procd
 upstream.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/system/procd/Makefile                 |  2 +-
@@ -37,11 +37,11 @@ index 2a1d522..215c7ce 100644
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/procd.git
 diff --git a/package/system/procd/patches/101-service-report-the-trigger-commands-yet-to-run.patch b/package/system/procd/patches/101-service-report-the-trigger-commands-yet-to-run.patch
 new file mode 100644
-index 0000000..81a1527
+index 0000000..796335d
 --- /dev/null
 +++ b/package/system/procd/patches/101-service-report-the-trigger-commands-yet-to-run.patch
 @@ -0,0 +1,88 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Sun, 8 Nov 2026 19:30:00 +0800
 +Subject: [PATCH] service: report the trigger commands yet to run
 +
@@ -57,7 +57,7 @@ index 0000000..81a1527
 +others, or running (with its process). The list is empty once procd has
 +run them all.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/procd.h
 ++++ b/procd.h

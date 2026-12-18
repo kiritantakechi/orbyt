@@ -14,7 +14,7 @@ PKG_RELEASE:=2
 PATCH_DIR:=$(UBOOT_ROCKCHIP)/patches
 PKG_FILE_DEPENDS+=$(PATCH_DIR)/
 
-PKG_MAINTAINER:=kiritantakechi <kiritantakechi@gmail.com>
+PKG_MAINTAINER:=Takechi Kiritan <kiritantakechi@gmail.com>
 
 UBOOT_USE_INTREE_DTC:=1
 

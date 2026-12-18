@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sat, 21 Nov 2026 13:00:00 +0800
 Subject: [PATCH] ksmbd-tools: require SMB 3.0, no guest for unknown users
 
@@ -9,7 +9,7 @@ does not know, whom ksmbd's default (map to guest = Bad User) takes for
 the guest. ksmbd's init offers neither as an option; the template it
 fills in states them, as the image's policy.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Inappropriate [Orbyt's SMB policy]
 ---
  net/ksmbd-tools/Makefile                  | 2 +-

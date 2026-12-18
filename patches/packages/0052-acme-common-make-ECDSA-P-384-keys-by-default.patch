@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Mon, 14 Dec 2026 22:45:00 +0800
 Subject: [PATCH] acme-common: make ECDSA P-384 keys by default
 
@@ -14,7 +14,7 @@ Make ec384 the default key type, and the deprecation warning's example.
 A certificate already issued on ec-256 moves to a new ec-384 key at its
 next renewal, which acme.sh does by itself.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  net/acme-common/Makefile        | 2 +-

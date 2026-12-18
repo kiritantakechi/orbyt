@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sun, 11 Oct 2026 07:36:30 +0800
 Subject: [PATCH] base-files: fwtool: read firmware keys from /etc/usign/keys
 
@@ -13,7 +13,7 @@ are as /etc/apk/keys is, and from /etc/opkg/keys on an image that has no
 such directory, so that every image keeps checking its signatures as
 before.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/base-files/files/lib/upgrade/fwtool.sh | 6 +++++-

@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Mon, 5 Oct 2026 09:01:54 +0800
 Subject: [PATCH] bash: fix the undefined behavior of six places
 
@@ -24,7 +24,7 @@ Found reviewing the -O3 build's warnings of bash
 (docs/undefined-behavior.md), 100 to 104 among them and 105 next to
 them.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  utils/bash/Makefile                           |  2 +-
@@ -57,11 +57,11 @@ index 43c8d9c..8c1ff2f 100644
  PKG_SOURCE_URL:=@GNU/bash
 diff --git a/utils/bash/patches/100-make_command-clear-a-command-s-flags-without-a-SIMPLE_COM.patch b/utils/bash/patches/100-make_command-clear-a-command-s-flags-without-a-SIMPLE_COM.patch
 new file mode 100644
-index 0000000..b17f123
+index 0000000..6945c3d
 --- /dev/null
 +++ b/utils/bash/patches/100-make_command-clear-a-command-s-flags-without-a-SIMPLE_COM.patch
 @@ -0,0 +1,28 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Mon, 5 Oct 2026 09:01:54 +0800
 +Subject: [PATCH] make_command: clear a command's flags without a SIMPLE_COM
 +
@@ -72,7 +72,7 @@ index 0000000..b17f123
 +undefined (GCC 15 at -O3: -Warray-bounds). Every command structure begins
 +with an int, its flags or a placeholder: clear that int through an int.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/make_cmd.c
 ++++ b/make_cmd.c
@@ -91,11 +91,11 @@ index 0000000..b17f123
 + }
 diff --git a/utils/bash/patches/101-parse_comsub-restore-extglob-only-when-it-was-forced.patch b/utils/bash/patches/101-parse_comsub-restore-extglob-only-when-it-was-forced.patch
 new file mode 100644
-index 0000000..47c9533
+index 0000000..1940d1c
 --- /dev/null
 +++ b/utils/bash/patches/101-parse_comsub-restore-extglob-only-when-it-was-forced.patch
 @@ -0,0 +1,71 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Mon, 5 Oct 2026 09:01:54 +0800
 +Subject: [PATCH] parse_comsub: restore extglob only when it was forced
 +
@@ -106,7 +106,7 @@ index 0000000..47c9533
 +local never set, or leaves extglob forced on. Remember whether it was
 +forced. y.tab.c follows parse.y, as in bash's own patches.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/parse.y
 ++++ b/parse.y
@@ -168,11 +168,11 @@ index 0000000..47c9533
 + 
 diff --git a/utils/bash/patches/102-array_value_internal-look-an-array-up-again-after-its-subscript.patch b/utils/bash/patches/102-array_value_internal-look-an-array-up-again-after-its-subscript.patch
 new file mode 100644
-index 0000000..a1d9a69
+index 0000000..36b13c5
 --- /dev/null
 +++ b/utils/bash/patches/102-array_value_internal-look-an-array-up-again-after-its-subscript.patch
 @@ -0,0 +1,75 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Mon, 5 Oct 2026 09:01:54 +0800
 +Subject: [PATCH] array_value_internal: look an array up again after its subscript
 +
@@ -183,7 +183,7 @@ index 0000000..a1d9a69
 +associative array had become an indexed one. Look the variable up again
 +after each expansion, and expand to nothing when its type changed.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/arrayfunc.c
 ++++ b/arrayfunc.c
@@ -249,11 +249,11 @@ index 0000000..a1d9a69
 + 	  if (estatep && estatep->key && (flags & AV_USEIND))
 diff --git a/utils/bash/patches/103-split_at_delims-count-no-words-in-a-string-of-delimiters.patch b/utils/bash/patches/103-split_at_delims-count-no-words-in-a-string-of-delimiters.patch
 new file mode 100644
-index 0000000..13646c3
+index 0000000..63b07ee
 --- /dev/null
 +++ b/utils/bash/patches/103-split_at_delims-count-no-words-in-a-string-of-delimiters.patch
 @@ -0,0 +1,24 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Mon, 5 Oct 2026 09:01:54 +0800
 +Subject: [PATCH] split_at_delims: count no words in a string of delimiters
 +
@@ -262,7 +262,7 @@ index 0000000..13646c3
 +gen_compspec_completions then sets COMP_CWORD from an indeterminate
 +value. Store zeros, as for an empty string.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/subst.c
 ++++ b/subst.c
@@ -279,11 +279,11 @@ index 0000000..13646c3
 +     }
 diff --git a/utils/bash/patches/104-do_redirection_internal-restore-a-word-s-flags-in-any-mode.patch b/utils/bash/patches/104-do_redirection_internal-restore-a-word-s-flags-in-any-mode.patch
 new file mode 100644
-index 0000000..b8d4a63
+index 0000000..ee0c0f1
 --- /dev/null
 +++ b/utils/bash/patches/104-do_redirection_internal-restore-a-word-s-flags-in-any-mode.patch
 @@ -0,0 +1,36 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Mon, 5 Oct 2026 09:01:54 +0800
 +Subject: [PATCH] do_redirection_internal: restore a word's flags in any mode
 +
@@ -294,7 +294,7 @@ index 0000000..b8d4a63
 +restored from a variable never set. Save and restore them in any mode, as
 +redirection_error does.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/redir.c
 ++++ b/redir.c
@@ -321,11 +321,11 @@ index 0000000..b8d4a63
 + 	return (AMBIGUOUS_REDIRECT);
 diff --git a/utils/bash/patches/105-pushd-check-an-offset-before-subtracting-it.patch b/utils/bash/patches/105-pushd-check-an-offset-before-subtracting-it.patch
 new file mode 100644
-index 0000000..e37493a
+index 0000000..01db4a9
 --- /dev/null
 +++ b/utils/bash/patches/105-pushd-check-an-offset-before-subtracting-it.patch
 @@ -0,0 +1,32 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Mon, 5 Oct 2026 09:01:54 +0800
 +Subject: [PATCH] pushd: check an offset before subtracting it
 +
@@ -333,7 +333,7 @@ index 0000000..e37493a
 +pushd -9223372036854775808 overflows the subtraction. Check N first: -N
 +is valid for the same N as +N.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/builtins/pushd.def
 ++++ b/builtins/pushd.def

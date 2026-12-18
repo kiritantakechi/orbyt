@@ -23,6 +23,7 @@ A patch takes the form its upstream expects (patch-form):
 - A package patch that a series patch adds, under `package/*/patches` or a feed's, is in the form `make package/<name>/refresh` writes: quilt with `QUILT_DIFF_OPTS=-p` and `refresh -p ab --no-index --no-timestamps`, at the source the series pins, under a git-am header (From, Date, Subject, the message, `---`), so that its own project can take it with `git am`. A backport keeps upstream's header.
 - A patch of honk's (`feed/net/honk/patches`) has a Conventional Commits subject, as honk's history does.
 - Code in a patch follows the file it changes: the upstream's idiom comes first, even where a newer one exists.
+- A patch written here names its author by the maintainer's real name, Takechi Kiritan, in From and Signed-off-by, as OpenWrt's packages and LuCI ask; a patch by someone else keeps its author.
 
 `tests/build/test_upstream_pinning.py` checks the limits and the package patches' form.
 

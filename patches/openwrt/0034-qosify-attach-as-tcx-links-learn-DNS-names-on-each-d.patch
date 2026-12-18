@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sun, 11 Oct 2026 09:47:46 +0800
 Subject: [PATCH] qosify: attach as tcx links, learn DNS names on each device
 
@@ -18,7 +18,7 @@ clsact for kernels without tcx, or for the new defaults option tcx set
 to 0, which the init script passes on. Both are meant for qosify
 upstream.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/network/config/qosify/Makefile        |   2 +-
@@ -56,11 +56,11 @@ index 4ef5c40..cdcc301 100644
  add_interface() {
 diff --git a/package/network/config/qosify/patches/102-dns-learn-from-a-packet-socket-on-each-device.patch b/package/network/config/qosify/patches/102-dns-learn-from-a-packet-socket-on-each-device.patch
 new file mode 100644
-index 0000000..30df21c
+index 0000000..a8b7809
 --- /dev/null
 +++ b/package/network/config/qosify/patches/102-dns-learn-from-a-packet-socket-on-each-device.patch
 @@ -0,0 +1,435 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Sun, 11 Oct 2026 09:47:46 +0800
 +Subject: [PATCH] dns: learn from a packet socket on each device
 +
@@ -90,7 +90,7 @@ index 0000000..30df21c
 +The IP header, behind an Ethernet header and a VLAN tag or not, stays
 +four-byte aligned, as struct ip and struct ip6_hdr must be.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/dns.c
 ++++ b/dns.c
@@ -497,11 +497,11 @@ index 0000000..30df21c
 + uint32_t qosify_map_get_ebpf_entry_count(void);
 diff --git a/package/network/config/qosify/patches/103-interface-attach-the-classifiers-as-tcx-links.patch b/package/network/config/qosify/patches/103-interface-attach-the-classifiers-as-tcx-links.patch
 new file mode 100644
-index 0000000..4b48295
+index 0000000..ec6b5a3
 --- /dev/null
 +++ b/package/network/config/qosify/patches/103-interface-attach-the-classifiers-as-tcx-links.patch
 @@ -0,0 +1,477 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Sun, 11 Oct 2026 09:47:46 +0800
 +Subject: [PATCH] interface: attach the classifiers as tcx links
 +
@@ -536,7 +536,7 @@ index 0000000..4b48295
 +it adds only for that. The config option tcx, true by default, set to
 +false makes it do so on any kernel.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/interface.c
 ++++ b/interface.c

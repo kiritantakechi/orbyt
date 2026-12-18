@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Tue, 6 Oct 2026 02:40:53 +0800
 Subject: [PATCH] tools: libtool: pass every sanitizer option to the link
 
@@ -14,7 +14,7 @@ Add a patch to libtool that passes every option starting with
 -fsanitize through, as it does those starting with -fno-sanitize. The
 patch is meant for libtool upstream.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  ...sanitizer-option-through-to-the-link.patch | 41 +++++++++++++++++++
@@ -23,11 +23,11 @@ Upstream-Status: Pending
 
 diff --git a/tools/libtool/patches/150-pass-every-sanitizer-option-through-to-the-link.patch b/tools/libtool/patches/150-pass-every-sanitizer-option-through-to-the-link.patch
 new file mode 100644
-index 0000000..2b7be93
+index 0000000..543581e
 --- /dev/null
 +++ b/tools/libtool/patches/150-pass-every-sanitizer-option-through-to-the-link.patch
 @@ -0,0 +1,41 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Tue, 6 Oct 2026 02:40:53 +0800
 +Subject: [PATCH] libtool: pass every sanitizer option to the link
 +
@@ -45,7 +45,7 @@ index 0000000..2b7be93
 +Pass every option that starts with -fsanitize through, as
 +-fno-sanitize* already is.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/build-aux/ltmain.in
 ++++ b/build-aux/ltmain.in

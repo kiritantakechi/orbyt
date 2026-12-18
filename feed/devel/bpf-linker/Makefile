@@ -14,7 +14,7 @@ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/aya-rs/bpf-linker/tar.gz/refs/tags/v$(PKG_VERSION)?
 PKG_HASH:=e32948056bd2604cdcc7fb384155feaf52f05512e02f4e8a7368af48e22f30f2
 
-PKG_MAINTAINER:=kiritantakechi <kiritantakechi@gmail.com>
+PKG_MAINTAINER:=Takechi Kiritan <kiritantakechi@gmail.com>
 PKG_LICENSE:=MIT Apache-2.0
 PKG_LICENSE_FILES:=LICENSE-MIT LICENSE-APACHE
 

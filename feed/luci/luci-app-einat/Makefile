@@ -5,7 +5,7 @@
 
 include $(TOPDIR)/rules.mk
 
-PKG_MAINTAINER:=kiritantakechi <kiritantakechi@gmail.com>
+PKG_MAINTAINER:=Takechi Kiritan <kiritantakechi@gmail.com>
 PKG_LICENSE:=Apache-2.0
 
 LUCI_TITLE:=LuCI support for einat
