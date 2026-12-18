@@ -189,8 +189,14 @@ body {
 	color: var(--ink);
 	font: 14px/1.5 var(--font-ui);
 	letter-spacing: -0.006em;
+	/* A face without an italic of its own, as those of Chinese, stays upright:
+	 * the browser slants no stand-in for one. */
+	font-synthesis-style: none;
+	caret-color: var(--accent);
 	-webkit-font-smoothing: antialiased;
 	-webkit-text-size-adjust: 100%;
+	/* A tap shows the theme's own states, without the browser's flash over them. */
+	-webkit-tap-highlight-color: transparent;
 }
 
 h1, h2, h3, h4, h5, h6, legend {
@@ -222,6 +228,12 @@ h1 small, h2 small, h3 small, h4 small, h5 small, h6 small {
 
 p {
 	margin: 0 0 .75em;
+}
+
+/* Running text leaves no word alone on its last line where the browser can
+ * help it. */
+p, .cbi-map-descr, .cbi-section-descr, .cbi-value-description {
+	text-wrap: pretty;
 }
 
 small {
@@ -331,6 +343,26 @@ pre {
 	white-space: pre-wrap;
 	word-wrap: break-word;
 	overflow: auto;
+}
+
+/* In a panel or a dialog the code block is a well in it, on the fields' ground
+ * behind a hairline: the panel's own ground and edge would leave a frame alone
+ * to tell it from the panel. It ends where the panel's content ends. */
+.cbi-section pre,
+.modal pre {
+	border-color: var(--line);
+	background: var(--raised);
+}
+
+.cbi-section > pre:last-child,
+.cbi-section > :last-child > pre:last-child {
+	margin-bottom: 0;
+}
+
+/* A code block hangs from the heading over it, nearer than the blocks around
+ * the two: a tool's last messages under a page's state. */
+:is(h4, h5, h6) + pre {
+	margin-top: var(--space-2);
 }
 
 table {
@@ -535,6 +567,8 @@ fieldset legend {
 	align-self: start;
 	height: calc(100dvh - var(--header));
 	overflow-y: auto;
+	/* Scrolled to its end, the menu does not go on to scroll the page behind it. */
+	overscroll-behavior: contain;
 	display: flex;
 	flex-direction: column;
 	gap: 28px;
@@ -1934,9 +1968,10 @@ table.table tr:has(> th) + tr > td {
 .table[width="33%"], .th[width="33%"], .td[width="33%"] { width: 33%; }
 .table[width="100%"], .th[width="100%"], .td[width="100%"] { width: 100%; }
 
-/* The overview's key and value tables: the key column in the faint ink, as the
+/* A table of keys and values, the overview's and each page's state: the key
+ * column, a third of the table by LuCI's own markup, in the faint ink, as the
  * canvas's rows of keys and values (orbyt-theme D3). */
-body[data-page="admin-status-overview"] .table .td[width="33%"] {
+.table .td[width="33%"] {
 	color: var(--faint);
 	font-size: 13px;
 	letter-spacing: -0.006em;
@@ -2193,6 +2228,13 @@ a.label:hover {
 	color: var(--info);
 }
 
+/* A label that starts a cell starts where the column's text does: a state among
+ * a table's values, alone or before what the page says of it. */
+.td > .label:first-child,
+.td > span:first-child > .label:first-child {
+	margin-left: 0;
+}
+
 body[data-page="admin-status-overview"] .cbi-title .label {
 	cursor: pointer;
 	margin: 0;
@@ -2217,6 +2259,7 @@ body[data-page="admin-status-overview"] .cbi-title .label.notice:hover {
 	bottom: 0;
 	z-index: 900;
 	overflow: auto;
+	overscroll-behavior: contain;
 	background: var(--overlay);
 	opacity: 0;
 	visibility: hidden;
@@ -3385,7 +3428,7 @@ form.inline { display: inline; margin-bottom: 0; }
 		padding: var(--space-2) 0 0;
 	}
 
-	[data-page="admin-status-overview"] .td[width="33%"] {
+	.td[width="33%"] {
 		flex-basis: 33%;
 	}
 
