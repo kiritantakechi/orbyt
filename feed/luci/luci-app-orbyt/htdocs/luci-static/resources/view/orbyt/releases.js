@@ -3,9 +3,10 @@
 'require view';
 'require orbyt.page as page';
 
-// System → Release updates (web-pages D5): the running system, the local
-// repository of releases on the data disk and its sync; a sync now, an upgrade
-// to the current release; the channel and how many releases to keep.
+// System → Release updates (web-pages D5): the running system and the sync,
+// then the releases the local repository on the data disk keeps; a sync now,
+// an upgrade to the current release; the channel and how many releases to
+// keep.
 
 const call = page.operations({
 	releases: [],
@@ -75,12 +76,15 @@ return view.extend({
 				[ _('Current release'), state.mounted ? (state.current ?? E('em', {}, [ _('None yet') ])) : null ],
 				[ _('Sync'), syncState(state) ]
 			]),
-			state.mounted ? page.table([ _('Release'), _('Build'), _('Current since') ], state.releases.map((release) => [
-				release.tag == state.current ? E('span', {}, [ release.tag, ' ', page.label('good', _('Current')) ]) : release.tag,
+			page.messages(state.log)
+		]);
+
+		const kept = m.section(page.Panel, _('Local repository'), null, (state) => [
+			page.table([ _('Release'), _('Build'), _('Current since') ], state.mounted ? state.releases.map((release) => [
+				release.tag == state.current ? E('span', {}, [ E('strong', {}, [ release.tag ]), ' ', page.label('good', _('Current')) ]) : release.tag,
 				E('code', {}, [ release.commit?.substring(0, 12) ?? '-' ]),
 				page.time(release.time) ?? '-'
-			]), _('No release has been synced yet.')) : '',
-			page.messages(state.log)
+			]) : [], state.mounted ? _('No release has been synced yet.') : FAILURES.unmounted)
 		]);
 
 		const operations = m.section(page.Panel, _('Operations'), null, (state) => [
@@ -92,7 +96,7 @@ return view.extend({
 			], _('Writes the current release to the slot that is not running and boots it on trial, as orbyt-update does.'))
 		]);
 
-		page.follow(call.releases, [ shown, operations ], state);
+		page.follow(call.releases, [ shown, kept, operations ], state);
 
 		const s = m.section(form.NamedSection, 'main', 'orbyt-sync', _('Settings'));
 
