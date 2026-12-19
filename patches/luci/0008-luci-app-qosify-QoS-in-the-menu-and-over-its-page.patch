@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sun, 13 Dec 2026 07:06:00 +0800
 Subject: [PATCH] luci-app-qosify: QoS in the menu and over its page
 
@@ -11,7 +11,7 @@ DHCP, DNS, Firewall.
 The three say QoS, as LuCI's other quality-of-service pages do. The
 daemon keeps its name where the page speaks of it.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Inappropriate [policy: the menu's entries start with a capital]
 ---
  .../htdocs/luci-static/resources/view/qosify/main.js            | 2 +-

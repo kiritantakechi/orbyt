@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Mon, 28 Sep 2026 07:56:54 +0800
 Subject: [PATCH] config: kernel: add F2FS compression options
 
@@ -16,7 +16,7 @@ F2FS selects the libraries of the algorithms it compresses with, so with
 f2fs built as a module they are modules too: make kmod-fs-f2fs depend on
 the kmods that hold them.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  config/Config-kernel.in            | 30 ++++++++++++++++++++++++++++++

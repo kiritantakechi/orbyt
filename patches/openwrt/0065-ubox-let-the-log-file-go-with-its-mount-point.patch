@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Mon, 14 Dec 2026 08:00:00 +0800
 Subject: [PATCH] ubox: let the log file go with its mount point
 
@@ -16,7 +16,7 @@ on the unmount can run only once the mount point is back, behind other
 services' commands, find it mounted and leave the reader be. The mount
 trigger's command, which runs after the unmount's, starts a new one.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/system/ubox/Makefile       |  2 +-
@@ -24,7 +24,7 @@ Upstream-Status: Pending
  2 files changed, 18 insertions(+), 2 deletions(-)
 
 diff --git a/package/system/ubox/Makefile b/package/system/ubox/Makefile
-index 11316a2..f715c48 100644
+index a039020..425aee8 100644
 --- a/package/system/ubox/Makefile
 +++ b/package/system/ubox/Makefile
 @@ -1,7 +1,7 @@

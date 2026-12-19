@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sat, 10 Oct 2026 15:12:37 +0800
 Subject: [PATCH] qosify: dns: receive packets with the IP header aligned
 
@@ -11,12 +11,12 @@ behaviour, which traps in a UBSan build.
 Add a patch to qosify that receives the packets two bytes into an
 aligned buffer, as NET_IP_ALIGN does. It is meant for qosify upstream.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/network/config/qosify/Makefile        |  2 +-
- ...e-packets-with-the-IP-header-aligned.patch | 47 +++++++++++++++++++
- 2 files changed, 48 insertions(+), 1 deletion(-)
+ ...e-packets-with-the-IP-header-aligned.patch | 43 +++++++++++++++++++
+ 2 files changed, 44 insertions(+), 1 deletion(-)
  create mode 100644 package/network/config/qosify/patches/101-dns-receive-packets-with-the-IP-header-aligned.patch
 
 diff --git a/package/network/config/qosify/Makefile b/package/network/config/qosify/Makefile
@@ -34,11 +34,12 @@ index 9113a03..7e0a9fa 100644
  PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
 diff --git a/package/network/config/qosify/patches/101-dns-receive-packets-with-the-IP-header-aligned.patch b/package/network/config/qosify/patches/101-dns-receive-packets-with-the-IP-header-aligned.patch
 new file mode 100644
-index 0000000..15c563b
+index 0000000..4c3b69e
 --- /dev/null
 +++ b/package/network/config/qosify/patches/101-dns-receive-packets-with-the-IP-header-aligned.patch
-@@ -0,0 +1,47 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
+@@ -0,0 +1,43 @@
++From: Takechi Kiritan <kiritantakechi@gmail.com>
++Date: Sat, 10 Oct 2026 15:12:37 +0800
 +Subject: [PATCH] dns: receive packets with the IP header aligned
 +
 +qosify_dns_socket_cb() received each packet at the start of its buffer,
@@ -53,13 +54,8 @@ index 0000000..15c563b
 +NET_IP_ALIGN does, so that the IP header is aligned, with a VLAN tag
 +or without.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
-+ dns.c | 11 ++++++++---
-+ 1 file changed, 8 insertions(+), 3 deletions(-)
-+
-+diff --git a/dns.c b/dns.c
-+index e8b20e0..2a7167d 100644
 +--- a/dns.c
 ++++ b/dns.c
 +@@ -335,14 +335,19 @@ qosify_dns_packet_cb(struct packet *pkt)

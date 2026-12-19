@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Fri, 13 Nov 2026 15:00:00 +0800
 Subject: [PATCH] luci-lib-daeuniverse: BusyBox's timeout is enough
 
@@ -10,7 +10,7 @@ its short form: `-s TERM -k 5`. Use the short options, which both
 accept, and depend on BusyBox's applet, on by default in OpenWrt's
 BusyBox, instead of coreutils.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  luci-lib-daeuniverse/Makefile                         | 2 +-

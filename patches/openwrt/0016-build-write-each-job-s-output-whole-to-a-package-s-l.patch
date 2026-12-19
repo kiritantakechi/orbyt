@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Tue, 6 Oct 2026 02:40:53 +0800
 Subject: [PATCH] build: write each job's output whole to a package's log
 
@@ -17,14 +17,14 @@ under the build's jobserver; only their output is held back. Make passes
 the option on to the makes it starts, among them the one GCC runs for a
 link's LTO jobs.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  include/package.mk | 2 +-
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/include/package.mk b/include/package.mk
-index 823a055..c71a75b 100644
+index b25ee7f..5a5685d 100644
 --- a/include/package.mk
 +++ b/include/package.mk
 @@ -24,7 +24,7 @@ PKG_SOURCE_DATE_EPOCH = $(if $(DUMP),,$(call source_date_epoch,$(if \

@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Thu, 1 Oct 2026 15:55:00 +0800
 Subject: [PATCH] qosify: start an interface anew on a replaced device
 
@@ -11,12 +11,12 @@ leaves it without shaping or classification.
 Carry the qosify patch that remembers the device an interface was set
 up on, and starts the interface anew on any other.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/network/config/qosify/Makefile        |  2 +-
- ...-interface-anew-on-a-replaced-device.patch | 90 +++++++++++++++++++
- 2 files changed, 91 insertions(+), 1 deletion(-)
+ ...-interface-anew-on-a-replaced-device.patch | 86 +++++++++++++++++++
+ 2 files changed, 87 insertions(+), 1 deletion(-)
  create mode 100644 package/network/config/qosify/patches/100-interface-start-an-interface-anew-on-a-replaced-device.patch
 
 diff --git a/package/network/config/qosify/Makefile b/package/network/config/qosify/Makefile
@@ -34,11 +34,12 @@ index 4f4d345..9113a03 100644
  PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
 diff --git a/package/network/config/qosify/patches/100-interface-start-an-interface-anew-on-a-replaced-device.patch b/package/network/config/qosify/patches/100-interface-start-an-interface-anew-on-a-replaced-device.patch
 new file mode 100644
-index 0000000..c4cbea6
+index 0000000..df2d4f5
 --- /dev/null
 +++ b/package/network/config/qosify/patches/100-interface-start-an-interface-anew-on-a-replaced-device.patch
-@@ -0,0 +1,90 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
+@@ -0,0 +1,86 @@
++From: Takechi Kiritan <kiritantakechi@gmail.com>
++Date: Thu, 1 Oct 2026 15:55:00 +0800
 +Subject: [PATCH] interface: start an interface anew on a replaced device
 +
 +When the device of an interface goes away and comes back under the same
@@ -51,13 +52,8 @@ index 0000000..c4cbea6
 +Remember the index of the device an interface was set up on, and start
 +the interface anew when its device has another name or another index.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
-+ interface.c | 32 +++++++++++++++++++++++++-------
-+ 1 file changed, 25 insertions(+), 7 deletions(-)
-+
-+diff --git a/interface.c b/interface.c
-+index cd2853f..1cac143 100644
 +--- a/interface.c
 ++++ b/interface.c
 +@@ -63,6 +63,7 @@ struct qosify_iface {
@@ -68,7 +64,7 @@ index 0000000..c4cbea6
 + 	bool active;
 + 
 + 	bool device;
-+@@ -496,6 +497,9 @@ interface_start(struct qosify_iface *iface)
++@@ -500,6 +501,9 @@ interface_start(struct qosify_iface *ifa
 + 
 + 	ULOG_INFO("start interface %s\n", iface->ifname);
 + 
@@ -78,7 +74,7 @@ index 0000000..c4cbea6
 + 	strncpy(ifr.ifr_name, iface->ifname, sizeof(ifr.ifr_name));
 + 	if (ioctl(socket_fd, SIOCGIFHWADDR, &ifr) < 0) {
 + 		ULOG_ERR("ioctl(SIOCGIFHWADDR, %s) failed: %s\n", iface->ifname, strerror(errno));
-+@@ -603,19 +607,34 @@ void qosify_iface_config_update(struct blob_attr *ifaces, struct blob_attr *devs
++@@ -607,19 +611,34 @@ void qosify_iface_config_update(struct b
 + 	vlist_flush(&interfaces);
 + }
 + 
@@ -118,7 +114,7 @@ index 0000000..c4cbea6
 + 	}
 + }
 + 
-+@@ -626,8 +645,7 @@ qosify_iface_check_interface(struct qosify_iface *iface)
++@@ -630,8 +649,7 @@ qosify_iface_check_interface(struct qosi
 + 	char ifname[IFNAMSIZ];
 + 
 + 	if (qosify_ubus_check_interface(name, ifname, sizeof(ifname)) == 0) {

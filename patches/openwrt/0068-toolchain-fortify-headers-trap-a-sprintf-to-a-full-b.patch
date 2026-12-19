@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Mon, 14 Dec 2026 15:30:00 +0800
 Subject: [PATCH] toolchain: fortify-headers: trap a sprintf to a full buffer
 
@@ -16,12 +16,12 @@ Carry the fortify-headers patch that traps when the most room, type 0,
 is 0 too, with a test of each function. It is meant for fortify-headers
 upstream.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  toolchain/fortify-headers/Makefile            |   2 +-
- ...tdio-trap-a-sprintf-to-a-full-buffer.patch | 120 ++++++++++++++++++
- 2 files changed, 121 insertions(+), 1 deletion(-)
+ ...tdio-trap-a-sprintf-to-a-full-buffer.patch | 101 ++++++++++++++++++
+ 2 files changed, 102 insertions(+), 1 deletion(-)
  create mode 100644 toolchain/fortify-headers/patches/100-stdio-trap-a-sprintf-to-a-full-buffer.patch
 
 diff --git a/toolchain/fortify-headers/Makefile b/toolchain/fortify-headers/Makefile
@@ -39,12 +39,11 @@ index 3d8110c..069adfe 100644
  PKG_SOURCE_URL:=https://github.com/jvoisin/$(PKG_NAME).git
 diff --git a/toolchain/fortify-headers/patches/100-stdio-trap-a-sprintf-to-a-full-buffer.patch b/toolchain/fortify-headers/patches/100-stdio-trap-a-sprintf-to-a-full-buffer.patch
 new file mode 100644
-index 0000000..98fbab3
+index 0000000..eb07209
 --- /dev/null
 +++ b/toolchain/fortify-headers/patches/100-stdio-trap-a-sprintf-to-a-full-buffer.patch
-@@ -0,0 +1,120 @@
-+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-+From: kiritantakechi <kiritantakechi@gmail.com>
+@@ -0,0 +1,101 @@
++From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Mon, 14 Dec 2026 15:20:00 +0800
 +Subject: [PATCH] stdio: trap a sprintf to a full buffer
 +
@@ -66,22 +65,12 @@ index 0000000..98fbab3
 +too. It is (size_t)-1 for an unknown object, which keeps the unchecked
 +call. Test both functions at the end of a buffer.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +Upstream-Status: Pending
 +---
-+ include/stdio.h            |  4 ++++
-+ tests/Makefile             |  2 ++
-+ tests/test_sprintf_full.c  | 12 ++++++++++++
-+ tests/test_vsprintf_full.c | 20 ++++++++++++++++++++
-+ 4 files changed, 38 insertions(+)
-+ create mode 100644 tests/test_sprintf_full.c
-+ create mode 100644 tests/test_vsprintf_full.c
-+
-+diff --git a/include/stdio.h b/include/stdio.h
-+index b793809..a00e31a 100644
 +--- a/include/stdio.h
 ++++ b/include/stdio.h
-+@@ -106,6 +106,8 @@ _FORTIFY_FN(vsprintf) int vsprintf(char * _FORTIFY_POS0 __s, const char *__f,
++@@ -106,6 +106,8 @@ _FORTIFY_FN(vsprintf) int vsprintf(char
 + 		__r = FORTIFY_HEADERS_INTERNAL_CALL(vsnprintf)(__s, __b, __f, __v);
 + 		if (__r != -1 && (size_t)__r >= __b)
 + 			__builtin_trap();
@@ -90,7 +79,7 @@ index 0000000..98fbab3
 + 	} else {
 + 		__r = FORTIFY_HEADERS_INTERNAL_CALL(vsprintf)(__s, __f, __v);
 + 	}
-+@@ -152,6 +154,8 @@ _FORTIFY_FN(sprintf) int sprintf(char *__s, const char *__f, ...)
++@@ -152,6 +154,8 @@ _FORTIFY_FN(sprintf) int sprintf(char *_
 + 		__r = FORTIFY_HEADERS_INTERNAL_CALL(snprintf)(__s, __b, __f, __builtin_va_arg_pack());
 + 		if (__r != -1 && (size_t)__r >= __b)
 + 			__builtin_trap();
@@ -99,8 +88,6 @@ index 0000000..98fbab3
 + 	} else {
 + 		__r = FORTIFY_HEADERS_INTERNAL_CALL(sprintf)(__s, __f, __builtin_va_arg_pack());
 + 	}
-+diff --git a/tests/Makefile b/tests/Makefile
-+index 5d370e6..35145ef 100644
 +--- a/tests/Makefile
 ++++ b/tests/Makefile
 +@@ -85,6 +85,7 @@ RUNTIME_TARGETS= \
@@ -119,9 +106,6 @@ index 0000000..98fbab3
 + 	test_wcrtomb                  \
 + 	test_wcsnrtombs_dynamic       \
 + 	test_wcsnrtombs_static        \
-+diff --git a/tests/test_sprintf_full.c b/tests/test_sprintf_full.c
-+new file mode 100644
-+index 0000000..ad2b342
 +--- /dev/null
 ++++ b/tests/test_sprintf_full.c
 +@@ -0,0 +1,12 @@
@@ -137,9 +121,6 @@ index 0000000..98fbab3
 ++  CHK_FAIL_END
 ++  return ret;
 ++}
-+diff --git a/tests/test_vsprintf_full.c b/tests/test_vsprintf_full.c
-+new file mode 100644
-+index 0000000..3fa1c9a
 +--- /dev/null
 ++++ b/tests/test_vsprintf_full.c
 +@@ -0,0 +1,20 @@

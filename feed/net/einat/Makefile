@@ -12,7 +12,7 @@ PKG_SOURCE_URL:=https://codeload.github.com/EHfive/einat-ebpf/tar.gz/refs/tags/v
 PKG_HASH:=9ce37e1415bced8d9ba8676894faa6f5535c4a884fceedb7fcdd0da54f5682a6
 PKG_BUILD_DIR:=$(BUILD_DIR)/einat-ebpf-$(PKG_VERSION)
 
-PKG_MAINTAINER:=kiritantakechi <kiritantakechi@gmail.com>
+PKG_MAINTAINER:=Takechi Kiritan <kiritantakechi@gmail.com>
 PKG_LICENSE:=GPL-2.0-or-later GPL-2.0-only
 PKG_LICENSE_FILES:=LICENSE
 

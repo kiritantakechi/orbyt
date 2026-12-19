@@ -1,0 +1,180 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Wed, 14 Oct 2026 23:24:14 +0800
+Subject: [PATCH] podman: lock overlay's home mount for lazy feature probes
+
+podman's storage probes some kernel features only when it is first
+asked about them, mounting under its home without the lock that keeps
+another process from binding the home onto itself meanwhile. podman
+commands starting together on a run root without the probes' records,
+as the first ones after a boot, then leave the probes' mounts behind now
+and then: they stay until a reboot and keep the file system under the
+storage busy.
+
+Carry the storage patch that locks the home's mount for these probes. It
+is meant for go.podman.io/storage, which podman vendors.
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ utils/podman/Makefile                         |   2 +-
+ ...-s-mount-for-the-lazy-feature-probes.patch | 137 ++++++++++++++++++
+ 2 files changed, 138 insertions(+), 1 deletion(-)
+ create mode 100644 utils/podman/patches/021-overlay-lock-home-s-mount-for-the-lazy-feature-probes.patch
+
+diff --git a/utils/podman/Makefile b/utils/podman/Makefile
+index 0f5cc83..32525aa 100644
+--- a/utils/podman/Makefile
++++ b/utils/podman/Makefile
+@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=podman
+ PKG_VERSION:=6.1.2
+-PKG_RELEASE:=2
++PKG_RELEASE:=3
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+ PKG_SOURCE_URL:=https://github.com/podman-container-tools/podman/archive/v$(PKG_VERSION)
+diff --git a/utils/podman/patches/021-overlay-lock-home-s-mount-for-the-lazy-feature-probes.patch b/utils/podman/patches/021-overlay-lock-home-s-mount-for-the-lazy-feature-probes.patch
+new file mode 100644
+index 0000000..3029ee8
+--- /dev/null
++++ b/utils/podman/patches/021-overlay-lock-home-s-mount-for-the-lazy-feature-probes.patch
+@@ -0,0 +1,137 @@
++From: Takechi Kiritan <kiritantakechi@gmail.com>
++Date: Wed, 14 Oct 2026 23:24:14 +0800
++Subject: [PATCH] overlay: lock home's mount for the lazy feature probes
++
++The overlay driver probes some kernel features only when it is first
++asked about them: idmapped lower layers (SupportsShifting, so Status and
++the creation of a layer or a container), volatile mounts (Status, Get)
++and data-only lower layers. Each probe mounts in a new directory under
++home, then unmounts by path and removes the directory.
++
++The store holds its graph lock while it calls Init, which binds home
++onto itself unless it is a mount point already (mount.MakePrivate), and
++Cleanup, which unmounts it: the lock keeps these changes of home's mount
++apart from the mounts that Init's own probes make. The store does not
++hold it while it calls Status, or while it creates a layer or a
++container. When another process binds home meanwhile, the bind hides the
++probe's mounts: the probe's unmounts find no mount at their paths, the
++directory cannot be removed, and the mounts stay until a reboot, keeping
++the file system under the storage busy:
++
++  level=warning msg="Unmount \"/mnt/data/containers/storage/overlay/compat1721885628/lower-mapped\": invalid argument"
++
++It takes podman commands at once on a run root without the probes'
++records, as the first commands after a boot have.
++
++Hold a lock of the driver, in the run home, while Init binds home, while
++Cleanup unmounts it, and while a probe that runs after Init mounts under
++it.
++
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
++---
++--- a/vendor/go.podman.io/storage/drivers/overlay/overlay.go
+++++ b/vendor/go.podman.io/storage/drivers/overlay/overlay.go
++@@ -38,6 +38,7 @@ import (
++ 	"go.podman.io/storage/pkg/fsutils"
++ 	"go.podman.io/storage/pkg/idmap"
++ 	"go.podman.io/storage/pkg/idtools"
+++	"go.podman.io/storage/pkg/lockfile"
++ 	"go.podman.io/storage/pkg/mount"
++ 	"go.podman.io/storage/pkg/system"
++ 	"go.podman.io/storage/pkg/unshare"
++@@ -85,6 +86,10 @@ const ( // Paths within the driver’s h
++ 	tempDirName          = "tempdirs"
++ )
++ 
+++const ( // Paths within the driver’s run home directory
+++	homeLockFile = "home.lock"
+++)
+++
++ const ( // Paths within a per-layer directory
++ 	lowerFile = "lower"
++ 	// lowerLayersFile references lower layers directly by layer ID
++@@ -151,6 +156,14 @@ type Driver struct {
++ 	stagingDirsLocks map[string]*staging_lockfile.StagingLockFile
++ 
++ 	supportsIDMappedMounts *bool
+++
+++	// homeLock is held while Init binds home onto itself and Cleanup
+++	// unmounts it, and while a feature probe that runs after Init mounts
+++	// under home. The store holds its graph lock while it calls Init and
+++	// Cleanup, but not while a feature is first asked about, as in Status
+++	// or a layer's creation: a bind of home by another process then hides
+++	// the probe's mounts from the paths that it unmounts them by.
+++	homeLock *lockfile.LockFile
++ }
++ 
++ type additionalLayerStore struct {
++@@ -282,7 +295,9 @@ func (d *Driver) getSupportsVolatile() (
++ 	if d.supportsVolatile != nil {
++ 		return *d.supportsVolatile, nil
++ 	}
+++	d.homeLock.Lock()
++ 	supportsVolatile, err := checkSupportVolatile(d.home, d.runhome)
+++	d.homeLock.Unlock()
++ 	if err != nil {
++ 		return false, err
++ 	}
++@@ -294,7 +309,9 @@ func (d *Driver) getSupportsDataOnly() (
++ 	if d.supportsDataOnly != nil {
++ 		return *d.supportsDataOnly, nil
++ 	}
+++	d.homeLock.Lock()
++ 	supportsDataOnly, err := supportsDataOnlyLayersCached(d.home, d.runhome)
+++	d.homeLock.Unlock()
++ 	if err != nil {
++ 		return false, err
++ 	}
++@@ -363,6 +380,10 @@ func Init(home string, options graphdriv
++ 	if err := os.MkdirAll(runhome, 0o700); err != nil {
++ 		return nil, err
++ 	}
+++	homeLock, err := lockfile.GetLockFile(filepath.Join(runhome, homeLockFile))
+++	if err != nil {
+++		return nil, err
+++	}
++ 
++ 	if opts.mountProgram == "" {
++ 		if supported, err := SupportsNativeOverlay(home, runhome); err != nil {
++@@ -449,7 +470,10 @@ func Init(home string, options graphdriv
++ 	}
++ 
++ 	if !opts.skipMountHome {
++-		if err := mount.MakePrivate(home); err != nil {
+++		homeLock.Lock()
+++		err := mount.MakePrivate(home)
+++		homeLock.Unlock()
+++		if err != nil {
++ 			return nil, fmt.Errorf("overlay: failed to make mount private: %w", err)
++ 		}
++ 	}
++@@ -472,6 +496,7 @@ func Init(home string, options graphdriv
++ 		options:               *opts,
++ 		stagingDirsLocksMutex: sync.Mutex{},
++ 		stagingDirsLocks:      make(map[string]*staging_lockfile.StagingLockFile),
+++		homeLock:              homeLock,
++ 	}
++ 
++ 	d.naiveDiff = graphdriver.NewNaiveDiffDriver(d, graphdriver.NewNaiveLayerIDMapUpdater(d))
++@@ -909,6 +934,8 @@ func (d *Driver) Cleanup() error {
++ 	if anyPresent {
++ 		return nil
++ 	}
+++	d.homeLock.Lock()
+++	defer d.homeLock.Unlock()
++ 	return mount.Unmount(d.home)
++ }
++ 
++@@ -2586,7 +2613,9 @@ func (d *Driver) supportsIDmappedMounts(
++ 		return *d.supportsIDMappedMounts
++ 	}
++ 
+++	d.homeLock.Lock()
++ 	supportsIDMappedMounts, err := checkAndRecordIDMappedSupport(d.home, d.runhome)
+++	d.homeLock.Unlock()
++ 	d.supportsIDMappedMounts = &supportsIDMappedMounts
++ 	if err == nil {
++ 		return supportsIDMappedMounts

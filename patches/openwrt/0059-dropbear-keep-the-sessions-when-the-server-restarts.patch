@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Thu, 10 Dec 2026 00:45:00 +0800
 Subject: [PATCH] dropbear: keep the sessions when the server restarts
 
@@ -13,7 +13,7 @@ and to close the sessions at shutdown (shutdown()).
 Have procd keep the instance's descendants (keep_descendants, procd
 patch 0058).
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/network/services/dropbear/Makefile            | 2 +-

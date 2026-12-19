@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Mon, 14 Dec 2026 09:45:00 +0800
 Subject: [PATCH] podman: update to 6.2.1
 
@@ -14,7 +14,7 @@ seccomp profile's socket rule). It needs Go 1.26, which the feed's 1.27
 satisfies. The database path and overlay lock patches apply as they
 are.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  utils/podman/Makefile | 6 +++---

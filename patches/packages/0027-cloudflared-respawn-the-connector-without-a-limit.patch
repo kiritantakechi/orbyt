@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sat, 28 Nov 2026 19:15:00 +0800
 Subject: [PATCH] cloudflared: respawn the connector without a limit
 
@@ -16,7 +16,7 @@ outage ended. A tunnel is how its router is reached from outside.
 
 Respawn without a limit, five seconds after each end as before.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  net/cloudflared/Makefile               | 2 +-
@@ -24,9 +24,10 @@ Upstream-Status: Pending
  2 files changed, 5 insertions(+), 2 deletions(-)
 
 diff --git a/net/cloudflared/Makefile b/net/cloudflared/Makefile
+index 3cae974..5c3bffb 100644
 --- a/net/cloudflared/Makefile
 +++ b/net/cloudflared/Makefile
-@@ -6,7 +6,7 @@
+@@ -6,7 +6,7 @@ include $(TOPDIR)/rules.mk
  
  PKG_NAME:=cloudflared
  PKG_VERSION:=2026.12.0
@@ -36,9 +37,10 @@ diff --git a/net/cloudflared/Makefile b/net/cloudflared/Makefile
  PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
  PKG_SOURCE_URL:=https://codeload.github.com/cloudflare/cloudflared/tar.gz/$(PKG_VERSION)?
 diff --git a/net/cloudflared/files/cloudflared.init b/net/cloudflared/files/cloudflared.init
+index c8974a0..3b5db6b 100755
 --- a/net/cloudflared/files/cloudflared.init
 +++ b/net/cloudflared/files/cloudflared.init
-@@ -54,7 +54,10 @@
+@@ -54,7 +54,10 @@ start_service() {
  		procd_set_param env TUNNEL_TOKEN="$token"
  	fi
  

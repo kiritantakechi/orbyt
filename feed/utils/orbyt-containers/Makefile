@@ -4,7 +4,7 @@ PKG_NAME:=orbyt-containers
 PKG_VERSION:=1
 PKG_RELEASE:=5
 
-PKG_MAINTAINER:=kiritantakechi <kiritantakechi@gmail.com>
+PKG_MAINTAINER:=Takechi Kiritan <kiritantakechi@gmail.com>
 PKG_LICENSE:=GPL-2.0-only
 
 include $(INCLUDE_DIR)/package.mk

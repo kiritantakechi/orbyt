@@ -1,0 +1,91 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Mon, 14 Dec 2026 06:35:00 +0800
+Subject: [PATCH] ustream-ssl: check server_name when no peer name is set
+
+uclient names the server before ustream_ssl_init() and the peer whose
+certificate it checks only afterwards, and init already runs the
+handshake's first step. When the server's whole answer is in before
+the client reads, as from a fast server to a slow or preempted router,
+that step completes the handshake, the OpenSSL backend checks the
+certificate against no name, and uclient-fetch fails with "Failed to
+send request" before it sends anything. The mbedTLS backend checks the
+server's name during the handshake and has no such window.
+
+Carry the ustream-ssl patch that checks the server's name while no
+peer name is set. It is meant for ustream-ssl upstream.
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ package/libs/ustream-ssl/Makefile             |  2 +-
+ ...server_name-when-no-peer-name-is-set.patch | 47 +++++++++++++++++++
+ 2 files changed, 48 insertions(+), 1 deletion(-)
+ create mode 100644 package/libs/ustream-ssl/patches/100-ustream-openssl-check-server_name-when-no-peer-name-is-set.patch
+
+diff --git a/package/libs/ustream-ssl/Makefile b/package/libs/ustream-ssl/Makefile
+index 07c4b23..34e1c0f 100644
+--- a/package/libs/ustream-ssl/Makefile
++++ b/package/libs/ustream-ssl/Makefile
+@@ -1,7 +1,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=ustream-ssl
+-PKG_RELEASE:=1
++PKG_RELEASE:=2
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/ustream-ssl.git
+diff --git a/package/libs/ustream-ssl/patches/100-ustream-openssl-check-server_name-when-no-peer-name-is-set.patch b/package/libs/ustream-ssl/patches/100-ustream-openssl-check-server_name-when-no-peer-name-is-set.patch
+new file mode 100644
+index 0000000..4324ee9
+--- /dev/null
++++ b/package/libs/ustream-ssl/patches/100-ustream-openssl-check-server_name-when-no-peer-name-is-set.patch
+@@ -0,0 +1,47 @@
++From: Takechi Kiritan <kiritantakechi@gmail.com>
++Date: Mon, 14 Dec 2026 06:35:00 +0800
++Subject: [PATCH] ustream-openssl: check server_name when no peer name is set
++
++A client names the server it connects to (server_name, for SNI) before
++ustream_ssl_init(), and the peer whose certificate it checks
++(set_peer_cn) only afterwards, since that needs the session init
++creates. init also runs the handshake's first step, and that step
++completes the handshake when the server's whole answer is in before
++the client reads it: on a client much slower than its server, or one
++held up between sending its hello and reading. The certificate was
++then checked against no name, valid_cn stayed false, and uclient
++failed the request before sending it ("Failed to send request").
++
++Check the server's name while no peer name is set, as the mbedTLS
++backend does: it checks the name it is given as server_name during
++the handshake itself.
++
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
++---
++--- a/ustream-openssl.c
+++++ b/ustream-openssl.c
++@@ -259,15 +259,21 @@ static void ustream_ssl_error(struct ust
++ 
++ static bool ustream_ssl_verify_cn(struct ustream_ssl *us, X509 *cert)
++ {
+++	/*
+++	 * The peer's name can only be set once the session exists, after the
+++	 * handshake's first step, which may already complete it: check the
+++	 * server's name then, as the mbedTLS backend does.
+++	 */
+++	const char *name = us->peer_cn ? us->peer_cn : us->server_name;
++ 	int ret;
++ 
++-	if (!us->peer_cn)
+++	if (!name)
++ 		return false;
++ 
++ # ifndef WOLFSSL_OPENSSL_H_
++-	ret = X509_check_host(cert, us->peer_cn, 0, X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS, NULL);
+++	ret = X509_check_host(cert, name, 0, X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS, NULL);
++ # else
++-	ret = wolfSSL_X509_check_host(cert, us->peer_cn, 0, 0, NULL);
+++	ret = wolfSSL_X509_check_host(cert, name, 0, 0, NULL);
++ # endif
++ 	return ret == 1;
++ }

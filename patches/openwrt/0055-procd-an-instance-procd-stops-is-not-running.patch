@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sat, 21 Nov 2026 23:00:00 +0800
 Subject: [PATCH] procd: an instance procd stops is not running
 
@@ -14,13 +14,13 @@ Carry the procd patch that reports such an instance as "stopping", and
 have procd_running count only an instance that runs and is not
 stopping. The procd patch is meant for procd upstream.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/system/procd/Makefile                 |  2 +-
- package/system/procd/files/procd.sh           | 13 ++++++---
- ...-report-an-instance-stopped-for-good.patch | 27 +++++++++++++++++++
- 3 files changed, 38 insertions(+), 4 deletions(-)
+ package/system/procd/files/procd.sh           | 13 ++++++++---
+ ...-report-an-instance-stopped-for-good.patch | 23 +++++++++++++++++++
+ 3 files changed, 34 insertions(+), 4 deletions(-)
  create mode 100644 package/system/procd/patches/105-instance-report-an-instance-stopped-for-good.patch
 
 diff --git a/package/system/procd/Makefile b/package/system/procd/Makefile
@@ -37,10 +37,10 @@ index 7658834..9071e62 100644
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/procd.git
 diff --git a/package/system/procd/files/procd.sh b/package/system/procd/files/procd.sh
-index b145292..4760002 100644
+index 635b3ac..e718639 100644
 --- a/package/system/procd/files/procd.sh
 +++ b/package/system/procd/files/procd.sh
-@@ -641,13 +641,20 @@ _procd_add_instance() {
+@@ -647,13 +647,20 @@ _procd_add_instance() {
  procd_running() {
  	local service="$1"
  	local instance="${2:-*}"
@@ -56,21 +56,22 @@ index b145292..4760002 100644
 +	# An instance procd stops for good runs until its process exits, but is
 +	# no longer running.
 +	if [ "$instance" = "*" ]; then
-+		[ -n "$(printf '%s' "$list" | jsonfilter -l 1 -e "@['$service'].instances[@.running=true && !@.stopping]")" ]
++		[ -n "$(jsonfilter -s "$list" -l 1 -e "@['$service'].instances[@.running=true && !@.stopping]")" ]
 +	else
-+		[ "$(printf '%s' "$list" | jsonfilter -e "@['$service'].instances['$instance'].running")" = "true" ] &&
-+			[ -z "$(printf '%s' "$list" | jsonfilter -e "@['$service'].instances['$instance'].stopping")" ]
++		[ "$(jsonfilter -s "$list" -e "@['$service'].instances['$instance'].running")" = "true" ] &&
++			[ -z "$(jsonfilter -s "$list" -e "@['$service'].instances['$instance'].stopping")" ]
 +	fi
  }
  
  _procd_kill() {
 diff --git a/package/system/procd/patches/105-instance-report-an-instance-stopped-for-good.patch b/package/system/procd/patches/105-instance-report-an-instance-stopped-for-good.patch
 new file mode 100644
-index 0000000..6357536
+index 0000000..3bb1c72
 --- /dev/null
 +++ b/package/system/procd/patches/105-instance-report-an-instance-stopped-for-good.patch
-@@ -0,0 +1,27 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
+@@ -0,0 +1,23 @@
++From: Takechi Kiritan <kiritantakechi@gmail.com>
++Date: Sat, 21 Nov 2026 23:00:00 +0800
 +Subject: [PATCH] instance: report an instance stopped for good
 +
 +A service's instance that procd stops, the service deleted or the
@@ -78,16 +79,11 @@ index 0000000..6357536
 +and the dump says "running" all that while, so that a script cannot
 +tell it from one that runs on. Report such an instance as "stopping".
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
-+ service/instance.c | 3 +++
-+ 1 file changed, 3 insertions(+)
-+
-+diff --git a/service/instance.c b/service/instance.c
-+index 0847c32..1fc8648 100644
 +--- a/service/instance.c
 ++++ b/service/instance.c
-+@@ -2608,6 +2608,9 @@ void instance_dump(struct blob_buf *b, struct service_instance *in, int verbose)
++@@ -2613,6 +2613,9 @@ void instance_dump(struct blob_buf *b, s
 + 	blobmsg_add_u8(b, "running", in->proc.pending);
 + 	if (in->proc.pending)
 + 		blobmsg_add_u32(b, "pid", in->proc.pid);

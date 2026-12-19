@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Wed, 18 Nov 2026 12:00:00 +0800
 Subject: [PATCH] base-files: Orbyt's banner
 
@@ -7,7 +7,7 @@ The login banner shows Orbyt's name in place of OpenWrt's art; the
 release line below it, which the build fills in from the version
 options, stays (orbyt-brand D3).
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Inappropriate [Orbyt's identity]
 ---
  package/base-files/files/etc/banner | 11 ++++++-----

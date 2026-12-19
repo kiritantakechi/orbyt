@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Mon, 28 Sep 2026 23:55:25 +0800
 Subject: [PATCH] rockchip: A/B factory and single-slot upgrade images
 
@@ -14,7 +14,7 @@ sysupgrade writes it to the slot that is not running.
 gen_image_ab.sh writes the disk. Both images build the boot partition
 the same way (ab-boot). Every other device is unchanged.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Inappropriate [Orbyt's A/B slot layout]
 ---
  scripts/gen_image_ab.sh              | 30 ++++++++++++++++++++++++++++

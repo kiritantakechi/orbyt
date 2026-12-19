@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sun, 22 Nov 2026 22:00:00 +0800
 Subject: [PATCH] binutils: pass every sanitizer option through its libtool
 
@@ -17,20 +17,22 @@ has (tools/libtool), which passes every option that starts with
 -fsanitize through. A build without sanitizers is unchanged. The patch
 is meant for binutils upstream.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
- ...very-sanitizer-option-through-to-the-link.patch | 38 ++++++++++++++++++++++
- 1 file changed, 38 insertions(+)
+ ...sanitizer-option-through-to-the-link.patch | 39 +++++++++++++++++++
+ 1 file changed, 39 insertions(+)
+ create mode 100644 package/devel/binutils/patches/100-ltmain-pass-every-sanitizer-option-through-to-the-link.patch
 
 diff --git a/package/devel/binutils/patches/100-ltmain-pass-every-sanitizer-option-through-to-the-link.patch b/package/devel/binutils/patches/100-ltmain-pass-every-sanitizer-option-through-to-the-link.patch
 new file mode 100644
-index 00000000..ef625dae
+index 0000000..4fab8ee
 --- /dev/null
 +++ b/package/devel/binutils/patches/100-ltmain-pass-every-sanitizer-option-through-to-the-link.patch
-@@ -0,0 +1,38 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
-+Subject: [PATCH] ltmain.sh: pass every sanitizer option through to the link
+@@ -0,0 +1,39 @@
++From: Takechi Kiritan <kiritantakechi@gmail.com>
++Date: Sun, 22 Nov 2026 22:00:00 +0800
++Subject: [PATCH] ltmain.sh: pass every sanitizer option to the link
 +
 +libtool passes -fsanitize=* to the compiler driver that links, but drops
 +the sanitizers' other options, such as -fsanitize-trap=* and
@@ -44,11 +46,11 @@ index 00000000..ef625dae
 +Pass every option that starts with -fsanitize through, as
 +-fno-sanitize* already is: the change proposed for libtool itself.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/ltmain.sh
 ++++ b/ltmain.sh
-+@@ -4985,7 +4985,8 @@
++@@ -4985,7 +4985,8 @@ func_mode_link ()
 +       # -stdlib=*            select c++ std lib with clang
 +       # -fdiagnostics-color* simply affects output
 +       # -frecord-gcc-switches used to verify flags were respected
@@ -58,7 +60,7 @@ index 00000000..ef625dae
 +       # -fno-sanitize*       Clang/GCC memory and address sanitizer
 +       # -shared-libsan       Link with shared sanitizer runtimes (Clang)
 +       # -static-libsan       Link with static sanitizer runtimes (Clang)
-+@@ -4999,7 +5000,7 @@
++@@ -4999,7 +5000,7 @@ func_mode_link ()
 +       -t[45]*|-txscale*|-p|-pg|--coverage|-fprofile-*|-F*|@*|-tp=*| \
 +       -O*|-g*|-flto*|-fwhopr*|-fuse-linker-plugin|-fstack-protector*| \
 +       -stdlib=*|-rtlib=*|--unwindlib=*| \

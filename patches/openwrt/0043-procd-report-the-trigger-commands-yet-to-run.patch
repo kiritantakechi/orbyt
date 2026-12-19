@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sun, 8 Nov 2026 19:30:00 +0800
 Subject: [PATCH] procd: report the trigger commands yet to run
 
@@ -14,12 +14,12 @@ Carry the procd patch that lists these commands in a new
 "trigger_commands" method of the service object. It is meant for procd
 upstream.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/system/procd/Makefile                 |  2 +-
- ...port-the-trigger-commands-yet-to-run.patch | 98 +++++++++++++++++++
- 2 files changed, 99 insertions(+), 1 deletion(-)
+ ...port-the-trigger-commands-yet-to-run.patch | 88 +++++++++++++++++++
+ 2 files changed, 89 insertions(+), 1 deletion(-)
  create mode 100644 package/system/procd/patches/101-service-report-the-trigger-commands-yet-to-run.patch
 
 diff --git a/package/system/procd/Makefile b/package/system/procd/Makefile
@@ -37,11 +37,12 @@ index 2a1d522..215c7ce 100644
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/procd.git
 diff --git a/package/system/procd/patches/101-service-report-the-trigger-commands-yet-to-run.patch b/package/system/procd/patches/101-service-report-the-trigger-commands-yet-to-run.patch
 new file mode 100644
-index 0000000..36c7fc5
+index 0000000..796335d
 --- /dev/null
 +++ b/package/system/procd/patches/101-service-report-the-trigger-commands-yet-to-run.patch
-@@ -0,0 +1,98 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
+@@ -0,0 +1,88 @@
++From: Takechi Kiritan <kiritantakechi@gmail.com>
++Date: Sun, 8 Nov 2026 19:30:00 +0800
 +Subject: [PATCH] service: report the trigger commands yet to run
 +
 +procd runs the commands of its triggers one at a time, each after its
@@ -56,15 +57,8 @@ index 0000000..36c7fc5
 +others, or running (with its process). The list is empty once procd has
 +run them all.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
-+ procd.h           |  1 +
-+ service/service.c | 13 +++++++++++++
-+ service/trigger.c | 25 +++++++++++++++++++++++++
-+ 3 files changed, 39 insertions(+)
-+
-+diff --git a/procd.h b/procd.h
-+index 6fa4fb2..c9b17b9 100644
 +--- a/procd.h
 ++++ b/procd.h
 +@@ -65,6 +65,7 @@ struct trigger;
@@ -75,15 +69,12 @@ index 0000000..36c7fc5
 + 
 + void watch_add(const char *_name, void *id);
 + void watch_del(void *id);
-+diff --git a/service/service.c b/service/service.c
-+index 25242d9..73bae6c 100644
 +--- a/service/service.c
 ++++ b/service/service.c
-+@@ -865,6 +865,18 @@ static void ubus_event_bcast(const char *type, const char *param1, const char *v
-+ 	ubus_notify(ctx, &main_object, type, b.head, -1);
++@@ -869,6 +869,18 @@ static void ubus_event_bcast(const char
 + }
 + 
-++static int
++ static int
 ++service_handle_trigger_commands(struct ubus_context *ctx, struct ubus_object *obj,
 ++				struct ubus_request_data *req, const char *method,
 ++				struct blob_attr *msg)
@@ -95,10 +86,11 @@ index 0000000..36c7fc5
 ++	return 0;
 ++}
 ++
-+ static int
+++static int
 + service_handle_event(struct ubus_context *ctx, struct ubus_object *obj,
 + 			struct ubus_request_data *req, const char *method,
-+@@ -1198,6 +1210,7 @@ static struct ubus_method main_object_methods[] = {
++ 			struct blob_attr *msg)
++@@ -1201,6 +1213,7 @@ static struct ubus_method main_object_me
 + 	UBUS_METHOD("update_start", service_handle_update, service_attrs),
 + 	UBUS_METHOD("update_complete", service_handle_update, service_attrs),
 + 	UBUS_METHOD("event", service_handle_event, event_policy),
@@ -106,11 +98,9 @@ index 0000000..36c7fc5
 + 	UBUS_METHOD("validate", service_handle_validate, validate_policy),
 + 	UBUS_METHOD("get_data", service_get_data, get_data_policy),
 + 	UBUS_METHOD("set_data", service_handle_set_data, set_data_policy),
-+diff --git a/service/trigger.c b/service/trigger.c
-+index 86cbc0f..8c7dbc9 100644
 +--- a/service/trigger.c
 ++++ b/service/trigger.c
-+@@ -304,3 +304,28 @@ void trigger_event(const char *type, struct blob_attr *data)
++@@ -304,3 +304,28 @@ void trigger_event(const char *type, str
 + 		json_script_run(&t->jctx, t->type, data);
 + 	}
 + }

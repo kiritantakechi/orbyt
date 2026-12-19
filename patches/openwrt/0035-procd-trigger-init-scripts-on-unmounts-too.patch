@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Mon, 12 Oct 2026 06:25:11 +0800
 Subject: [PATCH] procd: trigger init scripts on unmounts too
 
@@ -13,7 +13,7 @@ which register mount.remove as the mount helpers register mount.add,
 through one helper for both events. The trigger of a single mount point
 stays as it was, and _procd_add_mount_trigger keeps its arguments.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/system/procd/Makefile       |  2 +-
@@ -34,7 +34,7 @@ index 52f1bfa..349cf8b 100644
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/procd.git
 diff --git a/package/system/procd/files/procd.sh b/package/system/procd/files/procd.sh
-index 59c841d..0e6d62a 100644
+index b89d69b..4559496 100644
 --- a/package/system/procd/files/procd.sh
 +++ b/package/system/procd/files/procd.sh
 @@ -399,19 +399,31 @@ _procd_add_mount_trigger() {
@@ -50,7 +50,7 @@ index 59c841d..0e6d62a 100644
 +_procd_add_mount_event_trigger() {
 +	local event="$1"
 +	local action="$2"
-+	shift ; shift
++	shift 2
  	local mountpoints="$(procd_get_mountpoints "$@")"
  	[ "${mountpoints//[[:space:]]}" ] || return 0
  	local script=$(readlink "$initscript")

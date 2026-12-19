@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Mon, 12 Oct 2026 06:31:51 +0800
 Subject: [PATCH] podman: match equal database paths without resolving them
 
@@ -13,12 +13,12 @@ does not match our run root "/tmp/run/containers/storage"".
 Carry the podman patch that matches equal paths without resolving them.
 It is meant for podman upstream.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  utils/podman/Makefile                         |  2 +-
- ...atabase-paths-without-resolving-them.patch | 41 +++++++++++++++++++
- 2 files changed, 42 insertions(+), 1 deletion(-)
+ ...atabase-paths-without-resolving-them.patch | 37 +++++++++++++++++++
+ 2 files changed, 38 insertions(+), 1 deletion(-)
  create mode 100644 utils/podman/patches/020-libpod-match-equal-database-paths-without-resolving-them.patch
 
 diff --git a/utils/podman/Makefile b/utils/podman/Makefile
@@ -36,11 +36,12 @@ index cc75f88..0f5cc83 100644
  PKG_SOURCE_URL:=https://github.com/podman-container-tools/podman/archive/v$(PKG_VERSION)
 diff --git a/utils/podman/patches/020-libpod-match-equal-database-paths-without-resolving-them.patch b/utils/podman/patches/020-libpod-match-equal-database-paths-without-resolving-them.patch
 new file mode 100644
-index 0000000..3ad94bd
+index 0000000..9190105
 --- /dev/null
 +++ b/utils/podman/patches/020-libpod-match-equal-database-paths-without-resolving-them.patch
-@@ -0,0 +1,41 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
+@@ -0,0 +1,37 @@
++From: Takechi Kiritan <kiritantakechi@gmail.com>
++Date: Mon, 12 Oct 2026 06:31:51 +0800
 +Subject: [PATCH] libpod: match equal database paths without resolving them
 +
 +ValidateDBConfig compares each path the database recorded with the
@@ -61,16 +62,11 @@ index 0000000..3ad94bd
 +Resolve the paths only when they differ as strings: equal paths are the
 +same path, however they resolve.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
-+ libpod/sqlite_state.go | 4 +++-
-+ 1 file changed, 3 insertions(+), 1 deletion(-)
-+
-+diff --git a/libpod/sqlite_state.go b/libpod/sqlite_state.go
-+index 24fb7aa..609a715 100644
 +--- a/libpod/sqlite_state.go
 ++++ b/libpod/sqlite_state.go
-+@@ -408,7 +408,9 @@ func (s *SQLiteState) ValidateDBConfig(_ *Runtime) (defErr error) {
++@@ -408,7 +408,9 @@ func (s *SQLiteState) ValidateDBConfig(_
 + 	}
 + 
 + 	checkField := func(fieldName, dbVal, ourVal string, isPath bool) error {

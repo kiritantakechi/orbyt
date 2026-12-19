@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Fri, 13 Nov 2026 13:30:00 +0800
 Subject: [PATCH] luci-app-honk: check the configuration before a reload
 
@@ -13,7 +13,7 @@ entry it writes around the file, honk-datapath D4, D7). The page runs it
 before the reload and shows honk's findings when it fails; the ACL lets
 it run that command alone.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Inappropriate [firmware-specific: the init script's check of the entry it writes]
 ---
  luci-app-honk/htdocs/luci-static/resources/view/honk/main.js | 5 +++--
@@ -37,7 +37,7 @@ index ed81cfc..cfb6d9d 100644
  		// configuration is the single source of truth.
  		webUiFlag: {
 diff --git a/luci-app-honk/root/usr/share/rpcd/acl.d/luci-app-honk.json b/luci-app-honk/root/usr/share/rpcd/acl.d/luci-app-honk.json
-index 35b9ec1..1a2a7b7 100644
+index 1b1c839..3450899 100644
 --- a/luci-app-honk/root/usr/share/rpcd/acl.d/luci-app-honk.json
 +++ b/luci-app-honk/root/usr/share/rpcd/acl.d/luci-app-honk.json
 @@ -7,7 +7,8 @@

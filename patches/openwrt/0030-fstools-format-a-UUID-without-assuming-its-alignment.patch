@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sat, 10 Oct 2026 03:01:57 +0800
 Subject: [PATCH] fstools: format a UUID without assuming its alignment
 
@@ -11,16 +11,16 @@ info fails on every btrfs filesystem.
 Add a patch to fstools that formats the UUID a byte at a time. It is
 meant for fstools upstream.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/system/fstools/Makefile               |  2 +-
- ...-UUID-without-assuming-its-alignment.patch | 35 +++++++++++++++++++
- 2 files changed, 36 insertions(+), 1 deletion(-)
+ ...-UUID-without-assuming-its-alignment.patch | 36 +++++++++++++++++++
+ 2 files changed, 37 insertions(+), 1 deletion(-)
  create mode 100644 package/system/fstools/patches/100-libblkid-tiny-format-a-UUID-without-assuming-its-alignment.patch
 
 diff --git a/package/system/fstools/Makefile b/package/system/fstools/Makefile
-index e7f905f..c9e5245 100644
+index e06d115..3276808 100644
 --- a/package/system/fstools/Makefile
 +++ b/package/system/fstools/Makefile
 @@ -8,7 +8,7 @@
@@ -34,11 +34,12 @@ index e7f905f..c9e5245 100644
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/fstools.git
 diff --git a/package/system/fstools/patches/100-libblkid-tiny-format-a-UUID-without-assuming-its-alignment.patch b/package/system/fstools/patches/100-libblkid-tiny-format-a-UUID-without-assuming-its-alignment.patch
 new file mode 100644
-index 0000000..c0ef764
+index 0000000..ccb494f
 --- /dev/null
 +++ b/package/system/fstools/patches/100-libblkid-tiny-format-a-UUID-without-assuming-its-alignment.patch
-@@ -0,0 +1,35 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
+@@ -0,0 +1,36 @@
++From: Takechi Kiritan <kiritantakechi@gmail.com>
++Date: Sat, 10 Oct 2026 03:01:57 +0800
 +Subject: [PATCH] libblkid-tiny: format a UUID without assuming its alignment
 +
 +blkid_probe_set_uuid_as() read the UUID through an unsigned short
@@ -51,11 +52,11 @@ index 0000000..c0ef764
 +
 +Format the UUID a byte at a time, which gives the same text.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/libblkid-tiny/libblkid-tiny.c
 ++++ b/libblkid-tiny/libblkid-tiny.c
-+@@ -140,13 +140,11 @@
++@@ -140,13 +140,11 @@ int blkid_probe_set_utf8label(blkid_prob
 + 
 + int blkid_probe_set_uuid_as(blkid_probe pr, unsigned char *uuid, const char *name)
 + {

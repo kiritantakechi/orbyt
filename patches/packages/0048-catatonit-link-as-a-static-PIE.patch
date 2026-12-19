@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: kiritantakechi <kiritantakechi@gmail.com>
+From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Mon, 14 Dec 2026 17:40:00 +0800
 Subject: [PATCH] catatonit: link as a static PIE
 
@@ -12,12 +12,12 @@ OpenWrt's GCC links libgcc_s unless -static or -static-libgcc is given,
 and -static-pie is neither, so the package passes -static-libgcc:
 without it the check finds no static PIE and catatonit links as before.
 
-Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  utils/catatonit/Makefile                      |  6 ++-
- ...-a-static-PIE-where-the-compiler-can.patch | 42 +++++++++++++++++++
- 2 files changed, 47 insertions(+), 1 deletion(-)
+ ...-a-static-PIE-where-the-compiler-can.patch | 43 +++++++++++++++++++
+ 2 files changed, 48 insertions(+), 1 deletion(-)
  create mode 100644 utils/catatonit/patches/100-build-link-as-a-static-PIE-where-the-compiler-can.patch
 
 diff --git a/utils/catatonit/Makefile b/utils/catatonit/Makefile
@@ -46,11 +46,12 @@ index 7f2073a..4827b32 100644
    CATEGORY:=Utilities
 diff --git a/utils/catatonit/patches/100-build-link-as-a-static-PIE-where-the-compiler-can.patch b/utils/catatonit/patches/100-build-link-as-a-static-PIE-where-the-compiler-can.patch
 new file mode 100644
-index 0000000..99dbdec
+index 0000000..dda25e4
 --- /dev/null
 +++ b/utils/catatonit/patches/100-build-link-as-a-static-PIE-where-the-compiler-can.patch
-@@ -0,0 +1,42 @@
-+From: kiritantakechi <kiritantakechi@gmail.com>
+@@ -0,0 +1,43 @@
++From: Takechi Kiritan <kiritantakechi@gmail.com>
++Date: Mon, 14 Dec 2026 17:40:00 +0800
 +Subject: [PATCH] build: link as a static PIE where the compiler can
 +
 +catatonit links with -all-static: a static program, at a fixed address.
@@ -60,7 +61,7 @@ index 0000000..99dbdec
 +where the compiler can (GCC 8 and later, with a C library that has
 +rcrt1.o), and a static program as before otherwise.
 +
-+Signed-off-by: kiritantakechi <kiritantakechi@gmail.com>
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
 +--- a/configure.ac
 ++++ b/configure.ac
