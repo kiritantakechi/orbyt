@@ -20,6 +20,6 @@
 
 ## 3. Verification
 
-- [ ] 3.1 CI on the branch: the build, every suite on both boards, and the run's row in docs/ci.md.
+- [x] 3.1 CI on the branch: the build, every suite on both boards, and the run's row in docs/ci.md.
 
   Verify: the pull request's build and check runs pass.
