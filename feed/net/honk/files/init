@@ -28,7 +28,7 @@ USE_PROCD=1
 # restart a running honk onto it and off it, and leave a stopped one stopped
 # (move_state).
 #
-# honk starts at boot while this script is enabled, as daeuniverse's LuCI page
+# honk starts at boot while this script is enabled, as the proxy's page
 # switches it, and it is the proxy's backend (/etc/config/orbyt-proxy). The
 # image ships it disabled, and an upgrade keeps its rc.d links
 # (/lib/upgrade/keep.d/honk).

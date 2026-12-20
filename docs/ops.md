@@ -105,13 +105,17 @@ allowed_hosts = ["proxy.example.com"]
 
 ### The proxy's backend
 
-One backend runs the proxy at a time: honk, the default, or sing-box (sing-box-backend). `option backend` of `/etc/config/orbyt-proxy` selects it, on the router alone: the model names no backend, and a push keeps the selection. A backend not selected refuses to start, saying so in the log (`logread -e sing-box`). To switch, on the router:
+One backend runs the proxy at a time: honk, the default, or sing-box (sing-box-backend). `option backend` of `/etc/config/orbyt-proxy` selects it, on the router alone: the model names no backend, and a push keeps the selection. A backend not selected refuses to start, saying so in the log (`logread -e sing-box`). To switch, use Services → Proxy's switch, which asks first and names the nodes the other backend leaves out, or on the router:
 
 ```sh
 orbyt-proxy use sing-box   # or: orbyt-proxy use honk
 ```
 
 It renders the model for the new backend first, and changes nothing if that fails, naming why; then it selects the new backend, and, if the proxy was on, stops and disables the old one and enables and starts the new. Every node the new backend cannot dial is named as it renders. The two behave alike wherever they can: the same nodes and groups, rules, DNS, lifelines and fallback to direct. Where they differ: sing-box takes a connection whose way a rule decides by its name, direct ones too, into its user space, where honk keeps a direct one in the kernel; its reload ends proxied connections; a `urltest` group whose nodes are all down keeps its first, so its connections fail where honk's take the group's `fallback`. A crashed sing-box leaves nothing that sends traffic to it: its wrapper removes its table and routing rules, and procd starts it again 5 s later.
+
+### The proxy's page
+
+Services → Proxy shows the proxy whichever backend runs it: whether it holds the traffic, the backend (honk marked experimental), the model's subscriptions with their nodes and when each was fetched, the nodes the backend leaves out, a link to the backend's own web UI under the API's address, and the last lines of the proxy's log. It starts, stops and restarts the backend, turns its start at boot on and off, fetches every subscription now (`orbyt-proxy update --all`, where the hourly update fetches those that are due), and switches the backend. It changes nothing of the model, which is the push's. `orbyt-proxy status` prints what it shows of the model, as JSON, without a subscription's address, a share link or the token. The engine's runs that fetch or switch, the page's, cron's and a push's, run one at a time, each waiting for the one before; while one runs, or the backend's service acts, the page shows the proxy busy and refuses what would run beside it.
 
 ## Pushing
 

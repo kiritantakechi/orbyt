@@ -1,6 +1,6 @@
 # upstream.lock
 
-`upstream.lock` pins the four upstream repositories the build uses: openwrt, packages, luci, and daeuniverse's OpenWrt feed (`daeuniverse`), which provides honk's LuCI pages. Each line is one repository, with five whitespace-separated columns:
+`upstream.lock` pins the three upstream repositories the build uses: openwrt, packages and luci. Each line is one repository, with five whitespace-separated columns:
 
 ```
 <name> <git-url> <commit-sha> <commit-epoch> <bump>
@@ -35,20 +35,20 @@ Why feeds are not fetched by `scripts/feeds update`: if a feed directory already
 just upstream-bump /tmp/pull-request.md
 ```
 
-A `reviewed` source, daeuniverse's feed, whose packages run as root beside honk and which no one else reviews, moves only by name. Read its commits since the pinned one first (`git log -p <sha>..origin/master` in its clone), as `docs/supply-chain/honk.md` does for honk's sources, then move it alone and commit the lock with the description it wrote:
+A `reviewed` source, one whose packages run as root and which no one else reviews, moves only by name; none is marked so now. Read its commits since the pinned one first (`git log -p <sha>..origin/master` in its clone), as `docs/supply-chain/honk.md` does for honk's sources, then move it alone and commit the lock with the description it wrote:
 
 ```sh
-just upstream-bump /tmp/pull-request.md --source daeuniverse
+just upstream-bump /tmp/pull-request.md --source <name>
 ```
 
 ## The other pins
 
-The lock holds the four upstream repositories alone. Dependabot proposes the flake's inputs, the tests' Python packages and the actions (`.github/dependabot.yml`). The rest are pinned by hand:
+The lock holds the three upstream repositories alone. Dependabot proposes the flake's inputs, the tests' Python packages and the actions (`.github/dependabot.yml`). The rest are pinned by hand:
 
 - the sources the feed's packages fetch by tag (honk, einat, bpf-linker, doona, sing-box, the zsh plugins) or by commit (the sing-box dashboard and its colour schemes);
 - pnpm (doona's and the sing-box dashboard's Makefiles);
 - Rust (`patches/packages/*-rust-update-to-*.patch`);
-- the `reviewed` source.
+- a `reviewed` source, against the head of its branch.
 
 `just pin-audit` reports them against upstream. It prints a Markdown table with ours, upstream's newest tag of the same form (a pre-release only for a pin that is one) and the newer tag's date; a pin to a commit, the dashboard's, is compared with the head of its default branch and that commit's date. A pin that follows another is compared with that one, not with its newest release: doona and bpf-linker with what honk's pinned tag names in `.github/ci/pins.env` (they follow honk, `docs/supply-chain/honk.md`), the dashboard's colour schemes with the commit its submodule names at the dashboard's pin, and each package's pnpm with the `packageManager` of its source's `package.json`. The weekly bump runs it after the bump, with `--into` naming the pull request's text: the report is in the run's summary, and below that text when upstream moved. Moving a pin is a pull request of its own, with the review its supply-chain document asks for.
 

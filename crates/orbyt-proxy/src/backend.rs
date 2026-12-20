@@ -3,6 +3,8 @@
 
 use std::{fmt, str::FromStr};
 
+use serde::Serialize;
+
 use crate::{honk, model::Model, nodes::Node, sing_box};
 
 /// A backend of the proxy. Closed: the two the firmware ships.
@@ -21,7 +23,7 @@ pub(crate) struct Rendering {
 }
 
 /// A node a rendering left out, and why.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub(crate) struct LeftOut {
     pub(crate) node: String,
     pub(crate) reason: String,
@@ -33,6 +35,9 @@ pub(crate) struct LeftOut {
 pub(crate) struct UnknownBackend(pub(crate) String);
 
 impl Backend {
+    /// Every backend, the default first.
+    pub(crate) const ALL: [Self; 2] = [Self::Honk, Self::SingBox];
+
     /// The backend as its package, its service and the switch name it.
     pub(crate) const fn name(self) -> &'static str {
         match self {
@@ -58,6 +63,15 @@ impl Backend {
         }
     }
 
+    /// Where the backend's API serves its web UI, when the model's `ui`
+    /// asks for it: honk's doona, sing-box's dashboard.
+    pub(crate) const fn web_ui(self) -> &'static str {
+        match self {
+            Self::Honk => "/ui/",
+            Self::SingBox => "/dashboard/",
+        }
+    }
+
     /// The backend's configuration of `model`, with `nodes`.
     pub(crate) fn render(self, model: &Model, nodes: &[Node]) -> Rendering {
         match self {
@@ -77,7 +91,7 @@ impl FromStr for Backend {
     type Err = UnknownBackend;
 
     fn from_str(text: &str) -> Result<Self, Self::Err> {
-        [Self::Honk, Self::SingBox]
+        Self::ALL
             .into_iter()
             .find(|backend| backend.name() == text)
             .ok_or_else(|| UnknownBackend(text.to_owned()))
@@ -96,7 +110,7 @@ mod tests {
 
     #[test]
     fn names_round_trip() {
-        for backend in [Backend::Honk, Backend::SingBox] {
+        for backend in Backend::ALL {
             assert_eq!(backend.name().parse::<Backend>().unwrap(), backend);
         }
         assert_eq!(

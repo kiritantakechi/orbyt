@@ -3,14 +3,13 @@
 # first, with the host rustc (build-std, admitted by RUSTC_BOOTSTRAP) and
 # bpf-linker, which links the same LLVM; honk-core embeds it (patch 001) and
 # doona, the web UI (D3).
-# daeuniverse's feed has a honk package of its own; this one replaces it.
 
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=honk
 # apk spells the beta prerelease with _beta; HONK_TAG is the upstream tag.
 PKG_VERSION:=0.1.0_beta7
-PKG_RELEASE:=13
+PKG_RELEASE:=14
 HONK_TAG:=v0.1.0-beta.7
 
 PKG_SOURCE:=$(PKG_NAME)-$(patsubst v%,%,$(HONK_TAG)).tar.gz

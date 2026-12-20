@@ -1,7 +1,8 @@
 """firmware/web-pages: the image's own pages in the web interface.
 
 They come as LuCI apps, one for each software they drive and one for
-Orbyt's own tools (luci-apps D1): each app's files, its catalogue, and
+Orbyt's own tools (luci-apps D1), the proxy's for its engine, whichever
+backend runs it (proxy-page D1): each app's files, its catalogue, and
 its backend's grants. The files and the catalogues are read from this
 repository's feed and the grants and the backends' operations from the
 router, called as LuCI's pages call them; every granted operation must
@@ -22,6 +23,7 @@ from orbyt_tests import spec
 from orbyt_tests.device.pages import (
     LUCI_EINAT,
     LUCI_ORBYT,
+    LUCI_ORBYT_PROXY,
     LUCI_TAILSCALE,
     ORBYT_TERMINAL,
     page_answer,
@@ -137,6 +139,7 @@ APPS = (
     ),
     App("tailscale", LUCI_TAILSCALE, "status", frozenset()),
     App("einat", LUCI_EINAT, "status", frozenset({"einat"})),
+    App("orbyt-proxy", LUCI_ORBYT_PROXY, "status", frozenset()),
 )
 BY_SOFTWARE = pytest.mark.parametrize("app", APPS, ids=lambda app: app.software)
 
@@ -205,20 +208,29 @@ def _granted(app: App) -> dict[str, set[str]]:
     }
 
 
+def _names(text: str, name: str) -> bool:
+    """Return whether ``text`` holds ``name`` whole.
+
+    Not as the start of a longer name: luci.orbyt is not in
+    luci.orbyt-proxy, LUCI_ORBYT not in LUCI_ORBYT_PROXY.
+    """
+    return re.search(rf"(?<![\w.-]){re.escape(name)}(?![\w-])", text) is not None
+
+
 def _calling(path: str) -> list[str]:
     """Return the test modules calling ``path`` as a page does.
 
     A module names the object by its constant in device.pages: a
     backend's LUCI_<SOFTWARE>, a daemon's after its own name.
     """
-    constant = path.upper().replace(".", "_")
+    constant = re.sub(r"[.-]", "_", path.upper())
     texts = (
         module.read_text(encoding="utf-8") for module in TESTS_DIR.glob(TEST_MODULES)
     )
     return [
         text
         for text in texts
-        if constant in text and any(call in text for call in CALLED_AS_A_PAGE)
+        if _names(text, constant) and any(call in text for call in CALLED_AS_A_PAGE)
     ]
 
 
@@ -266,8 +278,8 @@ def test_each_app_is_its_software_s_own(app: App) -> None:
         str(path.relative_to(app.directory)): name
         for path in _files(app)
         for other in others
-        for name in (other.backend, other.package, f"'require {other.software}.")
-        if name in path.read_text(encoding="utf-8")
+        for name in (other.backend, other.package, f"'require {other.software}")
+        if _names(path.read_text(encoding="utf-8"), name)
     }
     assert found == {}
 

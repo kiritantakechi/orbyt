@@ -28,7 +28,6 @@ GROUPS = (
     "patches/openwrt/",
     "patches/packages/",
     "patches/luci/",
-    "patches/daeuniverse/",
     "patches/qemu/",
     "patches/pebble/",
     "feed/",
@@ -43,7 +42,6 @@ OPENWRT_SERIES = (
     "patches/openwrt/",
     "patches/packages/",
     "patches/luci/",
-    "patches/daeuniverse/",
 )
 SUBJECT_LIMIT = 60
 LINE_LIMIT = 75

@@ -76,7 +76,7 @@ for pkg in urngd opkg nginx nginx-ssl nginx-full uwsgi libpcre shortcut-fe natfl
 done
 for pkg in uhttpd ucode luci-base luci-i18n-base-zh-cn zram-swap bash zsh zsh-plugins \
 	kmod-tcp-bbr3 kmod-tcp-bbr kmod-sched-cake bpftool-minimal \
-	honk sing-box sing-box-dashboard orbyt-proxy luci-app-honk einat luci-app-einat qosify luci-app-qosify \
+	honk sing-box sing-box-dashboard orbyt-proxy luci-app-orbyt-proxy einat luci-app-einat qosify luci-app-qosify \
 	kmod-usb-storage-uas kmod-fs-btrfs btrfs-progs podman crun netavark ksmbd-server \
 	kmod-wireguard tailscale luci-app-tailscale prometheus-node-exporter-ucode \
 	orbyt-data orbyt-containers orbyt-metrics luci-app-orbyt; do

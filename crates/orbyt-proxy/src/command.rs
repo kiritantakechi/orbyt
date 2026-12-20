@@ -1,7 +1,8 @@
-//! The five commands.
+//! The six commands.
 
 use std::{
-    io,
+    fs::File,
+    io::{self, Write as _},
     path::{Path, PathBuf},
     process::{Command as Process, ExitStatus},
     time::SystemTime,
@@ -16,6 +17,7 @@ use crate::{
     http::{self, Client, Url},
     model::{self, Model, ModelError, Subscription},
     nodes, output,
+    status::Status,
     subscription::{self, Cache},
 };
 
@@ -23,6 +25,12 @@ use crate::{
 const USER_AGENT: &str = concat!("orbyt-proxy/", env!("CARGO_PKG_VERSION"));
 /// The switch's option, which names the backend.
 const SWITCH: &str = "orbyt-proxy.proxy.backend";
+/// The lock fetch, update and use take, so that one runs at a time
+/// (proxy-page D4): the page's, cron's and a push's. A backend's service
+/// renders without it, as it does while one of them runs; the rendering's
+/// write takes its turn on its directory all the same
+/// ([`output::write_checked`]).
+const LOCK: &str = "/var/lock/orbyt-proxy";
 
 /// Why a command failed.
 #[derive(Debug, thiserror::Error)]
@@ -52,6 +60,10 @@ pub(crate) enum Failure {
     NotInstalled(Backend),
     #[error("cannot select {0}")]
     Switch(Backend, #[source] io::Error),
+    #[error("cannot take orbyt-proxy's lock")]
+    Lock(#[source] io::Error),
+    #[error("cannot print the status")]
+    Print(#[source] io::Error),
 }
 
 /// Runs the command `config` names.
@@ -61,6 +73,21 @@ pub(crate) enum Failure {
 /// When the model is not one, or any part of the command fails.
 pub(crate) fn run(config: &Config) -> Result<(), Failure> {
     let cache = Cache::new(&config.cache);
+    if config.command == Command::Status {
+        let status = Status::of(
+            model::load(&config.model),
+            &cache,
+            selected()?,
+            SystemTime::now(),
+        );
+        return print(&status);
+    }
+    let _lock = match config.command {
+        Command::Fetch { .. } | Command::Update { .. } | Command::Use(_) => {
+            Some(lock(Path::new(LOCK))?)
+        }
+        Command::Check | Command::Render | Command::Status => None,
+    };
     let model = model::load(&config.model)?;
     let backend = || config.backend.map_or_else(selected, Ok);
     let output = |backend: Backend| {
@@ -72,7 +99,8 @@ pub(crate) fn run(config: &Config) -> Result<(), Failure> {
     match (config.command, model) {
         (Command::Use(to), model) => switch(model.as_ref(), &cache, to),
         (Command::Check, None) => Err(Failure::NoModel(config.model.clone())),
-        (Command::Fetch { .. } | Command::Render | Command::Update, None) => {
+        (Command::Status, _) => unreachable!("status returned above"),
+        (Command::Fetch { .. } | Command::Render | Command::Update { .. }, None) => {
             log::info!(
                 "{} holds no model: the backend's configuration is not the engine's",
                 config.model.display()
@@ -90,15 +118,40 @@ pub(crate) fn run(config: &Config) -> Result<(), Failure> {
             let backend = backend()?;
             write(&model, &cache, backend, &output(backend)).map(|_| ())
         }
-        (Command::Update, Some(model)) => {
+        (Command::Update { all }, Some(model)) => {
             let backend = backend()?;
-            let fetched = fetch(&model, &cache, false);
+            let fetched = fetch(&model, &cache, all);
             if write(&model, &cache, backend, &output(backend))? {
                 service(backend, "reload")?;
             }
             fetched
         }
     }
+}
+
+/// The lock at `path`, once the run before has let it go: it goes with the
+/// file when the run ends, however it ends.
+fn lock(path: &Path) -> Result<File, Failure> {
+    let file = File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(path)
+        .map_err(Failure::Lock)?;
+    if file.try_lock().is_err() {
+        log::info!("another run of orbyt-proxy goes on: waiting for it");
+        file.lock().map_err(Failure::Lock)?;
+    }
+    Ok(file)
+}
+
+/// Prints `status` as one line of JSON.
+fn print(status: &Status) -> Result<(), Failure> {
+    let mut stdout = io::stdout().lock();
+    serde_json::to_writer(&mut stdout, status)
+        .map_err(io::Error::from)
+        .and_then(|()| writeln!(stdout))
+        .map_err(Failure::Print)
 }
 
 /// The backend /etc/config/orbyt-proxy selects: honk, the default, where
@@ -325,5 +378,35 @@ fn fetch_one(client: &Client, cache: &Cache, subscription: &Subscription) -> boo
             error.report();
             false
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        fs, thread,
+        time::{Duration, Instant},
+    };
+
+    use super::*;
+
+    #[test]
+    fn a_run_waits_for_the_one_before() {
+        let path = std::env::temp_dir().join(format!("orbyt-proxy-lock-{}", std::process::id()));
+        let held = lock(&path).unwrap();
+        let waiting = thread::spawn({
+            let path = path.clone();
+            move || {
+                let asked = Instant::now();
+                let taken = lock(&path).unwrap();
+                drop(taken);
+                asked.elapsed()
+            }
+        });
+        let pause = Duration::from_millis(300);
+        thread::sleep(pause);
+        drop(held);
+        assert!(waiting.join().unwrap() >= pause);
+        fs::remove_file(path).unwrap();
     }
 }

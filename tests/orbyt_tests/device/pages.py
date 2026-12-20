@@ -17,6 +17,7 @@ if TYPE_CHECKING:
 LUCI_ORBYT = "luci.orbyt"
 LUCI_TAILSCALE = "luci.tailscale"
 LUCI_EINAT = "luci.einat"
+LUCI_ORBYT_PROXY = "luci.orbyt-proxy"
 # The object of a software's own daemon that a page calls itself, named
 # after the object: the terminal's, each terminal's own below it by its
 # id (rust-daemons D3).
