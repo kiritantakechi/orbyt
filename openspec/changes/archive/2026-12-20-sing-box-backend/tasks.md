@@ -42,5 +42,5 @@
 
 ## 6. Verification
 
-- [ ] 6.1 CI on the branch: every suite passes on both boards, the `proxy` suite against sing-box among them, and the PR drill's upgraded router equals a fresh install.
-- [ ] 6.2 The run's row in `docs/ci.md`.
+- [x] 6.1 CI on the branch: every suite passes on both boards, the `proxy` suite against sing-box among them, and the PR drill's upgraded router equals a fresh install.
+- [x] 6.2 The run's row in `docs/ci.md`.
