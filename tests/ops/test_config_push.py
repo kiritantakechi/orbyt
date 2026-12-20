@@ -3,8 +3,8 @@
 The module's private repository is config-init's, filled in as an
 administrator fills it: the ISP account, WireGuard's key, the tailnet
 login (a preauth key of the emulated internet's headscale) and a share
-user in the encrypted secrets, honk's test configuration encrypted
-beside them. It is pushed once to the module's router, online and
+user in the encrypted secrets, the proxy's test model encrypted beside
+them. It is pushed once to the module's router, online and
 trusting the emulated internet, over SSH with the harness's key; each
 test pushes what it changed and discards it after.
 """
@@ -36,8 +36,10 @@ from orbyt_tests.services.config import TIME_ZONE, ConfigRepository
 from orbyt_tests.services.datapath import (
     NATIVE_API,
     NATIVE_API_TOKEN,
-    PROXY_CONFIG,
     PROXY_HEALTHCHECK,
+    PROXY_MODEL,
+    PROXY_MODEL_FILE,
+    PROXY_RENDERED,
     wait_proxy,
 )
 from orbyt_tests.services.vpn import HEADSCALE_URL, clear, key_pair, preauth_key
@@ -55,13 +57,13 @@ SHARE_USER = frozendict({"name": "pushed", "password": "pushed-secret-1"})
 ADDED_SHARE_USER = frozendict({"name": "added", "password": "added-secret-2"})
 # An address the LAN cannot come up with (netifd: INVALID_ADDRESS).
 BAD_LAN_ADDRESS = "10.0.0.300/24"
-# The requirement on honk's settings that the firmware sets, and
-# config-push's refusal.
+# The requirement on honk's settings that the firmware sets: the model
+# has no key for them, and refuses one it does not know.
 FIRMWARE_SETTINGS = "Proxy user config cannot set the firmware's settings"
-FIRMWARE_SETTINGS_REFUSAL = (
-    "lan_interface, wan_interface and data_dir are the firmware's"
-)
-SERVICES = ("dropbear", "honk", "network", "qosify", "smb", "system", "tailscale")
+# The file of the proxy's model the tests push: it replaces the
+# skeleton's template, of the same name.
+PROXY_FILE = "proxy"
+SERVICES = ("dropbear", "network", "proxy", "qosify", "smb", "system", "tailscale")
 # The processes the services' reloads restart: honk's, the WAN's pppd,
 # the SMB server's and tailscaled.
 RESTARTED = ("honk-core", "pppd", "ksmbd.mountd", "tailscaled")
@@ -106,7 +108,7 @@ NO_DOCROOT = "/nonexistent"
 # time.
 AHEAD = "orbyt-test-ahead"
 AHEAD_SECONDS = 30
-# A group honk's configuration routes to and no group block declares.
+# A group a rule of the model routes to and no group of it declares.
 MISSING_GROUP = "no-such-group"
 # config-push's line for a service it pushed.
 PUSHED_LINE = re.compile(r"^==> (\S+): pushed$", re.MULTILINE)
@@ -149,7 +151,9 @@ def _state(router: Router) -> dict[str, str]:
     That includes the processes a reload restarts.
     """
     return {
-        "pushed": router.run("cat /etc/orbyt-config/* /etc/honk/* | sha256sum"),
+        "pushed": router.run(
+            "cat /etc/orbyt-config/* /etc/orbyt-proxy/* /etc/honk/* | sha256sum"
+        ),
         "uci": router.run("uci export | sha256sum"),
         **{name: router.run(f"pidof {name} || true") for name in RESTARTED},
     }
@@ -200,14 +204,14 @@ def _assert_put_back(result: subprocess.CompletedProcess[str], name: str) -> Non
     assert "the previous one is back" in result.stderr, result.stderr
 
 
-def _refused(pushed: Pushed, config: str) -> subprocess.CompletedProcess[str]:
-    """Push honk's configuration as ``config``; assert it is refused.
+def _refused(pushed: Pushed, model: str) -> subprocess.CompletedProcess[str]:
+    """Push the proxy's model as ``model``; assert it is refused.
 
     The push must fail and change nothing.
     """
     router = pushed.router
     before = _state(router)
-    pushed.repository.write_proxy("config", config)
+    pushed.repository.write_proxy(PROXY_FILE, model)
     try:
         result = pushed.push()
     finally:
@@ -217,8 +221,8 @@ def _refused(pushed: Pushed, config: str) -> subprocess.CompletedProcess[str]:
     return result
 
 
-def _proxy_sha256(router: Router) -> str:
-    return router.run("sha256sum /etc/honk/config.dae | cut -d' ' -f1")
+def _proxy_model_sha256(router: Router) -> str:
+    return router.run(f"sha256sum {PROXY_MODEL_FILE} | cut -d' ' -f1")
 
 
 @pytest.fixture(scope="module")
@@ -264,7 +268,7 @@ def pushed(
         template.write_text(
             named(template.read_text(encoding="utf-8")), encoding="utf-8"
         )
-    repository.write_proxy("config", PROXY_CONFIG)
+    repository.write_proxy(PROXY_FILE, PROXY_MODEL)
     repository.commit("the router's configuration")
     result = Pushed(online, repository, harness_key, private)
     first = result.push()
@@ -315,8 +319,9 @@ def test_no_secret_in_the_history(pushed: Pushed, tmp_path: Path) -> None:
     "Syntax error in the proxy config",
 )
 def test_a_proxy_syntax_error_changes_nothing(pushed: Pushed) -> None:
-    result = _refused(pushed, PROXY_CONFIG.replace("routing {", "routing {{", 1))
-    assert "honk does not accept the configuration" in result.stderr
+    result = _refused(pushed, PROXY_MODEL.replace("[route]", "[route", 1))
+    assert f"{PROXY_FILE}.toml is no part of a model" in result.stderr
+    assert "TOML parse error" in result.stderr
     assert "is unchanged" in result.stderr
     assert pushed.router.returncode(f"test -e {UPLOAD}") != 0
 
@@ -326,12 +331,12 @@ def test_a_proxy_syntax_error_changes_nothing(pushed: Pushed) -> None:
     "Validate before changing the device",
     "Configuration the proxy would refuse",
 )
-def test_a_configuration_honk_refuses_changes_nothing(pushed: Pushed) -> None:
-    # It parses, and names a group no group block declares.
-    result = _refused(pushed, PROXY_CONFIG.replace("-> proxy", f"-> {MISSING_GROUP}"))
-    assert "honk does not accept the configuration" in result.stderr
-    # honk's reason, by its code: its check names no value.
-    assert "error[unknown-routing-target]" in result.stderr
+def test_a_model_the_engine_refuses_changes_nothing(pushed: Pushed) -> None:
+    # It parses, and routes to a group the model does not declare.
+    model = PROXY_MODEL.replace('to = "proxy"', f'to = "{MISSING_GROUP}"', 1)
+    result = _refused(pushed, model)
+    assert f'"{MISSING_GROUP}" is no group, direct or block' in result.stderr
+    assert "the model does not render for honk" in result.stderr
 
 
 @spec(CAPABILITY, "Repeatable push results", "Repeated push")
@@ -345,10 +350,10 @@ def test_a_repeated_push_restarts_nothing(pushed: Pushed) -> None:
     assert _state(router) == before
 
 
-@spec(CAPABILITY, "The network and honk pushed first", "A push of every service")
-def test_the_network_and_honk_are_pushed_first(pushed: Pushed) -> None:
+@spec(CAPABILITY, "The network and the proxy pushed first", "A push of every service")
+def test_the_network_and_the_proxy_are_pushed_first(pushed: Pushed) -> None:
     order = PUSHED_LINE.findall(pushed.first)
-    assert order[:2] == ["network", "honk"], order
+    assert order[:2] == ["network", "proxy"], order
     assert order[2:] == sorted(order[2:]), order
     # The WAN was up for the services after them: the certificate the
     # fixture waited for among them.
@@ -551,8 +556,10 @@ def test_secrets_on_the_device_are_root_s(pushed: Pushed) -> None:
     # group nor others write to it.
     mode, _, owner = router.run("ls -ldn /var/run/").split()[:3]
     assert (owner, mode[5], mode[8]) == ("0", "-", "-"), (mode, owner)
-    files = router.run("ls /etc/honk/*").split()
+    files = router.run("ls /etc/orbyt-proxy/* /etc/honk/*").split()
     assert {router.listed(file)[0] for file in files} == {ROOT_ONLY[0]}
+    for directory in ("/etc/orbyt-proxy", "/etc/honk"):
+        assert router.run(f"ls -ldn {directory}").split()[0] == ROOT_ONLY[1]
     # Tailscale's key served its login, which tailscaled keeps: it went.
     assert router.returncode(f"[ -e {TAILSCALE_KEY} ]") != 0
     # The key reaches tailscale in its file, and no command line sampled
@@ -677,9 +684,9 @@ def test_a_daemon_restarting_by_itself_fails_no_push(pushed: Pushed) -> None:
     router, repository = pushed.router, pushed.repository
     service = {"name": FLAPPING, "instances": {"flapping": FLAPPING_INSTANCE}}
     router.run(f"ubus call service set {shlex.quote(json.dumps(service))}")
-    # honk's push restarts honk, and waits until every other daemon ran
-    # on unrestarted: the flapping one never does.
-    repository.write_proxy("config", f"{PROXY_CONFIG}# Pushed again.\n")
+    # The proxy's push restarts honk, and waits until every other daemon
+    # ran on unrestarted: the flapping one never does.
+    repository.write_proxy(PROXY_FILE, f"{PROXY_MODEL}# Pushed again.\n")
     try:
         result = pushed.push()
     finally:
@@ -687,7 +694,7 @@ def test_a_daemon_restarting_by_itself_fails_no_push(pushed: Pushed) -> None:
         repository.discard()
         restored = pushed.push()
     assert result.returncode == 0, result.stderr
-    assert "honk: pushed" in result.stderr, result.stderr
+    assert "proxy: pushed" in result.stderr, result.stderr
     assert f"{FLAPPING}/flapping: restarting by themselves" in result.stderr, (
         result.stderr
     )
@@ -709,15 +716,18 @@ def test_a_honk_that_was_off_is_put_back_off(pushed: Pushed) -> None:
         f"cp {PROXY_HEALTHCHECK} {PROXY_HEALTHCHECK}.real && printf '%s\\n' '#!/bin/sh'"
         f" '/etc/init.d/honk enabled || exit 0' 'exit 1' >{PROXY_HEALTHCHECK}"
     )
-    pushed.repository.write_proxy("config", f"{PROXY_CONFIG}# Pushed again.\n")
+    rendered = router.run(f"sha256sum {PROXY_RENDERED}")
+    pushed.repository.write_proxy(PROXY_FILE, f"{PROXY_MODEL}# Pushed again.\n")
     try:
         result = pushed.push()
-        _assert_put_back(result, "honk")
+        _assert_put_back(result, "proxy")
         assert router.returncode("/etc/init.d/honk enabled") != 0
         assert router.run("pidof honk-core || true") == ""
         assert (
-            _proxy_sha256(router) == hashlib.sha256(PROXY_CONFIG.encode()).hexdigest()
+            _proxy_model_sha256(router)
+            == hashlib.sha256(PROXY_MODEL.encode()).hexdigest()
         )
+        assert router.run(f"sha256sum {PROXY_RENDERED}") == rendered
     finally:
         pushed.repository.discard()
         router.run(
@@ -727,26 +737,29 @@ def test_a_honk_that_was_off_is_put_back_off(pushed: Pushed) -> None:
         wait_proxy(router)
 
 
+def _refused_key(pushed: Pushed, section: str, line: str) -> None:
+    """Push the test model with ``line`` in its table ``section``.
+
+    Assert that the push refuses it, naming the key the model does not
+    know and its file.
+    """
+    model = PROXY_MODEL + NATIVE_API
+    header = f"[{section}]\n"
+    assert header in model, section
+    result = _refused(pushed, model.replace(header, f"{header}{line}\n", 1))
+    key = line.split("=", 1)[0].strip()
+    assert f"unknown field `{key}`" in result.stderr, result.stderr
+    assert f"{PROXY_FILE}.toml is no part of a model" in result.stderr
+
+
 @spec(CAPABILITY, FIRMWARE_SETTINGS, "User config sets lan_interface")
 def test_lan_interface_is_the_firmware_s(pushed: Pushed) -> None:
-    result = _refused(
-        pushed,
-        PROXY_CONFIG.replace("global {\n", "global {\n    lan_interface: br-lan\n", 1),
-    )
-    assert FIRMWARE_SETTINGS_REFUSAL in result.stderr
+    _refused_key(pushed, "general", 'lan_interface = "br-lan"')
 
 
 @spec(CAPABILITY, FIRMWARE_SETTINGS, "User config sets data_dir")
 def test_data_dir_is_the_firmware_s(pushed: Pushed) -> None:
-    result = _refused(
-        pushed,
-        PROXY_CONFIG.replace("global {\n", "global {\n    data_dir: '/etc/honk'\n", 1),
-    )
-    assert FIRMWARE_SETTINGS_REFUSAL in result.stderr
-
-
-# The spellings honk takes a boolean as true in, case aside.
-TRUE_SPELLINGS = ("true", "Yes", "ON", "1")
+    _refused_key(pushed, "general", 'data_dir = "/etc/honk"')
 
 
 @spec(
@@ -754,13 +767,8 @@ TRUE_SPELLINGS = ("true", "Yes", "ON", "1")
     "The proxy's native API only with a token",
     "Native API with password login",
 )
-@pytest.mark.parametrize("spelling", TRUE_SPELLINGS)
-def test_the_native_api_takes_no_password_login(pushed: Pushed, spelling: str) -> None:
-    api = NATIVE_API.replace(
-        f"secret: '{NATIVE_API_TOKEN}'", f"password_auth: {spelling}"
-    )
-    result = _refused(pushed, PROXY_CONFIG + api)
-    assert "native API needs a token" in result.stderr
+def test_the_native_api_takes_no_password_login(pushed: Pushed) -> None:
+    _refused_key(pushed, "api", "password_auth = true")
 
 
 @spec(
@@ -768,13 +776,8 @@ def test_the_native_api_takes_no_password_login(pushed: Pushed, spelling: str) -
     "The proxy's native API only with a token",
     "Native API with configuration writes",
 )
-@pytest.mark.parametrize("spelling", TRUE_SPELLINGS)
-def test_the_native_api_writes_no_configuration(pushed: Pushed, spelling: str) -> None:
-    api = NATIVE_API.replace(
-        "enabled: true\n", f"enabled: true\n        config_write: {spelling}\n", 1
-    )
-    result = _refused(pushed, PROXY_CONFIG + api)
-    assert "configuration writes stay off" in result.stderr
+def test_the_native_api_writes_no_configuration(pushed: Pushed) -> None:
+    _refused_key(pushed, "api", "config_write = true")
 
 
 @spec(
@@ -783,13 +786,11 @@ def test_the_native_api_writes_no_configuration(pushed: Pushed, spelling: str) -
     "Native API with a blank token",
 )
 def test_the_native_api_takes_no_blank_token(pushed: Pushed) -> None:
-    # A real token, then a blank one: honk would take the last.
-    api = NATIVE_API.replace(
-        f"secret: '{NATIVE_API_TOKEN}'",
-        f"secret: '{NATIVE_API_TOKEN}'\n        secret: ' '",
+    model = (PROXY_MODEL + NATIVE_API).replace(
+        f'secret = "{NATIVE_API_TOKEN}"', 'secret = " "'
     )
-    result = _refused(pushed, PROXY_CONFIG + api)
-    assert "its secret is blank" in result.stderr
+    result = _refused(pushed, model)
+    assert "api.secret" in result.stderr, result.stderr
 
 
 @spec(CAPABILITY, "SSH key authentication only", "No SSH key configured")
@@ -958,6 +959,25 @@ def test_a_pod_in_plain_text_is_refused(pushed: Pushed) -> None:
     assert _state(router) == before
 
 
+@spec(CAPABILITY, "Secrets committed encrypted", "The proxy's model in plain text")
+def test_a_proxy_model_in_plain_text_is_refused(pushed: Pushed) -> None:
+    router = pushed.router
+    before = _state(router)
+    (pushed.repository.directory / "proxy" / "rules.toml").write_text(
+        PROXY_MODEL, encoding="utf-8"
+    )
+    try:
+        result = pushed.push()
+    finally:
+        pushed.repository.discard()
+    assert result.returncode != 0
+    assert (
+        "proxy/rules.toml is in plain text: encrypt it as proxy/rules.toml.enc"
+        in result.stderr
+    )
+    assert _state(router) == before
+
+
 @spec(
     CAPABILITY,
     "Configuration persists across A/B upgrades",
@@ -988,7 +1008,9 @@ def test_the_configuration_survives_an_upgrade(
     assert router.run("uci get system.@system[0].zonename") == zone
     assert router.run("date +%z") == offset
     assert router.run("uci get dropbear.@dropbear[0].PasswordAuth") == "off"
-    assert _proxy_sha256(router) == hashlib.sha256(PROXY_CONFIG.encode()).hexdigest()
+    assert (
+        _proxy_model_sha256(router) == hashlib.sha256(PROXY_MODEL.encode()).hexdigest()
+    )
     assert router.returncode("/etc/init.d/honk enabled") == 0
     wait_proxy(router)
     until(

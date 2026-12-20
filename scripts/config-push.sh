@@ -5,28 +5,27 @@
 # with sops into a temporary directory, which goes when the push ends; the uci
 # templates are filled in from them. Each service's new files:
 #   network, ... (one per uci/<config>.uci.tmpl)   uci batches
-#   honk       honk/*.dae.enc, without lan_interface, wan_interface or data_dir
-#              (the firmware's), its native API in token mode alone and never
-#              writing the configuration (honk-datapath D8)
+#   proxy      proxy/*.toml.enc, the proxy's model (proxy-engine D2), which has
+#              no key for what the firmware sets
 #   tailscale  the auth key and the login's options (secrets: tailscale.auth_key,
 #              tailscale.login_server)
 #   smb        the share users (secrets: smb.users)
 #   pods       pods/*.yaml.enc, decrypted, and their .options
 # Everything is validated before the router changes: what reaches the router's
-# shell or its accounts here (the Tailscale login server, the share users'
-# names and passwords), honk's configuration by honk's own check of the entry
-# its service would run, on the router, and every uci batch on a copy of its
-# configuration. Then each service whose files changed since its last push (a
-# hash on the router) is written, reloaded and checked, and put back as it was
-# if it does not come back, which fails the push: the network's first, honk's
-# next, then the others. SSH authenticates with a key only (--identity, or the
-# agent's), and only a router whose host key is the one the repository's
-# known_hosts holds (config-trust) is talked to: a password is never tried, and
-# the workstation's own known hosts and settings count for neither
-# (release-chain-hardening D6). The files are root's alone here and on the
-# router, the decrypted ones in the system's temporary directory, never on a
-# work volume, and the router's copy goes however the push ends
-# (device-integrity D8).
+# shell or its accounts here (the Tailscale login server, the share users' names
+# and passwords), the proxy's model by the engine's checks and honk's of the
+# entry its service would run around what the engine renders, on the router, and
+# every uci batch on a copy of its configuration. Then each service whose files
+# changed since its last push (a hash on the router) is written, reloaded and
+# checked, and put back as it was if it does not come back, which fails the
+# push: the network's first, the proxy's next, then the others. SSH
+# authenticates with a key only (--identity, or the agent's), and only a router
+# whose host key is the one the repository's known_hosts holds (config-trust) is
+# talked to: a password is never tried, and the workstation's own known hosts
+# and settings count for neither (release-chain-hardening D6). The files are
+# root's alone here and on the router, the decrypted ones in the system's
+# temporary directory, never on a work volume, and the router's copy goes
+# however the push ends (device-integrity D8).
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
@@ -92,59 +91,18 @@ mkdir -p "${new}"
 sops decrypt --output-type json "${config}/secrets/secrets.enc.yaml" >"${scratch}/secrets.json" ||
 	die "cannot decrypt the secrets (is the age key in \$SOPS_AGE_KEY_FILE?)"
 
-for encrypted in "${config}"/honk/*.dae.enc; do
-	[ -e "${encrypted}" ] || continue
-	mkdir -p "${new}/honk"
-	name=${encrypted##*/}
-	sops decrypt --input-type binary --output-type binary "${encrypted}" >"${new}/honk/${name%.enc}" ||
-		die "cannot decrypt honk/${name}"
+# The proxy's model holds its subscriptions, nodes and token: it is committed
+# encrypted, as the Pods are.
+for plain in "${config}"/proxy/*.toml; do
+	[ ! -e "${plain}" ] || die "proxy/${plain##*/} is in plain text: encrypt it as proxy/${plain##*/}.enc (docs/ops.md)"
 done
-if [ -d "${new}/honk" ]; then
-	if grep -n -E '^[[:space:]]*(lan_interface|wan_interface|data_dir)[[:space:]]*:' "${new}"/honk/*.dae >&2; then
-		die "honk's lan_interface, wan_interface and data_dir are the firmware's (honk-datapath D4): remove them"
-	fi
-	# The native API's settings, key=value, across the files: its blocks are the
-	# ones named native_api, comments go and quotes come off the values, and its
-	# booleans, which honk takes as true, yes, 1 or on and false, no, 0 or off in
-	# any case, are lowercased. Whichever file honk would take a setting from, a
-	# forbidden value anywhere is refused. The router's honk turns password
-	# login, anonymous loopback and configuration writes off whatever the files
-	# say (the firmware's settings, included last); refusing them here says so.
-	awk '
-		{ sub(/(^|[[:space:]])#.*/, "") }
-		/^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*[[:space:]]*\{[[:space:]]*$/ {
-			name = $0; gsub(/[[:space:]{]/, "", name); stack[++depth] = name; next
-		}
-		/^[[:space:]]*}[[:space:]]*$/ { if (depth) depth--; next }
-		depth && stack[depth] == "native_api" && match($0, /^[[:space:]]*[A-Za-z_]+[[:space:]]*:/) {
-			key = $0; sub(/:.*/, "", key); gsub(/[[:space:]]/, "", key)
-			value = $0; sub(/^[^:]*:[[:space:]]*/, "", value); sub(/[[:space:]]+$/, "", value)
-			gsub(/^["\047]|["\047]$/, "", value)
-			if (key ~ /^(enabled|password_auth|allow_anonymous_loopback|config_write)$/)
-				value = tolower(value)
-			print key "=" value
-		}
-	' "${new}"/honk/*.dae >"${scratch}/native-api"
-	# The booleans some file sets in a spelling other than false's, by name.
-	on=$(grep -E '^(enabled|password_auth|allow_anonymous_loopback|config_write)=' "${scratch}/native-api" |
-		grep -Evx '[a-z_]+=(false|no|0|off)' | cut -d= -f1 | LC_ALL=C sort -u | tr '\n' ' ')
-	for key in password_auth allow_anonymous_loopback; do
-		case " ${on}" in
-			*" ${key} "*) die "honk's native API needs a token (secret), not ${key}: password login lets its first visitor create the administrator" ;;
-			*) ;;
-		esac
-	done
-	case " ${on}" in
-		*" config_write "*) die "honk's native API: configuration writes stay off, as the configuration's canonical copy is this repository (honk-datapath D8)" ;;
-		*) ;;
-	esac
-	! grep -Eq '^secret=[[:space:]]*$' "${scratch}/native-api" ||
-		die "honk's native API: its secret is blank; set a token or remove the setting"
-	case " ${on}" in
-		*" enabled "*) grep -q '^secret=' "${scratch}/native-api" || die "honk's native API needs a token: set its secret" ;;
-		*) ;;
-	esac
-fi
+for encrypted in "${config}"/proxy/*.toml.enc; do
+	[ -e "${encrypted}" ] || continue
+	mkdir -p "${new}/proxy"
+	name=${encrypted##*/}
+	sops decrypt --input-type binary --output-type binary "${encrypted}" >"${new}/proxy/${name%.enc}" ||
+		die "cannot decrypt proxy/${name}"
+done
 
 # The uci templates: comments and blank lines go, and @path@ is the secret at
 # that path, quoted for uci.
@@ -191,7 +149,7 @@ if [ -n "${users}" ]; then
 	mkdir -p "${new}/smb"
 	printf '%s\n' "${users}" >"${new}/smb/users"
 fi
-# A Pod may hold secrets: it is committed encrypted, as honk's files are.
+# A Pod may hold secrets: it is committed encrypted, as the proxy's model is.
 for plain in "${config}"/pods/*.yaml; do
 	[ ! -e "${plain}" ] || die "pods/${plain##*/} is in plain text: encrypt it as pods/${plain##*/}.enc (docs/ops.md)"
 done
@@ -231,8 +189,8 @@ info "the configuration validates"
 router ucode - hashes <"${device}" >"${scratch}/pushed"
 # The services whose files changed since their last push, in the order they are
 # pushed (first-push D1): the network's first, as a new router dials only now,
-# and honk's next, the router's DNS and its route out; then the others, which
-# reach the internet through both, in name order.
+# and the proxy's next, the router's DNS and its route out; then the others,
+# which reach the internet through both, in name order.
 first=
 second=
 others=
@@ -246,7 +204,7 @@ for service in "${new}"/*/; do
 	fi
 	case "${name}" in
 		network) first="${name} " ;;
-		honk) second="${name} " ;;
+		proxy) second="${name} " ;;
 		*) others="${others}${name} " ;;
 	esac
 done

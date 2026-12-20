@@ -32,8 +32,8 @@ from orbyt_tests.sandbox.net import DIRECT_TARGET, ROUTER_ADDRESS
 from orbyt_tests.services import app
 from orbyt_tests.services.datapath import (
     NATIVE_API,
-    PROXY_CONFIG,
     PROXY_LAN_L2,
+    PROXY_MODEL,
     hooks,
     native_api,
     proxy_start,
@@ -46,7 +46,7 @@ if TYPE_CHECKING:
 
 CAPABILITY = "network/dns"
 PROXY_DNS_PORT = 5353
-DNS_CONFIG = PROXY_CONFIG + NATIVE_API
+DNS_MODEL = PROXY_MODEL + NATIVE_API
 # What a DNS server answers for a name that does not exist (RFC 1035).
 NAME_ERROR = 3
 # dnsmasq's configuration as its package ships it, as an earlier
@@ -84,14 +84,14 @@ pytestmark = pytest.mark.usefixtures("internet_zone")
 @pytest.fixture(scope="module", autouse=True)
 def proxy_with_api(proxy: Online) -> None:
     """Run honk with its native API, to read its DNS cache."""
-    proxy_start(proxy.router, DNS_CONFIG)
+    proxy_start(proxy.router, DNS_MODEL)
 
 
 @pytest.fixture
 def proxy_restored(proxy: Online) -> Iterator[Online]:
     """Start honk again after a test that stops it."""
     yield proxy
-    proxy_start(proxy.router, DNS_CONFIG)
+    proxy_start(proxy.router, DNS_MODEL)
 
 
 @spec(CAPABILITY, "dnsmasq remains the LAN DNS server", "Query a local hostname")

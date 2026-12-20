@@ -3,7 +3,7 @@
 Here they are as the tests drive them.
 
 ``ConfigRepository.create`` runs scripts/config-init.sh with an age key
-of the test's own. Its secrets, honk's configuration and uci templates
+of the test's own. Its secrets, the proxy's model and uci templates
 are then written the way an administrator does, sops encrypting each
 file for the recipient in .sops.yaml, and ``push`` runs
 scripts/config-push.sh against the router. ``batch`` is what the push
@@ -135,8 +135,8 @@ class ConfigRepository:
         )
 
     def write_proxy(self, name: str, text: str) -> None:
-        """Replace a file of honk's configuration."""
-        self._encrypt(f"honk/{name}.dae.enc", text.encode())
+        """Replace a file of the proxy's model, ``name``.toml."""
+        self._encrypt(f"proxy/{name}.toml.enc", text.encode())
 
     def template(self, config: str) -> Path:
         """Return the uci template of ``config``, a plain file."""

@@ -4,8 +4,8 @@
 session at the ISP, its WAN address, the LAN clients with their
 addresses, and a redial. The rest reads the datapath's state on the
 router: which programs sit on which tc hook of a device (``hooks``,
-``wan_holds``), and the configuration the transparent proxy, honk, runs
-with in the tests.
+``wan_holds``), and the proxy's model, from which honk's configuration
+is rendered, in the tests.
 """
 
 import ipaddress
@@ -165,15 +165,24 @@ IFACE_HOTPLUG = "/sbin/hotplug-call iface"
 # handlers as soon as the last ones end.
 QUIET_POLLS = 3
 
-# honk in the tests: the socks5 exit on the emulated internet is the
-# only node; PROXIED_TARGET goes through it, and so does the Releases
-# stand-in, as GitHub does for an administrator whose ISP reaches it
-# badly (r4s-release-pipeline D4); everything else goes direct. DNS goes
-# to the resolver the ISP hands out. Debug logging leaves the most for a
-# failed test's report. honk drops new flows to a node its health check
-# finds dead, so the check asks the emulated internet's HTTP server
-# through the node rather than a public URL it does not serve.
+# The proxy in the tests: the socks5 exit on the emulated internet is
+# the only node; PROXIED_TARGET goes through it, and so does the
+# Releases stand-in, as GitHub does for an administrator whose ISP
+# reaches it badly (r4s-release-pipeline D4); everything else goes
+# direct. DNS goes to the resolver the ISP hands out. Debug logging
+# leaves the most for a failed test's report. honk drops new flows to a
+# node its health check finds dead, so the check asks the emulated
+# internet's HTTP server through the node rather than a public URL it
+# does not serve.
 PROXIED = (*PROXIED_TARGET, RELEASES[1])
+# The proxy's model on the router (proxy-engine D2), the file the tests
+# write it to, its engine, and honk's configuration as rendered.
+PROXY_MODEL_DIR = "/etc/orbyt-proxy"
+PROXY_MODEL_FILE = f"{PROXY_MODEL_DIR}/proxy.toml"
+PROXY_ENGINE = "/usr/bin/orbyt-proxy"
+PROXY_RENDERED = "/etc/honk/config.dae"
+# The model's own node: the socks5 exit.
+PROXY_EXIT = f"socks5://{PROXY[0]}:{PROXY_PORT}#exit"
 
 
 # The honk release the package pins, as honk names it: its tag without
@@ -183,23 +192,19 @@ PROXY_RELEASE = feed_variable("net/honk", "HONK_TAG").removeprefix("v")
 NAT_RELEASE = feed_variable("net/einat", "PKG_VERSION")
 
 
-# honk's native API in the tests: token mode, as config-push lets it be,
-# on every address of the router; the zones' input policies leave it to
-# the LAN.
+# honk's native API in the tests, the model's api: token mode, the only
+# one the model has, on every address of the router; the zones' input
+# policies leave it to the LAN.
 NATIVE_API_PORT = 9527
 # The status native_api returns for no answer at all, which curl prints
 # as 000.
 NO_ANSWER = 0
 NATIVE_API_TOKEN = "orbyt-test-native-api-token-0123456789"  # noqa: S105 # the tests' own
 NATIVE_API = f"""
-experimental {{
-    native_api {{
-        enabled: true
-        listen: '0.0.0.0:{NATIVE_API_PORT}'
-        secret: '{NATIVE_API_TOKEN}'
-        ui: 'embedded'
-    }}
-}}
+[api]
+listen = "0.0.0.0:{NATIVE_API_PORT}"
+secret = "{NATIVE_API_TOKEN}"
+ui = true
 """
 
 
@@ -215,62 +220,57 @@ QUEUE_OWNED = (
 )
 
 
-def proxy_config(
+def proxy_model(
     proxied: Sequence[str] = PROXIED,
     domains: Sequence[str] = (),
     *,
     fallback: str = "direct",
+    nodes: Sequence[str] = (PROXY_EXIT,),
+    subscriptions: Mapping[str, str] = frozendict(),
 ) -> str:
-    """Return honk's test configuration, proxying ``proxied``.
+    """Return the proxy's test model, proxying ``proxied``.
 
     ``proxied`` (addresses) go through the proxy.
     ``domains`` (and their subdomains) go through the proxy too. A
     domain rule leaves the route of a new direct UDP flow open until
     honk has seen its first packet, which waits in honk's queue
     (NFQUEUE) for honk's decision. The rest goes the ``fallback`` way:
-    "proxy" sends everything through the proxy.
+    "proxy" sends everything through the proxy. The proxy's group
+    holds the own ``nodes`` (share links) and those of the
+    ``subscriptions`` (name to URL).
     """
-    addresses = ", ".join(
-        f"'{address}'" if ":" in address else address for address in proxied
+    sources = "".join(
+        f"\n[[subscription]]\nname = {json.dumps(name)}\nurl = {json.dumps(url)}\n"
+        for name, url in subscriptions.items()
+    ) + "".join(f"\n[[node]]\nlink = {json.dumps(link)}\n" for link in nodes)
+    rules = "".join(
+        f'\n[[route.rule]]\n{key} = {json.dumps(list(values))}\nto = "proxy"\n'
+        for key, values in (("domain_suffix", domains), ("ip", proxied))
+        if values
     )
-    rule = "".join(f"domain(suffix: {domain}) -> proxy\n    " for domain in domains)
-    rule += f"dip({addresses}) -> proxy\n    " if proxied else ""
     return f"""\
-global {{
-    log_level: debug
-    check_interval: 600s
-    tcp_check_url: 'http://{DIRECT_TARGET[0]}:{HTTP_PORT}/'
-    tcp_check_http_method: GET
-}}
+[general]
+log_level = "debug"
+check_interval = "10m"
+check_url = "http://{DIRECT_TARGET[0]}:{HTTP_PORT}/"
+{sources}
+[[group]]
+name = "proxy"
+nodes = [{{}}]
 
-node {{
-    exit: 'socks5://{PROXY[0]}:{PROXY_PORT}'
-}}
+[route]
+final = "{fallback}"
+{rules}
+[dns]
+final = "isp"
 
-group {{
-    proxy {{
-        policy: select
-    }}
-}}
-
-dns {{
-    upstream {{
-        isp: 'udp://{RESOLVER[0]}:{DNS_PORT}'
-    }}
-    routing {{
-        request {{
-            fallback: isp
-        }}
-    }}
-}}
-
-routing {{
-    {rule}fallback: {fallback}
-}}
+[[dns.server]]
+name = "isp"
+address = "udp://{RESOLVER[0]}:{DNS_PORT}"
 """
 
 
-PROXY_CONFIG = proxy_config()
+PROXY_MODEL = proxy_model()
 
 
 def native_api(
@@ -866,14 +866,53 @@ def proxy_on(router: Router, place: str) -> None:
     wait_proxy(router)
 
 
-def proxy_start(router: Router, config: str = PROXY_CONFIG) -> None:
-    """Install ``config`` for honk, then enable and restart honk.
+def proxy_start(router: Router, model: str = PROXY_MODEL) -> None:
+    """Install ``model`` as the proxy's, then enable and restart honk.
 
-    Wait for the restarted honk.
+    The model replaces every file of the model's directory, and the
+    engine renders honk's configuration from it before the restart,
+    failing as it fails. Wait for the restarted honk.
     """
     running = proxy_pid(router)
     router.run(
-        f"umask 077 && printf %s {shlex.quote(config)} >/etc/honk/config.dae"
+        f"rm -f {PROXY_MODEL_DIR}/*.toml"
+        f" && umask 077 && printf %s {shlex.quote(model)} >{PROXY_MODEL_FILE}"
+        f" && {PROXY_ENGINE} render"
+        " && /etc/init.d/honk enable && /etc/init.d/honk restart"
+    )
+    wait_proxy(router, replacing=running)
+
+
+def proxy_rendered(router: Router, model: str | Mapping[str, str]) -> str:
+    """Return honk's configuration as the engine renders ``model``.
+
+    ``model`` is one file's text, or the text of each file by name. The
+    engine renders it in a directory of its own, with honk's check, and
+    leaves the router's model and configuration as they are.
+    """
+    files = {"proxy.toml": model} if isinstance(model, str) else model
+    written = "".join(
+        f' && printf %s {shlex.quote(text)} >"$dir/{name}"'
+        for name, text in files.items()
+    )
+    return router.run(
+        f"dir=$(mktemp -d) && umask 077{written}"
+        f' && {PROXY_ENGINE} --model "$dir" --output "$dir/out/config.dae" render'
+        ' && cat "$dir/out/config.dae"; status=$?; rm -rf "$dir"; exit $status'
+    )
+
+
+def proxy_start_raw(router: Router, config: str) -> None:
+    """Run honk with ``config``, written on the router, and no model.
+
+    As LuCI's editor writes it: the engine renders nothing while the
+    model's directory holds no model. Enable and restart honk, and wait
+    for the restarted honk.
+    """
+    running = proxy_pid(router)
+    router.run(
+        f"rm -f {PROXY_MODEL_DIR}/*.toml"
+        f" && umask 077 && printf %s {shlex.quote(config)} >{PROXY_RENDERED}"
         " && /etc/init.d/honk enable && /etc/init.d/honk restart"
     )
     wait_proxy(router, replacing=running)

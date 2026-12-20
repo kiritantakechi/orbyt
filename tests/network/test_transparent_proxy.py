@@ -1,20 +1,22 @@
 """network/transparent-proxy: honk on the LAN side and the WAN.
 
 honk splits traffic by rule into direct and proxied, the LAN's and the
-router's own. It runs with the test configuration
-(orbyt_tests.services.datapath.PROXY_CONFIG): the socks5 exit on the
-emulated internet is its only node, PROXIED_TARGET goes through it,
-everything else goes direct. The router's lifelines go direct under a
-configuration that proxies everything.
+router's own. It runs with the configuration the engine renders from
+the test model (orbyt_tests.services.datapath.PROXY_MODEL): the socks5
+exit on the emulated internet is its only node, PROXIED_TARGET goes
+through it, everything else goes direct. The router's lifelines go
+direct under a configuration that proxies everything.
 """
 
 import ipaddress
 import json
 import re
+import shlex
 import signal
 import subprocess
 import sys
 import time
+import tomllib
 from contextlib import contextmanager
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, cast
@@ -35,10 +37,12 @@ from orbyt_tests.services.datapath import (
     NATIVE_API_PORT,
     NO_ANSWER,
     PROXIED,
-    PROXY_CONFIG,
+    PROXY_ENGINE,
     PROXY_HEALTHCHECK,
     PROXY_HOLDS_WAN,
     PROXY_LAN_L2,
+    PROXY_MODEL,
+    PROXY_MODEL_FILE,
     PROXY_NFQUEUE_TABLE,
     PROXY_PROGRAMS_LEFT,
     PROXY_RELEASE,
@@ -48,9 +52,11 @@ from orbyt_tests.services.datapath import (
     as_lifeline,
     hooks,
     native_api,
-    proxy_config,
+    proxy_model,
     proxy_pid,
+    proxy_rendered,
     proxy_start,
+    proxy_start_raw,
     wait_proxy,
     wan_holds,
 )
@@ -71,8 +77,11 @@ BRIDGE_PORTS = (
     "for root in br-lan podman0;"
     " do ls /sys/class/net/$root/brif 2>/dev/null; done; true"
 )
-# honk's configuration as the image installs it: a template.
-TEMPLATE = "/rom/etc/honk/config.dae"
+# The proxy's model as the image installs it: a template.
+TEMPLATE_DIR = "/rom/etc/orbyt-proxy"
+TEMPLATE = f"{TEMPLATE_DIR}/proxy.toml"
+# The requirement on honk's configuration.
+CONFIGURATION = "Configuration from the proxy's model"
 # The port the WireGuard interface listens on once it is changed.
 MOVED_PORT = WG_PORT + 1
 # The LAN connections to the router that must all be answered: one a
@@ -161,7 +170,7 @@ def proxy_restored(proxy: Online) -> Iterator[Online]:
 @pytest.fixture
 def proxy_everything(proxy_restored: Online) -> Online:
     """Run honk with rules that send every target through the proxy."""
-    proxy_start(proxy_restored.router, proxy_config(fallback="proxy"))
+    proxy_start(proxy_restored.router, proxy_model(fallback="proxy"))
     return proxy_restored
 
 
@@ -435,7 +444,7 @@ def test_the_router_answers_the_lan(
     # dials the router's service itself, the path where honk #456
     # rejected some IPv4 connections.
     online = proxy_restored
-    proxy_start(online.router, proxy_config(domains=domains))
+    proxy_start(online.router, proxy_model(domains=domains))
     client = online.client()
     addresses = online.router_addresses()
     answers = []
@@ -452,11 +461,10 @@ def test_the_router_answers_the_lan(
     assert not unanswered, unanswered
 
 
-@spec(CAPABILITY, "Configuration management", "Save config in LuCI")
-def test_luci_save_hot_reloads(proxy_restored: Online) -> None:
+@spec(CAPABILITY, CONFIGURATION, "A changed model")
+def test_a_changed_model_hot_reloads(proxy_restored: Online) -> None:
     online = proxy_restored
     router = online.router
-    session = router.luci_session()
     pid = proxy_pid(router)
     # A direct flow runs through the reload: pings every 0.1 s, none may
     # be lost, from before the write until a second after the saved
@@ -471,19 +479,15 @@ def test_luci_save_hot_reloads(proxy_restored: Online) -> None:
         encoding="utf-8",
     )
     try:
-        # The edit LuCI makes, then its save: the proxied target now
-        # goes direct as well.
-        config = proxy_config(
+        # The proxied target now goes direct as well. The engine's
+        # hourly update renders the changed model and reloads honk.
+        model = proxy_model(
             [address for address in PROXIED if address not in PROXIED_TARGET]
         )
-        status, reply = router.ubus(
-            session,
-            "file",
-            "write",
-            {"path": "/etc/honk/config.dae", "data": config, "mode": 0o600},
+        router.run(
+            f"umask 077 && printf %s {shlex.quote(model)} >{PROXY_MODEL_FILE}"
+            f" && {PROXY_ENGINE} update"
         )
-        assert status == 0, (status, reply)
-        _init(router, session, "reload")
         until(
             lambda: (
                 online.client().probe("tcp", PROXIED_TARGET[0])["address"]
@@ -505,27 +509,25 @@ def test_luci_save_hot_reloads(proxy_restored: Online) -> None:
     assert hooks(router, "br-lan") == PROXY_LAN_L2
 
 
-@spec(CAPABILITY, "Configuration management", "Inspect the image")
+@spec(CAPABILITY, CONFIGURATION, "Inspect the image")
 def test_image_carries_only_a_template(proxy: Online) -> None:
     router = proxy.router
     assert PROXY_RELEASE in router.run("honk-core --version")
-    template = router.run(f"cat {TEMPLATE}")
-    # What honk reads of it: its comments hold the examples, a node's
-    # share link and a subscription among them.
-    code = (line.split("#", 1)[0].rstrip() for line in template.splitlines())
-    read = "\n".join(line for line in code if line)
-    sections = set(re.findall(r"^(\w+)\s*\{", read, re.MULTILINE))
-    assert sections <= {"global", "node", "group", "dns", "routing"}, sections
-    assert re.search(r"^node\s*\{\s*\}", read, re.MULTILINE), read
-    assert "native_api" not in read
-    assert "secret" not in read
-    # honk takes it as it is, in the entry its service would run it in.
-    assert router.returncode(f"/etc/init.d/honk check {TEMPLATE}") == 0
+    # Its comments hold the examples, a node's share link and a
+    # subscription among them: TOML reads none of them.
+    template = tomllib.loads(router.run(f"cat {TEMPLATE}"))
+    assert not {"subscription", "node", "api"} & template.keys(), template
+    assert router.run(f"ls {TEMPLATE_DIR}").split() == ["proxy.toml"]
+    # The engine renders it, with no subscription fetched, into a
+    # configuration honk's check takes as the service would run it.
+    rendered = proxy_rendered(router, router.run(f"cat {TEMPLATE}"))
+    assert "native_api" not in rendered
+    assert "secret" not in rendered
     # The image ships honk disabled: no rc.d link of its own.
     assert "honk" not in router.run("ls /rom/etc/rc.d")
 
 
-@spec(CAPABILITY, "Configuration management", "Turn the proxy off")
+@spec(CAPABILITY, CONFIGURATION, "Turn the proxy off")
 def test_turning_honk_off_stops_it(proxy_restored: Online) -> None:
     router = proxy_restored.router
     session = router.luci_session()
@@ -625,7 +627,7 @@ def _queued(router: Router) -> int:
 def test_honk_decides_on_through_firewall_reloads(proxy_restored: Online) -> None:
     online = proxy_restored
     router = online.router
-    proxy_start(router, proxy_config(domains=(PROXIED_DOMAIN,)))
+    proxy_start(router, proxy_model(domains=(PROXIED_DOMAIN,)))
     running = proxy_pid(router)
     queued = _queued(router)
     seconds = str(FIREWALL_RELOADS * 10)
@@ -666,7 +668,7 @@ def test_honk_decides_on_through_firewall_reloads(proxy_restored: Online) -> Non
 def test_honk_withstands_a_stream_of_new_flows(proxy_restored: Online) -> None:
     online = proxy_restored
     router = online.router
-    proxy_start(router, proxy_config(domains=(PROXIED_DOMAIN,)))
+    proxy_start(router, proxy_model(domains=(PROXIED_DOMAIN,)))
     running = proxy_pid(router)
     queued = _queued(router)
     online.client().probe(
@@ -796,7 +798,7 @@ def test_every_restart_keeps_honk_pinned(proxy_restored: Online, board: Board) -
 @pytest.fixture
 def native_api_on(proxy_restored: Online) -> Online:
     """Run honk with its native API in token mode, as config-push."""
-    proxy_start(proxy_restored.router, PROXY_CONFIG + NATIVE_API)
+    proxy_start(proxy_restored.router, PROXY_MODEL + NATIVE_API)
     return proxy_restored
 
 
@@ -825,20 +827,22 @@ def test_the_firmware_keeps_the_native_api_in_token_mode(
     proxy_restored: Online,
 ) -> None:
     router = proxy_restored.router
-    # Written on the router, as LuCI's editor writes it: password login,
-    # anonymous loopback and configuration writes beside the token. honk
-    # refuses password login beside a token, and anonymous loopback
-    # beside password login: it runs, with the token alone, because the
-    # firmware's settings turn all three off.
-    api = NATIVE_API.replace(
-        "enabled: true\n",
-        "enabled: true\n"
+    # Written on the router, with no model, as LuCI's editor writes it:
+    # password login, anonymous loopback and configuration writes beside
+    # the token, which the model has no key for. honk refuses password
+    # login beside a token, and anonymous loopback beside password
+    # login: it runs, with the token alone, because the firmware's
+    # settings turn all three off.
+    config = proxy_rendered(router, PROXY_MODEL + NATIVE_API).replace(
+        "        enabled: true\n",
+        "        enabled: true\n"
         "        password_auth: true\n"
         "        allow_anonymous_loopback: true\n"
         "        config_write: true\n",
         1,
     )
-    proxy_start(router, PROXY_CONFIG + api)
+    assert "password_auth" in config, config
+    proxy_start_raw(router, config)
     lan = (proxy_restored.client(), router.address)
     assert native_api(*lan, NATIVE_API_REQUEST)[0] == HTTPStatus.OK
     assert (

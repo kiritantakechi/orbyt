@@ -1,0 +1,9 @@
+#!/bin/sh
+# cron fetches the proxy's subscriptions that are due every hour, and has the
+# backend reload when its configuration changed (proxy-engine D4); the output
+# goes to the system log.
+crontab=/etc/crontabs/root
+touch "${crontab}"
+grep -q orbyt-proxy "${crontab}" || echo '17 * * * * /usr/bin/orbyt-proxy --syslog update' >>"${crontab}"
+/etc/init.d/cron enable
+exit 0

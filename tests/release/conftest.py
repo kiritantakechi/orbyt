@@ -17,7 +17,7 @@ import pytest
 
 from orbyt_tests.sandbox.isp import LOGIN
 from orbyt_tests.services.config import TIME_ZONE, ConfigRepository
-from orbyt_tests.services.datapath import PROXY_CONFIG
+from orbyt_tests.services.datapath import PROXY_MODEL
 from orbyt_tests.services.drill import Drill
 from orbyt_tests.services.vpn import key_pair
 
@@ -121,11 +121,11 @@ def _configuration(workdir: Path) -> tuple[ConfigRepository, dict[str, str]]:
             "cloudflare": {"api_token": "", "tunnel_token": ""},
         }
     )
-    repository.write_proxy("config", PROXY_CONFIG)
+    repository.write_proxy("proxy", PROXY_MODEL)
     for config, template in TEMPLATES.items():
         repository.template(config).write_text(template.lstrip(), encoding="utf-8")
     repository.commit("the drill's configuration")
-    proxy_sha256 = hashlib.sha256(PROXY_CONFIG.encode()).hexdigest()
+    proxy_sha256 = hashlib.sha256(PROXY_MODEL.encode()).hexdigest()
     zone, offset = TIME_ZONE
     return repository, {
         "uci get network.wan.username": user,
@@ -136,7 +136,10 @@ def _configuration(workdir: Path) -> tuple[ConfigRepository, dict[str, str]]:
         "date +%z": offset,
         # SSH by key alone, as the skeleton has it.
         "uci get dropbear.@dropbear[0].PasswordAuth": "off",
-        "sha256sum </etc/honk/config.dae": f"{proxy_sha256}  -",
+        "sha256sum </etc/orbyt-proxy/proxy.toml": f"{proxy_sha256}  -",
+        # honk's configuration, rendered from it at every start: its
+        # one node.
+        "grep -c socks5:// /etc/honk/config.dae": "1",
         # honk is on by its init script's links, which keep.d carries.
         "/etc/init.d/honk enabled && echo enabled": "enabled",
         **TEMPLATES_SET,

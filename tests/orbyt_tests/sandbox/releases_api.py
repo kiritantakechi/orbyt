@@ -6,8 +6,11 @@ certificate: a repository's newest stable release
 (``/repos/<owner>/<repo>/releases``), and each asset at its
 ``browser_download_url``
 (``/<owner>/<repo>/releases/download/<tag>/<asset>``, as on GitHub),
-from the store of ``orbyt_tests.sandbox.releases``. It runs as a daemon
-of the sandbox's inet namespace (``python -m``).
+from the store of ``orbyt_tests.sandbox.releases``. It stands in for a
+proxy provider too, serving each subscription that
+``orbyt_tests.sandbox.subscriptions`` offers at
+``/subscriptions/<name>``. It runs as a daemon of the sandbox's inet
+namespace (``python -m``).
 """
 
 import argparse
@@ -23,6 +26,7 @@ from orbyt_tests.model.data import JSONObject, read_json
 from orbyt_tests.model.outputs import RELEASE_FILE, Release
 from orbyt_tests.sandbox.pki import serve_https
 from orbyt_tests.sandbox.releases import CUT, DOWNLOADS, PUBLISHED
+from orbyt_tests.sandbox.subscriptions import FETCHED_FROM, SUBSCRIPTIONS
 
 if TYPE_CHECKING:
     import socket
@@ -118,8 +122,28 @@ class _Handler(BaseHTTPRequestHandler):
             ).is_file():
                 release = self.root / owner / name / tag
                 self._download(release / asset, release / CUT)
+            case ["subscriptions", name] if (
+                self.root / SUBSCRIPTIONS / name
+            ).is_file():
+                self._subscription(self.root / SUBSCRIPTIONS / name)
             case _:
                 self.send_error(HTTPStatus.NOT_FOUND)
+
+    def _subscription(self, file: Path) -> None:
+        """Answer with a subscription, recording whom from."""
+        with (
+            _RECORDING,
+            file.with_name(f"{file.name}{FETCHED_FROM}").open(
+                "a", encoding="utf-8"
+            ) as record,
+        ):
+            record.write(f"{self.client_address[0]}\n")
+        body = file.read_bytes()
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def _download(self, file: Path, cut_file: Path) -> None:
         with (
