@@ -29,10 +29,13 @@ USE_PROCD=1
 # (move_state).
 #
 # honk starts at boot while this script is enabled, as daeuniverse's LuCI page
-# switches it. The image ships it disabled, and an upgrade keeps its rc.d links
+# switches it, and it is the proxy's backend (/etc/config/orbyt-proxy). The
+# image ships it disabled, and an upgrade keeps its rc.d links
 # (/lib/upgrade/keep.d/honk).
 # shellcheck source=../../../utils/orbyt-data/files/lib/functions/orbyt-data.sh
 . /lib/functions/orbyt-data.sh
+# shellcheck source=../../../utils/orbyt-daemons/files/orbyt-proxy/lib/functions/orbyt-proxy.sh
+. /lib/functions/orbyt-proxy.sh
 # shellcheck source=./honk.sh
 . /lib/functions/honk.sh
 
@@ -86,8 +89,9 @@ write_entry() {
 		# queries to the WAN's resolvers are its DNS while honk's does not
 		# answer; the Tailscale daemon and the tunnel's connector keep it
 		# reachable while the proxy is not. WireGuard, the kernel's, has no
-		# process to name: its packets carry honk's bypass mark instead (wg0's
-		# fwmark, HONK_BYPASS_MARK), which honk lets leave before any rule.
+		# process to name: its packets carry the proxy's bypass mark instead
+		# (wg0's fwmark, ORBYT_PROXY_BYPASS_MARK), which honk lets leave
+		# before any rule.
 		printf 'routing {\n\tdip(geoip: private) && dport(53) -> direct(must)\n'
 		printf '\tpname(udhcpc, odhcp6c, ntpd, dnsmasq) -> direct(must)\n'
 		printf '\tpname(tailscaled, cloudflared) -> direct(must)\n'
@@ -97,7 +101,7 @@ write_entry() {
 		printf 'include {\n\t%s\n\t%s\n}\n' "${file##*/}" "${SETTINGS_NAME}"
 	} >"${run}/${ENTRY_NAME}" || return 1
 	state=$(state_dir "${3:-}")
-	lan=$(printf '%s' "${HONK_LAN}" | sed 's/ /, /g')
+	lan=$(printf '%s' "${ORBYT_PROXY_LAN}" | sed 's/ /, /g')
 	{
 		echo "# Written by /etc/init.d/honk: the firmware's settings."
 		printf 'global {\n'
@@ -127,7 +131,7 @@ write_entry() {
 # shellcheck disable=SC2154 # config_get assigns config_file
 prepare() {
 	config_get config_file config config_file /etc/honk/config.dae
-	/usr/bin/orbyt-proxy --syslog --output "${config_file}" render ||
+	/usr/bin/orbyt-proxy --syslog --backend honk --output "${config_file}" render ||
 		logger -t honk "the proxy's model does not render; the last configuration that did stays"
 	(
 		flock 9
@@ -142,6 +146,7 @@ prepare() {
 }
 
 extra_command "check" "<file>: check a configuration as the service would run it"
+extra_command "holds" "whether honk's programs sit on the WAN"
 extra_command "move_state" "restart a running honk onto the data disk or off it"
 
 # check <configuration file>: honk's check of the entry the service would make
@@ -162,7 +167,20 @@ check() {
 	return "${status}"
 }
 
+# holds: whether honk's programs sit on the WAN, the default route's device, so
+# that the router's own traffic goes by the rules; honk binds it once the
+# default route is there (honk-router-traffic D1).
+holds() {
+	wan=$(honk_wan)
+	honk_holds "${wan}" wan
+}
+
 start_service() {
+	backend=$(orbyt_proxy_backend)
+	if [ "${backend}" != honk ]; then
+		logger -t honk "the proxy's backend is ${backend}: honk does not start"
+		return 1
+	fi
 	config_load "${CONF}"
 	prepare || return 1
 

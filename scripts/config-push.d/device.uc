@@ -3,9 +3,9 @@
 // Usage: ucode - validate | hashes | unsteady | apply <service>   (in /var/run/orbyt-push)
 // config-push uploads each service's new files to /var/run/orbyt-push/new/<service>:
 //  validate      checks them without touching the configuration: the proxy's
-//                model with the engine's own checks and honk's of what the
-//                engine renders from it, the entry honk's service would write
-//                around it (/etc/init.d/honk check), each service's uci batches
+//                model with the engine's own checks and its backend's of what
+//                the engine renders from it, as the backend's service would run
+//                it (/etc/init.d/<backend> check), each service's uci batches
 //                on a copy of /etc/config with changes of their own, and
 //                refuses beside uncommitted changes to the packages they change
 //                (push-isolation D1, D2);
@@ -39,10 +39,12 @@ const TAILSCALE_OPTIONS = `${STATE}/tailscale.options`;
 const TAILSCALE_LOGIN = `${STATE}/tailscale.login`;
 const PODS = '/mnt/data/containers/pods';
 // The proxy's engine, its model and its copies of the subscriptions
-// (proxy-engine D2, D4).
+// (proxy-engine D2, D4), and its backends, one of which runs it
+// (sing-box-backend D2).
 const ENGINE = '/usr/bin/orbyt-proxy';
 const MODEL = '/etc/orbyt-proxy';
 const SUBSCRIPTIONS = '/etc/orbyt-proxy-cache';
+const BACKENDS = [ 'honk', 'sing-box' ];
 const KSMBD_CONF = '/var/etc/ksmbd/ksmbd.conf';
 // The user and group id of every share user.
 const SHARE_ID = '1000';
@@ -142,24 +144,39 @@ function dry_run(name) {
 	return sort(lsdir(`${copy}/changes`) ?? []);
 }
 
-// honk_config(): the file honk's service runs honk with, which the engine
-// renders.
-function honk_config() {
-	return cursor().get('honk', 'config', 'config_file') ?? '/etc/honk/config.dae';
+// backend(): the proxy's backend, which /etc/config/orbyt-proxy selects:
+// honk without one.
+function backend() {
+	return cursor().get('orbyt-proxy', 'proxy', 'backend') ?? 'honk';
 }
 
-// validate(): the validate command: fails, naming why, unless the engine, honk
-// and uci would take every service's new files as they are.
+// backend_config(name): the file the backend's service runs it with, which the
+// engine renders.
+function backend_config(name) {
+	return name == 'honk'
+		? cursor().get('honk', 'config', 'config_file') ?? '/etc/honk/config.dae'
+		: `/etc/${name}/config.json`;
+}
+
+// backends(): the backends this router has.
+function backends() {
+	return filter(BACKENDS, (name) => stat(`/etc/init.d/${name}`));
+}
+
+// validate(): the validate command: fails, naming why, unless the engine, the
+// proxy's backend and uci would take every service's new files as they are.
 function validate() {
 	if (stat(`${NEW}/proxy`)) {
-		if (!stat(ENGINE) || !stat('/etc/init.d/honk'))
-			fail('proxy: this router has no proxy engine; upgrade its firmware first');
+		let name = backend();
+
+		if (!stat(ENGINE) || !stat(`/etc/init.d/${name}`))
+			fail(`proxy: this router has no proxy engine or no ${name}; upgrade its firmware first`);
 
 		// Rendered with the subscriptions as last fetched, beside the push's
-		// copy: the engine writes it once honk's check passes.
-		if (!run(`${ENGINE} --model ${quoted(`${NEW}/proxy`)}` +
-			` --output ${quoted(`${PUSH}/proxy-check/${basename(honk_config())}`)} render`))
-			fail('proxy: the model does not render for honk');
+		// copy: the engine writes it once the backend's check passes.
+		if (!run(`${ENGINE} --model ${quoted(`${NEW}/proxy`)} --backend ${quoted(name)}` +
+			` --output ${quoted(`${PUSH}/proxy-check/${basename(backend_config(name))}`)} render`))
+			fail(`proxy: the model does not render for ${name}`);
 	}
 
 	for (let name in services()) {
@@ -223,10 +240,15 @@ function tailscale_state() {
 function owned(name) {
 	switch (name) {
 	case 'proxy':
-		// The model, the subscriptions as fetched, honk's configuration as
-		// rendered, and honk's start-at-boot switch: its init script's rc.d
-		// links.
-		return [ MODEL, SUBSCRIPTIONS, '/etc/honk', '/etc/rc.d/S99honk', '/etc/rc.d/K01honk' ];
+		// The model, the subscriptions as fetched, and each backend's
+		// configuration as rendered and start-at-boot switch: its init
+		// script's rc.d links.
+		let paths = [ MODEL, SUBSCRIPTIONS ];
+
+		for (let each in BACKENDS)
+			push(paths, `/etc/${each}`, `/etc/rc.d/S99${each}`, `/etc/rc.d/K01${each}`);
+
+		return paths;
 
 	case 'pods':
 		return [ PODS ];
@@ -325,8 +347,9 @@ function write(name) {
 	case 'proxy':
 		// The pushed model replaces the directory's, readable by root alone; a
 		// copy that fails goes. Every subscription is fetched anew, one that
-		// fails keeping its last good copy (proxy-engine D4); then honk's
-		// configuration is rendered, and honk starts at boot from now on.
+		// fails keeping its last good copy (proxy-engine D4); then the
+		// backend's configuration is rendered, and the backend starts at boot
+		// from now on, the other not.
 		if (!run(`rm -rf ${MODEL}.new && mkdir -m 700 ${MODEL}.new && cp ${quoted(files)}/* ${MODEL}.new/` +
 			` && chmod 600 ${MODEL}.new/* && rm -rf ${MODEL} && mv ${MODEL}.new ${MODEL}`)) {
 			run(`rm -rf ${MODEL}.new`);
@@ -337,9 +360,13 @@ function write(name) {
 		if (!run(`${ENGINE} fetch --all`))
 			failed('proxy: a subscription could not be fetched; its last good copy stays');
 
-		return (run(`${ENGINE} --output ${quoted(honk_config())} render`) &&
-			run('/etc/init.d/honk enable')) ||
-			failed('proxy: cannot render honk\'s configuration');
+		let selected = backend();
+		let others = filter(backends(), (other) => other != selected);
+
+		return (run(`${ENGINE} --backend ${quoted(selected)} --output ${quoted(backend_config(selected))} render`) &&
+			run(`/etc/init.d/${selected} enable`) &&
+			length(filter(others, (other) => !run(`/etc/init.d/${other} disable`))) == 0) ||
+			failed(`proxy: cannot render ${selected}'s configuration and switch the proxy to it`);
 
 	case 'pods':
 		return run(`mkdir -p ${quoted(PODS)} && cp ${quoted(files)}/* ${quoted(PODS)}/`) ||
@@ -389,11 +416,15 @@ function write(name) {
 function reload(name) {
 	switch (name) {
 	case 'proxy':
-		// honk runs while it starts at boot: a push turns that on, and putting
-		// back a router where it was off stops honk again.
-		return run('/etc/init.d/honk enabled')
-			? run('/etc/init.d/honk restart')
-			: run('/etc/init.d/honk stop');
+		// A backend runs while it starts at boot: a push turns the selected
+		// one on and the other off, and putting back a router where the
+		// proxy was off stops it again. The backends that stay off stop
+		// first, so that two never run at once.
+		let enabled = filter(backends(), (each) => run(`/etc/init.d/${each} enabled`));
+		let stopped = filter(backends(), (each) => !(each in enabled) && !run(`/etc/init.d/${each} stop`));
+		let restarted = filter(enabled, (each) => !run(`/etc/init.d/${each} restart`));
+
+		return length(stopped) + length(restarted) == 0;
 
 	case 'pods':
 		return !stat(PODS) || run('/etc/init.d/orbyt-containers restart');
@@ -530,7 +561,8 @@ function sharing() {
 function back(name) {
 	switch (name) {
 	case 'proxy':
-		return system('/etc/healthcheck.d/50-honk >/dev/null 2>&1') == 0;
+		return length(filter(backends(),
+			(each) => system(`/etc/healthcheck.d/50-${each} >/dev/null 2>&1`) != 0)) == 0;
 
 	case 'network':
 		return ubus_call('network.interface.lan', 'status')?.up == true;

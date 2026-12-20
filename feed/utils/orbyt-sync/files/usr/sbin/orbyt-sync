@@ -3,9 +3,9 @@
 # Usage: orbyt-sync [--candidate]
 # fetch downloads the newest release of the channel (orbyt-sync.main.channel, or
 # --candidate for pre-releases too) into /mnt/data/repo/.incoming/<tag>, with the
-# router's own traffic, which honk routes by its rules (honk-router-traffic D5):
-# the asset set of the router's device, which upstream names after the board
-# name (board-model D10). Nothing it fetches is trusted: the release
+# router's own traffic, which the proxy routes by its rules (honk-router-traffic
+# D5): the asset set of the router's device, which upstream names after the
+# board name (board-model D10). Nothing it fetches is trusted: the release
 # becomes current only once its manifest's signature verifies with
 # /etc/usign/keys, the manifest is of a build for the router's device and lists
 # its upgrade image and its indexes, these match it, and every index verifies
@@ -27,7 +27,7 @@ REPO="${ORBYT_DATA}/repo"
 FETCH=/usr/libexec/orbyt-sync/fetch
 MANIFEST=/usr/libexec/orbyt-sync/manifest
 LOCK=/var/lock/orbyt-sync.lock
-# How long the first request waits for honk to hold the WAN.
+# How long the first request waits for the proxy to hold the router's traffic.
 DATAPATH_SECONDS=120
 
 die() {
@@ -79,21 +79,26 @@ trap 'rm -rf "${REPO:?}/.incoming"/* "${REPO:?}/.verified" "${tagged}"' EXIT
 mkdir -p "${REPO}/.incoming" "${REPO}/releases"
 # The root of the container earlier releases fetched in.
 rm -rf "${REPO:?}/.root"
-# No request leaves before the datapath that routes it: while honk is enabled,
-# the first waits for honk's programs on the WAN, which honk binds once the
-# default route is there, and none leaves if they do not come.
-if /etc/init.d/honk enabled 2>/dev/null; then
-	# shellcheck source=../../../../../net/honk/files/honk.sh
-	. /lib/functions/honk.sh
-	waited=0
+# No request leaves before the datapath that routes it: while the proxy is on,
+# the first waits for its backend to hold the router's traffic (honk's programs
+# on the WAN, which honk binds once the default route is there; sing-box's TUN
+# and table), and none leaves if it does not.
+if [ -e /lib/functions/orbyt-proxy.sh ]; then
+	# shellcheck source=../../../../orbyt-daemons/files/orbyt-proxy/lib/functions/orbyt-proxy.sh
+	. /lib/functions/orbyt-proxy.sh
 	# shellcheck disable=SC2310 # a predicate: its status is its answer
-	until wan=$(honk_wan) && honk_holds "${wan}" wan; do
-		[ "${waited}" -gt 0 ] || echo "orbyt-sync: waiting for honk to hold the WAN" >&2
-		[ "${waited}" -lt "${DATAPATH_SECONDS}" ] ||
-			die "honk holds no WAN: no release is fetched, the current one stays"
-		sleep 1
-		waited=$((waited + 1))
-	done
+	if orbyt_proxy_enabled; then
+		backend=$(orbyt_proxy_backend)
+		waited=0
+		# shellcheck disable=SC2310 # a predicate: its status is its answer
+		until orbyt_proxy_holds; do
+			[ "${waited}" -gt 0 ] || echo "orbyt-sync: waiting for ${backend} to hold the router's traffic" >&2
+			[ "${waited}" -lt "${DATAPATH_SECONDS}" ] ||
+				die "${backend} holds no traffic: no release is fetched, the current one stays"
+			sleep 1
+			waited=$((waited + 1))
+		done
+	fi
 fi
 "${FETCH}" "${api}" "${repository}" "${channel}" "${device}" "${REPO}/releases" \
 	"${REPO}/.incoming" >"${tagged}" ||

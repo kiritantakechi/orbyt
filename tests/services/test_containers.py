@@ -27,8 +27,8 @@ from orbyt_tests.sandbox.netprobe import HTTP_PORT, PORT
 from orbyt_tests.services import app
 from orbyt_tests.services.datapath import (
     EINAT_PORTS,
-    PROXY_LAN_L2,
-    PROXY_NFQUEUE_TABLE,
+    HONK_LAN_L2,
+    HONK_NFQUEUE_TABLE,
     hooks,
     proxy_pid,
     wait_proxy,
@@ -142,7 +142,7 @@ def test_ruleset_is_fw4_only(pod: Online, lan_host: Netns) -> None:
     router = pod.router
     # fw4's table, and honk's, a datapath component's.
     tables = set(router.run("nft list tables").splitlines())
-    assert tables == {"table inet fw4", f"table {PROXY_NFQUEUE_TABLE}"}
+    assert tables == {"table inet fw4", f"table {HONK_NFQUEUE_TABLE}"}
     ruleset = router.run("nft list ruleset")
     assert "netavark" not in ruleset
     assert "chain forward_podman" in ruleset
@@ -206,7 +206,7 @@ def test_a_container_port_is_exposed_on_the_wan(pod: Online) -> None:
     "Container reaches a proxied target",
 )
 def test_container_reaches_a_proxied_target(pod: Online) -> None:
-    assert hooks(pod.router, "podman0") == PROXY_LAN_L2
+    assert hooks(pod.router, "podman0") == HONK_LAN_L2
     assert _from_container(pod, PROXIED_TARGET[0])["address"] == PROXY[0]
     assert _from_container(pod, DIRECT_TARGET[0])["address"] == pod.wan_address
 

@@ -3,7 +3,7 @@
 use std::{
     collections::HashSet,
     fs, io,
-    net::{IpAddr, SocketAddr},
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -11,15 +11,15 @@ use std::{
 use regex::Regex;
 
 use super::{
-    Api, Dns, DnsRule, DnsTarget, Filter, General, Geodata, Group, IpVersion, LogLevel, Matcher,
-    Model, Names, Network, OwnNode, Policy, Ports, Route, Rule, Server, Source, Subscription,
-    Target, is_name,
+    Api, Dns, DnsAddress, DnsRule, DnsScheme, DnsTarget, Filter, General, Geodata, Group,
+    IpVersion, LogLevel, Matcher, Model, Names, Network, OwnNode, Policy, Ports, Route, Rule,
+    Server, Source, Subscription, Target, is_name,
     raw::{
         RawApi, RawDns, RawDnsRule, RawFilter, RawGeneral, RawGroup, RawMatcher, RawModel, RawNode,
         RawPorts, RawRoute, RawRule, RawServer, RawSubscription,
     },
 };
-use crate::{duration, http::Url, link::Link};
+use crate::{duration, http::Url, link::Link, uri::Uri};
 
 /// A subscription's interval when the model sets none.
 const DAILY: Duration = Duration::from_hours(24);
@@ -30,8 +30,6 @@ const DNS_PORT: u16 = 53;
 /// The shortest API token: 128 bits as hexadecimal is 32 characters, and the
 /// backends warn below 16.
 const SHORTEST_SECRET: usize = 16;
-/// The schemes of a DNS server's address.
-const DNS_SCHEMES: [&str; 7] = ["udp", "tcp", "tcp+udp", "tls", "https", "h3", "quic"];
 /// The query types a DNS rule may name.
 const QUERY_TYPES: [&str; 12] = [
     "a", "aaaa", "any", "cname", "https", "mx", "ns", "ptr", "soa", "srv", "svcb", "txt",
@@ -203,11 +201,16 @@ fn check(raw: RawModel) -> Result<Model, ModelError> {
     let dns = check_dns(dns, &names)?;
     let api = api.map(check_api).transpose()?;
     let geodata = Geodata {
-        via: target(
+        via: match target(
             geodata.via.as_deref().unwrap_or("direct"),
             &names,
             "geodata.via",
-        )?,
+        )? {
+            Target::Block => {
+                return Err(invalid("geodata.via: block downloads nothing".to_owned()));
+            }
+            via @ (Target::Direct | Target::Group(_)) => via,
+        },
     };
     Ok(Model {
         general,
@@ -775,17 +778,8 @@ fn check_dns(raw: RawDns, groups: &HashSet<String>) -> Result<Dns, ModelError> {
         .map(|server| {
             let RawServer { name, address, via } = server;
             let context = format!("dns.server {name:?}");
-            let valid = address
-                .split_once("://")
-                .is_some_and(|(scheme, rest)| DNS_SCHEMES.contains(&scheme) && !rest.is_empty())
-                && is_quotable(&address)
-                && !address.contains(char::is_whitespace);
-            if !valid {
-                return Err(invalid(format!(
-                    "{context}: address {address:?}: one of {} followed by ://",
-                    DNS_SCHEMES.join(", ")
-                )));
-            }
+            let address = dns_address(&address)
+                .map_err(|reason| invalid(format!("{context}: address {address:?}: {reason}")))?;
             let via = match target(
                 via.as_deref().unwrap_or("direct"),
                 groups,
@@ -828,6 +822,118 @@ fn check_dns(raw: RawDns, groups: &HashSet<String>) -> Result<Dns, ModelError> {
     })
 }
 
+/// A DNS server's address, parsed whole (sing-box-backend D7); the error
+/// says what is wrong with it.
+fn dns_address(text: &str) -> Result<DnsAddress, String> {
+    let schemes = || {
+        DnsScheme::ALL
+            .iter()
+            .map(|scheme| scheme.as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let uri = Uri::parse(text)
+        .filter(|_| !text.contains(['#', '@']) && is_quotable(text))
+        .filter(|_| !text.contains(char::is_whitespace))
+        .ok_or_else(|| format!("one of {} followed by :// and a host", schemes()))?;
+    let scheme = DnsScheme::ALL
+        .into_iter()
+        .find(|scheme| scheme.as_str() == uri.scheme())
+        .ok_or_else(|| format!("the scheme is none of {}", schemes()))?;
+    let host = uri.host();
+    let valid_host = if host.contains(':') {
+        host.parse::<Ipv6Addr>().is_ok() && text.contains('[')
+    } else {
+        host.parse::<Ipv4Addr>().is_ok() || is_host_name(host)
+    };
+    if !valid_host {
+        return Err(format!(
+            "{host:?} is no address or name (an IPv6 address goes in brackets)"
+        ));
+    }
+    let port = uri
+        .port_text()
+        .map(|port| {
+            port.parse::<u16>()
+                .ok()
+                .filter(|&port| port != 0)
+                .ok_or_else(|| format!("{port:?} is no port"))
+        })
+        .transpose()?;
+    let path = match uri.path() {
+        "" => None,
+        path if scheme.is_http() => Some(path.to_owned()),
+        _ => return Err("a path goes with https and h3".to_owned()),
+    };
+    let mut tls_server_name = None;
+    for (name, value) in uri.pairs() {
+        match name {
+            "tls_server_name" if scheme.is_tls() && is_host_name(value) => {
+                tls_server_name = Some(value.to_owned());
+            }
+            "tls_server_name" if scheme.is_tls() => {
+                return Err(format!("tls_server_name {value:?} is no name"));
+            }
+            "tls_server_name" => {
+                return Err("tls_server_name goes with tls, https, h3 and quic".to_owned());
+            }
+            other => return Err(format!("{other:?} is no setting of a DNS server")),
+        }
+    }
+    Ok(DnsAddress {
+        scheme,
+        host: host.to_owned(),
+        port,
+        path,
+        tls_server_name,
+    })
+}
+
+/// Whether `text` is a host name: dot-separated labels of letters, digits,
+/// `-` and `_`.
+fn is_host_name(text: &str) -> bool {
+    text.len() <= 253
+        && text.split('.').all(|label| {
+            (1..=63).contains(&label.len())
+                && label
+                    .chars()
+                    .all(|character| character.is_ascii_alphanumeric() || "-_".contains(character))
+        })
+}
+
+/// Whether `text` is a Host as a browser sends one, and as honk takes one in
+/// `allowed_hosts`: a name of letters, digits and inner hyphens, an IPv4
+/// address or an IPv6 address in brackets, and then a port or none.
+fn is_authority(text: &str) -> bool {
+    let (host, port) = match text.rsplit_once(':') {
+        Some((host, port)) if !host.contains(':') || host.ends_with(']') => (host, Some(port)),
+        _ => (text, None),
+    };
+    let valid_host = match host
+        .strip_prefix('[')
+        .and_then(|host| host.strip_suffix(']'))
+    {
+        Some(address) => address.parse::<Ipv6Addr>().is_ok(),
+        None => {
+            host.parse::<Ipv4Addr>().is_ok()
+                || (host.len() <= 253
+                    && host.split('.').all(|label| {
+                        (1..=63).contains(&label.len())
+                            && !label.starts_with('-')
+                            && !label.ends_with('-')
+                            && label
+                                .bytes()
+                                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+                    }))
+        }
+    };
+    valid_host
+        && port.is_none_or(|port| {
+            port.bytes().all(|byte| byte.is_ascii_digit())
+                && port.parse::<u16>().is_ok_and(|port| port != 0)
+        })
+}
+
 fn check_api(raw: RawApi) -> Result<Api, ModelError> {
     let RawApi {
         listen,
@@ -848,14 +954,10 @@ fn check_api(raw: RawApi) -> Result<Api, ModelError> {
              or backslashes"
         )));
     }
-    for host in &allowed_hosts {
-        let valid = !host.is_empty()
-            && host
-                .chars()
-                .all(|character| character.is_ascii_alphanumeric() || ".-:[]".contains(character));
-        if !valid {
-            return Err(invalid(format!("api.allowed_hosts: {host:?} is no host")));
-        }
+    if let Some(host) = allowed_hosts.iter().find(|host| !is_authority(host)) {
+        return Err(invalid(format!(
+            "api.allowed_hosts: {host:?} is no name or address, with a port or without"
+        )));
     }
     Ok(Api {
         listen,
@@ -1173,9 +1275,10 @@ mod tests {
                 "api.secret",
             ),
             (
-                "[[dns.server]]\nname = \"x\"\naddress = \"8.8.8.8\"\n",
-                "address",
+                "[api]\nlisten = \"127.0.0.1:9527\"\nsecret = \"orbyt-test-native-api-token-0123456789\"\nallowed_hosts = [\"https://proxy.example\"]\n",
+                "api.allowed_hosts",
             ),
+            ("[geodata]\nvia = \"block\"\n", "downloads nothing"),
             (
                 "[[dns.server]]\nname = \"x\"\naddress = \"udp://8.8.8.8\"\nvia = \"block\"\n",
                 "via block",
@@ -1183,6 +1286,79 @@ mod tests {
             ("[[dns.rule]]\ntype = [\"bogus\"]\nto = \"isp\"\n", "type"),
             ("[[dns.rule]]\nto = \"isp\"\n", "matches nothing"),
             ("[dns]\nprefer = \"ipv5\"\n", "dns.prefer"),
+        ];
+        for (text, said) in cases {
+            let error = refused(text);
+            assert!(error.contains(said), "{text:?}: {error}");
+        }
+    }
+
+    #[test]
+    fn allowed_hosts_are_hosts_as_a_browser_sends_them() {
+        let hosts = [
+            "proxy.example",
+            "proxy.example:8443",
+            "localhost",
+            "192.0.2.1",
+            "192.0.2.1:9527",
+            "[2001:db8::1]",
+            "[2001:db8::1]:443",
+        ];
+        for host in hosts {
+            assert!(is_authority(host), "{host}");
+        }
+        let others = [
+            "",
+            "https://proxy.example",
+            "proxy.example/ui",
+            "proxy_x.example",
+            "-proxy.example",
+            "proxy-.example",
+            "proxy..example",
+            "proxy.example:",
+            "proxy.example:0",
+            "proxy.example:+443",
+            "proxy.example:65536",
+            "2001:db8::1",
+            "[2001:db8::1",
+            "[proxy.example]",
+        ];
+        for host in others {
+            assert!(!is_authority(host), "{host}");
+        }
+    }
+
+    #[test]
+    fn dns_addresses_are_checked() {
+        let cases = [
+            (
+                "[[dns.server]]\nname = \"x\"\naddress = \"8.8.8.8\"\n",
+                "followed by ://",
+            ),
+            (
+                "[[dns.server]]\nname = \"x\"\naddress = \"doh://8.8.8.8\"\n",
+                "the scheme is none of udp, tcp, tcp+udp, tls, https, h3, quic",
+            ),
+            (
+                "[[dns.server]]\nname = \"x\"\naddress = \"udp://2001:db8::1\"\n",
+                "in brackets",
+            ),
+            (
+                "[[dns.server]]\nname = \"x\"\naddress = \"tls://8.8.8.8:0\"\n",
+                "no port",
+            ),
+            (
+                "[[dns.server]]\nname = \"x\"\naddress = \"tls://8.8.8.8/dns-query\"\n",
+                "a path goes with https and h3",
+            ),
+            (
+                "[[dns.server]]\nname = \"x\"\naddress = \"udp://8.8.8.8?tls_server_name=dns.google\"\n",
+                "tls_server_name goes with",
+            ),
+            (
+                "[[dns.server]]\nname = \"x\"\naddress = \"https://8.8.8.8/q?ecs=1\"\n",
+                "\"ecs\" is no setting",
+            ),
         ];
         for (text, said) in cases {
             let error = refused(text);

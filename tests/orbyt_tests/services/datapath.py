@@ -4,12 +4,15 @@
 session at the ISP, its WAN address, the LAN clients with their
 addresses, and a redial. The rest reads the datapath's state on the
 router: which programs sit on which tc hook of a device (``hooks``,
-``wan_holds``), and the proxy's model, from which honk's configuration
-is rendered, in the tests.
+``wan_holds``), the proxy's backend the tests run against (``BACKEND``),
+and the proxy's model, from which the backend's configuration is
+rendered, in the tests.
 """
 
+import base64
 import ipaddress
 import json
+import os
 import re
 import shlex
 import subprocess
@@ -69,44 +72,48 @@ WAN = frozendict({hook: [*EINAT[hook], *QOSIFY[hook]] for hook in EINAT})
 EINAT_PORTS = range(20000, 30000)
 # honk's LAN programs on a bridge (br-lan, podman0), and on a device
 # without Ethernet headers (tailscale0, wg0).
-PROXY_LAN_L2 = frozendict(
+HONK_LAN_L2 = frozendict(
     {"tcx/ingress": ["lan_ingress_l2"], "tcx/egress": ["lan_egress_l2"]}
 )
-PROXY_LAN_L3 = frozendict(
+HONK_LAN_L3 = frozendict(
     {"tcx/ingress": ["lan_ingress_l3"], "tcx/egress": ["lan_egress_l3"]}
 )
 # honk's WAN programs on pppoe-wan, the default route's device, which
 # has no Ethernet headers (honk-router-traffic D1).
-PROXY_WAN = frozendict(
+HONK_WAN = frozendict(
     {"tcx/ingress": ["wan_ingress_l3"], "tcx/egress": ["wan_egress_l3"]}
 )
 # Whether honk's WAN programs sit on the device of the router's default
 # route, if there is one: honk's own test, which its health check runs.
-PROXY_HOLDS_WAN = (
+HONK_HOLDS_WAN = (
     ". /lib/functions/honk.sh && wan=$(honk_wan)"
     ' && { [ -z "$wan" ] || honk_holds "$wan" wan; }'
 )
-# honk's state database, in its data directory on the data disk or in
-# RAM (/var/lib/honk, which the kernel names by /var's target, /tmp).
-PROXY_STATE = frozendict(
-    {
-        "data disk": f"{MOUNT}/honk/state/honk.db",
-        "RAM": scratch("lib/honk/state/honk.db"),
-    }
-)
 # Whether any of honk's programs is left on a device.
-PROXY_PROGRAMS_LEFT = (
+HONK_PROGRAMS_LEFT = (
     "bpftool net show"
     " | grep -q -E ' tcx/(ingress|egress) (lan|wan)_(ingress|egress)_l[23] '"
 )
-# The router's lifelines, which honk's rules send direct whatever the
-# configuration says (honk-router-traffic D2), by the names of their
-# processes.
-LIFELINES = ("udhcpc", "odhcp6c", "ntpd", "dnsmasq", "tailscaled", "cloudflared")
 # honk's own nftables table: the NFQUEUE hook of ambiguous LAN UDP.
-PROXY_NFQUEUE_TABLE = "inet honk_nfqueue"
-# honk's check for orbyt-healthcheck.
-PROXY_HEALTHCHECK = health_check("50-honk")
+HONK_NFQUEUE_TABLE = "inet honk_nfqueue"
+# sing-box's TUN and its nftables table (sing-box-backend D3).
+SING_BOX_TUN = "sing-box0"
+SING_BOX_TABLE = "inet sing-box"
+# The routing rule that sends the packets sing-box marks into its TUN.
+SING_BOX_RULE = 9001
+# Whether any of sing-box's datapath is left: its TUN, its table, or its
+# routing rule.
+SING_BOX_LEFT = (
+    f"{{ ip link show dev {SING_BOX_TUN} || nft list table {SING_BOX_TABLE}"
+    f' || [ -n "$(ip rule show pref {SING_BOX_RULE})" ]; }} >/dev/null 2>&1'
+)
+# The router's lifelines, which the proxy sends direct whatever the
+# configuration says (honk-router-traffic D2), by the names of their
+# processes, and the users of their own those that have one run as.
+LIFELINES = ("udhcpc", "odhcp6c", "ntpd", "dnsmasq", "tailscaled", "cloudflared")
+LIFELINE_USERS = frozendict(
+    {"ntpd": "ntp", "dnsmasq": "dnsmasq", "cloudflared": "cloudflared"}
+)
 # The fw4 rules einat's instance brings (feed/net/einat/files/init): its
 # nat rule (no masquerade) and its rule (accept what it translated
 # back). They come with a firewall reload, after its programs are
@@ -116,9 +123,8 @@ EINAT_RULE = re.compile(r"ubus:einat\[\w+\] (nat|rule) \d+")
 LAN_CLIENTS = ("client-a", "client-b")
 # What a failure's report shows of the datapath (failure-diagnostics
 # D3): each LAN client's addresses and routes, the router's WAN and its
-# log with the firewall's reloads, honk's log without its debug lines
-# (the test configuration turns them on, and they bury the rest), the
-# kernel's storage messages (a full or failing overlay shows there), the
+# log with the firewall's reloads, the kernel's storage messages (a full
+# or failing overlay shows there), the backend's log (Backend.log), the
 # ISP's log.
 CLIENT_STATE = (
     ("ip", "addr", "show", "dev", "eth0"),
@@ -129,7 +135,6 @@ ROUTER_STATE = (
     "ifstatus wan",
     "ifstatus wan6",
     "logread | grep -e pppd -e odhcp6c -e odhcpd -e netifd -e firewall | tail -n 60",
-    "logread -e honk | grep -v ' DEBUG ' | tail -n 40",
     "dmesg | grep -iE 'f2fs|mmc|I/O error|no space' | tail -n 20",
 )
 ISP_LOG_LINES = 40
@@ -176,48 +181,223 @@ QUIET_POLLS = 3
 # does not serve.
 PROXIED = (*PROXIED_TARGET, RELEASES[1])
 # The proxy's model on the router (proxy-engine D2), the file the tests
-# write it to, its engine, and honk's configuration as rendered.
+# write it to, its engine, and the backend the engine renders for
+# (/etc/config/orbyt-proxy, sing-box-backend D2).
 PROXY_MODEL_DIR = "/etc/orbyt-proxy"
 PROXY_MODEL_FILE = f"{PROXY_MODEL_DIR}/proxy.toml"
 PROXY_ENGINE = "/usr/bin/orbyt-proxy"
-PROXY_RENDERED = "/etc/honk/config.dae"
+PROXY_SELECTION = "orbyt-proxy.proxy.backend"
 # The model's own node: the socks5 exit.
 PROXY_EXIT = f"socks5://{PROXY[0]}:{PROXY_PORT}#exit"
 
 
-# The honk release the package pins, as honk names it: its tag without
-# the v (the package's version spells it as apk does, which honk does
-# not); and einat's.
-PROXY_RELEASE = feed_variable("net/honk", "HONK_TAG").removeprefix("v")
+# The einat release the package pins.
 NAT_RELEASE = feed_variable("net/einat", "PKG_VERSION")
 
 
-# honk's native API in the tests, the model's api: token mode, the only
-# one the model has, on every address of the router; the zones' input
-# policies leave it to the LAN.
+# The backend's API in the tests, the model's api (honk's native API,
+# sing-box's own): token mode, the only one the model has, on every
+# address of the router; the zones' input policies leave it to the LAN.
 NATIVE_API_PORT = 9527
 # The status native_api returns for no answer at all, which curl prints
 # as 000.
 NO_ANSWER = 0
 NATIVE_API_TOKEN = "orbyt-test-native-api-token-0123456789"  # noqa: S105 # the tests' own
+# The name a TLS proxy would serve the API under, and its page's
+# origin.
+PROXIED_HOST = "proxy.example"
+PROXIED_ORIGIN = f"https://{PROXIED_HOST}"
 NATIVE_API = f"""
 [api]
 listen = "0.0.0.0:{NATIVE_API_PORT}"
 secret = "{NATIVE_API_TOKEN}"
 ui = true
+allowed_hosts = ["{PROXIED_HOST}"]
 """
 
 
-# Whether honk's queue (NFQUEUE 320) is bound by a socket of process
-# $pid: the queue's peer port names a netfilter netlink socket
-# (/proc/net/netlink: protocol 12), whose inode the process holds among
-# its descriptors.
+# Whether a backend's queue is bound by a socket of process $pid: the
+# queue's peer port names a netfilter netlink socket (/proc/net/netlink:
+# protocol 12), whose inode the process holds among its descriptors.
+# honk's queue is 320, sing-box's 100 (sing-box-backend D3).
+HONK_QUEUE = 320
+SING_BOX_QUEUE = 100
 QUEUE_OWNED = (
-    "port=$(awk '$1 == 320 { print $2 }' /proc/net/netfilter/nfnetlink_queue)"
+    "port=$(awk -v queue=$queue '$1 == queue { print $2 }'"
+    " /proc/net/netfilter/nfnetlink_queue)"
     ' && inode=$(awk -v port="$port"'
     " '$2 == 12 && $3 == port { print $10 }' /proc/net/netlink)"
     ' && [ -n "$inode" ] && ls -l /proc/$pid/fd | grep -q "socket:\\[$inode\\]"'
 )
+
+
+def tc_programs(router: Router, device: str) -> list[JSONObject]:
+    """Return bpftool's records of ``device``'s tc hook programs.
+
+    The records are in run order.
+
+    Each names its hook ("kind": "tcx/ingress", "clsact/egress", ...)
+    and its program ("name", a cls_bpf filter's own), with the program's
+    id ("prog_id" on tcx, "id" on clsact).
+    """
+    (shown,) = json.loads(router.run(f"bpftool -j net show dev {device}"))
+    return cast("list[JSONObject]", shown["tc"])
+
+
+def hooks(router: Router, device: str) -> dict[str, list[str]]:
+    """Return the BPF programs on ``device`` by hook, in run order.
+
+    A hook is named like "tcx/ingress".
+    """
+    found: dict[str, list[str]] = defaultdict(list)
+    for program in tc_programs(router, device):
+        found[program["kind"]].append(program["name"])
+    return dict(found)
+
+
+def _honk_ready(router: Router, pid: str) -> bool:
+    """Return whether the honk of ``pid`` has set up its datapath.
+
+    That is its programs on br-lan and on the WAN, if the router has a
+    default route, its NFQUEUE table and its own binding of the queue: a
+    honk that is stopping keeps its programs for a while, a new one
+    installs its table a moment after its programs, and a honk that was
+    killed leaves its table behind (fail-closed) without a queue.
+    """
+    return (
+        hooks(router, "br-lan") == HONK_LAN_L2
+        and router.returncode(HONK_HOLDS_WAN) == 0
+        and router.returncode(f"nft list table {HONK_NFQUEUE_TABLE} >/dev/null") == 0
+        and router.returncode(f"pid={pid} queue={HONK_QUEUE}; {QUEUE_OWNED}") == 0
+    )
+
+
+def _sing_box_ready(router: Router, pid: str) -> bool:
+    """Return whether the sing-box of ``pid`` has set up its datapath.
+
+    That is its TUN up and its table (its init's ``holds``), its own
+    binding of its queue (pre-match) and its DNS listener: a sing-box
+    that is starting opens them one after the other.
+    """
+    return (
+        router.returncode("/etc/init.d/sing-box holds") == 0
+        and router.returncode(f"pid={pid} queue={SING_BOX_QUEUE}; {QUEUE_OWNED}") == 0
+        and router.returncode(f"ss -Hlnup | grep -q '127.0.0.1:5353 .*pid={pid},'") == 0
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class Backend:
+    """A backend of the proxy, as the tests find it on the router.
+
+    The tests run against one, ``BACKEND`` (sing-box-backend D9).
+    """
+
+    # Its service's name, which its rc.d links, its health check and the
+    # proxy's selection (PROXY_SELECTION) take.
+    name: str
+    # The file its process runs, by which busybox's pidof finds that
+    # process alone: by its name pidof would also find the jail procd
+    # runs it in, which takes the service's name (sing-box's).
+    program: str
+    # The command that prints its version, and the release it prints.
+    version: str
+    release: str
+    # Its configuration, where the engine renders it.
+    rendered: str
+    # The file it holds open in its data directory, on the data disk and
+    # in RAM (/var/lib, which the kernel names by /var's target, /tmp).
+    state: Mapping[str, str]
+    # A command that succeeds while any of its datapath is left, and one
+    # that shows its datapath, for a failed wait's notes.
+    left: str
+    shown: str
+    # The lifelines it tells by their processes or their users: sing-box
+    # tells the DHCP clients by their ports alone (sing-box-backend D3).
+    lifelines: tuple[str, ...]
+    # Whether the process of a pid has set up its datapath.
+    ready: Callable[[Router, str], bool]
+
+    @property
+    def service(self) -> str:
+        """Return its init script."""
+        return f"/etc/init.d/{self.name}"
+
+    @property
+    def healthcheck(self) -> str:
+        """Return its check for orbyt-healthcheck."""
+        return health_check(f"50-{self.name}")
+
+    @property
+    def log(self) -> str:
+        """Return the command that shows the end of its log.
+
+        Its debug lines are left out: the test configuration turns them
+        on, and they bury the rest (honk writes " DEBUG ", sing-box
+        "DEBUG[<seconds>]").
+        """
+        return f"logread -e {self.name} | grep -v -E ' DEBUG( |\\[)' | tail -n 40"
+
+
+HONK = Backend(
+    name="honk",
+    program="/usr/bin/honk-core",
+    version="honk-core --version",
+    # The release the package pins, as honk names it: its tag without
+    # the v (the package's version spells it as apk does, which honk
+    # does not).
+    release=feed_variable("net/honk", "HONK_TAG").removeprefix("v"),
+    rendered="/etc/honk/config.dae",
+    state=frozendict(
+        {
+            "data disk": f"{MOUNT}/honk/state/honk.db",
+            "RAM": scratch("lib/honk/state/honk.db"),
+        }
+    ),
+    left=HONK_PROGRAMS_LEFT,
+    shown="bpftool net show",
+    lifelines=LIFELINES,
+    ready=_honk_ready,
+)
+SING_BOX = Backend(
+    name="sing-box",
+    program="/usr/bin/sing-box",
+    version="sing-box version",
+    release=feed_variable("net/sing-box", "PKG_VERSION"),
+    rendered="/etc/sing-box/config.json",
+    state=frozendict(
+        {
+            "data disk": f"{MOUNT}/sing-box/cache.db",
+            "RAM": scratch("lib/sing-box/cache.db"),
+        }
+    ),
+    left=SING_BOX_LEFT,
+    shown=f"ip link show dev {SING_BOX_TUN}; nft list tables; ip rule show; true",
+    lifelines=("ntpd", "dnsmasq", "tailscaled", "cloudflared"),
+    ready=_sing_box_ready,
+)
+BACKENDS = frozendict({backend.name: backend for backend in (HONK, SING_BOX)})
+# The variable that names the backend under test: CI's proxy suite runs
+# the proxy's modules against sing-box, every other suite against honk.
+BACKEND_ENV = "ORBYT_PROXY_BACKEND"
+
+
+def backend_under_test(environ: Mapping[str, str] = os.environ) -> Backend:
+    """Return the backend $ORBYT_PROXY_BACKEND names.
+
+    That is honk where it names none.
+    """
+    name = environ.get(BACKEND_ENV) or HONK.name
+    try:
+        return BACKENDS[name]
+    except KeyError:
+        msg = f"${BACKEND_ENV} is {name!r}: the proxy's backends are " + (
+            " and ".join(BACKENDS)
+        )
+        raise LookupError(msg) from None
+
+
+BACKEND = backend_under_test()
 
 
 def proxy_model(
@@ -274,11 +454,17 @@ PROXY_MODEL = proxy_model()
 
 
 def native_api(
-    source: Netns, address: str, path: str, *, token: str | None = NATIVE_API_TOKEN
+    source: Netns,
+    address: str,
+    path: str,
+    *,
+    token: str | None = NATIVE_API_TOKEN,
+    options: Sequence[str] = (),
 ) -> tuple[int, str]:
-    """Ask honk's native API at ``address`` from ``source``.
+    """Ask the backend's API at ``address`` from ``source`` over HTTP.
 
-    ``address`` is the router's.
+    ``address`` is the router's; ``options`` are curl's, such as a
+    request's headers.
     Return the HTTP status and the body; the status is NO_ANSWER when
     no answer came at all.
     """
@@ -289,7 +475,9 @@ def native_api(
     result = process.result(
         *source.argv(
             "curl",
-            *("-s", "--compressed", "-m", "10", "-w", "\\n%{http_code}", *header),
+            *("-s", "--compressed", "-m", "10", "-w", "\\n%{http_code}"),
+            *header,
+            *options,
             f"http://{address}:{NATIVE_API_PORT}{path}",
         )
     )
@@ -297,28 +485,57 @@ def native_api(
     return int(status), body
 
 
-def tc_programs(router: Router, device: str) -> list[JSONObject]:
-    """Return bpftool's records of ``device``'s tc hook programs.
+# sing-box's API (sing-box-backend D8) is gRPC, which a page calls as
+# gRPC-Web; its text form carries the frames base64-encoded. A method
+# without an argument takes an empty message, a frame of five zero
+# bytes; a trailer frame's flags have the high bit.
+SING_BOX_API = "daemon.StartedService"
+EMPTY_MESSAGE = base64.b64encode(bytes(5)).decode()
+TRAILER = 0x80
+# The gRPC statuses the tests expect.
+GRPC_OK = 0
+GRPC_UNAUTHENTICATED = 16
 
-    The records are in run order.
 
-    Each names its hook ("kind": "tcx/ingress", "clsact/egress", ...)
-    and its program ("name", a cls_bpf filter's own), with the program's
-    id ("prog_id" on tcx, "id" on clsact).
+def sing_box_api(
+    source: Netns, address: str, method: str, *, token: str | None = NATIVE_API_TOKEN
+) -> tuple[int | None, bytes]:
+    """Call ``method`` of sing-box's API at ``address`` from ``source``.
+
+    ``address`` is the router's, and the method takes no argument.
+    Return the gRPC status and the answer's message; the status is None
+    when no answer came at all.
     """
-    (shown,) = json.loads(router.run(f"bpftool -j net show dev {device}"))
-    return cast("list[JSONObject]", shown["tc"])
-
-
-def hooks(router: Router, device: str) -> dict[str, list[str]]:
-    """Return the BPF programs on ``device`` by hook, in run order.
-
-    A hook is named like "tcx/ingress".
-    """
-    found: dict[str, list[str]] = defaultdict(list)
-    for program in tc_programs(router, device):
-        found[program["kind"]].append(program["name"])
-    return dict(found)
+    header = () if token is None else ("-H", f"Authorization: Bearer {token}")
+    result = process.result(
+        *source.argv(
+            "curl",
+            *("-s", "-i", "-m", "10", *header),
+            *("-H", "Content-Type: application/grpc-web-text", "-H", "X-Grpc-Web: 1"),
+            *("--data-raw", EMPTY_MESSAGE),
+            f"http://{address}:{NATIVE_API_PORT}/{SING_BOX_API}/{method}",
+        )
+    )
+    if result.returncode != 0:
+        return None, b""
+    head, body = re.split(r"\r?\n\r?\n", result.stdout, maxsplit=1)
+    # Each frame is base64 of its own, padded: a run up to its padding.
+    runs = re.findall(r"[^=]+=*", body.strip())
+    data = b"".join(base64.b64decode(run) for run in runs)
+    # A failure without a message has its status among the headers.
+    trailer, message = head, b""
+    while data:
+        flags, length = data[0], int.from_bytes(data[1:5])
+        frame, data = data[5 : 5 + length], data[5 + length :]
+        if flags & TRAILER:
+            trailer = frame.decode()
+        else:
+            message += frame
+    status = re.search(r"(?im)^grpc-status:\s*(\d+)", trailer)
+    if status is None:
+        msg = f"no gRPC status in {result.stdout!r}"
+        raise LookupError(msg)
+    return int(status[1]), message
 
 
 def wan_holds(
@@ -346,31 +563,41 @@ def wan_holds(
 
 
 def proxy_pid(router: Router) -> str:
-    """Return the pid of the running honk, or an empty string."""
-    return router.run("pidof honk-core || true")
+    """Return the pid of the backend's running process, or ""."""
+    return router.run(f"pidof {BACKEND.program} || true")
 
 
 def wan_datapath(router: Router) -> tuple[Mapping[str, list[str]], ...]:
     """Return what pppoe-wan should hold now.
 
     That is einat's and qosify's programs, and honk's WAN programs while
-    honk runs.
+    honk runs: sing-box puts none there.
     """
-    return (EINAT, QOSIFY, PROXY_WAN) if proxy_pid(router) else (EINAT, QOSIFY)
+    if BACKEND is HONK and proxy_pid(router):
+        return (EINAT, QOSIFY, HONK_WAN)
+    return (EINAT, QOSIFY)
 
 
 def as_lifeline(router: Router, name: str) -> str:
-    """Return the path of uclient-fetch under a lifeline's name.
+    """Return a command running uclient-fetch as the lifeline ``name``.
 
-    honk names a process after its command, so what the command fetches
-    is that lifeline's traffic: direct, whatever honk's configuration
-    says (honk-router-traffic D2). It is the router's direct path where
-    the rules send the target through the proxy.
+    It runs a copy of uclient-fetch named after the lifeline's process,
+    as the lifeline's user if it has one of its own: honk tells a
+    lifeline by its process's name, sing-box by its program's file name
+    or its user. What the command fetches is that lifeline's traffic:
+    direct, whatever the proxy's configuration says (honk-router-traffic
+    D2). It is the router's direct path where the rules send the target
+    through the proxy. The command takes uclient-fetch's arguments.
     """
     directory = scratch("lifeline")
     path = f"{directory}/{name}"
-    router.run(f'mkdir -p {directory} && ln -sf "$(command -v uclient-fetch)" {path}')
-    return path
+    router.run(f'mkdir -p {directory} && cp "$(command -v uclient-fetch)" {path}')
+    user = LIFELINE_USERS.get(name)
+    if user is None:
+        return path
+    # busybox's start-stop-daemon runs the program itself, in the
+    # foreground, with its status.
+    return f"start-stop-daemon -S -c {user} -x {path} --"
 
 
 def interface(router: Router, name: str) -> JSONObject:
@@ -569,7 +796,7 @@ class Online:
         dnsmasq restarts to take it after the reload has returned, the
         old instance listening meanwhile, so this waits for the router
         to answer a LAN query with an address the protection held back
-        (DNS to a private address passes honk natively).
+        (DNS to a private address passes the proxy natively).
         """
         named = (*SERVERS, *CLOUDFLARE_EDGE)
         domains = sorted({name.split(".", 1)[1] for name, _ in named})
@@ -647,8 +874,8 @@ class Online:
         The old session has ended.
 
         ``recovery`` is then how long einat, qosify and a running honk
-        took to attach to the new pppoe-wan, counted from the session
-        coming up.
+        took to attach to the new pppoe-wan (wan_datapath), counted from
+        the session coming up.
         """
         previous = self.session
         self.session = _wait_session(self.router, self.isp, previous)
@@ -769,7 +996,7 @@ class Online:
         if self.router.is_reachable():
             parts += [
                 _part(f"router$ {command}", partial(self.router.try_run, command))
-                for command in ROUTER_STATE
+                for command in (*ROUTER_STATE, BACKEND.log)
             ]
         else:
             parts.append(
@@ -783,126 +1010,135 @@ class Online:
 
 
 def wait_proxy(router: Router, *, replacing: str = "") -> None:
-    """Wait until one honk has set up its datapath.
+    """Wait until one process of the backend has set up its datapath.
 
-    The process ``replacing`` does not count.
-
-    That is its programs on br-lan and on the WAN, if the router has a
-    default route, its NFQUEUE table and its own binding of the queue: a
-    honk that is stopping keeps its programs for a while, a new one
-    installs its table a moment after its programs, and a honk that was
-    killed leaves its table behind (fail-closed) without a queue.
+    The process ``replacing`` does not count (Backend.ready). A wait
+    that ends without it reports the backend's processes, datapath and
+    log.
     """
 
     def is_up() -> bool:
         pid = proxy_pid(router)
         return (
-            pid not in {"", replacing}
-            and " " not in pid
-            and hooks(router, "br-lan") == PROXY_LAN_L2
-            and router.returncode(PROXY_HOLDS_WAN) == 0
-            and router.returncode(f"nft list table {PROXY_NFQUEUE_TABLE} >/dev/null")
-            == 0
-            and router.returncode(f"pid={pid}; {QUEUE_OWNED}") == 0
+            pid not in {"", replacing} and " " not in pid and BACKEND.ready(router, pid)
         )
 
-    until(is_up, timeout=PROXY_TIMEOUT, what="honk's datapath on br-lan and the WAN")
+    until(
+        is_up,
+        timeout=PROXY_TIMEOUT,
+        what=f"{BACKEND.name}'s datapath",
+        notes=lambda: [
+            f"{BACKEND.program}: {proxy_pid(router) or 'none'}",
+            router.run(BACKEND.shown),
+            router.run(BACKEND.log),
+        ],
+    )
 
 
 def wait_proxy_gone(router: Router) -> None:
-    """Wait until honk is gone.
+    """Wait until the backend is gone.
 
-    That is its process and its programs, on br-lan and the WAN: procd
-    stops honk in the background, and a honk that is stopping keeps its
-    programs for a while.
+    That is its process and its datapath: procd stops it in the
+    background, and a honk that is stopping keeps its programs for a
+    while.
     """
     until(
-        lambda: not proxy_pid(router) and router.returncode(PROXY_PROGRAMS_LEFT) != 0,
+        lambda: not proxy_pid(router) and router.returncode(BACKEND.left) != 0,
         timeout=PROXY_TIMEOUT,
-        what="honk gone",
+        what=f"{BACKEND.name} gone",
         notes=lambda: [
-            f"honk-core: {proxy_pid(router) or 'none'}",
-            router.run("bpftool net show"),
-            router.run('ubus call service list \'{"name": "honk"}\'; true'),
+            f"{BACKEND.program}: {proxy_pid(router) or 'none'}",
+            router.run(BACKEND.shown),
+            router.run(
+                "ubus call service list"
+                f" {shlex.quote(json.dumps({'name': BACKEND.name}))}; true"
+            ),
         ],
     )
 
 
 def proxy_state(router: Router) -> str | None:
-    """Return where the running honk keeps its state.
+    """Return where the backend's running process keeps its state.
 
-    The place is told by the database honk holds open.
+    The place is told by the file it holds open there.
     """
-    files = router.run('pid=$(pidof honk-core) && ls -l "/proc/${pid}/fd" || true')
+    files = router.run(
+        f'pid=$(pidof {BACKEND.program}) && ls -l "/proc/${{pid}}/fd" || true'
+    )
     return next(
-        (place for place, path in PROXY_STATE.items() if f"-> {path}" in files), None
+        (place for place, path in BACKEND.state.items() if f"-> {path}" in files),
+        None,
     )
 
 
 def proxy_triggered(router: Router) -> list[dict[str, object]]:
-    """Return procd's trigger commands for honk yet to end.
+    """Return procd's trigger commands for the backend yet to end.
 
     The data disk's mount and unmount queue them (move_state).
     """
     return [
         command
         for command in router.trigger_commands()
-        if "/etc/init.d/honk" in str(command["command"])
+        if BACKEND.service in str(command["command"])
     ]
 
 
 def proxy_on(router: Router, place: str) -> None:
-    """Wait until honk has set up its datapath.
+    """Wait until the backend has set up its datapath.
 
     Its state must be in ``place``, with no restart of it queued: the
-    data disk's mount and unmount restart honk through procd's
-    triggers, which may run after the mount or the unmount shows.
+    data disk's mount and unmount restart it through procd's triggers,
+    which may run after the mount or the unmount shows.
     """
     until(
         lambda: proxy_state(router) == place and not proxy_triggered(router),
         timeout=PROXY_TIMEOUT,
-        what=f"honk with its state in {place}",
+        what=f"{BACKEND.name} with its state in {place}",
     )
     wait_proxy(router)
 
 
 def proxy_start(router: Router, model: str = PROXY_MODEL) -> None:
-    """Install ``model`` as the proxy's, then enable and restart honk.
+    """Install ``model`` as the proxy's; enable and restart the backend.
 
-    The model replaces every file of the model's directory, and the
-    engine renders honk's configuration from it before the restart,
-    failing as it fails. Wait for the restarted honk.
+    The backend under test is selected first. The model replaces every
+    file of the model's directory, and the engine renders the backend's
+    configuration from it before the restart, failing as it fails. Wait
+    for the restarted backend.
     """
     running = proxy_pid(router)
     router.run(
-        f"rm -f {PROXY_MODEL_DIR}/*.toml"
+        f"uci set {PROXY_SELECTION}={BACKEND.name} && uci commit orbyt-proxy"
+        f" && rm -f {PROXY_MODEL_DIR}/*.toml"
         f" && umask 077 && printf %s {shlex.quote(model)} >{PROXY_MODEL_FILE}"
         f" && {PROXY_ENGINE} render"
-        " && /etc/init.d/honk enable && /etc/init.d/honk restart"
+        f" && {BACKEND.service} enable && {BACKEND.service} restart"
     )
     wait_proxy(router, replacing=running)
 
 
 def proxy_rendered(router: Router, model: str | Mapping[str, str]) -> str:
-    """Return honk's configuration as the engine renders ``model``.
+    """Return the backend's configuration rendered from ``model``.
 
     ``model`` is one file's text, or the text of each file by name. The
-    engine renders it in a directory of its own, with honk's check, and
-    leaves the router's model and configuration as they are.
+    engine renders it in a directory of its own, with the backend's
+    check, and leaves the router's model and configuration as they are.
     """
     files = {"proxy.toml": model} if isinstance(model, str) else model
     written = "".join(
         f' && printf %s {shlex.quote(text)} >"$dir/{name}"'
         for name, text in files.items()
     )
+    output = f'"$dir/out/{BACKEND.rendered.rpartition("/")[2]}"'
     return router.run(
         f"dir=$(mktemp -d) && umask 077{written}"
-        f' && {PROXY_ENGINE} --model "$dir" --output "$dir/out/config.dae" render'
-        ' && cat "$dir/out/config.dae"; status=$?; rm -rf "$dir"; exit $status'
+        f' && {PROXY_ENGINE} --model "$dir" --backend {BACKEND.name}'
+        f" --output {output} render"
+        f' && cat {output}; status=$?; rm -rf "$dir"; exit $status'
     )
 
 
-def proxy_start_raw(router: Router, config: str) -> None:
+def honk_start_raw(router: Router, config: str) -> None:
     """Run honk with ``config``, written on the router, and no model.
 
     As LuCI's editor writes it: the engine renders nothing while the
@@ -912,13 +1148,13 @@ def proxy_start_raw(router: Router, config: str) -> None:
     running = proxy_pid(router)
     router.run(
         f"rm -f {PROXY_MODEL_DIR}/*.toml"
-        f" && umask 077 && printf %s {shlex.quote(config)} >{PROXY_RENDERED}"
-        " && /etc/init.d/honk enable && /etc/init.d/honk restart"
+        f" && umask 077 && printf %s {shlex.quote(config)} >{HONK.rendered}"
+        f" && {HONK.service} enable && {HONK.service} restart"
     )
     wait_proxy(router, replacing=running)
 
 
 def proxy_stop(router: Router) -> None:
-    """Stop and disable honk; return once it is gone."""
-    router.run("/etc/init.d/honk stop && /etc/init.d/honk disable")
+    """Stop and disable the backend; return once it is gone."""
+    router.run(f"{BACKEND.service} stop && {BACKEND.service} disable")
     wait_proxy_gone(router)

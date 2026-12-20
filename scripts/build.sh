@@ -102,8 +102,10 @@ BUILD_TIME_LOG="${log}" make -C "${tree}" -j"${jobs}" || status=$?
 warnings_harvest "${tree}/logs" "${warnings}" "${log}"
 compiler_cache_report "${tree}" "${start}"
 time_report "${tree}" "${log}"
-[ "${status}" -eq 0 ] ||
+if [ "${status}" -ne 0 ]; then
+	failed_builds "${tree}/logs"
 	die "build failed; rerun 'make -C ${tree} -j1 V=s' on the failing package for details"
+fi
 # ORBYT_COMPILER_CACHE_TRIM (CI, where each board's cache is its own): drop what this
 # build did not use. Entries of an earlier toolchain or kernel configuration would
 # otherwise pile up past the cache quota. Locally the boards share the caches,

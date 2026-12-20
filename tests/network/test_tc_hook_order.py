@@ -21,8 +21,8 @@ from orbyt_tests.sandbox.netprobe import BIG, HTTP_PORT
 from orbyt_tests.services import qos
 from orbyt_tests.services.datapath import (
     EINAT,
-    PROXY_LAN_L2,
-    PROXY_WAN,
+    HONK_LAN_L2,
+    HONK_WAN,
     QOSIFY,
     QOSIFY_CLSACT,
     hooks,
@@ -40,12 +40,13 @@ if TYPE_CHECKING:
 
 CAPABILITY = "network/tc-hook-order"
 MARKS_CHECK = REPO_DIR / "scripts" / "marks.sh"
-# The bit honk keeps for its own sockets (config/marks.tsv).
+# The proxy's bypass bit, which honk and sing-box keep for their own
+# sockets (config/marks.tsv).
 PROXY_BIT = "0x00000100"
 # pppoe-wan's components, and when qosify falls back to clsact: einat
 # and honk on tcx, qosify's filters after.
-WAN_COMPONENTS = (EINAT, QOSIFY, PROXY_WAN)
-FALLBACK = (EINAT, PROXY_WAN, QOSIFY_CLSACT)
+WAN_COMPONENTS = (EINAT, QOSIFY, HONK_WAN)
+FALLBACK = (EINAT, HONK_WAN, QOSIFY_CLSACT)
 SETTLE = 60
 # The ICMP test's pings: so many in so short a time that their replies
 # stand out from the WAN's background traffic, a few packets a second,
@@ -77,7 +78,7 @@ def _is_in_order(router: Router) -> bool:
     return (
         wan_holds(hooks(router, WAN_DEVICE), *WAN_COMPONENTS)
         and _filters(router) == ""
-        and hooks(router, "br-lan") == PROXY_LAN_L2
+        and hooks(router, "br-lan") == HONK_LAN_L2
     )
 
 
@@ -137,7 +138,7 @@ def test_lan_port_runs_only_honk(proxy: Online) -> None:
     router = proxy.router
     # honk's programs alone, on tcx: none of einat's or qosify's, and no
     # legacy tc filter beside them.
-    assert hooks(router, "br-lan") == PROXY_LAN_L2
+    assert hooks(router, "br-lan") == HONK_LAN_L2
     shown = "tc filter show dev br-lan ingress; tc filter show dev br-lan egress"
     assert router.run(shown) == ""
 
@@ -187,7 +188,7 @@ def test_the_router_s_direct_traffic_reaches_qosify_after_honk(
         timeout=SETTLE,
         what="qosify anew, after honk",
     )
-    after_honk = [*EINAT["tcx/egress"], *PROXY_WAN["tcx/egress"]]
+    after_honk = [*EINAT["tcx/egress"], *HONK_WAN["tcx/egress"]]
     assert hooks(router, WAN_DEVICE)["tcx/egress"] == [*after_honk, "qosify_classify"]
     # qosify gives the direct target's traffic the Voice class, which
     # cake counts: a packet counts only where qosify's classifier ran
@@ -250,7 +251,9 @@ def test_overlapping_mark_is_reported(tmp_path: Path) -> None:
         check=False,
     )
     assert result.returncode != 0
-    assert f"mark {PROXY_BIT} (demo) overlaps {PROXY_BIT} (honk)" in result.stderr
+    assert (
+        f"mark {PROXY_BIT} (demo) overlaps {PROXY_BIT} (orbyt-daemons)" in result.stderr
+    )
 
     template.write_text("config demo 'config'\n", encoding="utf-8")
     result = subprocess.run(

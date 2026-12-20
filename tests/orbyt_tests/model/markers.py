@@ -3,7 +3,9 @@
 ``@spec`` names the scenario a test verifies; ``drill`` marks the
 upgrade drill, which CI's upgrade-drill job runs (r4s-release-pipeline
 D5); ``build_tree`` a test that reads the build tree, which runs where
-the tree is (test-hygiene D8). ``emulation`` and ``test_environment``
+the tree is (test-hygiene D8); ``proxy_backend`` a test of one backend
+of the proxy alone, which the services layer skips under the other
+(sing-box-backend D9). ``emulation`` and ``test_environment``
 mark the tests that ``just unit-test`` leaves to ``just test``
 (unit-tests-early D2): ``emulation`` every test whose fixtures read the
 emulator's files of a build, which this plugin marks itself, and
@@ -39,6 +41,11 @@ def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line(
         "markers",
         "build_tree: reads the build tree, so runs where it is (test-hygiene D8)",
+    )
+    config.addinivalue_line(
+        "markers",
+        "proxy_backend(name): tests that backend of the proxy alone, so runs"
+        " only against it (sing-box-backend D9)",
     )
     config.addinivalue_line(
         "markers",

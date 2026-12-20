@@ -69,8 +69,9 @@ SYNC_OUT = scratch("sync-out")
 SYNC_STATUS = scratch("sync-status")
 # The checksums a release's manifest lists, written out to be checked.
 SUMS = scratch("sync-sums")
-# What the sync says while it waits for honk to hold the WAN.
-WAITING = "orbyt-sync: waiting for honk to hold the WAN"
+# What the sync says while it waits for honk to hold the router's
+# traffic.
+WAITING = "orbyt-sync: waiting for honk to hold the router's traffic"
 # How long the waiting sync is watched for a request: a sync that did
 # not wait sends its first at once.
 WATCHED = 5

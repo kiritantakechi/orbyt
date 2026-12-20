@@ -9,6 +9,7 @@
 use std::fmt::Write as _;
 
 use crate::{
+    backend::{LeftOut, Rendering},
     model::{DnsTarget, IpVersion, Matcher, Model, Names, Network, Policy, Ports, Target},
     nodes::{self, Node},
 };
@@ -30,36 +31,37 @@ const SCHEMES: [&str; 12] = [
     "socks4a",
 ];
 
-/// What a rendering made: the configuration, and the nodes honk cannot
-/// dial, which it leaves out.
-#[derive(Debug)]
-pub(crate) struct Rendering {
-    pub(crate) text: String,
-    pub(crate) left_out: Vec<String>,
-}
-
-/// The link as honk takes it: `hy2://` as `hysteria2://`, which it is; `None`
-/// for a scheme honk does not dial, or a link with `->`, from which honk
-/// would read no further.
-fn dialable(link: &str) -> Option<String> {
-    let (scheme, rest) = link.split_once("://")?;
+/// The link as honk takes it: `hy2://` as `hysteria2://`, which it is; the
+/// reason when honk cannot take it: a scheme honk does not dial, or a `->`,
+/// past which honk would read nothing.
+fn dialable(link: &str) -> Result<String, String> {
+    let (scheme, rest) = link.split_once("://").unwrap_or(("", link));
     let scheme = scheme.to_ascii_lowercase();
     let scheme = if scheme == "hy2" {
         "hysteria2"
     } else {
         scheme.as_str()
     };
-    (SCHEMES.contains(&scheme) && !link.contains("->")).then(|| format!("{scheme}://{rest}"))
+    if !SCHEMES.contains(&scheme) {
+        Err(format!("honk does not dial {scheme}://"))
+    } else if link.contains("->") {
+        Err("honk reads a link no further than a ->".to_owned())
+    } else {
+        Ok(format!("{scheme}://{rest}"))
+    }
 }
 
 /// honk's configuration of `model`, with `nodes`.
 pub(crate) fn render(model: &Model, nodes: &[Node]) -> Rendering {
-    let (kept, left_out): (Vec<(Node, String)>, Vec<&Node>) = nodes.iter().fold(
+    let (kept, left_out): (Vec<(Node, String)>, Vec<LeftOut>) = nodes.iter().fold(
         (Vec::new(), Vec::new()),
         |(mut kept, mut left_out), node| {
             match dialable(&node.link) {
-                Some(link) => kept.push((node.clone(), link)),
-                None => left_out.push(node),
+                Ok(link) => kept.push((node.clone(), link)),
+                Err(reason) => left_out.push(LeftOut {
+                    node: node.name.clone(),
+                    reason,
+                }),
             }
             (kept, left_out)
         },
@@ -86,10 +88,7 @@ pub(crate) fn render(model: &Model, nodes: &[Node]) -> Rendering {
         model.geodata.via
     );
     api(&mut text, model);
-    Rendering {
-        text,
-        left_out: left_out.into_iter().map(|node| node.name.clone()).collect(),
-    }
+    Rendering { text, left_out }
 }
 
 /// `value` between single quotes, which the model's checks and the nodes'
@@ -312,16 +311,14 @@ fn dns(text: &mut String, model: &Model) {
         None => {}
     }
     text.push_str("    upstream {\n");
+    // honk routes an upstream without `-> direct` by its traffic rules.
     for server in &dns.servers {
-        let via = match &server.via {
-            Target::Direct => String::new(),
-            via @ (Target::Block | Target::Group(_)) => format!(" -> {via}"),
-        };
         let _ = writeln!(
             text,
-            "        {}: {}{via}",
+            "        {}: {} -> {}",
             server.name,
-            quoted(&server.address)
+            quoted(&server.address.to_string()),
+            server.via
         );
     }
     text.push_str("    }\n    routing {\n        request {\n");
@@ -355,9 +352,16 @@ fn api(text: &mut String, model: &Model) {
     if api.ui {
         text.push_str("        ui: 'embedded'\n");
     }
+    // A proxied page's origin needs its own entry: honk takes the plain-HTTP
+    // origin of its listener alone by itself.
     if !api.allowed_hosts.is_empty() {
         let hosts: Vec<String> = api.allowed_hosts.iter().map(|host| quoted(host)).collect();
+        let origins: Vec<String> = api
+            .proxied_origins()
+            .map(|origin| quoted(&origin))
+            .collect();
         let _ = writeln!(text, "        allowed_hosts: {}", hosts.join(", "));
+        let _ = writeln!(text, "        allow_origins: {}", origins.join(", "));
     }
     text.push_str("    }\n}\n");
 }
@@ -423,7 +427,13 @@ mod tests {
                 ],
             )],
         );
-        assert_eq!(rendering.left_out, ["HK 03"]);
+        assert_eq!(
+            rendering.left_out,
+            [LeftOut {
+                node: "HK 03".to_owned(),
+                reason: "honk does not dial ssr://".to_owned()
+            }]
+        );
         assert_eq!(
             section(&rendering.text, "node"),
             [
@@ -530,7 +540,7 @@ mod tests {
             [
                 "ipversion_prefer: 4",
                 "upstream {",
-                "local: 'udp://223.5.5.5:53'",
+                "local: 'udp://223.5.5.5:53' -> direct",
                 "abroad: 'https://1.1.1.1/dns-query' -> proxy",
                 "}",
                 "routing {",
@@ -552,6 +562,7 @@ mod tests {
             listen = "0.0.0.0:9527"
             secret = "orbyt-test-native-api-token-0123456789"
             ui = true
+            allowed_hosts = ["proxy.example", "proxy.example:8443"]
             {DNS}"#
         );
         assert_eq!(
@@ -562,6 +573,8 @@ mod tests {
                 "listen: '0.0.0.0:9527'",
                 "secret: 'orbyt-test-native-api-token-0123456789'",
                 "ui: 'embedded'",
+                "allowed_hosts: 'proxy.example', 'proxy.example:8443'",
+                "allow_origins: 'https://proxy.example', 'https://proxy.example:8443'",
                 "}",
             ]
         );

@@ -33,7 +33,7 @@ from orbyt_tests.model.outputs import MANIFEST_FILE, Manifest
 from orbyt_tests.model.repository import REPO_DIR
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
     from pathlib import Path
 
     from orbyt_tests.model.boards import Board
@@ -451,15 +451,19 @@ def _tagged(github: Path, name: str, tags: dict[str, dict[str, str]]) -> None:
 
 
 def _pin_audit(
-    tmp_path: Path, tags: dict[str, dict[str, dict[str, str]]], *args: str | Path
+    tmp_path: Path,
+    tags: dict[str, dict[str, dict[str, str]]],
+    *args: str | Path,
+    feed: Mapping[str, str] = PIN_FEED,
 ) -> str:
-    """Run pin-audit.sh on a repository of PIN_FEED's pins; its report.
+    """Run pin-audit.sh on a repository of ``feed``'s pins; its report.
 
     GitHub is a directory of stand-ins, one for each repository ``tags``
-    names, with those tags. ``args`` follow ``--root``.
+    names, with those tags, beside those already in ``tmp_path/github``.
+    ``args`` follow ``--root``.
     """
     root = tmp_path / "root"
-    for package, makefile in PIN_FEED.items():
+    for package, makefile in feed.items():
         (root / "feed" / "net" / package).mkdir(parents=True)
         (root / "feed" / "net" / package / "Makefile").write_text(
             makefile, encoding="utf-8"
@@ -520,7 +524,7 @@ def test_a_pin_behind_upstream_is_reported(tmp_path: Path) -> None:
     honk, state = rows["honk (daeuniverse/honk)"][1:]
     assert honk == "`v0.1.0-beta.8`"
     assert state.startswith("**behind**")
-    assert rows["pnpm"] == [
+    assert rows["pnpm (doona)"] == [
         "`11.15.1`",
         "`11.15.1`",
         "current, as doona v0.1.0-rc.7's packageManager",
@@ -552,6 +556,67 @@ def test_a_pin_that_follows_honk_s_is_audited_against_it(tmp_path: Path) -> None
     ]
     # A repository that cannot be read fails nothing.
     assert rows["einat (EHfive/einat-ebpf)"][2].startswith("not read: ")
+
+
+# sing-box-dashboard's pins: a commit of its main branch, the commit of
+# its submodule, and pnpm.
+DASHBOARD = "SagerNet/sing-box-dashboard"
+THEMES = "mbadolato/iTerm2-Color-Schemes"
+SUBMODULE = "vendor/iterm2-color-schemes"
+
+
+def _dashboard(tmp_path: Path, *, themes_pin: str | None = None) -> dict[str, str]:
+    """Make stand-ins of the dashboard and its submodule; return a feed.
+
+    The dashboard pins the first of its two commits, which names
+    the submodule's commit and pnpm 12.28.0; the feed pins
+    ``themes_pin``, or that same commit.
+    """
+    themes = tmp_path / "github" / f"{THEMES}.git"
+    themes.mkdir(parents=True)
+    git.run(themes, "init", "-q", "-b", "main")
+    submodule = _commit(themes, "themes")
+    dashboard = tmp_path / "github" / f"{DASHBOARD}.git"
+    dashboard.mkdir(parents=True)
+    git.run(dashboard, "init", "-q", "-b", "main")
+    (dashboard / "package.json").write_text(
+        '{"packageManager": "pnpm@12.28.0"}\n', encoding="utf-8"
+    )
+    git.run(dashboard, "add", "package.json")
+    gitlink = f"160000,{submodule},{SUBMODULE}"
+    git.run(dashboard, "update-index", "--add", "--cacheinfo", gitlink)
+    pinned = _commit(dashboard, "pinned")
+    _commit(dashboard, "newer")
+    makefile = (
+        f"PKG_SOURCE_VERSION:={pinned}\n"
+        f"PKG_SOURCE_URL:=https://codeload.github.com/{DASHBOARD}"
+        "/tar.gz/$(PKG_SOURCE_VERSION)?\n"
+        "PNPM_VERSION:=12.28.0\n"
+        f"THEMES_VERSION:={themes_pin or submodule}\n"
+        f"  URL:=https://codeload.github.com/{THEMES}/tar.gz/$(THEMES_VERSION)?\n"
+    )
+    return {**PIN_FEED, "sing-box-dashboard": makefile}
+
+
+@spec(CAPABILITY, "A weekly report of the other pins", "A pin to a commit")
+def test_a_pin_to_a_commit_is_audited_against_its_branch_s_head(tmp_path: Path) -> None:
+    feed = _dashboard(tmp_path)
+    rows = _rows(_pin_audit(tmp_path, {}, feed=feed))
+    head = git.run(tmp_path / "github" / f"{DASHBOARD}.git", "rev-parse", "HEAD")
+    ours, theirs, state = rows[f"sing-box-dashboard ({DASHBOARD})"]
+    assert ours != theirs == f"`{head}`"
+    assert state.startswith("**behind**: committed ")
+    assert rows["pnpm (sing-box-dashboard)"][2].startswith("current, as ")
+
+
+@spec(CAPABILITY, "A weekly report of the other pins", "A pin that follows a submodule")
+def test_a_pin_that_follows_a_submodule_is_audited_against_it(tmp_path: Path) -> None:
+    other = "0" * 40
+    rows = _rows(_pin_audit(tmp_path, {}, feed=_dashboard(tmp_path, themes_pin=other)))
+    submodule = git.run(tmp_path / "github" / f"{THEMES}.git", "rev-parse", "HEAD")
+    ours, theirs, state = rows[f"sing-box-dashboard ({THEMES})"]
+    assert (ours, theirs) == (f"`{other}`", f"`{submodule}`")
+    assert state.startswith(f"**differs** from {SUBMODULE} at sing-box-dashboard's ")
 
 
 @spec(

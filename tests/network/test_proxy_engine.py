@@ -3,13 +3,15 @@
 The engine, orbyt-proxy, reads the test model, in one file or two, and
 refuses one it cannot take. It fetches a subscription that the emulated
 internet's HTTPS stand-in serves (orbyt_tests.sandbox.subscriptions)
-from an address the test model sends through the proxy, and renders
-honk's configuration from the model with the subscription's nodes: the
-socks5 exit, under the provider's name for it, and a node honk does not
-dial.
+from an address the test model sends through the proxy, and renders the
+backend's configuration (datapath.BACKEND) from the model with the
+subscription's nodes: the socks5 exit, under the provider's name for it,
+and a node neither backend dials. ``orbyt-proxy use`` switches the
+proxy from the backend under test to the other and back.
 """
 
 import json
+import re
 import shlex
 import subprocess
 from typing import TYPE_CHECKING
@@ -22,13 +24,16 @@ from orbyt_tests.sandbox import subscriptions
 from orbyt_tests.sandbox.internet import RELEASES
 from orbyt_tests.sandbox.net import PROXIED_TARGET, PROXY, PROXY_PORT
 from orbyt_tests.services.datapath import (
+    BACKEND,
+    BACKENDS,
+    HONK,
     NATIVE_API,
     PROXIED,
     PROXY_ENGINE,
     PROXY_EXIT,
     PROXY_MODEL,
     PROXY_MODEL_FILE,
-    PROXY_RENDERED,
+    PROXY_SELECTION,
     PROXY_TIMEOUT,
     proxy_model,
     proxy_pid,
@@ -46,7 +51,7 @@ CAPABILITY = "network/proxy-engine"
 SUBSCRIPTION = "provider"
 SUBSCRIPTION_URL = f"https://{RELEASES[0]}/subscriptions/{SUBSCRIPTION}"
 # The provider's names for its nodes: the socks5 exit, and a WireGuard
-# node, a scheme honk does not dial.
+# node, a scheme neither backend dials.
 NODE = "Provider-01"
 UNDIALABLE = "Provider-WG"
 LINKS = (
@@ -66,6 +71,11 @@ UNKNOWN_KEY_MODEL = PROXY_MODEL.replace(
 )
 MISSING_GROUP = "no-such-group"
 REFUSED_MODEL = PROXY_MODEL.replace('to = "proxy"', f'to = "{MISSING_GROUP}"', 1)
+# The outbounds of sing-box's that dial no node: its groups, direct and
+# block.
+SING_BOX_NOT_NODES = frozenset({"selector", "urltest", "direct", "block"})
+# The backend the switch goes to, and back from.
+OTHER = next(backend for backend in BACKENDS.values() if backend is not BACKEND)
 
 
 @pytest.fixture
@@ -77,10 +87,10 @@ def proxy_restored(proxy: Online) -> Iterator[Online]:
 
 @pytest.fixture
 def subscribed(proxy: Online, trusted_ca: Online) -> Iterator[Online]:
-    """Offer the subscription, and run honk with the model naming it.
+    """Offer the subscription; run the backend with the model naming it.
 
-    Nothing is fetched yet: honk's proxy group has no node. The test
-    model comes back after the test.
+    Nothing is fetched yet: the backend's proxy group has no node. The
+    test model comes back after the test.
     """
     del trusted_ca  # the stand-in's certificate
     root = proxy.network.layout.releases
@@ -98,11 +108,23 @@ def _update(online: Online) -> str:
     return online.router.run(f"{PROXY_ENGINE} update 2>&1")
 
 
+def _dialed(online: Online) -> set[str]:
+    """Return the nodes the backend's configuration dials, by name."""
+    rendered = online.router.run(f"cat {BACKEND.rendered}")
+    if BACKEND is HONK:
+        return set(re.findall(r"^\s*'([^']+)': '[a-z0-9]+://", rendered, re.MULTILINE))
+    return {
+        outbound["tag"]
+        for outbound in json.loads(rendered)["outbounds"]
+        if outbound["type"] not in SING_BOX_NOT_NODES
+    }
+
+
 def _through_node(online: Online) -> bool:
     """Return whether the proxied target sees the node's address.
 
-    False while honk drops the connection: its proxy group has no node
-    yet.
+    False while the backend refuses the connection: its proxy group has
+    no node yet.
     """
     try:
         seen = online.client().probe("tcp", PROXIED_TARGET[0])
@@ -114,7 +136,7 @@ def _through_node(online: Online) -> bool:
 def _proxied(online: Online) -> None:
     """Wait until the proxied target is reached through the node.
 
-    honk takes a reload's configuration once it has read it.
+    The backend takes a reload's configuration once it has read it.
     """
     until(
         lambda: _through_node(online),
@@ -132,7 +154,7 @@ def test_a_subscription_is_fetched_direct(subscribed: Online) -> None:
     # From the router's WAN address, not the proxy node's, though the
     # rules send the stand-in's address through the proxy.
     assert subscriptions.fetched_from(root, SUBSCRIPTION) == [online.wan_address], said
-    assert f"'{NODE}': 'socks5://" in online.router.run(f"cat {PROXY_RENDERED}")
+    assert NODE in _dialed(online), said
     _proxied(online)
 
 
@@ -153,7 +175,7 @@ def test_a_failed_fetch_keeps_the_nodes(subscribed: Online) -> None:
     router = online.router
     _update(online)
     _proxied(online)
-    rendered = router.run(f"sha256sum {PROXY_RENDERED}")
+    rendered = router.run(f"sha256sum {BACKEND.rendered}")
     subscriptions.withdraw(online.network.layout.releases, SUBSCRIPTION)
     said = router.run(f"{PROXY_ENGINE} fetch --all 2>&1; echo status=$?")
     assert said.endswith("status=1"), said
@@ -165,23 +187,22 @@ def test_a_failed_fetch_keeps_the_nodes(subscribed: Online) -> None:
     assert router.listed(copy) == ("-rw-------", "0", "0")
     assert router.run(f"ls -ldn {CACHE}").split()[:1] == ["drwx------"]
     _update(online)
-    assert router.run(f"sha256sum {PROXY_RENDERED}") == rendered
+    assert router.run(f"sha256sum {BACKEND.rendered}") == rendered
     assert _through_node(online)
 
 
 @spec(
     CAPABILITY,
-    "Nodes a backend cannot dial left out, named",
-    "A subscription with a node honk does not dial",
+    "Nodes the backend cannot dial left out, named",
+    "A subscription with a node the backend does not dial",
 )
-def test_a_node_honk_does_not_dial_is_named(subscribed: Online) -> None:
+def test_a_node_the_backend_does_not_dial_is_named(subscribed: Online) -> None:
     online = subscribed
     said = _update(online)
     assert "left out" in said, said
     assert UNDIALABLE in said, said
-    rendered = online.router.run(f"cat {PROXY_RENDERED}")
-    assert UNDIALABLE not in rendered
-    assert NODE in rendered
+    assert UNDIALABLE not in online.router.run(f"cat {BACKEND.rendered}")
+    assert _dialed(online) == {NODE}
 
 
 @spec(CAPABILITY, "One model for the proxy", "A model in two files")
@@ -210,7 +231,7 @@ def test_a_model_in_two_files_is_one(proxy: Online) -> None:
 @spec(CAPABILITY, "One model for the proxy", "A key the model does not know")
 def test_an_unknown_key_is_refused(proxy_restored: Online) -> None:
     router = proxy_restored.router
-    rendered = router.run(f"sha256sum {PROXY_RENDERED}")
+    rendered = router.run(f"sha256sum {BACKEND.rendered}")
     said = router.run(
         f"umask 077 && printf %s {shlex.quote(UNKNOWN_KEY_MODEL)} >{PROXY_MODEL_FILE}"
         f" && {PROXY_ENGINE} render 2>&1; echo status=$?"
@@ -218,7 +239,7 @@ def test_an_unknown_key_is_refused(proxy_restored: Online) -> None:
     assert said.endswith("status=1"), said
     assert f"{PROXY_MODEL_FILE} is no part of a model" in said, said
     assert f"unknown field `{UNKNOWN_KEY}`" in said, said
-    assert router.run(f"sha256sum {PROXY_RENDERED}") == rendered
+    assert router.run(f"sha256sum {BACKEND.rendered}") == rendered
 
 
 @spec(
@@ -229,14 +250,76 @@ def test_an_unknown_key_is_refused(proxy_restored: Online) -> None:
 def test_a_model_that_does_not_render_leaves_the_last(proxy_restored: Online) -> None:
     online = proxy_restored
     router = online.router
-    rendered = router.run(f"sha256sum {PROXY_RENDERED}")
+    rendered = router.run(f"sha256sum {BACKEND.rendered}")
     running = proxy_pid(router)
     router.run(
         f"umask 077 && printf %s {shlex.quote(REFUSED_MODEL)} >{PROXY_MODEL_FILE}"
-        " && /etc/init.d/honk restart"
+        f" && {BACKEND.service} restart"
     )
     wait_proxy(router, replacing=running)
-    assert router.run(f"sha256sum {PROXY_RENDERED}") == rendered
-    assert router.has_logged("the proxy's model does not render", by="honk")
+    assert router.run(f"sha256sum {BACKEND.rendered}") == rendered
+    assert router.has_logged("the proxy's model does not render", by=BACKEND.name)
     assert router.has_logged(f'"{MISSING_GROUP}" is no group', by="orbyt-proxy")
     assert online.client().probe("tcp", PROXIED_TARGET[0])["address"] == PROXY[0]
+
+
+def _use(online: Online, name: str) -> str:
+    """Switch the proxy to the backend ``name``; return what it said."""
+    return online.router.run(f"{PROXY_ENGINE} use {name} 2>&1")
+
+
+@spec(CAPABILITY, "One backend at a time", "Switch the backend")
+def test_switching_the_backend_moves_the_proxy(proxy_restored: Online) -> None:
+    online = proxy_restored
+    router = online.router
+    running = proxy_pid(router)
+    said = _use(online, OTHER.name)
+    try:
+        assert router.run(f"uci get {PROXY_SELECTION}") == OTHER.name, said
+        # The backend that ran is stopped and disabled, its datapath
+        # gone, and the other runs from the same model.
+        assert router.returncode(f"{BACKEND.service} enabled") != 0, said
+        assert router.returncode(BACKEND.left) != 0, said
+        assert router.returncode(f"{OTHER.service} enabled") == 0, said
+        until(
+            lambda: router.returncode(f"{OTHER.service} holds") == 0,
+            timeout=PROXY_TIMEOUT,
+            what=f"{OTHER.name} holding the proxy's traffic",
+        )
+        until(
+            lambda: _through_node(online),
+            timeout=PROXY_TIMEOUT,
+            what=f"the proxied target through the node under {OTHER.name}",
+        )
+        # A backend not selected refuses to start, saying why.
+        router.run(f"{BACKEND.service} start")
+        assert router.has_logged(
+            f"the proxy's backend is {OTHER.name}: {BACKEND.name} does not start",
+            by=BACKEND.name,
+        )
+        assert not proxy_pid(router)
+    finally:
+        said = _use(online, BACKEND.name)
+    wait_proxy(router, replacing=running)
+    assert router.run(f"uci get {PROXY_SELECTION}") == BACKEND.name, said
+    assert router.returncode(f"{OTHER.service} enabled") != 0, said
+    assert router.returncode(OTHER.left) != 0, said
+
+
+@spec(
+    CAPABILITY,
+    "One backend at a time",
+    "Switch to a backend the model does not render for",
+)
+def test_a_switch_the_model_refuses_changes_nothing(proxy_restored: Online) -> None:
+    router = proxy_restored.router
+    running = proxy_pid(router)
+    router.run(
+        f"umask 077 && printf %s {shlex.quote(REFUSED_MODEL)} >{PROXY_MODEL_FILE}"
+    )
+    said = router.run(f"{PROXY_ENGINE} use {OTHER.name} 2>&1; echo status=$?")
+    assert said.endswith("status=1"), said
+    assert f'"{MISSING_GROUP}" is no group' in said, said
+    assert router.run(f"uci get {PROXY_SELECTION}") == BACKEND.name
+    assert proxy_pid(router) == running
+    assert router.returncode(f"{OTHER.service} enabled") != 0

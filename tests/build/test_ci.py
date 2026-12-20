@@ -38,6 +38,19 @@ if TYPE_CHECKING:
     from orbyt_tests.model.outputs import Manifest
 
 CAPABILITY = "build/ci"
+# The proxy's backends, and the proxy's tests, which run against each
+# (sing-box-backend D9): whole modules, and the data disk's tests of the
+# proxy's state.
+HONK = "honk"
+SING_BOX = "sing-box"
+PROXY_TESTS = (
+    "network/test_dns.py",
+    "network/test_proxy_engine.py",
+    "network/test_transparent_proxy.py",
+    "storage/test_data_disk.py::test_a_proxy_stopped_as_the_disk_goes_stays_stopped",
+    "storage/test_data_disk.py::test_the_proxy_keeps_its_state_in_ram_without_the_data_disk",
+    "storage/test_data_disk.py::test_the_proxy_s_state_follows_the_data_disk",
+)
 WORKFLOWS = REPO_DIR / ".github" / "workflows"
 WORKFLOW = WORKFLOWS / "build.yml"
 ACTIONS = REPO_DIR / ".github" / "actions"
@@ -679,24 +692,86 @@ def _modules(path: Path) -> list[Path]:
     return sorted(path.glob("test_*.py")) if path.is_dir() else [path]
 
 
+def _suites() -> list[dict[str, str]]:
+    """Return the system test job's suites."""
+    jobs = _workflow()["jobs"]
+    return cast(
+        "list[dict[str, str]]", jobs["system-test"]["strategy"]["matrix"]["suite"]
+    )
+
+
+def _selections(path: str) -> list[str]:
+    """Return what a suite's path selects, relative to the tests.
+
+    A directory selects its modules, a module itself, and
+    ``module::test`` that test of the module, which must define it.
+    """
+    module, separator, test = path.partition("::")
+    found = [
+        f"{found.relative_to(TESTS_DIR).as_posix()}{separator}{test}"
+        for found in _modules(TESTS_DIR / module)
+    ]
+    if test:
+        assert f"def {test}(" in (TESTS_DIR / module).read_text(encoding="utf-8"), (
+            f"a suite names {path}, which does not exist"
+        )
+    return found
+
+
+def _selected() -> Counter[tuple[str, str]]:
+    """Return how often each module or test runs against each backend.
+
+    A suite runs the proxy's tests against honk unless it names another
+    backend.
+    """
+    return Counter(
+        (selection, suite.get("backend", HONK))
+        for suite in _suites()
+        for path in suite["paths"].split()
+        for selection in _selections(path)
+    )
+
+
 @spec(CAPABILITY, "System tests within job time limits", "Every test in one job")
 def test_every_test_module_runs_in_one_job() -> None:
-    jobs = _workflow()["jobs"]
-    suites = jobs["system-test"]["strategy"]["matrix"]["suite"]
-    selected = Counter(
-        module.relative_to(TESTS_DIR).as_posix()
-        for suite in suites
-        for path in suite["paths"].split()
-        for module in _modules(TESTS_DIR / path)
-    )
+    selected = _selected()
     modules = {
         module.relative_to(TESTS_DIR).as_posix()
         for module in TESTS_DIR.glob("*/test_*.py")
     }
-    assert sorted(modules - selected.keys()) == [], "test modules no suite runs"
-    assert sorted(name for name, count in selected.items() if count > 1) == [], (
-        "run twice"
+    under_honk = {selection for selection, backend in selected if backend == HONK}
+    assert sorted(modules - under_honk) == [], "test modules no suite runs"
+    # Twice: a selection two suites make, or a test whose whole module
+    # runs against the same backend.
+    assert (
+        sorted(
+            f"{selection} against {backend}"
+            for (selection, backend), count in selected.items()
+            if count > 1
+            or (
+                "::" in selection
+                and (selection.partition("::")[0], backend) in selected
+            )
+        )
+        == []
+    ), "run twice"
+
+
+@spec(
+    CAPABILITY,
+    "System tests within job time limits",
+    "The proxy's tests against each backend",
+)
+def test_the_proxy_s_tests_run_against_each_backend() -> None:
+    selected = _selected()
+    under_sing_box = sorted(
+        selection for selection, backend in selected if backend == SING_BOX
     )
+    assert under_sing_box == sorted(PROXY_TESTS)
+    assert {backend for _, backend in selected} == {HONK, SING_BOX}
+    # The job hands each suite's backend to the tests.
+    env = _workflow()["jobs"]["system-test"]["env"]
+    assert env["ORBYT_PROXY_BACKEND"] == "${{ matrix.suite.backend || 'honk' }}"
 
 
 RESULTS = ("success", "failure", "cancelled", "skipped")

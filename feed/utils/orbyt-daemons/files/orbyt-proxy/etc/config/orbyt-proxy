@@ -1,0 +1,5 @@
+# The proxy's backend, honk or sing-box, which renders the proxy's model in
+# /etc/orbyt-proxy and runs it. Switch with `orbyt-proxy use <backend>`: it
+# renders for the new backend, and moves the proxy over if it was on.
+config proxy 'proxy'
+	option backend 'honk'

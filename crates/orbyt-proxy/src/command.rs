@@ -1,4 +1,4 @@
-//! The four commands.
+//! The five commands.
 
 use std::{
     io,
@@ -11,17 +11,18 @@ use orbyt_daemon::ErrorExt as _;
 
 use crate::{
     args::{Command, Config},
-    dns, honk,
+    backend::{Backend, UnknownBackend},
+    dns,
     http::{self, Client, Url},
     model::{self, Model, ModelError, Subscription},
     nodes, output,
     subscription::{self, Cache},
 };
 
-/// honk's service, which checks a configuration and reloads honk.
-const HONK_SERVICE: &str = "/etc/init.d/honk";
 /// The User-Agent a subscription is fetched with when the model sets none.
 const USER_AGENT: &str = concat!("orbyt-proxy/", env!("CARGO_PKG_VERSION"));
+/// The switch's option, which names the backend.
+const SWITCH: &str = "orbyt-proxy.proxy.backend";
 
 /// Why a command failed.
 #[derive(Debug, thiserror::Error)]
@@ -38,8 +39,19 @@ pub(crate) enum Failure {
     Write(PathBuf, #[source] io::Error),
     #[error("{0} of the subscriptions due could not be fetched; their last good copies stay")]
     Fetches(usize),
-    #[error("cannot reload honk")]
-    Reload(#[source] io::Error),
+    #[error("/etc/config/orbyt-proxy selects no backend of the firmware's")]
+    Selected(#[from] UnknownBackend),
+    #[error("cannot {action} {service}")]
+    Service {
+        service: &'static str,
+        action: &'static str,
+        #[source]
+        source: io::Error,
+    },
+    #[error("{0} is not installed: {path}", path = .0.service())]
+    NotInstalled(Backend),
+    #[error("cannot select {0}")]
+    Switch(Backend, #[source] io::Error),
 }
 
 /// Runs the command `config` names.
@@ -48,37 +60,65 @@ pub(crate) enum Failure {
 ///
 /// When the model is not one, or any part of the command fails.
 pub(crate) fn run(config: &Config) -> Result<(), Failure> {
-    let Some(model) = model::load(&config.model)? else {
-        if config.command == Command::Check {
-            return Err(Failure::NoModel(config.model.clone()));
-        }
-        log::info!(
-            "{} holds no model: the backend's configuration is not the engine's",
-            config.model.display()
-        );
-        return Ok(());
-    };
     let cache = Cache::new(&config.cache);
-    match config.command {
-        Command::Check => {
-            let rendering = render(&model, &cache)?;
-            log::info!("the model renders: {} bytes for honk", rendering.len());
+    let model = model::load(&config.model)?;
+    let backend = || config.backend.map_or_else(selected, Ok);
+    let output = |backend: Backend| {
+        config
+            .output
+            .clone()
+            .unwrap_or_else(|| PathBuf::from(backend.configuration()))
+    };
+    match (config.command, model) {
+        (Command::Use(to), model) => switch(model.as_ref(), &cache, to),
+        (Command::Check, None) => Err(Failure::NoModel(config.model.clone())),
+        (Command::Fetch { .. } | Command::Render | Command::Update, None) => {
+            log::info!(
+                "{} holds no model: the backend's configuration is not the engine's",
+                config.model.display()
+            );
             Ok(())
         }
-        Command::Fetch { all } => fetch(&model, &cache, all),
-        Command::Render => write(&model, &cache, &config.output).map(|_| ()),
-        Command::Update => {
+        (Command::Check, Some(model)) => {
+            let backend = backend()?;
+            let text = render(&model, &cache, backend)?;
+            log::info!("the model renders: {} bytes for {backend}", text.len());
+            Ok(())
+        }
+        (Command::Fetch { all }, Some(model)) => fetch(&model, &cache, all),
+        (Command::Render, Some(model)) => {
+            let backend = backend()?;
+            write(&model, &cache, backend, &output(backend)).map(|_| ())
+        }
+        (Command::Update, Some(model)) => {
+            let backend = backend()?;
             let fetched = fetch(&model, &cache, false);
-            if write(&model, &cache, &config.output)? {
-                reload()?;
+            if write(&model, &cache, backend, &output(backend))? {
+                service(backend, "reload")?;
             }
             fetched
         }
     }
 }
 
-/// honk's configuration of the model, with the cached subscriptions.
-fn render(model: &Model, cache: &Cache) -> Result<String, Failure> {
+/// The backend /etc/config/orbyt-proxy selects: honk, the default, where
+/// it selects none, or there is no uci, off the router.
+fn selected() -> Result<Backend, Failure> {
+    let answer = match Process::new("uci").args(["-q", "get", SWITCH]).output() {
+        Ok(answer) if answer.status.success() => answer,
+        Ok(_) => return Ok(Backend::Honk),
+        Err(error) => {
+            log::debug!("cannot ask uci which backend is selected ({error}): honk");
+            return Ok(Backend::Honk);
+        }
+    };
+    Ok(String::from_utf8_lossy(&answer.stdout)
+        .trim()
+        .parse::<Backend>()?)
+}
+
+/// The backend's configuration of the model, with the cached subscriptions.
+fn render(model: &Model, cache: &Cache, backend: Backend) -> Result<String, Failure> {
     let cached = model
         .subscriptions
         .iter()
@@ -90,35 +130,42 @@ fn render(model: &Model, cache: &Cache) -> Result<String, Failure> {
         })
         .collect::<Result<Vec<_>, _>>()?;
     let nodes = nodes::assemble(model, &cached);
-    let rendering = honk::render(model, &nodes);
+    let rendering = backend.render(model, &nodes);
     if !rendering.left_out.is_empty() {
         log::warn!(
-            "{} of {} nodes left out, as honk does not dial their scheme: {}",
+            "{} of {} nodes left out, as {backend} cannot dial them: {}",
             rendering.left_out.len(),
             nodes.len(),
-            rendering.left_out.join(", ")
+            rendering
+                .left_out
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
         );
     }
     Ok(rendering.text)
 }
 
-/// Writes honk's configuration to `output` if it changed, once honk's own
-/// check, as its service would run it, has passed it; says whether it wrote.
-/// What the check and the service say goes to standard error, as the
-/// engine's own messages do.
-fn write(model: &Model, cache: &Cache, output: &Path) -> Result<bool, Failure> {
-    let text = render(model, cache)?;
+/// Writes the backend's configuration to `output` if it changed, once the
+/// backend's own check, as its service would run it, has passed it; says
+/// whether it wrote. What the check and the service say goes to standard
+/// error, as the engine's own messages do.
+fn write(model: &Model, cache: &Cache, backend: Backend, output: &Path) -> Result<bool, Failure> {
+    let text = render(model, cache, backend)?;
+    let service = backend.service();
     let written = output::write_checked(output, text.as_bytes(), |new| {
-        if !Path::new(HONK_SERVICE).exists() {
-            log::debug!("no {HONK_SERVICE}: honk's check is left out");
+        if !Path::new(service).exists() {
+            log::debug!("no {service}: {backend}'s check is left out");
             return Ok(());
         }
-        let status = Process::new(HONK_SERVICE)
+        let status = Process::new(service)
             .arg("check")
             .arg(new)
             .stdout(io::stderr())
             .status()?;
-        succeeded(status).map_err(|()| io::Error::other("honk does not accept the configuration"))
+        succeeded(status)
+            .map_err(|()| io::Error::other(format!("{backend} does not accept the configuration")))
     })
     .map_err(|error| Failure::Write(output.to_owned(), error))?;
     if written {
@@ -132,16 +179,69 @@ fn succeeded(status: ExitStatus) -> Result<(), ()> {
     if status.success() { Ok(()) } else { Err(()) }
 }
 
-/// Has honk reread its configuration; its service does nothing while honk
-/// is stopped.
-fn reload() -> Result<(), Failure> {
-    let status = Process::new(HONK_SERVICE)
-        .arg("reload")
+/// Runs the backend's service with `action`: `reload` does nothing while the
+/// backend is stopped.
+fn service(backend: Backend, action: &'static str) -> Result<(), Failure> {
+    let service = backend.service();
+    let failure = |source| Failure::Service {
+        service,
+        action,
+        source,
+    };
+    let status = Process::new(service)
+        .arg(action)
         .stdout(io::stderr())
         .status()
-        .map_err(Failure::Reload)?;
+        .map_err(failure)?;
     succeeded(status)
-        .map_err(|()| Failure::Reload(io::Error::other(format!("{HONK_SERVICE} reload: {status}"))))
+        .map_err(|()| failure(io::Error::other(format!("{service} {action}: {status}"))))
+}
+
+/// Makes `to` the proxy's backend: renders its configuration from the model,
+/// if there is one, which its check must pass; selects it; and if the proxy
+/// was on, stops and disables the backend that ran it before it enables and
+/// starts `to` (sing-box-backend D2). A backend that is not selected refuses
+/// to start, so the selection comes first.
+fn switch(model: Option<&Model>, cache: &Cache, to: Backend) -> Result<(), Failure> {
+    if !Path::new(to.service()).exists() {
+        return Err(Failure::NotInstalled(to));
+    }
+    let from = selected()?;
+    if let Some(model) = model {
+        write(model, cache, to, Path::new(to.configuration()))?;
+    }
+    if from == to {
+        log::info!("{to} is the proxy's backend already");
+        return Ok(());
+    }
+    let uci = |args: &[&str]| {
+        Process::new("uci")
+            .args(args)
+            .status()
+            .and_then(|status| {
+                succeeded(status).map_err(|()| io::Error::other(format!("uci: {status}")))
+            })
+            .map_err(|error| Failure::Switch(to, error))
+    };
+    uci(&["set", &format!("{SWITCH}={to}")])?;
+    uci(&["commit", "orbyt-proxy"])?;
+    let on = Process::new(from.service())
+        .arg("enabled")
+        .status()
+        .is_ok_and(|status| status.success());
+    if on {
+        for (backend, action) in [
+            (from, "stop"),
+            (from, "disable"),
+            (to, "enable"),
+            (to, "start"),
+        ] {
+            service(backend, action)?;
+        }
+    }
+    let state = if on { "on" } else { "off, as it was" };
+    log::info!("{to} is the proxy's backend now; the proxy is {state}");
+    Ok(())
 }
 
 /// Fetches the subscriptions due, or all of them, into the cache, each from

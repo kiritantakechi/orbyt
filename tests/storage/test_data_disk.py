@@ -13,6 +13,10 @@ one boot while it stays out, and a test with the disk after them has it
 plugged back in, as a disk that comes late is. The data disk is pulled
 out only while the router is off, as a disk is best moved: pulled out
 while in use, it would lose what was not written out yet.
+
+The proxy's state on the disk is its backend's, honk's or sing-box's
+(datapath.Backend.state): the proxy suite runs those tests once more,
+against sing-box (sing-box-backend D9).
 """
 
 import json
@@ -47,6 +51,7 @@ from orbyt_tests.model.repository import REPO_DIR
 from orbyt_tests.sandbox.net import DIRECT_NAME, DIRECT_TARGET, PROXIED_TARGET, PROXY
 from orbyt_tests.services import app
 from orbyt_tests.services.datapath import (
+    BACKEND,
     PROXY_TIMEOUT,
     proxy_on,
     proxy_pid,
@@ -412,7 +417,7 @@ def test_the_log_follows_the_data_disk_back(pod: Online, data_disk: Disk) -> Non
 
 @pytest.fixture
 def without_disk(app_pod: Online, data_disk: Disk, proxy: Online) -> Online:
-    """Return the router booted without the data disk, with honk on.
+    """Return the router booted without the data disk, the proxy on.
 
     The tests that need it share the boot while the disk stays out.
     """
@@ -618,7 +623,7 @@ def test_data_disk_mounts_late(without_disk: Online, data_disk: Disk) -> None:
 def test_the_proxy_s_state_follows_the_data_disk(
     pod: Online, data_disk: Disk, proxy: Online
 ) -> None:
-    del proxy  # honk on, with its state where the disk is
+    del proxy  # the proxy on, its state where the disk is
     router = pod.router
     proxy_on(router, "data disk")
     announce(router, data_disk, "remove")
@@ -645,28 +650,28 @@ def test_the_proxy_s_state_follows_the_data_disk(
 def test_a_proxy_stopped_as_the_disk_goes_stays_stopped(
     pod: Online, data_disk: Disk, proxy: Online
 ) -> None:
-    del proxy  # honk on, with its state where the disk is
+    del proxy  # the proxy on, its state where the disk is
     router = pod.router
     proxy_on(router, "data disk")
-    # honk held still, as a honk slow to shut down is: procd's stop of
-    # it waits for its term timeout, through procd's run of the
+    # The backend held still, as one slow to shut down is: procd's stop
+    # of it waits for its term timeout, through procd's run of the
     # unmount's command.
-    router.run("kill -STOP $(pidof honk-core)")
+    router.run(f"kill -STOP {proxy_pid(router)}")
     announce(router, data_disk, "remove")
     try:
-        # honk's restart off the disk queued, and honk stopped before
-        # procd has run it.
+        # The backend's restart off the disk queued, and the backend
+        # stopped before procd has run it.
         until(
             lambda: proxy_triggered(router),
             timeout=PLUG_TIMEOUT,
             every=0.2,
-            what="honk's trigger command for the unmount",
+            what=f"{BACKEND.name}'s trigger command for the unmount",
         )
         proxy_stop(router)
         until(
             lambda: not proxy_triggered(router),
             timeout=PROXY_TIMEOUT,
-            what="honk's trigger commands run",
+            what=f"{BACKEND.name}'s trigger commands run",
         )
         assert not proxy_pid(router)
     finally:
