@@ -45,5 +45,5 @@
 
 ## 6. Verification
 
-- [ ] 6.1 CI on the branch: every suite passes on both boards, network/proxy-engine's tests among them, and the PR drill's upgraded router equals a fresh install, both on the model.
-- [ ] 6.2 The run's row in `docs/ci.md`.
+- [x] 6.1 CI on the branch: every suite passes on both boards, network/proxy-engine's tests among them, and the PR drill's upgraded router equals a fresh install, both on the model.
+- [x] 6.2 The run's row in `docs/ci.md`.

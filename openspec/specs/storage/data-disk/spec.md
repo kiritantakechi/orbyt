@@ -76,7 +76,7 @@ System logs SHALL be written continuously to `@logs` while the data disk is avai
 - **THEN** the restored file matches its content before deletion
 
 ### Requirement: The proxy's state follows the data disk
-honk SHALL keep its data directory (its state database, cached subscriptions and geodata) on the data disk while the data disk is mounted and writable, and in RAM otherwise, and never on the boot disk. The data disk's mount and unmount SHALL restart a running honk onto it and off it, and a stop of honk SHALL hold whether it comes before, during or after that restart; honk SHALL proxy with or without the data disk.
+honk SHALL keep its data directory (its state database and geodata) on the data disk while the data disk is mounted and writable, and in RAM otherwise, and never on the boot disk. The data disk's mount and unmount SHALL restart a running honk onto it and off it, and a stop of honk SHALL hold whether it comes before, during or after that restart; honk SHALL proxy with or without the data disk.
 
 #### Scenario: Boot without the data disk
 - **WHEN** the router boots without the data disk, honk on

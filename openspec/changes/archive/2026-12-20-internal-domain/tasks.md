@@ -16,5 +16,5 @@
 
 ## 3. Verification
 
-- [ ] 3.1 CI on the branch: every suite passes on both boards, network/dns's two new tests among them, and the PR drill's upgraded router equals a fresh install.
-- [ ] 3.2 The run's row in `docs/ci.md`.
+- [x] 3.1 CI on the branch: every suite passes on both boards, network/dns's two new tests among them, and the PR drill's upgraded router equals a fresh install.
+- [x] 3.2 The run's row in `docs/ci.md`.

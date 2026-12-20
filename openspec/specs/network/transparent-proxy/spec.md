@@ -96,16 +96,16 @@ honk SHALL be placed by the scheduler by default. An option SHALL pin it to the 
 - **WHEN** the pinning option is enabled and honk restarts again and again
 - **THEN** every new honk runs only on the CPUs with the highest capacity
 
-### Requirement: Configuration management
-honk's configuration SHALL be editable in LuCI, and saving it SHALL hot-reload honk without ending the honk process. The full configuration (subscriptions, node information and the native API token) MUST NOT be preinstalled in the firmware image; its canonical copy lives in the private config repository. honk SHALL start at boot only while its start-at-boot switch is on.
+### Requirement: Configuration from the proxy's model
+honk SHALL run the configuration the proxy engine renders from the proxy's model, and a changed model SHALL hot-reload honk without ending the honk process. The full model (subscriptions, nodes and the API token) MUST NOT be preinstalled in the firmware image; its canonical copy lives in the private config repository. honk SHALL start at boot only while its start-at-boot switch is on.
 
-#### Scenario: Save config in LuCI
-- **WHEN** the honk config is modified and saved in LuCI
+#### Scenario: A changed model
+- **WHEN** the proxy's model is changed on the router and the engine's update runs
 - **THEN** honk hot-reloads to apply it, the same honk process keeps running, and direct traffic is not interrupted during the reload
 
 #### Scenario: Inspect the image
-- **WHEN** the honk config in the firmware image is inspected
-- **THEN** it contains only a template without subscriptions, node information or a native API token, the template leaves the native API off, and honk's check of the template, as its service would run it, passes
+- **WHEN** the proxy's model in the firmware image is inspected
+- **THEN** it is a template alone, without subscriptions, nodes or an API token, it leaves the API off, and honk's check of what the engine renders from it, as honk's service would run it, passes
 
 #### Scenario: Turn the proxy off
 - **WHEN** honk runs, it is stopped in LuCI, and its start-at-boot switch is turned off there
