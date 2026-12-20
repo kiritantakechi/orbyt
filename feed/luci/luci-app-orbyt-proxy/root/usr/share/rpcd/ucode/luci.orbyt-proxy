@@ -1,0 +1,247 @@
+// luci.orbyt-proxy: the backend of the proxy's page in the web interface
+// (proxy-page D2, D3). The page reads status: what orbyt-proxy status says of
+// the model, its subscriptions, the nodes each backend leaves out and the
+// API, beside each backend's service as procd has it, honk marked
+// experimental, and the system log's last lines of the proxy. It acts through operations named after the command
+// they run: start, stop, restart, enable and disable run the selected
+// backend's service, update runs orbyt-proxy update --all, and use runs
+// orbyt-proxy use with a backend checked against the firmware's two. None
+// takes a command, a path or a file's contents. A call runs inside rpcd,
+// which serves no other call meanwhile, so an operation that waits on the
+// network or on a service runs detached, its output in the system log, and
+// the page follows it through the state it reads.
+'use strict';
+
+import { access, glob, popen, readfile } from 'fs';
+import * as ubus from 'ubus';
+import { cursor } from 'uci';
+
+const ENGINE = '/usr/bin/orbyt-proxy';
+// The backends, as the switch names them, the default first, and those the
+// page marks experimental.
+const BACKENDS = [ 'honk', 'sing-box' ];
+const EXPERIMENTAL = [ 'honk' ];
+// The system log's lines the page shows of the proxy.
+const LOG_LINES = 10;
+// The engine's commands that wait for one another (orbyt-proxy's lock), and
+// a service's actions that take a while: one of them running, the page's
+// operations wait.
+const ENGINE_RUNS = [ 'fetch', 'update', 'use' ];
+const SERVICE_RUNS = [ 'start', 'stop', 'restart', 'reload' ];
+
+// quoted(word): a word for the shell, in single quotes.
+function quoted(word) {
+	return `'${replace(word, "'", "'\\''")}'`;
+}
+
+// run(command): a command line's exit status and its output, both streams.
+function run(command) {
+	let process = popen(`${command} 2>&1`);
+	let output = process?.read('all') ?? '';
+	let status = process?.close() ?? -1;
+
+	return { status, output: trim(output) };
+}
+
+// output(command): what a command prints on its standard output alone, its
+// diagnostics left out: the JSON a tool prints, which a warning would break.
+function output(command) {
+	let process = popen(`${command} 2>/dev/null`);
+	let text = process?.read('all') ?? '';
+
+	process?.close();
+
+	return text;
+}
+
+// detached(command, tag): start a command that outlives the call, without
+// input, its output to the system log under tag.
+function detached(command, tag) {
+	system(`( ${command} ) </dev/null 2>&1 | logger -t ${tag} >/dev/null 2>&1 &`);
+}
+
+// answered(found, failure): an operation's answer to a command it ran: ok when
+// the command succeeded, otherwise the failure, with what the command said.
+function answered(found, failure) {
+	return found.status == 0 ? { ok: true } : { error: failure, output: found.output };
+}
+
+// parsed(text): a JSON value, or null for text that is none.
+function parsed(text) {
+	try {
+		return json(text);
+	}
+	catch (e) {
+		return null;
+	}
+}
+
+// service(backend): the backend's init script.
+function service(backend) {
+	return `/etc/init.d/${backend}`;
+}
+
+// running(backend): whether procd runs the backend's instance.
+function running(backend) {
+	let connection = ubus.connect();
+	let found = connection?.call('service', 'list', { name: backend })?.[backend];
+
+	connection?.disconnect();
+
+	return length(filter(values(found?.instances ?? {}), (instance) => instance.running)) > 0;
+}
+
+// busy(): whether one of the engine's runs that wait for one another, or an
+// action of a backend's service, runs now: the page's, cron's or a push's.
+function busy() {
+	for (let path in glob('/proc/[0-9]*/cmdline')) {
+		let words = filter(split(rtrim(readfile(path) ?? '', '\0'), '\0'), length);
+		let engine = index(words, ENGINE) >= 0 || words[0] == 'orbyt-proxy';
+
+		if (engine && length(filter(words, (word) => word in ENGINE_RUNS)))
+			return true;
+
+		for (let backend in BACKENDS)
+			if (index(words, service(backend)) >= 0 && length(filter(words, (word) => word in SERVICE_RUNS)))
+				return true;
+	}
+
+	return false;
+}
+
+// logged(): the system log's last lines of the proxy: orbyt-proxy's, and each
+// backend's, its service's and its process's, which procd tags with its
+// program's name; blank ones left out. logread picks them out in its own
+// pattern's grammar, POSIX's basic one.
+function logged() {
+	let tags = [ 'orbyt-proxy' ];
+
+	for (let backend in BACKENDS)
+		push(tags, backend, `${backend}-start`);
+
+	let proxy = `^\\(${join('\\|', tags)}\\)\\(\\[[0-9]*\\]\\)\\{0,1\\}: .*[^[:space:]]`;
+	let lines = filter(split(run(`logread -e ${quoted(proxy)}`).output, '\n'), length);
+
+	return slice(lines, -LOG_LINES);
+}
+
+// selected(): the backend the switch selects, option backend of
+// /etc/config/orbyt-proxy, as orbyt-proxy reads it: the default without one.
+function selected() {
+	let backend = cursor().get('orbyt-proxy', 'proxy', 'backend');
+
+	return backend in BACKENDS ? backend : BACKENDS[0];
+}
+
+// acted(action): run an action of the selected backend's service, detached.
+function acted(action) {
+	if (busy())
+		return { error: 'busy' };
+
+	let backend = selected();
+
+	detached(`${service(backend)} ${action}`, backend);
+
+	return { ok: true };
+}
+
+// switched_at_boot(action): enable or disable the selected backend's service,
+// which makes the proxy start at boot or not.
+function switched_at_boot(action) {
+	return answered(run(`${service(selected())} ${action}`), action);
+}
+
+const methods = {
+	// The proxy: the engine's status, each backend's service, the log.
+	status: {
+		call: function() {
+			let engine = parsed(output(`${ENGINE} status`));
+			let backend = selected();
+			let backends = map(BACKENDS, (name) => ({
+				name,
+				experimental: name in EXPERIMENTAL,
+				installed: access(service(name), 'x') == true,
+				enabled: access(service(name), 'x') == true && run(`${service(name)} enabled`).status == 0,
+				running: running(name)
+			}));
+			let mine = filter(backends, (found) => found.name == backend)[0];
+
+			return {
+				engine: engine != null,
+				backend,
+				backends,
+				holds: mine.running && run(`${service(backend)} holds`).status == 0,
+				busy: busy(),
+				model: engine?.model,
+				api: engine?.api,
+				log: logged()
+			};
+		}
+	},
+
+	start: {
+		call: function() {
+			return acted('start');
+		}
+	},
+
+	stop: {
+		call: function() {
+			return acted('stop');
+		}
+	},
+
+	restart: {
+		call: function() {
+			return acted('restart');
+		}
+	},
+
+	enable: {
+		call: function() {
+			return switched_at_boot('enable');
+		}
+	},
+
+	disable: {
+		call: function() {
+			return switched_at_boot('disable');
+		}
+	},
+
+	// Every subscription fetched anew, the configuration rendered, and the
+	// backend reloaded if it changed.
+	update: {
+		call: function() {
+			if (busy())
+				return { error: 'busy' };
+
+			detached(`${ENGINE} --syslog update --all`, 'orbyt-proxy');
+
+			return { ok: true };
+		}
+	},
+
+	// The proxy switched to another backend.
+	use: {
+		args: { backend: '' },
+		call: function(request) {
+			let backend = request.args.backend;
+
+			if (!(backend in BACKENDS))
+				return { error: 'backend' };
+
+			if (!access(service(backend), 'x'))
+				return { error: 'not_installed' };
+
+			if (busy())
+				return { error: 'busy' };
+
+			detached(`${ENGINE} --syslog use ${quoted(backend)}`, 'orbyt-proxy');
+
+			return { ok: true };
+		}
+	}
+};
+
+return { 'luci.orbyt-proxy': methods };

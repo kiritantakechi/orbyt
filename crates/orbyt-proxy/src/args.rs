@@ -27,6 +27,9 @@ Commands:
                 cache
   update        fetch what is due, render, and reload the backend if it
                 runs and its configuration changed (cron runs it every hour)
+  status        print what the proxy's page shows, as JSON: the backend,
+                the model, its subscriptions as the cache holds them, the
+                nodes each backend leaves out, the API; nothing secret
   use BACKEND   make honk or sing-box the proxy's backend: render its
                 configuration and, if the proxy is on, stop the other and
                 start it
@@ -34,6 +37,7 @@ Commands:
 The backend is the one /etc/config/orbyt-proxy selects unless --backend
 names another. Without a *.toml in the model's directory, fetch, render and
 update do nothing: the backend's configuration is not the model's then.
+fetch, update and use run one at a time: each waits for the one before.
 
 Options:
       --model DIR        the model's directory [default: /etc/orbyt-proxy]
@@ -44,7 +48,8 @@ Options:
       --output FILE      the configuration render and update write
                          [default: the backend's, /etc/honk/config.dae or
                          /etc/sing-box/config.json]
-      --all              fetch every subscription, due or not
+      --all              fetch every subscription, due or not, which
+                         fetch and update take
       --syslog           log to the system log, not to standard error
   -v, --verbose          log debug records too
   -h, --help             print this help
@@ -69,7 +74,7 @@ pub(crate) struct Config {
     pub(crate) command: Command,
 }
 
-/// A command. Closed: the five the help names.
+/// A command. Closed: the six the help names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Command {
     /// Check the model, writing nothing.
@@ -81,8 +86,14 @@ pub(crate) enum Command {
     },
     /// Write the backend's configuration.
     Render,
-    /// Fetch, render and reload.
-    Update,
+    /// Fetch the subscriptions that are due, or all of them; render and
+    /// reload.
+    Update {
+        /// Every subscription, due or not.
+        all: bool,
+    },
+    /// Print what the proxy's page shows.
+    Status,
     /// Make a backend the proxy's.
     Use(Backend),
 }
@@ -108,9 +119,9 @@ pub(crate) enum UsageError {
     #[error(transparent)]
     Flag(#[from] lexopt::Error),
     /// No command follows the flags.
-    #[error("no command: check, fetch, render, update or use")]
+    #[error("no command: check, fetch, render, update, status or use")]
     NoCommand,
-    /// The command is none of the five.
+    /// The command is none of the six.
     #[error("unknown command {0:?}")]
     UnknownCommand(OsString),
     /// A backend is no backend.
@@ -150,7 +161,8 @@ pub(crate) fn parse(
             Some("check") => (Command::Check, "check"),
             Some("fetch") => (Command::Fetch { all: low.all }, "fetch"),
             Some("render") => (Command::Render, "render"),
-            Some("update") => (Command::Update, "update"),
+            Some("update") => (Command::Update { all: low.all }, "update"),
+            Some("status") => (Command::Status, "status"),
             Some("use") => {
                 let argument = argument.take().ok_or(UsageError::NoBackend)?;
                 (Command::Use(backend(argument)?), "use")
@@ -161,13 +173,18 @@ pub(crate) fn parse(
         if argument.is_some() {
             return Err(UsageError::Argument(name));
         }
-        if low.all && !matches!(command, Command::Fetch { .. }) {
-            return Err(misplaced("--all", "fetch"));
+        if low.all && !matches!(command, Command::Fetch { .. } | Command::Update { .. }) {
+            return Err(misplaced("--all", "fetch and update"));
         }
-        if low.backend.is_some() && matches!(command, Command::Fetch { .. } | Command::Use(_)) {
+        if low.backend.is_some()
+            && matches!(
+                command,
+                Command::Fetch { .. } | Command::Status | Command::Use(_)
+            )
+        {
             return Err(misplaced("--backend", "check, render and update"));
         }
-        if low.output.is_some() && !matches!(command, Command::Render | Command::Update) {
+        if low.output.is_some() && !matches!(command, Command::Render | Command::Update { .. }) {
             return Err(misplaced("--output", "render and update"));
         }
         Ok(Config {
@@ -244,7 +261,7 @@ mod tests {
         assert_eq!(config.cache, PathBuf::from("/tmp/c"));
         assert_eq!(config.backend, Some(Backend::SingBox));
         assert_eq!(config.output, Some(PathBuf::from("/tmp/o")));
-        assert_eq!(config.command, Command::Update);
+        assert_eq!(config.command, Command::Update { all: false });
     }
 
     #[test]
@@ -271,10 +288,19 @@ mod tests {
             Command::Fetch { all: true }
         );
         assert_eq!(config(&["fetch"]).command, Command::Fetch { all: false });
+        assert_eq!(
+            config(&["--all", "update"]).command,
+            Command::Update { all: true }
+        );
+        assert_eq!(config(&["status"]).command, Command::Status);
         for (args, said) in [
-            (&["--all", "update"][..], "--all goes with fetch"),
+            (&["--all", "render"][..], "--all goes with fetch and update"),
             (
                 &["--backend", "honk", "use", "sing-box"][..],
+                "--backend goes with check, render and update",
+            ),
+            (
+                &["--backend", "honk", "status"][..],
                 "--backend goes with check, render and update",
             ),
             (

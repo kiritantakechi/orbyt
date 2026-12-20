@@ -61,12 +61,18 @@ impl Cache {
         }
     }
 
+    /// When the subscription was last fetched; `None` before its first
+    /// fetch.
+    pub(crate) fn fetched(&self, name: &str) -> Option<SystemTime> {
+        fs::metadata(self.path(name))
+            .and_then(|metadata| metadata.modified())
+            .ok()
+    }
+
     /// Whether the subscription is due at `now`: never fetched, or fetched
     /// an interval or longer ago.
     pub(crate) fn is_due(&self, subscription: &Subscription, now: SystemTime) -> bool {
-        fs::metadata(self.path(&subscription.name))
-            .and_then(|metadata| metadata.modified())
-            .ok()
+        self.fetched(&subscription.name)
             .and_then(|fetched| now.duration_since(fetched).ok())
             .is_none_or(|age| age >= subscription.interval)
     }

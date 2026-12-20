@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING, Any, cast
 import pytest
 
 from orbyt_tests import spec
+from orbyt_tests.device.pages import LUCI_ORBYT_PROXY, page_answer
 from orbyt_tests.device.privileges import daemon, privileges, user_id
 from orbyt_tests.device.router import SSH_PORT
 from orbyt_tests.model.poll import until
@@ -248,14 +249,6 @@ def _fetched_address(router: Router, address: str) -> str | None:
         return str(_fetched(router, address)["address"])
     except subprocess.CalledProcessError:
         return None
-
-
-def _init(router: Router, session: str, action: str) -> None:
-    """Run an action of the backend's init script as LuCI does."""
-    status, reply = router.ubus(
-        session, "rc", "init", {"name": BACKEND.name, "action": action}
-    )
-    assert status == 0, (status, reply)
 
 
 @HONK_ALONE
@@ -639,10 +632,9 @@ def test_image_carries_only_a_template(proxy: Online) -> None:
 @spec(CAPABILITY, CONFIGURATION, "Turn the proxy off")
 def test_turning_the_proxy_off_stops_it(proxy_restored: Online) -> None:
     router = proxy_restored.router
-    session = router.luci_session()
-    # LuCI's Stop button, then its Start at boot switch.
-    _init(router, session, "stop")
-    _init(router, session, "disable")
+    # The proxy's page's Stop button, then its Start at boot switch.
+    assert page_answer(router, LUCI_ORBYT_PROXY, "stop") == {"ok": True}
+    assert page_answer(router, LUCI_ORBYT_PROXY, "disable") == {"ok": True}
     until(
         lambda: not proxy_pid(router) and router.returncode(BACKEND.left) != 0,
         timeout=PROXY_TIMEOUT,
@@ -1045,7 +1037,7 @@ def native_api_on(proxy_restored: Online) -> Online:
 )
 def test_the_native_api_answers_the_lan_with_its_token(native_api_on: Online) -> None:
     lan = (native_api_on.client(), native_api_on.router.address)
-    status, page = native_api(*lan, "/ui/")
+    status, page = native_api(*lan, HONK.web_ui)
     assert status == HTTPStatus.OK, page
     assert page.lower().startswith("<!doctype html>"), page[:200]
     assert native_api(*lan, NATIVE_API_REQUEST)[0] == HTTPStatus.OK
@@ -1189,7 +1181,7 @@ def test_sing_box_serves_the_firmware_s_dashboard(native_api_on: Online) -> None
     router = native_api_on.router
     lan = (native_api_on.client(), router.address)
     # The page needs no token; the API it calls does.
-    status, page = native_api(*lan, "/dashboard/", token=None)
+    status, page = native_api(*lan, SING_BOX.web_ui, token=None)
     assert status == HTTPStatus.OK, page
     assert page.strip() == router.run(f"cat {DASHBOARD}/index.html").strip()
     log = router.run("logread")
@@ -1224,4 +1216,4 @@ def test_sing_box_s_api_answers_nothing_outside_the_lan(
     native_api_on: Online, app_pod: Online
 ) -> None:
     del app_pod  # a container on the container bridge
-    _api_answers_the_lan_alone(native_api_on, "/dashboard/")
+    _api_answers_the_lan_alone(native_api_on, SING_BOX.web_ui)

@@ -8,19 +8,20 @@ LuCI, at `http://10.0.0.1` from the LAN, wears the image's own theme, Corona (`l
 
 The theme becomes LuCI's default once: on a fresh install, and on the first boot of an upgrade that brings it. Any later choice stays across upgrades: LuCI's stock theme, bootstrap, is still installed and selectable under System › System › Language and Style › Design.
 
-The image's own pages come as LuCI's own do, one app for each software: `luci-app-orbyt` for Orbyt's own tools, `luci-app-einat` and `luci-app-tailscale` for the programs they are named after. Each page is in one order: its state first, kept current while the page is open, then what it can do, then its settings.
+The image's own pages come as LuCI's own do, one app for each software: `luci-app-orbyt` for Orbyt's own tools, `luci-app-orbyt-proxy` for the proxy, whichever backend runs it, `luci-app-einat` and `luci-app-tailscale` for the programs they are named after. Each page is in one order: its state first, kept current while the page is open, then what it can do, then its settings.
 
 | Page | App | Shows and does |
 |---|---|---|
 | System → Boot slots | `luci-app-orbyt` | the running slot, confirmed or on trial, and the last health check; the switch to the other slot; the health check's time limits |
 | System → Release updates | `luci-app-orbyt` | the running system, the local repository's releases and the last sync; a sync now, an upgrade to the current release; the channel and the releases kept |
 | System → Terminal | `luci-app-orbyt` | root's shell behind the web interface's login ([the terminal](#the-terminal)); the terminal followed again after a lost connection, or a new one |
+| Services → Proxy | `luci-app-orbyt-proxy` | the proxy, its backend (honk marked experimental), the model's subscriptions with their nodes and last fetch, the nodes the backend leaves out, a link to the backend's own web UI, its recent messages; a start, a stop and a restart, an update of every subscription now, the switch to the other backend; its start at boot |
 | Services → Data disk | `luci-app-orbyt` | the disk, its use, its snapshots and the USB disks, one set up as the data disk or an existing one taken in; snapshots now |
 | Services → Containers | `luci-app-orbyt` | each Pod, its containers and address; start, stop, restart, its logs and its declaration; the declarations played again |
 | Network → Full-cone NAT | `luci-app-einat` | einat on the WAN and its public address; its interface and public port range |
 | VPN → Tailscale | `luci-app-tailscale` | the node, its routes and exit node with the tailnet's approval, its peers; a login through a link or with an auth key, a logout, a disconnect and a connect; its name, advertised routes, exit node offer and acceptance of other nodes' routes |
 
-A page asks before what cannot be undone: a switch of slot and an upgrade reboot the router, and a disk's set-up erases it, after its name is typed again; a logout asks too. What the configuration push alone writes, the Pods' declarations, the pages show and do not change (`docs/ops.md`). qosify's own page, Network → QoS, draws its traffic classes in the theme's colors. The pages are in Simplified Chinese when the web interface is.
+A page asks before what cannot be undone: a switch of slot and an upgrade reboot the router, and a disk's set-up erases it, after its name is typed again; a logout asks too. A switch of the proxy's backend asks first too, naming the nodes the other backend leaves out. What the configuration push alone writes, the Pods' declarations and the proxy's model, the pages show and do not change (`docs/ops.md`). qosify's own page, Network → QoS, draws its traffic classes in the theme's colors. The pages are in Simplified Chinese when the web interface is.
 
 ## The data disk
 

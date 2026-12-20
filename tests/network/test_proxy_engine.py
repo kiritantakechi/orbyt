@@ -7,7 +7,10 @@ from an address the test model sends through the proxy, and renders the
 backend's configuration (datapath.BACKEND) from the model with the
 subscription's nodes: the socks5 exit, under the provider's name for it,
 and a node neither backend dials. ``orbyt-proxy use`` switches the
-proxy from the backend under test to the other and back.
+proxy from the backend under test to the other and back. The proxy's
+page, luci-app-orbyt-proxy, is called as it calls its backend: each of
+its operations but status runs detached, so a test waits for what it
+does.
 """
 
 import json
@@ -19,6 +22,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from orbyt_tests import spec
+from orbyt_tests.device.pages import LUCI_ORBYT_PROXY, page_answer
+from orbyt_tests.device.paths import scratch
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox import subscriptions
 from orbyt_tests.sandbox.internet import RELEASES
@@ -28,23 +33,30 @@ from orbyt_tests.services.datapath import (
     BACKENDS,
     HONK,
     NATIVE_API,
+    NATIVE_API_PORT,
+    NATIVE_API_TOKEN,
     PROXIED,
+    PROXIED_HOST,
     PROXY_ENGINE,
     PROXY_EXIT,
     PROXY_MODEL,
     PROXY_MODEL_FILE,
     PROXY_SELECTION,
     PROXY_TIMEOUT,
+    SING_BOX,
     proxy_model,
     proxy_pid,
     proxy_rendered,
     proxy_start,
     wait_proxy,
+    wait_proxy_gone,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterator, Mapping
 
+    from orbyt_tests.device.router import Router
+    from orbyt_tests.model.data import JSONObject
     from orbyt_tests.services.datapath import Online
 
 CAPABILITY = "network/proxy-engine"
@@ -76,6 +88,19 @@ REFUSED_MODEL = PROXY_MODEL.replace('to = "proxy"', f'to = "{MISSING_GROUP}"', 1
 SING_BOX_NOT_NODES = frozenset({"selector", "urltest", "direct", "block"})
 # The backend the switch goes to, and back from.
 OTHER = next(backend for backend in BACKENDS.values() if backend is not BACKEND)
+# The lock a run of the engine that fetches or switches takes, and a
+# fifo whose reader holds it for a test.
+ENGINE_LOCK = "/var/lock/orbyt-proxy"
+LOCK_HELD = scratch("proxy-lock-held")
+# The page's operations that wait while such a run, or an action of the
+# backend's service, goes on; each with its arguments.
+WAITING = {
+    "start": {},
+    "stop": {},
+    "restart": {},
+    "update": {},
+    "use": {"backend": OTHER.name},
+}
 
 
 @pytest.fixture
@@ -323,3 +348,203 @@ def test_a_switch_the_model_refuses_changes_nothing(proxy_restored: Online) -> N
     assert router.run(f"uci get {PROXY_SELECTION}") == BACKEND.name
     assert proxy_pid(router) == running
     assert router.returncode(f"{OTHER.service} enabled") != 0
+
+
+def _shown(router: Router) -> JSONObject:
+    """Return what the proxy's page shows."""
+    return page_answer(router, LUCI_ORBYT_PROXY, "status")
+
+
+def _service(router: Router, backend: str) -> JSONObject:
+    """Return what the proxy's page shows of ``backend``'s service."""
+    return next(
+        service for service in _shown(router)["backends"] if service["name"] == backend
+    )
+
+
+def _acted(
+    router: Router, operation: str, arguments: Mapping[str, object] | None = None
+) -> JSONObject:
+    """Return the page's answer to ``operation``, called as it calls it.
+
+    That is once nothing it waits for runs any longer.
+    """
+    until(
+        lambda: not _shown(router)["busy"],
+        timeout=PROXY_TIMEOUT,
+        what="no run of the engine, no action of the backend's service",
+    )
+    return page_answer(router, LUCI_ORBYT_PROXY, operation, arguments)
+
+
+@spec(CAPABILITY, "The proxy in the web interface", "The proxy's state")
+def test_the_page_shows_the_proxy(subscribed: Online) -> None:
+    online = subscribed
+    router = online.router
+    proxy_start(router, MODEL + NATIVE_API)
+    _update(online)
+    shown = _shown(router)
+    assert shown["engine"] is True, shown
+    assert shown["backend"] == BACKEND.name, shown
+    assert {
+        service["name"]: (service["installed"], service["enabled"], service["running"])
+        for service in shown["backends"]
+    } == {BACKEND.name: (True, True, True), OTHER.name: (True, False, False)}
+    # honk marked experimental, whichever backend runs.
+    assert {
+        service["name"]: service["experimental"] for service in shown["backends"]
+    } == {HONK.name: True, SING_BOX.name: False}
+    assert shown["holds"] is True, shown
+    assert shown["busy"] is False, shown
+    # The subscription as the update left it, and the node each backend
+    # leaves out.
+    model = shown["model"]
+    assert model.get("error") is None, model
+    now = int(router.run("date +%s"))
+    [subscription] = model["subscriptions"]
+    assert subscription["name"] == SUBSCRIPTION
+    assert subscription["nodes"] == len(LINKS)
+    assert now - PROXY_TIMEOUT <= subscription["fetched"] <= now, (now, subscription)
+    assert subscription["due"] is False
+    assert (model["own"], model["nodes"]) == (0, len(LINKS))
+    assert {
+        backend: [left["node"] for left in nodes]
+        for backend, nodes in model["left_out"].items()
+    } == {backend: [UNDIALABLE] for backend in BACKENDS}
+    # Where the API listens, and the backend's own web UI under it.
+    assert shown["api"] == {
+        "listen": f"0.0.0.0:{NATIVE_API_PORT}",
+        "hosts": [PROXIED_HOST],
+        "web_ui": BACKEND.web_ui,
+    }
+    # Nothing secret: not the subscription's address, a node's share
+    # link or the API's token.
+    engine = json.dumps({"model": model, "api": shown["api"]})
+    assert [
+        secret
+        for secret in (SUBSCRIPTION_URL, *LINKS, NATIVE_API_TOKEN)
+        if secret in engine
+    ] == []
+
+
+@spec(CAPABILITY, "The proxy in the web interface", "Update from the page")
+def test_the_page_fetches_every_subscription(subscribed: Online) -> None:
+    online = subscribed
+    router = online.router
+    root = online.network.layout.releases
+    _update(online)
+    # Fetched again, though its copy is fresh, which the hourly update
+    # would leave: twice in all.
+    assert _acted(router, "update") == {"ok": True}
+    until(
+        lambda: len(subscriptions.fetched_from(root, SUBSCRIPTION)) == 2,
+        timeout=PROXY_TIMEOUT,
+        what="the subscription fetched from the page",
+    )
+    said = f'subscription "{SUBSCRIPTION}": {len(LINKS)} links, unchanged'
+    until(
+        lambda: any(said in line for line in _shown(router)["log"]),
+        timeout=PROXY_TIMEOUT,
+        what="the page's update in the page's log",
+    )
+    _proxied(online)
+
+
+@spec(CAPABILITY, "The proxy in the web interface", "Switch from the page")
+def test_the_page_switches_the_backend(proxy_restored: Online) -> None:
+    online = proxy_restored
+    router = online.router
+    running = proxy_pid(router)
+    # Only a backend of the firmware's.
+    refused = page_answer(router, LUCI_ORBYT_PROXY, "use", {"backend": "dae"})
+    assert refused == {"error": "backend"}
+    assert router.run(f"uci get {PROXY_SELECTION}") == BACKEND.name
+    try:
+        assert _acted(router, "use", {"backend": OTHER.name}) == {"ok": True}
+        until(
+            lambda: (
+                (shown := _shown(router))["backend"] == OTHER.name and shown["holds"]
+            ),
+            timeout=PROXY_TIMEOUT,
+            what=f"the page showing {OTHER.name} holding the proxy's traffic",
+        )
+        assert _service(router, BACKEND.name)["enabled"] is False
+        assert _service(router, OTHER.name)["enabled"] is True
+        assert router.has_logged(
+            f"{OTHER.name} is the proxy's backend now", by="orbyt-proxy"
+        )
+        until(
+            lambda: _through_node(online),
+            timeout=PROXY_TIMEOUT,
+            what=f"the proxied target through the node under {OTHER.name}",
+        )
+    finally:
+        said = _use(online, BACKEND.name)
+    wait_proxy(router, replacing=running)
+    assert _shown(router)["backend"] == BACKEND.name, said
+
+
+@spec(CAPABILITY, "The proxy in the web interface", "The proxy's service from the page")
+def test_the_page_runs_the_proxy_s_service(proxy_restored: Online) -> None:
+    router = proxy_restored.router
+    running = proxy_pid(router)
+    assert _acted(router, "restart") == {"ok": True}
+    wait_proxy(router, replacing=running)
+    assert _acted(router, "stop") == {"ok": True}
+    wait_proxy_gone(router)
+    until(
+        lambda: not _service(router, BACKEND.name)["running"],
+        timeout=PROXY_TIMEOUT,
+        what=f"the page showing {BACKEND.name} stopped",
+    )
+    assert _shown(router)["holds"] is False
+    assert _acted(router, "start") == {"ok": True}
+    wait_proxy(router)
+    until(
+        lambda: _shown(router)["holds"],
+        timeout=PROXY_TIMEOUT,
+        what=f"the page showing {BACKEND.name} holding the proxy's traffic",
+    )
+    # Start at boot, off and on again.
+    assert page_answer(router, LUCI_ORBYT_PROXY, "disable") == {"ok": True}
+    assert router.returncode(f"{BACKEND.service} enabled") != 0
+    assert _service(router, BACKEND.name)["enabled"] is False
+    assert page_answer(router, LUCI_ORBYT_PROXY, "enable") == {"ok": True}
+    assert router.returncode(f"{BACKEND.service} enabled") == 0
+    assert _service(router, BACKEND.name)["enabled"] is True
+
+
+@spec(CAPABILITY, "One run of the engine at a time", "An operation while another runs")
+def test_the_page_waits_for_a_run_of_the_engine(proxy: Online) -> None:
+    router = proxy.router
+    running = proxy_pid(router)
+    router.run(f"rm -f {LOCK_HELD} && mkfifo {LOCK_HELD}")
+    router.detach(f"flock {ENGINE_LOCK} cat {LOCK_HELD} >/dev/null")
+    try:
+        until(
+            lambda: router.returncode(f"flock -n {ENGINE_LOCK} true") != 0,
+            timeout=PROXY_TIMEOUT,
+            what="the engine's lock held",
+        )
+        # A run of the engine waits for the lock, and the page with it.
+        router.run(f"{PROXY_ENGINE} --syslog update </dev/null >/dev/null 2>&1 &")
+        router.wait_logged(
+            "another run of orbyt-proxy goes on: waiting for it",
+            by="orbyt-proxy",
+            timeout=PROXY_TIMEOUT,
+        )
+        assert _shown(router)["busy"] is True
+        answers = {
+            operation: page_answer(router, LUCI_ORBYT_PROXY, operation, arguments)
+            for operation, arguments in WAITING.items()
+        }
+        assert answers == {operation: {"error": "busy"} for operation in WAITING}
+    finally:
+        router.run(f"timeout 10 sh -c 'echo > {LOCK_HELD}'; rm -f {LOCK_HELD}")
+    until(
+        lambda: not _shown(router)["busy"],
+        timeout=PROXY_TIMEOUT,
+        what="the waiting run of the engine done",
+    )
+    assert router.run(f"uci get {PROXY_SELECTION}") == BACKEND.name
+    assert proxy_pid(router) == running

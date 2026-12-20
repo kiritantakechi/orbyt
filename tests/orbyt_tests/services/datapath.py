@@ -317,6 +317,8 @@ class Backend:
     lifelines: tuple[str, ...]
     # Whether the process of a pid has set up its datapath.
     ready: Callable[[Router, str], bool]
+    # Its web UI's path under its API's address.
+    web_ui: str
 
     @property
     def service(self) -> str:
@@ -358,6 +360,7 @@ HONK = Backend(
     shown="bpftool net show",
     lifelines=LIFELINES,
     ready=_honk_ready,
+    web_ui="/ui/",
 )
 SING_BOX = Backend(
     name="sing-box",
@@ -375,6 +378,7 @@ SING_BOX = Backend(
     shown=f"ip link show dev {SING_BOX_TUN}; nft list tables; ip rule show; true",
     lifelines=("ntpd", "dnsmasq", "tailscaled", "cloudflared"),
     ready=_sing_box_ready,
+    web_ui="/dashboard/",
 )
 BACKENDS = frozendict({backend.name: backend for backend in (HONK, SING_BOX)})
 # The variable that names the backend under test: CI's proxy suite runs

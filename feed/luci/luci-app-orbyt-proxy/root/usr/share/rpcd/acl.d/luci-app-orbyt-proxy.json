@@ -1,0 +1,15 @@
+{
+  "luci-app-orbyt-proxy": {
+    "description": "Grant access to the proxy",
+    "read": {
+      "ubus": {
+        "luci.orbyt-proxy": [ "status" ]
+      }
+    },
+    "write": {
+      "ubus": {
+        "luci.orbyt-proxy": [ "start", "stop", "restart", "enable", "disable", "update", "use" ]
+      }
+    }
+  }
+}

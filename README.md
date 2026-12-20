@@ -45,7 +45,7 @@ Profiles, in `config/profiles`: `dev` for local builds, `ci` for the release bui
 | `config/` | The configuration seeds that profiles compose, the kernel configuration overlay, the packet marks (`marks.tsv`) |
 | `feed/` | Orbyt's own OpenWrt package feed: among them the A/B tools, the data disk, release sync, metrics, honk, einat, and the LuCI apps and theme |
 | `files/` | Files the image adds for upstream packages: first-boot defaults, sysctl settings |
-| `patches/` | The series applied to the pinned `openwrt`, `packages`, `luci` and `daeuniverse` sources, and the emulator's QEMU and Pebble patches ([docs/patches.md](docs/patches.md)) |
+| `patches/` | The series applied to the pinned `openwrt`, `packages` and `luci` sources, and the emulator's QEMU and Pebble patches ([docs/patches.md](docs/patches.md)) |
 | `upstream.lock` | The upstream commits every build uses, moved by the weekly bump ([docs/upstream-lock.md](docs/upstream-lock.md)) |
 | `scripts/` | The entry points, one per `just` recipe, and their shell library in `scripts/lib/` |
 | `tests/` | The system tests (pytest) and their harness, `orbyt_tests` |

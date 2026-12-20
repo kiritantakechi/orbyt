@@ -5,7 +5,8 @@
 # other backend, a TUN with auto_redirect (sing-box-backend): the option backend
 # of /etc/config/orbyt-proxy selects one, and orbyt-proxy renders its
 # configuration from the proxy's model (proxy-engine). honk embeds its web UI,
-# doona; sing-box serves its dashboard's package. Each comes with its LuCI app
+# doona; sing-box serves its dashboard's package. The proxy has one LuCI app
+# whichever backend runs it (proxy-page D1), einat and qosify each their own
 # (web-pages D8, luci-apps D1). The health checks read tcx with bpftool,
 # which honk and einat depend on. Both backends ship disabled until a
 # configuration is pushed (openwrt 0046).
@@ -19,7 +20,7 @@ CONFIG_PACKAGE_honk=y
 CONFIG_PACKAGE_sing-box=y
 CONFIG_PACKAGE_sing-box-dashboard=y
 CONFIG_PACKAGE_orbyt-proxy=y
-CONFIG_PACKAGE_luci-app-honk=y
+CONFIG_PACKAGE_luci-app-orbyt-proxy=y
 CONFIG_PACKAGE_einat=y
 CONFIG_PACKAGE_luci-app-einat=y
 CONFIG_PACKAGE_qosify=y

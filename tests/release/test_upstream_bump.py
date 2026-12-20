@@ -52,9 +52,8 @@ BUMPS = frozendict(
     if columns and not columns[0].startswith("#")
 )
 NAMES = tuple(BUMPS)
-# The upstreams the weekly bump checks, and those it leaves.
+# The upstreams the weekly bump checks.
 WEEKLY = tuple(name for name in NAMES if BUMPS[name] == "weekly")
-REVIEWED = tuple(name for name in NAMES if BUMPS[name] == "reviewed")
 BBR_PATCH = "patches/openwrt/0061-kernel-add-TCP-BBRv3-as-its-own-module-tcp_bbr3.patch"
 DRILL_BASE = REPO_DIR / "scripts" / "drill-base.sh"
 WORKFLOWS = REPO_DIR / ".github" / "workflows"
@@ -203,17 +202,21 @@ def test_updates_make_a_pull_request(tmp_path: Path) -> None:
     "A source that moves after a review alone",
 )
 def test_a_reviewed_source_moves_by_hand_alone(tmp_path: Path) -> None:
-    assert REVIEWED, "upstream.lock marks no source reviewed"
     lock, first = _upstreams(tmp_path, commits=3)
+    # The lock's last source marked reviewed, as one that no one else
+    # reviews would be.
+    name = NAMES[-1]
+    entry = " ".join(_entry(lock, name))
+    text = lock.read_text(encoding="utf-8")
+    reviewed = entry.removesuffix(f" {BUMPS[name]}") + " reviewed"
+    lock.write_text(text.replace(entry, reviewed), encoding="utf-8")
     description = tmp_path / "pull-request.md"
     result = _bump(lock, description)
     assert result.returncode == 0, result.stderr
-    for name in REVIEWED:
-        assert _entry(lock, name)[2] == first[name]
-        assert f"| {name} |" not in description.read_text(encoding="utf-8")
-        assert f"{name} moves only after a review" in result.stderr
+    assert _entry(lock, name)[2] == first[name]
+    assert f"| {name} |" not in description.read_text(encoding="utf-8")
+    assert f"{name} moves only after a review" in result.stderr
     # By hand, once its changes are reviewed: that source alone.
-    name = REVIEWED[0]
     moved = tmp_path / "moved.md"
     result = _bump(lock, moved, "--source", name)
     assert result.returncode == 0, result.stderr

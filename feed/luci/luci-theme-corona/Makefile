@@ -4,7 +4,7 @@
 # data-darkmode. Corona is the theme's own name, which every part of it takes as a
 # LuCI theme's do, luci.mk's translations package luci-i18n-corona-* too
 # (luci-apps D5).
-# Builds on LuCI's luci.mk from the luci feed, as luci-app-honk does.
+# Builds on LuCI's luci.mk from the luci feed, as LuCI's own apps do.
 
 include $(TOPDIR)/rules.mk
 

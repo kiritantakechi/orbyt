@@ -1,0 +1,13 @@
+{
+  "admin/services/orbyt-proxy": {
+    "title": "Proxy",
+    "order": 60,
+    "action": {
+      "type": "view",
+      "path": "orbyt-proxy/orbyt-proxy"
+    },
+    "depends": {
+      "acl": [ "luci-app-orbyt-proxy" ]
+    }
+  }
+}

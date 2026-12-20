@@ -19,7 +19,7 @@ A patch fixes a fault where it lies, in the component whose code is wrong: a pac
 
 A patch takes the form its upstream expects (patch-form):
 
-- A patch of the openwrt, packages, luci and daeuniverse series is `git format-patch` output of its series commit, as `just patch` applies it: `git -c core.abbrev=7 format-patch -N -1 --zero-commit --no-signature`. Its subject stays within 60 characters and its message lines within 75, trailers aside, as OpenWrt's commit checks ask; a backport keeps upstream's message. A shorter subject renames the file; its number stays.
+- A patch of the openwrt, packages and luci series is `git format-patch` output of its series commit, as `just patch` applies it: `git -c core.abbrev=7 format-patch -N -1 --zero-commit --no-signature`. Its subject stays within 60 characters and its message lines within 75, trailers aside, as OpenWrt's commit checks ask; a backport keeps upstream's message. A shorter subject renames the file; its number stays.
 - A package patch that a series patch adds, under `package/*/patches` or a feed's, is in the form `make package/<name>/refresh` writes: quilt with `QUILT_DIFF_OPTS=-p` and `refresh -p ab --no-index --no-timestamps`, at the source the series pins, under a git-am header (From, Date, Subject, the message, `---`), so that its own project can take it with `git am`. A backport keeps upstream's header.
 - A patch of honk's (`feed/net/honk/patches`) has a Conventional Commits subject, as honk's history does.
 - Code in a patch follows the file it changes: the upstream's idiom comes first, even where a newer one exists.
@@ -476,7 +476,7 @@ Patch: `patches/openwrt/0046-build-add-TARGET_DISABLED_SERVICES-to-disable-servi
 
 Problem: `prepare_rootfs` enables every init script of the image except those its third argument names. The image builder passes `DISABLED_SERVICES` there; a build from source passes nothing. A package cannot ship its service disabled itself either: its `postinst` runs before `default_postinst` enables its init scripts.
 
-Why it matters here: honk must not run before a configuration is pushed (its built-in DNS upstream would answer the LAN), and its start-at-boot switch is its rc.d link, as daeuniverse's LuCI page sets it. With honk disabled in the image and its rc.d links kept through upgrades (`files/lib/upgrade/keep.d/orbyt-config`), a new router starts without it and an upgraded one as it was. daeuniverse's own package disables honk from a uci-defaults script, which a firmware upgrade runs again.
+Why it matters here: honk must not run before a configuration is pushed (its built-in DNS upstream would answer the LAN), and its start-at-boot switch is its rc.d link, as the proxy's page sets it. With honk disabled in the image and its rc.d links kept through upgrades (`files/lib/upgrade/keep.d/orbyt-config`), a new router starts without it and an upgraded one as it was. A uci-defaults script that disabled it would run again at every firmware upgrade.
 
 What the patch does: `TARGET_DISABLED_SERVICES` in "Target Images", passed to `prepare_rootfs` wherever a build from source prepares a root filesystem (`package/Makefile`, `include/image.mk`). The rootfs cache key reads `.config`, so a changed list builds the root filesystem anew.
 
@@ -1287,20 +1287,6 @@ Why it matters here: every package is built at `_FORTIFY_SOURCE=3` (firmware/too
 What the patch does: `snprintf()` gets the room left in `dname`. The package gets a `PKG_RELEASE` of 2.
 
 Verification log: 2026-12-14, on the R4S's ci image in QEMU: `ubus call network.rrdns lookup` with an IPv4 address answers, and with an IPv6 one times out while procd starts a new rpcd. With the patched module, rpcd answers a lookup of two IPv6 addresses and an IPv4 one and keeps running.
-
-## The daeuniverse series
-
-### luci-lib-daeuniverse: BusyBox's timeout
-
-Patch: `patches/daeuniverse/0003-luci-lib-daeuniverse-BusyBox-s-timeout-is-enough.patch`, for daeuniverse/openwrt-packages.
-
-Problem: the library's package check bounds `apk update` with `timeout --signal=TERM --kill-after=5 20`, and the library depends on `coreutils-timeout` for those long options. That builds coreutils and puts it in every image with the LuCI pages, for one call.
-
-Why it matters here: coreutils came into the image with luci-app-honk, and with it 22 warnings of the reviewed-warnings register's kinds (quality/undefined-behavior) across coreutils, of which the image installs only timeout.
-
-What the patch does: the short options `-s TERM -k 5`, which coreutils' timeout and BusyBox's (on by default in OpenWrt's BusyBox, 1.38 here) both take, and a dependency on BusyBox's applet (`+@BUSYBOX_CONFIG_TIMEOUT`, since 2026-11-21) instead of coreutils-timeout, so that no configuration without the applet selects the library.
-
-Verification log: 2026-11-13, the R4S image has no coreutils, and the reviewed-warnings register check passes with 40 warnings of its kinds (22 fewer). On the emulated R4S, `/usr/bin/timeout` is BusyBox's and ends a command on time with these options (`-s TERM -k 5 2 sleep 10` exits 143 after two seconds), and the page's check, `daeuniverse-pkg check honk`, answers `{ "packages": [ ], "warning": "" }`.
 
 ## QEMU's
 

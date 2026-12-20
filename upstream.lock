@@ -6,4 +6,3 @@
 openwrt     https://github.com/openwrt/openwrt.git               b7c1f5ff98dab632d84acb2352d1c5729adc24a3 1797276652 weekly
 packages    https://github.com/openwrt/packages.git              81fa527d63440867c65a8ab7508ea758a835757f 1797275916 weekly
 luci        https://github.com/openwrt/luci.git                  cd08d96348ba4e44d9a94070caa0ba0ddace3e5e 1797275966 weekly
-daeuniverse https://github.com/daeuniverse/openwrt-packages.git  2feceaca37f9f54754a95a574a86220f508854ac 1795615763 reviewed
