@@ -142,7 +142,7 @@ A push SHALL commit only the UCI packages its batches change, and of them only i
 - **THEN** that change is still uncommitted and its package's committed configuration is as before, and no change of the push is left uncommitted
 
 ### Requirement: Validate before changing the device
-The push tool SHALL validate all configuration to be pushed, the proxy's model with the engine's check and with honk's own check of what it renders, as honk would load it, and the UCI configuration syntax, before it modifies the device. Validation itself MUST NOT change the device, whether the configuration passes or not: it MUST leave no uncommitted UCI change behind. When validation fails, the device MUST NOT be changed in any way.
+The push tool SHALL validate all configuration to be pushed, the proxy's model with the engine's check and with the selected backend's own check of what it renders, as the backend's service would run it, and the UCI configuration syntax, before it modifies the device. Validation itself MUST NOT change the device, whether the configuration passes or not: it MUST leave no uncommitted UCI change behind. When validation fails, the device MUST NOT be changed in any way.
 
 #### Scenario: Syntax error in the proxy config
 - **WHEN** a proxy model with a syntax error is pushed
