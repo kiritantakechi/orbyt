@@ -1,7 +1,7 @@
 # Only what config-push reads is ever committed (release-chain-hardening D7):
-# the secrets, honk's files and the Pods encrypted, the uci templates, the Pods'
-# options, the router's host key and the files that say how. Anything else, a
-# decrypted copy above all, stays out until it is named here.
+# the secrets, the proxy's model and the Pods encrypted, the uci templates, the
+# Pods' options, the router's host key and the files that say how. Anything
+# else, a decrypted copy above all, stays out until it is named here.
 /*
 !/.gitignore
 !/.sops.yaml
@@ -9,9 +9,9 @@
 !/secrets/
 /secrets/*
 !/secrets/*.enc.yaml
-!/honk/
-/honk/*
-!/honk/*.dae.enc
+!/proxy/
+/proxy/*
+!/proxy/*.toml.enc
 !/uci/
 /uci/*
 !/uci/*.uci.tmpl

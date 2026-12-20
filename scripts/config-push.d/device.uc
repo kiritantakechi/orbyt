@@ -2,12 +2,13 @@
 // sent over SSH for every push, so the router never runs a stale copy.
 // Usage: ucode - validate | hashes | unsteady | apply <service>   (in /var/run/orbyt-push)
 // config-push uploads each service's new files to /var/run/orbyt-push/new/<service>:
-//  validate      checks them without touching the configuration: honk's with
-//                honk's own check of the entry its service would write around
-//                honk.config.config_file (/etc/init.d/honk check), each service's
-//                uci batches on a copy of /etc/config with changes of their own,
-//                and refuses beside uncommitted changes to the packages they
-//                change (push-isolation D1, D2);
+//  validate      checks them without touching the configuration: the proxy's
+//                model with the engine's own checks and honk's of what the
+//                engine renders from it, the entry honk's service would write
+//                around it (/etc/init.d/honk check), each service's uci batches
+//                on a copy of /etc/config with changes of their own, and
+//                refuses beside uncommitted changes to the packages they change
+//                (push-isolation D1, D2);
 //  hashes        prints the hash of each service as last pushed;
 //  unsteady      watches the daemons before any service is pushed, and keeps
 //                those that restart by themselves meanwhile, which no service's
@@ -37,6 +38,11 @@ const TAILSCALE_OPTIONS = `${STATE}/tailscale.options`;
 // The login of an older push, which a push removes.
 const TAILSCALE_LOGIN = `${STATE}/tailscale.login`;
 const PODS = '/mnt/data/containers/pods';
+// The proxy's engine, its model and its copies of the subscriptions
+// (proxy-engine D2, D4).
+const ENGINE = '/usr/bin/orbyt-proxy';
+const MODEL = '/etc/orbyt-proxy';
+const SUBSCRIPTIONS = '/etc/orbyt-proxy-cache';
 const KSMBD_CONF = '/var/etc/ksmbd/ksmbd.conf';
 // The user and group id of every share user.
 const SHARE_ID = '1000';
@@ -136,20 +142,24 @@ function dry_run(name) {
 	return sort(lsdir(`${copy}/changes`) ?? []);
 }
 
-// validate(): the validate command: fails, naming why, unless honk and uci
-// would take every service's new files as they are.
+// honk_config(): the file honk's service runs honk with, which the engine
+// renders.
+function honk_config() {
+	return cursor().get('honk', 'config', 'config_file') ?? '/etc/honk/config.dae';
+}
+
+// validate(): the validate command: fails, naming why, unless the engine, honk
+// and uci would take every service's new files as they are.
 function validate() {
-	if (stat(`${NEW}/honk`)) {
-		if (!stat('/etc/init.d/honk'))
-			fail('honk: this router has no honk; upgrade its firmware first');
+	if (stat(`${NEW}/proxy`)) {
+		if (!stat(ENGINE) || !stat('/etc/init.d/honk'))
+			fail('proxy: this router has no proxy engine; upgrade its firmware first');
 
-		let entry = basename(cursor().get('honk', 'config', 'config_file') ?? '/etc/honk/config.dae');
-
-		if (!stat(`${NEW}/honk/${entry}`))
-			fail(`honk: ${entry} is not among the files`);
-
-		if (!run(`/etc/init.d/honk check ${quoted(`${NEW}/honk/${entry}`)}`))
-			fail('honk does not accept the configuration');
+		// Rendered with the subscriptions as last fetched, beside the push's
+		// copy: the engine writes it once honk's check passes.
+		if (!run(`${ENGINE} --model ${quoted(`${NEW}/proxy`)}` +
+			` --output ${quoted(`${PUSH}/proxy-check/${basename(honk_config())}`)} render`))
+			fail('proxy: the model does not render for honk');
 	}
 
 	for (let name in services()) {
@@ -212,9 +222,11 @@ function tailscale_state() {
 // owned(name): the paths a push of the service changes, files or directories.
 function owned(name) {
 	switch (name) {
-	case 'honk':
-		// Its start-at-boot switch is the init script's rc.d links.
-		return [ '/etc/honk', '/etc/rc.d/S99honk', '/etc/rc.d/K01honk' ];
+	case 'proxy':
+		// The model, the subscriptions as fetched, honk's configuration as
+		// rendered, and honk's start-at-boot switch: its init script's rc.d
+		// links.
+		return [ MODEL, SUBSCRIPTIONS, '/etc/honk', '/etc/rc.d/S99honk', '/etc/rc.d/K01honk' ];
 
 	case 'pods':
 		return [ PODS ];
@@ -310,17 +322,24 @@ function write(name) {
 	let files = `${NEW}/${name}`;
 
 	switch (name) {
-	case 'honk':
-		// The pushed files replace the directory's, readable by root alone, and
-		// honk starts at boot from now on. A copy that fails goes.
-		if (run(`rm -rf /etc/honk.new && mkdir -m 700 /etc/honk.new && cp ${quoted(files)}/* /etc/honk.new/` +
-			' && chmod 600 /etc/honk.new/* && rm -rf /etc/honk && mv /etc/honk.new /etc/honk' +
-			' && /etc/init.d/honk enable'))
-			return true;
+	case 'proxy':
+		// The pushed model replaces the directory's, readable by root alone; a
+		// copy that fails goes. Every subscription is fetched anew, one that
+		// fails keeping its last good copy (proxy-engine D4); then honk's
+		// configuration is rendered, and honk starts at boot from now on.
+		if (!run(`rm -rf ${MODEL}.new && mkdir -m 700 ${MODEL}.new && cp ${quoted(files)}/* ${MODEL}.new/` +
+			` && chmod 600 ${MODEL}.new/* && rm -rf ${MODEL} && mv ${MODEL}.new ${MODEL}`)) {
+			run(`rm -rf ${MODEL}.new`);
 
-		run('rm -rf /etc/honk.new');
+			return failed('proxy: cannot write its model');
+		}
 
-		return failed('honk: cannot write its configuration');
+		if (!run(`${ENGINE} fetch --all`))
+			failed('proxy: a subscription could not be fetched; its last good copy stays');
+
+		return (run(`${ENGINE} --output ${quoted(honk_config())} render`) &&
+			run('/etc/init.d/honk enable')) ||
+			failed('proxy: cannot render honk\'s configuration');
 
 	case 'pods':
 		return run(`mkdir -p ${quoted(PODS)} && cp ${quoted(files)}/* ${quoted(PODS)}/`) ||
@@ -369,7 +388,7 @@ function write(name) {
 // that does so fails. Whether the service came back is for settle to tell.
 function reload(name) {
 	switch (name) {
-	case 'honk':
+	case 'proxy':
 		// honk runs while it starts at boot: a push turns that on, and putting
 		// back a router where it was off stops honk again.
 		return run('/etc/init.d/honk enabled')
@@ -510,7 +529,7 @@ function sharing() {
 // back(name): the service's own check passes after its reload.
 function back(name) {
 	switch (name) {
-	case 'honk':
+	case 'proxy':
 		return system('/etc/healthcheck.d/50-honk >/dev/null 2>&1') == 0;
 
 	case 'network':

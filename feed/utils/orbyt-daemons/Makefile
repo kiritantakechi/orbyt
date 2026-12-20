@@ -1,15 +1,17 @@
-# orbyt-daemons (rust-daemons D1): Orbyt's daemons in Rust, built from this
-# repository's crates/ workspace in one cargo run per daemon, into one target
-# directory: orbyt-terminal, the shells of LuCI's terminal page (D2, D3), and
-# orbyt-discovery, which announces the file share to Windows and Apple devices
-# (D4, D5). The terminal page draws with xterm.js, from npm, which
-# orbyt-terminal installs under LuCI's resources.
+# orbyt-daemons (rust-daemons D1): Orbyt's daemons and commands in Rust, built
+# from this repository's crates/ workspace in one cargo run each, into one
+# target directory: orbyt-terminal, the shells of LuCI's terminal page (D2,
+# D3), orbyt-discovery, which announces the file share to Windows and Apple
+# devices (D4, D5), and orbyt-proxy, the proxy's model and subscriptions, which
+# it renders into the backend's configuration (proxy-engine D1). The terminal
+# page draws with xterm.js, from npm, which orbyt-terminal installs under
+# LuCI's resources.
 
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=orbyt-daemons
 PKG_VERSION:=0.1.0
-PKG_RELEASE:=4
+PKG_RELEASE:=5
 
 PKG_MAINTAINER:=Takechi Kiritan <kiritantakechi@gmail.com>
 PKG_LICENSE:=GPL-2.0-only MIT
@@ -76,6 +78,24 @@ define Package/orbyt-discovery/description
   while it shares, as a user of its own with no capability.
 endef
 
+define Package/orbyt-proxy
+  $(call Package/orbyt-daemons/Default)
+  TITLE:=The proxy's model and subscriptions, rendered for its backend
+  DEPENDS+= +ca-bundle
+endef
+
+define Package/orbyt-proxy/description
+  orbyt-proxy keeps the proxy's model, one description of its subscriptions,
+  nodes, groups, rules and DNS for every backend, and renders honk's
+  configuration from it. It fetches the subscriptions itself, direct, keeps
+  each one's last good copy, and selects every group's nodes by name. cron
+  runs it every hour.
+endef
+
+define Package/orbyt-proxy/conffiles
+/etc/orbyt-proxy/proxy.toml
+endef
+
 # The workspace without a local build's target directory, and the files of
 # xterm.js the page loads, with its licence.
 define Build/Prepare
@@ -90,6 +110,7 @@ CARGO_PKG_VARS+= CARGO_TARGET_DIR=$(PKG_BUILD_DIR)/target
 define Build/Compile
 	$(call Build/Compile/Cargo,orbyt-terminal)
 	$(call Build/Compile/Cargo,orbyt-discovery)
+	$(call Build/Compile/Cargo,orbyt-proxy)
 endef
 
 # xterm.js's ES modules as .js: uhttpd serves .mjs with no type, and a browser
@@ -111,5 +132,17 @@ define Package/orbyt-discovery/install
 	$(CP) ./files/orbyt-discovery/* $(1)/
 endef
 
+# The model's template, root's alone: the model it is replaced with holds
+# subscriptions and tokens.
+define Package/orbyt-proxy/install
+	$(INSTALL_DIR) $(1)/usr/bin $(1)/etc/orbyt-proxy $(1)/etc/uci-defaults $(1)/lib/upgrade/keep.d
+	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/bin/orbyt-proxy $(1)/usr/bin/
+	chmod 0700 $(1)/etc/orbyt-proxy
+	$(INSTALL_CONF) ./files/orbyt-proxy/etc/orbyt-proxy/proxy.toml $(1)/etc/orbyt-proxy/
+	$(INSTALL_BIN) ./files/orbyt-proxy/etc/uci-defaults/83-orbyt-proxy $(1)/etc/uci-defaults/
+	$(INSTALL_DATA) ./files/orbyt-proxy/lib/upgrade/keep.d/orbyt-proxy $(1)/lib/upgrade/keep.d/
+endef
+
 $(eval $(call BuildPackage,orbyt-terminal))
 $(eval $(call BuildPackage,orbyt-discovery))
+$(eval $(call BuildPackage,orbyt-proxy))

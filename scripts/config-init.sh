@@ -3,15 +3,14 @@
 # Usage: scripts/config-init.sh <directory>
 # The repository config-push reads ($ORBYT_CONFIG_DIR), made from config-init.d:
 # .sops.yaml naming the age recipient, secrets/secrets.enc.yaml (credentials,
-# encrypted), honk/*.dae.enc (honk's configuration, encrypted: its nodes,
-# subscriptions and native API token are secrets; config.dae.enc starts as the
-# image's template, feed/net/honk/files/config.dae), uci/*.uci.tmpl (uci
-# batches, filled in from the secrets at push time) and pods/ (Pod
-# declarations). The age key comes from where sops looks for it, and is
-# created there if missing, post-quantum: $SOPS_AGE_KEY_FILE, else
-# sops/age/keys.txt in $XDG_CONFIG_HOME, else in ~/Library/Application Support
-# on macOS and ~/.config elsewhere. Back it up offline (docs/ops.md), as nothing
-# decrypts the secrets without it.
+# encrypted), proxy/*.toml.enc (the proxy's model, encrypted: its subscriptions,
+# nodes and API token are secrets; proxy.toml.enc starts as the image's
+# template, PROXY_TEMPLATE), uci/*.uci.tmpl (uci batches, filled in from the
+# secrets at push time) and pods/ (Pod declarations). The age key comes from
+# where sops looks for it, and is created there if missing, post-quantum:
+# $SOPS_AGE_KEY_FILE, else sops/age/keys.txt in $XDG_CONFIG_HOME, else in
+# ~/Library/Application Support on macOS and ~/.config elsewhere. Back it up
+# offline (docs/ops.md), as nothing decrypts the secrets without it.
 # Nothing is committed in plain text.
 set -eu
 # shellcheck source=scripts/lib/core.sh
@@ -20,6 +19,7 @@ set -eu
 [ "$#" -eq 1 ] || die "usage: config-init <directory>"
 repo=$1
 skeleton="$(dirname -- "$0")/config-init.d"
+PROXY_TEMPLATE="${REPO_DIR}/feed/utils/orbyt-daemons/files/orbyt-proxy/etc/orbyt-proxy/proxy.toml"
 [ ! -e "${repo}" ] || die "${repo} exists already"
 system=$(uname -s)
 if [ -n "${SOPS_AGE_KEY_FILE:-}" ]; then
@@ -46,9 +46,9 @@ if [ -z "${recipient}" ]; then
 	info "${key} holds no post-quantum key: the secrets are encrypted to X25519 alone until they move to one (docs/ops.md)"
 fi
 
-mkdir -p "${repo}/pods" "${repo}/honk"
+mkdir -p "${repo}/pods" "${repo}/proxy"
 cp -R "${skeleton}/secrets" "${skeleton}/uci" "${repo}/"
-cp "${REPO_DIR}/feed/net/honk/files/config.dae" "${repo}/honk/config.dae"
+cp "${PROXY_TEMPLATE}" "${repo}/proxy/proxy.toml"
 cp "${skeleton}/gitignore" "${repo}/.gitignore"
 sed "s/@recipient@/${recipient}/" "${skeleton}/sops.yaml" >"${repo}/.sops.yaml"
 touch "${repo}/pods/.keep"
@@ -60,7 +60,7 @@ encrypt() {
 	rm "${repo}/$1"
 }
 encrypt secrets/secrets.yaml secrets/secrets.enc.yaml
-encrypt honk/config.dae honk/config.dae.enc
+encrypt proxy/proxy.toml proxy/proxy.toml.enc
 
 git -C "${repo}" init -q
 git -C "${repo}" add -A

@@ -1,0 +1,77 @@
+# The proxy's model (proxy-engine D2): the image's template, which config-init
+# starts the private configuration repository with (docs/ops.md). The
+# subscriptions and nodes go there, never into the image; config-push installs
+# that copy in /etc/orbyt-proxy, where every *.toml is read in name order.
+#
+# orbyt-proxy renders honk's configuration from it whenever honk starts or
+# reloads, and every hour after fetching the subscriptions that are due. The
+# firmware's own part is not here: the interfaces honk binds, its data
+# directory, its DNS listener (127.0.0.1:5353, which dnsmasq asks first), the
+# native API's token mode, and the rules before these that send DNS to a
+# private address to its server and the router's lifelines direct.
+#
+# As it is, with no node, everything goes direct, in the kernel. The commented
+# lines split traffic for the mainland once a subscription or a node is there.
+
+[general]
+# Node names and subscription hosts are resolved here, direct: dnsmasq, which
+# the router asks otherwise, asks the proxy first.
+bootstrap_resolver = "223.5.5.5"
+# How often each node's health is checked.
+check_interval = "30s"
+
+# A provider's nodes, fetched daily, under the names the provider gives them.
+# [[subscription]]
+# name = "provider"
+# url = "https://provider.example.com/subscription"
+
+# A node of your own, by its share link; the link's fragment names it.
+# [[node]]
+# link = "ss://<method:password in base64>@hk-1.example.com:8388#HK-1"
+
+# Every node, the one of the lowest latency chosen. While no node answers,
+# the new connections it would carry are dropped; fallback = "direct" sends
+# them direct instead.
+[[group]]
+name = "proxy"
+policy = "urltest"
+nodes = [{}]
+
+[route]
+# With nodes: "proxy", after the mainland's rules below.
+final = "direct"
+
+# The router's own networks (the LAN, the containers, WireGuard, the tailnet)
+# and every other private address stay direct.
+[[route.rule]]
+geoip = ["private"]
+to = "direct"
+
+# With nodes: the mainland direct, the rest through them.
+# [[route.rule]]
+# geosite = ["cn"]
+# to = "direct"
+#
+# [[route.rule]]
+# geoip = ["cn"]
+# to = "direct"
+
+[dns]
+# With nodes: "abroad", and the rule below.
+final = "alidns"
+
+# A resolver of the mainland, always direct.
+[[dns.server]]
+name = "alidns"
+address = "udp://223.5.5.5:53"
+
+# With nodes: a resolver abroad, through them, for the names the mainland's
+# resolvers answer falsely; the mainland's names to alidns.
+# [[dns.server]]
+# name = "abroad"
+# address = "tcp+udp://8.8.8.8:53"
+# via = "proxy"
+#
+# [[dns.rule]]
+# geosite = ["cn"]
+# to = "alidns"

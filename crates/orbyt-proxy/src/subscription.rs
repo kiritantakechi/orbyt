@@ -1,0 +1,181 @@
+//! Subscriptions: the share links of a body, and the cache that keeps each
+//! subscription's last good list (proxy-engine D4).
+
+use std::{
+    fs::{self, File},
+    io,
+    path::{Path, PathBuf},
+    time::SystemTime,
+};
+
+use crate::{base64, link::Link, model::Subscription, output};
+
+/// The share links a subscription's body lists: one per line, the list
+/// base64-encoded or not. `None` when it lists none, as a body in another
+/// client's format does.
+pub(crate) fn links(body: &[u8]) -> Option<Vec<String>> {
+    let text = std::str::from_utf8(body).ok()?;
+    let text = text.trim_start_matches('\u{feff}').trim();
+    let decoded = base64::decode(text)
+        .and_then(|bytes| String::from_utf8(bytes).ok())
+        .filter(|decoded| decoded.contains("://"));
+    let list = decoded.as_deref().unwrap_or(text);
+    let links: Vec<String> = list
+        .lines()
+        .filter_map(Link::parse)
+        .map(|link| link.as_str().to_owned())
+        .collect();
+    (!links.is_empty()).then_some(links)
+}
+
+/// The cache: a file of links per subscription, named after it, whose
+/// modification time is when it was last fetched.
+#[derive(Debug)]
+pub(crate) struct Cache {
+    directory: PathBuf,
+}
+
+impl Cache {
+    /// The cache in `directory`.
+    pub(crate) fn new(directory: &Path) -> Self {
+        Self {
+            directory: directory.to_owned(),
+        }
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.directory.join(format!("{name}.links"))
+    }
+
+    /// The subscription's links as last fetched; none before its first
+    /// fetch.
+    ///
+    /// # Errors
+    ///
+    /// When the file is there and cannot be read.
+    pub(crate) fn read(&self, name: &str) -> io::Result<Vec<String>> {
+        match fs::read_to_string(self.path(name)) {
+            Ok(text) => Ok(text.lines().map(str::to_owned).collect()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Whether the subscription is due at `now`: never fetched, or fetched
+    /// an interval or longer ago.
+    pub(crate) fn is_due(&self, subscription: &Subscription, now: SystemTime) -> bool {
+        fs::metadata(self.path(&subscription.name))
+            .and_then(|metadata| metadata.modified())
+            .ok()
+            .and_then(|fetched| now.duration_since(fetched).ok())
+            .is_none_or(|age| age >= subscription.interval)
+    }
+
+    /// Keeps `links` as the subscription's, fetched at `now`, and says
+    /// whether they changed. Unchanged links are not written again: their
+    /// file's time alone moves on.
+    ///
+    /// # Errors
+    ///
+    /// When the file cannot be written.
+    pub(crate) fn store(&self, name: &str, links: &[String], now: SystemTime) -> io::Result<bool> {
+        let path = self.path(name);
+        let mut text = links.join("\n");
+        text.push('\n');
+        let changed = output::write_if_changed(&path, text.as_bytes())?;
+        File::options().write(true).open(&path)?.set_modified(now)?;
+        Ok(changed)
+    }
+
+    /// Removes the copies of subscriptions other than `kept`, which the
+    /// model names no longer, and says how many it removed.
+    ///
+    /// # Errors
+    ///
+    /// When the directory cannot be read or a copy removed.
+    pub(crate) fn prune(&self, kept: &[&str]) -> io::Result<usize> {
+        let entries = match fs::read_dir(&self.directory) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(0),
+            Err(error) => return Err(error),
+        };
+        entries.into_iter().try_fold(0, |removed, entry| {
+            let path = entry?.path();
+            let stale = path
+                .extension()
+                .is_some_and(|extension| extension == "links")
+                && path
+                    .file_stem()
+                    .and_then(|stem| stem.to_str())
+                    .is_none_or(|stem| !kept.contains(&stem));
+            if stale {
+                fs::remove_file(&path)?;
+            }
+            Ok(removed + usize::from(stale))
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+
+    const LINKS: &str = "vless://id@hk.example:443#HK 01\ntrojan://pw@jp.example:443#JP 01\n";
+
+    #[test]
+    fn plain_list_is_read() {
+        assert_eq!(
+            links(LINKS.as_bytes()).unwrap(),
+            [
+                "vless://id@hk.example:443#HK 01",
+                "trojan://pw@jp.example:443#JP 01"
+            ]
+        );
+    }
+
+    #[test]
+    fn base64_list_is_read() {
+        // LINKS, base64-encoded and broken into lines, as v2board serves it.
+        let body = "dmxlc3M6Ly9pZEBoay5leGFtcGxlOjQ0MyNISyAwMQp0cm9qYW46Ly9wd0Bq\ncC5leGFtcGxlOjQ0MyNKUCAwMQo=\n";
+        assert_eq!(links(body.as_bytes()), links(LINKS.as_bytes()));
+    }
+
+    #[test]
+    fn other_formats_list_nothing() {
+        assert!(links(b"proxies:\n  - {name: a, type: ss}\n").is_none());
+        assert!(links(b"").is_none());
+        assert!(links(&[0xff, 0xfe]).is_none());
+    }
+
+    #[test]
+    fn store_keeps_the_list_and_its_time() {
+        let directory =
+            std::env::temp_dir().join(format!("orbyt-proxy-cache-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&directory);
+        let cache = Cache::new(&directory);
+        let subscription = Subscription {
+            name: "airport".to_owned(),
+            url: "https://sub.example/s".to_owned(),
+            interval: Duration::from_secs(3600),
+            user_agent: None,
+        };
+        let then = SystemTime::now() - Duration::from_secs(7200);
+        assert!(cache.is_due(&subscription, then));
+        assert_eq!(cache.read("airport").unwrap(), Vec::<String>::new());
+        let links = vec!["ss://a@b:1#x".to_owned()];
+        assert!(cache.store("airport", &links, then).unwrap());
+        assert_eq!(cache.read("airport").unwrap(), links);
+        assert!(!cache.is_due(&subscription, then + Duration::from_secs(60)));
+        assert!(cache.is_due(&subscription, SystemTime::now()));
+        assert!(!cache.store("airport", &links, SystemTime::now()).unwrap());
+        assert!(!cache.is_due(&subscription, SystemTime::now()));
+        assert_eq!(cache.prune(&["airport"]).unwrap(), 0);
+        assert!(cache.store("gone", &links, SystemTime::now()).unwrap());
+        assert_eq!(cache.prune(&["airport"]).unwrap(), 1);
+        assert_eq!(cache.read("gone").unwrap(), Vec::<String>::new());
+        assert_eq!(cache.read("airport").unwrap(), links);
+        fs::remove_dir_all(directory).unwrap();
+    }
+}

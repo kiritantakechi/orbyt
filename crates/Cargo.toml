@@ -5,7 +5,7 @@
 
 [workspace]
 resolver = "3"
-members = ["orbyt-daemon", "orbyt-discovery", "orbyt-terminal"]
+members = ["orbyt-daemon", "orbyt-discovery", "orbyt-proxy", "orbyt-terminal"]
 
 [workspace.package]
 version = "0.1.0"
@@ -44,8 +44,18 @@ socket2 = { version = "0.6.7", features = ["all"] }
 thiserror = "2.0.21"
 # WS-Discovery's SOAP envelopes, matched by namespace.
 quick-xml = "0.42.0"
-# The one HTTP request WS-Discovery's metadata exchange makes.
+# The one HTTP request WS-Discovery's metadata exchange makes, and the
+# responses of the subscriptions orbyt-proxy fetches.
 httparse = "1.10.1"
+# orbyt-proxy's model (TOML) and the filters it selects nodes by.
+serde = { version = "1.0.230", features = ["derive"] }
+toml = { version = "0.9.8", default-features = false, features = ["parse", "serde"] }
+regex = { version = "1.13.2", default-features = false, features = ["std", "perf", "unicode"] }
+# VMess links carry their name in JSON.
+serde_json = "1.0.157"
+# HTTPS for the subscriptions: ring, which OpenWrt's toolchain builds, and no
+# platform verifier, the router's CA bundle instead.
+rustls = { version = "0.23.49", default-features = false, features = ["logging", "ring", "std", "tls12"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

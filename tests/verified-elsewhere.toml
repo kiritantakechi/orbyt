@@ -303,3 +303,12 @@ capability = "testing/emulation"
 requirement = "The image as the board's boot disk"
 scenario = "The machine given to QEMU"
 by = "tests/unit/test_prepare.py: each board's machine has the board's kind of boot disk on an SD host controller, and gives QEMU the firmware and a device tree, and no kernel, initial RAM disk or kernel command line"
+
+# network/proxy-engine: the engine's own logic, in its crate's tests, which
+# `just unit-test` and CI's check job run first (proxy-engine D7).
+
+[[scenario]]
+capability = "network/proxy-engine"
+requirement = "Groups select their nodes by name"
+scenario = "A group of one region's nodes"
+by = "crates/orbyt-proxy/src/nodes.rs filters_select_by_source_and_name: of two subscriptions' nodes, the group hk (HK|香港, excluding 过期) takes 香港 01 alone, and us-isp its own node US-ISP-01, then subscription b's US Residential by (?i)residential; own_nodes_come_first_then_each_subscription and names_are_sanitized_and_kept_apart_from_groups cover the order and the names"
