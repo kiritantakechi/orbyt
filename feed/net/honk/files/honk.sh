@@ -1,19 +1,12 @@
-# honk: what honk's datapath holds, for the scripts that depend on it
-# (firmware-hygiene D3), and honk's service cgroup, which its instance sets up
-# and its init pins anew (firmware-hygiene D4). POSIX sh, so no locals: the
-# variables keep a honk_ prefix.
+# honk: what honk's datapath holds, for its init and its health check
+# (firmware-hygiene D3; the proxy's own, whichever its backend, are in
+# /lib/functions/orbyt-proxy.sh), and honk's service cgroup, which its instance
+# sets up and its init pins anew (firmware-hygiene D4). POSIX sh, so no locals:
+# the variables keep a honk_ prefix.
 # shellcheck shell=sh disable=SC2034 # for the scripts that source this
 
 # procd runs honk's instance in services/honk/honk, below this service cgroup.
 HONK_CGROUP=/sys/fs/cgroup/services/honk
-# The LAN side, which honk binds as each device appears: br-lan, the container
-# bridge, the tailnet's device and WireGuard's.
-HONK_LAN="br-lan podman0 tailscale0 wg0"
-# honk's bypass mark (so_mark_from_dae, honk's default): a packet the router
-# sends that carries it leaves the WAN as it is, whatever the rules say, as
-# honk's own connections do. A WireGuard interface gives it to its own packets
-# (option fwmark), so they go direct; a LAN host's packets never carry it.
-HONK_BYPASS_MARK=0x100
 
 # honk_holds <device> [lan|wan]: whether honk's programs of that side (the LAN
 # by default) sit on the device, on ingress and egress: <side>_<direction>_l2 on

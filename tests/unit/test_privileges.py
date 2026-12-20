@@ -31,7 +31,19 @@ def test_a_jailed_process_s_privileges() -> None:
     assert held.users == (0, 0, 0, 0)
     network = frozenset({"CAP_NET_BIND_SERVICE", "CAP_NET_ADMIN", "CAP_NET_RAW"})
     assert held.effective == held.permitted == held.bounding == network
+    assert held.ambient == frozenset()
     assert held.no_new_privs
+
+
+def test_a_user_s_process_with_ambient_capabilities() -> None:
+    # sing-box's: its own user's, the capabilities ujail raised ambient.
+    status = JAILED.replace("0\t0\t0\t0", "5566\t5566\t5566\t5566").replace(
+        "CapAmb:\t0000000000000000", "CapAmb:\t0000000000003400"
+    )
+    held = Privileges.parse(status)
+    assert held.users == (5566,) * 4
+    network = frozenset({"CAP_NET_BIND_SERVICE", "CAP_NET_ADMIN", "CAP_NET_RAW"})
+    assert held.ambient == held.effective == network
 
 
 def test_a_user_s_process_without_capabilities() -> None:

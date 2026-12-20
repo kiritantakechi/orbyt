@@ -177,6 +177,51 @@ def test_an_output_directory_not_made_yet_holds_no_stale_package(
     assert result.stdout == ""
 
 
+def _failed_builds(tmp_path: Path) -> subprocess.CompletedProcess[str]:
+    """Return what failed_builds says of the logs under ``tmp_path``."""
+    return library("tree", 'failed_builds "$@"', "logs", cwd=tmp_path)
+
+
+def _log(tmp_path: Path, name: str, lines: int) -> None:
+    """Write a build log of ``lines`` numbered lines under logs/."""
+    log = tmp_path / "logs" / name
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text(
+        "".join(f"{name} {n}\n" for n in range(1, lines + 1)), encoding="utf-8"
+    )
+
+
+def test_a_failed_build_shows_the_end_of_its_logs(tmp_path: Path) -> None:
+    failed = "package/feeds/orbyt/dashboard"
+    variant = "package/feeds/orbyt/proxy"
+    _log(tmp_path, f"{failed}/compile.txt", 60)
+    _log(tmp_path, f"{failed}/check-compile.txt", 3)
+    _log(tmp_path, f"{variant}/full/compile.txt", 2)
+    _log(tmp_path, "package/feeds/orbyt/built/compile.txt", 2)
+    (tmp_path / "logs" / "package" / "error.txt").write_text(
+        f"    ERROR: {failed} failed to build.\n"
+        f"    ERROR: {variant} failed to build (build variant: full).\n"
+        f"    ERROR: {failed} failed to build.\n",
+        encoding="utf-8",
+    )
+    result = _failed_builds(tmp_path)
+    assert result.returncode == 0, result.stderr
+    shown = result.stderr.splitlines()
+    assert shown[0] == f"==> the end of {failed}/compile.txt"
+    assert shown[1:51] == [f"  {failed}/compile.txt {n}" for n in range(11, 61)]
+    assert shown[51:] == [
+        f"==> the end of {variant}/full/compile.txt",
+        *(f"  {variant}/full/compile.txt {n}" for n in (1, 2)),
+    ]
+
+
+def test_a_build_that_failed_nothing_shows_no_log(tmp_path: Path) -> None:
+    _log(tmp_path, "package/feeds/orbyt/built/compile.txt", 2)
+    result = _failed_builds(tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+
+
 def test_trim_keeps_what_the_build_used(tmp_path: Path) -> None:
     # The caches refresh an entry's time when they use it: sccache on
     # every hit, Go only an entry more than an hour old. What a build

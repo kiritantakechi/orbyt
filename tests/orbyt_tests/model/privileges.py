@@ -2,9 +2,10 @@
 
 The kernel shows them in ``/proc/<pid>/status``: the real, effective,
 saved and file-system user (``Uid``), each capability set as a
-hexadecimal mask (``CapEff``, ``CapPrm``, ``CapBnd``), and whether an
-exec can give the process a privilege it lacks (``NoNewPrivs``)
-(service-privileges D1).
+hexadecimal mask (``CapEff``, ``CapPrm``, ``CapBnd``, and ``CapAmb``,
+what an exec passes on to a program without file capabilities), and
+whether an exec can give the process a privilege it lacks
+(``NoNewPrivs``) (service-privileges D1).
 """
 
 from dataclasses import dataclass
@@ -79,6 +80,7 @@ class Privileges:
     effective: frozenset[str]
     permitted: frozenset[str]
     bounding: frozenset[str]
+    ambient: frozenset[str]
     no_new_privs: bool
 
     @classmethod
@@ -90,5 +92,6 @@ class Privileges:
             effective=capabilities(fields["CapEff"].strip()),
             permitted=capabilities(fields["CapPrm"].strip()),
             bounding=capabilities(fields["CapBnd"].strip()),
+            ambient=capabilities(fields["CapAmb"].strip()),
             no_new_privs=fields["NoNewPrivs"].strip() == "1",
         )

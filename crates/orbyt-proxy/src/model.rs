@@ -17,10 +17,19 @@ use regex::Regex;
 pub(crate) use self::load::parse;
 pub(crate) use self::load::{ModelError, load};
 
-/// Names the backends keep for themselves, and the model's own `own`: no
+/// Names the backends keep for themselves, and the model's own `own` and
+/// `bootstrap` (sing-box's DNS server of `general.bootstrap_resolver`): no
 /// group, subscription or DNS server takes one, in any case.
-const RESERVED: [&str; 8] = [
-    "direct", "block", "reject", "own", "final", "fallback", "default", "must",
+const RESERVED: [&str; 9] = [
+    "direct",
+    "block",
+    "reject",
+    "own",
+    "bootstrap",
+    "final",
+    "fallback",
+    "default",
+    "must",
 ];
 
 /// The model, checked.
@@ -211,10 +220,36 @@ pub(crate) enum IpVersion {
 #[derive(Debug)]
 pub(crate) struct Server {
     pub(crate) name: String,
-    /// `udp://`, `tcp://`, `tcp+udp://`, `tls://`, `https://`, `h3://` or
-    /// `quic://`.
-    pub(crate) address: String,
+    pub(crate) address: DnsAddress,
     pub(crate) via: Target,
+}
+
+/// A DNS server's address: `scheme://host[:port][/path][?tls_server_name=…]`
+/// (sing-box-backend D7). It displays as it was written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct DnsAddress {
+    pub(crate) scheme: DnsScheme,
+    /// An address, without an IPv6 address's brackets, or a name.
+    pub(crate) host: String,
+    /// The port, if the address gives one: the scheme's otherwise.
+    pub(crate) port: Option<u16>,
+    /// The path of an HTTP scheme, if the address gives one.
+    pub(crate) path: Option<String>,
+    /// The name TLS asks the server for, if it is not the host.
+    pub(crate) tls_server_name: Option<String>,
+}
+
+/// How a DNS server is asked. Closed: the schemes both backends have.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DnsScheme {
+    Udp,
+    Tcp,
+    /// UDP, and TCP for an answer too long for UDP.
+    TcpUdp,
+    Tls,
+    Https,
+    H3,
+    Quic,
 }
 
 /// A DNS rule: queries for the names, of the types, go `to`.
@@ -239,6 +274,9 @@ pub(crate) struct Api {
     pub(crate) listen: SocketAddr,
     pub(crate) secret: String,
     pub(crate) ui: bool,
+    /// The names a TLS proxy, such as a tunnel's public hostname, serves the
+    /// API under: the backend takes each as a request's Host, and calls from
+    /// a page at its `https://` origin.
     pub(crate) allowed_hosts: Vec<String>,
 }
 
@@ -246,6 +284,16 @@ pub(crate) struct Api {
 #[derive(Debug)]
 pub(crate) struct Geodata {
     pub(crate) via: Target,
+}
+
+impl Api {
+    /// The origin of a page served under each allowed host, through the TLS
+    /// proxy that serves it.
+    pub(crate) fn proxied_origins(&self) -> impl Iterator<Item = String> {
+        self.allowed_hosts
+            .iter()
+            .map(|host| format!("https://{host}"))
+    }
 }
 
 impl LogLevel {
@@ -258,6 +306,69 @@ impl LogLevel {
             Self::Debug => "debug",
             Self::Trace => "trace",
         }
+    }
+}
+
+impl DnsScheme {
+    /// Every scheme, as the model spells them.
+    pub(crate) const ALL: [Self; 7] = [
+        Self::Udp,
+        Self::Tcp,
+        Self::TcpUdp,
+        Self::Tls,
+        Self::Https,
+        Self::H3,
+        Self::Quic,
+    ];
+
+    /// The scheme as the model and honk spell it.
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Udp => "udp",
+            Self::Tcp => "tcp",
+            Self::TcpUdp => "tcp+udp",
+            Self::Tls => "tls",
+            Self::Https => "https",
+            Self::H3 => "h3",
+            Self::Quic => "quic",
+        }
+    }
+
+    /// Whether the queries go over TLS, or QUIC's.
+    pub(crate) const fn is_tls(self) -> bool {
+        match self {
+            Self::Tls | Self::Https | Self::H3 | Self::Quic => true,
+            Self::Udp | Self::Tcp | Self::TcpUdp => false,
+        }
+    }
+
+    /// Whether the queries go over HTTP, which has a path.
+    pub(crate) const fn is_http(self) -> bool {
+        match self {
+            Self::Https | Self::H3 => true,
+            Self::Udp | Self::Tcp | Self::TcpUdp | Self::Tls | Self::Quic => false,
+        }
+    }
+}
+
+impl fmt::Display for DnsAddress {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}://", self.scheme.as_str())?;
+        if self.host.contains(':') {
+            write!(formatter, "[{}]", self.host)?;
+        } else {
+            formatter.write_str(&self.host)?;
+        }
+        if let Some(port) = self.port {
+            write!(formatter, ":{port}")?;
+        }
+        if let Some(path) = &self.path {
+            formatter.write_str(path)?;
+        }
+        if let Some(name) = &self.tls_server_name {
+            write!(formatter, "?tls_server_name={name}")?;
+        }
+        Ok(())
     }
 }
 

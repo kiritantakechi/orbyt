@@ -10,7 +10,7 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=honk
 # apk spells the beta prerelease with _beta; HONK_TAG is the upstream tag.
 PKG_VERSION:=0.1.0_beta7
-PKG_RELEASE:=12
+PKG_RELEASE:=13
 HONK_TAG:=v0.1.0-beta.7
 
 PKG_SOURCE:=$(PKG_NAME)-$(patsubst v%,%,$(HONK_TAG)).tar.gz
@@ -52,9 +52,10 @@ define Package/honk/description
   honk splits traffic by rules in the kernel with eBPF: direct traffic never
   leaves the kernel, proxied traffic goes to its nodes. Orbyt binds it to
   br-lan, podman0, tailscale0 and wg0, and to the WAN that carries the default
-  route, so that the router's own traffic goes by its rules too. Its
-  configuration is rendered from the proxy's model by orbyt-proxy. Its web UI,
-  doona, is served by its native API once the model enables it.
+  route, so that the router's own traffic goes by its rules too. It is one of
+  the proxy's backends; its configuration is rendered from the proxy's model
+  by orbyt-proxy. Its web UI, doona, is served by its native API once the
+  model enables it.
 endef
 
 define Package/honk/conffiles

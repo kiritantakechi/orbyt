@@ -1,0 +1,3 @@
+# sing-box's TUN, as sing-box itself would add it (sing-box-backend D3): the
+# router takes what comes from it.
+iifname "sing-box0" accept

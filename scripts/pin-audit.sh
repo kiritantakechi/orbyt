@@ -3,13 +3,15 @@
 # Usage: scripts/pin-audit.sh [--root <dir>] [--into <file>]
 # Prints a Markdown section, a table with a row for each pin that upstream.lock
 # does not hold (the weekly bump moves those):
-#  - each source a feed package fetches from a GitHub tag (codeload's archives),
-#    against the repository's newest tag of the same form, a pre-release only
-#    for a pin that is one;
-#  - the pins that follow another's (docs/supply-chain/honk.md): doona and
-#    bpf-linker, against what honk's .github/ci/pins.env names at honk's pinned
-#    tag, and pnpm, against the packageManager of doona's package.json at
-#    doona's;
+#  - each source a feed package fetches from GitHub (codeload's archives): by a
+#    tag, against the repository's newest tag of the same form, a pre-release
+#    only for a pin that is one; by a commit, against the head of its default
+#    branch;
+#  - the pins that follow another's: doona and bpf-linker, against what honk's
+#    .github/ci/pins.env names at honk's pinned tag (docs/supply-chain/honk.md);
+#    a source that is a submodule of its package's first, against the commit
+#    that source names; and each package's pnpm, against the packageManager of
+#    the package.json of its first source;
 #  - Rust, which the packages patch rust-update-to-<version> moves, against the
 #    newest release of rust-lang/rust;
 #  - each source upstream.lock marks reviewed, against the head of its branch.
@@ -29,6 +31,9 @@ GITHUB=https://github.com
 # The pins that follow honk's, each with the variable of honk's pins.env that
 # names its version.
 FOLLOWING_HONK="doona=DOONA_VERSION bpf-linker=BPF_LINKER_VERSION"
+# The sources that are submodules of their package's first source, each as
+# <package>:<variable>=<path>: the variable pins the commit at <path>.
+FOLLOWING_SUBMODULES="sing-box-dashboard:THEMES_VERSION=vendor/iterm2-color-schemes"
 
 # usage: fail, naming the arguments the script takes.
 usage() {
@@ -52,8 +57,8 @@ LOCK_FILE="${root}/upstream.lock"
 scratch_dir orbyt-pins
 git init -q --bare "${scratch}/fetched"
 
-# The feed's GitHub sources, one a line: the package, the repository and the
-# tag it fetches.
+# The feed's GitHub sources, one a line: the package, the repository, the tag
+# or commit it fetches and the variable that pins it.
 for makefile in "${root}"/feed/*/*/Makefile; do
 	[ -f "${makefile}" ] || continue
 	package=$(basename -- "$(dirname -- "${makefile}")")
@@ -61,11 +66,11 @@ for makefile in "${root}"/feed/*/*/Makefile; do
 	sed -n 's|.*codeload\.github\.com/\([^/]*/[^/]*\)/tar\.gz/\(refs/tags/\)\{0,1\}\([^$]*\)\$(\([A-Za-z_]*\)).*|\1 \4 \3|p' \
 		"${makefile}" | while read -r repository variable lead; do
 		pinned=$(sed -n "s/^${variable}:=//p" "${makefile}")
-		printf '%s %s %s%s\n' "${package}" "${repository}" "${lead}" "${pinned}"
+		printf '%s %s %s%s %s\n' "${package}" "${repository}" "${lead}" "${pinned}" "${variable}"
 	done
 done >"${scratch}/sources"
 
-# source_field <package> <column>: the repository (2) or tag (3) of the
+# source_field <package> <column>: the repository (2) or pin (3) of the
 # package's first source.
 source_field() (
 	awk -v package="$1" -v column="$2" '$1 == package { print $column; exit }' "${scratch}/sources"
@@ -96,20 +101,45 @@ newest() (
 	[ -z "${found}" ] || printf '%s%s\n' "${lead}" "${found}"
 )
 
-# file_at <repository> <tag> <path>: a file of the repository at the tag;
-# nothing when it cannot be read.
+# pin_ref <pin>: what a pin fetches: a commit as it is, a tag by its ref.
+pin_ref() (
+	if printf '%s\n' "$1" | grep -Eqx '[0-9a-f]{40}'; then
+		printf '%s\n' "$1"
+	else
+		printf 'refs/tags/%s\n' "$1"
+	fi
+)
+
+# file_at <repository> <pin> <path>: a file of the repository at the tag or
+# commit; nothing when it cannot be read.
 file_at() (
-	git -C "${scratch}/fetched" fetch -q --depth 1 "${GITHUB}/$1.git" "refs/tags/$2" 2>/dev/null || exit 0
+	ref=$(pin_ref "$2")
+	git -C "${scratch}/fetched" fetch -q --depth 1 "${GITHUB}/$1.git" "${ref}" 2>/dev/null || exit 0
 	git -C "${scratch}/fetched" show "FETCH_HEAD:$3" 2>/dev/null || true
 )
 
-# tagged <repository> <tag>: the date of the commit the tag names.
-tagged() (
-	if git -C "${scratch}/fetched" fetch -q --depth 1 "${GITHUB}/$1.git" "refs/tags/$2" 2>/dev/null; then
+# submodule_at <repository> <pin> <path>: the commit the submodule at <path>
+# names at the tag or commit; nothing when it cannot be read.
+submodule_at() (
+	ref=$(pin_ref "$2")
+	git -C "${scratch}/fetched" fetch -q --depth 1 "${GITHUB}/$1.git" "${ref}" 2>/dev/null || exit 0
+	git -C "${scratch}/fetched" ls-tree FETCH_HEAD -- "$3" 2>/dev/null | awk '$2 == "commit" { print $3 }'
+)
+
+# dated <repository> <pin>: the date of the commit a tag or commit names.
+dated() (
+	ref=$(pin_ref "$2")
+	if git -C "${scratch}/fetched" fetch -q --depth 1 "${GITHUB}/$1.git" "${ref}" 2>/dev/null; then
 		git -C "${scratch}/fetched" log -1 --format=%cs FETCH_HEAD
 	else
 		echo "an unknown day"
 	fi
+)
+
+# head_of <url>: the commit at the head of the repository's default branch;
+# nothing when it cannot be read.
+head_of() (
+	git ls-remote "$1" HEAD 2>/dev/null | cut -f1
 )
 
 # row <pin> <ours> <upstream> <state>: one row of the table.
@@ -118,8 +148,22 @@ row() (
 	printf '| %s | `%s` | `%s` | %s |\n' "$@"
 )
 
-# compared <pin> <repository> <ours>: the row of a pin against the newest tag.
+# compared <pin> <repository> <ours>: the row of a pin against the newest tag,
+# or of a commit against the head of the default branch.
 compared() (
+	ref=$(pin_ref "$3")
+	if [ "${ref}" = "$3" ]; then
+		head=$(head_of "${GITHUB}/$2.git")
+		if [ -z "${head}" ]; then
+			row "$1" "$3" - "not read: ${GITHUB}/$2"
+		elif [ "${head}" = "$3" ]; then
+			row "$1" "$3" "${head}" current
+		else
+			day=$(dated "$2" "${head}")
+			row "$1" "$3" "${head}" "**behind**: committed ${day}"
+		fi
+		exit 0
+	fi
 	upstream=$(newest "$2" "$3")
 	theirs=$(version "${upstream}")
 	ours=$(version "$3")
@@ -128,7 +172,7 @@ compared() (
 	elif [ "${theirs}" = "${ours}" ]; then
 		row "$1" "$3" "${upstream}" current
 	else
-		day=$(tagged "$2" "${upstream}")
+		day=$(dated "$2" "${upstream}")
 		row "$1" "$3" "${upstream}" "**behind**: tagged ${day}"
 	fi
 )
@@ -153,31 +197,42 @@ pins_env=
 {
 	printf '## Pins outside upstream.lock\n\n'
 	# shellcheck disable=SC2016 # the backquotes are Markdown's
-	printf 'The pins the weekly bump does not move (`just pin-audit`): behind when upstream has a newer tag; a pin that follows another, when it differs from that one.\n\n'
+	printf 'The pins the weekly bump does not move (`just pin-audit`): behind when upstream has a newer tag, or a pinned commit is older than its branch'\''s head; a pin that follows another, when it differs from that one.\n\n'
 	printf '| pin | ours | upstream | |\n|---|---|---|---|\n'
-	while read -r package repository tag; do
+	while read -r package repository pin variable; do
 		label="${package} (${repository})"
-		variable=
+		honk_variable=
 		for following in ${FOLLOWING_HONK}; do
-			[ "${following%%=*}" != "${package}" ] || variable=${following#*=}
+			[ "${following%%=*}" != "${package}" ] || honk_variable=${following#*=}
 		done
-		if [ -n "${variable}" ]; then
-			ours=$(version "${tag}")
-			theirs=$(printf '%s\n' "${pins_env}" | sed -n "s/^${variable}=//p")
-			followed "${label}" "${ours}" "honk ${honk_tag}'s ${variable}" "${theirs}"
+		submodule=
+		for following in ${FOLLOWING_SUBMODULES}; do
+			[ "${following%%=*}" != "${package}:${variable}" ] || submodule=${following#*=}
+		done
+		if [ -n "${honk_variable}" ]; then
+			ours=$(version "${pin}")
+			theirs=$(printf '%s\n' "${pins_env}" | sed -n "s/^${honk_variable}=//p")
+			followed "${label}" "${ours}" "honk ${honk_tag}'s ${honk_variable}" "${theirs}"
+		elif [ -n "${submodule}" ]; then
+			source=$(source_field "${package}" 2)
+			source_pin=$(source_field "${package}" 3)
+			theirs=$(submodule_at "${source}" "${source_pin}" "${submodule}")
+			followed "${label}" "${pin}" "${submodule} at ${package}'s ${source_pin}" "${theirs}"
 		else
-			compared "${label}" "${repository}" "${tag}"
+			compared "${label}" "${repository}" "${pin}"
 		fi
 	done <"${scratch}/sources"
 
-	doona=$(source_field doona 2)
-	if [ -n "${doona}" ]; then
-		doona_tag=$(source_field doona 3)
-		ours=$(sed -n 's/^PNPM_VERSION:=//p' "${root}/feed/net/doona/Makefile")
-		package_json=$(file_at "${doona}" "${doona_tag}" package.json)
+	for makefile in "${root}"/feed/*/*/Makefile; do
+		ours=$(sed -n 's/^PNPM_VERSION:=//p' "${makefile}")
+		[ -n "${ours}" ] || continue
+		package=$(basename -- "$(dirname -- "${makefile}")")
+		source=$(source_field "${package}" 2)
+		source_pin=$(source_field "${package}" 3)
+		package_json=$(file_at "${source}" "${source_pin}" package.json)
 		theirs=$(printf '%s\n' "${package_json}" | sed -n 's/.*"packageManager": *"pnpm@\([^"+]*\).*/\1/p')
-		followed pnpm "${ours}" "doona ${doona_tag}'s packageManager" "${theirs}"
-	fi
+		followed "pnpm (${package})" "${ours}" "${package} ${source_pin}'s packageManager" "${theirs}"
+	done
 
 	for patch in "${root}"/patches/packages/*-rust-update-to-*.patch; do
 		[ -f "${patch}" ] || continue
@@ -191,7 +246,7 @@ pins_env=
 		url=$(lock_field "${name}" url)
 		ours=$(lock_field "${name}" sha)
 		label="${name} (upstream.lock, reviewed)"
-		head=$(git ls-remote "${url}" HEAD 2>/dev/null | cut -f1) || head=
+		head=$(head_of "${url}")
 		if [ -z "${head}" ]; then
 			row "${label}" "${ours}" - "not read: ${url}"
 		elif [ "${head}" = "${ours}" ]; then

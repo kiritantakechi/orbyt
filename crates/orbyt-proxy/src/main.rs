@@ -8,10 +8,12 @@
 //! (D4); `render` evaluates the groups' filters itself, over the model's nodes
 //! and the cached ones, and writes the backend's configuration with each
 //! group's nodes named one by one (D3); `update`, which cron runs every hour,
-//! does both and reloads a running backend whose configuration changed. It is
+//! does both and reloads a running backend whose configuration changed; `use`
+//! switches the proxy between honk and sing-box (sing-box-backend D2). It is
 //! a command, not a daemon: one run, one request after another.
 
 mod args;
+mod backend;
 mod base64;
 mod command;
 mod dns;
@@ -23,7 +25,9 @@ mod model;
 mod net;
 mod nodes;
 mod output;
+mod sing_box;
 mod subscription;
+mod uri;
 
 use std::{env, process::ExitCode};
 

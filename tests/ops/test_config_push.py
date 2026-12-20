@@ -34,12 +34,13 @@ from orbyt_tests.sandbox.isp import LOGIN
 from orbyt_tests.services import certs, ddns, tunnel
 from orbyt_tests.services.config import TIME_ZONE, ConfigRepository
 from orbyt_tests.services.datapath import (
+    BACKENDS,
+    HONK,
     NATIVE_API,
     NATIVE_API_TOKEN,
-    PROXY_HEALTHCHECK,
     PROXY_MODEL,
+    PROXY_MODEL_DIR,
     PROXY_MODEL_FILE,
-    PROXY_RENDERED,
     wait_proxy,
 )
 from orbyt_tests.services.vpn import HEADSCALE_URL, clear, key_pair, preauth_key
@@ -558,7 +559,10 @@ def test_secrets_on_the_device_are_root_s(pushed: Pushed) -> None:
     assert (owner, mode[5], mode[8]) == ("0", "-", "-"), (mode, owner)
     files = router.run("ls /etc/orbyt-proxy/* /etc/honk/*").split()
     assert {router.listed(file)[0] for file in files} == {ROOT_ONLY[0]}
-    for directory in ("/etc/orbyt-proxy", "/etc/honk"):
+    # The model's directory, and each backend's that its configuration
+    # is rendered into.
+    rendered = [backend.rendered.rpartition("/")[0] for backend in BACKENDS.values()]
+    for directory in (PROXY_MODEL_DIR, *rendered):
         assert router.run(f"ls -ldn {directory}").split()[0] == ROOT_ONLY[1]
     # Tailscale's key served its login, which tailscaled keeps: it went.
     assert router.returncode(f"[ -e {TAILSCALE_KEY} ]") != 0
@@ -713,10 +717,10 @@ def test_a_honk_that_was_off_is_put_back_off(pushed: Pushed) -> None:
     # fails then, and passes once it is off again, as its own check
     # does.
     router.run(
-        f"cp {PROXY_HEALTHCHECK} {PROXY_HEALTHCHECK}.real && printf '%s\\n' '#!/bin/sh'"
-        f" '/etc/init.d/honk enabled || exit 0' 'exit 1' >{PROXY_HEALTHCHECK}"
+        f"cp {HONK.healthcheck} {HONK.healthcheck}.real && printf '%s\\n' '#!/bin/sh'"
+        f" '/etc/init.d/honk enabled || exit 0' 'exit 1' >{HONK.healthcheck}"
     )
-    rendered = router.run(f"sha256sum {PROXY_RENDERED}")
+    rendered = router.run(f"sha256sum {HONK.rendered}")
     pushed.repository.write_proxy(PROXY_FILE, f"{PROXY_MODEL}# Pushed again.\n")
     try:
         result = pushed.push()
@@ -727,11 +731,11 @@ def test_a_honk_that_was_off_is_put_back_off(pushed: Pushed) -> None:
             _proxy_model_sha256(router)
             == hashlib.sha256(PROXY_MODEL.encode()).hexdigest()
         )
-        assert router.run(f"sha256sum {PROXY_RENDERED}") == rendered
+        assert router.run(f"sha256sum {HONK.rendered}") == rendered
     finally:
         pushed.repository.discard()
         router.run(
-            f"mv {PROXY_HEALTHCHECK}.real {PROXY_HEALTHCHECK}"
+            f"mv {HONK.healthcheck}.real {HONK.healthcheck}"
             " && /etc/init.d/honk enable && /etc/init.d/honk start"
         )
         wait_proxy(router)

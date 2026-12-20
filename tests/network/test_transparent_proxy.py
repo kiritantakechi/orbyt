@@ -1,11 +1,13 @@
-"""network/transparent-proxy: honk on the LAN side and the WAN.
+"""network/transparent-proxy: the proxy on the LAN side and the WAN.
 
-honk splits traffic by rule into direct and proxied, the LAN's and the
-router's own. It runs with the configuration the engine renders from
-the test model (orbyt_tests.services.datapath.PROXY_MODEL): the socks5
-exit on the emulated internet is its only node, PROXIED_TARGET goes
-through it, everything else goes direct. The router's lifelines go
-direct under a configuration that proxies everything.
+The proxy's backend, honk or sing-box (datapath.BACKEND), splits traffic
+by rule into direct and proxied, the LAN's and the router's own. It runs
+with the configuration the engine renders from the test model
+(orbyt_tests.services.datapath.PROXY_MODEL): the socks5 exit on the
+emulated internet is its only node, PROXIED_TARGET goes through it,
+everything else goes direct. The router's lifelines go direct under a
+configuration that proxies everything. A test of one backend's own
+datapath runs against that backend alone (``proxy_backend``).
 """
 
 import ipaddress
@@ -24,39 +26,49 @@ from typing import TYPE_CHECKING, Any, cast
 import pytest
 
 from orbyt_tests import spec
-from orbyt_tests.device.privileges import daemon, privileges
+from orbyt_tests.device.privileges import daemon, privileges, user_id
 from orbyt_tests.device.router import SSH_PORT
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox.net import DIRECT_TARGET, PROXIED_TARGET, PROXY, WAN_DEVICE
 from orbyt_tests.sandbox.netprobe import HTTP_PORT, PORT
 from orbyt_tests.services import app
 from orbyt_tests.services.datapath import (
+    BACKEND,
     EINAT,
-    LIFELINES,
+    GRPC_OK,
+    GRPC_UNAUTHENTICATED,
+    HONK,
+    HONK_HOLDS_WAN,
+    HONK_LAN_L2,
+    HONK_NFQUEUE_TABLE,
+    HONK_PROGRAMS_LEFT,
+    HONK_QUEUE,
+    HONK_WAN,
     NATIVE_API,
     NATIVE_API_PORT,
     NO_ANSWER,
     PROXIED,
+    PROXIED_HOST,
+    PROXIED_ORIGIN,
     PROXY_ENGINE,
-    PROXY_HEALTHCHECK,
-    PROXY_HOLDS_WAN,
-    PROXY_LAN_L2,
     PROXY_MODEL,
     PROXY_MODEL_FILE,
-    PROXY_NFQUEUE_TABLE,
-    PROXY_PROGRAMS_LEFT,
-    PROXY_RELEASE,
     PROXY_TIMEOUT,
-    PROXY_WAN,
     QOSIFY,
+    SING_BOX,
+    SING_BOX_API,
+    SING_BOX_LEFT,
+    SING_BOX_TABLE,
+    SING_BOX_TUN,
     as_lifeline,
+    honk_start_raw,
     hooks,
     native_api,
     proxy_model,
     proxy_pid,
     proxy_rendered,
     proxy_start,
-    proxy_start_raw,
+    sing_box_api,
     wait_proxy,
     wan_holds,
 )
@@ -70,8 +82,13 @@ if TYPE_CHECKING:
     from orbyt_tests.services.datapath import Online
 
 CAPABILITY = "network/transparent-proxy"
+# The tests of one backend's own datapath (sing-box-backend D9).
+HONK_ALONE = pytest.mark.proxy_backend(HONK.name)
+SING_BOX_ALONE = pytest.mark.proxy_backend(SING_BOX.name)
 BIND_TIMEOUT = 60
-# The LAN side honk binds; it binds the ports of a bridge with it.
+# The LAN side the proxy takes: honk binds the ports of a bridge with
+# it, sing-box takes the LAN side's devices by name, and its own traffic
+# by lo.
 LAN_SIDE = ("br-lan", "podman0", "tailscale0", "wg0")
 BRIDGE_PORTS = (
     "for root in br-lan podman0;"
@@ -80,8 +97,9 @@ BRIDGE_PORTS = (
 # The proxy's model as the image installs it: a template.
 TEMPLATE_DIR = "/rom/etc/orbyt-proxy"
 TEMPLATE = f"{TEMPLATE_DIR}/proxy.toml"
-# The requirement on honk's configuration.
+# The requirement on the backend's configuration, and on sing-box's TUN.
 CONFIGURATION = "Configuration from the proxy's model"
+SING_BOX_DATAPATH = "sing-box's TUN takes the LAN side and the router's own traffic"
 # The port the WireGuard interface listens on once it is changed.
 MOVED_PORT = WG_PORT + 1
 # The LAN connections to the router that must all be answered: one a
@@ -158,18 +176,41 @@ DATAPATH_CAPABILITIES = frozenset(
         "CAP_SYS_ADMIN",
     }
 )
+# What sing-box's datapath takes, and all it and its wrapper hold, as
+# its own user (sing-box-backend D1): the network's administration (its
+# TUN, routes, rules and table), raw and low-port sockets, and another
+# process's /proc (a rule's process name).
+SING_BOX_CAPABILITIES = frozenset(
+    {
+        "CAP_NET_ADMIN",
+        "CAP_NET_RAW",
+        "CAP_NET_BIND_SERVICE",
+        "CAP_SYS_PTRACE",
+        "CAP_DAC_READ_SEARCH",
+    }
+)
+# The routing rules of sing-box's datapath (sing-box-backend D3): the
+# one at priority 1 for its redirect routes, its marks' from 9000 on,
+# the wrapper's for the router's own traffic, and sing-box's fallback.
+SING_BOX_RULES = (1, 9000, 9001, 9002, 32768, 32769)
+# The addresses of sing-box's TUN, where its stack listens for what the
+# TUN carries.
+SING_BOX_TUN_ADDRESSES = ("172.19.0.1", "[fdfe:dcba:9876::1]")
 
 
 @pytest.fixture
 def proxy_restored(proxy: Online) -> Iterator[Online]:
-    """Restore honk's test configuration after a test alters it."""
+    """Restore the backend's test configuration after a test alters it.
+
+    The model is the test model again.
+    """
     yield proxy
     proxy_start(proxy.router)
 
 
 @pytest.fixture
 def proxy_everything(proxy_restored: Online) -> Online:
-    """Run honk with rules that send every target through the proxy."""
+    """Run the backend with rules that proxy every target."""
     proxy_start(proxy_restored.router, proxy_model(fallback="proxy"))
     return proxy_restored
 
@@ -198,20 +239,32 @@ def _own_ipv6(router: Router) -> set[ipaddress.IPv6Address]:
     }
 
 
+def _fetched_address(router: Router, address: str) -> str | None:
+    """Return the address the target saw the router's fetch come from.
+
+    None if the fetch failed.
+    """
+    try:
+        return str(_fetched(router, address)["address"])
+    except subprocess.CalledProcessError:
+        return None
+
+
 def _init(router: Router, session: str, action: str) -> None:
-    """Run an action of honk's init script as daeuniverse's LuCI."""
+    """Run an action of the backend's init script as LuCI does."""
     status, reply = router.ubus(
-        session, "rc", "init", {"name": "honk", "action": action}
+        session, "rc", "init", {"name": BACKEND.name, "action": action}
     )
     assert status == 0, (status, reply)
 
 
+@HONK_ALONE
 @spec(CAPABILITY, "Bind the LAN side and the WAN", "Check programs on each interface")
 def test_honk_binds_the_lan_and_the_wan(proxy: Online, board: Board) -> None:
     router = proxy.router
-    assert hooks(router, "br-lan") == PROXY_LAN_L2
+    assert hooks(router, "br-lan") == HONK_LAN_L2
     wan = hooks(router, WAN_DEVICE)
-    assert wan_holds(wan, EINAT, QOSIFY, PROXY_WAN), wan
+    assert wan_holds(wan, EINAT, QOSIFY, HONK_WAN), wan
     # The default route's device, which honk takes for its WAN.
     assert router.run(". /lib/functions/honk.sh && honk_wan") == WAN_DEVICE
     # No device beside those: the LAN side with its bridges' ports, and
@@ -226,6 +279,7 @@ def test_honk_binds_the_lan_and_the_wan(proxy: Online, board: Board) -> None:
     assert board.wan.device not in {name for name, _ in bound}, shown
 
 
+@HONK_ALONE
 @spec(
     CAPABILITY, "Router-originated traffic split by rule", "Check the cgroup programs"
 )
@@ -262,6 +316,7 @@ def test_router_traffic_to_a_direct_target_goes_direct(proxy: Online) -> None:
     assert seen in _own_ipv6(router), seen
 
 
+@HONK_ALONE
 @spec(CAPABILITY, "Bind the LAN side and the WAN", "The WAN after a redial")
 def test_honk_binds_the_new_wan_after_a_redial(proxy: Online) -> None:
     # A second flow to the target within a minute has honk pool a ready
@@ -278,6 +333,47 @@ def test_honk_binds_the_new_wan_after_a_redial(proxy: Online) -> None:
     assert _fetched(proxy.router, PROXIED_TARGET[0])["address"] == PROXY[0]
 
 
+@SING_BOX_ALONE
+@spec(CAPABILITY, SING_BOX_DATAPATH, "Check sing-box's datapath")
+def test_sing_box_takes_the_lan_side(proxy: Online) -> None:
+    router = proxy.router
+    # Its TUN up, and its table.
+    assert router.returncode(f"{SING_BOX.service} holds") == 0
+    # Its table takes what comes in from the LAN side's devices, by
+    # name, whether they exist yet or not, and from lo, the router's
+    # own.
+    prerouting = router.run(f"nft list chain {SING_BOX_TABLE} prerouting")
+    (names,) = re.findall(r"iifname != \{ ([^}]*) \}", prerouting)
+    assert {name.strip(' "') for name in names.split(",")} == {"lo", *LAN_SIDE}
+    # Pre-match decides a new flow in the kernel where the rules can.
+    assert (
+        router.returncode(f"nft list chain {SING_BOX_TABLE} prerouting_prematch") == 0
+    )
+    # Its routing rules, after Tailscale's (5210 to 5270), for both
+    # families.
+    for family in ("-4", "-6"):
+        shown = router.run(f"ip {family} rule show")
+        priorities = {int(line.split(":", 1)[0]) for line in shown.splitlines()}
+        assert set(SING_BOX_RULES) <= priorities, shown
+    # And nothing of honk's: one backend at a time.
+    assert router.returncode(HONK_PROGRAMS_LEFT) != 0
+
+
+@SING_BOX_ALONE
+@spec(CAPABILITY, SING_BOX_DATAPATH, "The WAN after a redial")
+def test_sing_box_dials_out_of_the_new_wan(proxy: Online) -> None:
+    router = proxy.router
+    assert _fetched(router, PROXIED_TARGET[0])["address"] == PROXY[0]
+    proxy.redial()
+    # sing-box follows the default route to the new pppoe-wan.
+    until(
+        lambda: _fetched_address(router, PROXIED_TARGET[0]) == PROXY[0],
+        timeout=BIND_TIMEOUT,
+        what="the router's traffic through the node after the redial",
+    )
+    assert proxy.client().probe("tcp", PROXIED_TARGET[0])["address"] == PROXY[0]
+
+
 @spec(
     CAPABILITY,
     "The router's lifelines go direct",
@@ -288,7 +384,10 @@ def test_the_router_s_lifelines_go_direct(proxy_everything: Online) -> None:
     router = online.router
     # Everything else goes through the node, the direct target too.
     assert _fetched(router, DIRECT_TARGET[0])["address"] == PROXY[0]
-    for name in LIFELINES:
+    # Each lifeline the backend tells by its process or its user:
+    # sing-box tells the DHCP clients by their ports, which the router's
+    # fetches do not come from.
+    for name in BACKEND.lifelines:
         seen = _fetched(router, DIRECT_TARGET[0], as_lifeline(router, name))
         assert seen["address"] == online.wan_address, name
     # WireGuard, the kernel's, by the mark wg0 gives its packets: the
@@ -300,8 +399,8 @@ def test_the_router_s_lifelines_go_direct(proxy_everything: Online) -> None:
 @spec(CAPABILITY, "The router's lifelines go direct", "A WireGuard listen port changed")
 def test_a_changed_wireguard_port_goes_direct(proxy_everything: Online) -> None:
     online = proxy_everything
-    # The mark goes with the interface, whatever its port: honk is not
-    # told of the change.
+    # The mark goes with the interface, whatever its port: the backend
+    # is not told of the change.
     online.router.uci(f"set network.wg0.listen_port='{MOVED_PORT}'", "network")
     with WireGuard.connect(online, (), router_dials=True) as tunnel:
         assert tunnel.router_endpoint() == f"{online.wan_address}:{MOVED_PORT}"
@@ -332,6 +431,7 @@ def test_a_lan_host_on_wireguard_s_port_goes_by_the_rules(proxy: Online) -> None
     assert _udp_answer(proxy, PROXIED_TARGET[0], WG_PORT) is None
 
 
+@HONK_ALONE
 @spec(
     CAPABILITY,
     "The WAN's IPv6 stays its DHCPv6 client's",
@@ -339,7 +439,7 @@ def test_a_lan_host_on_wireguard_s_port_goes_by_the_rules(proxy: Online) -> None
 )
 def test_the_wan_s_ipv6_stays_odhcp6c_s(proxy: Online) -> None:
     router = proxy.router
-    assert router.returncode(PROXY_HOLDS_WAN) == 0
+    assert router.returncode(HONK_HOLDS_WAN) == 0
     assert router.run(f"cat /proc/sys/net/ipv6/conf/{WAN_DEVICE}/accept_ra") == "0"
     # No route the kernel took from an advertisement, anywhere: netifd's
     # alone, as odhcp6c reported them, which carry the router out.
@@ -348,6 +448,7 @@ def test_the_wan_s_ipv6_stays_odhcp6c_s(proxy: Online) -> None:
     assert seen in _own_ipv6(router), seen
 
 
+@HONK_ALONE
 @spec(
     CAPABILITY,
     "Bind the LAN side and the WAN",
@@ -359,7 +460,7 @@ def test_container_bridge_is_bound_when_it_appears(proxy: Online) -> None:
     router.run("ip link add podman0 type bridge && ip link set podman0 up")
     try:
         until(
-            lambda: hooks(router, "podman0") == PROXY_LAN_L2,
+            lambda: hooks(router, "podman0") == HONK_LAN_L2,
             timeout=BIND_TIMEOUT,
             what="honk on podman0",
         )
@@ -367,9 +468,10 @@ def test_container_bridge_is_bound_when_it_appears(proxy: Online) -> None:
         router.run("ip link del podman0")
     # The bridge going away leaves honk running, on br-lan as before.
     assert proxy_pid(router) == pid
-    assert hooks(router, "br-lan") == PROXY_LAN_L2
+    assert hooks(router, "br-lan") == HONK_LAN_L2
 
 
+@HONK_ALONE
 @spec(
     CAPABILITY,
     "Bind the LAN side and the WAN",
@@ -386,7 +488,7 @@ def test_container_bridge_is_bound_when_it_appears_as_honk_starts(
     )
     try:
         until(
-            lambda: hooks(router, "podman0") == PROXY_LAN_L2,
+            lambda: hooks(router, "podman0") == HONK_LAN_L2,
             timeout=BIND_TIMEOUT,
             what="honk on podman0",
         )
@@ -442,7 +544,8 @@ def test_the_router_answers_the_lan(
     # alone, honk's programs leave them to the kernel; with a domain
     # rule honk takes each into its own socket (TPROXY) to sniff it and
     # dials the router's service itself, the path where honk #456
-    # rejected some IPv4 connections.
+    # rejected some IPv4 connections. sing-box leaves every connection
+    # to an address of the router's to the kernel.
     online = proxy_restored
     proxy_start(online.router, proxy_model(domains=domains))
     client = online.client()
@@ -480,7 +583,9 @@ def test_a_changed_model_hot_reloads(proxy_restored: Online) -> None:
     )
     try:
         # The proxied target now goes direct as well. The engine's
-        # hourly update renders the changed model and reloads honk.
+        # hourly update renders the changed model and reloads the
+        # backend: honk takes it in its datapath, sing-box builds its
+        # own anew, while the direct flow goes on in the kernel.
         model = proxy_model(
             [address for address in PROXIED if address not in PROXIED_TARGET]
         )
@@ -506,85 +611,128 @@ def test_a_changed_model_hot_reloads(proxy_restored: Online) -> None:
     answered = {int(seq) for seq in replies}
     assert set(range(1, int(transmitted[1]))) <= answered, output
     assert proxy_pid(router) == pid
-    assert hooks(router, "br-lan") == PROXY_LAN_L2
+    assert BACKEND.ready(router, pid)
 
 
 @spec(CAPABILITY, CONFIGURATION, "Inspect the image")
 def test_image_carries_only_a_template(proxy: Online) -> None:
     router = proxy.router
-    assert PROXY_RELEASE in router.run("honk-core --version")
+    assert BACKEND.release in router.run(BACKEND.version)
     # Its comments hold the examples, a node's share link and a
     # subscription among them: TOML reads none of them.
     template = tomllib.loads(router.run(f"cat {TEMPLATE}"))
     assert not {"subscription", "node", "api"} & template.keys(), template
     assert router.run(f"ls {TEMPLATE_DIR}").split() == ["proxy.toml"]
     # The engine renders it, with no subscription fetched, into a
-    # configuration honk's check takes as the service would run it.
+    # configuration the backend's check takes as the service would run
+    # it.
     rendered = proxy_rendered(router, router.run(f"cat {TEMPLATE}"))
     assert "native_api" not in rendered
+    assert '"api"' not in rendered
     assert "secret" not in rendered
-    # The image ships honk disabled: no rc.d link of its own.
-    assert "honk" not in router.run("ls /rom/etc/rc.d")
+    # The image ships both backends disabled: no rc.d link of their own.
+    links = router.run("ls /rom/etc/rc.d")
+    assert HONK.name not in links
+    assert SING_BOX.name not in links
 
 
 @spec(CAPABILITY, CONFIGURATION, "Turn the proxy off")
-def test_turning_honk_off_stops_it(proxy_restored: Online) -> None:
+def test_turning_the_proxy_off_stops_it(proxy_restored: Online) -> None:
     router = proxy_restored.router
     session = router.luci_session()
     # LuCI's Stop button, then its Start at boot switch.
     _init(router, session, "stop")
     _init(router, session, "disable")
-    until(lambda: not proxy_pid(router), timeout=PROXY_TIMEOUT, what="honk stopped")
     until(
-        lambda: not hooks(router, "br-lan"),
+        lambda: not proxy_pid(router) and router.returncode(BACKEND.left) != 0,
         timeout=PROXY_TIMEOUT,
-        what="honk's programs gone",
+        what=f"{BACKEND.name} stopped, its datapath gone",
     )
-    assert router.returncode("/etc/init.d/honk enabled") != 0
+    assert router.returncode(f"{BACKEND.service} enabled") != 0
 
 
 @spec(CAPABILITY, "Fall back to direct when stopped", "Stop the proxy")
-def test_stopping_honk_falls_back_to_direct(proxy_restored: Online) -> None:
+def test_stopping_the_proxy_falls_back_to_direct(proxy_restored: Online) -> None:
     online = proxy_restored
     router = online.router
-    router.run("/etc/init.d/honk stop")
+    router.run(f"{BACKEND.service} stop")
     until(
-        lambda: router.returncode(PROXY_PROGRAMS_LEFT) != 0,
+        lambda: router.returncode(BACKEND.left) != 0,
         timeout=PROXY_TIMEOUT,
-        what="honk's programs gone, on br-lan and the WAN",
+        what=f"{BACKEND.name}'s datapath gone",
     )
     for target in (DIRECT_TARGET[0], PROXIED_TARGET[0]):
         assert online.client().probe("tcp", target)["address"] == online.wan_address
         assert _fetched(router, target)["address"] == online.wan_address
 
 
+@SING_BOX_ALONE
+@spec(CAPABILITY, "Fall back to direct when stopped", "sing-box killed")
+def test_a_killed_sing_box_leaves_nothing_behind(proxy_restored: Online) -> None:
+    router = proxy_restored.router
+    running = proxy_pid(router)
+    # A crash: sing-box ends with its table, which redirects TCP to a
+    # port nothing listens on then, and its routing rules in place. Its
+    # wrapper removes them at once, and procd starts it again 5 s later.
+    router.run(f"kill -KILL {running}")
+    until(
+        lambda: router.returncode(SING_BOX_LEFT) != 0,
+        timeout=5,
+        every=0.2,
+        what="the killed sing-box's datapath gone",
+    )
+    wait_proxy(router, replacing=running)
+    # One sing-box's rules, not two: the dead one's are gone, the one at
+    # priority 1 among them, which sing-box itself never finds again.
+    for family in ("-4", "-6"):
+        shown = router.run(f"ip {family} rule show")
+        priorities = [int(line.split(":", 1)[0]) for line in shown.splitlines()]
+        assert [rule for rule in priorities if rule in SING_BOX_RULES] == list(
+            SING_BOX_RULES
+        ), shown
+
+
+@HONK_ALONE
 @spec(CAPABILITY, "Register a health check", "Programs missing from the WAN")
 def test_health_check_fails_without_honk_on_the_wan(proxy_restored: Online) -> None:
     router = proxy_restored.router
-    assert router.returncode(PROXY_HEALTHCHECK) == 0
+    assert router.returncode(HONK.healthcheck) == 0
     # honk running, its LAN programs in place, one of its WAN programs
     # detached.
     shown = router.run(f"bpftool net show dev {WAN_DEVICE}")
     (link,) = re.findall(r" wan_egress_l3 prog_id \d+ link_id (\d+)", shown)
     router.run(f"bpftool link detach id {link}")
     assert proxy_pid(router)
-    assert hooks(router, "br-lan") == PROXY_LAN_L2
-    assert router.returncode(PROXY_HEALTHCHECK) != 0
+    assert hooks(router, "br-lan") == HONK_LAN_L2
+    assert router.returncode(HONK.healthcheck) != 0
+
+
+def _break_datapath(router: Router) -> None:
+    """Take a part of the running backend's datapath away.
+
+    honk loses a program on a bound interface, sing-box its table.
+    """
+    if BACKEND is HONK:
+        shown = router.run("bpftool net show dev br-lan")
+        link = re.findall(r"link_id (\d+)", shown)[0]
+        router.run(f"bpftool link detach id {link}")
+    else:
+        router.run(f"nft delete table {SING_BOX_TABLE}")
 
 
 @spec(CAPABILITY, "Register a health check", "Proxy not running")
-def test_health_check_fails_without_honk(proxy_restored: Online) -> None:
+def test_health_check_fails_without_the_proxy(proxy_restored: Online) -> None:
     router = proxy_restored.router
-    assert router.returncode(PROXY_HEALTHCHECK) == 0
-    # honk running, but a program missing from a bound interface.
-    link = re.findall(r"link_id (\d+)", router.run("bpftool net show dev br-lan"))[0]
-    router.run(f"bpftool link detach id {link}")
+    assert router.returncode(BACKEND.healthcheck) == 0
+    # The backend running, but a part of its datapath missing.
+    _break_datapath(router)
     assert proxy_pid(router)
-    assert router.returncode(PROXY_HEALTHCHECK) != 0
-    router.run("/etc/init.d/honk stop")
-    assert router.returncode(PROXY_HEALTHCHECK) != 0
+    assert router.returncode(BACKEND.healthcheck) != 0
+    router.run(f"{BACKEND.service} stop")
+    assert router.returncode(BACKEND.healthcheck) != 0
 
 
+@HONK_ALONE
 @spec(
     CAPABILITY, "honk's netfilter hook outlives firewall reloads", "Reload the firewall"
 )
@@ -592,9 +740,9 @@ def test_the_nfqueue_table_outlives_a_firewall_reload(proxy: Online) -> None:
     router = proxy.router
     # With its handles: a table made anew with the same rules gets other
     # ones.
-    before = router.run(f"nft -a list table {PROXY_NFQUEUE_TABLE}")
+    before = router.run(f"nft -a list table {HONK_NFQUEUE_TABLE}")
     router.run("fw4 -q reload")
-    assert router.run(f"nft -a list table {PROXY_NFQUEUE_TABLE}") == before
+    assert router.run(f"nft -a list table {HONK_NFQUEUE_TABLE}") == before
 
 
 def _goes_direct_again(online: Online) -> None:
@@ -613,12 +761,13 @@ def _goes_direct_again(online: Online) -> None:
 def _queued(router: Router) -> int:
     """Return how many packets honk's queue took (its id sequence)."""
     taken = router.run(
-        "awk '$1 == 320 { print $8 }' /proc/net/netfilter/nfnetlink_queue"
+        f"awk '$1 == {HONK_QUEUE} {{ print $8 }}' /proc/net/netfilter/nfnetlink_queue"
     )
     assert taken, "honk's queue is not bound"
     return int(taken)
 
 
+@HONK_ALONE
 @spec(
     CAPABILITY,
     "honk's netfilter hook outlives firewall reloads",
@@ -660,6 +809,7 @@ def test_honk_decides_on_through_firewall_reloads(proxy_restored: Online) -> Non
     _goes_direct_again(online)
 
 
+@HONK_ALONE
 @spec(
     CAPABILITY,
     "honk withstands a stream of new flows",
@@ -688,6 +838,7 @@ def test_honk_withstands_a_stream_of_new_flows(proxy_restored: Online) -> None:
     _goes_direct_again(online)
 
 
+@HONK_ALONE
 @spec(
     CAPABILITY,
     "honk's netfilter hook outlives firewall reloads",
@@ -698,9 +849,45 @@ def test_the_nfqueue_table_goes_with_honk(proxy_restored: Online) -> None:
     router.run("fw4 -q reload")
     router.run("/etc/init.d/honk stop")
     until(lambda: not proxy_pid(router), timeout=PROXY_TIMEOUT, what="honk stopped")
-    assert router.returncode(f"nft list table {PROXY_NFQUEUE_TABLE}") != 0
+    assert router.returncode(f"nft list table {HONK_NFQUEUE_TABLE}") != 0
 
 
+@SING_BOX_ALONE
+@spec(CAPABILITY, "sing-box leaves the firewall alone", "Restart sing-box")
+def test_sing_box_leaves_the_firewall_alone(proxy: Online) -> None:
+    router = proxy.router
+    # A firewall reload adds fw4's rules anew, with other handles.
+    before = router.run("nft -a list chain inet fw4 input")
+    running = proxy_pid(router)
+    router.run(f"{SING_BOX.service} restart")
+    wait_proxy(router, replacing=running)
+    after = router.run("nft -a list chain inet fw4 input")
+    assert re.findall(r"# handle (\d+)", after) == re.findall(r"# handle (\d+)", before)
+    # Nor a file of its own where fw4 includes others' rules, beside
+    # OpenWrt's (sing-box's would be 0-sing-box-auto-redirect.nft).
+    assert SING_BOX.name not in router.run("ls /etc/nftables.d")
+    # The firmware's own rules let the TUN's traffic in.
+    assert f'iifname "{SING_BOX_TUN}" accept' in after, after
+
+
+@SING_BOX_ALONE
+@spec(
+    CAPABILITY,
+    "sing-box leaves the firewall alone",
+    "Reload the firewall while sing-box runs",
+)
+def test_sing_box_s_table_outlives_a_firewall_reload(proxy: Online) -> None:
+    router = proxy.router
+    # With its handles, as honk's: a table made anew gets other ones.
+    # Its counters count on meanwhile, so the listing leaves them out.
+    shown = f"nft --stateless -a list table {SING_BOX_TABLE}"
+    before = router.run(shown)
+    router.run("fw4 -q reload")
+    assert router.run(shown) == before
+    assert proxy.client().probe("tcp", PROXIED_TARGET[0])["address"] == PROXY[0]
+
+
+@HONK_ALONE
 @spec(CAPABILITY, "No other listeners", "Inspect honk's sockets")
 def test_honk_listens_only_for_dns_on_loopback(proxy: Online) -> None:
     listening = proxy.router.run("ss -Hlntup | grep honk-core || true")
@@ -708,6 +895,33 @@ def test_honk_listens_only_for_dns_on_loopback(proxy: Online) -> None:
     assert local == {"127.0.0.1:5353"}, listening
 
 
+@SING_BOX_ALONE
+@spec(CAPABILITY, "No other listeners", "Inspect sing-box's sockets")
+def test_sing_box_listens_only_for_dns_on_loopback(proxy: Online) -> None:
+    router = proxy.router
+    listening = router.run("ss -Hlntup | grep '\"sing-box\"' || true")
+    local = {line.split()[4] for line in listening.splitlines()}
+    # The ports its table redirects to, which its input chain refuses to
+    # every connection it did not redirect there.
+    refused = set(
+        re.findall(
+            r"dport (\d+) ct status ! dnat",
+            router.run(f"nft list chain {SING_BOX_TABLE} input"),
+        )
+    )
+    assert refused, "no redirect port refused"
+    others = {
+        address
+        for address in local
+        if address != "127.0.0.1:5353"
+        and address.rpartition(":")[0] not in SING_BOX_TUN_ADDRESSES
+        and address.rpartition(":")[2] not in refused
+    }
+    assert "127.0.0.1:5353" in local, listening
+    assert not others, listening
+
+
+@HONK_ALONE
 @spec(
     CAPABILITY,
     "honk with its datapath's capabilities alone",
@@ -720,6 +934,24 @@ def test_honk_holds_its_datapath_s_capabilities_alone(proxy: Online) -> None:
     assert held.effective == held.permitted == DATAPATH_CAPABILITIES
     assert held.bounding == DATAPATH_CAPABILITIES
     assert held.no_new_privs
+
+
+@SING_BOX_ALONE
+@spec(
+    CAPABILITY,
+    "sing-box with its datapath's capabilities alone",
+    "Inspect sing-box's privileges",
+)
+def test_sing_box_holds_its_datapath_s_capabilities_alone(proxy: Online) -> None:
+    router = proxy.router
+    user = user_id(router, SING_BOX.name)
+    # The jail's child, the wrapper, and its child, sing-box.
+    for pid in (daemon(router, SING_BOX.name), int(proxy_pid(router))):
+        held = privileges(router, pid)
+        assert held.users == (user,) * 4, pid
+        assert held.effective == held.permitted == SING_BOX_CAPABILITIES, pid
+        assert held.bounding == held.ambient == SING_BOX_CAPABILITIES, pid
+        assert held.no_new_privs, pid
 
 
 @contextmanager
@@ -737,6 +969,7 @@ def _affinity(router: Router) -> int:
     return int(router.run("taskset -p $(pidof honk-core)").split()[-1], 16)
 
 
+@HONK_ALONE
 @spec(CAPABILITY, "Optional CPU pinning", "Enable CPU pinning")
 def test_cpu_pinning_takes_the_big_cores(proxy_restored: Online, board: Board) -> None:
     router = proxy_restored.router
@@ -762,6 +995,7 @@ def test_cpu_pinning_takes_the_big_cores(proxy_restored: Online, board: Board) -
         assert _affinity(router) == big
 
 
+@HONK_ALONE
 @spec(CAPABILITY, "Optional CPU pinning", "Disable CPU pinning")
 def test_disabling_cpu_pinning_frees_honk(proxy_restored: Online, board: Board) -> None:
     router = proxy_restored.router
@@ -779,6 +1013,7 @@ def test_disabling_cpu_pinning_frees_honk(proxy_restored: Online, board: Board) 
     assert _affinity(router) == every
 
 
+@HONK_ALONE
 @spec(CAPABILITY, "Optional CPU pinning", "Restart a pinned honk")
 def test_every_restart_keeps_honk_pinned(proxy_restored: Online, board: Board) -> None:
     router = proxy_restored.router
@@ -797,11 +1032,12 @@ def test_every_restart_keeps_honk_pinned(proxy_restored: Online, board: Board) -
 
 @pytest.fixture
 def native_api_on(proxy_restored: Online) -> Online:
-    """Run honk with its native API in token mode, as config-push."""
+    """Run the backend with its API in token mode, as config-push."""
     proxy_start(proxy_restored.router, PROXY_MODEL + NATIVE_API)
     return proxy_restored
 
 
+@HONK_ALONE
 @spec(
     CAPABILITY,
     "Web UI through the native API in token mode",
@@ -818,6 +1054,7 @@ def test_the_native_api_answers_the_lan_with_its_token(native_api_on: Online) ->
     )
 
 
+@HONK_ALONE
 @spec(
     CAPABILITY,
     "Web UI through the native API in token mode",
@@ -842,7 +1079,7 @@ def test_the_firmware_keeps_the_native_api_in_token_mode(
         1,
     )
     assert "password_auth" in config, config
-    proxy_start_raw(router, config)
+    honk_start_raw(router, config)
     lan = (proxy_restored.client(), router.address)
     assert native_api(*lan, NATIVE_API_REQUEST)[0] == HTTPStatus.OK
     assert (
@@ -853,26 +1090,53 @@ def test_the_firmware_keeps_the_native_api_in_token_mode(
     assert json.loads(body)["resources"]["config"]["writable"] is False
 
 
+# A page of a site the model does not allow.
+OTHER_ORIGIN = "https://other.example"
+
+
+def _called_from_a_page(
+    online: Online, path: str, origin: str, *options: str
+) -> tuple[int, str]:
+    """Call the backend's API as a TLS proxy forwards a page's call.
+
+    The proxy serves the API under the model's allowed host, which it
+    keeps as the Host; the page is at ``origin``. ``options`` are
+    curl's. Return what ``native_api`` does.
+    """
+    return native_api(
+        online.client(),
+        online.router.address,
+        path,
+        options=("-H", f"Host: {PROXIED_HOST}", "-H", f"Origin: {origin}", *options),
+    )
+
+
+@HONK_ALONE
 @spec(
     CAPABILITY,
     "Web UI through the native API in token mode",
-    "Native API from outside the LAN",
+    "A page under an allowed host",
 )
-def test_the_native_api_answers_nothing_outside_the_lan(
-    native_api_on: Online, app_pod: Online
+def test_the_native_api_takes_calls_from_a_page_under_an_allowed_host(
+    native_api_on: Online,
 ) -> None:
-    del app_pod  # a container on the container bridge
-    online = native_api_on
-    # The LAN gets an answer: the native API listens.
-    assert (
-        native_api(online.client(), online.router.address, "/api")[0] == HTTPStatus.OK
-    )
+    allowed = _called_from_a_page(native_api_on, NATIVE_API_REQUEST, PROXIED_ORIGIN)
+    assert allowed[0] == HTTPStatus.OK, allowed
+    other = _called_from_a_page(native_api_on, NATIVE_API_REQUEST, OTHER_ORIGIN)
+    assert other[0] == HTTPStatus.FORBIDDEN, other
+
+
+def _api_answers_the_lan_alone(online: Online, path: str) -> None:
+    """Check that the backend's API answers ``path`` to the LAN alone.
+
+    The WAN and the container bridge get no answer.
+    """
+    # The LAN gets an answer: the API listens.
+    assert native_api(online.client(), online.router.address, path)[0] == HTTPStatus.OK
     # The internet reaches the router's WAN address, but not the API
     # there.
     online.network["inet"].run("ping", "-c", "1", "-W", "5", online.wan_address)
-    assert (
-        native_api(online.network["inet"], online.wan_address, "/api")[0] == NO_ANSWER
-    )
+    assert native_api(online.network["inet"], online.wan_address, path)[0] == NO_ANSWER
     # The container reaches the internet through its gateway (the probe
     # server answers as it connects), but not the API on it. The
     # firmware's busybox, the container's, has an nc without -w: the
@@ -888,3 +1152,76 @@ def test_the_native_api_answers_nothing_outside_the_lan(
         )
         != 0
     )
+
+
+@HONK_ALONE
+@spec(
+    CAPABILITY,
+    "Web UI through the native API in token mode",
+    "Native API from outside the LAN",
+)
+def test_the_native_api_answers_nothing_outside_the_lan(
+    native_api_on: Online, app_pod: Online
+) -> None:
+    del app_pod  # a container on the container bridge
+    _api_answers_the_lan_alone(native_api_on, "/api")
+
+
+@SING_BOX_ALONE
+@spec(CAPABILITY, "sing-box's API in token mode", "API enabled with a token")
+def test_sing_box_s_api_answers_the_lan_with_its_token(native_api_on: Online) -> None:
+    lan = (native_api_on.client(), native_api_on.router.address)
+    status, version = sing_box_api(*lan, "GetVersion")
+    assert status == GRPC_OK, version
+    assert SING_BOX.release.encode() in version, version
+    assert sing_box_api(*lan, "GetVersion", token=None)[0] == GRPC_UNAUTHENTICATED
+
+
+# The sing-box dashboard's directory, and what sing-box logs when it
+# serves files it did not download (sing-box-backend D10).
+DASHBOARD = "/usr/share/sing-box-dashboard"
+DASHBOARD_AS_IT_IS = f"dashboard: serving user-provided files at {DASHBOARD}"
+
+
+@SING_BOX_ALONE
+@spec(CAPABILITY, "sing-box's API in token mode", "The dashboard from the firmware")
+def test_sing_box_serves_the_firmware_s_dashboard(native_api_on: Online) -> None:
+    router = native_api_on.router
+    lan = (native_api_on.client(), router.address)
+    # The page needs no token; the API it calls does.
+    status, page = native_api(*lan, "/dashboard/", token=None)
+    assert status == HTTPStatus.OK, page
+    assert page.strip() == router.run(f"cat {DASHBOARD}/index.html").strip()
+    log = router.run("logread")
+    assert DASHBOARD_AS_IT_IS in log
+    assert "updating dashboard" not in log
+
+
+# A browser's question before a page's call of sing-box's API: may the
+# page's origin call it with the API's token?
+PREFLIGHT = (
+    *("-i", "-X", "OPTIONS"),
+    *("-H", "Access-Control-Request-Method: POST"),
+    *("-H", "Access-Control-Request-Headers: authorization, content-type"),
+)
+
+
+@SING_BOX_ALONE
+@spec(CAPABILITY, "sing-box's API in token mode", "A page under an allowed host")
+def test_sing_box_s_api_takes_calls_from_a_page_under_an_allowed_host(
+    native_api_on: Online,
+) -> None:
+    path = f"/{SING_BOX_API}/GetVersion"
+    allowed = _called_from_a_page(native_api_on, path, PROXIED_ORIGIN, *PREFLIGHT)[1]
+    assert f"access-control-allow-origin: {PROXIED_ORIGIN}" in allowed.lower(), allowed
+    other = _called_from_a_page(native_api_on, path, OTHER_ORIGIN, *PREFLIGHT)[1]
+    assert "access-control-allow-origin" not in other.lower(), other
+
+
+@SING_BOX_ALONE
+@spec(CAPABILITY, "sing-box's API in token mode", "API from outside the LAN")
+def test_sing_box_s_api_answers_nothing_outside_the_lan(
+    native_api_on: Online, app_pod: Online
+) -> None:
+    del app_pod  # a container on the container bridge
+    _api_answers_the_lan_alone(native_api_on, "/dashboard/")

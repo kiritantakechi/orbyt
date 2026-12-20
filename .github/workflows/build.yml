@@ -494,7 +494,8 @@ jobs:
         board: ${{ fromJSON(needs.host-toolchain.outputs.boards) }}
         # A board's system tests, each module in one suite (build/ci "System tests
         # within job time limits"), each suite well within the limit on a runner
-        # 1.8 times slower than usual (ci-system-split D1).
+        # 1.8 times slower than usual (ci-system-split D1). A suite runs the
+        # proxy's tests against honk unless it names another backend.
         suite:
           - name: upgrade
             paths: firmware/test_ab_upgrade.py firmware/test_ab_layout.py
@@ -507,6 +508,16 @@ jobs:
               firmware/test_web_pages.py quality testing unit
           - name: network
             paths: network
+          # The proxy's tests once more, against sing-box (sing-box-backend D9):
+          # the transparent proxy's, its DNS's and its engine's, and its state's
+          # on the data disk.
+          - name: proxy
+            backend: sing-box
+            paths: >-
+              network/test_transparent_proxy.py network/test_dns.py network/test_proxy_engine.py
+              storage/test_data_disk.py::test_the_proxy_s_state_follows_the_data_disk
+              storage/test_data_disk.py::test_a_proxy_stopped_as_the_disk_goes_stays_stopped
+              storage/test_data_disk.py::test_the_proxy_keeps_its_state_in_ram_without_the_data_disk
           # The data disk and what it holds, the containers and the shares,
           # apart from the other services: together they outgrew one job.
           - name: storage
@@ -531,6 +542,8 @@ jobs:
       ORBYT_WORKDIR: /mnt/orbyt
       # The runner's large disk holds the tests' files as well.
       ORBYT_TESTDIR: /mnt/orbyt
+      # The proxy's backend the suite's tests run against.
+      ORBYT_PROXY_BACKEND: ${{ matrix.suite.backend || 'honk' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

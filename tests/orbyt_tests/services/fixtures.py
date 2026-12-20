@@ -2,19 +2,21 @@
 
 They cover what runs on it too.
 
-A module dials in at the emulated ISP once; the transparent proxy
-(honk), the emulated internet's names and CA, and the test app's Pod
-build on that session.
+A module dials in at the emulated ISP once; the transparent proxy (the
+backend under test, datapath.BACKEND), the emulated internet's names and
+CA, and the test app's Pod build on that session.
 """
 
-from collections.abc import Generator  # noqa: TC003 # pluggy reads the hook's annotations
+from collections.abc import (
+    Generator,  # noqa: TC003 # pluggy reads the hook's annotations
+)
 from typing import TYPE_CHECKING
 
 import pytest
 
 from orbyt_tests.device.trust import trust_ca
 from orbyt_tests.services import app
-from orbyt_tests.services.datapath import Online, proxy_start, proxy_stop
+from orbyt_tests.services.datapath import BACKEND, Online, proxy_start, proxy_stop
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -23,6 +25,18 @@ if TYPE_CHECKING:
     from orbyt_tests.device.storage import Disk
     from orbyt_tests.sandbox.isp import ISP
     from orbyt_tests.sandbox.net import Network
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Skip each test of a backend of the proxy other than ``BACKEND``.
+
+    Such a test carries ``proxy_backend`` with its backend's name.
+    """
+    for item in items:
+        marker = item.get_closest_marker("proxy_backend")
+        if marker is not None and marker.args[0] != BACKEND.name:
+            reason = f"{marker.args[0]}'s alone; the proxy's backend is {BACKEND.name}"
+            item.add_marker(pytest.mark.skip(reason=reason))
 
 
 @pytest.hookimpl(wrapper=True)
@@ -68,9 +82,9 @@ def internet_zone(online: Online) -> Online:
 
 @pytest.fixture(scope="module")
 def proxy(online: Online) -> Iterator[Online]:
-    """Run the transparent proxy, honk, for the module.
+    """Run the transparent proxy for the module.
 
-    It runs with the test configuration.
+    The backend under test runs with the test configuration.
     """
     proxy_start(online.router)
     yield online

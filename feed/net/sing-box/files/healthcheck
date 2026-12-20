@@ -1,0 +1,11 @@
+#!/bin/sh
+# sing-box's check for orbyt-healthcheck (sing-box-backend D3): while sing-box
+# starts at boot, it runs, and its TUN and table are in place. There is nothing
+# to check while it is disabled, as it stays until a configuration is pushed
+# that selects it.
+# shellcheck source=sing-box.sh
+. /lib/functions/sing-box.sh
+/etc/init.d/sing-box enabled || exit 0
+# By its file: by its name, pidof also finds the jail procd runs it in.
+pidof /usr/bin/sing-box >/dev/null || exit 1
+sing_box_holds

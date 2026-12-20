@@ -1,6 +1,6 @@
 # tree: the build tree: the files outside it, linked in; files written only on a
 # change; the path a pattern names; a value its makefiles evaluate; its
-# configuration, the packages it no longer builds, and its checkout.
+# configuration, its stale packages and failed builds' logs, and its checkout.
 # Usage: use tree   (POSIX sh; sourced)
 # shellcheck shell=sh
 : "${REPO_DIR:?load scripts/lib/core.sh first}"
@@ -90,6 +90,28 @@ stale_packages() (
 	[ -d "$1" ] || exit 0
 	find "$1" -type f -name '*.apk' | LC_ALL=C sort |
 		LC_ALL=C awk -f "${REPO_DIR}/scripts/lib/stale-packages.awk" "$2" "$3" -
+)
+
+# failed_builds <logs>: the end of the logs of each build that failed, as
+# OpenWrt's error lists in each part of <logs> name them (error.txt, written
+# with BUILD_LOG): their last 50 lines, each below its log's name (info). A CI
+# job keeps the logs as an artifact, which a session outside GitHub may not
+# reach; the job's own log is read wherever the job is.
+failed_builds() (
+	for errors in "$1"/*/error.txt; do
+		[ -f "${errors}" ] || continue
+		sed -n 's/^[[:space:]]*ERROR: \([^[:space:]]*\) .*failed to build.*/\1/p' "${errors}"
+	done | LC_ALL=C sort -u | while IFS= read -r failed; do
+		for log in "$1/${failed}"/*.txt "$1/${failed}"/*/*.txt; do
+			case ${log##*/} in
+				check-*) continue ;;
+				*) ;;
+			esac
+			[ -f "${log}" ] || continue
+			end=$(tail -n 50 "${log}") || exit
+			info "the end of ${log#"$1"/}" "${end}"
+		done
+	done
 )
 
 # configure_tree <tree> <seed file>: the tree's .config from the seeds. Fails if

@@ -2,7 +2,7 @@
 //! whether a backend dials the node, and the name the link gives itself.
 //! The rest of a link is the backend's to read.
 
-use crate::base64;
+use crate::{base64, uri::percent_decode};
 
 /// A share link: `scheme://…` on one line, without the quote and backslash
 /// a backend's quoted strings stop at or escape with.
@@ -119,28 +119,6 @@ impl<'a> Link<'a> {
 struct Vmess {
     name: Option<String>,
     host: Option<String>,
-}
-
-/// `text` with its `%XX` escapes decoded; invalid UTF-8 is replaced.
-fn percent_decode(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut decoded = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while let Some(&byte) = bytes.get(index) {
-        let escaped = (byte == b'%')
-            .then(|| bytes.get(index + 1..index + 3))
-            .flatten()
-            .and_then(|hex| std::str::from_utf8(hex).ok())
-            .and_then(|hex| u8::from_str_radix(hex, 16).ok());
-        if let Some(value) = escaped {
-            decoded.push(value);
-            index += 3;
-        } else {
-            decoded.push(byte);
-            index += 1;
-        }
-    }
-    String::from_utf8_lossy(&decoded).into_owned()
 }
 
 #[cfg(test)]
