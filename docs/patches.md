@@ -1288,6 +1288,18 @@ What the patch does: `snprintf()` gets the room left in `dname`. The package get
 
 Verification log: 2026-12-14, on the R4S's ci image in QEMU: `ubus call network.rrdns lookup` with an IPv4 address answers, and with an IPv6 one times out while procd starts a new rpcd. With the patched module, rpcd answers a lookup of two IPv6 addresses and an IPv4 one and keeps running.
 
+### luci-mod-status: a record's time, read without its alignment
+
+Patch: `patches/luci/0010-luci-mod-status-read-a-record-s-time-without-alignme.patch`, for openwrt/luci.
+
+Problem: `luci-bwc`, which keeps the history behind LuCI's realtime graphs, reads the time that begins every record through a pointer to a traffic record, whose 64-bit counters ask for 8 bytes of alignment. A load record has 12 bytes, so the last of a file's 60 lies on 4, and the access is undefined behavior.
+
+Why it matters here: the `ubsan` profile's weekly run trapped here on both boards, on the test that opens every page of the menu (run 50538009178), at every load record, so the graph of the load stays empty.
+
+What the patch does: the time is copied out of the record with `memcpy()`, whatever the record's type. The package gets a `PKG_RELEASE` of 6.
+
+Verification log: 2026-12-21, `update_file()` built natively with `-fsanitize=undefined` and run once for each of the four record sizes: a misaligned access is reported for the 12-byte record alone without the patch, and none with it, and the files come out the same.
+
 ## QEMU's
 
 ### sdhci-pci loses its card on loadvm (QEMU)
