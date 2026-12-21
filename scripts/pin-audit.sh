@@ -13,8 +13,7 @@
 #    that source names; and each package's pnpm, against the packageManager of
 #    the package.json of its first source;
 #  - Rust, which the packages patch rust-update-to-<version> moves, against the
-#    newest release of rust-lang/rust;
-#  - each source upstream.lock marks reviewed, against the head of its branch.
+#    newest release of rust-lang/rust.
 # A pin is behind when upstream has a newer one; a follower differs when it is
 # not its leader's. GitHub is read over git alone, without a token. A repository
 # that cannot be read is reported as such and fails nothing: the report is read
@@ -25,7 +24,6 @@
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
-use upstream
 
 GITHUB=https://github.com
 # The pins that follow honk's, each with the variable of honk's pins.env that
@@ -51,8 +49,7 @@ while [ "$#" -gt 0 ]; do
 	esac
 	shift 2
 done
-LOCK_FILE="${root}/upstream.lock"
-[ -f "${LOCK_FILE}" ] || die "no lock file ${LOCK_FILE}"
+[ -d "${root}/feed" ] || die "no feed in ${root}"
 
 scratch_dir orbyt-pins
 git init -q --bare "${scratch}/fetched"
@@ -238,22 +235,6 @@ pins_env=
 		[ -f "${patch}" ] || continue
 		ours=${patch##*-rust-update-to-}
 		compared "Rust (packages ${patch##*/packages/})" rust-lang/rust "${ours%.patch}"
-	done
-
-	for name in $(lock_names); do
-		bump=$(lock_field "${name}" bump)
-		[ "${bump}" = reviewed ] || continue
-		url=$(lock_field "${name}" url)
-		ours=$(lock_field "${name}" sha)
-		label="${name} (upstream.lock, reviewed)"
-		head=$(head_of "${url}")
-		if [ -z "${head}" ]; then
-			row "${label}" "${ours}" - "not read: ${url}"
-		elif [ "${head}" = "${ours}" ]; then
-			row "${label}" "${ours}" "${head}" current
-		else
-			row "${label}" "${ours}" "${head}" "**behind**: \`just upstream-bump <file> --source ${name}\` after a review"
-		fi
 	done
 } >"${scratch}/report"
 

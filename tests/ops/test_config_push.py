@@ -1073,9 +1073,7 @@ def _named(repository: Path) -> str:
     return recipient
 
 
-@spec(
-    CAPABILITY, "A post-quantum key where sops reads it", "A repository without a key"
-)
+@spec(CAPABILITY, "A post-quantum key for the secrets", "A repository without a key")
 @pytest.mark.parametrize(
     ("variable", "system", "place"),
     [
@@ -1112,10 +1110,10 @@ def test_a_repository_without_a_key_gets_a_post_quantum_one(
 
 @spec(
     CAPABILITY,
-    "A post-quantum key where sops reads it",
-    "A key file moving to a post-quantum key",
+    "A post-quantum key for the secrets",
+    "A key file of several keys",
 )
-def test_a_moving_key_file_s_post_quantum_key_is_taken(tmp_path: Path) -> None:
+def test_a_key_file_s_post_quantum_key_is_taken(tmp_path: Path) -> None:
     key = tmp_path / "keys.txt"
     process.run("age-keygen", "-pq=false", "-o", tmp_path / "x25519.txt")
     process.run("age-keygen", "-pq", "-o", tmp_path / "pq.txt")
@@ -1124,25 +1122,18 @@ def test_a_moving_key_file_s_post_quantum_key_is_taken(tmp_path: Path) -> None:
     )
     environment = {**_workstation(tmp_path, "Linux"), "SOPS_AGE_KEY_FILE": str(key)}
     repository = tmp_path / "config"
-    result = subprocess.run(
-        [REPO_DIR / "scripts" / "config-init.sh", repository],
-        capture_output=True,
-        encoding="utf-8",
-        check=True,
-        env=environment,
-    )
+    process.run(REPO_DIR / "scripts" / "config-init.sh", repository, env=environment)
     classical, post_quantum = _recipients(key)
     assert _named(repository) == post_quantum
     assert classical not in (repository / ".sops.yaml").read_text(encoding="utf-8")
-    assert "X25519 alone" not in result.stderr
 
 
 @spec(
     CAPABILITY,
-    "A post-quantum key where sops reads it",
+    "A post-quantum key for the secrets",
     "A key file without a post-quantum key",
 )
-def test_a_key_file_without_a_post_quantum_key_is_named(tmp_path: Path) -> None:
+def test_a_key_file_without_a_post_quantum_key_is_refused(tmp_path: Path) -> None:
     key = tmp_path / "keys.txt"
     process.run("age-keygen", "-pq=false", "-o", key)
     environment = {**_workstation(tmp_path, "Linux"), "SOPS_AGE_KEY_FILE": str(key)}
@@ -1151,10 +1142,9 @@ def test_a_key_file_without_a_post_quantum_key_is_named(tmp_path: Path) -> None:
         [REPO_DIR / "scripts" / "config-init.sh", repository],
         capture_output=True,
         encoding="utf-8",
-        check=True,
+        check=False,
         env=environment,
     )
-    (recipient,) = _recipients(key)
-    assert not recipient.startswith("age1pq1")
-    assert _named(repository) == recipient
-    assert "the secrets are encrypted to X25519 alone" in result.stderr
+    assert result.returncode != 0
+    assert f"{key} holds no post-quantum key" in result.stderr
+    assert not repository.exists()

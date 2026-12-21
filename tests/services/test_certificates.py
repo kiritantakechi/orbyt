@@ -27,10 +27,6 @@ if TYPE_CHECKING:
     from orbyt_tests.services.datapath import Online
 
 CAPABILITY = "services/certificates"
-# The package's own configuration and the image's defaults for it, as
-# the first boot finds them.
-PACKAGED = f"/rom{certs.CONFIG}"
-DEFAULTS = "/rom/etc/uci-defaults/94-orbyt-acme"
 CERTIFICATES = "uci -q show acme | sed -n 's/^acme\\.\\([^.=]*\\)=cert$/\\1/p'"
 WEB_PORTS = (80, 443)
 CURL = "/usr/bin/curl"
@@ -71,40 +67,9 @@ def certificate(trusted_ca: Online) -> Iterator[Certs]:
     cloudflare.forget(root)
 
 
-@spec(CAPABILITY, "No certificate until configured", "A fresh install")
+@spec(CAPABILITY, "No certificate asked for until configured", "A fresh install")
 def test_a_fresh_install_has_no_certificate(certificate: Certs) -> None:
     assert certificate.preset == ()
-
-
-@spec(
-    CAPABILITY,
-    "No certificate until configured",
-    "An upgrade that brings certificates",
-)
-def test_an_upgrade_leaves_no_example(certificate: Certs) -> None:
-    router = certificate.router
-    saved = scratch("acme-saved")
-    router.run(f"cp -p {certs.CONFIG} {saved}")
-    try:
-        # The first image with certificates: the package's file as it
-        # ships it, examples and all, and the defaults run over it.
-        router.run(f"cp -p {PACKAGED} {certs.CONFIG}")
-        assert router.run(CERTIFICATES).split() == [
-            "example_wildcard",
-            "example_subdomain",
-        ]
-        router.run(f"sh {DEFAULTS}")
-        assert router.run(CERTIFICATES).split() == []
-        # A certificate the operator made of an example is theirs.
-        router.run(
-            f"cp -p {PACKAGED} {certs.CONFIG}"
-            " && uci delete acme.example_wildcard.domains"
-            f" && uci add_list acme.example_wildcard.domains={certs.NAME}"
-            f" && uci commit acme && sh {DEFAULTS}"
-        )
-        assert router.run(CERTIFICATES).split() == ["example_wildcard"]
-    finally:
-        router.run(f"cp -p {saved} {certs.CONFIG}")
 
 
 @spec(CAPABILITY, "The web interface over HTTPS", "Before the certificate is issued")

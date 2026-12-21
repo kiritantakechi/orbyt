@@ -196,7 +196,7 @@ Why it matters here: the warnings of such a package's link would be placed in th
 
 What the patch does: lto-wrapper runs its make with `--output-sync=target`, so each job's output is written whole once the job ends, and the jobs keep running in parallel. GNU make has had the option since 4.0, and lto-wrapper already needs GNU make to run LTRANS in parallel.
 
-Verification log: see the builds of both boards in `docs/undefined-behavior.md` and `docs/ci.md`.
+Verification log: `tests/quality/test_undefined_behavior.py`, on every build of both boards: each warning lies in the function its review names.
 
 ### build: the build's libtool for the packages, in a build that sanitizes
 
@@ -220,7 +220,7 @@ Why it matters here: the `ubsan` profile's first run (`docs/undefined-behavior.m
 
 What the patch does: it compares only when the conversion has a `*`.
 
-Verification log: see the `ubsan` run in `docs/undefined-behavior.md`.
+Verification log: no later run of the `ubsan` profile trapped here (`docs/undefined-behavior.md`).
 
 ### ubox: logd's log copied into the new buffer
 
@@ -232,7 +232,7 @@ Why it matters here: found while reading `log_buffer_init()` for patch 0023, whi
 
 What the patch does: it moves past each copy in the new buffer.
 
-Verification log: see the `ubsan` run in `docs/undefined-behavior.md`.
+Verification log: no later run of the `ubsan` profile trapped here (`docs/undefined-behavior.md`).
 
 ### libubox: 64-bit integers read without assuming alignment
 
@@ -244,7 +244,7 @@ Why it matters here: the `ubsan` profile's first run (`docs/undefined-behavior.m
 
 What the patch does: the value is read with `blobmsg_get_u64()`, two aligned 32-bit words, as the `DOUBLE` case already does through `blobmsg_get_double()`.
 
-Verification log: see the `ubsan` run in `docs/undefined-behavior.md`.
+Verification log: no later run of the `ubsan` profile trapped here (`docs/undefined-behavior.md`).
 
 ### netifd: container_of_safe for nodes that may be null
 
@@ -256,7 +256,7 @@ Why it matters here: the `ubsan` profile's first run (`docs/undefined-behavior.m
 
 What the patch does: `interface_update()`, `interface_update_proto_neighbor()`, `__interface_update_route()` and `interface_update_prefix()` use `container_of_safe()`, which keeps NULL, as the other callbacks check before they convert.
 
-Verification log: see the `ubsan` run in `docs/undefined-behavior.md`.
+Verification log: no later run of the `ubsan` profile trapped here (`docs/undefined-behavior.md`).
 
 ### ppp: the host name hashed without signed overflow
 
@@ -268,7 +268,7 @@ Why it matters here: with every earlier trap fixed, the `ubsan` profile's second
 
 What the patch does: the hash is computed in `unsigned int`, which wraps, and takes each character as an unsigned byte.
 
-Verification log: see the `ubsan` run in `docs/undefined-behavior.md`.
+Verification log: no later run of the `ubsan` profile trapped here (`docs/undefined-behavior.md`).
 
 ### gcc: no flexible array size without its object's initializer
 
@@ -280,7 +280,7 @@ Why it matters here: the `ubsan` profile's third run trapped in nftables' `ct_pr
 
 What the patch does: the size is unknown when the initializer is not available, as it already is for an extern object.
 
-Verification log: see the `ubsan` run in `docs/undefined-behavior.md`.
+Verification log: no later run of the `ubsan` profile trapped here (`docs/undefined-behavior.md`).
 
 ### odhcp6c: no variable length array of zero IA_NA addresses
 
@@ -292,7 +292,7 @@ Why it matters here: the `ubsan` profile's third run trapped here when odhcp6c s
 
 What the patch does: the addresses are allocated with `alloca()`, as the IA_PD options already are, and their length is taken from their count.
 
-Verification log: see the `ubsan` run in `docs/undefined-behavior.md`.
+Verification log: no later run of the `ubsan` profile trapped here (`docs/undefined-behavior.md`).
 
 ### fstools: a UUID formatted without assuming its alignment
 
@@ -304,7 +304,7 @@ Why it matters here: the `ubsan` profile's fourth run trapped here: `block info`
 
 What the patch does: the UUID is formatted a byte at a time, which gives the same text.
 
-Verification log: see the `ubsan` run in `docs/undefined-behavior.md`.
+Verification log: no later run of the `ubsan` profile trapped here (`docs/undefined-behavior.md`).
 
 ### ucode: ubus values read without assuming their alignment
 
@@ -316,7 +316,7 @@ Why it matters here: the `ubsan` profile's first R6S run trapped here: uhttpd's 
 
 What the patch does: every scalar is read with libubox's `blobmsg_get_*()` accessors, whose `blobmsg_get_u64()` reads two aligned 32-bit words.
 
-Verification log: see the `ubsan` run in `docs/undefined-behavior.md`.
+Verification log: no later run of the `ubsan` profile trapped here (`docs/undefined-behavior.md`).
 
 ### qosify: DNS packets received with the IP header aligned
 
@@ -328,7 +328,7 @@ Why it matters here: the `ubsan` profile's second R6S run trapped here once, whe
 
 What the patch does: the packets are received two bytes into a four-byte aligned buffer, as the kernel's `NET_IP_ALIGN` does, so the IP header is aligned, with a VLAN tag or without. It is the least change that fixes today's qosify; patch 0034's DNS sockets, which receive each packet from its IP header on, start the aligned buffer with it instead.
 
-Verification log: see the `ubsan` run in `docs/undefined-behavior.md`.
+Verification log: no later run of the `ubsan` profile trapped here (`docs/undefined-behavior.md`).
 
 ### base-files: the firmware keys in /etc/usign/keys
 
@@ -1040,7 +1040,7 @@ Patch: `patches/packages/0038-miniupnpd-no-PCP-pinhole-to-a-port-below-1024.patc
 
 Problem: a PCP MAP request over IPv6 asks for a pinhole, and miniupnpd opens it to whatever port the request names: its permission rules are for IPv4 alone ("IPv6 permission handling (for the time being, we just assume anyone on IPv6 is a good guy)", at the top of `pcpserver.c`), and `CreatePCPMap_FW()` passes the port to `upnp_add_inboundpinhole()` unchecked. A LAN host, or a program on it, opens SSH, SMB or any other well-known port of its own address to the internet. The same daemon's IGD2 `AddPinhole` refuses an internal port below 1024 (`PinholeVerification()`), as IGD2 recommends for a control point that is not authenticated.
 
-Why it matters here: network/port-mapping keeps a host off the ports below 1024 by the IPv4 rules of `96-orbyt-port-mapping`; over IPv6 the same host could open them, so what a host may open depended on the address family it asked over.
+Why it matters here: network/port-mapping keeps a host off the ports below 1024 by the IPv4 rules of `90-orbyt-defaults`; over IPv6 the same host could open them, so what a host may open depended on the address family it asked over.
 
 What the patch does: a pinhole to an internal port below 1024, a wildcard 0 among them, is refused with `NOT_AUTHORIZED`, before an existing one is looked up, as `AddPinhole` refuses it. Ports from 1024 up are opened as before; IPv4 mappings are unchanged. `PKG_RELEASE` goes to 4.
 
@@ -1250,7 +1250,7 @@ Why it matters here: the `ubsan` profile's third run trapped here translating a 
 
 What the patch does: the value is shifted as `uint32_t`. That keeps every hash as GCC computed it, so the catalogs that `po2lmo` made still match.
 
-Verification log: see the `ubsan` run in `docs/undefined-behavior.md`.
+Verification log: no later run of the `ubsan` profile trapped here (`docs/undefined-behavior.md`).
 
 ### luci-app-cloudflared: the log page from the system log
 

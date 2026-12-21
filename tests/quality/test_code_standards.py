@@ -256,14 +256,14 @@ def test_a_host_without_ucode_skips_its_check(repo: Path) -> None:
     "jsonfilter in a device script",
 )
 def test_jsonfilter_in_device_code_fails(repo: Path) -> None:
-    script = repo / "files" / "etc" / "uci-defaults" / "91-orbyt-datapath"
+    script = repo / "files" / "etc" / "uci-defaults" / "90-orbyt-defaults"
     with script.open("a", encoding="utf-8") as appended:
         appended.write("up=$(ifstatus wan | jsonfilter -e @.up)\n")
     line = len(script.read_text(encoding="utf-8").splitlines())
     result = _run(repo, "check.sh", "forbidden-patterns")
     assert result.returncode != 0
     assert "FAIL  forbidden-patterns" in result.stdout
-    assert f"files/etc/uci-defaults/91-orbyt-datapath:{line}:" in result.stdout
+    assert f"files/etc/uci-defaults/90-orbyt-defaults:{line}:" in result.stdout
     assert "no jsonfilter, jshn or /etc/opkg" in result.stderr
 
 

@@ -23,10 +23,8 @@ if TYPE_CHECKING:
     from orbyt_tests.sandbox.net import Netns
 
 SERVICE = "nlbwmon"
-# Where the image keeps the database, and what marks its first-boot
-# defaults as set (95-orbyt-lan-services).
+# Where the image keeps the database.
 DIRECTORY = "/etc/nlbwmon"
-MARKER = "/etc/orbyt-lan-services"
 # What LuCI's pages read their data and write the database with.
 ACTION = "/usr/libexec/nlbwmon-action"
 COUNTS = f"{ACTION} download -g family,mac,ip"

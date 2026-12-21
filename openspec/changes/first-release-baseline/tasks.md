@@ -1,0 +1,41 @@
+# Tasks
+
+## 1. The image's defaults (design D1)
+
+- [x] 1.1 `90-orbyt-defaults` and `keep.d/orbyt` in place of the twelve scripts and eight lists; the theme's script and `83-orbyt-proxy` without the upgrades that bring them.
+- [x] 1.2 The tests of dynamic DNS, certificates, the LAN's domain and the theme without an earlier build's configuration; `test_upgrade_keeps_the_configuration` over every package the script sets.
+- [x] 1.3 `docs/conventions.md`, `docs/services.md`.
+
+  Verify: the old scripts and the new one give the same `uci show` over the packages' own configurations; `just check`; `just unit-test`.
+
+## 2. The device's tools and the push (design D2, D3, D4)
+
+- [x] 2.1 orbyt-ab: `81_orbyt_ab_environment`, `orbyt-ab.sh`, patch 0050; `tests/firmware/test_boot_rollback.py`, `docs/ab-layout.md`.
+- [x] 2.2 orbyt-sync: the crontab's line, the manifest's stamp, no leftover directory; `tests/release/test_device_sync.py`, `docs/release-flow.md`.
+- [x] 2.3 config-init and the push; `tests/ops/test_config_push.py`, `docs/ops.md`.
+
+  Verify: the preinit step under busybox's ash with each state of the file and the command line; config-init's tests, which need no build.
+
+## 3. The lock (design D5)
+
+- [x] 3.1 `upstream.lock`, `scripts/lib/upstream.sh`, `upstream-bump.sh`, `pin-audit.sh`; `tests/release/test_upstream_bump.py`, `docs/upstream-lock.md`.
+
+  Verify: the bump's tests, which need no build.
+
+## 4. Documents (design D6)
+
+- [x] 4.1 `docs/ci.md`, `docs/install.md`, `docs/undefined-behavior.md`, `docs/optimization.md`, `docs/dev-setup.md`, `docs/kernel.md`, `README.md`; `docs/validation/` gone; `openspec/config.yaml`; `tests/verified-elsewhere.toml`.
+- [x] 4.2 Comments that tell of what is gone: the seeds, `config/ccache.conf`, `build.yml`; `flake.nix` with erofs-utils from the stable nixpkgs.
+
+  Verify: no link to a file that is gone; `just check`.
+
+## 5. luci-bwc (design D7)
+
+- [x] 5.1 `patches/luci/0010`, its write-up.
+
+  Verify: `update_file()` built natively with `-fsanitize=undefined`, before and after, over each record's size.
+
+## 6. Verification
+
+- [ ] 6.1 CI on the branch: every suite passes on both boards.
+- [ ] 6.2 The next weekly UBSan run traps nowhere but in its probe.

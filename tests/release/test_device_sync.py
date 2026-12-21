@@ -94,10 +94,9 @@ NOT_PACKAGES = (
 # Where the links point.
 OUTSIDE = "/etc/shadow"
 # The first boot script that writes the daily sync's line, as a new
-# slot runs it, and the line as a release before the pages wrote it, at
-# a time of the operator's.
+# slot runs it, and the line at a time of the administrator's.
 SYNC_DEFAULTS = "/rom/etc/uci-defaults/82-orbyt-sync"
-UNLOGGED = "7 3 * * * /usr/sbin/orbyt-sync"
+MOVED = "7 3 * * * /usr/sbin/orbyt-sync 2>&1 | logger -t orbyt-sync"
 # The page's check answers once sysupgrade has checked the whole image,
 # its signature and its contents. Under emulation that took longer than
 # a web call's usual 30 s in run 47847020464, on a runner of the usual
@@ -748,7 +747,7 @@ def _settled(router: Router) -> JSONObject | None:
     return None if shown["syncing"] else shown
 
 
-@spec(CAPABILITY, "Releases in the web interface", "The releases' page")
+@spec(CAPABILITY, "The local repository in the web interface", "The releases' page")
 def test_the_releases_page_shows_the_local_repository(
     stand_in: Releases, data_disk: Disk, board: Board
 ) -> None:
@@ -765,7 +764,7 @@ def test_the_releases_page_shows_the_local_repository(
     assert shown["system"]["name"]
 
 
-@spec(CAPABILITY, "Releases in the web interface", "Sync from the page")
+@spec(CAPABILITY, "The local repository in the web interface", "Sync from the page")
 def test_a_sync_from_the_page(stand_in: Releases, data_disk: Disk) -> None:
     del data_disk  # the local repository's place
     router = stand_in.router
@@ -785,29 +784,24 @@ def test_a_sync_from_the_page(stand_in: Releases, data_disk: Disk) -> None:
     assert any(f"{tag} is current" in line for line in shown["log"]), shown["log"]
 
 
-@spec(
-    CAPABILITY,
-    "Releases in the web interface",
-    "The daily sync's messages after an upgrade",
-)
-def test_a_kept_crontab_logs_the_daily_sync(stand_in: Releases) -> None:
+@spec(CAPABILITY, "A sync every day", "The sync's time across an upgrade")
+def test_the_daily_sync_keeps_its_time(stand_in: Releases) -> None:
     router = stand_in.router
     saved = router.run(f"cat {CRONTAB}")
+    logged = MOVED.partition(" /")[2]
     try:
-        router.run(
-            f"sed -i '/orbyt-sync/d' {CRONTAB} && echo '{UNLOGGED}' >> {CRONTAB}"
-        )
-        # The script runs at every new slot's first boot: twice changes
-        # nothing more than once.
-        for _ in range(2):
-            router.run(f"sh {SYNC_DEFAULTS}")
-            lines = router.run(f"grep orbyt-sync {CRONTAB}").splitlines()
-            assert lines == [f"{UNLOGGED} 2>&1 | logger -t orbyt-sync"], lines
+        # The image's own line logs what the sync says; one moved to
+        # another time is the only one after a new slot's first boot.
+        assert router.run(f"grep -c '/{logged}$' {CRONTAB}") == "1"
+        router.run(f"sed -i '/orbyt-sync/d' {CRONTAB} && echo '{MOVED}' >>{CRONTAB}")
+        router.run(f"sh {SYNC_DEFAULTS}")
+        lines = router.run(f"grep orbyt-sync {CRONTAB}").splitlines()
+        assert lines == [MOVED], lines
     finally:
         router.run(f"cat > {CRONTAB} <<'EOF'\n{saved}\nEOF")
 
 
-@spec(CAPABILITY, "Releases in the web interface", "Upgrade from the page")
+@spec(CAPABILITY, "The local repository in the web interface", "Upgrade from the page")
 def test_an_upgrade_from_the_page(
     stand_in: Releases, data_disk: Disk, release_keys: Keys | None
 ) -> None:

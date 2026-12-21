@@ -16,7 +16,7 @@ const call = page.operations({
 });
 
 // Where the router answers after an upgrade without its settings: the image's
-// LAN address and its name there (config/system.seed, 89-orbyt-name).
+// LAN address and its name there (config/system.seed, 90-orbyt-defaults).
 const DEFAULT_HOSTS = [ '10.0.0.1', 'orbyt.internal' ];
 
 const FAILURES = {

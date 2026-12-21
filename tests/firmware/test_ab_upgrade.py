@@ -38,6 +38,36 @@ CAPABILITY = "firmware/ab-upgrade"
 # Slow enough that a power cut lands in the middle of writing a slot.
 THROTTLED_WRITE = 2 << 20
 HOSTNAME = "upgraded"
+# What the image's defaults configure (uci-defaults 90-orbyt-defaults),
+# and an administrator's changes to it: options set anew, sections
+# removed, and an example's name taken for a service of their own.
+DEFAULTS = (
+    "system",
+    "network",
+    "firewall",
+    "dhcp",
+    "qosify",
+    "upnpd",
+    "ksmbd",
+    "nlbwmon",
+    "ddns",
+    "acme",
+    "prometheus-node-exporter-ucode",
+)
+CHANGES = f"""set system.@system[0].hostname='{HOSTNAME}'
+set network.wg0.listen_port='51821'
+delete firewall.lan_podman
+set dhcp.@dnsmasq[0].domain='home.arpa'
+set qosify.wan.host_isolate='0'
+delete upnpd.@perm_rule[0]
+set ksmbd.shares.name='files'
+set nlbwmon.@nlbwmon[0].commit_interval='12h'
+set ddns.myddns_ipv4=service
+set ddns.myddns_ipv4.enabled='0'
+set acme.example_wildcard=cert
+set acme.example_wildcard.enabled='0'
+delete prometheus-node-exporter-ucode.main.listen_interface"""
+CONFIGURATION = " && ".join(f"uci export {package}" for package in DEFAULTS)
 # An image whose every read waits: a FIFO, whose opening waits for a
 # writer.
 SLOW_IMAGE = scratch("slow-image")
@@ -148,10 +178,13 @@ def test_new_slot_starts_fresh(router: Router, upgrade_image: Path) -> None:
 
 @spec(CAPABILITY, "Config migration", "Config-preserving upgrade")
 def test_upgrade_keeps_the_configuration(router: Router, upgrade_image: Path) -> None:
-    router.run(f"uci set system.@system[0].hostname={HOSTNAME} && uci commit system")
+    # The image's defaults apply to a fresh configuration alone: one the
+    # upgrade carries over is the same after the new slot's first boot.
+    router.uci(CHANGES, *DEFAULTS)
+    before = router.run(CONFIGURATION)
     router.upgrade(upgrade_image)
     assert slot(router) == "b"
-    assert router.run("uci get system.@system[0].hostname") == HOSTNAME
+    assert router.run(CONFIGURATION) == before
 
 
 @spec(CAPABILITY, "Config migration", "Upgrade without preserving config")

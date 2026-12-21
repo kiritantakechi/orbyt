@@ -3,7 +3,7 @@
 # backend reload when its configuration changed (proxy-engine D4); the output
 # goes to the system log.
 crontab=/etc/crontabs/root
-touch "${crontab}"
-grep -q orbyt-proxy "${crontab}" || echo '17 * * * * /usr/bin/orbyt-proxy --syslog update' >>"${crontab}"
+grep -qs orbyt-proxy "${crontab}" ||
+	echo '17 * * * * /usr/bin/orbyt-proxy --syslog update' >>"${crontab}"
 /etc/init.d/cron enable
 exit 0

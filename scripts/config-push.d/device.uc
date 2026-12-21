@@ -35,8 +35,6 @@ const SAVED = `${PUSH}/saved`;
 const STATE = '/etc/orbyt-config';
 const TAILSCALE_KEY = `${STATE}/tailscale.key`;
 const TAILSCALE_OPTIONS = `${STATE}/tailscale.options`;
-// The login of an older push, which a push removes.
-const TAILSCALE_LOGIN = `${STATE}/tailscale.login`;
 const PODS = '/mnt/data/containers/pods';
 // The proxy's engine, its model and its copies of the subscriptions
 // (proxy-engine D2, D4), and its backends, one of which runs it
@@ -257,7 +255,7 @@ function owned(name) {
 		return [ '/etc/passwd', '/etc/group', '/etc/ksmbd/ksmbdpwd.db' ];
 
 	case 'tailscale':
-		return [ TAILSCALE_KEY, TAILSCALE_OPTIONS, TAILSCALE_LOGIN, tailscale_state() ];
+		return [ TAILSCALE_KEY, TAILSCALE_OPTIONS, tailscale_state() ];
 
 	default:
 		return [ '/etc/config' ];
@@ -400,10 +398,9 @@ function write(name) {
 		return true;
 
 	case 'tailscale':
-		// The key readable by root alone; the login of an older push goes.
+		// The key readable by root alone.
 		return run(`mkdir -p ${quoted(STATE)} && cp ${quoted(`${files}/auth_key`)} ${quoted(TAILSCALE_KEY)}` +
-			` && chmod 600 ${quoted(TAILSCALE_KEY)} && cp ${quoted(`${files}/options`)} ${quoted(TAILSCALE_OPTIONS)}` +
-			` && rm -f ${quoted(TAILSCALE_LOGIN)}`) ||
+			` && chmod 600 ${quoted(TAILSCALE_KEY)} && cp ${quoted(`${files}/options`)} ${quoted(TAILSCALE_OPTIONS)}`) ||
 			failed('tailscale: cannot write its login');
 
 	default:

@@ -171,7 +171,6 @@ def test_the_counts_are_on_the_upgrade_s_list(counted: Online) -> None:
     router.run(accounting.COMMIT)
     kept = router.run("sysupgrade -l")
     assert KEPT_DATABASE.search(kept), kept
-    assert accounting.MARKER in kept.split()
     # Written once an hour, and where an upgrade finds it.
     _, command = accounting.wait_running(router)
     assert command[command.index("-o") + 1] == accounting.DIRECTORY

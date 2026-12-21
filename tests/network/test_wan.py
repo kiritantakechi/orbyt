@@ -52,8 +52,8 @@ def test_image_has_no_credentials(router: Router, board: Board) -> None:
     assert router.run("uci get network.wan.device") == board.wan.device
     for option in ("username", "password"):
         assert router.returncode(f"uci -q get network.wan.{option}") != 0, option
-    # The rest of the datapath's defaults (uci-defaults
-    # 91-orbyt-datapath).
+    # The rest of the network's defaults (uci-defaults
+    # 90-orbyt-defaults).
     assert router.run("uci get network.wan6.device") == "@wan"
     assert router.run("uci get network.lan.ip6assign") == "64"
     assert router.run("uci get firewall.@defaults[0].flow_offloading") == "1"

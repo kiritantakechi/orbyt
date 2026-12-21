@@ -73,13 +73,13 @@ orbyt_ab_erofs_size() {
 
 # orbyt_ab_check_image <image>: accept only a single-slot upgrade image, a tar of
 # CONTROL, kernel (the boot partition) and root (EROFS), on a system running A/B
-# that can write the U-Boot environment where its bootloader reads it: one
-# whose bootloader named no environment has none configured (its preinit), and
-# refuses before anything is written (trial-boot-resilience D3); and not while
-# the running slot is on trial (trial-guards D3). An image whose signature the
-# system requires (REQUIRE_IMAGE_SIGNATURE) and does not find valid is broken,
-# 74, which sysupgrade -F and the web interface's forced upgrade do not write:
-# fwtool_check_signature's own failure only makes it invalid, which they do.
+# that can write the U-Boot environment where its bootloader reads it, which one
+# whose bootloader names no environment cannot (trial-boot-resilience D3); and
+# not while the running slot is on trial (trial-guards D3). An image whose
+# signature the system requires (REQUIRE_IMAGE_SIGNATURE) and does not find valid
+# is broken, 74, which sysupgrade -F and the web interface's forced upgrade do
+# not write: fwtool_check_signature's own failure only makes it invalid, which
+# they do.
 orbyt_ab_check_image() {
 	if ! fwtool_check_signature "$1"; then
 		echo "The image carries no valid signature of a key this system trusts"
@@ -167,10 +167,4 @@ EOF
 	fi
 
 	orbyt_ab_setenv boot_slot "${orbyt_target}" upgrade_available 1 bootcount 0
-}
-
-# orbyt_ab_copy_config: nothing left to do. orbyt_ab_do_upgrade has put the
-# configuration on the new slot already, before the switch.
-orbyt_ab_copy_config() {
-	:
 }

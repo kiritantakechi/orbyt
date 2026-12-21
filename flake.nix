@@ -226,13 +226,12 @@
           (emulatorQemu unstable)
           unstable.dtc
           unstable.ubootTools
-          # The images' EROFS is written by the tree's mkfs.erofs (1.9.4); the
-          # reader is at least as new: 26.05's 1.9.1 cannot extract its packed
-          # fragments (nixpkgs-2605 D3).
-          unstable.erofs-utils
         ]
         ++ (with pkgs; [
           stdenv.cc.cc.lib
+          # reads the images' EROFS, so at least as new as the tree's mkfs.erofs
+          # (1.9.4), whose packed fragments an older one cannot extract
+          erofs-utils
           # the build workflow's path list, which scripts/lib/runs.sh reads for
           # the release and cache scripts the tests run
           yq-go
