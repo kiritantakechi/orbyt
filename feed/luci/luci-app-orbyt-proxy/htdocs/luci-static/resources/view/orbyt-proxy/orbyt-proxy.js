@@ -10,12 +10,11 @@
 // its state, the model's subscriptions as the router holds them, the nodes
 // the backend cannot dial and the last lines of the engine's log and, apart, of
 // the backend's; a start, a stop and a restart, an update of every
-// subscription, and the switch to the other backend, honk marked experimental;
-// the start at boot. The model comes from the configuration push alone
-// (ops/config-push): the page shows it and changes nothing of it. Each
-// backend's own web UI is linked. The page draws in LuCI's own widgets alone,
-// in the order of the image's other pages: its state, kept current, then its
-// operations, then its settings.
+// subscription, and the switch to the other backend; the start at boot. The
+// model comes from the configuration push alone (ops/config-push): the page
+// shows it and changes nothing of it. Each backend's own web UI is linked. The
+// page draws in LuCI's own widgets alone, in the order of the image's other
+// pages: its state, kept current, then its operations, then its settings.
 
 // The backend's operations the page calls, each a function that takes its
 // parameters in their order: call.use(backend). A call that rpcd refuses or
@@ -179,12 +178,6 @@ function time(seconds) {
 	return seconds > 0 ? new Date(seconds * 1000).toLocaleString() : null;
 }
 
-// backendName(backend): a backend as the page names it, marked if it is
-// experimental, as the backend's status says.
-function backendName(backend) {
-	return backend.experimental ? E('span', {}, [ backend.name, ' ', label('notice', _('Experimental')) ]) : backend.name;
-}
-
 // other(state): the backend the switch would move the proxy to.
 function other(state) {
 	return state.backends.find((found) => found.name != state.backend);
@@ -212,14 +205,11 @@ function proxy(state) {
 	return service.enabled ? label('important', _('Not running')) : label('', _('Off: the traffic goes direct'));
 }
 
-// model(state): the model, as its subscriptions and nodes count it, or why
-// there is none to count.
+// model(state): the model, as its subscriptions and nodes count it, or why it
+// counts none.
 function model(state) {
 	if (!state.engine)
 		return label('important', _('orbyt-proxy did not answer'));
-
-	if (!state.model)
-		return _('None yet: the configuration push brings it.');
 
 	if (state.model.error)
 		return E('span', {}, [
@@ -325,7 +315,6 @@ function handleSwitch(state) {
 		E('p', {}, [ on
 			? _('The model is rendered for %s and checked first. Then %s stops and %s starts: the connections through the proxy end, and direct traffic goes on.').format(to.name, state.backend, to.name)
 			: _('The model is rendered for %s and checked first. The proxy is off, and stays off until it starts.').format(to.name) ]),
-		to.experimental ? E('p', {}, [ _('%s is the experimental backend.').format(to.name) ]) : '',
 		left.length ? E('div', {}, [
 			E('p', {}, [ _('%s cannot dial %d of the nodes, which it leaves out:').format(to.name, left.length) ]),
 			leftOut(left)
@@ -345,12 +334,12 @@ return view.extend({
 		const m = new form.JSONMap({
 			settings: { enabled: selected(state).enabled ? '1' : '0' }
 		}, _('Proxy'),
-			_('The proxy sends the traffic of the LAN, the containers, the tailnet and the router itself by its rules, through honk or sing-box, and the router\'s lifelines direct. Its model, the subscriptions, nodes, groups and rules, comes from the configuration push; this page shows it, runs the proxy and switches it between the backends.'));
+			_('The proxy sends the traffic of the LAN, the containers, the tailnet and the router itself by its rules, through sing-box or honk, and the router\'s lifelines direct. Its model, the subscriptions, nodes, groups and rules, comes from the configuration push; this page shows it, runs the proxy and switches it between the backends.'));
 
 		const shown = m.section(Panel, _('State'), (state) => [
 			rows([
 				[ _('Proxy'), proxy(state) ],
-				[ _('Backend'), backendName(selected(state)) ],
+				[ _('Backend'), state.backend ],
 				[ _('Proxy model'), model(state) ],
 				[ _('Nodes left out'), state.model?.left_out ? leftOut(state.model.left_out[state.backend] ?? []) : null ],
 				[ _('Web UI'), webUi(state) ]
@@ -372,8 +361,8 @@ return view.extend({
 				]), _('Stopped, the backend takes nothing and the traffic goes direct, until it starts again or the router boots.')),
 				field(_('Subscriptions'), button('action', _('Update now'), handleUpdate, state.busy || !state.model?.subscriptions?.length),
 					_('Fetches every subscription anew, keeping the last good copy of one that fails, and applies what changed. The router does so every hour for the subscriptions that are due.')),
-				field(_('Backend'), button('action', to.experimental ? _('Switch to %s (experimental)…').format(to.name) : _('Switch to %s…').format(to.name),
-					() => handleSwitch(state), state.busy || !to.installed),
+				field(_('Backend'), button('action', _('Switch to %s…').format(to.name), () => handleSwitch(state),
+					state.busy || !to.installed),
 				to.installed ? _('Runs the proxy on the other backend from now on, after a reboot too.') : _('This router does not have %s.').format(to.name))
 			];
 		});

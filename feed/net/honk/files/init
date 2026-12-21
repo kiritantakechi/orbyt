@@ -9,7 +9,7 @@ STOP=01
 # shellcheck disable=SC2034
 USE_PROCD=1
 
-# honk's configuration (option config_file) is rendered from the proxy's model
+# honk's configuration, /etc/honk/config.dae, is rendered from the proxy's model
 # by orbyt-proxy (proxy-engine D5) before every start and reload; a model that
 # does not render leaves the last configuration that did. honk runs an entry
 # written here around it, in a copy of the configuration's directory,
@@ -41,6 +41,7 @@ USE_PROCD=1
 
 CONF=honk
 PROG=/usr/bin/honk-core
+CONFIG=/etc/honk/config.dae
 RUN=/var/run/honk
 # The firmware's two files in the directory: the entry, and its settings.
 ENTRY_NAME=orbyt-entry.dae
@@ -128,15 +129,13 @@ write_entry() {
 
 # prepare: the configuration rendered from the model, then the service's entry
 # made anew, checked by honk, and put in place.
-# shellcheck disable=SC2154 # config_get assigns config_file
 prepare() {
-	config_get config_file config config_file /etc/honk/config.dae
-	/usr/bin/orbyt-proxy --syslog --backend honk --output "${config_file}" render ||
+	/usr/bin/orbyt-proxy --syslog --backend honk --output "${CONFIG}" render ||
 		logger -t honk "the proxy's model does not render; the last configuration that did stays"
 	(
 		flock 9
 		rm -rf "${RUN}.new" "${RUN}.old"
-		write_entry "${config_file}" "${RUN}.new" make &&
+		write_entry "${CONFIG}" "${RUN}.new" make &&
 			"${PROG}" --config "${RUN}.new/${ENTRY_NAME}" check || exit 1
 		if [ -e "${RUN}" ]; then
 			mv "${RUN}" "${RUN}.old" || exit 1
@@ -181,7 +180,6 @@ start_service() {
 		logger -t honk "the proxy's backend is ${backend}: honk does not start"
 		return 1
 	fi
-	config_load "${CONF}"
 	prepare || return 1
 
 	# aya pins its maps below /sys/fs/bpf, which OpenWrt does not mount by
@@ -221,8 +219,8 @@ start_service() {
 # restart, refuses (config-push restarts).
 reload_service() {
 	procd_running "${CONF}" "${CONF}" || return 0
-	config_load "${CONF}"
 	prepare || return 1
+	config_load "${CONF}"
 	config_get_bool cpu_pinning config cpu_pinning 0
 	# shellcheck disable=SC2154 # config_get_bool assigns cpu_pinning
 	honk_pin "${cpu_pinning}"

@@ -37,8 +37,6 @@ const LOCK: &str = "/var/lock/orbyt-proxy";
 pub(crate) enum Failure {
     #[error(transparent)]
     Model(#[from] ModelError),
-    #[error("{} holds no model (*.toml)", .0.display())]
-    NoModel(PathBuf),
     #[error(transparent)]
     Trust(#[from] http::TrustError),
     #[error("cannot read the cached copy of subscription {0:?}")]
@@ -73,22 +71,12 @@ pub(crate) enum Failure {
 /// When the model is not one, or any part of the command fails.
 pub(crate) fn run(config: &Config) -> Result<(), Failure> {
     let cache = Cache::new(&config.cache);
-    if config.command == Command::Status {
-        let status = Status::of(
-            model::load(&config.model),
-            &cache,
-            selected()?,
-            SystemTime::now(),
-        );
-        return print(&status);
-    }
     let _lock = match config.command {
         Command::Fetch { .. } | Command::Update { .. } | Command::Use(_) => {
             Some(lock(Path::new(LOCK))?)
         }
         Command::Check | Command::Render | Command::Status => None,
     };
-    let model = model::load(&config.model)?;
     let backend = || config.backend.map_or_else(selected, Ok);
     let output = |backend: Backend| {
         config
@@ -96,29 +84,23 @@ pub(crate) fn run(config: &Config) -> Result<(), Failure> {
             .clone()
             .unwrap_or_else(|| PathBuf::from(backend.configuration()))
     };
-    match (config.command, model) {
-        (Command::Use(to), model) => switch(model.as_ref(), &cache, to),
-        (Command::Check, None) => Err(Failure::NoModel(config.model.clone())),
-        (Command::Status, _) => unreachable!("status returned above"),
-        (Command::Fetch { .. } | Command::Render | Command::Update { .. }, None) => {
-            log::info!(
-                "{} holds no model: the backend's configuration is not the engine's",
-                config.model.display()
-            );
-            Ok(())
+    match (config.command, model::load(&config.model)) {
+        (Command::Status, model) => {
+            print(&Status::of(model, &cache, selected()?, SystemTime::now()))
         }
-        (Command::Check, Some(model)) => {
+        (_, Err(error)) => Err(error.into()),
+        (Command::Check, Ok(model)) => {
             let backend = backend()?;
             let text = render(&model, &cache, backend)?;
             log::info!("the model renders: {} bytes for {backend}", text.len());
             Ok(())
         }
-        (Command::Fetch { all }, Some(model)) => fetch(&model, &cache, all),
-        (Command::Render, Some(model)) => {
+        (Command::Fetch { all }, Ok(model)) => fetch(&model, &cache, all),
+        (Command::Render, Ok(model)) => {
             let backend = backend()?;
             write(&model, &cache, backend, &output(backend)).map(|_| ())
         }
-        (Command::Update { all }, Some(model)) => {
+        (Command::Update { all }, Ok(model)) => {
             let backend = backend()?;
             let fetched = fetch(&model, &cache, all);
             if write(&model, &cache, backend, &output(backend))? {
@@ -126,6 +108,7 @@ pub(crate) fn run(config: &Config) -> Result<(), Failure> {
             }
             fetched
         }
+        (Command::Use(to), Ok(model)) => switch(&model, &cache, to),
     }
 }
 
@@ -154,15 +137,16 @@ fn print(status: &Status) -> Result<(), Failure> {
         .map_err(Failure::Print)
 }
 
-/// The backend /etc/config/orbyt-proxy selects: honk, the default, where
-/// it selects none, or there is no uci, off the router.
+/// The backend /etc/config/orbyt-proxy selects: the default where it
+/// selects none, or there is no uci, off the router.
 fn selected() -> Result<Backend, Failure> {
     let answer = match Process::new("uci").args(["-q", "get", SWITCH]).output() {
         Ok(answer) if answer.status.success() => answer,
-        Ok(_) => return Ok(Backend::Honk),
+        Ok(_) => return Ok(Backend::DEFAULT),
         Err(error) => {
-            log::debug!("cannot ask uci which backend is selected ({error}): honk");
-            return Ok(Backend::Honk);
+            let default = Backend::DEFAULT;
+            log::debug!("cannot ask uci which backend is selected ({error}): {default}");
+            return Ok(default);
         }
     };
     Ok(String::from_utf8_lossy(&answer.stdout)
@@ -251,18 +235,16 @@ fn service(backend: Backend, action: &'static str) -> Result<(), Failure> {
 }
 
 /// Makes `to` the proxy's backend: renders its configuration from the model,
-/// if there is one, which its check must pass; selects it; and if the proxy
-/// was on, stops and disables the backend that ran it before it enables and
-/// starts `to` (sing-box-backend D2). A backend that is not selected refuses
-/// to start, so the selection comes first.
-fn switch(model: Option<&Model>, cache: &Cache, to: Backend) -> Result<(), Failure> {
+/// which its check must pass; selects it; and if the proxy was on, stops and
+/// disables the backend that ran it before it enables and starts `to`
+/// (sing-box-backend D2). A backend that is not selected refuses to start, so
+/// the selection comes first.
+fn switch(model: &Model, cache: &Cache, to: Backend) -> Result<(), Failure> {
     if !Path::new(to.service()).exists() {
         return Err(Failure::NotInstalled(to));
     }
     let from = selected()?;
-    if let Some(model) = model {
-        write(model, cache, to, Path::new(to.configuration()))?;
-    }
+    write(model, cache, to, Path::new(to.configuration()))?;
     if from == to {
         log::info!("{to} is the proxy's backend already");
         return Ok(());

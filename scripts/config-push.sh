@@ -13,11 +13,11 @@
 #   pods       pods/*.yaml.enc, decrypted, and their .options
 # Everything is validated before the router changes: what reaches the router's
 # shell or its accounts here (the Tailscale login server, the share users' names
-# and passwords), the proxy's model by the engine's checks and honk's of the
-# entry its service would run around what the engine renders, on the router, and
-# every uci batch on a copy of its configuration. Then each service whose files
-# changed since its last push (a hash on the router) is written, reloaded and
-# checked, and put back as it was if it does not come back, which fails the
+# and passwords), the proxy's model by the engine's checks and its backend's of
+# what the engine renders, as the backend's service would run it, on the router,
+# and every uci batch on a copy of its configuration. Then each service whose
+# files changed since its last push (a hash on the router) is written, reloaded
+# and checked, and put back as it was if it does not come back, which fails the
 # push: the network's first, the proxy's next, then the others. SSH
 # authenticates with a key only (--identity, or the agent's), and only a router
 # whose host key is the one the repository's known_hosts holds (config-trust) is

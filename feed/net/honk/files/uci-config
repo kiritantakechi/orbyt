@@ -1,9 +1,6 @@
-# honk's service options. Its configuration is /etc/honk/config.dae, which
-# orbyt-proxy renders from the proxy's model in /etc/orbyt-proxy, pushed from
-# the private config repository; honk starts at boot while its init script is
-# enabled (the proxy's page's Start at boot).
+# honk's service options. Its configuration is no option: orbyt-proxy renders it
+# from the proxy's model, /etc/orbyt-proxy.
 config honk 'config'
-	option config_file '/etc/honk/config.dae'
 	# Pin honk to the big cores, those of the highest capacity; off, so the
 	# scheduler places it.
 	option cpu_pinning '0'

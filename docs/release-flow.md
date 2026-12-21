@@ -11,7 +11,7 @@ Monday: bump.yml ── upstream moved ──> pushes bump/<date> (its build run
          -> publish         (a pre-release: the candidate, with every board's assets, attested)
   the PR merges once check and upgrade-drill passed
 main: the same pipeline -> sign (approval) -> upgrade-drill -> publish (the stable release)
-router: orbyt-sync (daily, through honk) -> /mnt/data/repo/current -> apk, orbyt-update
+router: orbyt-sync (daily, through the proxy) -> /mnt/data/repo/current -> apk, orbyt-update
 ```
 
 The repository, its pipeline and its releases are all on GitHub (github.com/kiritantakechi/orbyt).
@@ -29,7 +29,7 @@ The repository, its pipeline and its releases are all on GitHub (github.com/kiri
    Before the Release exists, the job attests the build provenance of every asset `SHA256SUMS` lists (`actions/attest`: SLSA provenance, signed through Sigstore, kept by GitHub): which workflow run of this repository, at which commit of main's code, made it. `just release-publish` then publishes exactly those assets and `SHA256SUMS`, and nothing if one of them changed since or another one joined them. A published Release is immutable: its assets and tag never change, and GitHub attests the Release itself.
 6. **The merge.** main's rules let the pull request merge only after `check` and `upgrade-drill` passed.
 7. **The stable release.** The push to main runs the pipeline again: another approval, another drill, and `publish` makes it the latest stable release, tagged `r<date>-<openwrt commit>-<sequence>`. Its notes name the upstream commits, the patch queue's hash and the kernel.
-8. **The router.** At 04:43 every day, in the router's time zone, `orbyt-sync` fetches its board's set of the newest stable release into the data disk, through honk, whose rules route the router's own traffic as they do the LAN's; `orbyt-update` upgrades to it when you choose.
+8. **The router.** At 04:43 every day, in the router's time zone, `orbyt-sync` fetches its board's set of the newest stable release into the data disk, through the proxy, whose rules route the router's own traffic as they do the LAN's; `orbyt-update` upgrades to it when you choose.
 
 ## Verifying a release
 
@@ -55,7 +55,7 @@ orbyt-update                 # upgrade to the current release (the other slot, o
 ```
 
 - **The local repository** is `/mnt/data/repo`: `releases/<tag>` for the three latest releases and `current` for the newest. apk reads `current`, so packages install with the WAN down; without the data disk apk finds no repository, and the router goes on routing.
-- **Nothing unverified becomes current.** The sync fetches the router's own board's set into `.incoming`, once honk holds the WAN if honk is enabled: the manifest and its signature and the package repository named after the device its board name gives (`friendlyarm,nanopi-r6s` is `friendlyarm_nanopi-r6s`), and the upgrade image the manifest names. The router makes it current only once the manifest's signature verifies with the release keys, the manifest lists the upgrade image and the package indexes, and each of them matches it. An interrupted sync, or a file that differs from the manifest, leaves the previous release current, and what a sync downloaded goes when it ends, whether its release became current or not. `current` changes by one rename over the link, flushed to the disk before the sync reports it, so a power cut leaves one release current or the other.
+- **Nothing unverified becomes current.** The sync fetches the router's own board's set into `.incoming`, once the proxy holds the router's traffic if it is enabled: the manifest and its signature and the package repository named after the device its board name gives (`friendlyarm,nanopi-r6s` is `friendlyarm_nanopi-r6s`), and the upgrade image the manifest names. The router makes it current only once the manifest's signature verifies with the release keys, the manifest lists the upgrade image and the package indexes, and each of them matches it. An interrupted sync, or a file that differs from the manifest, leaves the previous release current, and what a sync downloaded goes when it ends, whether its release became current or not. `current` changes by one rename over the link, flushed to the disk before the sync reports it, so a power cut leaves one release current or the other.
 - **Nothing unsigned is installed.** sysupgrade refuses an upgrade image without a valid signature of a release key (`REQUIRE_IMAGE_SIGNATURE`), also when forced: `sysupgrade -F` and the web interface's "Force upgrade" do not write it, as the A/B image check reports such an image as broken. The signature's certificate is valid from the moment of signing, so the router's clock must be right: NTP sets it once the WAN is up.
 - **Candidates** come only on request: `uci set orbyt-sync.main.channel=candidate && uci commit orbyt-sync`, or once with `orbyt-sync --candidate`. Which channel a release is of comes from its signed manifest: a candidate marked as the latest stable Release is refused on the stable channel.
 - **Never backwards.** A release is taken only when its signed sequence is no lower than the current release's, so an older signed release published again, or one kept on the disk, is refused, and so is a manifest that names no release.

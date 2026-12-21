@@ -1,13 +1,13 @@
 """services/vpn: WireGuard and Tailscale into the LAN.
 
-The tests also show how each passes honk, and Tailscale's page.
+The tests also show how each passes the proxy, and Tailscale's page.
 
 wg-peer connects over WireGuard and routes the LAN and the proxied
 target through its tunnel; ts-peer is a tailnet node that takes the LAN
 through the router's subnet route and, when asked, the router as its
 exit node. A LAN host reaches each of them in turn, at its address in
-the tunnel or the tailnet. honk is on: tailnet and WireGuard traffic
-alike are split by its rules. Tailscale's page is its backend's
+the tunnel or the tailnet. The proxy is on: tailnet and WireGuard
+traffic alike are split by its rules. Tailscale's page is its backend's
 operations, called as the page calls them: the router logged in and out
 through them before the tailnet joins, its settings changed and its
 connection taken down and up again after.
@@ -36,7 +36,7 @@ from orbyt_tests.sandbox.net import (
     ROUTER_ADDRESS,
 )
 from orbyt_tests.sandbox.netprobe import PORT
-from orbyt_tests.services.datapath import HONK_LAN_L3, hooks
+from orbyt_tests.services.datapath import BACKEND, hooks
 from orbyt_tests.services.vpn import (
     HEADSCALE_URL,
     WG_ADDRESSES,
@@ -79,7 +79,7 @@ VPN_CAPABILITIES = frozenset({"CAP_NET_ADMIN", "CAP_NET_RAW", "CAP_NET_BIND_SERV
 
 @pytest.fixture(scope="module")
 def remote(proxy: Online, lan_host: Netns) -> Online:
-    """Run honk, and a server on a LAN host for the peers to reach."""
+    """Run the proxy, and a server on a LAN host for the peers."""
     del lan_host  # serving for the module
     return proxy
 
@@ -241,13 +241,13 @@ def test_the_lan_reaches_a_wireguard_device(
     "Relation to the transparent proxy",
     "WireGuard device reaches the internet",
 )
-def test_wireguard_is_split_by_honk(remote: Online, wireguard: WireGuard) -> None:
+def test_wireguard_is_split_by_the_proxy(remote: Online, wireguard: WireGuard) -> None:
     until(
-        lambda: hooks(remote.router, "wg0") == HONK_LAN_L3,
+        lambda: hooks(remote.router, "wg0") == BACKEND.lan_tunnel,
         timeout=BIND_TIMEOUT,
-        what="honk on wg0",
+        what="the proxy on wg0",
     )
-    # The targets honk proxies and sends direct for the LAN.
+    # The targets the proxy takes and sends direct for the LAN.
     assert wireguard.peer.probe("tcp", PROXIED_TARGET[0])["address"] == PROXY[0]
     assert (
         wireguard.peer.probe("tcp", DIRECT_TARGET[0])["address"] == remote.wan_address
@@ -341,11 +341,11 @@ def test_the_tailscale_page_shows_the_node_and_its_peer(
     "Relation to the transparent proxy",
     "Tailnet device reaches a proxied target",
 )
-def test_tailnet_is_split_by_honk(remote: Online, tailnet: Tailnet) -> None:
+def test_tailnet_is_split_by_the_proxy(remote: Online, tailnet: Tailnet) -> None:
     until(
-        lambda: hooks(remote.router, "tailscale0") == HONK_LAN_L3,
+        lambda: hooks(remote.router, "tailscale0") == BACKEND.lan_tunnel,
         timeout=BIND_TIMEOUT,
-        what="honk on tailscale0",
+        what="the proxy on tailscale0",
     )
     tailnet.use_exit_node(on=True)
     try:
@@ -369,7 +369,7 @@ def test_tailscale_marks_are_registered(remote: Online, tailnet: Tailnet) -> Non
     subprocess.run([MARKS_CHECK], check=True, capture_output=True)
     # The marks tailscaled's own nftables rules set and match lie within
     # its mask. Its tables are the ones holding its chains, named ts-*;
-    # fw4's and honk's tables hold their own marks.
+    # fw4's and the proxy's tables hold their own marks.
     ruleset = remote.router.run("nft list ruleset")
     tables = re.split(r"^table ", ruleset, flags=re.MULTILINE)
     theirs = [

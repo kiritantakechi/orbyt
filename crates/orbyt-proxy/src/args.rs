@@ -30,24 +30,23 @@ Commands:
   status        print what the proxy's page shows, as JSON: the backend,
                 the model, its subscriptions as the cache holds them, the
                 nodes each backend leaves out, the API; nothing secret
-  use BACKEND   make honk or sing-box the proxy's backend: render its
+  use BACKEND   make sing-box or honk the proxy's backend: render its
                 configuration and, if the proxy is on, stop the other and
                 start it
 
 The backend is the one /etc/config/orbyt-proxy selects unless --backend
-names another. Without a *.toml in the model's directory, fetch, render and
-update do nothing: the backend's configuration is not the model's then.
-fetch, update and use run one at a time: each waits for the one before.
+names another. fetch, update and use run one at a time: each waits for the
+one before.
 
 Options:
       --model DIR        the model's directory [default: /etc/orbyt-proxy]
       --cache DIR        the subscriptions' cache
                          [default: /etc/orbyt-proxy-cache]
-      --backend BACKEND  render for honk or sing-box, which check, render
+      --backend BACKEND  render for sing-box or honk, which check, render
                          and update take
       --output FILE      the configuration render and update write
-                         [default: the backend's, /etc/honk/config.dae or
-                         /etc/sing-box/config.json]
+                         [default: the backend's, /etc/sing-box/config.json
+                         or /etc/honk/config.dae]
       --all              fetch every subscription, due or not, which
                          fetch and update take
       --syslog           log to the system log, not to standard error
@@ -128,7 +127,7 @@ pub(crate) enum UsageError {
     #[error(transparent)]
     Backend(#[from] UnknownBackend),
     /// `use` names no backend.
-    #[error("use needs a backend: honk or sing-box")]
+    #[error("use needs a backend: sing-box or honk")]
     NoBackend,
     /// A command that takes no argument has one.
     #[error("{0} takes no argument")]

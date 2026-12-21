@@ -1,4 +1,4 @@
-# sing-box (sing-box-backend D1): the proxy's other backend, a TUN with
+# sing-box (sing-box-backend D1): the proxy's default backend, a TUN with
 # auto_redirect, run from a configuration orbyt-proxy renders from the proxy's
 # model. The packages feed has a sing-box package of its own, of 1.14.0; this
 # one replaces it with the firmware's init, its wrapper and its fw4 rules.
@@ -7,7 +7,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=sing-box
 PKG_VERSION:=1.14.10
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/SagerNet/sing-box/tar.gz/v$(PKG_VERSION)?

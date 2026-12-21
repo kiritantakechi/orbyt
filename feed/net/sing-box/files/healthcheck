@@ -1,8 +1,7 @@
 #!/bin/sh
 # sing-box's check for orbyt-healthcheck (sing-box-backend D3): while sing-box
 # starts at boot, it runs, and its TUN and table are in place. There is nothing
-# to check while it is disabled, as it stays until a configuration is pushed
-# that selects it.
+# to check while it is disabled, as the image ships it.
 # shellcheck source=sing-box.sh
 . /lib/functions/sing-box.sh
 /etc/init.d/sing-box enabled || exit 0

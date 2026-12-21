@@ -1,6 +1,6 @@
 """network/transparent-proxy: the proxy on the LAN side and the WAN.
 
-The proxy's backend, honk or sing-box (datapath.BACKEND), splits traffic
+The proxy's backend, sing-box or honk (datapath.BACKEND), splits traffic
 by rule into direct and proxied, the LAN's and the router's own. It runs
 with the configuration the engine renders from the test model
 (orbyt_tests.services.datapath.PROXY_MODEL): the socks5 exit on the
@@ -1056,12 +1056,11 @@ def test_the_firmware_keeps_the_native_api_in_token_mode(
     proxy_restored: Online,
 ) -> None:
     router = proxy_restored.router
-    # Written on the router, with no model, as LuCI's editor writes it:
-    # password login, anonymous loopback and configuration writes beside
-    # the token, which the model has no key for. honk refuses password
-    # login beside a token, and anonymous loopback beside password
-    # login: it runs, with the token alone, because the firmware's
-    # settings turn all three off.
+    # Written on the router, with no model: password login, anonymous
+    # loopback and configuration writes beside the token, which the
+    # model has no key for. honk refuses password login beside a token,
+    # and anonymous loopback beside password login: it runs, with the
+    # token alone, because the firmware's settings turn all three off.
     config = proxy_rendered(router, PROXY_MODEL + NATIVE_API).replace(
         "        enabled: true\n",
         "        enabled: true\n"

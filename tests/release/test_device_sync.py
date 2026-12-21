@@ -3,7 +3,7 @@
 orbyt-sync keeps the repository.
 
 The module's router is online, resolves and trusts the emulated
-internet, and runs honk with the test configuration, which routes the
+internet, and runs the proxy with the tests' model, which routes the
 Releases stand-in through the proxy as an administrator routes GitHub.
 The releases are the session's signed build, assembled once
 (release-assemble.sh) and published under a new tag for each release in
@@ -45,7 +45,12 @@ from orbyt_tests.model.trees import linked_copy, replace
 from orbyt_tests.sandbox import releases
 from orbyt_tests.sandbox.internet import RELEASES
 from orbyt_tests.sandbox.net import DIRECT_TARGET, PROXIED_TARGET, PROXY
-from orbyt_tests.services.datapath import as_lifeline, proxy_on, wait_proxy_gone
+from orbyt_tests.services.datapath import (
+    BACKEND,
+    as_lifeline,
+    proxy_on,
+    wait_proxy_gone,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -76,17 +81,17 @@ SYNC_OUT = scratch("sync-out")
 SYNC_STATUS = scratch("sync-status")
 # The checksums a release's manifest lists, written out to be checked.
 SUMS = scratch("sync-sums")
-# What the sync says while it waits for honk to hold the router's
+# What the sync says while it waits for the proxy to hold the router's
 # traffic.
-WAITING = "orbyt-sync: waiting for honk to hold the router's traffic"
+WAITING = f"orbyt-sync: waiting for {BACKEND.name} to hold the router's traffic"
 # How long the waiting sync is watched for a request: a sync that did
 # not wait sends its first at once.
 WATCHED = 5
-# How long honk may take to start and hold the WAN.
+# How long the proxy may take to start and hold the router's traffic.
 START_TIMEOUT = 120
 # What the router logged around a failed sync: its fetch goes through
-# honk, which can refuse it.
-SYNC_LOG = "logread | grep -E 'orbyt-sync|honk' | tail -n 40"
+# the proxy, which can refuse it.
+SYNC_LOG = f"logread | grep -E 'orbyt-sync|{BACKEND.name}' | tail -n 40"
 # Release names that are no plain file name, as a misbehaving service
 # could give.
 NOT_FILE_NAMES = ("..", "r1/../..", "it's")
@@ -208,9 +213,9 @@ def stand_in(
 def data_disk(stand_in: Releases, data_disk: Disk) -> Disk:
     """Plug in the data disk; return it once its mount's work is done.
 
-    The mount restarts honk onto the disk and starts a sync of its own,
-    through procd's triggers, which may run after the mount shows: a
-    test's sync during the restart loses honk's datapath halfway (run
+    The mount restarts the proxy onto the disk and starts a sync of its
+    own, through procd's triggers, which may run after the mount shows:
+    a test's sync during the restart loses its datapath halfway (run
     48290797563), and one after the mount's own waits for its lock.
     """
     router = stand_in.router
@@ -252,8 +257,8 @@ def test_sync_goes_through_the_proxy(
     router = stand_in.router
     tag = stand_in.publish()
     with isp.blocking(RELEASES[1]):
-        # The router's direct path: a lifeline's, which honk's rules
-        # send direct.
+        # The router's direct path: a lifeline's, which the proxy
+        # sends direct.
         direct = (
             f"{as_lifeline(router, 'ntpd')} -q -T 10 -O /dev/null"
             f" https://{RELEASES[0]}/repos/{REPOSITORY}/releases"
@@ -273,10 +278,10 @@ def test_the_sync_waits_for_the_proxy(
     router = stand_in.router
     tag = stand_in.publish()
     with isp.blocking(RELEASES[1]):
-        # honk stays enabled, its datapath gone until it starts again.
-        # The sync starts once the stopped honk's programs are off the
-        # WAN (run 48928587077 started it while they were still there).
-        router.run("/etc/init.d/honk stop")
+        # The proxy stays enabled, its datapath gone until it starts
+        # again. The sync starts once the stopped proxy's datapath is
+        # gone (run 48928587077 started it while it was still there).
+        router.run(f"{BACKEND.service} stop")
         try:
             wait_proxy_gone(router)
             router.run(f"rm -f {SYNC_OUT} {SYNC_STATUS}")
@@ -284,9 +289,9 @@ def test_the_sync_waits_for_the_proxy(
             until(
                 lambda: WAITING in (router.try_run(f"cat {SYNC_OUT}") or ""),
                 timeout=START_TIMEOUT,
-                what="the sync waiting for honk",
+                what="the sync waiting for the proxy",
             )
-            # The sync waits for the WAN honk does not hold yet, and
+            # The sync waits for the datapath that is not there yet, and
             # asks nothing meanwhile.
             holds(
                 lambda: (
@@ -297,7 +302,7 @@ def test_the_sync_waits_for_the_proxy(
                 during=WATCHED,
             )
         finally:
-            router.run("/etc/init.d/honk start")
+            router.run(f"{BACKEND.service} start")
         status = until(
             lambda: router.try_run(f"cat {SYNC_STATUS}"),
             timeout=SYNC_TIMEOUT,

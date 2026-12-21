@@ -1,16 +1,16 @@
 // luci.orbyt-proxy: the backend of the proxy's page in the web interface
 // (proxy-page D2, D3). The page reads status: what orbyt-proxy status says of
 // the model, its subscriptions, the nodes each backend leaves out and the
-// API, beside each backend's service as procd has it, honk marked
-// experimental, and the last lines in the system log of the engine and the
-// services and, apart from them, of the selected backend's process. It acts
-// through operations named after the command they run: start, stop, restart,
-// enable and disable run the selected backend's service, update runs
-// orbyt-proxy update --all, and use runs orbyt-proxy use with a backend checked
-// against the firmware's two. None takes a command, a path or a file's
-// contents. A call runs inside rpcd, which serves no other call meanwhile, so
-// an operation that waits on the network or on a service runs detached, its
-// output in the system log, and the page follows it through the state it reads.
+// API, beside each backend's service as procd has it, and the last lines in
+// the system log of the engine and the services and, apart from them, of the
+// selected backend's process. It acts through operations named after the
+// command they run: start, stop, restart, enable and disable run the selected
+// backend's service, update runs orbyt-proxy update --all, and use runs
+// orbyt-proxy use with a backend checked against the firmware's two. None
+// takes a command, a path or a file's contents. A call runs inside rpcd,
+// which serves no other call meanwhile, so an operation that waits on the
+// network or on a service runs detached, its output in the system log, and
+// the page follows it through the state it reads.
 'use strict';
 
 import { access, glob, popen, readfile } from 'fs';
@@ -18,10 +18,8 @@ import * as ubus from 'ubus';
 import { cursor } from 'uci';
 
 const ENGINE = '/usr/bin/orbyt-proxy';
-// The backends, as the switch names them, the default first, and those the
-// page marks experimental.
-const BACKENDS = [ 'honk', 'sing-box' ];
-const EXPERIMENTAL = [ 'honk' ];
+// The backends, as the switch names them, the default first.
+const BACKENDS = [ 'sing-box', 'honk' ];
 // The system log's lines the page shows of the engine and the services, and
 // of the backend's process.
 const LOG_LINES = 10;
@@ -155,7 +153,6 @@ const methods = {
 			let backend = selected();
 			let backends = map(BACKENDS, (name) => ({
 				name,
-				experimental: name in EXPERIMENTAL,
 				installed: access(service(name), 'x') == true,
 				enabled: access(service(name), 'x') == true && run(`${service(name)} enabled`).status == 0,
 				running: running(name)

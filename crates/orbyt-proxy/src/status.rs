@@ -24,8 +24,7 @@ use crate::{
 pub(crate) struct Status {
     /// The backend the switch selects.
     backend: &'static str,
-    /// The model; `None` while its directory holds no file of one.
-    model: Option<ModelStatus>,
+    model: ModelStatus,
     /// The backend's API; `None` while the model has none.
     api: Option<ApiStatus>,
 }
@@ -75,18 +74,17 @@ impl Status {
     /// The status of `model`, loaded or not, with the copies in `cache`,
     /// for `backend` at `now`.
     pub(crate) fn of(
-        model: Result<Option<Model>, ModelError>,
+        model: Result<Model, ModelError>,
         cache: &Cache,
         backend: Backend,
         now: SystemTime,
     ) -> Self {
         let (model, api) = match model {
-            Ok(None) => (None, None),
-            Ok(Some(model)) => (
-                Some(ModelStatus::of(&model, cache, now)),
+            Ok(model) => (
+                ModelStatus::of(&model, cache, now),
                 model.api.as_ref().map(|api| ApiStatus::of(api, backend)),
             ),
-            Err(error) => (Some(ModelStatus::failed(error.to_string())), None),
+            Err(error) => (ModelStatus::failed(error.to_string()), None),
         };
         Self {
             backend: backend.name(),
@@ -227,7 +225,7 @@ mod tests {
         let then = SystemTime::now() - Duration::from_secs(60);
         cache.store("sub", &links, then).unwrap();
         let model = parsed(MODEL).unwrap();
-        let status = Status::of(Ok(Some(model)), &cache, Backend::SingBox, SystemTime::now());
+        let status = Status::of(Ok(model), &cache, Backend::SingBox, SystemTime::now());
         let shown = shown(&status);
         let fetched = then.duration_since(UNIX_EPOCH).unwrap().as_secs();
         assert_eq!(
@@ -272,7 +270,7 @@ mod tests {
         let directory = scratch("due");
         let model = parsed(MODEL).unwrap();
         let status = Status::of(
-            Ok(Some(model)),
+            Ok(model),
             &Cache::new(&directory),
             Backend::Honk,
             SystemTime::now(),
@@ -287,22 +285,11 @@ mod tests {
     }
 
     #[test]
-    fn no_model_and_a_broken_one_are_told_apart() {
-        let cache = Cache::new(&scratch("none"));
-        let none = shown(&Status::of(
-            Ok(None),
-            &cache,
-            Backend::Honk,
-            SystemTime::now(),
-        ));
-        assert_eq!(
-            none,
-            json!({ "backend": "honk", "model": null, "api": null })
-        );
+    fn a_model_that_does_not_load_is_shown_by_its_error() {
         let error = parsed(&format!("{MODEL}\n[general]\nlog_level = \"loud\"\n")).unwrap_err();
         let broken = shown(&Status::of(
             Err(error),
-            &cache,
+            &Cache::new(&scratch("broken")),
             Backend::Honk,
             SystemTime::now(),
         ));

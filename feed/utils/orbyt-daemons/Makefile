@@ -11,7 +11,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=orbyt-daemons
 PKG_VERSION:=0.1.0
-PKG_RELEASE:=8
+PKG_RELEASE:=9
 
 PKG_MAINTAINER:=Takechi Kiritan <kiritantakechi@gmail.com>
 PKG_LICENSE:=GPL-2.0-only MIT
@@ -87,7 +87,7 @@ endef
 define Package/orbyt-proxy/description
   orbyt-proxy keeps the proxy's model, one description of its subscriptions,
   nodes, groups, rules and DNS for every backend, and renders the
-  configuration of the backend it selects, honk or sing-box, from it. It
+  configuration of the backend it selects, sing-box or honk, from it. It
   fetches the subscriptions itself, direct, keeps each one's last good copy,
   and selects every group's nodes by name. cron runs it every hour.
 endef
