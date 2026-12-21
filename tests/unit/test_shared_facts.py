@@ -37,6 +37,11 @@ PAGE = (
     / "ucode"
     / "luci.orbyt"
 )
+PROXY = TOOLS / "orbyt-daemons" / "files" / "orbyt-proxy"
+PROXY_FUNCTIONS = PROXY / "lib" / "functions" / "orbyt-proxy.sh"
+BACKENDS = REPO_DIR / "crates" / "orbyt-proxy" / "src" / "backend.rs"
+PUSH = REPO_DIR / "scripts" / "config-push.d" / "device.uc"
+SING_BOX_INPUT = FEED_DIR / "net" / "sing-box" / "files" / "fw4-input.nft"
 
 
 def _option(name: str) -> int:
@@ -132,6 +137,32 @@ def test_the_page_reads_the_tools_own_locks(constant: str, tool: str) -> None:
     assert read is not None
     assert taken is not None
     assert read[1] == taken[1]
+
+
+def _only(pattern: str, path: Path) -> str:
+    """Return what ``pattern`` captures at its only match in a file."""
+    (found,) = re.findall(pattern, path.read_text(encoding="utf-8"), re.MULTILINE)
+    return str(found)
+
+
+def test_the_proxy_falls_back_to_the_shipped_backend() -> None:
+    # Where the router's configuration names no backend, the init
+    # scripts, the engine and the push take the one it ships with.
+    shipped = _only(
+        r"^\toption backend '(\S+)'$", PROXY / "etc" / "config" / "orbyt-proxy"
+    )
+    assert _only(r"\.backend \|\| echo (\S+)$", PROXY_FUNCTIONS) == shipped
+    default = _only(r"const DEFAULT: Self = Self::(\w+);$", BACKENDS)
+    assert _only(rf'^\s+Self::{default} => "([^/"]+)",$', BACKENDS) == shipped
+    assert _only(r"^const BACKENDS = \[ '([^']+)',", PUSH) == shipped
+
+
+def test_the_firewall_lets_in_what_sing_box_takes_of_the_lan_side() -> None:
+    # sing-box's table redirects the connections of the devices the
+    # proxy binds to the router: the firewall's rule names the devices.
+    bound = _only(r'^ORBYT_PROXY_LAN="(.+)"$', PROXY_FUNCTIONS).split()
+    let_in = _only(r"^iifname \{ (.+) \} .* ct status dnat accept$", SING_BOX_INPUT)
+    assert re.findall(r'"([^"]+)"', let_in) == bound
 
 
 @pytest.mark.build_tree

@@ -1,48 +1,40 @@
 msgid ""
 msgstr "Content-Type: text/plain; charset=UTF-8"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:230
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:220
 msgid "%d subscriptions, %d nodes, %d of them the router's own"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:330
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:319
 msgid "%s cannot dial %d of the nodes, which it leaves out:"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:207
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:200
 msgid "%s is not installed"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:328
-msgid "%s is the experimental backend."
-msgstr ""
-
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:289
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:279
 msgid "At the next update"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:353
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:375
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:342
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:364
 msgid "Backend"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:334
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:323
 msgid "Cancel"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:306
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:296
 msgid "Every subscription is being fetched; this page shows when."
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:185
-msgid "Experimental"
-msgstr ""
-
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:285
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:275
 msgid "Fetched"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:374
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:363
 msgid ""
 "Fetches every subscription anew, keeping the last good copy of one that "
 "fails, and applies what changed. The router does so every hour for the "
@@ -53,245 +45,237 @@ msgstr ""
 msgid "Grant access to the proxy"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:285
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:275
 msgid "Next fetch"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:285
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:275
 msgid "Nodes"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:355
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:344
 msgid "Nodes left out"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:222
-msgid "None yet: the configuration push brings it."
-msgstr ""
-
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:212
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:205
 msgid "Not running"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:226
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:216
 msgid "Not usable"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:288
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:278
 msgid "Not yet"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:212
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:205
 msgid "Off: the traffic goes direct"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:364
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:353
 msgid "Operations"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:347
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:352
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:336
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:341
 #: applications/luci-app-orbyt-proxy/root/usr/share/luci/menu.d/luci-app-orbyt-proxy.json:3
 msgid "Proxy"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:354
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:343
 msgid "Proxy model"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:210
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:203
 msgid "Proxying"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:358
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:347
 msgid "Recent messages"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:359
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:348
 msgid "Recent messages of %s"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:371
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:360
 msgid "Restart"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:377
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:366
 msgid "Runs the proxy on the other backend from now on, after a reboot too."
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:403
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:392
 msgid "Save & Apply"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:368
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:357
 msgid "Service"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:386
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:375
 msgid "Settings"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:369
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:358
 msgid "Start"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:388
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:377
 msgid "Start at boot"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:210
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:203
 msgid "Starting"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:350
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:339
 msgid "State"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:370
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:359
 msgid "Stop"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:372
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:361
 msgid ""
 "Stopped, the backend takes nothing and the traffic goes direct, until it "
 "starts again or the router boots."
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:285
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:275
 msgid "Subscription"
 msgstr ""
 
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:351
 #: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:362
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:373
 msgid "Subscriptions"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:322
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:312
 msgid "Switch now"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:324
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:314
 msgid "Switch the proxy to %s?"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:375
-msgid "Switch to %s (experimental)…"
-msgstr ""
-
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:375
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:364
 msgid "Switch to %s…"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:271
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:261
 msgid ""
 "The API listens on the router's loopback alone; open it through an SSH "
 "tunnel:"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:39
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:38
 msgid "The backend could not be kept from starting at boot."
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:38
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:37
 msgid "The backend could not be set to start at boot."
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:302
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:292
 msgid "The backend is restarting."
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:294
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:284
 msgid "The backend is starting."
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:298
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:288
 msgid "The backend is stopping; the traffic goes direct."
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:388
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:377
 msgid ""
 "The backend starts with the router, and the proxy runs. Off, the router "
 "boots with the traffic direct."
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:290
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:280
 msgid "The model has no subscription."
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:290
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:280
 msgid "The model is not usable."
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:327
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:317
 msgid ""
 "The model is rendered for %s and checked first. The proxy is off, and stays "
 "off until it starts."
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:326
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:316
 msgid ""
 "The model is rendered for %s and checked first. Then %s stops and %s starts: "
 "the connections through the proxy end, and direct traffic goes on."
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:142
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:164
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:141
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:163
 msgid "The operation failed."
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:35
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:34
 msgid "The proxy is busy with another operation; try again once it is done."
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:320
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:310
 msgid "The proxy is switching to %s."
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:413
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:402
 msgid "The proxy no longer starts at boot."
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:348
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:337
 msgid ""
 "The proxy sends the traffic of the LAN, the containers, the tailnet and the "
-"router itself by its rules, through honk or sing-box, and the router's "
+"router itself by its rules, through sing-box or honk, and the router's "
 "lifelines direct. Its model, the subscriptions, nodes, groups and rules, "
 "comes from the configuration push; this page shows it, runs the proxy and "
 "switches it between the backends."
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:413
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:402
 msgid "The proxy starts at boot."
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:36
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:35
 msgid "There is no such backend."
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:377
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:366
 msgid "This router does not have %s."
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:37
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:36
 msgid "This router does not have that backend."
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:373
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:362
 msgid "Update now"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:356
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:345
 msgid "Web UI"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:204
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:197
 msgid "Working…"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:227
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:217
 msgid "orbyt-proxy check, over SSH, says why."
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:219
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:212
 msgid "orbyt-proxy did not answer"
 msgstr ""

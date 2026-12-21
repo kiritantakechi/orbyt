@@ -3,11 +3,12 @@
 The drill's router is online, resolves and trusts the emulated internet,
 and has a data disk for its local repository. Before the drill it gets
 the configuration an administrator would push, with config-push from a
-private repository of the test's own: the ISP account, honk, WireGuard's
-key and a share user, and the web interface, DNS, firewall and traffic
-accounting as a router in use has them (general-tests D3). The drill
-checks that it is still there on the upgraded slot, and pushes it again
-to the fresh install it compares the upgrade with.
+private repository of the test's own: the ISP account, the proxy's
+model, WireGuard's key and a share user, and the web interface, DNS,
+firewall and traffic accounting as a router in use has them
+(general-tests D3). The drill checks that it is still there on the
+upgraded slot, and pushes it again to the fresh install it compares the
+upgrade with.
 """
 
 import hashlib
@@ -16,8 +17,9 @@ from typing import TYPE_CHECKING
 import pytest
 
 from orbyt_tests.sandbox.isp import LOGIN
+from orbyt_tests.sandbox.net import PROXY
 from orbyt_tests.services.config import TIME_ZONE, ConfigRepository
-from orbyt_tests.services.datapath import PROXY_MODEL
+from orbyt_tests.services.datapath import BACKEND, PROXY_MODEL
 from orbyt_tests.services.drill import Drill
 from orbyt_tests.services.vpn import key_pair
 
@@ -44,7 +46,7 @@ add_list uhttpd.main.listen_https='0.0.0.0:20443'
 add_list uhttpd.main.listen_https='[::]:20443'
 set uhttpd.main.redirect_https='1'
 """,
-        # Every name through honk alone, none through the WAN's
+        # Every name through the proxy alone, none through the WAN's
         # resolvers, and NXDOMAIN for the names that turn browsers' own
         # DNS and iCloud Private Relay off.
         "dhcp": """
@@ -137,11 +139,11 @@ def _configuration(workdir: Path) -> tuple[ConfigRepository, dict[str, str]]:
         # SSH by key alone, as the skeleton has it.
         "uci get dropbear.@dropbear[0].PasswordAuth": "off",
         "sha256sum </etc/orbyt-proxy/proxy.toml": f"{proxy_sha256}  -",
-        # honk's configuration, rendered from it at every start: its
-        # one node.
-        "grep -c socks5:// /etc/honk/config.dae": "1",
-        # honk is on by its init script's links, which keep.d carries.
-        "/etc/init.d/honk enabled && echo enabled": "enabled",
+        # The backend's configuration, rendered from it at every start:
+        # its one node.
+        f"grep -c {PROXY[0]} {BACKEND.rendered}": "1",
+        # The proxy is on by its backend's links, which keep.d carries.
+        f"{BACKEND.service} enabled && echo enabled": "enabled",
         **TEMPLATES_SET,
     }
 

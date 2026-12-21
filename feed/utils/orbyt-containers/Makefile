@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=orbyt-containers
 PKG_VERSION:=1
-PKG_RELEASE:=6
+PKG_RELEASE:=7
 
 PKG_MAINTAINER:=Takechi Kiritan <kiritantakechi@gmail.com>
 PKG_LICENSE:=GPL-2.0-only

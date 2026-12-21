@@ -38,6 +38,9 @@ const QUERY_TYPES: [&str; 12] = [
 /// Why the model cannot be used.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum ModelError {
+    /// The directory holds no file of a model.
+    #[error("{} holds no model (*.toml)", .0.display())]
+    Missing(PathBuf),
     /// The directory or a file of it cannot be read.
     #[error("cannot read {}", .path.display())]
     Read {
@@ -66,23 +69,19 @@ pub(crate) enum ModelError {
 }
 
 /// The model in `directory`: its `*.toml` files, merged in name order and
-/// checked; `None` when it has none.
+/// checked.
 ///
 /// # Errors
 ///
-/// When the directory or a file cannot be read, or the model is not one.
-pub(crate) fn load(directory: &Path) -> Result<Option<Model>, ModelError> {
+/// When the directory has no such file, it or one of them cannot be read,
+/// or the model is not one.
+pub(crate) fn load(directory: &Path) -> Result<Model, ModelError> {
     let read_error = |path: &Path| {
         let path = path.to_owned();
         move |source| ModelError::Read { path, source }
     };
-    let entries = match fs::read_dir(directory) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(read_error(directory)(error)),
-    };
     let mut paths = Vec::new();
-    for entry in entries {
+    for entry in fs::read_dir(directory).map_err(read_error(directory))? {
         let path = entry.map_err(read_error(directory))?.path();
         let is_model = path
             .extension()
@@ -96,7 +95,7 @@ pub(crate) fn load(directory: &Path) -> Result<Option<Model>, ModelError> {
         }
     }
     if paths.is_empty() {
-        return Ok(None);
+        return Err(ModelError::Missing(directory.to_owned()));
     }
     paths.sort();
     let files = paths
@@ -107,7 +106,7 @@ pub(crate) fn load(directory: &Path) -> Result<Option<Model>, ModelError> {
                 .map_err(read_error(&path))
         })
         .collect::<Result<Vec<_>, _>>()?;
-    parse(&files).map(Some)
+    parse(&files)
 }
 
 /// The model of `files`, each a path and its text, merged in their order.
@@ -1408,22 +1407,28 @@ mod tests {
     }
 
     #[test]
-    fn directory_without_a_model_has_none() {
+    fn a_directory_s_toml_files_are_the_model() {
         let directory =
             std::env::temp_dir().join(format!("orbyt-proxy-model-{}", std::process::id()));
         let _ = fs::remove_dir_all(&directory);
-        assert!(load(&directory).unwrap().is_none());
+        assert!(matches!(
+            load(&directory).unwrap_err(),
+            ModelError::Read { .. }
+        ));
         fs::create_dir_all(&directory).unwrap();
         fs::write(directory.join("notes.txt"), "not a model").unwrap();
         fs::write(directory.join(".hidden.toml"), "not = [a model").unwrap();
-        assert!(load(&directory).unwrap().is_none());
+        assert!(matches!(
+            load(&directory).unwrap_err(),
+            ModelError::Missing(path) if path == directory
+        ));
         fs::write(directory.join("20-dns.toml"), DNS).unwrap();
         fs::write(
             directory.join("10-general.toml"),
             "[general]\nlog_level = \"warn\"\n",
         )
         .unwrap();
-        let model = load(&directory).unwrap().unwrap();
+        let model = load(&directory).unwrap();
         assert_eq!(model.general.log_level, LogLevel::Warn);
         fs::remove_dir_all(directory).unwrap();
     }

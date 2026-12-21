@@ -7,7 +7,7 @@ use std::{io, net::SocketAddr, time::Duration};
 
 use socket2::{Domain, Protocol, Socket, Type};
 
-/// The bypass mark: honk's own sockets carry it, and wg0's packets.
+/// The bypass mark: the backend's own sockets carry it, and wg0's packets.
 pub(crate) const BYPASS_MARK: u32 = 0x100;
 
 /// A socket of `kind` for `address`'s family, with the bypass mark.

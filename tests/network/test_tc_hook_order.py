@@ -1,8 +1,10 @@
 """network/tc-hook-order: who attaches where and owns which mark bits.
 
-The emulator tests run with honk on, so all three components hold their
-hooks: on pppoe-wan einat first on tcx, then qosify and honk's WAN
-programs in the order they attached; honk alone on br-lan.
+The emulator tests run with the proxy on, so every component holds its
+hooks: on pppoe-wan einat first on tcx, then qosify and the WAN programs
+of the proxy's backend (datapath.BACKEND), if it has any, in the order
+they attached; on br-lan the backend's programs, if any, alone. honk has
+programs on both, sing-box on neither.
 """
 
 import json
@@ -20,12 +22,13 @@ from orbyt_tests.sandbox.net import DIRECT_TARGET, WAN_DEVICE
 from orbyt_tests.sandbox.netprobe import BIG, HTTP_PORT
 from orbyt_tests.services import qos
 from orbyt_tests.services.datapath import (
+    BACKEND,
     EINAT,
-    HONK_LAN_L2,
-    HONK_WAN,
     QOSIFY,
     QOSIFY_CLSACT,
+    WAN,
     hooks,
+    proxy_pid,
     tc_programs,
     wait_proxy,
     wan_holds,
@@ -44,9 +47,9 @@ MARKS_CHECK = REPO_DIR / "scripts" / "marks.sh"
 # sockets (config/marks.tsv).
 PROXY_BIT = "0x00000100"
 # pppoe-wan's components, and when qosify falls back to clsact: einat
-# and honk on tcx, qosify's filters after.
-WAN_COMPONENTS = (EINAT, QOSIFY, HONK_WAN)
-FALLBACK = (EINAT, HONK_WAN, QOSIFY_CLSACT)
+# and the backend on tcx, qosify's filters after.
+WAN_COMPONENTS = (EINAT, QOSIFY, BACKEND.wan)
+FALLBACK = (EINAT, BACKEND.wan, QOSIFY_CLSACT)
 SETTLE = 60
 # The ICMP test's pings: so many in so short a time that their replies
 # stand out from the WAN's background traffic, a few packets a second,
@@ -78,8 +81,13 @@ def _is_in_order(router: Router) -> bool:
     return (
         wan_holds(hooks(router, WAN_DEVICE), *WAN_COMPONENTS)
         and _filters(router) == ""
-        and hooks(router, "br-lan") == HONK_LAN_L2
+        and hooks(router, "br-lan") == BACKEND.lan_bridge
     )
+
+
+def _wait_order(router: Router, what: str) -> None:
+    """Wait until the WAN and LAN ports hold their programs in order."""
+    until(lambda: _is_in_order(router), timeout=SETTLE, what=what)
 
 
 def _set_tcx(router: Router, value: str) -> None:
@@ -123,22 +131,22 @@ def without_tcx(proxy: Online, internet_zone: Online) -> Iterator[Online]:
         yield proxy
     finally:
         _set_tcx(router, "")
-        until(lambda: _is_in_order(router), timeout=SETTLE, what="qosify on tcx again")
+        _wait_order(router, "qosify on tcx again")
 
 
 @spec(CAPABILITY, "Programs and order on the WAN port", "Check the WAN port")
-def test_wan_port_runs_einat_then_qosify_and_honk(proxy: Online) -> None:
+def test_wan_port_runs_einat_first(proxy: Online) -> None:
     shown = hooks(proxy.router, WAN_DEVICE)
     assert wan_holds(shown, *WAN_COMPONENTS), shown
     assert _filters(proxy.router) == ""
 
 
 @spec(CAPABILITY, "Only the proxy on the LAN port", "Check the LAN port")
-def test_lan_port_runs_only_honk(proxy: Online) -> None:
+def test_lan_port_runs_only_the_proxy(proxy: Online) -> None:
     router = proxy.router
-    # honk's programs alone, on tcx: none of einat's or qosify's, and no
-    # legacy tc filter beside them.
-    assert hooks(router, "br-lan") == HONK_LAN_L2
+    # The backend's programs alone, on tcx: none of einat's or qosify's,
+    # and no legacy tc filter beside them.
+    assert hooks(router, "br-lan") == BACKEND.lan_bridge
     shown = "tc filter show dev br-lan ingress; tc filter show dev br-lan egress"
     assert router.run(shown) == ""
 
@@ -175,26 +183,25 @@ def test_icmp_reply_reaches_qosify_and_the_host(proxy: Online) -> None:
     "Pass-through returns continue the chain",
     "The router's direct traffic on WAN egress",
 )
-def test_the_router_s_direct_traffic_reaches_qosify_after_honk(
-    proxy: Online,
-) -> None:
+def test_the_router_s_direct_traffic_reaches_qosify(proxy: Online) -> None:
     router = proxy.router
     # qosify attaches after the programs already there: started anew, it
-    # comes after honk's.
+    # comes after the backend's.
     old = router.run("pidof qosify || true")
     router.run("/etc/init.d/qosify restart")
     until(
         lambda: _is_running_anew(router, "qosify", old) and _is_in_order(router),
         timeout=SETTLE,
-        what="qosify anew, after honk",
+        what="qosify anew, after the backend",
     )
-    after_honk = [*EINAT["tcx/egress"], *HONK_WAN["tcx/egress"]]
-    assert hooks(router, WAN_DEVICE)["tcx/egress"] == [*after_honk, "qosify_classify"]
+    egress = [*WAN["tcx/egress"]]
+    egress[-1:-1] = BACKEND.wan.get("tcx/egress", [])
+    assert hooks(router, WAN_DEVICE)["tcx/egress"] == egress
     # qosify gives the direct target's traffic the Voice class, which
     # cake counts: a packet counts only where qosify's classifier ran
-    # for it, after honk's program passed it.
+    # for it, after the programs before it passed it.
     with qos.rules(router, f"{DIRECT_TARGET[0]}\tvoice"):
-        assert hooks(router, WAN_DEVICE)["tcx/egress"][:2] == after_honk
+        assert hooks(router, WAN_DEVICE)["tcx/egress"] == egress
         before = qos.voice_packets(router)
         fetch = f"uclient-fetch -qO /dev/null http://{DIRECT_TARGET[0]}:{HTTP_PORT}/"
         router.run(f"for i in $(seq {FETCHES}); do {fetch} || exit 1; done")
@@ -213,28 +220,21 @@ def test_order_survives_restarts_and_a_redial(proxy: Online) -> None:
     router = proxy.router
     # Each component's daemon: one that is stopping keeps its programs
     # for a moment, so the order counts once the new one runs.
-    for step, process in (
-        ("qosify", "qosify"),
-        ("einat", "einat"),
-        ("honk", "honk-core"),
-    ):
-        old = router.run(f"pidof {process} || true")
-        router.run(f"/etc/init.d/{step} restart")
-        if step == "honk":
-            wait_proxy(router, replacing=old)
-        else:
-            until(
-                lambda process=process, old=old: _is_running_anew(router, process, old),
-                timeout=SETTLE,
-                what=f"{process} running anew",
-            )
+    for daemon in ("qosify", "einat"):
+        old = router.run(f"pidof {daemon} || true")
+        router.run(f"/etc/init.d/{daemon} restart")
         until(
-            lambda: _is_in_order(router),
+            lambda daemon=daemon, old=old: _is_running_anew(router, daemon, old),
             timeout=SETTLE,
-            what=f"the order after restarting {step}",
+            what=f"{daemon} running anew",
         )
+        _wait_order(router, f"the order after restarting {daemon}")
+    old = proxy_pid(router)
+    router.run(f"{BACKEND.service} restart")
+    wait_proxy(router, replacing=old)
+    _wait_order(router, f"the order after restarting {BACKEND.name}")
     proxy.redial()
-    until(lambda: _is_in_order(router), timeout=SETTLE, what="the order after a redial")
+    _wait_order(router, "the order after a redial")
 
 
 @spec(CAPABILITY, "Centralized mark bit allocation", "Overlapping mark configured")

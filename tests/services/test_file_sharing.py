@@ -406,7 +406,7 @@ def _apple_finds(client: Netns, name: str, kind: str) -> dict[str, list[str]]:
     return cast("dict[str, list[str]]", found)
 
 
-@spec(CAPABILITY, "The shares announced on the LAN", "Found by Windows")
+@spec(CAPABILITY, "The router announced with its shares", "Found by Windows")
 def test_windows_finds_the_router(sharing: Online) -> None:
     router = sharing.router
     (endpoint,) = _windows_finds(sharing.client())
@@ -418,7 +418,7 @@ def test_windows_finds_the_router(sharing: Online) -> None:
     ]
 
 
-@spec(CAPABILITY, "The shares announced on the LAN", "Found by Apple devices")
+@spec(CAPABILITY, "The router announced with its shares", "Found by Apple devices")
 def test_apple_devices_find_the_router(sharing: Online) -> None:
     client, host = sharing.client(), _host(sharing.router)
     service = f"{host}.{SMB_SERVICES}"
@@ -433,14 +433,14 @@ def test_apple_devices_find_the_router(sharing: Online) -> None:
 
 @spec(
     CAPABILITY,
-    "The shares announced on the LAN",
-    "Announced beside honk's DNS listener",
+    "The router announced with its shares",
+    "Announced beside the proxy's DNS listener",
 )
-def test_the_router_is_announced_beside_honk(sharing: Online) -> None:
+def test_the_router_is_announced_beside_the_proxy(sharing: Online) -> None:
     router, client = sharing.router, sharing.client()
-    # honk's DNS listener takes 127.0.0.1:5353, mDNS's port, after the
-    # announcer has taken its sockets, then the announcer takes them
-    # again after honk.
+    # The proxy's DNS listener takes 127.0.0.1:5353, mDNS's port, after
+    # the announcer has taken its sockets, then the announcer takes them
+    # again after the proxy.
     proxy_start(router)
     try:
         router.run(f"/etc/init.d/{SERVICE} restart")
@@ -448,7 +448,7 @@ def test_the_router_is_announced_beside_honk(sharing: Online) -> None:
             router,
             lambda: _apple_finds(client, SMB_SERVICES, "PTR"),
             timeout=SMB_TIMEOUT,
-            what="the router announced by mDNS beside honk",
+            what="the router announced by mDNS beside the proxy",
         )
         assert _windows_finds(client)
         wait_proxy(router)
@@ -458,7 +458,7 @@ def test_the_router_is_announced_beside_honk(sharing: Online) -> None:
 
 @spec(
     CAPABILITY,
-    "The shares announced on the LAN",
+    "The router announced with its shares",
     "Nothing announced without the shares",
 )
 def test_nothing_is_announced_without_the_shares(

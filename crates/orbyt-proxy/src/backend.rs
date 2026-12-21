@@ -10,8 +10,8 @@ use crate::{honk, model::Model, nodes::Node, sing_box};
 /// A backend of the proxy. Closed: the two the firmware ships.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Backend {
-    Honk,
     SingBox,
+    Honk,
 }
 
 /// What a rendering made: the configuration, and the nodes the backend
@@ -31,12 +31,16 @@ pub(crate) struct LeftOut {
 
 /// A name that is no backend's.
 #[derive(Debug, thiserror::Error)]
-#[error("{0:?} is no backend: honk or sing-box")]
+#[error("{0:?} is no backend: sing-box or honk")]
 pub(crate) struct UnknownBackend(pub(crate) String);
 
 impl Backend {
-    /// Every backend, the default first.
-    pub(crate) const ALL: [Self; 2] = [Self::Honk, Self::SingBox];
+    /// Every backend.
+    pub(crate) const ALL: [Self; 2] = [Self::SingBox, Self::Honk];
+
+    /// The backend that runs the proxy until another is selected
+    /// (sing-box-default D1).
+    pub(crate) const DEFAULT: Self = Self::SingBox;
 
     /// The backend as its package, its service and the switch name it.
     pub(crate) const fn name(self) -> &'static str {
@@ -115,7 +119,7 @@ mod tests {
         }
         assert_eq!(
             "dae".parse::<Backend>().unwrap_err().to_string(),
-            "\"dae\" is no backend: honk or sing-box"
+            "\"dae\" is no backend: sing-box or honk"
         );
     }
 }

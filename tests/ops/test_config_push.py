@@ -34,13 +34,14 @@ from orbyt_tests.sandbox.isp import LOGIN
 from orbyt_tests.services import certs, ddns, tunnel
 from orbyt_tests.services.config import TIME_ZONE, ConfigRepository
 from orbyt_tests.services.datapath import (
+    BACKEND,
     BACKENDS,
-    HONK,
     NATIVE_API,
     NATIVE_API_TOKEN,
     PROXY_MODEL,
     PROXY_MODEL_DIR,
     PROXY_MODEL_FILE,
+    proxy_pid,
     wait_proxy,
 )
 from orbyt_tests.services.vpn import HEADSCALE_URL, clear, key_pair, preauth_key
@@ -58,16 +59,16 @@ SHARE_USER = frozendict({"name": "pushed", "password": "pushed-secret-1"})
 ADDED_SHARE_USER = frozendict({"name": "added", "password": "added-secret-2"})
 # An address the LAN cannot come up with (netifd: INVALID_ADDRESS).
 BAD_LAN_ADDRESS = "10.0.0.300/24"
-# The requirement on honk's settings that the firmware sets: the model
-# has no key for them, and refuses one it does not know.
+# The requirement on the proxy's settings that the firmware sets: the
+# model has no key for them, and refuses one it does not know.
 FIRMWARE_SETTINGS = "Proxy user config cannot set the firmware's settings"
 # The file of the proxy's model the tests push: it replaces the
 # skeleton's template, of the same name.
 PROXY_FILE = "proxy"
 SERVICES = ("dropbear", "network", "proxy", "qosify", "smb", "system", "tailscale")
-# The processes the services' reloads restart: honk's, the WAN's pppd,
-# the SMB server's and tailscaled.
-RESTARTED = ("honk-core", "pppd", "ksmbd.mountd", "tailscaled")
+# The processes the services' reloads restart: the proxy's, the WAN's
+# pppd, the SMB server's and tailscaled.
+RESTARTED = (BACKEND.program, "pppd", "ksmbd.mountd", "tailscaled")
 ROOT_PASSWORD = "not-for-config-push"
 # A password gitleaks' generic rule surely catches in plain text. A
 # random one now and then falls short of its entropy threshold, or holds
@@ -153,7 +154,8 @@ def _state(router: Router) -> dict[str, str]:
     """
     return {
         "pushed": router.run(
-            "cat /etc/orbyt-config/* /etc/orbyt-proxy/* /etc/honk/* | sha256sum"
+            f"cat /etc/orbyt-config/* {PROXY_MODEL_DIR}/* {BACKEND.rendered}"
+            " | sha256sum"
         ),
         "uci": router.run("uci export | sha256sum"),
         **{name: router.run(f"pidof {name} || true") for name in RESTARTED},
@@ -337,7 +339,7 @@ def test_a_model_the_engine_refuses_changes_nothing(pushed: Pushed) -> None:
     model = PROXY_MODEL.replace('to = "proxy"', f'to = "{MISSING_GROUP}"', 1)
     result = _refused(pushed, model)
     assert f'"{MISSING_GROUP}" is no group, direct or block' in result.stderr
-    assert "the model does not render for honk" in result.stderr
+    assert f"the model does not render for {BACKEND.name}" in result.stderr
 
 
 @spec(CAPABILITY, "Repeatable push results", "Repeated push")
@@ -473,7 +475,7 @@ def test_an_uncommitted_change_to_another_package_stays(pushed: Pushed) -> None:
         router.run("uci revert system")
 
 
-@spec(CAPABILITY, "A failed service's configuration restored", "Service reload fails")
+@spec(CAPABILITY, "A service that fails put back as it was", "Service reload fails")
 def test_a_service_that_fails_is_put_back(pushed: Pushed) -> None:
     router = pushed.router
     before = (
@@ -557,7 +559,7 @@ def test_secrets_on_the_device_are_root_s(pushed: Pushed) -> None:
     # group nor others write to it.
     mode, _, owner = router.run("ls -ldn /var/run/").split()[:3]
     assert (owner, mode[5], mode[8]) == ("0", "-", "-"), (mode, owner)
-    files = router.run("ls /etc/orbyt-proxy/* /etc/honk/*").split()
+    files = router.run(f"ls {PROXY_MODEL_DIR}/* {BACKEND.rendered}").split()
     assert {router.listed(file)[0] for file in files} == {ROOT_ONLY[0]}
     # The model's directory, and each backend's that its configuration
     # is rendered into.
@@ -610,7 +612,7 @@ def _is_tailscale_running(router: Router) -> bool:
     return state == "Running"
 
 
-@spec(CAPABILITY, "A failed service's configuration restored", "Tailscale login fails")
+@spec(CAPABILITY, "A service that fails put back as it was", "Tailscale login fails")
 def test_a_refused_tailscale_login_is_put_back(pushed: Pushed) -> None:
     router = pushed.router
     until(
@@ -688,7 +690,7 @@ def test_a_daemon_restarting_by_itself_fails_no_push(pushed: Pushed) -> None:
     router, repository = pushed.router, pushed.repository
     service = {"name": FLAPPING, "instances": {"flapping": FLAPPING_INSTANCE}}
     router.run(f"ubus call service set {shlex.quote(json.dumps(service))}")
-    # The proxy's push restarts honk, and waits until every other daemon
+    # The proxy's push restarts it, and waits until every other daemon
     # ran on unrestarted: the flapping one never does.
     repository.write_proxy(PROXY_FILE, f"{PROXY_MODEL}# Pushed again.\n")
     try:
@@ -707,36 +709,37 @@ def test_a_daemon_restarting_by_itself_fails_no_push(pushed: Pushed) -> None:
 
 @spec(
     CAPABILITY,
-    "A failed service's configuration restored",
-    "honk off before a failed push",
+    "A service that fails put back as it was",
+    "The proxy off before a failed push",
 )
-def test_a_honk_that_was_off_is_put_back_off(pushed: Pushed) -> None:
+def test_a_proxy_that_was_off_is_put_back_off(pushed: Pushed) -> None:
     router = pushed.router
-    router.run("/etc/init.d/honk disable && /etc/init.d/honk stop")
-    # A honk that does not come back while it starts at boot: its check
+    service, healthcheck = BACKEND.service, BACKEND.healthcheck
+    router.run(f"{service} disable && {service} stop")
+    # A proxy that does not come back while it starts at boot: its check
     # fails then, and passes once it is off again, as its own check
     # does.
     router.run(
-        f"cp {HONK.healthcheck} {HONK.healthcheck}.real && printf '%s\\n' '#!/bin/sh'"
-        f" '/etc/init.d/honk enabled || exit 0' 'exit 1' >{HONK.healthcheck}"
+        f"cp {healthcheck} {healthcheck}.real && printf '%s\\n' '#!/bin/sh'"
+        f" '{service} enabled || exit 0' 'exit 1' >{healthcheck}"
     )
-    rendered = router.run(f"sha256sum {HONK.rendered}")
+    rendered = router.run(f"sha256sum {BACKEND.rendered}")
     pushed.repository.write_proxy(PROXY_FILE, f"{PROXY_MODEL}# Pushed again.\n")
     try:
         result = pushed.push()
         _assert_put_back(result, "proxy")
-        assert router.returncode("/etc/init.d/honk enabled") != 0
-        assert router.run("pidof honk-core || true") == ""
+        assert router.returncode(f"{service} enabled") != 0
+        assert proxy_pid(router) == ""
         assert (
             _proxy_model_sha256(router)
             == hashlib.sha256(PROXY_MODEL.encode()).hexdigest()
         )
-        assert router.run(f"sha256sum {HONK.rendered}") == rendered
+        assert router.run(f"sha256sum {BACKEND.rendered}") == rendered
     finally:
         pushed.repository.discard()
         router.run(
-            f"mv {HONK.healthcheck}.real {HONK.healthcheck}"
-            " && /etc/init.d/honk enable && /etc/init.d/honk start"
+            f"mv {healthcheck}.real {healthcheck}"
+            f" && {service} enable && {service} start"
         )
         wait_proxy(router)
 
@@ -763,7 +766,7 @@ def test_lan_interface_is_the_firmware_s(pushed: Pushed) -> None:
 
 @spec(CAPABILITY, FIRMWARE_SETTINGS, "User config sets data_dir")
 def test_data_dir_is_the_firmware_s(pushed: Pushed) -> None:
-    _refused_key(pushed, "general", 'data_dir = "/etc/honk"')
+    _refused_key(pushed, "general", 'data_dir = "/root"')
 
 
 @spec(
@@ -1015,7 +1018,7 @@ def test_the_configuration_survives_an_upgrade(
     assert (
         _proxy_model_sha256(router) == hashlib.sha256(PROXY_MODEL.encode()).hexdigest()
     )
-    assert router.returncode("/etc/init.d/honk enabled") == 0
+    assert router.returncode(f"{BACKEND.service} enabled") == 0
     wait_proxy(router)
     until(
         lambda: _is_tailscale_running(router),

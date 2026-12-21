@@ -7,7 +7,7 @@ The repository lives on GitHub ([github.com/kiritantakechi/orbyt](https://github
 ## What the firmware does
 
 - **Two system slots with rollback.** The boot disk holds slots A and B. An upgrade writes only the slot that is not running and boots it on trial; a health check confirms it, or U-Boot falls back to the other slot ([docs/ab-layout.md](docs/ab-layout.md)).
-- **A datapath in eBPF.** PPPoE on the WAN with IPv6 prefix delegation; rule-based transparent proxying by honk, its direct traffic forwarded in the kernel; full-cone NAT44 by einat, with masquerade as its fallback; upload shaping with cake by qosify; software flow offloading.
+- **A datapath in eBPF.** PPPoE on the WAN with IPv6 prefix delegation; rule-based transparent proxying by sing-box or honk, one model for both and direct traffic forwarded in the kernel; full-cone NAT44 by einat, with masquerade as its fallback; upload shaping with cake by qosify; software flow offloading.
 - **Services on a USB data disk.** A Btrfs data disk with snapshots; Podman for app containers declared as Pods; SMB shares by the in-kernel ksmbd; WireGuard and Tailscale; dynamic DNS, ACME certificates and a Cloudflare Tunnel connector; a web terminal; per-device traffic; UPnP IGD, NAT-PMP and PCP; Prometheus metrics ([docs/services.md](docs/services.md)).
 - **A web interface of its own.** LuCI with the image's theme, Corona, light and dark and usable on a phone, and a LuCI app for each piece of software it drives, all in Simplified Chinese.
 - **Built for its CPUs.** Target packages build at `-O3` for each board's big.LITTLE cores, with one toolchain both boards share; GCC's warnings and UBSan builds hunt the undefined behavior that optimization turns into wrong code ([docs/optimization.md](docs/optimization.md), [docs/undefined-behavior.md](docs/undefined-behavior.md)).
@@ -43,7 +43,7 @@ Profiles, in `config/profiles`: `dev` for local builds, `ci` for the release bui
 |---|---|
 | `boards/` | One JSON description per board, checked against its schema |
 | `config/` | The configuration seeds that profiles compose, the kernel configuration overlay, the packet marks (`marks.tsv`) |
-| `feed/` | Orbyt's own OpenWrt package feed: among them the A/B tools, the data disk, release sync, metrics, honk, einat, and the LuCI apps and theme |
+| `feed/` | Orbyt's own OpenWrt package feed: among them the A/B tools, the data disk, release sync, metrics, the proxy's engine and backends, einat, and the LuCI apps and theme |
 | `files/` | Files the image adds for upstream packages: first-boot defaults, sysctl settings |
 | `patches/` | The series applied to the pinned `openwrt`, `packages` and `luci` sources, and the emulator's QEMU and Pebble patches ([docs/patches.md](docs/patches.md)) |
 | `upstream.lock` | The upstream commits every build uses, moved by the weekly bump ([docs/upstream-lock.md](docs/upstream-lock.md)) |

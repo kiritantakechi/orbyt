@@ -1,6 +1,6 @@
 """services/containers: podman on the data disk.
 
-It sits behind fw4, einat and honk like the LAN.
+It sits behind fw4, einat and the proxy like the LAN.
 
 The app Pod (orbyt_tests.services.app) runs from the test image in the
 emulated internet's registry: uhttpd serving a page of the data disk, at
@@ -26,9 +26,8 @@ from orbyt_tests.sandbox.net import DIRECT_TARGET, PROXIED_TARGET, PROXY
 from orbyt_tests.sandbox.netprobe import HTTP_PORT, PORT
 from orbyt_tests.services import app
 from orbyt_tests.services.datapath import (
+    BACKEND,
     EINAT_PORTS,
-    HONK_LAN_L2,
-    HONK_NFQUEUE_TABLE,
     hooks,
     proxy_pid,
     wait_proxy,
@@ -65,9 +64,9 @@ SCRATCH = "/var/run/concurrency"
 
 @pytest.fixture(scope="module")
 def pod(app_pod: Online, proxy: Online) -> Online:
-    """Return the router with the app Pod running and honk on.
+    """Return the router with the app Pod running and the proxy on.
 
-    Honk splits the Pod's traffic.
+    The proxy splits the Pod's traffic.
     """
     del proxy  # running for the module
     return app_pod
@@ -94,9 +93,9 @@ def _netns(router: Router) -> str:
 
 
 def _restart_proxy(router: Router) -> None:
-    """Restart honk; return once the new one serves."""
+    """Restart the proxy; return once the new process serves."""
     running = proxy_pid(router)
-    router.run("/etc/init.d/honk restart")
+    router.run(f"{BACKEND.service} restart")
     wait_proxy(router, replacing=running)
 
 
@@ -140,9 +139,9 @@ def test_pull_goes_to_the_data_disk(storage: Online, fresh_image: str) -> None:
 def test_ruleset_is_fw4_only(pod: Online, lan_host: Netns) -> None:
     del lan_host  # serving on client-a
     router = pod.router
-    # fw4's table, and honk's, a datapath component's.
+    # fw4's table, and the proxy's, a datapath component's.
     tables = set(router.run("nft list tables").splitlines())
-    assert tables == {"table inet fw4", f"table {HONK_NFQUEUE_TABLE}"}
+    assert tables == {"table inet fw4", f"table {BACKEND.table}"}
     ruleset = router.run("nft list ruleset")
     assert "netavark" not in ruleset
     assert "chain forward_podman" in ruleset
@@ -202,29 +201,29 @@ def test_a_container_port_is_exposed_on_the_wan(pod: Online) -> None:
 
 @spec(
     CAPABILITY,
-    "Container traffic uses the transparent proxy",
+    "Containers behind the transparent proxy",
     "Container reaches a proxied target",
 )
 def test_container_reaches_a_proxied_target(pod: Online) -> None:
-    assert hooks(pod.router, "podman0") == HONK_LAN_L2
+    assert hooks(pod.router, "podman0") == BACKEND.lan_bridge
     assert _from_container(pod, PROXIED_TARGET[0])["address"] == PROXY[0]
     assert _from_container(pod, DIRECT_TARGET[0])["address"] == pod.wan_address
 
 
 @spec(
     CAPABILITY,
-    "Container traffic uses the transparent proxy",
-    "honk restarts beside the Pods",
+    "Containers behind the transparent proxy",
+    "The proxy restarts beside the Pods",
 )
-def test_honk_restarts_beside_the_pods(pod: Online) -> None:
+def test_the_proxy_restarts_beside_the_pods(pod: Online) -> None:
     router = pod.router
     app.wait_running(router)
-    # Registered before honk started (the module's fixtures start it
-    # second).
+    # Registered before the proxy started (the module's fixtures start
+    # it second).
     before = _netns(router)
     _restart_proxy(router)
     assert router.returncode(f"test -e {before}") == 0, router.run("ls -la /run/netns")
-    # A restarted Pod registers its next one while honk runs.
+    # A restarted Pod registers its next one while the proxy runs.
     router.run(f"podman pod restart {app.POD}", timeout=app.START_TIMEOUT)
     app.wait_running(router)
     during = _netns(router)

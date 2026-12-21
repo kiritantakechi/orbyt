@@ -65,8 +65,8 @@ QOSIFY_CLSACT = frozendict(
         "clsact/egress": ["qosify_egress_ip"],
     }
 )
-# pppoe-wan's programs in run order while honk is off: einat's first,
-# then qosify's.
+# pppoe-wan's programs in run order while the proxy is off: einat's
+# first, then qosify's.
 WAN = frozendict({hook: [*EINAT[hook], *QOSIFY[hook]] for hook in EINAT})
 # einat's public ports (its UCI default).
 EINAT_PORTS = range(20000, 30000)
@@ -312,6 +312,14 @@ class Backend:
     # that shows its datapath, for a failed wait's notes.
     left: str
     shown: str
+    # Its programs on the tc hooks: of a bridge of the LAN side (br-lan,
+    # podman0), of a device of it without Ethernet headers (tailscale0,
+    # wg0), and of the WAN. sing-box puts none anywhere.
+    lan_bridge: Mapping[str, list[str]]
+    lan_tunnel: Mapping[str, list[str]]
+    wan: Mapping[str, list[str]]
+    # Its own nftables table.
+    table: str
     # The lifelines it tells by their processes or their users: sing-box
     # tells the DHCP clients by their ports alone (sing-box-backend D3).
     lifelines: tuple[str, ...]
@@ -358,6 +366,10 @@ HONK = Backend(
     ),
     left=HONK_PROGRAMS_LEFT,
     shown="bpftool net show",
+    lan_bridge=HONK_LAN_L2,
+    lan_tunnel=HONK_LAN_L3,
+    wan=HONK_WAN,
+    table=HONK_NFQUEUE_TABLE,
     lifelines=LIFELINES,
     ready=_honk_ready,
     web_ui="/ui/",
@@ -376,22 +388,26 @@ SING_BOX = Backend(
     ),
     left=SING_BOX_LEFT,
     shown=f"ip link show dev {SING_BOX_TUN}; nft list tables; ip rule show; true",
+    lan_bridge=frozendict(),
+    lan_tunnel=frozendict(),
+    wan=frozendict(),
+    table=SING_BOX_TABLE,
     lifelines=("ntpd", "dnsmasq", "tailscaled", "cloudflared"),
     ready=_sing_box_ready,
     web_ui="/dashboard/",
 )
-BACKENDS = frozendict({backend.name: backend for backend in (HONK, SING_BOX)})
+BACKENDS = frozendict({backend.name: backend for backend in (SING_BOX, HONK)})
 # The variable that names the backend under test: CI's proxy suite runs
-# the proxy's modules against sing-box, every other suite against honk.
+# the proxy's tests against honk, every other suite against sing-box.
 BACKEND_ENV = "ORBYT_PROXY_BACKEND"
 
 
 def backend_under_test(environ: Mapping[str, str] = os.environ) -> Backend:
     """Return the backend $ORBYT_PROXY_BACKEND names.
 
-    That is honk where it names none.
+    That is sing-box, the router's default, where it names none.
     """
-    name = environ.get(BACKEND_ENV) or HONK.name
+    name = environ.get(BACKEND_ENV) or SING_BOX.name
     try:
         return BACKENDS[name]
     except KeyError:
@@ -574,11 +590,11 @@ def proxy_pid(router: Router) -> str:
 def wan_datapath(router: Router) -> tuple[Mapping[str, list[str]], ...]:
     """Return what pppoe-wan should hold now.
 
-    That is einat's and qosify's programs, and honk's WAN programs while
-    honk runs: sing-box puts none there.
+    That is einat's and qosify's programs, and the backend's while it
+    runs.
     """
-    if BACKEND is HONK and proxy_pid(router):
-        return (EINAT, QOSIFY, HONK_WAN)
+    if proxy_pid(router):
+        return (EINAT, QOSIFY, BACKEND.wan)
     return (EINAT, QOSIFY)
 
 
@@ -877,9 +893,9 @@ class Online:
 
         The old session has ended.
 
-        ``recovery`` is then how long einat, qosify and a running honk
-        took to attach to the new pppoe-wan (wan_datapath), counted from
-        the session coming up.
+        ``recovery`` is then how long einat, qosify and the running
+        backend took to attach to the new pppoe-wan (wan_datapath),
+        counted from the session coming up.
         """
         previous = self.session
         self.session = _wait_session(self.router, self.isp, previous)
@@ -889,10 +905,10 @@ class Online:
     def wait_datapath(self) -> None:
         """Wait until the datapath and the LAN clients are up.
 
-        That is einat and qosify on pppoe-wan, and honk's WAN programs
-        while honk runs, the delegated prefix and wan6's address from
-        the ISP's advertisement, held WAN6_STEADY s, the handlers of the
-        interface events done, and the LAN clients.
+        That is einat and qosify on pppoe-wan, and the backend's WAN
+        programs while it runs, the delegated prefix and wan6's address
+        from the ISP's advertisement, held WAN6_STEADY s, the handlers
+        of the interface events done, and the LAN clients.
         """
         start = time.monotonic()
         until(
@@ -900,7 +916,7 @@ class Online:
                 hooks(self.router, WAN_DEVICE), *wan_datapath(self.router)
             ),
             timeout=ONLINE_TIMEOUT,
-            what="einat, qosify and a running honk on pppoe-wan",
+            what="einat, qosify and the running backend on pppoe-wan",
             notes=lambda: [
                 f"{WAN_DEVICE} holds {hooks(self.router, WAN_DEVICE)}",
                 self.router.run(WAN_STATE),
@@ -1145,9 +1161,9 @@ def proxy_rendered(router: Router, model: str | Mapping[str, str]) -> str:
 def honk_start_raw(router: Router, config: str) -> None:
     """Run honk with ``config``, written on the router, and no model.
 
-    As LuCI's editor writes it: the engine renders nothing while the
-    model's directory holds no model. Enable and restart honk, and wait
-    for the restarted honk.
+    Without a model honk's start renders nothing, and honk runs the
+    configuration that is there. Enable and restart honk, and wait for
+    the restarted honk.
     """
     running = proxy_pid(router)
     router.run(

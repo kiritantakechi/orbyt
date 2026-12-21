@@ -18,6 +18,7 @@ from orbyt_tests.device.paths import (
 from orbyt_tests.device.router import BOOT_ID, marked
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox.net import WAN_DEVICE
+from orbyt_tests.services.datapath import BACKENDS
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -53,9 +54,10 @@ MOVED_WEB = frozendict({"listen_http": 20080, "listen_https": 20443})
 # Every registered check, as the health check runs them, whatever each
 # answers.
 EVERY_CHECK = f'for check in {HEALTH_CHECKS}/*; do "$check" || :; done'
-# honk's test of the WAN, which the release sync waits on (honk.sh).
-HONK_HOLDS_THE_WAN = (
-    '. /lib/functions/honk.sh && { honk_holds "$(honk_wan)" wan || :; }'
+# Each backend's test of its datapath, one of which the release sync
+# waits on (orbyt_proxy_holds), whatever it answers.
+EVERY_DATAPATH = "; ".join(
+    f"{backend.service} holds || :" for backend in BACKENDS.values()
 )
 # What the kernel's request for a device's module names: netdev-<name>.
 DEVICE_MODULE = "netdev-"
@@ -360,7 +362,7 @@ def test_the_checks_ask_for_no_module_without_the_wan(router: Router) -> None:
     )
     with router.module_requests() as requested:
         router.run(marked(CHECKS, EVERY_CHECK))
-        router.run(marked(CHECKS, HONK_HOLDS_THE_WAN))
+        router.run(marked(CHECKS, EVERY_DATAPATH))
         router.run(marked(SURELY_ASKS, f"ip link show dev {WAN_DEVICE} || :"))
         requests = requested()
     assert any(request.was_asked_by(SURELY_ASKS) for request in requests), requests

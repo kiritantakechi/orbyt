@@ -42,7 +42,7 @@ const PODS = '/mnt/data/containers/pods';
 const ENGINE = '/usr/bin/orbyt-proxy';
 const MODEL = '/etc/orbyt-proxy';
 const SUBSCRIPTIONS = '/etc/orbyt-proxy-cache';
-const BACKENDS = [ 'honk', 'sing-box' ];
+const BACKENDS = [ 'sing-box', 'honk' ];
 const KSMBD_CONF = '/var/etc/ksmbd/ksmbd.conf';
 // The user and group id of every share user.
 const SHARE_ID = '1000';
@@ -142,40 +142,20 @@ function dry_run(name) {
 	return sort(lsdir(`${copy}/changes`) ?? []);
 }
 
-// backend(): the proxy's backend, which /etc/config/orbyt-proxy selects:
-// honk without one.
+// backend(): the proxy's backend, which /etc/config/orbyt-proxy selects: the
+// default, the first, without one.
 function backend() {
-	return cursor().get('orbyt-proxy', 'proxy', 'backend') ?? 'honk';
-}
-
-// backend_config(name): the file the backend's service runs it with, which the
-// engine renders.
-function backend_config(name) {
-	return name == 'honk'
-		? cursor().get('honk', 'config', 'config_file') ?? '/etc/honk/config.dae'
-		: `/etc/${name}/config.json`;
-}
-
-// backends(): the backends this router has.
-function backends() {
-	return filter(BACKENDS, (name) => stat(`/etc/init.d/${name}`));
+	return cursor().get('orbyt-proxy', 'proxy', 'backend') ?? BACKENDS[0];
 }
 
 // validate(): the validate command: fails, naming why, unless the engine, the
 // proxy's backend and uci would take every service's new files as they are.
 function validate() {
-	if (stat(`${NEW}/proxy`)) {
-		let name = backend();
-
-		if (!stat(ENGINE) || !stat(`/etc/init.d/${name}`))
-			fail(`proxy: this router has no proxy engine or no ${name}; upgrade its firmware first`);
-
-		// Rendered with the subscriptions as last fetched, beside the push's
-		// copy: the engine writes it once the backend's check passes.
-		if (!run(`${ENGINE} --model ${quoted(`${NEW}/proxy`)} --backend ${quoted(name)}` +
-			` --output ${quoted(`${PUSH}/proxy-check/${basename(backend_config(name))}`)} render`))
-			fail(`proxy: the model does not render for ${name}`);
-	}
+	// The model rendered with the subscriptions as last fetched, beside the
+	// push's copy: the engine writes it once the backend's check passes.
+	if (stat(`${NEW}/proxy`) && !run(`${ENGINE} --model ${quoted(`${NEW}/proxy`)}` +
+		` --output ${quoted(`${PUSH}/proxy-check/rendered`)} render`))
+		fail(`proxy: the model does not render for ${backend()}`);
 
 	for (let name in services()) {
 		for (let package in dry_run(name)) {
@@ -359,9 +339,9 @@ function write(name) {
 			failed('proxy: a subscription could not be fetched; its last good copy stays');
 
 		let selected = backend();
-		let others = filter(backends(), (other) => other != selected);
+		let others = filter(BACKENDS, (other) => other != selected);
 
-		return (run(`${ENGINE} --backend ${quoted(selected)} --output ${quoted(backend_config(selected))} render`) &&
+		return (run(`${ENGINE} render`) &&
 			run(`/etc/init.d/${selected} enable`) &&
 			length(filter(others, (other) => !run(`/etc/init.d/${other} disable`))) == 0) ||
 			failed(`proxy: cannot render ${selected}'s configuration and switch the proxy to it`);
@@ -417,8 +397,8 @@ function reload(name) {
 		// one on and the other off, and putting back a router where the
 		// proxy was off stops it again. The backends that stay off stop
 		// first, so that two never run at once.
-		let enabled = filter(backends(), (each) => run(`/etc/init.d/${each} enabled`));
-		let stopped = filter(backends(), (each) => !(each in enabled) && !run(`/etc/init.d/${each} stop`));
+		let enabled = filter(BACKENDS, (each) => run(`/etc/init.d/${each} enabled`));
+		let stopped = filter(BACKENDS, (each) => !(each in enabled) && !run(`/etc/init.d/${each} stop`));
 		let restarted = filter(enabled, (each) => !run(`/etc/init.d/${each} restart`));
 
 		return length(stopped) + length(restarted) == 0;
@@ -558,7 +538,7 @@ function sharing() {
 function back(name) {
 	switch (name) {
 	case 'proxy':
-		return length(filter(backends(),
+		return length(filter(BACKENDS,
 			(each) => system(`/etc/healthcheck.d/50-${each} >/dev/null 2>&1`) != 0)) == 0;
 
 	case 'network':

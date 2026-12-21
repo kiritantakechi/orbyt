@@ -25,6 +25,7 @@ from orbyt_tests.model.image import DEFAULT_HOSTNAME
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox.net import ROUTER_ADDRESS
 from orbyt_tests.sandbox.oci import extract_root
+from orbyt_tests.services.datapath import BACKEND
 
 if TYPE_CHECKING:
     from collections.abc import Collection
@@ -306,9 +307,9 @@ def _listening(router: Router, pids: Collection[int] | None = None) -> frozenset
     every address or on an address a device holds. A device made again
     has another link-local address, as podman's bridge and a Pod's veth
     have when the Pod starts again: the device is what stays. A socket
-    on an address that went with its device, as honk's dae0 goes while
-    honk starts again, listens on nothing, and no daemon started again
-    can bind it (general-tests D1, D4).
+    on an address that went with its device, as the proxy's own goes
+    while the proxy starts again, listens on nothing, and no daemon
+    started again can bind it (general-tests D1, D4).
     """
     devices = parse_devices(router.run(ADDRESSES))
     return frozenset(
@@ -420,7 +421,7 @@ def _kill(router: Router, name: str) -> None:
 def test_every_service_is_started_again_when_killed(
     app_pod: Online, proxy: Online, subtests: pytest.Subtests
 ) -> None:
-    del proxy  # honk runs, as on a router in use
+    del proxy  # it runs, as on a router in use
     router = app_pod.router
     running = [
         f"{service}/{name}"
@@ -432,7 +433,7 @@ def test_every_service_is_started_again_when_killed(
     # shares, whatever their init scripts name their instances, and the
     # log on the data disk among them.
     services = {name.partition("/")[0] for name in running}
-    assert {"honk", "ksmbd"} <= services, running
+    assert {BACKEND.name, "ksmbd"} <= services, running
     assert "log/logfile" in running, running
     for name in running:
         if name not in NOT_KILLED:

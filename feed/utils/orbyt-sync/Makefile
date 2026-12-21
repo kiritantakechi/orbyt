@@ -19,9 +19,9 @@ endef
 
 define Package/orbyt-sync/description
   The device side of r4s-release-pipeline (D4): orbyt-sync fetches the newest
-  release into /mnt/data/repo, with the router's own traffic, which honk routes
-  by its rules, and activates it only once its signed manifest, its files and
-  its package indexes verify. apk installs from that repository; orbyt-update
+  release into /mnt/data/repo, with the router's own traffic, which the proxy
+  routes by its rules, and activates it only once its signed manifest, its files
+  and its package indexes verify. apk installs from that repository; orbyt-update
   upgrades to its image.
 endef
 

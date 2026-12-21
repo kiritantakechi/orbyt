@@ -3,9 +3,10 @@
 The module's router counts as the image configures it, with the
 transparent proxy running, as it does on a router in use: a LAN
 client's transfers of a set size against the emulated internet are read
-back from the counts LuCI's page shows. What the proxy takes is not
-counted, the limit the capability states: the test of it holds that
-limit to what the documentation says of it.
+back from the counts LuCI's page shows. What the proxy takes is counted
+for its device under sing-box and for no one under honk, the limit the
+capability states: a test of each backend alone (``proxy_backend``)
+holds the counts to what the documentation says of them.
 """
 
 import json
@@ -19,8 +20,10 @@ from orbyt_tests import spec
 from orbyt_tests.sandbox.net import DIRECT_TARGET, LAN_PREFIX, PROXIED_TARGET, PROXY
 from orbyt_tests.services import accounting
 from orbyt_tests.services.accounting import Count, Transfer
+from orbyt_tests.services.datapath import HONK, SING_BOX
 
 if TYPE_CHECKING:
+    from orbyt_tests.device.router import Router
     from orbyt_tests.services.datapath import Online
 
 CAPABILITY = "services/traffic-accounting"
@@ -90,24 +93,58 @@ def test_an_upload_is_counted(counted: Online) -> None:
     assert more.received < moved.received * ELSE, (moved, more)
 
 
-@spec(
-    CAPABILITY,
-    "What the proxy takes counted for no one",
-    "A download through the proxy",
-)
-def test_a_proxied_download_is_counted_for_no_one(counted: Online) -> None:
-    router, client = counted.router, counted.client()
-    address = counted.addresses()[0]
+def _download_through_the_proxy(counted: Online) -> int:
+    """Download over IPv4 through the proxy; return the bytes."""
+    client = counted.client()
     assert client.probe("tcp", PROXIED_TARGET[0])["address"] == PROXY[0]
     # The LAN's own subnets are what is counted: the router's address
     # on the WAN, which the proxy's connections leave from, is no
     # device wherever the ISP puts it.
-    _, command = accounting.wait_running(router)
+    _, command = accounting.wait_running(counted.router)
     over_ipv4 = {net for net in accounting.subnets(command) if ":" not in net}
     assert over_ipv4 == {LAN_PREFIX}
-    before = accounting.counts(router)
-    size = accounting.download(client, PROXIED_TARGET[0], address)
+    size = accounting.download(client, PROXIED_TARGET[0], counted.addresses()[0])
     assert size == accounting.SIZE
+    return size
+
+
+def _most_elsewhere(router: Router, address: str, before: dict[str, Count]) -> int:
+    """Return the most bytes any entry but ``address``'s gained."""
+    gained = [
+        now.since(before.get(other, Count()))
+        for other, now in accounting.counts(router).items()
+        if other != address
+    ]
+    return max((max(count.received, count.sent) for count in gained), default=0)
+
+
+@pytest.mark.proxy_backend(SING_BOX.name)
+@spec(
+    CAPABILITY,
+    "What the proxy takes counted for no other device",
+    "A download through sing-box",
+)
+def test_a_download_through_sing_box_is_its_device_s(counted: Online) -> None:
+    router, address = counted.router, counted.addresses()[0]
+    before = accounting.counts(router)
+    size = _download_through_the_proxy(counted)
+    more = accounting.wait_counted(router, address, before, least=Count(received=size))
+    assert Transfer(sent=size, received=size).holds(more.received), (size, more)
+    # Once: the proxy's own connection for it is no device's.
+    assert _most_elsewhere(router, address, before) < size * ELSE
+
+
+@pytest.mark.proxy_backend(HONK.name)
+@spec(
+    CAPABILITY,
+    "What the proxy takes counted for no other device",
+    "A download through honk",
+)
+def test_a_download_through_honk_is_no_one_s(counted: Online) -> None:
+    router, client = counted.router, counted.client()
+    address = counted.addresses()[0]
+    before = accounting.counts(router)
+    size = _download_through_the_proxy(counted)
     ended = time.monotonic()
     # A direct transfer after it, and a refresh: the counts are then
     # current for everything the daemon sees.
@@ -116,16 +153,13 @@ def test_a_proxied_download_is_counted_for_no_one(counted: Online) -> None:
     ).received
     accounting.wait_counted(router, address, before, least=Count(received=mark))
     accounting.wait_refreshed(ended)
-    after = accounting.counts(router)
     # The device has the direct transfer's bytes and not the proxied
     # one's: the limit the capability states. A count here that holds
     # both says the limit is gone, and the specification with it.
-    own = after[address].since(before.get(address, Count()))
+    own = accounting.counts(router)[address].since(before.get(address, Count()))
     assert mark <= own.received < size * ELSE, (size, own)
     # And no other entry took them: not the router's, not a device's.
-    for other in after.keys() - {address}:
-        grown = after[other].since(before.get(other, Count()))
-        assert max(grown.received, grown.sent) < size * ELSE, (other, grown)
+    assert _most_elsewhere(router, address, before) < size * ELSE
 
 
 @spec(CAPABILITY, "Accounting resumes after its daemon ends", "The daemon killed")

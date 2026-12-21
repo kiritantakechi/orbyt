@@ -39,14 +39,21 @@ if TYPE_CHECKING:
 
 CAPABILITY = "build/ci"
 # The proxy's backends, and the proxy's tests, which run against each
-# (sing-box-backend D9): whole modules, and the data disk's tests of the
-# proxy's state.
-HONK = "honk"
+# (sing-box-default D3): whole modules, and the tests of what the
+# services and the data disk have to do with the proxy.
 SING_BOX = "sing-box"
+HONK = "honk"
 PROXY_TESTS = (
     "network/test_dns.py",
     "network/test_proxy_engine.py",
+    "network/test_tc_hook_order.py",
     "network/test_transparent_proxy.py",
+    "services/test_containers.py::test_container_reaches_a_proxied_target",
+    "services/test_containers.py::test_the_proxy_restarts_beside_the_pods",
+    "services/test_file_sharing.py::test_the_router_is_announced_beside_the_proxy",
+    "services/test_traffic_accounting.py::test_a_download_through_honk_is_no_one_s",
+    "services/test_vpn.py::test_tailnet_is_split_by_the_proxy",
+    "services/test_vpn.py::test_wireguard_is_split_by_the_proxy",
     "storage/test_data_disk.py::test_a_proxy_stopped_as_the_disk_goes_stays_stopped",
     "storage/test_data_disk.py::test_the_proxy_keeps_its_state_in_ram_without_the_data_disk",
     "storage/test_data_disk.py::test_the_proxy_s_state_follows_the_data_disk",
@@ -721,11 +728,10 @@ def _selections(path: str) -> list[str]:
 def _selected() -> Counter[tuple[str, str]]:
     """Return how often each module or test runs against each backend.
 
-    A suite runs the proxy's tests against honk unless it names another
-    backend.
+    A suite runs against sing-box unless it names another backend.
     """
     return Counter(
-        (selection, suite.get("backend", HONK))
+        (selection, suite.get("backend", SING_BOX))
         for suite in _suites()
         for path in suite["paths"].split()
         for selection in _selections(path)
@@ -739,8 +745,10 @@ def test_every_test_module_runs_in_one_job() -> None:
         module.relative_to(TESTS_DIR).as_posix()
         for module in TESTS_DIR.glob("*/test_*.py")
     }
-    under_honk = {selection for selection, backend in selected if backend == HONK}
-    assert sorted(modules - under_honk) == [], "test modules no suite runs"
+    under_sing_box = {
+        selection for selection, backend in selected if backend == SING_BOX
+    }
+    assert sorted(modules - under_sing_box) == [], "test modules no suite runs"
     # Twice: a selection two suites make, or a test whose whole module
     # runs against the same backend.
     assert (
@@ -764,14 +772,12 @@ def test_every_test_module_runs_in_one_job() -> None:
 )
 def test_the_proxy_s_tests_run_against_each_backend() -> None:
     selected = _selected()
-    under_sing_box = sorted(
-        selection for selection, backend in selected if backend == SING_BOX
-    )
-    assert under_sing_box == sorted(PROXY_TESTS)
-    assert {backend for _, backend in selected} == {HONK, SING_BOX}
+    under_honk = sorted(selection for selection, backend in selected if backend == HONK)
+    assert under_honk == sorted(PROXY_TESTS)
+    assert {backend for _, backend in selected} == {SING_BOX, HONK}
     # The job hands each suite's backend to the tests.
     env = _workflow()["jobs"]["system-test"]["env"]
-    assert env["ORBYT_PROXY_BACKEND"] == "${{ matrix.suite.backend || 'honk' }}"
+    assert env["ORBYT_PROXY_BACKEND"] == "${{ matrix.suite.backend || 'sing-box' }}"
 
 
 RESULTS = ("success", "failure", "cancelled", "skipped")

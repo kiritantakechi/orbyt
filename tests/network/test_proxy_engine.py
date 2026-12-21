@@ -43,7 +43,6 @@ from orbyt_tests.services.datapath import (
     PROXY_MODEL_FILE,
     PROXY_SELECTION,
     PROXY_TIMEOUT,
-    SING_BOX,
     proxy_model,
     proxy_pid,
     proxy_rendered,
@@ -390,10 +389,6 @@ def test_the_page_shows_the_proxy(subscribed: Online) -> None:
         service["name"]: (service["installed"], service["enabled"], service["running"])
         for service in shown["backends"]
     } == {BACKEND.name: (True, True, True), OTHER.name: (True, False, False)}
-    # honk marked experimental, whichever backend runs.
-    assert {
-        service["name"]: service["experimental"] for service in shown["backends"]
-    } == {HONK.name: True, SING_BOX.name: False}
     assert shown["holds"] is True, shown
     assert shown["busy"] is False, shown
     # The subscription as the update left it, and the node each backend

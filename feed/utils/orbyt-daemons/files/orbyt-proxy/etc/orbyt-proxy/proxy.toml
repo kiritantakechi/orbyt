@@ -3,12 +3,13 @@
 # subscriptions and nodes go there, never into the image; config-push installs
 # that copy in /etc/orbyt-proxy, where every *.toml is read in name order.
 #
-# orbyt-proxy renders honk's configuration from it whenever honk starts or
-# reloads, and every hour after fetching the subscriptions that are due. The
-# firmware's own part is not here: the interfaces honk binds, its data
-# directory, its DNS listener (127.0.0.1:5353, which dnsmasq asks first), the
-# native API's token mode, and the rules before these that send DNS to a
-# private address to its server and the router's lifelines direct.
+# orbyt-proxy renders the configuration of the proxy's backend, sing-box or
+# honk, from it whenever the backend starts or reloads, and every hour after
+# fetching the subscriptions that are due. The firmware's own part is not here:
+# the interfaces the backend takes, its data directory, its DNS listener
+# (127.0.0.1:5353, which dnsmasq asks first), its API's token mode, and the
+# rules before these that send DNS to a private address to its server and the
+# router's lifelines direct.
 #
 # As it is, with no node, everything goes direct, in the kernel. The commented
 # lines split traffic for the mainland once a subscription or a node is there.

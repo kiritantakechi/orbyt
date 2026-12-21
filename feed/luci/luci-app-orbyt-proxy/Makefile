@@ -1,5 +1,5 @@
 # luci-app-orbyt-proxy: the proxy's page in the web interface (proxy-page D1):
-# its backend, honk or sing-box, the model's subscriptions and the nodes each
+# its backend, sing-box or honk, the model's subscriptions and the nodes each
 # backend leaves out, the service's start, stop and start at boot, an update
 # of every subscription, and the switch between the backends, through
 # orbyt-proxy and an rpcd backend of fixed operations. Each backend's own web

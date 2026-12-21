@@ -9,7 +9,7 @@
 //! and the cached ones, and writes the backend's configuration with each
 //! group's nodes named one by one (D3); `update`, which cron runs every hour,
 //! does both and reloads a running backend whose configuration changed; `use`
-//! switches the proxy between honk and sing-box (sing-box-backend D2);
+//! switches the proxy between sing-box and honk (sing-box-backend D2);
 //! `status` prints what the proxy's page shows (proxy-page D2). It is a
 //! command, not a daemon: one run, one request after another, and of the
 //! runs that write, one at a time.
