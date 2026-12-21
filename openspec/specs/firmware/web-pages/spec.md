@@ -59,6 +59,13 @@ The image's own pages SHALL come as LuCI apps built as LuCI's own are: one packa
 - **WHEN** the image's feed of LuCI apps is read
 - **THEN** each app is named after one software, its menu entries, access grant, backend, views and catalogue carry that name, and none of its files names another app's module, backend or grant
 
+### Requirement: A menu in one case
+Every entry of the image's web interface menu, those of its own apps and those of the apps it takes from LuCI and its feeds, SHALL start with a capital letter, as LuCI's own do: a page named after its software, such as Tailscale, takes the name with a capital, and a page named after a daemon may take the name of what it does instead, as qosify's takes QoS.
+
+#### Scenario: The menu's entries
+- **WHEN** the menu entries the image installs are read
+- **THEN** each title starts with a capital letter or a character that has no case
+
 ### Requirement: Every operation of the pages tested
 Every operation an app's grant names SHALL have a system test that calls it as the app's pages call it, with a logged-in administrator's session.
 
