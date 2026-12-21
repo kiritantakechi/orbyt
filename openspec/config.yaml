@@ -26,7 +26,7 @@ rules:
     - "Decisions are numbered D1, D2 and so on, each under a `### Dn. <title>` heading. Code, comments and documents cite one as `<change> Dn`, so a decision keeps its number once cited."
   tasks:
     - "Group tasks under `## N. <title> (design Dn)` headings naming the decisions they carry out; end each group with an indented `Verify:` paragraph naming the command, test or CI suite that shows it done."
-    - "The last group is Verification: CI on the branch, every suite on both boards, and the run's row in docs/ci.md."
+    - "The last group is Verification: CI on the branch, every suite on both boards, with the run's number once it passed."
 
 # Advice for applying and archiving a change.
 operations:
@@ -36,7 +36,7 @@ operations:
       - "Push once a group is done: every push to a pull request with code starts a build of three to five hours and cancels the one before."
   archive:
     guidance:
-      - "Archive a change once CI has passed every job on its branch, the run recorded in docs/ci.md."
+      - "Archive a change once CI has passed every job on its branch, the run recorded in its tasks."
       - "openspec archive appends ADDED requirements at the end of a spec: move each next to the requirements it belongs with."
 
 # Checks the OpenSpec skills run at a workflow's hooks.
