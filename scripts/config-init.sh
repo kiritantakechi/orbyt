@@ -37,14 +37,11 @@ if [ ! -f "${key}" ]; then
 	(umask 077 && age-keygen -pq -o "${key}" 2>/dev/null)
 	info "new age key in ${key}: back it up offline (docs/ops.md)"
 fi
-# The recipient of the file's first post-quantum key; of its first key when it
-# holds none, named as a key to move (age-post-quantum D2).
+# The recipient of the file's first post-quantum key (age-post-quantum D2).
 recipients=$(age-keygen -y "${key}")
 recipient=$(printf '%s\n' "${recipients}" | awk '/^age1pq1/ { print; exit }')
-if [ -z "${recipient}" ]; then
-	recipient=$(printf '%s\n' "${recipients}" | awk 'NR == 1')
-	info "${key} holds no post-quantum key: the secrets are encrypted to X25519 alone until they move to one (docs/ops.md)"
-fi
+[ -n "${recipient}" ] ||
+	die "${key} holds no post-quantum key: make one beside it with age-keygen -pq -o, and append its lines (docs/ops.md)"
 
 mkdir -p "${repo}/pods" "${repo}/proxy"
 cp -R "${skeleton}/secrets" "${skeleton}/uci" "${repo}/"

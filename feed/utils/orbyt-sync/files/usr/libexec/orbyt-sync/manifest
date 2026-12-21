@@ -10,8 +10,7 @@
 // lists nothing ever verifies. admit fails unless the router may take the
 // release: one of a channel it follows (stable takes stable releases alone,
 // candidate takes either) and none older than the current release, whose
-// manifest is the last argument when there is one. A current release signed
-// before releases named their channel and sequence sets no floor.
+// manifest is the last argument when there is one.
 'use strict';
 
 import { readfile } from 'fs';
@@ -39,14 +38,14 @@ function load(path) {
 	}
 }
 
-// release(manifest): the release the manifest was signed as, its channel and
-// sequence, or null.
-function release(manifest) {
+// release(path, manifest): the release the manifest at path was signed as, its
+// channel and sequence.
+function release(path, manifest) {
 	let stamp = manifest?.release;
 	let valid = type(stamp) == 'object' && stamp.channel in CHANNELS &&
 		type(stamp.sequence) == 'int' && stamp.sequence >= 1;
 
-	return valid ? stamp : null;
+	return valid ? stamp : fail(`${path} names no release: a channel and a sequence`);
 }
 
 let command = ARGV[0], path = ARGV[1], device = ARGV[2];
@@ -67,9 +66,8 @@ if (command == 'admit') {
 	if (!(channel in CHANNELS))
 		fail(`unknown channel ${channel}`);
 
-	let offered = release(manifest) ??
-		fail(`${path} names no release: a channel and a sequence`);
-	let current = length(ARGV) == 5 ? release(load(ARGV[4])) : null;
+	let offered = release(path, manifest);
+	let current = length(ARGV) == 5 ? release(ARGV[4], load(ARGV[4])) : null;
 
 	if (!(offered.channel in CHANNELS[channel]))
 		fail(`${path} is of a ${offered.channel} release, which the ${channel} channel does not take`);

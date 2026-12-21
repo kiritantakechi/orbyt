@@ -1,8 +1,7 @@
 # Pinned upstream sources. One repository per line:
-#   <name> <git-url> <commit-sha> <commit-epoch> <bump>
-# The openwrt commit epoch is the build's SOURCE_DATE_EPOCH. <bump> is weekly
-# for a source the weekly bump moves, reviewed for one that moves only by hand,
-# after a review of its changes (see docs/upstream-lock.md).
-openwrt     https://github.com/openwrt/openwrt.git               b7c1f5ff98dab632d84acb2352d1c5729adc24a3 1797276652 weekly
-packages    https://github.com/openwrt/packages.git              81fa527d63440867c65a8ab7508ea758a835757f 1797275916 weekly
-luci        https://github.com/openwrt/luci.git                  cd08d96348ba4e44d9a94070caa0ba0ddace3e5e 1797275966 weekly
+#   <name> <git-url> <commit-sha> <commit-epoch>
+# The openwrt commit epoch is the build's SOURCE_DATE_EPOCH. The weekly bump
+# moves them all (see docs/upstream-lock.md).
+openwrt     https://github.com/openwrt/openwrt.git               b7c1f5ff98dab632d84acb2352d1c5729adc24a3 1797276652
+packages    https://github.com/openwrt/packages.git              81fa527d63440867c65a8ab7508ea758a835757f 1797275916
+luci        https://github.com/openwrt/luci.git                  cd08d96348ba4e44d9a94070caa0ba0ddace3e5e 1797275966

@@ -33,7 +33,6 @@ THEME_DIR = FEED_DIR / "luci" / "luci-theme-corona"
 EXCEPTIONS = Path(__file__).with_name("web-theme-exceptions.toml")
 THEME = "/luci-static/corona"
 STOCK = "/luci-static/bootstrap"
-DEFAULTS = "/rom/etc/uci-defaults/31_luci-theme-corona"
 # What loads a resource, in markup, in a stylesheet and in a script,
 # when it names another host: a scheme's // or a scheme-relative //.
 # Links (<a href>) load nothing.
@@ -142,7 +141,7 @@ def _login(router: Router) -> str:
     return cookie.split(";", 1)[0]
 
 
-@spec(CAPABILITY, "The image's own theme by default", "Fresh install")
+@spec(CAPABILITY, "The image's own theme on a fresh install", "Fresh install")
 def test_a_fresh_install_uses_the_theme(router: Router) -> None:
     assert router.run("uci get luci.main.mediaurlbase") == THEME
     _, page = router.http("/cgi-bin/luci/")
@@ -150,22 +149,8 @@ def test_a_fresh_install_uses_the_theme(router: Router) -> None:
 
 
 @spec(
-    CAPABILITY, "The image's own theme by default", "An upgrade that brings the theme"
-)
-def test_an_upgrade_that_brings_the_theme_makes_it_the_default(router: Router) -> None:
-    # A configuration kept from an image without the theme: the stock
-    # theme chosen, the image's unknown. The first boot of the new image
-    # runs its uci-defaults.
-    router.run(
-        f"uci -q delete luci.themes.Corona; uci set luci.main.mediaurlbase={STOCK}"
-        f" && uci commit luci && sh {DEFAULTS}"
-    )
-    assert router.run("uci get luci.main.mediaurlbase") == THEME
-
-
-@spec(
     CAPABILITY,
-    "The image's own theme by default",
+    "The image's own theme on a fresh install",
     "An administrator's choice across an upgrade",
 )
 def test_an_administrators_theme_survives_an_upgrade(

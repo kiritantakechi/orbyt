@@ -77,8 +77,6 @@ tagged=$(mktemp)
 trap 'rm -rf "${REPO:?}/.incoming"/* "${REPO:?}/.verified" "${tagged}"' EXIT
 
 mkdir -p "${REPO}/.incoming" "${REPO}/releases"
-# The root of the container earlier releases fetched in.
-rm -rf "${REPO:?}/.root"
 # No request leaves before the datapath that routes it: while the proxy is on,
 # the first waits for its backend to hold the router's traffic (honk's programs
 # on the WAN, which honk binds once the default route is there; sing-box's TUN

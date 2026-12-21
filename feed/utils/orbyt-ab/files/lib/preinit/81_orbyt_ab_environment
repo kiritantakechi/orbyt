@@ -1,68 +1,35 @@
-# The stored U-Boot environment of an A/B system, for fw_printenv and fw_setenv
-# (board-model D4): on the boot disk, which holds the root partition, in the
-# copies the bootloader named on the kernel command line, and nowhere else
-# (trial-boot-resilience D3). Configured here, after mount_root has put a kept
-# configuration back and before the first boot script, so that every boot script
-# reads it on every boot (trial-guards D2). Only a system booted from a slot has
-# one. A configuration that names the bootloader's copies stays as it is, as the
-# one an upgrade carries over does; one that names other places, as a backup
-# made on another boot disk does, is replaced: a write there would not reach the
-# bootloader. A bootloader that names no copies predates two of them: a kept
-# configuration, made under it, stays, and without one the environment stays
-# unconfigured, which makes upgrades refuse until the factory image is written.
-# uboot-envtools' own defaults (30_uboot-envtools) then find the configuration
-# and leave it. A subshell: preinit's shell keeps none of its definitions or
-# failures.
+# Where fw_printenv and fw_setenv find U-Boot's stored environment (board-model
+# D4): the copies the bootloader names on the kernel command line, on the boot
+# disk, which holds the root partition, and nowhere else, as a write to any other
+# place would not reach the bootloader (trial-boot-resilience D3). Set here on
+# every boot, after mount_root has put a kept configuration back, which a backup
+# made on another boot disk may be, and before the first boot script, so that
+# every boot script reads the environment (trial-guards D2). Where the bootloader
+# names no copies, or the boot disk is not found, there is no file, and the
+# environment cannot be read: upgrades and slot switches refuse. A subshell:
+# preinit's shell keeps none of its definitions or failures.
 
 orbyt_ab_environment() (
-	# shellcheck source=/dev/null # parts of base-files and uboot-envtools on the router
+	# shellcheck source=/dev/null # parts of base-files on the router
 	. /lib/functions.sh
-	# shellcheck source=/dev/null
-	. /lib/uboot-envtools.sh
 	# shellcheck source=/dev/null
 	. /lib/upgrade/common.sh
 
-	orbyt_copies=$(ucode -e "import { environment, slot } from 'orbyt.ab';
-if (!slot()) exit(1);
-for (let copy in environment() ?? []) print(copy.offset, ' ', copy.size, '\n');") || exit 0
+	orbyt_copies=$(ucode -e "import { environment } from 'orbyt.ab';
+for (let copy in environment() ?? []) print(copy.offset, ' ', copy.size, '\n');")
 	if [ -z "${orbyt_copies}" ]; then
-		uci -q get ubootenv.@ubootenv[0] >/dev/null && exit 0
 		echo "<3>orbyt-ab: the bootloader names no environment; write the factory image to upgrade" >/dev/kmsg
+	elif ! export_bootdevice || ! export_partdevice orbyt_disk 0; then
+		echo "<3>orbyt-ab: the boot disk, which holds the U-Boot environment, is not found" >/dev/kmsg
+	else
+		# shellcheck disable=SC2154 # export_partdevice sets orbyt_disk
+		orbyt_places=$(echo "${orbyt_copies}" | sed "s|^|/dev/${orbyt_disk} |")
+		orbyt_kept=$(cat /etc/fw_env.config 2>/dev/null)
+		# The disk is written only for a change.
+		[ "${orbyt_kept}" = "${orbyt_places}" ] || echo "${orbyt_places}" >/etc/fw_env.config
 		exit 0
 	fi
-	if ! export_bootdevice || ! export_partdevice orbyt_disk 0; then
-		echo "<3>orbyt-ab: the boot disk is not found; the U-Boot environment's configuration stays as it is" >/dev/kmsg
-		exit 1
-	fi
-	# The places as fw_env.config holds them, a device, an offset and a size to
-	# a line: the bootloader's, then the configuration's own.
-	# shellcheck disable=SC2154 # export_partdevice sets orbyt_disk
-	orbyt_named=$(echo "${orbyt_copies}" | sed "s|^|/dev/${orbyt_disk} |")
-	orbyt_kept=
-	if [ -f /etc/fw_env.config ]; then
-		orbyt_kept=$(while read -r orbyt_device orbyt_offset orbyt_size _ || [ -n "${orbyt_device}" ]; do
-			case "${orbyt_device}" in
-				'' | '#'*) ;;
-				*) echo "${orbyt_device} ${orbyt_offset} ${orbyt_size}" ;;
-			esac
-		done </etc/fw_env.config)
-	fi
-	[ "${orbyt_kept}" = "${orbyt_named}" ] && exit 0
-	# uci keeps its changes in /tmp/.uci, which preinit has not made yet.
-	mkdir -p /tmp/.uci
-	if [ -n "${orbyt_kept}" ]; then
-		echo "<4>orbyt-ab: the kept configuration names another place for the U-Boot environment than the bootloader; replaced with the bootloader's" >/dev/kmsg
-	fi
-	while uci -q delete ubootenv.@ubootenv[0]; do :; done
 	rm -f /etc/fw_env.config
-	touch /etc/config/ubootenv
-	while read -r orbyt_offset orbyt_size; do
-		ubootenv_add_uci_config "/dev/${orbyt_disk}" "${orbyt_offset}" "${orbyt_size}"
-	done <<-EOF
-		${orbyt_copies}
-	EOF
-	config_load ubootenv
-	config_foreach ubootenv_add_app_config
 )
 
 boot_hook_add preinit_main orbyt_ab_environment

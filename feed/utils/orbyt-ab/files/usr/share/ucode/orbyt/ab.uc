@@ -38,8 +38,8 @@ export function slot() {
 // environment(cmdline): the copies of the U-Boot environment that the bootloader
 // named on the kernel command line (orbyt.env=<size>@<offset>,...), as { size,
 // offset } in its hexadecimal notation: the only places the system may read and
-// write it (trial-boot-resilience D2, D3). null when it named none, as a
-// bootloader from before two copies does. cmdline defaults to this boot's.
+// write it (trial-boot-resilience D2, D3). null when it named none. cmdline
+// defaults to this boot's.
 export function environment(cmdline) {
 	let found = match(cmdline ?? readfile('/proc/cmdline') ?? '', /(^|\s)orbyt\.env=(\S+)/);
 	let copies = [];

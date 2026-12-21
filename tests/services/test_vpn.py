@@ -231,8 +231,7 @@ def test_the_lan_reaches_a_wireguard_device(
 ) -> None:
     host, address = remote.client(), WG_ADDRESSES[1]
     with _serving(wireguard.peer):
-        # A connection and a datagram, each answered through the tunnel
-        # (99-orbyt-lan-wireguard's forwarding).
+        # A connection and a datagram, each answered through the tunnel.
         assert host.probe("tcp", address)["address"]
         assert host.probe("udp", address)["from"] == address
 

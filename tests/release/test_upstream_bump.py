@@ -41,19 +41,12 @@ if TYPE_CHECKING:
     from orbyt_tests.services.drill import Drill
 
 CAPABILITY = "release/upstream-bump"
-# Every repository of the lock, in its order, and how each moves:
-# weekly with the bump, or reviewed, by hand alone
-# (release-chain-hardening D4).
-BUMPS = frozendict(
-    (columns[0], columns[4])
-    for columns in map(
-        str.split, (REPO_DIR / "upstream.lock").read_text(encoding="utf-8").splitlines()
-    )
-    if columns and not columns[0].startswith("#")
+# Every repository of the lock, in its order.
+NAMES = tuple(
+    line.split()[0]
+    for line in (REPO_DIR / "upstream.lock").read_text(encoding="utf-8").splitlines()
+    if not line.startswith("#")
 )
-NAMES = tuple(BUMPS)
-# The upstreams the weekly bump checks.
-WEEKLY = tuple(name for name in NAMES if BUMPS[name] == "weekly")
 BBR_PATCH = "patches/openwrt/0061-kernel-add-TCP-BBRv3-as-its-own-module-tcp_bbr3.patch"
 DRILL_BASE = REPO_DIR / "scripts" / "drill-base.sh"
 WORKFLOWS = REPO_DIR / ".github" / "workflows"
@@ -125,15 +118,12 @@ def _commit(repository: Path, message: str) -> str:
 
 
 def _write_lock(tmp_path: Path, lock: Path, pinned: dict[str, str]) -> None:
-    """Write a lock of the upstreams in ``tmp_path`` at ``pinned``.
-
-    Each moves as upstream.lock's own entry does.
-    """
+    """Write a lock of the upstreams in ``tmp_path`` at ``pinned``."""
     lines = []
     for name in NAMES:
         repository = tmp_path / name
         epoch = git.run(repository, "log", "-1", "--format=%ct", pinned[name])
-        lines.append(f"{name} {repository} {pinned[name]} {epoch} {BUMPS[name]}")
+        lines.append(f"{name} {repository} {pinned[name]} {epoch}")
     text = "# the upstreams\n" + "\n".join(lines) + "\n"
     lock.write_text(text, encoding="utf-8")
 
@@ -156,15 +146,9 @@ def _upstreams(tmp_path: Path, commits: int) -> tuple[Path, dict[str, str]]:
     return lock, first
 
 
-def _bump(
-    lock: Path, description: Path, *options: str
-) -> subprocess.CompletedProcess[str]:
+def _bump(lock: Path, description: Path) -> subprocess.CompletedProcess[str]:
     return process.result(
-        REPO_DIR / "scripts" / "upstream-bump.sh",
-        description,
-        "--lock",
-        lock,
-        *options,
+        REPO_DIR / "scripts" / "upstream-bump.sh", description, "--lock", lock
     )
 
 
@@ -177,65 +161,25 @@ def _entry(lock: Path, name: str) -> list[str]:
     )
 
 
-@spec(CAPABILITY, "A weekly PR when upstream has updates", "Upstream has updates")
+@spec(CAPABILITY, "A weekly PR that moves the lock", "Upstream has updates")
 def test_updates_make_a_pull_request(tmp_path: Path) -> None:
     lock, first = _upstreams(tmp_path, commits=3)
     description = tmp_path / "pull-request.md"
     assert _bump(lock, description).returncode == 0
     title, _, *body = description.read_text(encoding="utf-8").splitlines()
-    assert title.startswith(f"upstream: bump {' '.join(WEEKLY)} (")
+    assert title.startswith(f"upstream: bump {' '.join(NAMES)} (")
     text = "\n".join(body)
-    for name in WEEKLY:
+    for name in NAMES:
         head = git.run(tmp_path / name, "rev-parse", "HEAD")
         assert f"| {name} | `{first[name]}` | `{head}` |" in text
         assert f"{head[:7]} {name} 3" in text
         assert _entry(lock, name)[2:] == [
             head,
             git.run(tmp_path / name, "log", "-1", "--format=%ct"),
-            "weekly",
         ]
 
 
-@spec(
-    CAPABILITY,
-    "A weekly PR when upstream has updates",
-    "A source that moves after a review alone",
-)
-def test_a_reviewed_source_moves_by_hand_alone(tmp_path: Path) -> None:
-    lock, first = _upstreams(tmp_path, commits=3)
-    # The lock's last source marked reviewed, as one that no one else
-    # reviews would be.
-    name = NAMES[-1]
-    entry = " ".join(_entry(lock, name))
-    text = lock.read_text(encoding="utf-8")
-    reviewed = entry.removesuffix(f" {BUMPS[name]}") + " reviewed"
-    lock.write_text(text.replace(entry, reviewed), encoding="utf-8")
-    description = tmp_path / "pull-request.md"
-    result = _bump(lock, description)
-    assert result.returncode == 0, result.stderr
-    assert _entry(lock, name)[2] == first[name]
-    assert f"| {name} |" not in description.read_text(encoding="utf-8")
-    assert f"{name} moves only after a review" in result.stderr
-    # By hand, once its changes are reviewed: that source alone.
-    moved = tmp_path / "moved.md"
-    result = _bump(lock, moved, "--source", name)
-    assert result.returncode == 0, result.stderr
-    head = git.run(tmp_path / name, "rev-parse", "HEAD")
-    assert _entry(lock, name)[2:] == [
-        head,
-        git.run(tmp_path / name, "log", "-1", "--format=%ct"),
-        "reviewed",
-    ]
-    assert moved.read_text(encoding="utf-8").startswith(f"upstream: bump {name} (")
-    # A lock entry that says neither stops the bump.
-    text = lock.read_text(encoding="utf-8")
-    lock.write_text(text.replace(" reviewed", " sometimes"), encoding="utf-8")
-    result = _bump(lock, tmp_path / "unknown.md")
-    assert result.returncode != 0
-    assert "neither weekly nor reviewed" in result.stderr
-
-
-@spec(CAPABILITY, "A weekly PR when upstream has updates", "Upstream has no updates")
+@spec(CAPABILITY, "A weekly PR that moves the lock", "Upstream has no updates")
 def test_no_updates_make_nothing(tmp_path: Path) -> None:
     lock, _ = _upstreams(tmp_path, commits=1)
     before = lock.read_text(encoding="utf-8")
@@ -391,7 +335,7 @@ def test_a_bump_without_its_token_pushes_nothing(tmp_path: Path) -> None:
     assert not calls
 
 
-@spec(CAPABILITY, "A weekly PR when upstream has updates", "Bump run again")
+@spec(CAPABILITY, "A weekly PR that moves the lock", "Bump run again")
 @pytest.mark.parametrize(
     "pulls", ["", "7\n"], ids=["without its pull request", "with it"]
 )
@@ -471,10 +415,6 @@ def _pin_audit(
         (root / "feed" / "net" / package / "Makefile").write_text(
             makefile, encoding="utf-8"
         )
-    (root / "upstream.lock").write_text(
-        f"openwrt https://github.com/openwrt/openwrt.git {'0' * 40} 1 weekly\n",
-        encoding="utf-8",
-    )
     github = tmp_path / "github"
     for name, tagged in tags.items():
         _tagged(github, name, tagged)

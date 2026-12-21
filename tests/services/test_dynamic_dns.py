@@ -26,10 +26,6 @@ if TYPE_CHECKING:
     from orbyt_tests.services.datapath import Online
 
 CAPABILITY = "services/dynamic-dns"
-# The package's own configuration and the image's defaults for it, as
-# the first boot finds them.
-PACKAGED = f"/rom{ddns.CONFIG}"
-DEFAULTS = "/rom/etc/uci-defaults/93-orbyt-ddns"
 SERVICES = "uci -q show ddns | sed -n 's/^ddns\\.\\([^.=]*\\)=service$/\\1/p'"
 # BusyBox's awk and sed, which the updater's functions run.
 AWK = "/usr/bin/awk"
@@ -62,32 +58,9 @@ def services(trusted_ca: Online) -> Iterator[DDNS]:
     cloudflare.forget(root)
 
 
-@spec(CAPABILITY, "No service until configured", "A fresh install")
+@spec(CAPABILITY, "No dynamic DNS until configured", "A fresh install")
 def test_a_fresh_install_has_no_service(services: DDNS) -> None:
     assert services.preset == ()
-
-
-@spec(CAPABILITY, "No service until configured", "An upgrade that brings dynamic DNS")
-def test_an_upgrade_leaves_no_example(services: DDNS) -> None:
-    router = services.router
-    saved = scratch("ddns-saved")
-    router.run(f"cp -p {ddns.CONFIG} {saved}")
-    try:
-        # The first image with dynamic DNS: the package's file as it
-        # ships it, examples and all, and the defaults run over it.
-        router.run(f"cp -p {PACKAGED} {ddns.CONFIG}")
-        assert router.run(SERVICES).split() == ["myddns_ipv4", "myddns_ipv6"]
-        router.run(f"sh {DEFAULTS}")
-        assert router.run(SERVICES).split() == []
-        # A service the operator made of an example is theirs.
-        router.run(
-            f"cp -p {PACKAGED} {ddns.CONFIG}"
-            " && uci set ddns.myddns_ipv4.username=operator && uci commit ddns"
-            f" && sh {DEFAULTS}"
-        )
-        assert router.run(SERVICES).split() == ["myddns_ipv4"]
-    finally:
-        router.run(f"cp -p {saved} {ddns.CONFIG}")
 
 
 @spec(CAPABILITY, "The WAN's addresses in DNS", "Records after dialing in")

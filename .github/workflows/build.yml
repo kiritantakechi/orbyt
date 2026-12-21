@@ -746,8 +746,8 @@ jobs:
             ${{ env.ORBYT_TESTDIR }}/test/${{ matrix.board }}/emulator*/qemu*.log
           if-no-files-found: ignore
 
-  # The check main's rules require (board-model D9), under the name it always
-  # had: a matrix reports each board's drill on its own. scripts/drill-check.sh
+  # The check main's rules require (board-model D9): one job, as a matrix would
+  # report each board's drill under a name of its own. scripts/drill-check.sh
   # decides it from the results. A bump's pull request builds nothing: there the
   # job takes another name and passes, so that the required check is the bump
   # branch's own run's, which drills; a skipped job would count as passed, and a

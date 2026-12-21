@@ -12,7 +12,7 @@ CONFIG_USE_MOLD=y
 CONFIG_USE_NO_SEMANTIC_INTERPOSITION=y
 # Every package hardened as far as OpenWrt's options go (hardening-baseline
 # D2): the strong stack protector, position-independent executables, and
-# _FORTIFY_SOURCE=3 through fortify-headers 3 (openwrt patches 0066 and 0067),
+# _FORTIFY_SOURCE=3 through fortify-headers 3 (openwrt patches 0066 and 0068),
 # which also checks buffers sized at run time. Full RELRO and RELR are upstream's
 # defaults. A package opts out by its own Makefile (PKG_SSP, PKG_ASLR_PIE,
 # PKG_FORTIFY_SOURCE), as upstream allows.

@@ -87,7 +87,7 @@ function active(program, argument) {
 
 // logged(...tags): the system log's last lines that the tools wrote, by their
 // tags; blank ones left out. logread picks them out of logd's buffer in memory
-// (1 MiB, 97-orbyt-log-buffer), in its own pattern's grammar, POSIX's basic
+// (1 MiB, 90-orbyt-defaults), in its own pattern's grammar, POSIX's basic
 // one: a line the buffer has rolled past is not among them.
 function logged(...tags) {
 	let mine = `^\\(${join('\\|', tags)}\\)\\(\\[[0-9]*\\]\\)\\{0,1\\}: .*[^[:space:]]`;

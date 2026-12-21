@@ -109,12 +109,13 @@ The scripts' shared functions live in `scripts/lib/`, one module per domain. A s
 
 ## First-boot defaults
 
-A uci-defaults script runs at every slot's first boot, over a configuration an upgrade carried over too, so each default says when it applies, in one of two ways:
+A uci-defaults script runs at every slot's first boot, over a configuration an upgrade carried over too, where the image's own defaults must leave an administrator's choices alone:
 
-- **A default for one option** applies only while the option holds its package's value or none, as the hostname, dnsmasq's domain, zram's options and logd's buffer do, and as ddns-scripts' example services and the ACME wrapper's example certificates go while they hold their placeholders: no marker, nothing to keep.
-- **A batch of defaults** applies once to a configuration: it leaves at once when its marker under `/etc` exists, writes the marker last, and keep.d carries the marker through upgrades (`91-orbyt-datapath`, `92-orbyt-services`, `95-orbyt-lan-services`, `96-orbyt-port-mapping`, `98-orbyt-vpn-dns`, `99-orbyt-lan-wireguard`, `99-orbyt-vpn-containers`).
+- **The image's defaults** for the packages it takes from upstream are one script, `90-orbyt-defaults` (first-release-baseline D1): a function for each subject, one commit, and one marker, `/etc/orbyt-defaults`. A configuration that has the marker is left as it is; the script writes it last, and keep.d carries it through upgrades with the configuration.
+- **A default a later release brings** is a script of its own, numbered after it, with a marker of its own named after it and on the same keep.d list, so that a router an earlier release configured takes it once. A default's new value goes the same way; the first script then sets it too, for a fresh configuration.
+- **A package of Orbyt's own feed** ships its defaults itself (`80-orbyt-data`, `82-orbyt-sync`, `83-orbyt-proxy`), each setting only what its configuration lacks, with no marker.
 
-A package's own defaults ship with the package (`80-orbyt-data`, `82-orbyt-sync`); the image's `files/` hold its policy for upstream packages. A default never edits another package's file in place: what a package offers no option for, a patch to that package states.
+A default never edits another package's file in place: what a package offers no option for, a patch to that package states.
 
 ## Device code
 

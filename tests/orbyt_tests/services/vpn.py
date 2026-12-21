@@ -34,8 +34,7 @@ if TYPE_CHECKING:
     from orbyt_tests.services.datapath import Online
 
 WG_PORT = 51820
-# The router's and wg-peer's addresses in the tunnel
-# (92-orbyt-services).
+# The router's and wg-peer's addresses in the tunnel.
 WG_ADDRESSES = ("10.0.80.1", "10.0.80.2")
 HEADSCALE_URL = f"https://{HEADSCALE[0]}"
 TAILNET_USER = "orbyt"

@@ -28,7 +28,6 @@ from urllib.parse import quote
 import pytest
 
 from orbyt_tests import spec
-from orbyt_tests.device.paths import scratch
 from orbyt_tests.model.image import DEFAULT_DOMAIN, DEFAULT_HOSTNAME
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox.net import DIRECT_TARGET, ROUTER_ADDRESS
@@ -56,14 +55,6 @@ PROXY_DNS_PORT = 5353
 DNS_MODEL = PROXY_MODEL + NATIVE_API
 # What a DNS server answers for a name that does not exist (RFC 1035).
 NAME_ERROR = 3
-# dnsmasq's configuration as its package ships it, as an earlier
-# release's first boot left it, and the image's defaults that name the
-# LAN's domain, as the first boot finds them (internal-domain D1).
-DHCP_CONFIG = "/etc/config/dhcp"
-PACKAGED_DHCP = f"/rom{DHCP_CONFIG}"
-NAME_DEFAULTS = "/rom/etc/uci-defaults/89-orbyt-name"
-# The LAN's domain and the one dnsmasq answers alone.
-DOMAINS = "uci get dhcp.@dnsmasq[0].domain && uci get dhcp.@dnsmasq[0].local"
 
 
 def _fresh(domain: str = "any.example.net") -> str:
@@ -117,7 +108,7 @@ def test_local_names_stay_local(proxy: Online) -> None:
 
 @spec(
     CAPABILITY,
-    "The LAN's names under internal",
+    "The LAN's own domain",
     "Query a name under internal that no host holds",
 )
 def test_unknown_local_names_stay_local(proxy: Online) -> None:
@@ -126,30 +117,6 @@ def test_unknown_local_names_stay_local(proxy: Online) -> None:
     name = _fresh(DEFAULT_DOMAIN)
     assert _resolve(proxy, name) == {"rcode": NAME_ERROR, "answers": []}
     assert not _is_resolved(proxy, name)
-
-
-@spec(CAPABILITY, "The LAN's names under internal", "An upgrade from the domain lan")
-def test_an_upgrade_moves_the_lan_s_domain(proxy: Online) -> None:
-    router = proxy.router
-    saved = scratch("dhcp-saved")
-    router.run(f"cp -p {DHCP_CONFIG} {saved}")
-    try:
-        # A release before the change: the package's file, its domain
-        # unchanged, and the defaults run over it.
-        router.run(f"cp -p {PACKAGED_DHCP} {DHCP_CONFIG}")
-        assert router.run(DOMAINS).split() == ["lan", "/lan/"]
-        router.run(f"sh {NAME_DEFAULTS}")
-        assert router.run(DOMAINS).split() == ["internal", "/internal/"]
-        # A domain the operator chose is theirs.
-        router.run(
-            f"cp -p {PACKAGED_DHCP} {DHCP_CONFIG}"
-            " && uci set dhcp.@dnsmasq[0].domain=home.arpa"
-            " && uci set dhcp.@dnsmasq[0].local=/home.arpa/"
-            f" && uci commit dhcp && sh {NAME_DEFAULTS}"
-        )
-        assert router.run(DOMAINS).split() == ["home.arpa", "/home.arpa/"]
-    finally:
-        router.run(f"cp -p {saved} {DHCP_CONFIG}")
 
 
 @spec(CAPABILITY, "External domains resolved by the proxy", "Query an external domain")

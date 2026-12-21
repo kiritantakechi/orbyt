@@ -1,0 +1,207 @@
+#!/bin/sh
+# The image's defaults for the packages it holds, set once, over a fresh
+# configuration, and committed together. /etc/orbyt-defaults marks a
+# configuration that has them: keep.d carries it through upgrades with the
+# configuration, which the next slot's first boot so leaves as the administrator
+# has it.
+[ -e /etc/orbyt-defaults ] && exit 0
+# The data disk's paths and the proxy's bypass mark.
+# shellcheck source=../../../feed/utils/orbyt-data/files/lib/functions/orbyt-data.sh
+. /lib/functions/orbyt-data.sh
+# shellcheck source=../../../feed/utils/orbyt-daemons/files/orbyt-proxy/lib/functions/orbyt-proxy.sh
+. /lib/functions/orbyt-proxy.sh
+
+# system_defaults: Orbyt's name where base-files has OpenWrt's (orbyt-brand D3);
+# 1 GiB of swap in RAM, compressed with zstd; the log kept on the data disk while
+# it is mounted, 64 MiB before it rotates (r4s-services D2), and 1 MiB of it in
+# memory, where the log service would otherwise keep as much as the file holds.
+system_defaults() {
+	uci batch <<-UCI
+		set system.@system[0].hostname='orbyt'
+		set system.@system[0].zram_size_mb='1024'
+		set system.@system[0].zram_comp_algo='zstd'
+		set system.@system[0].log_file='${ORBYT_DATA}/logs/messages'
+		set system.@system[0].log_size='65536'
+		set system.@system[0].log_buffer_size='1024'
+	UCI
+}
+
+# network_defaults: the datapath (r4s-ebpf-datapath D7, D8, D9).
+#  - WAN dials PPPoE on the board's WAN port, as config_generate set it
+#    (board-model D6), without the credentials, which the config push brings;
+#    wan6 asks DHCPv6 over the PPP link for a prefix, of which LAN gets a /64.
+#  - The firewall offloads flows in software, and lets no new flow from WAN into
+#    LAN but those einat translated back: OpenWrt's default accept of all ESP
+#    and ISAKMP towards the LAN goes (a LAN client's own IPsec still works, as
+#    masquerade tracks it).
+#  - dnsmasq gives the LAN's hosts names under `internal`, which ICANN reserved
+#    for private networks, and answers that domain alone (internal-domain D1);
+#    for the rest it asks the proxy (127.0.0.1#5353) first, then the resolvers
+#    WAN brings.
+#  - qosify shapes WAN egress only, framed as fiber with PPPoE over Ethernet
+#    (38 bytes of Ethernet and 8 of PPPoE); the config push sets the rate.
+network_defaults() {
+	uci batch <<-UCI
+		set network.wan.proto='pppoe'
+		set network.wan.ipv6='1'
+		set network.wan6=interface
+		set network.wan6.device='@wan'
+		set network.wan6.proto='dhcpv6'
+		set network.lan.ip6assign='64'
+		set firewall.@defaults[0].flow_offloading='1'
+		set dhcp.@dnsmasq[0].domain='internal'
+		set dhcp.@dnsmasq[0].local='/internal/'
+		add_list dhcp.@dnsmasq[0].server='127.0.0.1#5353'
+		set dhcp.@dnsmasq[0].strictorder='1'
+		set qosify.wan.disabled='0'
+		set qosify.wan.ingress='0'
+		set qosify.wan.egress='1'
+		set qosify.wan.mode='diffserv4'
+		set qosify.wan.nat='1'
+		set qosify.wan.host_isolate='1'
+		set qosify.wan.overhead_type='manual'
+		set qosify.wan.overhead='46'
+		set qosify.wan.overhead_mpu='84'
+	UCI
+	for rule in $(uci -X show firewall | sed -nE "s/^firewall\.([^.]*)\.name='Allow-(IPSec-ESP|ISAKMP)'$/\1/p"); do
+		uci delete "firewall.${rule}"
+	done
+}
+
+# port_mapping_defaults: the ports a LAN host may ask the port mapper for, once
+# it is turned on (upnp-pcp D2): those from 1024 up below and above einat's
+# range. einat meets a packet from the internet to its range before the
+# firewall does, and knows nothing of a mapping there: a host would be given a
+# port that nothing arrives at.
+port_mapping_defaults() {
+	range=$(uci get einat.config.ports)
+	while uci -q delete 'upnpd.@perm_rule[0]'; do :; done
+	uci batch >/dev/null <<-UCI
+		add upnpd perm_rule
+		set upnpd.@perm_rule[-1].action='allow'
+		set upnpd.@perm_rule[-1].ext_ports='1024-$((${range%-*} - 1))'
+		set upnpd.@perm_rule[-1].int_addr='0.0.0.0/0'
+		set upnpd.@perm_rule[-1].int_ports='1024-65535'
+		set upnpd.@perm_rule[-1].comment='Allow high ports below the NAT range'
+		add upnpd perm_rule
+		set upnpd.@perm_rule[-1].action='allow'
+		set upnpd.@perm_rule[-1].ext_ports='$((${range#*-} + 1))-65535'
+		set upnpd.@perm_rule[-1].int_addr='0.0.0.0/0'
+		set upnpd.@perm_rule[-1].int_ports='1024-65535'
+		set upnpd.@perm_rule[-1].comment='Allow high ports above the NAT range'
+		add upnpd perm_rule
+		set upnpd.@perm_rule[-1].action='deny'
+		set upnpd.@perm_rule[-1].ext_ports='0-65535'
+		set upnpd.@perm_rule[-1].int_addr='0.0.0.0/0'
+		set upnpd.@perm_rule[-1].int_ports='0-65535'
+		set upnpd.@perm_rule[-1].comment='Default deny'
+	UCI
+}
+
+# service_defaults: the services for the LAN (r4s-services D3, D6, D8).
+#  - SMB offers one share, on the data disk (SMB 3.0 at least, and no guest for
+#    an unknown user, in ksmbd's template: patches/packages/0015), under the
+#    name Windows shows beside it.
+#  - The LAN reaches the containers; podman's own defaults make their zone, with
+#    its way to wan. podman's API service stays off, as the Pods are
+#    orbyt-containers'.
+#  - nlbwmon counts the LAN's own subnets alone (lan-services D2): with the
+#    private ranges its package counts, a WAN address behind an upstream router
+#    would be a device, and the proxy's connections, which leave from it, that
+#    device's traffic. Its database is on the writable layer, written every
+#    hour, so that a power cut loses an hour of the counts at most.
+#  - No dynamic DNS service and no certificate until one is configured
+#    (dynamic-dns D2, acme-certificates D2): the packages' examples go.
+#  - The node exporter listens on the LAN.
+service_defaults() {
+	uci batch <<-UCI
+		set ksmbd.@globals[0].description='Orbyt'
+		set ksmbd.shares=share
+		set ksmbd.shares.name='shares'
+		set ksmbd.shares.path='${ORBYT_DATA}/shares'
+		set ksmbd.shares.read_only='no'
+		set ksmbd.shares.guest_ok='no'
+		set ksmbd.shares.create_mask='0664'
+		set ksmbd.shares.dir_mask='0775'
+		set firewall.lan_podman=forwarding
+		set firewall.lan_podman.src='lan'
+		set firewall.lan_podman.dest='podman'
+		set nlbwmon.@nlbwmon[0].database_directory='/etc/nlbwmon'
+		set nlbwmon.@nlbwmon[0].commit_interval='1h'
+		delete nlbwmon.@nlbwmon[0].local_network
+		add_list nlbwmon.@nlbwmon[0].local_network='lan'
+		delete ddns.myddns_ipv4
+		delete ddns.myddns_ipv6
+		delete acme.example_wildcard
+		delete acme.example_subdomain
+		set prometheus-node-exporter-ucode.main.listen_interface='lan'
+	UCI
+	/etc/init.d/podman disable
+}
+
+# vpn_zone <zone> <name> <port>: the zone of a VPN (r4s-services D7), whose own
+# UDP port, <name>'s, WAN reaches. The zone rejects its input, as wan's does, but
+# DNS, so that the VPN's devices ask the router for the LAN's names; it forwards
+# to the LAN, the containers and WAN, and the LAN to it. Nothing is masqueraded
+# between them: each side sees the other's own address.
+vpn_zone() {
+	zone=$1
+	uci batch <<-UCI
+		set firewall.${zone}=zone
+		set firewall.${zone}.name='${zone}'
+		set firewall.${zone}.input='REJECT'
+		set firewall.${zone}.output='ACCEPT'
+		set firewall.${zone}.forward='REJECT'
+		set firewall.${zone}_lan=forwarding
+		set firewall.${zone}_lan.src='${zone}'
+		set firewall.${zone}_lan.dest='lan'
+		set firewall.${zone}_podman=forwarding
+		set firewall.${zone}_podman.src='${zone}'
+		set firewall.${zone}_podman.dest='podman'
+		set firewall.${zone}_wan=forwarding
+		set firewall.${zone}_wan.src='${zone}'
+		set firewall.${zone}_wan.dest='wan'
+		set firewall.lan_${zone}=forwarding
+		set firewall.lan_${zone}.src='lan'
+		set firewall.lan_${zone}.dest='${zone}'
+		set firewall.${zone}_in=rule
+		set firewall.${zone}_in.name='Allow-$2'
+		set firewall.${zone}_in.src='wan'
+		set firewall.${zone}_in.proto='udp'
+		set firewall.${zone}_in.dest_port='$3'
+		set firewall.${zone}_in.target='ACCEPT'
+		set firewall.${zone}_dns=rule
+		set firewall.${zone}_dns.name='Allow-DNS-${zone}'
+		set firewall.${zone}_dns.src='${zone}'
+		set firewall.${zone}_dns.proto='tcp udp'
+		set firewall.${zone}_dns.dest_port='53'
+		set firewall.${zone}_dns.target='ACCEPT'
+	UCI
+}
+
+# vpn_defaults: WireGuard and Tailscale (r4s-services D7), each in a zone of its
+# own. WireGuard is off until the config push brings its keys, and its own
+# packets go direct whatever the proxy's rules say, by the proxy's bypass mark.
+vpn_defaults() {
+	vpn_zone wg WireGuard 51820
+	vpn_zone tailscale Tailscale 41641
+	uci batch <<-UCI
+		add_list firewall.wg.network='wg0'
+		add_list firewall.tailscale.device='tailscale0'
+		set network.wg0=interface
+		set network.wg0.proto='wireguard'
+		set network.wg0.listen_port='51820'
+		set network.wg0.fwmark='${ORBYT_PROXY_BYPASS_MARK}'
+		add_list network.wg0.addresses='10.0.80.1/24'
+		set network.wg0.disabled='1'
+	UCI
+}
+
+system_defaults
+network_defaults
+port_mapping_defaults
+service_defaults
+vpn_defaults
+uci commit
+touch /etc/orbyt-defaults
+exit 0
