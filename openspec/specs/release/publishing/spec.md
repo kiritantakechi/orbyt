@@ -90,7 +90,7 @@ The Release notes SHALL list the SHA of every repository in the `upstream.lock` 
 
 #### Scenario: View release notes
 - **WHEN** the notes of a Release are opened
-- **THEN** the SHA of every repository `upstream.lock` pins (openwrt, packages, luci and daeuniverse) and the patch queue hash are visible
+- **THEN** the SHA of every repository `upstream.lock` pins (openwrt, packages and luci) and the patch queue hash are visible
 
 #### Scenario: A lock that is not the builds'
 - **WHEN** publishing runs with an `upstream.lock` other than the one in the builds' manifests
