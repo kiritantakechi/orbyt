@@ -33,7 +33,7 @@ nix develop -c just build r4s dev       # fetch, patch, toolchain, configure and
 nix develop -c just test r4s dev        # the system tests, against that build's image in the emulator
 ```
 
-`just` lists every recipe; each runs the script of the same name in `scripts/`. A build's outputs, its images, its package repository and a `manifest.json` that hashes them, go to `$ORBYT_WORKDIR/out/<board>/<profile>`. Write the factory image to the boot disk once; every later upgrade is a single-slot `sysupgrade` ([docs/migration-single-to-ab.md](docs/migration-single-to-ab.md)).
+`just` lists every recipe; each runs the script of the same name in `scripts/`. A build's outputs, its images, its package repository and a `manifest.json` that hashes them, go to `$ORBYT_WORKDIR/out/<board>/<profile>`. Write the factory image to the boot disk once ([docs/install.md](docs/install.md)); every later upgrade is a `sysupgrade` of the other slot.
 
 Profiles, in `config/profiles`: `dev` for local builds, `ci` for the release build with every kmod, `ubsan` for a build whose packages trap on undefined behavior.
 
@@ -59,9 +59,9 @@ Profiles, in `config/profiles`: `dev` for local builds, `ci` for the release bui
 | Document | About |
 |---|---|
 | [dev-setup.md](docs/dev-setup.md) | The local VM, the build volume, building and testing |
+| [install.md](docs/install.md) | Writing the factory image to a board, and recovering one |
 | [conventions.md](docs/conventions.md) | The code standards `just check` enforces, naming, the shell library, the test harness's layers |
 | [ab-layout.md](docs/ab-layout.md) | The two slots, their partitions and the U-Boot variables that pick one |
-| [migration-single-to-ab.md](docs/migration-single-to-ab.md) | Moving a router from the single-slot image to A/B |
 | [kernel.md](docs/kernel.md) | Where the kernel configuration comes from |
 | [optimization.md](docs/optimization.md) | Compiler flags, the packages that opt out, what they cost |
 | [undefined-behavior.md](docs/undefined-behavior.md) | Finding undefined behavior: warnings and UBSan |
@@ -69,10 +69,9 @@ Profiles, in `config/profiles`: `dev` for local builds, `ci` for the release bui
 | [services.md](docs/services.md) | The services and how to use them |
 | [ops.md](docs/ops.md) | The router's private configuration and secrets, and `config-push` |
 | [release-flow.md](docs/release-flow.md) | From an upstream bump to a router's upgrade |
-| [ci.md](docs/ci.md) | The workflows, their caches, and the record of build times |
+| [ci.md](docs/ci.md) | The workflows, their caches, and how long each job takes |
 | [upstream-lock.md](docs/upstream-lock.md) | `upstream.lock`'s format |
 | [supply-chain/](docs/supply-chain/) | Reviews of the sources built from outside OpenWrt: honk's forks, rkbin, the Rust daemons' crates |
-| [validation/release.md](docs/validation/release.md) | The release pipeline's commands and its first release |
 
 ## How changes are made
 

@@ -41,7 +41,7 @@ The kernel takes the hardening options of the Kernel Self Protection Project's r
 | `SECURITY_DMESG_RESTRICT`, `LDISC_AUTOLOAD` off, `PROC_MEM_NO_FORCE` | The kernel log for root only; no line discipline loaded on a user's ioctl; no write through `/proc/<pid>/mem` past a page's protection |
 | `SECURITY` and `SECURITY_NETWORK` (seed), `SECURITY_LANDLOCK`, `SECURITY_YAMA`, `LSM="landlock,yama"` | Landlock, with which a process sandboxes itself, and Yama, which limits ptrace to a process's descendants (`kernel.yama.ptrace_scope` 1) |
 
-**The stack protector is the seed's.** rockchip's configuration chooses the strong stack protector, but OpenWrt writes its own choice after every layer, and its default is regular: until the seed chose strong, the kernel was built with regular.
+**The stack protector is the seed's.** rockchip's configuration chooses the strong stack protector, but OpenWrt writes its own choice after every layer, and its default is regular, so the seed chooses strong.
 
 **KASLR's seed.** An arm64 kernel reads its seed from `/chosen/kaslr-seed` in the device tree, and boots at its link address without one ("KASLR disabled due to lack of seed"). U-Boot writes one as it boots the kernel when it has an RNG driver and no measured boot (`fdt_chosen()`): `uboot/rockchip.config` keeps `DM_RNG` and `RNG_ROCKCHIP`, which both boards' defconfigs enable, for the RK3399's crypto engine and the RK3588S's TRNG, and their device trees enable those (firmware/kernel, "Check the bootloader's seed"). QEMU's `virt` machine writes a seed itself, which the emulator's U-Boot keeps, so the emulator's runs boot at a random address too.
 

@@ -25,4 +25,4 @@ Upstream's `package/boot/rkbin` fetches rkbin from https://github.com/rockchip-l
 - **It comes from a vendor repository with binaries of every kind**; only this file of it reaches the image, as `ROCKCHIP_TPL` of the R6S's U-Boot build.
 - **It changes silently with upstream.** A bump that moves rkbin changes the R6S's loader; the release notes name the openwrt commit, and the factory image is the only way a new loader reaches a board, since upgrade images carry no U-Boot.
 
-Maskrom recovery (`docs/migration-single-to-ab.md`) uses another rkbin binary, the RK3588 USB loader, on the computer that flashes the board; it never reaches the image.
+Maskrom recovery (`docs/install.md`) uses another rkbin binary, the RK3588 USB loader, on the computer that flashes the board; it never reaches the image.

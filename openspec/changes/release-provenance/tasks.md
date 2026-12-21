@@ -23,4 +23,4 @@
 - [x] 3.1 CI on the branch: the check job, and every suite on both boards.
 - [ ] 3.2 The first release published after the merge carries attestations.
 
-  Verify: every job passes, the run recorded in `docs/ci.md`; `gh attestation verify` accepts the first release's assets.
+  Verify: every job passes; `gh attestation verify` accepts the first release's assets.
