@@ -53,7 +53,7 @@ A page that reboots the router SHALL wait for it to go down and come back, at it
 - **THEN** the page says that the router did not reboot, and shows the upgrade's messages
 
 ### Requirement: One LuCI app for each software
-The image's own pages SHALL come as LuCI apps built as LuCI's own are: one package for each software they drive, `luci-app-<software>`, with that software's pages alone, and one, `luci-app-orbyt`, for Orbyt's own tools. Each app SHALL hold its own menu entries, access grant, backend, views and Simplified Chinese catalogue, each named after its software, and MUST NOT use another app's module, backend or grant.
+The image's own pages SHALL come as LuCI apps built as LuCI's own are: one package for each software they drive, `luci-app-<software>`, with that software's pages alone, one, `luci-app-orbyt`, for Orbyt's own tools, and one, `luci-app-orbyt-proxy`, for the proxy's engine, whichever backend runs the proxy. Each app SHALL hold its own menu entries, access grant, backend, views and Simplified Chinese catalogue, each named after its software, and MUST NOT use another app's module, backend or grant.
 
 #### Scenario: The apps in the feed
 - **WHEN** the image's feed of LuCI apps is read

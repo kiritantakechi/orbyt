@@ -21,7 +21,7 @@ The bot SHALL check the main branches of the sources `upstream.lock` marks weekl
 - **THEN** the branch keeps its commits, and the bot opens its PR if it has none
 
 #### Scenario: A source that moves after a review alone
-- **WHEN** the weekly check runs and a source marked reviewed, such as daeuniverse's feed, has new commits
+- **WHEN** the weekly check runs and a source marked reviewed has new commits
 - **THEN** the bump leaves it where it is, and it moves when the bump is run for that source by name
 
 ### Requirement: A weekly report of the other pins

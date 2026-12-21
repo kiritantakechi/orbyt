@@ -119,7 +119,7 @@ The selected backend SHALL run the configuration the proxy engine renders for it
 - **THEN** it is a template alone, without subscriptions, nodes or an API token, it leaves the API off, the backend's check of what the engine renders from it, as the backend's service would run it, passes, and no backend starts at boot
 
 #### Scenario: Turn the proxy off
-- **WHEN** the backend runs, it is stopped in LuCI, and its start-at-boot switch is turned off there
+- **WHEN** the backend runs, it is stopped on the proxy's page, and its start-at-boot switch is turned off there
 - **THEN** it stops, its datapath is gone, and it does not start at the next boot
 
 ### Requirement: Fall back to direct when stopped
