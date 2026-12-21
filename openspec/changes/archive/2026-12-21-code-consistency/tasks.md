@@ -22,7 +22,7 @@
 
 ## 3. On the router
 
-- [ ] 3.1 `ubus call rc list` reports einat, orbyt-sync and orbyt-containers with `running`, and orbyt-containers with its `stop`, on both boards in CI.
+- [x] 3.1 `ubus call rc list` reports einat, orbyt-sync and orbyt-containers with `running`, and orbyt-containers with its `stop`, on both boards in CI.
 - [x] 3.2 The menu's test passes on both boards' images in CI.
 
 ## 4. Documents
