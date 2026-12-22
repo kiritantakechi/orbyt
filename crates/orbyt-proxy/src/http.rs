@@ -7,7 +7,7 @@
 use std::{
     fmt,
     io::{self, Read, Write},
-    net::{IpAddr, SocketAddr, TcpStream},
+    net::{Ipv6Addr, SocketAddr, TcpStream},
     path::Path,
     sync::Arc,
     time::Duration,
@@ -19,7 +19,7 @@ use rustls::{
 };
 use socket2::Type;
 
-use crate::{dns, net};
+use crate::{dns, net, text, word::Word};
 
 /// The CA bundle OpenWrt's ca-bundle installs.
 pub(crate) const CA_BUNDLE: &str = "/etc/ssl/certs/ca-certificates.crt";
@@ -39,11 +39,18 @@ const HEADERS: usize = 64;
 /// An `http` or `https` URL, as a subscription's is written.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Url {
-    tls: bool,
+    scheme: Scheme,
     host: String,
     port: u16,
     /// The path and query.
     target: String,
+}
+
+/// How a URL is fetched. Closed: the two schemes a subscription has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Scheme {
+    Http,
+    Https,
 }
 
 /// Why a URL is not one.
@@ -61,27 +68,37 @@ pub(crate) enum UrlError {
     Character,
 }
 
+/// A fetch that failed.
+#[derive(Debug, thiserror::Error)]
+#[error("cannot fetch {url}")]
+pub(crate) struct FetchError {
+    /// The URL that failed, after the redirects before it, as it displays.
+    url: String,
+    #[source]
+    problem: Problem,
+}
+
 /// Why a fetch failed.
 #[derive(Debug, thiserror::Error)]
-pub(crate) enum FetchError {
+enum Problem {
     #[error(transparent)]
     Resolve(#[from] dns::ResolveError),
-    #[error("cannot connect to {0}")]
-    Connect(String, #[source] io::Error),
-    #[error("{0}: TLS")]
-    Tls(String, #[source] rustls::Error),
-    #[error("{0}")]
-    Io(String, #[source] io::Error),
-    #[error("{0}: a malformed response")]
-    Malformed(String),
-    #[error("{0}: HTTP status {1}")]
-    Status(String, u16),
-    #[error("{0}: more than {REDIRECTS} redirects")]
-    Redirects(String),
-    #[error("{0}: a redirect to {1:?}")]
-    Location(String, String, #[source] UrlError),
-    #[error("{0}: a body over {BODY} bytes")]
-    TooLong(String),
+    #[error("cannot connect")]
+    Connect(#[source] io::Error),
+    #[error("TLS")]
+    Tls(#[from] rustls::Error),
+    #[error("the connection failed")]
+    Io(#[from] io::Error),
+    #[error("a malformed response")]
+    Malformed,
+    #[error("HTTP status {0}")]
+    Status(u16),
+    #[error("more than {REDIRECTS} redirects")]
+    Redirects,
+    #[error("a redirect to {0:?}")]
+    Location(String, #[source] UrlError),
+    #[error("a body over {BODY} bytes")]
+    TooLong,
 }
 
 /// Why the CA bundle cannot be used.
@@ -103,19 +120,11 @@ impl Url {
     /// When it is not an `http` or `https` URL with a host, or holds a user
     /// and password, or a character a URL percent-encodes.
     pub(crate) fn parse(text: &str) -> Result<Self, UrlError> {
-        if text.chars().any(|character| {
-            character.is_whitespace() || character.is_control() || "'\"\\".contains(character)
-        }) {
+        if text.contains(char::is_whitespace) || text.contains(text::breaks_quotes) {
             return Err(UrlError::Character);
         }
         let (scheme, rest) = text.split_once("://").ok_or(UrlError::Scheme)?;
-        let tls = if scheme.eq_ignore_ascii_case("https") {
-            true
-        } else if scheme.eq_ignore_ascii_case("http") {
-            false
-        } else {
-            return Err(UrlError::Scheme);
-        };
+        let scheme = Scheme::from_word(&scheme.to_ascii_lowercase()).ok_or(UrlError::Scheme)?;
         let rest = rest.split('#').next().unwrap_or_default();
         let end = rest.find(['/', '?']).unwrap_or(rest.len());
         let (authority, target) = rest.split_at(end);
@@ -125,26 +134,19 @@ impl Url {
         let (host, port) = match authority.strip_prefix('[') {
             Some(bracketed) => {
                 let (host, after) = bracketed.split_once(']').ok_or(UrlError::Host)?;
-                host.parse::<std::net::Ipv6Addr>()
-                    .map_err(|_| UrlError::Host)?;
+                host.parse::<Ipv6Addr>().map_err(|_| UrlError::Host)?;
                 (host, after.strip_prefix(':'))
             }
-            None => match authority.split_once(':') {
-                Some((host, port)) => (host, Some(port)),
-                None => (authority, None),
-            },
+            None => authority
+                .split_once(':')
+                .map_or((authority, None), |(host, port)| (host, Some(port))),
         };
         if host.is_empty() {
             return Err(UrlError::Host);
         }
         let port = match port {
-            Some(port) => port
-                .parse()
-                .ok()
-                .filter(|&port| port != 0)
-                .ok_or(UrlError::Port)?,
-            None if tls => 443,
-            None => 80,
+            Some(port) => text::parse_port(port).ok_or(UrlError::Port)?,
+            None => scheme.port(),
         };
         let target = if target.starts_with('/') {
             target.to_owned()
@@ -152,7 +154,7 @@ impl Url {
             format!("/{target}")
         };
         Ok(Self {
-            tls,
+            scheme,
             host: host.to_ascii_lowercase(),
             port,
             target,
@@ -164,18 +166,21 @@ impl Url {
         if location.contains("://") {
             return Self::parse(location);
         }
-        let scheme = if self.tls { "https" } else { "http" };
+        let scheme = self.scheme.as_str();
         if location.starts_with("//") {
             return Self::parse(&format!("{scheme}:{location}"));
         }
-        let path = self.target.split('?').next().unwrap_or_default();
-        let target = if location.starts_with('/') {
-            location.to_owned()
+        // From the root, or from the directory of this URL's path.
+        let directory = if location.starts_with('/') {
+            ""
         } else {
-            let directory = path.rsplit_once('/').map_or("", |(directory, _)| directory);
-            format!("{directory}/{location}")
+            let path = self.target.split('?').next().unwrap_or_default();
+            path.rfind('/')
+                .and_then(|slash| path.get(..=slash))
+                .unwrap_or("/")
         };
-        Self::parse(&format!("{scheme}://{}{target}", self.authority()))
+        let authority = self.authority();
+        Self::parse(&format!("{scheme}://{authority}{directory}{location}"))
     }
 
     /// The host, and the port unless it is the scheme's: the Host header.
@@ -185,8 +190,7 @@ impl Url {
         } else {
             self.host.clone()
         };
-        let default = if self.tls { 443 } else { 80 };
-        if self.port == default {
+        if self.port == self.scheme.port() {
             host
         } else {
             format!("{host}:{}", self.port)
@@ -197,8 +201,33 @@ impl Url {
 /// The URL with its path and query left out: they may hold a token.
 impl fmt::Display for Url {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let scheme = if self.tls { "https" } else { "http" };
-        write!(formatter, "{scheme}://{}/…", self.authority())
+        write!(
+            formatter,
+            "{}://{}/…",
+            self.scheme.as_str(),
+            self.authority()
+        )
+    }
+}
+
+impl Scheme {
+    /// The port of a URL that gives none.
+    const fn port(self) -> u16 {
+        match self {
+            Self::Http => 80,
+            Self::Https => 443,
+        }
+    }
+}
+
+impl Word for Scheme {
+    const ALL: &'static [Self] = &[Self::Http, Self::Https];
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Http => "http",
+            Self::Https => "https",
+        }
     }
 }
 
@@ -249,43 +278,47 @@ impl Client {
     /// is malformed, too long or not 200 after the redirects.
     pub(crate) fn get(&self, url: &Url, user_agent: &str) -> Result<Vec<u8>, FetchError> {
         let mut url = url.clone();
+        let failed = |url: &Url, problem| FetchError {
+            url: url.to_string(),
+            problem,
+        };
         for _ in 0..=REDIRECTS {
-            match self.exchange(&url, user_agent)? {
+            let answer = self
+                .request(&url, user_agent)
+                .map_err(|problem| failed(&url, problem))?;
+            url = match answer {
                 Answer::Body(body) => return Ok(body),
-                Answer::Redirect(location) => {
-                    url = url
-                        .join(&location)
-                        .map_err(|error| FetchError::Location(url.to_string(), location, error))?;
-                }
-            }
+                Answer::Redirect(location) => url
+                    .join(&location)
+                    .map_err(|error| failed(&url, Problem::Location(location, error)))?,
+            };
         }
-        Err(FetchError::Redirects(url.to_string()))
+        Err(failed(&url, Problem::Redirects))
     }
 
     /// One request and its answer.
-    fn exchange(&self, url: &Url, user_agent: &str) -> Result<Answer, FetchError> {
-        let stream = self.connect(url)?;
+    fn request(&self, url: &Url, user_agent: &str) -> Result<Answer, Problem> {
+        let mut stream = self.connect(url)?;
         let request = format!(
             "GET {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: {user_agent}\r\nAccept: */*\r\nConnection: close\r\n\r\n",
             url.target,
             url.authority(),
         );
-        if url.tls {
-            let name = ServerName::try_from(url.host.clone())
-                .map_err(|_| FetchError::Malformed(url.to_string()))?;
-            let connection = ClientConnection::new(Arc::clone(&self.tls), name)
-                .map_err(|error| FetchError::Tls(url.to_string(), error))?;
-            exchange(&mut StreamOwned::new(connection, stream), &request, url)
-        } else {
-            exchange(&mut { stream }, &request, url)
+        match url.scheme {
+            Scheme::Http => exchange(&mut stream, &request),
+            Scheme::Https => {
+                let name = ServerName::try_from(url.host.clone())
+                    .map_err(|error| Problem::Connect(io::Error::other(error)))?;
+                let connection = ClientConnection::new(Arc::clone(&self.tls), name)?;
+                exchange(&mut StreamOwned::new(connection, stream), &request)
+            }
         }
     }
 
     /// A connection to the first of the host's addresses that takes one.
-    fn connect(&self, url: &Url) -> Result<TcpStream, FetchError> {
-        let addresses = dns::resolve(&url.host, &self.resolvers)?;
+    fn connect(&self, url: &Url) -> Result<TcpStream, Problem> {
         let mut last = io::Error::from(io::ErrorKind::NotFound);
-        for address in addresses {
+        for address in dns::resolve(&url.host, &self.resolvers)? {
             let address = SocketAddr::new(address, url.port);
             let opened = net::marked(&address, Type::STREAM, IO_TIMEOUT).and_then(|socket| {
                 socket
@@ -295,18 +328,13 @@ impl Client {
             match opened {
                 Ok(socket) => return Ok(socket.into()),
                 Err(error) => {
-                    log::debug!("{}: {error}", display(address.ip(), url.port));
+                    log::debug!("{address}: {error}");
                     last = error;
                 }
             }
         }
-        Err(FetchError::Connect(url.to_string(), last))
+        Err(Problem::Connect(last))
     }
-}
-
-/// An address and port as a URL writes them.
-fn display(address: IpAddr, port: u16) -> String {
-    SocketAddr::new(address, port).to_string()
 }
 
 /// What a request was answered with.
@@ -316,67 +344,14 @@ enum Answer {
     Redirect(String),
 }
 
-/// Sends `request` on `stream`, and reads the answer.
-fn exchange<S: Read + Write>(
-    stream: &mut S,
-    request: &str,
-    url: &Url,
-) -> Result<Answer, FetchError> {
-    let io_error = |error| FetchError::Io(url.to_string(), error);
-    stream
-        .write_all(request.as_bytes())
-        .and_then(|()| stream.flush())
-        .map_err(io_error)?;
-    let mut buffer = Vec::new();
-    let (status, framing, location, start) = loop {
-        let mut headers = [httparse::EMPTY_HEADER; HEADERS];
-        let mut response = httparse::Response::new(&mut headers);
-        match response.parse(&buffer) {
-            Ok(httparse::Status::Complete(length)) => {
-                let header = |name: &str| {
-                    response
-                        .headers
-                        .iter()
-                        .find(|header| header.name.eq_ignore_ascii_case(name))
-                        .and_then(|header| std::str::from_utf8(header.value).ok())
-                        .map(str::trim)
-                };
-                let framing = if header("transfer-encoding")
-                    .is_some_and(|value| value.eq_ignore_ascii_case("chunked"))
-                {
-                    Framing::Chunked
-                } else if let Some(length) = header("content-length") {
-                    Framing::Length(
-                        length
-                            .parse()
-                            .map_err(|_| FetchError::Malformed(url.to_string()))?,
-                    )
-                } else {
-                    Framing::Close
-                };
-                let location = header("location").map(str::to_owned);
-                break (response.code.unwrap_or_default(), framing, location, length);
-            }
-            Ok(httparse::Status::Partial) if buffer.len() < HEADER => {
-                if read_more(stream, &mut buffer).map_err(io_error)? == 0 {
-                    return Err(FetchError::Malformed(url.to_string()));
-                }
-            }
-            Ok(httparse::Status::Partial) | Err(_) => {
-                return Err(FetchError::Malformed(url.to_string()));
-            }
-        }
-    };
-    if (300..400).contains(&status) && status != 304 {
-        return location
-            .map(Answer::Redirect)
-            .ok_or_else(|| FetchError::Malformed(url.to_string()));
-    }
-    if status != 200 {
-        return Err(FetchError::Status(url.to_string(), status));
-    }
-    let body = buffer.split_off(start);
-    read_body(stream, body, framing, url).map(Answer::Body)
+/// What a response's header says of the rest.
+#[derive(Debug)]
+struct Head {
+    status: u16,
+    framing: Framing,
+    location: Option<String>,
+    /// The header's own length.
+    length: usize,
 }
 
 /// How a body ends. Closed: HTTP/1.1's three ways.
@@ -387,69 +362,138 @@ enum Framing {
     Close,
 }
 
+/// Sends `request` on `stream`, and reads the answer.
+fn exchange<S: Read + Write>(stream: &mut S, request: &str) -> Result<Answer, Problem> {
+    stream.write_all(request.as_bytes())?;
+    stream.flush()?;
+    let mut buffer = Vec::new();
+    let head = read_head(stream, &mut buffer)?;
+    match head.status {
+        200 => {
+            let body = buffer.split_off(head.length);
+            read_body(stream, body, head.framing).map(Answer::Body)
+        }
+        304 => Err(Problem::Status(304)),
+        300..400 => head
+            .location
+            .map(Answer::Redirect)
+            .ok_or(Problem::Malformed),
+        status => Err(Problem::Status(status)),
+    }
+}
+
+/// The response's header, read into `buffer` with what comes after it.
+fn read_head<S: Read>(stream: &mut S, buffer: &mut Vec<u8>) -> Result<Head, Problem> {
+    loop {
+        if let Some(head) = parse_head(buffer)? {
+            return Ok(head);
+        }
+        if buffer.len() >= HEADER {
+            return Err(Problem::Malformed);
+        }
+        read_on(stream, buffer)?;
+    }
+}
+
+/// The header `buffer` starts with; `None` while it is not whole.
+fn parse_head(buffer: &[u8]) -> Result<Option<Head>, Problem> {
+    let mut headers = [httparse::EMPTY_HEADER; HEADERS];
+    let mut response = httparse::Response::new(&mut headers);
+    let length = match response.parse(buffer) {
+        Ok(httparse::Status::Complete(length)) => length,
+        Ok(httparse::Status::Partial) => return Ok(None),
+        Err(_) => return Err(Problem::Malformed),
+    };
+    let header = |name: &str| {
+        response
+            .headers
+            .iter()
+            .find(|header| header.name.eq_ignore_ascii_case(name))
+            .and_then(|header| std::str::from_utf8(header.value).ok())
+            .map(str::trim)
+    };
+    let is_chunked =
+        header("transfer-encoding").is_some_and(|value| value.eq_ignore_ascii_case("chunked"));
+    let framing = match header("content-length") {
+        _ if is_chunked => Framing::Chunked,
+        Some(length) => Framing::Length(length.parse().map_err(|_| Problem::Malformed)?),
+        None => Framing::Close,
+    };
+    Ok(Some(Head {
+        status: response.code.unwrap_or_default(),
+        framing,
+        location: header("location").map(str::to_owned),
+        length,
+    }))
+}
+
 /// The body, `read` of it already in hand.
 fn read_body<S: Read>(
     stream: &mut S,
     mut read: Vec<u8>,
     framing: Framing,
-    url: &Url,
-) -> Result<Vec<u8>, FetchError> {
-    let io_error = |error| FetchError::Io(url.to_string(), error);
-    let too_long = || FetchError::TooLong(url.to_string());
+) -> Result<Vec<u8>, Problem> {
     match framing {
+        Framing::Chunked => read_chunks(stream, read),
         Framing::Length(length) => {
             if length > BODY {
-                return Err(too_long());
+                return Err(Problem::TooLong);
             }
             while read.len() < length {
-                if read_more(stream, &mut read).map_err(io_error)? == 0 {
-                    return Err(FetchError::Malformed(url.to_string()));
-                }
+                read_on(stream, &mut read)?;
             }
             read.truncate(length);
             Ok(read)
         }
         Framing::Close => {
-            while read_more(stream, &mut read).map_err(io_error)? > 0 {
+            while read_more(stream, &mut read)? > 0 {
                 if read.len() > BODY {
-                    return Err(too_long());
+                    return Err(Problem::TooLong);
                 }
             }
             Ok(read)
         }
-        Framing::Chunked => {
-            let mut body = Vec::new();
-            let mut at = 0;
-            loop {
-                match read.get(at..).map(httparse::parse_chunk_size) {
-                    Some(Ok(httparse::Status::Complete((header, 0)))) => {
-                        let _ = header;
-                        return Ok(body);
-                    }
-                    Some(Ok(httparse::Status::Complete((header, size)))) => {
-                        let size = usize::try_from(size).map_err(|_| too_long())?;
-                        if body.len() + size > BODY {
-                            return Err(too_long());
-                        }
-                        // The chunk's data and its CRLF.
-                        let end = at + header + size + 2;
-                        while read.len() < end {
-                            if read_more(stream, &mut read).map_err(io_error)? == 0 {
-                                return Err(FetchError::Malformed(url.to_string()));
-                            }
-                        }
-                        body.extend(read.get(at + header..end - 2).unwrap_or_default());
-                        at = end;
-                    }
-                    Some(Ok(httparse::Status::Partial)) => {
-                        if read_more(stream, &mut read).map_err(io_error)? == 0 {
-                            return Err(FetchError::Malformed(url.to_string()));
-                        }
-                    }
-                    Some(Err(_)) | None => return Err(FetchError::Malformed(url.to_string())),
-                }
+    }
+}
+
+/// The body of chunks, `read` of them already in hand.
+fn read_chunks<S: Read>(stream: &mut S, mut read: Vec<u8>) -> Result<Vec<u8>, Problem> {
+    let mut body = Vec::new();
+    let mut at = 0;
+    loop {
+        let left = read.get(at..).unwrap_or_default();
+        let (header, size) = match httparse::parse_chunk_size(left) {
+            Ok(httparse::Status::Complete(chunk)) => chunk,
+            Ok(httparse::Status::Partial) => {
+                read_on(stream, &mut read)?;
+                continue;
             }
+            Err(_) => return Err(Problem::Malformed),
+        };
+        if size == 0 {
+            return Ok(body);
         }
+        let size = usize::try_from(size).map_err(|_| Problem::TooLong)?;
+        if body.len().saturating_add(size) > BODY {
+            return Err(Problem::TooLong);
+        }
+        let start = at + header;
+        let end = start + size;
+        // The chunk's data, and the CRLF after it.
+        at = end + 2;
+        while read.len() < at {
+            read_on(stream, &mut read)?;
+        }
+        body.extend(read.get(start..end).unwrap_or_default());
+    }
+}
+
+/// Reads what `stream` has into `buffer`; its end here cuts the response
+/// short.
+fn read_on<S: Read>(stream: &mut S, buffer: &mut Vec<u8>) -> Result<(), Problem> {
+    match read_more(stream, buffer)? {
+        0 => Err(Problem::Malformed),
+        _ => Ok(()),
     }
 }
 
@@ -478,7 +522,7 @@ mod tests {
         assert_eq!(
             url,
             Url {
-                tls: true,
+                scheme: Scheme::Https,
                 host: "sub.example.net".to_owned(),
                 port: 443,
                 target: "/api/v1/client/subscribe?token=abc".to_owned(),
@@ -506,6 +550,7 @@ mod tests {
             ("https:///x", UrlError::Host),
             ("https://example.net:0/", UrlError::Port),
             ("https://example.net:99999/", UrlError::Port),
+            ("https://example.net:+443/", UrlError::Port),
             ("https://user:pw@example.net/", UrlError::Credentials),
             ("https://example.net/a b", UrlError::Character),
             ("https://[nope]/", UrlError::Host),
@@ -550,13 +595,12 @@ mod tests {
         }
     }
 
-    fn answer(text: &str) -> Result<Answer, FetchError> {
+    fn answer(text: &str) -> Result<Answer, Problem> {
         let mut fake = Fake {
             answer: io::Cursor::new(text.as_bytes().to_vec()),
             written: Vec::new(),
         };
-        let url = Url::parse("http://sub.example/s").unwrap();
-        exchange(&mut fake, "GET / HTTP/1.1\r\n\r\n", &url)
+        exchange(&mut fake, "GET / HTTP/1.1\r\n\r\n")
     }
 
     fn body(text: &str) -> Vec<u8> {
@@ -592,19 +636,28 @@ mod tests {
     fn failures_are_errors() {
         assert!(matches!(
             answer("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n"),
-            Err(FetchError::Status(_, 403))
+            Err(Problem::Status(403))
         ));
         assert!(matches!(
             answer("HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nshort"),
-            Err(FetchError::Malformed(_))
+            Err(Problem::Malformed)
         ));
         assert!(matches!(
-            answer("garbage\r\n\r\n"),
-            Err(FetchError::Malformed(_))
+            answer("HTTP/1.1 304 Not Modified\r\nLocation: /next\r\n\r\n"),
+            Err(Problem::Status(304))
         ));
+        assert!(matches!(
+            answer("HTTP/1.1 302 Found\r\nContent-Length: 0\r\n\r\n"),
+            Err(Problem::Malformed)
+        ));
+        assert!(matches!(
+            answer("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n9\r\nshort"),
+            Err(Problem::Malformed)
+        ));
+        assert!(matches!(answer("garbage\r\n\r\n"), Err(Problem::Malformed)));
         assert!(matches!(
             answer("HTTP/1.1 200 OK\r\nContent-Length: 99999999999\r\n\r\n"),
-            Err(FetchError::TooLong(_))
+            Err(Problem::TooLong)
         ));
     }
 }

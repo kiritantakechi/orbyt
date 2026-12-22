@@ -1,9 +1,14 @@
 //! Base64 (RFC 4648) as subscriptions and share links write it: the standard
 //! alphabet or the URL-safe one, padded or not, broken into lines or not.
 
-/// `text` decoded, ASCII whitespace ignored; `None` unless every other
-/// character is of one alphabet and the length is one base64 can have.
-pub(crate) fn decode(text: &str) -> Option<Vec<u8>> {
+/// The text `encoded` holds; `None` when it is not base64, or not of a text.
+pub(crate) fn decode_text(encoded: &str) -> Option<String> {
+    String::from_utf8(decode(encoded)?).ok()
+}
+
+/// The bytes `text` holds, its ASCII whitespace ignored; `None` unless every
+/// other character is a symbol and the length is one base64 can have.
+fn decode(text: &str) -> Option<Vec<u8>> {
     let symbols: Vec<u8> = text
         .bytes()
         .filter(|byte| !byte.is_ascii_whitespace())

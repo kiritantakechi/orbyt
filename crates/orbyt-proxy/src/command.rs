@@ -1,10 +1,11 @@
 //! The six commands.
 
 use std::{
+    ffi::OsStr,
     fs::File,
     io::{self, Write as _},
     path::{Path, PathBuf},
-    process::{Command as Process, ExitStatus},
+    process::Command as Process,
     time::SystemTime,
 };
 
@@ -14,11 +15,11 @@ use crate::{
     args::{Command, Config},
     backend::{Backend, UnknownBackend},
     dns,
-    http::{self, Client, Url},
+    http::{self, Client},
     model::{self, Model, ModelError, Subscription},
     nodes, output,
     status::Status,
-    subscription::{self, Cache},
+    subscription::{self, Cache, CacheError},
 };
 
 /// The User-Agent a subscription is fetched with when the model sets none.
@@ -39,8 +40,8 @@ pub(crate) enum Failure {
     Model(#[from] ModelError),
     #[error(transparent)]
     Trust(#[from] http::TrustError),
-    #[error("cannot read the cached copy of subscription {0:?}")]
-    Cache(String, #[source] io::Error),
+    #[error(transparent)]
+    Cache(#[from] CacheError),
     #[error("cannot write {}", .0.display())]
     Write(PathBuf, #[source] io::Error),
     #[error("{0} of the subscriptions due could not be fetched; their last good copies stay")]
@@ -156,17 +157,7 @@ fn selected() -> Result<Backend, Failure> {
 
 /// The backend's configuration of the model, with the cached subscriptions.
 fn render(model: &Model, cache: &Cache, backend: Backend) -> Result<String, Failure> {
-    let cached = model
-        .subscriptions
-        .iter()
-        .map(|subscription| {
-            cache
-                .read(&subscription.name)
-                .map(|links| (subscription.name.as_str(), links))
-                .map_err(|error| Failure::Cache(subscription.name.clone(), error))
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    let nodes = nodes::assemble(model, &cached);
+    let nodes = nodes::assemble(model, &cache.read_all(&model.subscriptions)?);
     let rendering = backend.render(model, &nodes);
     if !rendering.left_out.is_empty() {
         log::warn!(
@@ -196,13 +187,11 @@ fn write(model: &Model, cache: &Cache, backend: Backend, output: &Path) -> Resul
             log::debug!("no {service}: {backend}'s check is left out");
             return Ok(());
         }
-        let status = Process::new(service)
-            .arg("check")
-            .arg(new)
-            .stdout(io::stderr())
-            .status()?;
-        succeeded(status)
-            .map_err(|()| io::Error::other(format!("{backend} does not accept the configuration")))
+        execute(service, [OsStr::new("check"), new.as_os_str()]).map_err(|error| {
+            io::Error::other(format!(
+                "{backend} does not accept the configuration: {error}"
+            ))
+        })
     })
     .map_err(|error| Failure::Write(output.to_owned(), error))?;
     if written {
@@ -211,27 +200,33 @@ fn write(model: &Model, cache: &Cache, backend: Backend, output: &Path) -> Resul
     Ok(written)
 }
 
-/// Whether a command's status says it succeeded.
-fn succeeded(status: ExitStatus) -> Result<(), ()> {
-    if status.success() { Ok(()) } else { Err(()) }
+/// Runs `program` with `args`; what it prints goes to standard error, as the
+/// engine's own messages do.
+///
+/// # Errors
+///
+/// When it cannot run, or fails.
+fn execute(program: &str, args: impl IntoIterator<Item: AsRef<OsStr>>) -> io::Result<()> {
+    let status = Process::new(program)
+        .args(args)
+        .stdout(io::stderr())
+        .status()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(io::Error::other(format!("{program}: {status}")))
+    }
 }
 
 /// Runs the backend's service with `action`: `reload` does nothing while the
 /// backend is stopped.
 fn service(backend: Backend, action: &'static str) -> Result<(), Failure> {
     let service = backend.service();
-    let failure = |source| Failure::Service {
+    execute(service, [action]).map_err(|source| Failure::Service {
         service,
         action,
         source,
-    };
-    let status = Process::new(service)
-        .arg(action)
-        .stdout(io::stderr())
-        .status()
-        .map_err(failure)?;
-    succeeded(status)
-        .map_err(|()| failure(io::Error::other(format!("{service} {action}: {status}"))))
+    })
 }
 
 /// Makes `to` the proxy's backend: renders its configuration from the model,
@@ -249,21 +244,11 @@ fn switch(model: &Model, cache: &Cache, to: Backend) -> Result<(), Failure> {
         log::info!("{to} is the proxy's backend already");
         return Ok(());
     }
-    let uci = |args: &[&str]| {
-        Process::new("uci")
-            .args(args)
-            .status()
-            .and_then(|status| {
-                succeeded(status).map_err(|()| io::Error::other(format!("uci: {status}")))
-            })
-            .map_err(|error| Failure::Switch(to, error))
-    };
-    uci(&["set", &format!("{SWITCH}={to}")])?;
-    uci(&["commit", "orbyt-proxy"])?;
-    let on = Process::new(from.service())
-        .arg("enabled")
-        .status()
-        .is_ok_and(|status| status.success());
+    let selection = format!("{SWITCH}={to}");
+    execute("uci", ["set", &selection])
+        .and_then(|()| execute("uci", ["commit", "orbyt-proxy"]))
+        .map_err(|error| Failure::Switch(to, error))?;
+    let on = execute(from.service(), ["enabled"]).is_ok();
     if on {
         for (backend, action) in [
             (from, "stop"),
@@ -327,14 +312,7 @@ fn fetch(model: &Model, cache: &Cache, all: bool) -> Result<(), Failure> {
 fn fetch_one(client: &Client, cache: &Cache, subscription: &Subscription) -> bool {
     let name = &subscription.name;
     let agent = subscription.user_agent.as_deref().unwrap_or(USER_AGENT);
-    let body = match Url::parse(&subscription.url) {
-        Ok(url) => client.get(&url, agent),
-        Err(error) => {
-            log::error!("subscription {name:?}: {error}");
-            return false;
-        }
-    };
-    let body = match body {
+    let body = match client.get(&subscription.url, agent) {
         Ok(body) => body,
         Err(error) => {
             log::error!("subscription {name:?}: cannot fetch it; its last good copy stays");
@@ -373,10 +351,13 @@ mod tests {
     };
 
     use super::*;
+    use crate::testing::Scratch;
 
     #[test]
     fn a_run_waits_for_the_one_before() {
-        let path = std::env::temp_dir().join(format!("orbyt-proxy-lock-{}", std::process::id()));
+        let directory = Scratch::new("lock");
+        fs::create_dir_all(&*directory).unwrap();
+        let path = directory.join("lock");
         let held = lock(&path).unwrap();
         let (taken, took) = mpsc::channel();
         thread::scope(|scope| {
@@ -389,6 +370,5 @@ mod tests {
             drop(held);
             took.recv().unwrap();
         });
-        fs::remove_file(path).unwrap();
     }
 }

@@ -77,18 +77,11 @@ mod tests {
     use std::{os::unix::fs::PermissionsExt as _, sync::mpsc, thread, time::Duration};
 
     use super::*;
-
-    /// A directory of its own for a test, under the target directory.
-    fn scratch(name: &str) -> std::path::PathBuf {
-        let directory =
-            std::env::temp_dir().join(format!("orbyt-proxy-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&directory);
-        directory
-    }
+    use crate::testing::Scratch;
 
     #[test]
     fn file_is_written_once_and_root_s_alone() {
-        let directory = scratch("output");
+        let directory = Scratch::new("output");
         let path = directory.join("sub/config.dae");
         assert!(write_if_changed(&path, b"one").unwrap());
         assert!(!write_if_changed(&path, b"one").unwrap());
@@ -99,12 +92,11 @@ mod tests {
             0o600
         );
         assert_eq!(fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
-        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
     fn a_write_waits_for_the_one_before_in_its_directory() {
-        let directory = scratch("turns");
+        let directory = Scratch::new("turns");
         let path = directory.join("config.dae");
         let (checking, checked) = mpsc::channel();
         let (release, released) = mpsc::channel::<()>();
@@ -129,18 +121,17 @@ mod tests {
         assert!(first.join().unwrap().unwrap());
         assert!(!second.join().unwrap().unwrap());
         assert_eq!(fs::read(&path).unwrap(), b"same");
-        assert_eq!(fs::read_dir(&directory).unwrap().count(), 1);
-        fs::remove_dir_all(directory).unwrap();
+        assert_eq!(fs::read_dir(&*directory).unwrap().count(), 1);
     }
 
     #[test]
     fn failed_check_writes_nothing() {
-        let directory = scratch("checked");
+        let directory = Scratch::new("checked");
         let path = directory.join("config.dae");
         let refused = write_checked(&path, b"bad", |_| Err(io::Error::other("refused")));
         assert!(refused.is_err());
         assert!(!path.exists());
-        assert_eq!(fs::read_dir(&directory).unwrap().count(), 0);
+        assert_eq!(fs::read_dir(&*directory).unwrap().count(), 0);
         assert!(
             write_checked(&path, b"good", |new| {
                 assert_eq!(fs::read(new).unwrap(), b"good");
@@ -148,6 +139,5 @@ mod tests {
             })
             .unwrap()
         );
-        fs::remove_dir_all(directory).unwrap();
     }
 }

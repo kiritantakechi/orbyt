@@ -6,19 +6,22 @@
 //! listener, the lifelines, the log's form and the cache, is a file of its own
 //! that sing-box's service puts first (D4): what is here comes after it.
 
+mod object;
 mod outbound;
 
 use std::iter;
 
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
+use self::object::Object;
 use crate::{
-    backend::{LeftOut, Rendering},
+    backend::Rendering,
     model::{
-        Api, DnsScheme, DnsTarget, IpVersion, Matcher, Model, Names, Network, Policy, Ports,
-        Server, Target,
+        Api, Dns, DnsRule, DnsScheme, DnsTarget, General, Group, Matcher, Model, Names, Policy,
+        Ports, Route, Rule, Server, Target,
     },
     nodes::{self, Node},
+    word::Word,
 };
 
 /// honk's own private networks, which `geoip = ["private"]` stands for with
@@ -32,65 +35,293 @@ const GEODATA_CLIENT: &str = "geodata";
 /// The DNS server that resolves the outbounds' hosts.
 const BOOTSTRAP: &str = "bootstrap";
 
+/// A kind of list of meta-rules-dat. Closed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum List {
+    Geosite,
+    Geoip,
+}
+
+/// A rule-set: a list, by its kind and code.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct RuleSet {
+    list: List,
+    code: String,
+}
+
+/// The rule-sets the rules name, each once, in the order first named.
+#[derive(Debug, Default)]
+struct RuleSets(Vec<RuleSet>);
+
 /// sing-box's configuration of `model`, with `nodes`.
 pub(crate) fn render(model: &Model, nodes: &[Node]) -> Rendering {
-    let (dialed, left_out) = nodes.iter().fold(
-        (Vec::new(), Vec::new()),
-        |(mut dialed, mut left_out), node| {
-            match outbound::outbound(&node.name, &node.link) {
-                Ok(outbound) => dialed.push((node.clone(), outbound)),
-                Err(reason) => left_out.push(LeftOut {
-                    node: node.name.clone(),
-                    reason: reason.to_string(),
-                }),
-            }
-            (dialed, left_out)
-        },
-    );
-    let (nodes, node_outbounds): (Vec<Node>, Vec<Value>) = dialed.into_iter().unzip();
-    let groups = groups(model, &nodes);
-    let blocks = groups.iter().any(|group| {
-        group
-            .get("outbounds")
-            .and_then(Value::as_array)
-            .is_some_and(|members| members.iter().any(|member| member == "block"))
-    });
-    let outbounds: Vec<Value> = [json!({ "type": "direct", "tag": "direct" })]
-        .into_iter()
-        .chain(node_outbounds)
-        .chain(groups)
-        .chain(blocks.then(|| json!({ "type": "block", "tag": "block" })))
+    let (dialed, left_out) =
+        nodes::dialed(nodes, |node| outbound::outbound(&node.name, &node.link));
+    let groups: Vec<(&Group, Vec<String>)> = model
+        .groups
+        .iter()
+        .map(|group| (group, choices(group, dialed.iter().map(|(node, _)| *node))))
+        .collect();
+    let is_block_chosen = groups
+        .iter()
+        .flat_map(|(_, choices)| choices)
+        .any(|choice| choice == "block");
+    let outbounds: Vec<Value> = iter::once(json!({ "type": "direct", "tag": "direct" }))
+        .chain(dialed.into_iter().map(|(_, outbound)| outbound))
+        .chain(
+            groups
+                .into_iter()
+                .map(|(group, choices)| group_outbound(group, choices, &model.general).into()),
+        )
+        .chain(is_block_chosen.then(|| json!({ "type": "block", "tag": "block" })))
         .collect();
     let mut sets = RuleSets::default();
-    let mut config = Map::new();
-    config.insert(
-        "log".to_owned(),
-        json!({ "level": model.general.log_level.as_str() }),
-    );
-    config.insert("dns".to_owned(), dns(model, &mut sets));
-    config.insert("outbounds".to_owned(), Value::from(outbounds));
-    let mut route = route(model, &mut sets);
-    let remote = sets.remote();
-    let rule_sets = sets.into_values();
-    if !rule_sets.is_empty() {
-        route.insert("rule_set".to_owned(), Value::from(rule_sets));
-    }
-    config.insert("route".to_owned(), Value::Object(route));
-    if remote {
-        let mut client = Map::new();
-        client.insert("tag".to_owned(), Value::from(GEODATA_CLIENT));
-        detour(&mut client, &model.geodata.via);
-        config.insert(
-            "http_clients".to_owned(),
-            Value::from(vec![Value::Object(client)]),
+    let dns = dns(&model.dns, &model.general, &mut sets);
+    let route = route(&model.route, &mut sets);
+    let client = sets.is_any_remote().then(|| {
+        Object::default()
+            .with("tag", GEODATA_CLIENT)
+            .with("detour", model.geodata.via.group())
+    });
+    let config = Object::default()
+        .with("log", json!({ "level": model.general.log_level.as_str() }))
+        .with("dns", dns)
+        .with("outbounds", outbounds)
+        .with("route", route.with("rule_set", sets.definitions()))
+        .with("http_clients", Vec::from_iter(client))
+        .with(
+            "services",
+            Vec::from_iter(model.api.as_ref().map(api_service)),
         );
-    }
-    if let Some(api) = &model.api {
-        config.insert("services".to_owned(), json!([api_service(api)]));
-    }
     Rendering {
-        text: format!("{:#}\n", Value::Object(config)),
+        text: format!("{:#}\n", Value::from(config)),
         left_out,
+    }
+}
+
+/// What `group` chooses among: the nodes it takes of the ones sing-box
+/// dials, then its other members. With none it stands for its fallback,
+/// `block` unless it has one.
+fn choices<'a>(group: &Group, nodes: impl Iterator<Item = &'a Node>) -> Vec<String> {
+    let choices: Vec<String> = nodes::members(group, nodes)
+        .into_iter()
+        .map(str::to_owned)
+        .chain(group.members.iter().map(ToString::to_string))
+        .collect();
+    if choices.is_empty() {
+        vec![
+            group
+                .fallback
+                .as_ref()
+                .unwrap_or(&Target::Block)
+                .to_string(),
+        ]
+    } else {
+        choices
+    }
+}
+
+/// The outbound of `group`, which chooses among `choices`.
+fn group_outbound(group: &Group, choices: Vec<String>, general: &General) -> Object {
+    let outbound = Object::of(group.policy.as_str()).with("tag", group.name.as_str());
+    let outbound = match group.policy {
+        Policy::UrlTest => outbound
+            .with("url", general.check_url.as_deref())
+            .with(
+                "interval",
+                general
+                    .check_interval
+                    .map(|interval| format!("{}s", interval.as_secs())),
+            )
+            .with("tolerance", group.tolerance),
+        // A default that names no member now, a node of a subscription that
+        // dropped it, is left to sing-box.
+        Policy::Selector => outbound.with(
+            "default",
+            group.default.clone().filter(|name| choices.contains(name)),
+        ),
+    };
+    outbound.with("outbounds", choices)
+}
+
+fn route(route: &Route, sets: &mut RuleSets) -> Object {
+    // The destination's name is sniffed before the first rule that needs
+    // it, as honk sniffs it. Rules before that decide on a new flow's first
+    // packet, in pre-match, where `bypass` keeps a direct flow in the kernel
+    // as honk's direct(must) does; later, a UDP flow's is still decided on
+    // its first packet, a TCP flow's in sing-box, where `bypass` is `route`.
+    let first_named = route.rules.iter().position(Rule::needs_name);
+    let rules = route.rules.iter().enumerate().flat_map(|(index, rule)| {
+        let sniff = (first_named == Some(index)).then(|| json!({ "action": "sniff" }));
+        sniff.into_iter().chain([rule_object(rule, sets).into()])
+    });
+    let rules: Vec<Value> = rules.collect();
+    // The rest goes to the final group; direct and block as a last rule
+    // without conditions, so that pre-match decides them in the kernel too.
+    let rest = match &route.last {
+        Target::Group(_) => None,
+        last @ (Target::Direct | Target::Block) => Some(action(last).into()),
+    };
+    Object::default()
+        .with("final", route.last.group())
+        .with("rules", rules.into_iter().chain(rest).collect::<Vec<_>>())
+        .with("default_domain_resolver", BOOTSTRAP)
+}
+
+/// A routing rule: one default rule, or a logical one of several.
+fn rule_object(rule: &Rule, sets: &mut RuleSets) -> Object {
+    let mut parts = conjunction(&rule.when, sets);
+    parts.extend(exceptions(&rule.unless, sets));
+    let conditions = match <[Object; 1]>::try_from(parts) {
+        Ok([only]) => only,
+        Err(parts) => Object::of("logical")
+            .with("mode", "and")
+            .with("rules", parts),
+    };
+    conditions.and(action(&rule.to))
+}
+
+/// What a rule does with traffic `to` the target.
+fn action(to: &Target) -> Object {
+    let (action, outbound) = match to {
+        Target::Direct => ("bypass", Some("direct")),
+        Target::Block => ("reject", None),
+        Target::Group(group) => ("route", Some(group.as_str())),
+    };
+    Object::default()
+        .with("action", action)
+        .with("outbound", outbound)
+}
+
+/// Default rules all of which match where `matcher` does. sing-box takes a
+/// default rule's names and addresses as one category: a matcher that has
+/// both takes two rules.
+fn conjunction(matcher: &Matcher, sets: &mut RuleSets) -> Vec<Object> {
+    let mut destinations = [
+        destination(&matcher.name, &[], &[], sets),
+        destination(&Names::default(), &matcher.ip, &matcher.geoip, sets),
+    ]
+    .into_iter()
+    .filter(|destination| !destination.is_empty());
+    let first = destinations.next().unwrap_or_default();
+    let first = others(matcher).into_iter().fold(first, Object::and);
+    iter::once(first).chain(destinations).collect()
+}
+
+/// Inverted default rules all of which match where nothing in `unless` does:
+/// one for the destination, names and addresses alike, and one for each other
+/// category.
+fn exceptions(unless: &Matcher, sets: &mut RuleSets) -> Vec<Object> {
+    iter::once(destination(&unless.name, &unless.ip, &unless.geoip, sets))
+        .chain(others(unless))
+        .filter(|category| !category.is_empty())
+        .map(|category| category.with("invert", true))
+        .collect()
+}
+
+/// The fields that match a destination, by its name or its address, the
+/// lists of either as rule-sets.
+fn destination(names: &Names, ip: &[String], geoip: &[String], sets: &mut RuleSets) -> Object {
+    let geosite = names.geosite.iter().map(|code| (List::Geosite, code));
+    let geoip = geoip.iter().map(|code| (List::Geoip, code));
+    let tags: Vec<String> = geosite
+        .chain(geoip)
+        .map(|(list, code)| sets.tag(list, code))
+        .collect();
+    Object::default()
+        .with("domain", names.domain.as_slice())
+        .with("domain_suffix", names.domain_suffix.as_slice())
+        .with("domain_keyword", names.domain_keyword.as_slice())
+        .with("domain_regex", names.domain_regex.as_slice())
+        .with("ip_cidr", ip)
+        .with("rule_set", tags)
+}
+
+/// The fields of the categories beside the destination, each by itself.
+fn others(matcher: &Matcher) -> [Object; 5] {
+    [
+        ports("port", &matcher.port),
+        Object::default().with("source_ip_cidr", matcher.source_ip.as_slice()),
+        ports("source_port", &matcher.source_port),
+        Object::default().with("network", matcher.network.map(Word::as_str)),
+        Object::default().with("process_name", matcher.process.as_slice()),
+    ]
+}
+
+/// Ports as `key`, single ones, and ranges as `key_range`, `first:last`.
+fn ports(key: &str, ports: &[Ports]) -> Object {
+    let (single, ranges): (Vec<&Ports>, Vec<&Ports>) =
+        ports.iter().partition(|ports| ports.first == ports.last);
+    let single: Vec<u16> = single.iter().map(|ports| ports.first).collect();
+    let ranges: Vec<String> = ranges
+        .iter()
+        .map(|ports| format!("{}:{}", ports.first, ports.last))
+        .collect();
+    Object::default()
+        .with(key, single)
+        .with(&format!("{key}_range"), ranges)
+}
+
+fn dns(dns: &Dns, general: &General, sets: &mut RuleSets) -> Object {
+    let bootstrap = match general.bootstrap_resolver {
+        Some(resolver) => Object::of("udp")
+            .with("server", resolver.ip().to_string())
+            .with("server_port", resolver.port()),
+        // The router's own resolver, as honk's default is.
+        None => Object::of("local"),
+    };
+    let servers = dns.servers.iter().map(server);
+    let servers: Vec<Object> = servers.chain([bootstrap.with("tag", BOOTSTRAP)]).collect();
+    let rules: Vec<Object> = dns.rules.iter().map(|rule| query(rule, sets)).collect();
+    let strategy = dns
+        .prefer
+        .map(|prefer| format!("prefer_{}", prefer.as_str()));
+    Object::default()
+        .with("servers", servers)
+        .with("rules", rules)
+        .with("final", dns.last.as_str())
+        .with("strategy", strategy)
+}
+
+/// A DNS server of the model as sing-box's typed one. UDP that falls back to
+/// TCP is sing-box's `udp`, which asks again over TCP for an answer too long.
+/// What has no detour goes direct: sing-box refuses `direct` as one.
+fn server(server: &Server) -> Object {
+    let address = &server.address;
+    let kind = if address.scheme == DnsScheme::TcpUdp {
+        DnsScheme::Udp
+    } else {
+        address.scheme
+    };
+    let tls = address
+        .tls_server_name
+        .as_ref()
+        .map(|name| json!({ "enabled": true, "server_name": name }));
+    Object::of(kind.as_str())
+        .with("tag", server.name.as_str())
+        .with("server", address.host.as_str())
+        .with("server_port", address.port)
+        .with("path", address.path.as_deref())
+        .with("tls", tls)
+        .with("detour", server.via.group())
+}
+
+/// A DNS rule: the queries it takes, and what it does with them.
+fn query(rule: &DnsRule, sets: &mut RuleSets) -> Object {
+    let types: Vec<String> = rule
+        .types
+        .iter()
+        .map(|kind| kind.to_ascii_uppercase())
+        .collect();
+    let queries = destination(&rule.name, &[], &[], sets).with("query_type", types);
+    match &rule.to {
+        DnsTarget::Server(server) => queries
+            .with("action", "route")
+            .with("server", server.as_str()),
+        // REFUSED, always: sing-box would drop queries instead once it has
+        // refused 50 in 30 s, and clients ask for HTTPS records with every
+        // name.
+        DnsTarget::Reject => queries.with("action", "reject").with("no_drop", true),
     }
 }
 
@@ -113,370 +344,6 @@ fn api_service(api: &Api) -> Value {
     })
 }
 
-/// `detour` set to `via` unless it is `direct`, which sing-box refuses as a
-/// detour: what has none goes direct.
-fn detour(map: &mut Map<String, Value>, via: &Target) {
-    if let Some(group) = via.group() {
-        map.insert("detour".to_owned(), Value::from(group));
-    }
-}
-
-/// The groups' outbounds, each naming its members: the nodes it selected
-/// that sing-box dials, then its groups, `direct` and `block`. A group with
-/// none stands for its fallback, `block` unless it has one.
-fn groups(model: &Model, nodes: &[Node]) -> Vec<Value> {
-    model
-        .groups
-        .iter()
-        .map(|group| {
-            let members: Vec<String> = nodes::members(group, nodes)
-                .into_iter()
-                .map(|node| node.name.clone())
-                .chain(group.members.iter().map(ToString::to_string))
-                .collect();
-            let members = if members.is_empty() {
-                vec![
-                    group
-                        .fallback
-                        .as_ref()
-                        .map_or_else(|| "block".to_owned(), ToString::to_string),
-                ]
-            } else {
-                members
-            };
-            let mut map = Map::new();
-            map.insert("tag".to_owned(), Value::from(group.name.as_str()));
-            match group.policy {
-                Policy::UrlTest => {
-                    map.insert("type".to_owned(), Value::from("urltest"));
-                    if let Some(url) = &model.general.check_url {
-                        map.insert("url".to_owned(), Value::from(url.as_str()));
-                    }
-                    if let Some(interval) = model.general.check_interval {
-                        map.insert(
-                            "interval".to_owned(),
-                            Value::from(format!("{}s", interval.as_secs())),
-                        );
-                    }
-                    if let Some(tolerance) = group.tolerance {
-                        map.insert("tolerance".to_owned(), Value::from(tolerance));
-                    }
-                }
-                Policy::Selector => {
-                    map.insert("type".to_owned(), Value::from("selector"));
-                    // A default that names no member now, a node of a
-                    // subscription that dropped it, is left to sing-box.
-                    if let Some(default) = group
-                        .default
-                        .as_ref()
-                        .filter(|default| members.contains(default))
-                    {
-                        map.insert("default".to_owned(), Value::from(default.as_str()));
-                    }
-                }
-            }
-            map.insert("outbounds".to_owned(), Value::from(members));
-            Value::Object(map)
-        })
-        .collect()
-}
-
-fn route(model: &Model, sets: &mut RuleSets) -> Map<String, Value> {
-    // The destination's name is sniffed before the first rule that needs
-    // it, as honk sniffs it. Rules before that decide on a new flow's first
-    // packet, in pre-match, where `bypass` keeps a direct flow in the kernel
-    // as honk's direct(must) does; later, a UDP flow's is still decided on
-    // its first packet, a TCP flow's in sing-box, where `bypass` is `route`.
-    let mut sniffed = false;
-    let mut rules = Vec::new();
-    for rule in &model.route.rules {
-        let named = !(rule.when.name.is_empty() && rule.unless.name.is_empty());
-        if named && !sniffed {
-            rules.push(json!({ "action": "sniff" }));
-            sniffed = true;
-        }
-        let parts: Vec<Map<String, Value>> = conjunction(&rule.when, sets)
-            .into_iter()
-            .chain(exceptions(&rule.unless, sets))
-            .collect();
-        let mut map = match <[_; 1]>::try_from(parts) {
-            Ok([only]) => only,
-            Err(parts) => {
-                let mut logical = Map::new();
-                logical.insert("type".to_owned(), Value::from("logical"));
-                logical.insert("mode".to_owned(), Value::from("and"));
-                logical.insert(
-                    "rules".to_owned(),
-                    Value::from(parts.into_iter().map(Value::Object).collect::<Vec<_>>()),
-                );
-                logical
-            }
-        };
-        action(&mut map, &rule.to);
-        rules.push(Value::Object(map));
-    }
-    let mut route = Map::new();
-    // The rest goes to the final group; direct and block as a last rule
-    // without conditions, so that pre-match decides them in the kernel too.
-    match &model.route.last {
-        Target::Group(group) => {
-            route.insert("final".to_owned(), Value::from(group.as_str()));
-        }
-        last @ (Target::Direct | Target::Block) => {
-            let mut map = Map::new();
-            action(&mut map, last);
-            rules.push(Value::Object(map));
-        }
-    }
-    route.insert("rules".to_owned(), Value::from(rules));
-    route.insert("default_domain_resolver".to_owned(), Value::from(BOOTSTRAP));
-    route
-}
-
-/// The rule's action for traffic `to` the target.
-fn action(map: &mut Map<String, Value>, to: &Target) {
-    let (action, outbound) = match to {
-        Target::Direct => ("bypass", Some("direct")),
-        Target::Block => ("reject", None),
-        Target::Group(group) => ("route", Some(group.as_str())),
-    };
-    map.insert("action".to_owned(), Value::from(action));
-    if let Some(outbound) = outbound {
-        map.insert("outbound".to_owned(), Value::from(outbound));
-    }
-}
-
-/// Default rules all of which match where `matcher` does. sing-box matches
-/// a default rule's names and addresses as one category: a matcher that has
-/// both takes two rules.
-fn conjunction(matcher: &Matcher, sets: &mut RuleSets) -> Vec<Map<String, Value>> {
-    let mut rule = Map::new();
-    names(&mut rule, &matcher.name, sets);
-    let mut addresses = Map::new();
-    ips(&mut addresses, &matcher.ip, &matcher.geoip, sets);
-    ports(&mut rule, "port", &matcher.port);
-    strings(&mut rule, "source_ip_cidr", &matcher.source_ip);
-    ports(&mut rule, "source_port", &matcher.source_port);
-    if let Some(network) = matcher.network {
-        rule.insert("network".to_owned(), Value::from(network_name(network)));
-    }
-    strings(&mut rule, "process_name", &matcher.process);
-    if matcher.name.is_empty() {
-        rule.extend(addresses);
-        vec![rule]
-    } else if addresses.is_empty() {
-        vec![rule]
-    } else {
-        vec![rule, addresses]
-    }
-}
-
-/// Inverted default rules all of which match where nothing in `unless` does:
-/// one for the destination, names and addresses alike, and one for each other
-/// category.
-fn exceptions(unless: &Matcher, sets: &mut RuleSets) -> Vec<Map<String, Value>> {
-    let mut destination = Map::new();
-    names(&mut destination, &unless.name, sets);
-    ips(&mut destination, &unless.ip, &unless.geoip, sets);
-    let mut port = Map::new();
-    ports(&mut port, "port", &unless.port);
-    let mut source = Map::new();
-    strings(&mut source, "source_ip_cidr", &unless.source_ip);
-    let mut source_port = Map::new();
-    ports(&mut source_port, "source_port", &unless.source_port);
-    let network = unless.network.map(|network| {
-        let mut map = Map::new();
-        map.insert("network".to_owned(), Value::from(network_name(network)));
-        map
-    });
-    let mut process = Map::new();
-    strings(&mut process, "process_name", &unless.process);
-    [destination, port, source, source_port]
-        .into_iter()
-        .chain(network)
-        .chain([process])
-        .filter(|map| !map.is_empty())
-        .map(|mut map| {
-            map.insert("invert".to_owned(), Value::Bool(true));
-            map
-        })
-        .collect()
-}
-
-const fn network_name(network: Network) -> &'static str {
-    match network {
-        Network::Tcp => "tcp",
-        Network::Udp => "udp",
-    }
-}
-
-/// The names' fields of a rule, geosite as rule-sets.
-fn names(map: &mut Map<String, Value>, names: &Names, sets: &mut RuleSets) {
-    strings(map, "domain", &names.domain);
-    strings(map, "domain_suffix", &names.domain_suffix);
-    strings(map, "domain_keyword", &names.domain_keyword);
-    strings(map, "domain_regex", &names.domain_regex);
-    let tags: Vec<String> = names
-        .geosite
-        .iter()
-        .map(|code| sets.tag(List::Geosite, code))
-        .collect();
-    strings(map, "rule_set", &tags);
-}
-
-/// The addresses' fields of a rule, geoip as rule-sets.
-fn ips(map: &mut Map<String, Value>, ip: &[String], geoip: &[String], sets: &mut RuleSets) {
-    strings(map, "ip_cidr", ip);
-    let tags: Vec<String> = geoip
-        .iter()
-        .map(|code| sets.tag(List::Geoip, code))
-        .collect();
-    if !tags.is_empty() {
-        let set = map
-            .entry("rule_set")
-            .or_insert_with(|| Value::from(Vec::<Value>::new()));
-        if let Some(set) = set.as_array_mut() {
-            set.extend(tags.into_iter().map(Value::from));
-        }
-    }
-}
-
-/// `key` set to `values` unless there are none.
-fn strings(map: &mut Map<String, Value>, key: &str, values: &[String]) {
-    if !values.is_empty() {
-        map.insert(key.to_owned(), Value::from(values.to_vec()));
-    }
-}
-
-/// Ports as `key`, single ones, and ranges as `key_range`, `first:last`.
-fn ports(map: &mut Map<String, Value>, key: &str, ports: &[Ports]) {
-    let (single, ranges): (Vec<&Ports>, Vec<&Ports>) =
-        ports.iter().partition(|ports| ports.first == ports.last);
-    if !single.is_empty() {
-        map.insert(
-            key.to_owned(),
-            Value::from(single.iter().map(|ports| ports.first).collect::<Vec<_>>()),
-        );
-    }
-    if !ranges.is_empty() {
-        map.insert(
-            format!("{key}_range"),
-            Value::from(
-                ranges
-                    .iter()
-                    .map(|ports| format!("{}:{}", ports.first, ports.last))
-                    .collect::<Vec<_>>(),
-            ),
-        );
-    }
-}
-
-fn dns(model: &Model, sets: &mut RuleSets) -> Value {
-    let dns = &model.dns;
-    let bootstrap = match model.general.bootstrap_resolver {
-        Some(resolver) => json!({
-            "type": "udp",
-            "tag": BOOTSTRAP,
-            "server": resolver.ip().to_string(),
-            "server_port": resolver.port(),
-        }),
-        // The router's own resolver, as honk's default is.
-        None => json!({ "type": "local", "tag": BOOTSTRAP }),
-    };
-    let servers: Vec<Value> = dns.servers.iter().map(server).chain([bootstrap]).collect();
-    let rules: Vec<Value> = dns
-        .rules
-        .iter()
-        .map(|rule| {
-            let mut map = Map::new();
-            names(&mut map, &rule.name, sets);
-            if !rule.types.is_empty() {
-                let types: Vec<String> = rule
-                    .types
-                    .iter()
-                    .map(|kind| kind.to_ascii_uppercase())
-                    .collect();
-                map.insert("query_type".to_owned(), Value::from(types));
-            }
-            match &rule.to {
-                DnsTarget::Server(server) => {
-                    map.insert("action".to_owned(), Value::from("route"));
-                    map.insert("server".to_owned(), Value::from(server.as_str()));
-                }
-                // REFUSED, always: sing-box would drop queries instead once
-                // it has refused 50 in 30 s, and clients ask for HTTPS
-                // records with every name.
-                DnsTarget::Reject => {
-                    map.insert("action".to_owned(), Value::from("reject"));
-                    map.insert("no_drop".to_owned(), Value::Bool(true));
-                }
-            }
-            Value::Object(map)
-        })
-        .collect();
-    let mut map = Map::new();
-    map.insert("servers".to_owned(), Value::from(servers));
-    if !rules.is_empty() {
-        map.insert("rules".to_owned(), Value::from(rules));
-    }
-    map.insert("final".to_owned(), Value::from(dns.last.as_str()));
-    match dns.prefer {
-        Some(IpVersion::V4) => {
-            map.insert("strategy".to_owned(), Value::from("prefer_ipv4"));
-        }
-        Some(IpVersion::V6) => {
-            map.insert("strategy".to_owned(), Value::from("prefer_ipv6"));
-        }
-        None => {}
-    }
-    Value::Object(map)
-}
-
-/// A DNS server of the model as sing-box's typed one. UDP that falls back to
-/// TCP is sing-box's `udp`, which asks again over TCP for an answer too long.
-fn server(server: &Server) -> Value {
-    let address = &server.address;
-    let kind = match address.scheme {
-        DnsScheme::Udp | DnsScheme::TcpUdp => "udp",
-        DnsScheme::Tcp => "tcp",
-        DnsScheme::Tls => "tls",
-        DnsScheme::Https => "https",
-        DnsScheme::H3 => "h3",
-        DnsScheme::Quic => "quic",
-    };
-    let mut map = Map::new();
-    map.insert("type".to_owned(), Value::from(kind));
-    map.insert("tag".to_owned(), Value::from(server.name.as_str()));
-    map.insert("server".to_owned(), Value::from(address.host.as_str()));
-    if let Some(port) = address.port {
-        map.insert("server_port".to_owned(), Value::from(port));
-    }
-    if let Some(path) = &address.path {
-        map.insert("path".to_owned(), Value::from(path.as_str()));
-    }
-    if let Some(name) = &address.tls_server_name {
-        map.insert(
-            "tls".to_owned(),
-            json!({ "enabled": true, "server_name": name }),
-        );
-    }
-    detour(&mut map, &server.via);
-    Value::Object(map)
-}
-
-/// A kind of list of meta-rules-dat. Closed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum List {
-    Geosite,
-    Geoip,
-}
-
-/// The rule-sets the rules name, each once, in the order first named.
-#[derive(Debug, Default)]
-struct RuleSets {
-    lists: Vec<(List, String)>,
-}
-
 impl List {
     const fn as_str(self) -> &'static str {
         match self {
@@ -486,57 +353,70 @@ impl List {
     }
 }
 
+impl RuleSet {
+    /// What the rules call it.
+    fn tag(&self) -> String {
+        format!("{}-{}", self.list.as_str(), self.code)
+    }
+
+    /// Whether it is fetched: all but the private networks, which sing-box's
+    /// package has.
+    fn is_remote(&self) -> bool {
+        self.list != List::Geoip || self.code != "private"
+    }
+
+    fn definition(&self) -> Value {
+        if !self.is_remote() {
+            return json!({
+                "type": "local",
+                "tag": self.tag(),
+                "format": "source",
+                "path": PRIVATE,
+            });
+        }
+        json!({
+            "type": "remote",
+            "tag": self.tag(),
+            "format": "binary",
+            "url": format!("{GEODATA}/{}/{}.srs", self.list.as_str(), self.code),
+            "http_client": GEODATA_CLIENT,
+        })
+    }
+}
+
 impl RuleSets {
     /// The tag of the rule-set of the `list` of `code`, noted.
     fn tag(&mut self, list: List, code: &str) -> String {
-        if !self
-            .lists
-            .iter()
-            .any(|(known, known_code)| *known == list && known_code == code)
-        {
-            self.lists.push((list, code.to_owned()));
+        let set = RuleSet {
+            list,
+            code: code.to_owned(),
+        };
+        let tag = set.tag();
+        if !self.0.contains(&set) {
+            self.0.push(set);
         }
-        format!("{}-{code}", list.as_str())
+        tag
     }
 
-    /// Whether any rule-set is fetched.
-    fn remote(&self) -> bool {
-        self.lists
-            .iter()
-            .any(|(list, code)| !(*list == List::Geoip && code == "private"))
+    fn is_any_remote(&self) -> bool {
+        self.0.iter().any(RuleSet::is_remote)
     }
 
-    /// The rule-sets' definitions.
-    fn into_values(self) -> Vec<Value> {
-        self.lists
-            .into_iter()
-            .map(|(list, code)| {
-                let tag = format!("{}-{code}", list.as_str());
-                if list == List::Geoip && code == "private" {
-                    json!({ "type": "local", "tag": tag, "format": "source", "path": PRIVATE })
-                } else {
-                    json!({
-                        "type": "remote",
-                        "tag": tag,
-                        "format": "binary",
-                        "url": format!("{GEODATA}/{}/{code}.srs", list.as_str()),
-                        "http_client": GEODATA_CLIENT,
-                    })
-                }
-            })
-            .collect()
+    fn definitions(&self) -> Vec<Value> {
+        self.0.iter().map(RuleSet::definition).collect()
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
     use super::*;
-    use crate::{model, nodes};
+    use crate::{
+        nodes::LeftOut,
+        testing::{self, DNS},
+    };
 
     fn rendered(text: &str, cached: &[(&str, Vec<String>)]) -> (Value, Vec<LeftOut>) {
-        let model = model::parse(&[(PathBuf::from("test.toml"), text.to_owned())]).unwrap();
+        let model = testing::model(text);
         let nodes = nodes::assemble(&model, cached);
         let rendering = render(&model, &nodes);
         (
@@ -544,12 +424,6 @@ mod tests {
             rendering.left_out,
         )
     }
-
-    const DNS: &str = r#"
-        [[dns.server]]
-        name = "isp"
-        address = "udp://203.0.113.53:53"
-    "#;
 
     #[test]
     fn groups_name_their_nodes_and_stand_for_their_fallback() {

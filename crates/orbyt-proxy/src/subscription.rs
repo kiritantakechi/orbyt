@@ -16,9 +16,7 @@ use crate::{base64, link::Link, model::Subscription, output};
 pub(crate) fn links(body: &[u8]) -> Option<Vec<String>> {
     let text = std::str::from_utf8(body).ok()?;
     let text = text.trim_start_matches('\u{feff}').trim();
-    let decoded = base64::decode(text)
-        .and_then(|bytes| String::from_utf8(bytes).ok())
-        .filter(|decoded| decoded.contains("://"));
+    let decoded = base64::decode_text(text).filter(|decoded| decoded.contains("://"));
     let list = decoded.as_deref().unwrap_or(text);
     let links: Vec<String> = list
         .lines()
@@ -35,6 +33,15 @@ pub(crate) struct Cache {
     directory: PathBuf,
 }
 
+/// A subscription's copy that is there and cannot be read.
+#[derive(Debug, thiserror::Error)]
+#[error("cannot read the cached copy of subscription {name:?}")]
+pub(crate) struct CacheError {
+    name: String,
+    #[source]
+    source: io::Error,
+}
+
 impl Cache {
     /// The cache in `directory`.
     pub(crate) fn new(directory: &Path) -> Self {
@@ -47,13 +54,29 @@ impl Cache {
         self.directory.join(format!("{name}.links"))
     }
 
-    /// The subscription's links as last fetched; none before its first
-    /// fetch.
+    /// Each subscription's name and links as last fetched, in their order;
+    /// no links before its first fetch.
     ///
     /// # Errors
     ///
-    /// When the file is there and cannot be read.
-    pub(crate) fn read(&self, name: &str) -> io::Result<Vec<String>> {
+    /// When a copy is there and cannot be read.
+    pub(crate) fn read_all<'a>(
+        &self,
+        subscriptions: &'a [Subscription],
+    ) -> Result<Vec<(&'a str, Vec<String>)>, CacheError> {
+        subscriptions
+            .iter()
+            .map(|Subscription { name, .. }| match self.read(name) {
+                Ok(links) => Ok((name.as_str(), links)),
+                Err(source) => Err(CacheError {
+                    name: name.clone(),
+                    source,
+                }),
+            })
+            .collect()
+    }
+
+    fn read(&self, name: &str) -> io::Result<Vec<String>> {
         match fs::read_to_string(self.path(name)) {
             Ok(text) => Ok(text.lines().map(str::to_owned).collect()),
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
@@ -127,6 +150,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
+    use crate::{http::Url, testing::Scratch};
 
     const LINKS: &str = "vless://id@hk.example:443#HK 01\ntrojan://pw@jp.example:443#JP 01\n";
 
@@ -157,13 +181,11 @@ mod tests {
 
     #[test]
     fn store_keeps_the_list_and_its_time() {
-        let directory =
-            std::env::temp_dir().join(format!("orbyt-proxy-cache-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&directory);
+        let directory = Scratch::new("cache");
         let cache = Cache::new(&directory);
         let subscription = Subscription {
             name: "airport".to_owned(),
-            url: "https://sub.example/s".to_owned(),
+            url: Url::parse("https://sub.example/s").unwrap(),
             interval: Duration::from_secs(3600),
             user_agent: None,
         };
@@ -181,7 +203,7 @@ mod tests {
         assert!(cache.store("gone", &links, SystemTime::now()).unwrap());
         assert_eq!(cache.prune(&["airport"]).unwrap(), 1);
         assert_eq!(cache.read("gone").unwrap(), Vec::<String>::new());
-        assert_eq!(cache.read("airport").unwrap(), links);
-        fs::remove_dir_all(directory).unwrap();
+        let all = cache.read_all(std::slice::from_ref(&subscription)).unwrap();
+        assert_eq!(all, [("airport", links)]);
     }
 }

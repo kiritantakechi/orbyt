@@ -1,30 +1,36 @@
-//! A share link's parts, as a backend that builds its own configuration from
-//! the link reads them: `scheme://userinfo@host:port/path?query#fragment`.
+//! A share link's parts: `scheme://userinfo@host:port/path?query#fragment`.
+
+use crate::{base64, text};
 
 /// A share link, split into its parts. The parts are as written but for the
-/// scheme, lowercased, the host, without an IPv6 address's brackets, and the
-/// query's names and values, decoded.
+/// scheme, lowercased, the host, without an IPv6 address's brackets, the
+/// query's names and values and the fragment, decoded.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Uri<'a> {
     scheme: String,
+    /// All between `://` and the query or the fragment.
+    body: &'a str,
     user: Option<&'a str>,
     host: &'a str,
     port: Option<&'a str>,
     path: &'a str,
     query: Vec<(String, String)>,
+    fragment: Option<String>,
 }
 
 impl<'a> Uri<'a> {
     /// `text` split into its parts; `None` when it has no `scheme://`.
     pub(crate) fn parse(text: &'a str) -> Option<Self> {
         let (scheme, rest) = text.split_once("://")?;
-        let rest = rest.split_once('#').map_or(rest, |(before, _)| before);
-        let (rest, query) = rest.split_once('?').unwrap_or((rest, ""));
+        let (rest, fragment) = rest
+            .split_once('#')
+            .map_or((rest, None), |(rest, fragment)| (rest, Some(fragment)));
+        let (body, query) = rest.split_once('?').unwrap_or((rest, ""));
         // The user information may hold a `/`, as Shadowsocks' base64 does:
         // the path starts after the host.
-        let (user, rest) = rest
+        let (user, rest) = body
             .rsplit_once('@')
-            .map_or((None, rest), |(user, rest)| (Some(user), rest));
+            .map_or((None, body), |(user, rest)| (Some(user), rest));
         let (server, path) = rest
             .find('/')
             .map_or((rest, ""), |slash| rest.split_at(slash));
@@ -47,11 +53,13 @@ impl<'a> Uri<'a> {
             .collect();
         Some(Self {
             scheme: scheme.to_ascii_lowercase(),
+            body,
             user,
             host,
             port,
             path,
             query,
+            fragment: fragment.map(percent_decode),
         })
     }
 
@@ -60,14 +68,27 @@ impl<'a> Uri<'a> {
         &self.scheme
     }
 
-    /// The user information before `@`, decoded; `None` when there is none.
-    pub(crate) fn user(&self) -> Option<String> {
-        self.user.map(percent_decode)
+    /// The body, all before the query, of a link that is base64 as a whole,
+    /// decoded; `None` when it is not.
+    pub(crate) fn encoded_body(&self) -> Option<String> {
+        base64::decode_text(self.body)
     }
 
-    /// The user information as written.
-    pub(crate) const fn raw_user(&self) -> Option<&'a str> {
+    /// The user information before `@`, decoded; `None` when there is none.
+    pub(crate) fn user(&self) -> Option<String> {
         self.user
+            .filter(|user| !user.is_empty())
+            .map(percent_decode)
+    }
+
+    /// The two parts a `:` divides the user information into, which some
+    /// links write in base64; `None` when it has no `:`.
+    pub(crate) fn user_pair(&self) -> Option<(String, String)> {
+        self.user
+            .and_then(base64::decode_text)
+            .as_deref()
+            .and_then(pair)
+            .or_else(|| self.user().as_deref().and_then(pair))
     }
 
     /// The host: a name, or an address without brackets.
@@ -82,7 +103,7 @@ impl<'a> Uri<'a> {
 
     /// The port, when it is one number.
     pub(crate) fn port(&self) -> Option<u16> {
-        self.port.and_then(|port| port.parse().ok())
+        self.port.and_then(text::parse_port)
     }
 
     /// The path, from its `/`, as written.
@@ -112,10 +133,21 @@ impl<'a> Uri<'a> {
         self.query(name)
             .is_some_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
     }
+
+    /// The fragment, decoded; `None` when there is none.
+    pub(crate) fn fragment(&self) -> Option<&str> {
+        self.fragment.as_deref()
+    }
+}
+
+/// What is before the first `:` of `text`, and what is after it.
+pub(crate) fn pair(text: &str) -> Option<(String, String)> {
+    text.split_once(':')
+        .map(|(first, second)| (first.to_owned(), second.to_owned()))
 }
 
 /// `text` with its `%XX` escapes decoded; invalid UTF-8 is replaced.
-pub(crate) fn percent_decode(text: &str) -> String {
+fn percent_decode(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut decoded = Vec::with_capacity(bytes.len());
     let mut index = 0;
@@ -148,7 +180,6 @@ mod tests {
         .unwrap();
         assert_eq!(uri.scheme(), "vless");
         assert_eq!(uri.user().as_deref(), Some("id@x"));
-        assert_eq!(uri.raw_user(), Some("id%40x"));
         assert_eq!(uri.host(), "hk.example");
         assert_eq!(uri.port(), Some(443));
         assert_eq!(uri.path(), "/p/q");
@@ -156,10 +187,35 @@ mod tests {
         assert_eq!(uri.query("path"), Some("/ws?ed=2048"));
         assert_eq!(uri.query("flag"), None);
         assert_eq!(uri.query("fragment"), None);
+        assert_eq!(uri.fragment(), Some("HK 01"));
         let slashed = Uri::parse("ss://YWVz/LTEy+OA==@s.example:8388/?plugin=x").unwrap();
-        assert_eq!(slashed.raw_user(), Some("YWVz/LTEy+OA=="));
+        assert_eq!(slashed.user().as_deref(), Some("YWVz/LTEy+OA=="));
         assert_eq!(slashed.host(), "s.example");
         assert_eq!(slashed.path(), "/");
+    }
+
+    #[test]
+    fn pairs_are_plain_or_in_base64() {
+        let user_pair = |link: &str| Uri::parse(link).unwrap().user_pair();
+        let pair = Some(("user".to_owned(), "p:w".to_owned()));
+        assert_eq!(user_pair("socks5://user:p%3Aw@s.example:1"), pair);
+        // base64(user:p:w)
+        assert_eq!(user_pair("socks5://dXNlcjpwOnc=@s.example:1"), pair);
+        assert_eq!(user_pair("socks5://user@s.example:1"), None);
+        assert_eq!(user_pair("socks5://s.example:1"), None);
+    }
+
+    #[test]
+    fn bodies_may_be_base64_as_a_whole() {
+        // base64(aes-128-gcm:pw@ss.example:8388)
+        let uri =
+            Uri::parse("ss://YWVzLTEyOC1nY206cHdAc3MuZXhhbXBsZTo4Mzg4?remark=x#SS 01").unwrap();
+        assert_eq!(
+            uri.encoded_body().as_deref(),
+            Some("aes-128-gcm:pw@ss.example:8388")
+        );
+        let plain = Uri::parse("trojan://pw@a.example:443").unwrap();
+        assert_eq!(plain.encoded_body(), None);
     }
 
     #[test]

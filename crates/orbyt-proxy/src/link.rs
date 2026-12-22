@@ -2,7 +2,7 @@
 //! whether a backend dials the node, and the name the link gives itself.
 //! The rest of a link is the backend's to read.
 
-use crate::{base64, uri::percent_decode};
+use crate::{text, uri::Uri, vmess::Payload};
 
 /// A share link: `scheme://…` on one line, without the quote and backslash
 /// a backend's quoted strings stop at or escape with.
@@ -10,22 +10,19 @@ use crate::{base64, uri::percent_decode};
 pub(crate) struct Link<'a> {
     text: &'a str,
     scheme: &'a str,
-    rest: &'a str,
 }
 
 impl<'a> Link<'a> {
     /// `text`, trimmed, as a share link; `None` when it is none.
     pub(crate) fn parse(text: &'a str) -> Option<Self> {
         let text = text.trim();
-        let (scheme, rest) = text.split_once("://")?;
-        let well_formed = scheme.starts_with(|character: char| character.is_ascii_alphabetic())
-            && scheme
-                .chars()
-                .all(|character| character.is_ascii_alphanumeric() || "+-.".contains(character))
-            && !text
-                .chars()
-                .any(|character| character.is_control() || character == '\'' || character == '\\');
-        well_formed.then_some(Self { text, scheme, rest })
+        let (scheme, _) = text.split_once("://")?;
+        let is_link = scheme.starts_with(|character: char| character.is_ascii_alphabetic())
+            && text::is_made_of(scheme, "+-.")
+            && !text.contains(|character: char| {
+                character.is_control() || character == '\'' || character == '\\'
+            });
+        is_link.then_some(Self { text, scheme })
     }
 
     /// The whole link.
@@ -40,85 +37,39 @@ impl<'a> Link<'a> {
 
     /// The name the link gives itself: its fragment, else its `remarks` or
     /// `remark` query, else a VMess payload's `ps`, else `scheme-host`, as
-    /// honk names a node (honk's nodes reference). Empty when none of these
+    /// honk names a node (honk's nodes reference). `None` when none of these
     /// is there.
-    pub(crate) fn name(&self) -> String {
-        let (before_fragment, fragment) = self
-            .rest
-            .split_once('#')
-            .map_or((self.rest, None), |(before, fragment)| {
-                (before, Some(fragment))
-            });
-        let remark = before_fragment.split_once('?').and_then(|(_, query)| {
-            query.split('&').find_map(|pair| {
-                pair.strip_prefix("remarks=")
-                    .or_else(|| pair.strip_prefix("remark="))
-            })
-        });
-        let named = fragment
-            .or(remark)
-            .map(percent_decode)
+    pub(crate) fn name(&self) -> Option<String> {
+        let uri = Uri::parse(self.text)?;
+        let payload = Payload::of(&uri);
+        uri.fragment()
             .filter(|name| !name.trim().is_empty())
-            .or_else(|| self.vmess().and_then(|payload| payload.name));
-        named.unwrap_or_else(|| {
-            self.host()
-                .map(|host| format!("{}-{host}", self.scheme))
-                .unwrap_or_default()
-        })
-    }
-
-    /// The server's host, as the authority or a payload names it.
-    fn host(&self) -> Option<String> {
-        if let Some(payload) = self.vmess() {
-            return payload.host;
-        }
-        let authority = self
-            .rest
-            .split(['/', '?', '#'])
-            .next()
-            .filter(|authority| !authority.is_empty())?;
-        let server = match authority.rsplit_once('@') {
-            Some((_, server)) => server.to_owned(),
-            // A legacy Shadowsocks link encodes method:password@host:port.
-            None if self.scheme == "ss" => {
-                let decoded = String::from_utf8(base64::decode(authority)?).ok()?;
-                decoded.rsplit_once('@')?.1.to_owned()
-            }
-            None => authority.to_owned(),
-        };
-        let host = match server.strip_prefix('[') {
-            Some(bracketed) => bracketed.split(']').next(),
-            None => server.split(':').next(),
-        };
-        host.filter(|host| !host.is_empty()).map(str::to_owned)
-    }
-
-    /// A VMess link's JSON payload, when it has one.
-    fn vmess(&self) -> Option<Vmess> {
-        if self.scheme != "vmess" {
-            return None;
-        }
-        let encoded = self.rest.split('#').next()?;
-        let payload: serde_json::Value = serde_json::from_slice(&base64::decode(encoded)?).ok()?;
-        let field = |key: &str| {
-            payload
-                .get(key)
-                .and_then(serde_json::Value::as_str)
-                .filter(|value| !value.trim().is_empty())
-                .map(str::to_owned)
-        };
-        Some(Vmess {
-            name: field("ps"),
-            host: field("add"),
-        })
+            .or_else(|| uri.query("remarks"))
+            .or_else(|| uri.query("remark"))
+            .map(str::to_owned)
+            .or_else(|| payload.as_ref()?.field("ps"))
+            .or_else(|| {
+                let host = match &payload {
+                    Some(payload) => payload.field("add")?,
+                    None => host(&uri)?,
+                };
+                Some(format!("{}-{host}", self.scheme))
+            })
     }
 }
 
-/// What the engine reads of a VMess payload.
-#[derive(Debug)]
-struct Vmess {
-    name: Option<String>,
-    host: Option<String>,
+/// The server's host, which a legacy Shadowsocks link has in base64, with
+/// the rest of `method:password@host:port`.
+fn host(uri: &Uri<'_>) -> Option<String> {
+    let legacy = (uri.scheme() == "ss" && uri.user().is_none())
+        .then(|| uri.encoded_body())
+        .flatten()
+        .map(|body| format!("ss://{body}"));
+    let host = match &legacy {
+        Some(plain) => Uri::parse(plain)?.host().to_owned(),
+        None => uri.host().to_owned(),
+    };
+    Some(host).filter(|host| !host.is_empty())
 }
 
 #[cfg(test)]
@@ -126,7 +77,7 @@ mod tests {
     use super::*;
 
     fn name(text: &str) -> String {
-        Link::parse(text).unwrap().name()
+        Link::parse(text).unwrap().name().unwrap()
     }
 
     #[test]
