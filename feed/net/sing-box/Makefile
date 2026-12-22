@@ -7,7 +7,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=sing-box
 PKG_VERSION:=1.14.10
-PKG_RELEASE:=2
+PKG_RELEASE:=3
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/SagerNet/sing-box/tar.gz/v$(PKG_VERSION)?
@@ -41,7 +41,7 @@ define Package/sing-box
   TITLE:=Transparent proxy through a TUN, for the LAN and the router
   URL:=https://sing-box.sagernet.org
   USERID:=sing-box=5566:sing-box=5566
-  DEPENDS:=$(GO_ARCH_DEPENDS) +ca-bundle +orbyt-data +orbyt-proxy +ip \
+  DEPENDS:=$(GO_ARCH_DEPENDS) +ca-bundle +orbyt-proxy +ip \
     +sing-box-dashboard +kmod-tun +kmod-inet-diag +kmod-nft-queue +kmod-nfnetlink-queue
 endef
 
@@ -56,14 +56,14 @@ define Package/sing-box/description
 endef
 
 # What an upgrade keeps of sing-box (firmware-hygiene D7): whether it starts at
-# boot, which the config push decides: the rc.d links, as its init's START and
-# STOP name them. Its configuration is rendered anew at every start.
-SING_BOX_START:=$(shell sed -n 's/^START=//p' ./files/init)
-SING_BOX_STOP:=$(shell sed -n 's/^STOP=//p' ./files/init)
-
+# boot, which the config push decides: its rc.d links. Its configuration is
+# rendered anew at every start, from the proxy's model, which orbyt-proxy's
+# list keeps, into a directory of root's alone: it holds the nodes'
+# credentials.
 define Package/sing-box/install
 	$(INSTALL_DIR) $(1)/usr/bin $(1)/usr/libexec $(1)/usr/share/sing-box $(1)/etc/sing-box \
-		$(1)/etc/init.d $(1)/etc/capabilities $(1)/etc/healthcheck.d $(1)/lib/functions $(1)/lib/upgrade/keep.d \
+		$(1)/etc/init.d $(1)/etc/capabilities $(1)/etc/healthcheck.d \
+		$(1)/lib/functions $(1)/lib/upgrade/keep.d \
 		$(1)/usr/share/nftables.d/chain-pre/input $(1)/usr/share/nftables.d/chain-pre/forward
 	$(INSTALL_BIN) $(GO_PKG_BUILD_BIN_DIR)/sing-box $(1)/usr/bin/
 	chmod 0700 $(1)/etc/sing-box
@@ -76,8 +76,7 @@ define Package/sing-box/install
 	$(INSTALL_DATA) ./files/sing-box.sh $(1)/lib/functions/sing-box.sh
 	$(INSTALL_DATA) ./files/fw4-input.nft $(1)/usr/share/nftables.d/chain-pre/input/20-sing-box.nft
 	$(INSTALL_DATA) ./files/fw4-forward.nft $(1)/usr/share/nftables.d/chain-pre/forward/20-sing-box.nft
-	printf '%s\n' /etc/rc.d/S$(SING_BOX_START)sing-box /etc/rc.d/K$(SING_BOX_STOP)sing-box \
-		>$(1)/lib/upgrade/keep.d/sing-box
+	echo '/etc/rc.d/[SK][0-9][0-9]sing-box' >$(1)/lib/upgrade/keep.d/sing-box
 endef
 
 $(eval $(call BuildPackage,sing-box))

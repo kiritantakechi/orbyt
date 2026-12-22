@@ -12,7 +12,7 @@ USE_PROCD=1
 # runs only while it is mounted: run anywhere else, it would make its storage on
 # the boot disk. podman's own API service stays off.
 
-# shellcheck source=../../../../orbyt-data/files/lib/functions/orbyt-data.sh
+# shellcheck source=feed/utils/orbyt-data/files/lib/functions/orbyt-data.sh
 . /lib/functions/orbyt-data.sh
 
 extra_command "abandon" "End what podman runs, as a power cut does: for a data disk that has gone"

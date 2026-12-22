@@ -9,7 +9,7 @@
 # here, within procd's term_timeout for the instance, which would kill this
 # wrapper alone.
 
-# shellcheck source=./sing-box.sh
+# shellcheck source=feed/net/sing-box/files/sing-box.sh
 . /lib/functions/sing-box.sh
 
 KILL_AFTER=25

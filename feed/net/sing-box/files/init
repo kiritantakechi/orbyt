@@ -9,158 +9,53 @@ STOP=01
 # shellcheck disable=SC2034
 USE_PROCD=1
 
-# sing-box's configuration, /etc/sing-box/config.json, is rendered from the
-# proxy's model by orbyt-proxy before every start and reload; a model that does
-# not render leaves the last configuration that did. sing-box runs a directory,
-# /var/run/sing-box, readable by root and sing-box's group alone, that holds
-# the firmware's part of the configuration and a copy of the rendered one:
-# sing-box takes a setting from the first file that has it and appends arrays,
-# so the firmware's settings win and its rules come first: the TUN and its
-# marks, the DNS listener and the router's lifelines (sing-box-firmware). The
-# directory is made anew beside the running one, checked by sing-box, and only
-# then put in its place, under /var/lock/sing-box.lock.
-#
-# sing-box's data directory (its cache: the remote rule-sets and the groups'
-# choices) is on the data disk while that is mounted and writable, and in RAM
-# otherwise; the data disk's mount and unmount restart a running sing-box onto
-# it and off it, and leave a stopped one stopped (move_state).
-#
-# sing-box starts at boot while this script is enabled and it is the proxy's
-# backend (/etc/config/orbyt-proxy); the image ships it disabled, and an
-# upgrade keeps its rc.d links (/lib/upgrade/keep.d/sing-box).
-# shellcheck source=../../../utils/orbyt-data/files/lib/functions/orbyt-data.sh
-. /lib/functions/orbyt-data.sh
-# shellcheck source=../../../utils/orbyt-daemons/files/orbyt-proxy/lib/functions/orbyt-proxy.sh
-. /lib/functions/orbyt-proxy.sh
-# shellcheck source=./sing-box.sh
+# What every backend's service does is orbyt-proxy-backend.sh's; here is what is
+# sing-box's own. sing-box runs a directory that holds the firmware's part of
+# the configuration and a copy of the rendered one: it takes a setting from the
+# first file that has it and appends arrays, so the firmware's settings win and
+# its rules come first: the TUN and its marks, the DNS listener and the router's
+# lifelines (sing-box-firmware). Its data directory holds its cache: the remote
+# rule-sets and the groups' choices.
+BACKEND=sing-box
+# shellcheck disable=SC2034 # read by orbyt-proxy-backend.sh
+CONFIG=/etc/sing-box/config.json
+# shellcheck source=feed/utils/orbyt-daemons/files/orbyt-proxy/lib/functions/orbyt-proxy-backend.sh
+. /lib/functions/orbyt-proxy-backend.sh
+# shellcheck source=feed/net/sing-box/files/sing-box.sh
 . /lib/functions/sing-box.sh
 
-CONF=sing-box
-PROG=/usr/bin/sing-box
-FIRMWARE=/usr/libexec/sing-box-firmware
-CONFIG=/etc/sing-box/config.json
-RUN=/var/run/sing-box
-LOCK=/var/lock/sing-box.lock
-# sing-box's data directory on the data disk, and in RAM.
-STATE_DISK="${ORBYT_DATA}/sing-box"
-STATE_RAM=/var/lib/sing-box
-
-# state_dir [make]: sing-box's data directory as things are now: on the data
-# disk while that is mounted and the directory there writable, made there with
-# make; in RAM otherwise, made there.
-state_dir() {
-	if orbyt_data_mounted &&
-		{ [ -d "${STATE_DISK}" ] || { [ "${1:-}" = make ] && mkdir -m 0700 "${STATE_DISK}"; }; } &&
-		[ -w "${STATE_DISK}" ]; then
-		state=${STATE_DISK}
-	else
-		state=${STATE_RAM}
-		mkdir -p "${STATE_RAM%/*}" && { [ -d "${state}" ] || mkdir -m 0700 "${state}"; } || return 1
-	fi
-	chown sing-box:sing-box "${state}" && echo "${state}"
-}
-
-# write_run <configuration file> <directory>: make <directory>, the firmware's
-# part of the configuration beside a copy of the file, for sing-box's group to
-# read.
+# write_run <configuration file> <directory> <data directory>: make
+# <directory>, the firmware's part of the configuration beside a copy of the
+# file, for sing-box's group to read; the instance names the data directory.
 write_run() {
 	# shellcheck disable=SC2086 # one argument for each device
 	mkdir -m 0750 "$2" && chgrp sing-box "$2" &&
-		"${FIRMWARE}" "$1" "$2" "${ORBYT_PROXY_BYPASS_MARK}" ${ORBYT_PROXY_LAN}
+		/usr/libexec/sing-box-firmware "$1" "$2" "${ORBYT_PROXY_BYPASS_MARK}" ${ORBYT_PROXY_LAN}
 }
 
-# prepare: the configuration rendered from the model, then the service's
-# directory made anew, checked by sing-box, and put in place.
-prepare() {
-	/usr/bin/orbyt-proxy --syslog --backend sing-box --output "${CONFIG}" render ||
-		logger -t sing-box "the proxy's model does not render; the last configuration that did stays"
-	(
-		flock 9
-		rm -rf "${RUN}.new" "${RUN}.old"
-		write_run "${CONFIG}" "${RUN}.new" && "${PROG}" check -C "${RUN}.new" || exit 1
-		if [ -e "${RUN}" ]; then
-			mv "${RUN}" "${RUN}.old" || exit 1
-		fi
-		mv "${RUN}.new" "${RUN}" && rm -rf "${RUN}.old"
-	) 9>"${LOCK}"
-}
-
-extra_command "check" "<file>: check a configuration as the service would run it"
-extra_command "holds" "whether sing-box's datapath is in place"
-extra_command "move_state" "restart a running sing-box onto the data disk or off it"
-
-# check <configuration file>: sing-box's check of the directory the service
-# would make around the file, in a directory of its own (orbyt-proxy and
-# config-push validate this way).
-check() {
-	file=${1:?usage: /etc/init.d/sing-box check <configuration file>}
-	run=$(mktemp -d /tmp/sing-box-check.XXXXXX) || return 1
-	write_run "${file}" "${run}/run" && "${PROG}" check -C "${run}/run"
-	status=$?
-	rm -rf "${run}"
-	return "${status}"
+# check_run <directory>: sing-box's check of the directory.
+check_run() {
+	/usr/bin/sing-box check -C "$1"
 }
 
 holds() {
 	sing_box_holds
 }
 
-start_service() {
-	backend=$(orbyt_proxy_backend)
-	if [ "${backend}" != sing-box ]; then
-		logger -t sing-box "the proxy's backend is ${backend}: sing-box does not start"
-		return 1
-	fi
-	prepare || return 1
-	state=$(state_dir make) || return 1
-
-	procd_open_instance "${CONF}"
-	# The wrapper runs sing-box and removes what they set up once it exits, and
-	# before it starts it, what a wrapper killed before it left.
-	procd_set_param command /usr/libexec/sing-box-start run -C "${RUN}" -D "${state}" --disable-color
-	procd_set_param limits nofile="1048576 1048576"
+# set_instance <data directory>: sing-box in its wrapper, which removes what
+# they set up once it exits, and before it starts it, what a wrapper killed
+# before it left. It runs as its own user, which has the data directory, with
+# the capabilities its own unit gives it: the network's administration (its
+# TUN, routes, rules and table), raw sockets and binding low ports, and reading
+# another process's /proc (a rule's process name). They are ambient, so that
+# they pass from the wrapper to sing-box.
+set_instance() {
+	chown sing-box:sing-box "$1"
+	procd_set_param command /usr/libexec/sing-box-start run -C "${RUN}" -D "$1" --disable-color
+	procd_set_param user sing-box
+	procd_set_param group sing-box
 	# Respawned without end: a start fails while it cannot fetch a remote
 	# rule-set it has no copy of, as at a boot before the WAN is up, and the
 	# traffic goes direct meanwhile.
 	procd_set_param respawn 3600 5 0
-	# sing-box's stop closes every connection; the wrapper kills it after 25 s.
-	procd_set_param term_timeout 30
-	procd_set_param stdout 1
-	procd_set_param stderr 1
-	# sing-box runs as its own user with the capabilities its datapath takes,
-	# sing-box's own unit's: the network's administration (its TUN, routes,
-	# rules and table), raw sockets and binding low ports, and reading another
-	# process's /proc (a rule's process name). It gains none (no_new_privs).
-	# procd's jail applies them, without namespaces, ambient so that they
-	# pass from the wrapper to sing-box.
-	procd_set_param user sing-box
-	procd_set_param group sing-box
-	procd_set_param capabilities /etc/capabilities/sing-box.json
-	procd_set_param no_new_privs 1
-	procd_add_jail "${CONF}"
-	procd_close_instance
-}
-
-# reload_service: a stopped sing-box stays stopped. A running one rereads its
-# directory on SIGHUP, building its box anew: proxied connections end, flows
-# in the kernel do not.
-reload_service() {
-	procd_running "${CONF}" "${CONF}" || return 0
-	prepare || return 1
-	procd_send_signal "${CONF}" "${CONF}" HUP
-}
-
-# move_state: after the data disk's mount or unmount, a running sing-box
-# restarted with its data directory where it now belongs; a stopped one stays
-# stopped. procd's lock is held through the restart, whose start takes none of
-# its own, so a stop issued meanwhile comes after it and stops it.
-move_state() {
-	procd_lock
-	procd_running "${CONF}" "${CONF}" || return 0
-	restart
-}
-
-service_triggers() {
-	procd_add_action_mount_trigger move_state "${STATE_DISK}"
-	procd_add_action_unmount_trigger move_state "${STATE_DISK}"
 }

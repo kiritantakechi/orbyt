@@ -7,9 +7,9 @@
 # signed it, and orbyt-update never forces it. The image is the one the release's
 # signed manifest names, whatever else its directory holds (device-integrity D3).
 set -eu
-# shellcheck source=../../../../orbyt-data/files/lib/functions/orbyt-data.sh
+# shellcheck source=feed/utils/orbyt-data/files/lib/functions/orbyt-data.sh
 . /lib/functions/orbyt-data.sh
-# shellcheck source=../../lib/functions/orbyt-sync.sh
+# shellcheck source=feed/utils/orbyt-sync/files/lib/functions/orbyt-sync.sh
 . /lib/functions/orbyt-sync.sh
 
 current="${ORBYT_DATA}/repo/current"

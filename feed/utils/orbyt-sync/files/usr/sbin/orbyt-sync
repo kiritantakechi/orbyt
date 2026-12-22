@@ -18,9 +18,9 @@
 # current (device-integrity D3). The newest releases (orbyt-sync.main.keep)
 # stay; apk installs from current and orbyt-update upgrades to its image.
 set -eu
-# shellcheck source=../../../../orbyt-data/files/lib/functions/orbyt-data.sh
+# shellcheck source=feed/utils/orbyt-data/files/lib/functions/orbyt-data.sh
 . /lib/functions/orbyt-data.sh
-# shellcheck source=../../lib/functions/orbyt-sync.sh
+# shellcheck source=feed/utils/orbyt-sync/files/lib/functions/orbyt-sync.sh
 . /lib/functions/orbyt-sync.sh
 
 REPO="${ORBYT_DATA}/repo"
@@ -82,7 +82,7 @@ mkdir -p "${REPO}/.incoming" "${REPO}/releases"
 # on the WAN, which honk binds once the default route is there; sing-box's TUN
 # and table), and none leaves if it does not.
 if [ -e /lib/functions/orbyt-proxy.sh ]; then
-	# shellcheck source=../../../../orbyt-daemons/files/orbyt-proxy/lib/functions/orbyt-proxy.sh
+	# shellcheck source=feed/utils/orbyt-daemons/files/orbyt-proxy/lib/functions/orbyt-proxy.sh
 	. /lib/functions/orbyt-proxy.sh
 	# shellcheck disable=SC2310 # a predicate: its status is its answer
 	if orbyt_proxy_enabled; then

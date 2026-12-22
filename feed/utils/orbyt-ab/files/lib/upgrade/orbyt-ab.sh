@@ -5,7 +5,7 @@
 # matter. An upgrade writes only the slot that is not running, then makes it the
 # trial slot.
 
-# shellcheck source=../functions/orbyt-ab.sh
+# shellcheck source=feed/utils/orbyt-ab/files/lib/functions/orbyt-ab.sh
 . /lib/functions/orbyt-ab.sh
 
 # The second stage runs from a RAM root; take the U-Boot environment tools along.
