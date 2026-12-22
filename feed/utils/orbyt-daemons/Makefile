@@ -54,7 +54,7 @@ endef
 define Package/orbyt-terminal
   $(call Package/orbyt-daemons/Default)
   TITLE:=Shells for LuCI's terminal page, over ubus
-  DEPENDS+= +ubus +rpcd +uhttpd-mod-ubus
+  DEPENDS+= +ubus +rpcd +uhttpd +uhttpd-mod-ubus
 endef
 
 define Package/orbyt-terminal/description
