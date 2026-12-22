@@ -448,6 +448,14 @@ def test_the_page_fetches_every_subscription(subscribed: Online) -> None:
         what="the page's update in the page's log",
     )
     _proxied(online)
+    # What the backend has logged since, connections among it, is apart
+    # from the engine's lines and hides none of them.
+    shown = _shown(router)
+    process = f" {BACKEND.name}-start["
+    assert any(said in line for line in shown["log"]), shown["log"]
+    assert not any(process in line for line in shown["log"]), shown["log"]
+    assert shown["backend_log"], shown
+    assert all(process in line for line in shown["backend_log"]), shown["backend_log"]
 
 
 @spec(CAPABILITY, "The proxy in the web interface", "Switch from the page")

@@ -8,13 +8,14 @@
 
 // Services → Proxy (proxy-page D1, D5): the proxy, whichever backend runs it:
 // its state, the model's subscriptions as the router holds them, the nodes
-// the backend cannot dial and the last lines of its log; a start, a stop and a
-// restart, an update of every subscription, and the switch to the other
-// backend, honk marked experimental; the start at boot. The model comes from
-// the configuration push alone (ops/config-push): the page shows it and
-// changes nothing of it. Each backend's own web UI is linked. The page draws
-// in LuCI's own widgets alone, in the order of the image's other pages: its
-// state, kept current, then its operations, then its settings.
+// the backend cannot dial and the last lines of the engine's log and, apart, of
+// the backend's; a start, a stop and a restart, an update of every
+// subscription, and the switch to the other backend, honk marked experimental;
+// the start at boot. The model comes from the configuration push alone
+// (ops/config-push): the page shows it and changes nothing of it. Each
+// backend's own web UI is linked. The page draws in LuCI's own widgets alone,
+// in the order of the image's other pages: its state, kept current, then its
+// operations, then its settings.
 
 // The backend's operations the page calls, each a function that takes its
 // parameters in their order: call.use(backend). A call that rpcd refuses or
@@ -113,11 +114,11 @@ function list(items) {
 	return items?.length ? E('div', {}, items.flatMap((item, i) => i ? [ E('br'), item ] : [ item ])) : '-';
 }
 
-// messages(lines): the last lines of the proxy in the system log, the
-// panel's whole width under its state; nothing when there are none.
-function messages(lines) {
+// messages(title, lines): the last lines of a part of the proxy in the system
+// log, the panel's whole width under its state; nothing when there are none.
+function messages(title, lines) {
 	return lines?.length ? E('div', {}, [
-		E('h4', {}, [ _('Recent messages') ]),
+		E('h4', {}, [ title ]),
 		E('pre', { 'class': 'command-output' }, [ lines.join('\n') ])
 	]) : '';
 }
@@ -354,7 +355,8 @@ return view.extend({
 				[ _('Nodes left out'), state.model?.left_out ? leftOut(state.model.left_out[state.backend] ?? []) : null ],
 				[ _('Web UI'), webUi(state) ]
 			]),
-			messages(state.log)
+			messages(_('Recent messages'), state.log),
+			messages(_('Recent messages of %s').format(state.backend), state.backend_log)
 		]);
 
 		const listed = m.section(Panel, _('Subscriptions'), (state) => [ subscriptions(state) ]);

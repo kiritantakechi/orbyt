@@ -35,7 +35,14 @@
 
   Verify: `update_file()` built natively with `-fsanitize=undefined`, before and after, over each record's size.
 
-## 6. Verification
+## 6. The proxy's page (design D8)
 
-- [ ] 6.1 CI on the branch: every suite passes on both boards.
-- [ ] 6.2 The next weekly UBSan run traps nowhere but in its probe.
+- [x] 6.1 `luci.orbyt-proxy` answers `log`, the engine's and the services' lines, and `backend_log`, the selected backend's process's; the view shows each under its title; the catalogue; `docs/services.md`.
+- [x] 6.2 `test_the_page_fetches_every_subscription` reads the engine's line once the backend has logged the proxied connections.
+
+  Verify: `just check`; the page in a browser on an emulated router; network/proxy-engine in CI with either backend.
+
+## 7. Verification
+
+- [ ] 7.1 CI on the branch: every suite passes on both boards.
+- [ ] 7.2 The next weekly UBSan run traps nowhere but in its probe.
