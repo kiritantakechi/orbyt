@@ -42,7 +42,14 @@
 
   Verify: `just check`; the page in a browser on an emulated router; network/proxy-engine in CI with either backend.
 
-## 7. Verification
+## 7. The upgrade's tests (design D9)
 
-- [ ] 7.1 CI on the branch: every suite passes on both boards.
-- [ ] 7.2 The next weekly UBSan run traps nowhere but in its probe.
+- [x] 7.1 `firmware/ab-slots` and `tests/firmware/test_ab_slots.py` from `ab-upgrade`'s; the suites `upgrade`, `slots` and `boot`; `docs/ci.md`.
+- [x] 7.2 `VALIDATION_LIMIT` in `tests/orbyt_tests/device/ab.py`: the time every test gives the check of an upgrade image.
+
+  Verify: `tests/build/test_ci.py`; the three jobs' times in CI.
+
+## 8. Verification
+
+- [ ] 8.1 CI on the branch: every suite passes on both boards; the times of `upgrade`, `slots` and `boot` in `docs/ci.md`.
+- [ ] 8.2 The next weekly UBSan run traps nowhere but in its probe.

@@ -1,14 +1,19 @@
 # Spec Delta
 
-## MODIFIED Requirements
+## REMOVED Requirements
+
+### Requirement: New slot starts with a fresh overlay
+**Reason**: What the new slot starts with, and the switch between the slots, are a capability of their own (design D9).
+**Migration**: `firmware/ab-slots`, "New slot starts with a fresh overlay", word for word.
 
 ### Requirement: Config migration
-When config is preserved (the default), the current system's config backup SHALL be placed where the new slot can read it on first boot, and restored on that first boot. When the user chooses not to preserve config, the new slot SHALL boot with the factory default config. Defaults of the image that a preserved configuration has taken once SHALL NOT be set over it again.
+**Reason**: What the new slot starts with, and the switch between the slots, are a capability of their own (design D9).
+**Migration**: `firmware/ab-slots`, "Config migration", with what a preserved configuration keeps of the image's defaults (design D1).
 
-#### Scenario: Config-preserving upgrade
-- **WHEN** an upgrade runs the default way and boots into the new slot
-- **THEN** the new system's config matches the config from before the upgrade
+### Requirement: Manual slot switch
+**Reason**: What the new slot starts with, and the switch between the slots, are a capability of their own (design D9).
+**Migration**: `firmware/ab-slots`, "Manual slot switch", word for word.
 
-#### Scenario: Upgrade without preserving config
-- **WHEN** an upgrade runs with config preservation turned off
-- **THEN** the new slot boots with the factory default config
+### Requirement: The slots in the web interface
+**Reason**: What the new slot starts with, and the switch between the slots, are a capability of their own (design D9).
+**Migration**: `firmware/ab-slots`, "The slots in the web interface", word for word.
