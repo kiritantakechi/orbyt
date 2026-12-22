@@ -9,9 +9,8 @@ set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
 
-directory=${1:-}
-
-[ -n "${directory}" ] || die "usage: emulator-unpack <directory>"
+[ "$#" -eq 1 ] || usage
+directory=$1
 require_linux
 emulator=$(nix eval --raw "${REPO_DIR}#emulator.outPath")
 nix copy --no-check-sigs --from "file://${directory}" "${emulator}"

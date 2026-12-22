@@ -11,7 +11,7 @@ set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
 
-[ "$#" -eq 1 ] || die "usage: config-trust <host>"
+[ "$#" -eq 1 ] || usage
 host=$1
 config=${ORBYT_CONFIG_DIR:-}
 [ -n "${config}" ] && [ -d "${config}" ] || die "ORBYT_CONFIG_DIR does not name the configuration repository"

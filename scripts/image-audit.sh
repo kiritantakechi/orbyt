@@ -11,10 +11,21 @@
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
-use seeds
+use audit seeds
 
-image=${1:-}
-[ -n "${image}" ] && [ -f "${image}" ] || die "usage: image-audit <factory.img.gz>"
+# The packages no image holds, and those every image does.
+ABSENT='urngd opkg nginx nginx-ssl nginx-full uwsgi libpcre shortcut-fe natflow lrng upx dae luci-app-dae
+qbittorrent qbittorrent-nox libtorrent libtorrent-rasterbar qt6-core qt5-core orbyt-ubsan-probe'
+INSTALLED='uhttpd ucode luci-base luci-i18n-base-zh-cn zram-swap bash zsh zsh-plugins
+kmod-tcp-bbr3 kmod-tcp-bbr kmod-sched-cake bpftool-minimal
+honk sing-box sing-box-dashboard orbyt-proxy luci-app-orbyt-proxy einat luci-app-einat qosify luci-app-qosify
+kmod-usb-storage-uas kmod-fs-btrfs btrfs-progs podman crun netavark ksmbd-server
+kmod-wireguard tailscale luci-app-tailscale prometheus-node-exporter-ucode
+orbyt-data orbyt-containers orbyt-metrics luci-app-orbyt'
+
+[ "$#" -eq 1 ] || usage
+image=$1
+[ -f "${image}" ] || die "no image ${image}"
 
 require_linux
 tree=$(workdir_tree)
@@ -26,104 +37,62 @@ for tool in fsck.erofs apk; do
 done
 
 scratch_dir orbyt-audit
+disk="${scratch}/disk.img"
+root="${scratch}/root"
 
-case "${image}" in
-	*.gz)
-		# Images with fwtool metadata after the gzip stream make gzip report
-		# "trailing garbage ignored" with exit status 2, which is expected.
-		status=0
-		gzip -dc "${image}" >"${scratch}/disk.img" 2>/dev/null || status=$?
-		[ "${status}" -eq 0 ] || [ "${status}" -eq 2 ] || die "cannot decompress ${image}"
-		;;
-	*) cp "${image}" "${scratch}/disk.img" ;;
-esac
+# The metadata fwtool put after the gzip stream make gzip report "trailing garbage
+# ignored" with exit status 2.
+status=0
+gzip -dc "${image}" >"${disk}" 2>/dev/null || status=$?
+[ "${status}" -eq 0 ] || [ "${status}" -eq 2 ] || die "cannot decompress ${image}"
 
 # Slot A's root filesystem is MBR partition 2: an EROFS image followed by the
 # overlay area.
-table=$(sfdisk -d "${scratch}/disk.img")
-root_start=$(printf '%s\n' "${table}" | awk -F'[=,]' '/img2 /{ gsub(/ /, "", $2); print $2 }')
-[ -n "${root_start}" ] || die "no second partition in ${image}"
-dd if="${scratch}/disk.img" of="${scratch}/root.erofs" bs=512 skip="${root_start}" status=none
-"${host_bin}/fsck.erofs" --extract="${scratch}/root" "${scratch}/root.erofs" >/dev/null ||
+table=$(sfdisk -d "${disk}")
+start=$(printf '%s\n' "${table}" | awk -F'[=,]' '/img2 /{ gsub(/ /, "", $2); print $2 }')
+[ -n "${start}" ] || die "no second partition in ${image}"
+dd if="${disk}" of="${scratch}/root.erofs" bs=512 skip="${start}" status=none
+"${host_bin}/fsck.erofs" --extract="${root}" "${scratch}/root.erofs" >/dev/null ||
 	die "partition 2 is not a readable EROFS image"
-root="${scratch}/root"
 
-failed=0
+"${host_bin}/apk" --root "${root}" --no-network --no-cache list --installed 2>/dev/null |
+	sed 's/-[0-9][^ ]* .*//' >"${scratch}/packages"
+[ -s "${scratch}/packages" ] || die "could not read the installed package list from the image"
 
-# pass <finding>: report a finding that holds.
-pass() {
-	printf 'ok    %s\n' "$*"
-}
-
-# fail <finding>: report one that does not, and carry on, so that one run
-# reports them all.
-fail() {
-	printf 'FAIL  %s\n' "$*"
-	failed=1
-}
-
-installed=$("${host_bin}/apk" --root "${root}" --no-network --no-cache list --installed 2>/dev/null |
-	sed 's/-[0-9][^ ]* .*//')
-[ -n "${installed}" ] || die "could not read the installed package list from the image"
-
-for pkg in urngd opkg nginx nginx-ssl nginx-full uwsgi libpcre shortcut-fe natflow lrng upx dae luci-app-dae \
-	qbittorrent qbittorrent-nox libtorrent libtorrent-rasterbar qt6-core qt5-core orbyt-ubsan-probe; do
-	if printf '%s\n' "${installed}" | grep -qx -- "${pkg}"; then
-		fail "package ${pkg} is installed"
+for package in ${ABSENT}; do
+	if grep -Fqx -- "${package}" "${scratch}/packages"; then
+		audit_fail "package ${package} is installed"
 	else
-		pass "package ${pkg} absent"
+		audit_pass "package ${package} absent"
 	fi
 done
-for pkg in uhttpd ucode luci-base luci-i18n-base-zh-cn zram-swap bash zsh zsh-plugins \
-	kmod-tcp-bbr3 kmod-tcp-bbr kmod-sched-cake bpftool-minimal \
-	honk sing-box sing-box-dashboard orbyt-proxy luci-app-orbyt-proxy einat luci-app-einat qosify luci-app-qosify \
-	kmod-usb-storage-uas kmod-fs-btrfs btrfs-progs podman crun netavark ksmbd-server \
-	kmod-wireguard tailscale luci-app-tailscale prometheus-node-exporter-ucode \
-	orbyt-data orbyt-containers orbyt-metrics luci-app-orbyt; do
-	if printf '%s\n' "${installed}" | grep -qx -- "${pkg}"; then
-		pass "package ${pkg} installed"
-	else
-		fail "package ${pkg} missing"
-	fi
+for package in ${INSTALLED}; do
+	audit_expect "package ${package} installed" "package ${package} missing" \
+		grep -Fqx -- "${package}" "${scratch}/packages"
 done
 
 # LuCI runs as a ucode CGI script under uhttpd (upstream default).
-cgi=$(head -n 1 "${root}/www/cgi-bin/luci" 2>/dev/null || true)
-case "${cgi}" in
-	*ucode*) pass "LuCI served by uhttpd through the ucode CGI entry" ;;
-	*) fail "LuCI ucode CGI entry /www/cgi-bin/luci missing" ;;
-esac
+audit_expect "LuCI served by uhttpd through the ucode CGI entry" "LuCI ucode CGI entry /www/cgi-bin/luci missing" \
+	grep -qs '^#!.*ucode' "${root}/www/cgi-bin/luci"
 
-upx=$(find "${root}" -type f \( -path '*/bin/*' -o -path '*/sbin/*' -o -path '*/lib/*' \) \
+packed=$(find "${root}" -type f \( -path '*/bin/*' -o -path '*/sbin/*' -o -path '*/lib/*' \) \
 	-exec grep -l 'UPX!' {} + 2>/dev/null || true)
-if [ -z "${upx}" ]; then
-	pass "no UPX-packed executables"
-else
-	fail "UPX-packed files: ${upx}"
-fi
+audit_expect "no UPX-packed executables" "UPX-packed files: ${packed}" [ -z "${packed}" ]
 
 # einat uses its aya loader only: no libbpf or libelf behind it.
 needed=$(readelf -d "${root}/usr/bin/einat" 2>/dev/null |
-	sed -n 's/.*(NEEDED).*\[\(.*\)\]$/\1/p' | tr '\n' ' ')
+	sed -n 's/.*(NEEDED).*\[\(.*\)\]$/\1/p' | paste -sd ' ' -)
 case "${needed}" in
-	'') fail "einat missing or not a dynamic executable" ;;
-	*libbpf* | *libelf*) fail "einat links ${needed}" ;;
-	*) pass "einat links neither libbpf nor libelf" ;;
+	'') audit_fail "einat missing or not a dynamic executable" ;;
+	*libbpf* | *libelf*) audit_fail "einat links ${needed}" ;;
+	*) audit_pass "einat links neither libbpf nor libelf" ;;
 esac
 
-root_hash=$(awk -F: '$1 == "root" { print $2 }' "${root}/etc/shadow")
-if [ -z "${root_hash}" ]; then
-	pass "no preset root password"
-else
-	fail "root has a password hash"
-fi
+password=$(awk -F: '$1 == "root" { print $2 }' "${root}/etc/shadow")
+audit_expect "no preset root password" "root has a password hash" [ -z "${password}" ]
 
 address=$(lan_address)
-if grep -qsF "${address}" "${root}/etc/board.d/99-lan-ip"; then
-	pass "default LAN address ${address}"
-else
-	fail "default LAN address is not ${address}"
-fi
+audit_expect "default LAN address ${address}" "default LAN address is not ${address}" \
+	grep -Fqs "${address}" "${root}/etc/board.d/99-lan-ip"
 
-[ "${failed}" -eq 0 ] || die "audit failed"
-info "audit passed"
+audit_end "the image meets its specs" "the image does not meet its specs"

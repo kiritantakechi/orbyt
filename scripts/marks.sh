@@ -8,15 +8,9 @@
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
+use audit
 
 [ "$#" -gt 0 ] || set -- "${REPO_DIR}/files" "${REPO_DIR}/feed"
-status=0
-
-# fail <message>: report a problem and carry on, so that one run shows them all.
-fail() {
-	printf '%s\n' "$*" >&2
-	status=1
-}
 
 # owner_of <path>: the package a template belongs to.
 owner_of() {
@@ -37,7 +31,7 @@ rows=$(awk -F'\t' '
 	NF == 4 && length($1) == 10 && $1 ~ /^0x[0-9a-f]+$/ { print $1, $2; next }
 	{ printf "config/marks.tsv:%d: want mask, owner, purpose and source, the mask as 0x%%08x\n", NR > "/dev/stderr"; bad = 1 }
 	END { exit bad }
-' "${REPO_DIR}/config/marks.tsv") || status=1
+' "${REPO_DIR}/config/marks.tsv") || die "config/marks.tsv is no table of masks"
 # grep finds no mark in a tree without one (status 1); a path it cannot read
 # (status 2) fails the check rather than pass unread (release-integrity D8).
 found=$(grep -rHoiE 'mark[^0-9]*0x[0-9a-f]+' "$@") || [ "$?" -eq 1 ] ||
@@ -51,7 +45,7 @@ seen=
 for row in ${rows}; do
 	for earlier in ${seen}; do
 		[ "$((${row%% *} & ${earlier%% *}))" -eq 0 ] ||
-			fail "config/marks.tsv: ${row%% *} (${row#* }) overlaps ${earlier%% *} (${earlier#* })"
+			audit_fail "config/marks.tsv: ${row%% *} (${row#* }) overlaps ${earlier%% *} (${earlier#* })"
 	done
 	seen="${seen}${row}${IFS}"
 done
@@ -66,10 +60,10 @@ for found in ${marks}; do
 		[ "$((mark & mask))" -ne 0 ] || continue
 		registered=$((registered | mask))
 		[ "${row#* }" = "${owner}" ] ||
-			fail "${path#"${REPO_DIR}"/}: mark ${mark} (${owner}) overlaps ${mask} (${row#* })"
+			audit_fail "${path#"${REPO_DIR}"/}: mark ${mark} (${owner}) overlaps ${mask} (${row#* })"
 	done
 	[ "$((mark & ~registered))" -eq 0 ] ||
-		fail "${path#"${REPO_DIR}"/}: mark ${mark} (${owner}) is not in config/marks.tsv"
+		audit_fail "${path#"${REPO_DIR}"/}: mark ${mark} (${owner}) is not in config/marks.tsv"
 done
 
-exit "${status}"
+audit_end "every mark is its owner's" "the marks are not as config/marks.tsv gives them"

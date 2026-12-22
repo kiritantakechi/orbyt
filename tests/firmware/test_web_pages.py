@@ -41,13 +41,13 @@ if TYPE_CHECKING:
 
 CAPABILITY = "firmware/web-pages"
 LUCI_DIR = FEED_DIR / "luci"
-# What the apps share: the module their views draw with and the one their
-# backends run commands with.
+# What the apps share: the module their views draw with and the one
+# their backends run commands with.
 LIBRARY = LUCI_DIR / "luci-lib-page"
 VIEWS_USE = "'require page';"
 BACKENDS_USE = "from 'luci.page';"
-# Where luci.mk installs a package's catalogue for Simplified Chinese, and
-# where rpcd reads an access grant.
+# Where luci.mk installs a package's catalogue for Simplified Chinese,
+# and where rpcd reads an access grant.
 ROUTER_CATALOGUES = "/usr/lib/lua/luci/i18n"
 GRANTS = "usr/share/rpcd/acl.d"
 # Where LuCI reads its menu's entries, each package's in its own file.
@@ -176,7 +176,7 @@ def _catalogues(package: Path) -> tuple[Path, Path]:
 
 
 def _translatable(package: Path) -> set[str]:
-    """Return the strings the package shows: its scripts' and its menu's."""
+    """Return the strings of the package's scripts and menu."""
     found: set[str] = set()
     for path in package.rglob("*.js"):
         for single, double in TRANSLATED.findall(path.read_text(encoding="utf-8")):

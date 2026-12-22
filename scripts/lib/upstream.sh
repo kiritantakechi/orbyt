@@ -23,8 +23,7 @@ lock_field() (
 
 # lock_sha256: the hash of upstream.lock, which names every upstream source.
 lock_sha256() (
-	sum=$(sha256sum "${LOCK_FILE}")
-	printf '%s\n' "${sum%% *}"
+	sha256 <"${LOCK_FILE}"
 )
 
 # lock_names: every source's name, in lock order.

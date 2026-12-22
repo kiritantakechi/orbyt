@@ -7,9 +7,8 @@ set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
 
-directory=${1:-}
-
-[ -n "${directory}" ] || die "usage: emulator-pack <directory>"
+[ "$#" -eq 1 ] || usage
+directory=$1
 require_linux
 emulator=$(nix build --no-link --print-out-paths "${REPO_DIR}#emulator")
 nix copy --to "file://${directory}" "${emulator}"

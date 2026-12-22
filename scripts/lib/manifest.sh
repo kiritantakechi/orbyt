@@ -1,6 +1,6 @@
-# manifest: the files a build's manifest lists, written by build.sh, drill-base.sh
-# and release-sign.sh and read by the release scripts, and the release a signed
-# one names.
+# manifest: a build's manifest: the files it lists, their checksums, the facts and
+# the compiler flags it records, and the release a signed one names. build.sh,
+# drill-base.sh and release-sign.sh write it, and the release scripts read it.
 # Usage: use manifest   (POSIX sh; sourced)
 # shellcheck shell=sh
 : "${REPO_DIR:?load scripts/lib/core.sh first}"
@@ -68,11 +68,23 @@ manifest_fact() (
 	cat "$1"
 )
 
+# manifest_setting <name>: the value of <name> among the settings on the standard
+# input, <name>=<value> or <name>="<value>" and a space apart, as a makefile
+# hands them to the build it runs.
+manifest_setting() (
+	value=$(sed -n "s/^\(.* \)\{0,1\}$1=\"\([^\"]*\)\".*/\2/p; t
+		s/^\(.* \)\{0,1\}$1=\([^ ]*\).*/\2/p")
+	[ -n "${value}" ] || die "the build's settings hold no $1"
+	printf '%s\n' "${value}"
+)
+
 # manifest_flags: the compiler flags on the standard input as a manifest records
 # them: one space apart, without the maps of the build's paths (-f*-prefix-map=),
 # which name the directories of the machine that built it.
 manifest_flags() (
-	tr ' ' '\n' | grep -v -e '-prefix-map=' -e '^$' | paste -sd ' ' -
+	flags=$(tr ' ' '\n' | grep -v -e '-prefix-map=' -e '^$' | paste -sd ' ' -)
+	[ -n "${flags}" ] || die "no compiler flags to record"
+	printf '%s\n' "${flags}"
 )
 
 # release_check <manifest.json>: fail unless the manifest names the release it
@@ -93,4 +105,25 @@ manifest_checksums() (
 	jq -r --arg pattern "${2:-}" '
 		.files | to_entries[] | select(.key | test($pattern)) | "\(.value)  \(.key)"
 	' "$1"
+)
+
+# manifest_verify <manifest.json> <dir> [<pattern>]: fail unless <dir> holds the
+# files the manifest lists (manifest_checksums), each with its sha256.
+manifest_verify() (
+	manifest_checksums "$1" "${3:-}" | (cd "$2" && sha256sum --check --quiet --strict) ||
+		die "the files in $2 are not those $1 lists"
+)
+
+# list_files <dir>: the files in <dir>, by their paths in it, one a line in one
+# order.
+list_files() (
+	cd "$1" && find . -type f | sed 's|^\./||' | LC_ALL=C sort
+)
+
+# write_checksums <dir>: write <dir>/SHA256SUMS, which lists every other file in
+# <dir>.
+write_checksums() (
+	files=$(list_files "$1" | grep -vFx SHA256SUMS) || die "$1 holds no file to list"
+	sums=$(cd "$1" && printf '%s\n' "${files}" | xargs sha256sum --)
+	printf '%s\n' "${sums}" >"$1/SHA256SUMS"
 )

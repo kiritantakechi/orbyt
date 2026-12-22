@@ -15,6 +15,6 @@ sources=$(
 	{
 		sha256sum upstream.lock
 		find feed -name Makefile -type f | LC_ALL=C sort | xargs sha256sum
-	} | sha256sum
+	} | sha256
 )
-printf 'key=dl-%s\nprefix=dl-\n' "${sources%% *}"
+printf 'key=dl-%s\nprefix=dl-\n' "${sources}"

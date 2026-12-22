@@ -23,11 +23,6 @@ set -eu
 . "$(dirname -- "$0")/lib/core.sh"
 use boards manifest upstream
 
-# usage: fail, naming the arguments the script takes.
-usage() {
-	die "usage: release-assemble <signed> <release> [--boards <id>,...] [--lock <file>]"
-}
-
 # place <file> <directory>: put <file> into <directory> as a link, or as a copy
 # on another file system; a release is assembled once and never changed.
 place() {
@@ -40,20 +35,13 @@ release=$2
 shift 2
 wanted=$(board_ids)
 while [ "$#" -gt 0 ]; do
+	[ "$#" -ge 2 ] || usage
 	case "$1" in
-		--boards)
-			[ "$#" -ge 2 ] || usage
-			wanted=$(printf '%s\n' "$2" | tr ',' '\n')
-			shift
-			;;
-		--lock)
-			[ "$#" -ge 2 ] || usage
-			LOCK_FILE=$2
-			shift
-			;;
+		--boards) wanted=$(printf '%s\n' "$2" | tr ',' '\n') ;;
+		--lock) LOCK_FILE=$2 ;;
 		*) usage ;;
 	esac
-	shift
+	shift 2
 done
 [ -f "${LOCK_FILE}" ] || die "no lock file ${LOCK_FILE}"
 [ ! -e "${release}" ] || die "${release} exists already"
@@ -70,41 +58,41 @@ for build in "${signed}"/*/; do
 	device=$(board_field "${board}" .device)
 	manifest="${build}/manifest.json"
 	[ -f "${manifest}" ] && [ -f "${manifest}.sig" ] || die "${build} is not signed (no manifest.json.sig)"
-	built=$(jq -r '"\(.board) \(.device)"' "${manifest}")
-	[ "${built}" = "${board} ${device}" ] ||
-		die "${build} holds the build of ${built}, not of ${board} ${device}"
+	named=$(jq -r '"\(.board) \(.device)"' "${manifest}")
+	[ "${named}" = "${board} ${device}" ] ||
+		die "${build} holds the build of ${named}, not of ${board} ${device}"
 	manifest_files_check "${manifest}"
-	manifest_checksums "${manifest}" '^targets/.*\.gz$|/packages\.adb$' >"${scratch}/expected"
-	(cd "${build}" && sha256sum --check --quiet --strict "${scratch}/expected") ||
-		die "the images and the package repository of ${board} are not all from the build of its manifest.json"
+	manifest_verify "${manifest}" "${build}" '^targets/.*\.gz$|/packages\.adb$'
 	boards="${boards:+${boards} }${board}"
 done
 [ -n "${boards}" ] || die "no signed builds in ${signed}"
 for board in ${wanted}; do
 	require_board "${board}"
 done
-held=$(printf '%s\n' "${boards}" | tr ' ' '\n' | LC_ALL=C sort | tr '\n' ' ')
-asked=$(printf '%s\n' "${wanted}" | LC_ALL=C sort | tr '\n' ' ')
+held=$(printf '%s\n' "${boards}" | tr ' ' '\n' | LC_ALL=C sort | paste -sd ' ' -)
+asked=$(printf '%s\n' "${wanted}" | LC_ALL=C sort | paste -sd ' ' -)
 [ "${held}" = "${asked}" ] ||
-	die "the release is of ${asked% }, but ${signed} holds the builds of ${held% }"
+	die "the release is of ${asked}, but ${signed} holds the builds of ${held}"
 
 # The boards' builds come from the same sources, and were signed as one release.
 first=${boards%% *}
+built="${signed}/${first}/manifest.json"
 for board in ${boards}; do
+	manifest="${signed}/${board}/manifest.json"
 	for field in upstream_lock_sha256 patches_sha256 openwrt_head commit; do
-		ours=$(jq -r ".${field}" "${signed}/${first}/manifest.json")
-		theirs=$(jq -r ".${field}" "${signed}/${board}/manifest.json")
+		ours=$(jq -r ".${field}" "${built}")
+		theirs=$(jq -r ".${field}" "${manifest}")
 		[ "${theirs}" = "${ours}" ] ||
 			die "${first} and ${board} were built from different sources: their ${field} differs"
 	done
-	ours=$(jq -c .release "${signed}/${first}/manifest.json")
-	theirs=$(jq -c .release "${signed}/${board}/manifest.json")
+	ours=$(jq -c .release "${built}")
+	theirs=$(jq -c .release "${manifest}")
 	[ "${theirs}" = "${ours}" ] ||
 		die "${first} and ${board} were signed as different releases: ${ours} and ${theirs}"
 done
-release_check "${signed}/${first}/manifest.json"
-channel=$(jq -r .release.channel "${signed}/${first}/manifest.json")
-sequence=$(jq -r .release.sequence "${signed}/${first}/manifest.json")
+release_check "${built}"
+channel=$(jq -r .release.channel "${built}")
+sequence=$(jq -r .release.sequence "${built}")
 case "${channel}" in
 	candidate) prerelease=true ;;
 	*) prerelease=false ;;
@@ -112,7 +100,7 @@ esac
 
 # The notes name the lock the builds were made from.
 checkout_lock=$(lock_sha256)
-built_lock=$(jq -r .upstream_lock_sha256 "${signed}/${first}/manifest.json")
+built_lock=$(jq -r .upstream_lock_sha256 "${built}")
 [ "${checkout_lock}" = "${built_lock}" ] ||
 	die "${LOCK_FILE} is not the upstream.lock the builds were made from"
 openwrt=$(lock_field openwrt sha)
@@ -131,12 +119,11 @@ for board in ${boards}; do
 	cp "${build}/manifest.json" "${release}/${device}-manifest.json"
 	cp "${build}/manifest.json.sig" "${release}/${device}-manifest.json.sig"
 done
-(cd "${release}" && sha256sum -- *) >"${scratch}/sums"
-mv "${scratch}/sums" "${release}/SHA256SUMS"
+write_checksums "${release}"
 
 notes="${scratch}/notes.md"
-patches_sha256=$(jq -r .patches_sha256 "${signed}/${first}/manifest.json")
-kernel=$(jq -r .kernel_version "${signed}/${first}/manifest.json")
+patches_sha256=$(jq -r .patches_sha256 "${built}")
+kernel=$(jq -r .kernel_version "${built}")
 # Every source the lock pins, in its order.
 sources=$(
 	lock_names | while read -r name; do
@@ -153,7 +140,7 @@ Patch queue: \`${patches_sha256}\` (sha256 of patches/)
 Kernel: \`${kernel}\`
 Boards: ${boards}
 NOTES
-(cd "${release}" && find . -maxdepth 1 -type f | sed 's|^\./||' | LC_ALL=C sort) |
+list_files "${release}" |
 	jq -R -n --arg tag "${tag}" --argjson prerelease "${prerelease}" --rawfile notes "${notes}" \
 		--arg boards "${boards}" \
 		'{tag: $tag, prerelease: $prerelease, notes: $notes, boards: ($boards | split(" ")),

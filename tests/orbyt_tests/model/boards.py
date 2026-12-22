@@ -6,20 +6,19 @@ its cores, the CPU tuning, the U-Boot variant, the boot disk, the ports
 with their roles and drivers, and how the emulator stands in for the
 board. The board's id is the file's name.
 
-``Board`` is their schema, strict about unknown fields and types.
-``board-schema`` (``just check board-schema``) checks every
-description with it.
+``Board`` is their schema, strict about unknown fields and types; ``just
+check board-schema`` holds every description to it.
 """
 
-import argparse
-import sys
-from pathlib import Path
-from typing import Annotated, Literal, Self
+from typing import TYPE_CHECKING, Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from orbyt_tests.model.data import DataError, read_json
+from orbyt_tests.model.data import read_json
 from orbyt_tests.model.repository import REPO_DIR
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 BOARDS_DIR = REPO_DIR / "boards"
 
@@ -157,33 +156,3 @@ def load_all(directory: Path = BOARDS_DIR) -> tuple[Board, ...]:
     return tuple(
         load(path.stem, directory) for path in sorted(directory.glob("*.json"))
     )
-
-
-def main(argv: list[str] | None = None) -> int:
-    """Check every board description; print each problem.
-
-    Each problem names its board and field.
-    """
-    parser = argparse.ArgumentParser(
-        prog="board-schema", description=__doc__.splitlines()[0]
-    )
-    parser.add_argument(
-        "--boards", type=Path, default=BOARDS_DIR, help=argparse.SUPPRESS
-    )
-    args = parser.parse_args(argv)
-    problems: list[str] = []
-    paths = sorted(args.boards.glob("*.json"))
-    if not paths:
-        problems.append(f"{args.boards}: no board descriptions")
-    for path in paths:
-        try:
-            load(path.stem, args.boards)
-        except DataError as error:
-            problems += error.problems
-    for problem in problems:
-        print(f"error: {problem}", file=sys.stderr)
-    return 1 if problems else 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())

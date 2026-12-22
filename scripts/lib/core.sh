@@ -28,6 +28,13 @@ info() {
 	message '==>' "$@"
 }
 
+# usage: fail, naming the arguments the script takes, as its header's Usage line
+# has them.
+usage() {
+	synopsis=$(sed -n 's|^# Usage: scripts/\(.*\)\.sh|\1|p' "$0")
+	die "usage: ${synopsis%%   (*}"
+}
+
 # use <module>...: load each library module (scripts/lib/<module>.sh) once; a
 # module loads what it depends on itself.
 use() {
@@ -117,6 +124,12 @@ scratch_dir() {
 	trap 'exit 130' INT
 	trap 'exit 143' TERM
 }
+
+# sha256: the SHA-256 of the standard input.
+sha256() (
+	sum=$(sha256sum)
+	printf '%s\n' "${sum%% *}"
+)
 
 # build_jobs: how many jobs a build runs at once: ORBYT_JOBS, else one for each
 # CPU.

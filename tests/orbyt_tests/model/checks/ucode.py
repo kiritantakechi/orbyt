@@ -1,20 +1,17 @@
-"""ucode-check: the device's ucode compiles as the router compiles it.
+"""ucode: the device's ucode compiles as the router compiles it.
 
 The device's ucode is the feed's programs and modules, the rpcd plugins,
-the theme's templates and config-push's device side. ``ucode-check``
-(``just check ucode``, static-checks D3) compiles each with the ucode of
-OpenWrt's pin (flake.nix) and fails on a syntax error or on an import of
-a name that a module of the repository does not export, naming the file
-and the line.
+the theme's templates and config-push's device side. Each is compiled
+with the ucode of OpenWrt's pin (flake.nix, static-checks D3): a problem
+is a syntax error, or an import of a name that a module of the
+repository does not export, and names the file and the line.
 
 The router's native modules (``fs``, ``uci``, ``ubus`` and the like)
 are not on the host: stand-ins take their place, each exporting what
 the programs import of it.
 """
 
-import argparse
 import re
-import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,8 +24,10 @@ INTERPRETERS = frozenset({"#!/usr/bin/ucode", "#!/usr/bin/env ucode"})
 # usr/share/ucode/orbyt/ab.uc. The feed's packages keep their modules
 # and rpcd plugins at the paths they install them to, but a LuCI package
 # its modules in ucode/, which luci.mk installs below luci/.
-MODULE = re.compile(r"/files/usr/share/ucode/(?P<path>.+\.uc)$")
-LUCI_MODULE = re.compile(r"^feed/luci/[^/]+/ucode/(?P<path>.+\.uc)$")
+MODULES = (
+    (re.compile(r"/files/usr/share/ucode/(.+\.uc)$"), r"\1"),
+    (re.compile(r"^feed/luci/[^/]+/ucode/(.+\.uc)$"), r"luci/\1"),
+)
 RPCD_PLUGINS = "usr/share/rpcd/ucode/"
 DEVICE_CODE = ("feed/", "files/", "scripts/config-push.d/")
 IMPORT = re.compile(r"^\s*import\s+(.+?)\s+from\s+'([^']+)'", re.MULTILINE | re.DOTALL)
@@ -59,15 +58,14 @@ def _is_ucode(name: str) -> bool:
 
 
 def module_path(name: str) -> str | None:
-    """Return where the image keeps the repository file ``name`` as a module.
+    """Return where the image keeps the module ``name`` of ours.
 
     That is its path below /usr/share/ucode; None for a file that is no
     module.
     """
-    if found := MODULE.search(name):
-        return found["path"]
-    if found := LUCI_MODULE.search(name):
-        return f"luci/{found['path']}"
+    for pattern, path in MODULES:
+        if (found := pattern.search(name)) is not None:
+            return found.expand(path)
     return None
 
 
@@ -75,7 +73,7 @@ def _flags(name: str) -> tuple[str, ...]:
     """Return the compiler's flags for the ucode file ``name``."""
     if name.endswith(".ut"):
         return ("-c", "-T")
-    return ("-cmodule",) if module_path(name) else ("-c",)
+    return ("-c",) if module_path(name) is None else ("-cmodule",)
 
 
 def sources() -> list[Source]:
@@ -122,7 +120,8 @@ def write_modules(found: list[Source], directory: Path) -> None:
     """
     exported: dict[str, set[str]] = {}
     for source in found:
-        if path := module_path(str(source.path.relative_to(REPO_DIR))):
+        path = module_path(source.path.relative_to(REPO_DIR).as_posix())
+        if path is not None:
             module = directory / path
             module.parent.mkdir(parents=True, exist_ok=True)
             module.symlink_to(source.path)
@@ -138,10 +137,10 @@ def write_modules(found: list[Source], directory: Path) -> None:
         module.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def compile_errors() -> list[str]:
+def problems() -> list[str]:
     """Return the compiler's report on each source that fails."""
     found = sources()
-    problems = []
+    errors = []
     with tempfile.TemporaryDirectory(prefix="orbyt-ucode-") as modules:
         write_modules(found, Path(modules))
         for source in found:
@@ -155,21 +154,5 @@ def compile_errors() -> list[str]:
             if result.returncode != 0:
                 report = (result.stderr or result.stdout).strip()
                 name = source.path.relative_to(REPO_DIR)
-                problems.append(f"{name}:\n{report}")
-    return problems
-
-
-def main(argv: list[str] | None = None) -> int:
-    """Compile every ucode source of the device; print what fails."""
-    parser = argparse.ArgumentParser(
-        prog="ucode-check", description=__doc__.splitlines()[0]
-    )
-    parser.parse_args(argv)
-    problems = compile_errors()
-    for problem in problems:
-        print(f"error: {problem}", file=sys.stderr)
-    return 1 if problems else 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+                errors.append(f"{name}:\n{report}")
+    return errors

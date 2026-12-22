@@ -21,11 +21,10 @@ set -eu
 . "$(dirname -- "$0")/lib/core.sh"
 use runs
 
-toolchain=${1:-}
-
-[ -n "${toolchain}" ] || die "usage: cache-prune <toolchain key>"
-[ -n "${GH_REPO:-}" ] && [ -n "${GITHUB_REF:-}" ] && [ -n "${GITHUB_SHA:-}" ] ||
-	die "GH_REPO, GITHUB_REF and GITHUB_SHA must be set"
+# An empty key, of a step that did not run, would leave no toolchain current.
+[ "$#" -eq 1 ] && [ -n "$1" ] || usage
+toolchain=$1
+: "${GH_REPO:?must be set}" "${GITHUB_REF:?must be set}" "${GITHUB_SHA:?must be set}"
 
 case "${GITHUB_REF}" in
 	refs/heads/*)

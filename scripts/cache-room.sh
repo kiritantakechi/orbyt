@@ -21,12 +21,12 @@ ORBYT_CACHE_QUOTA=${ORBYT_CACHE_QUOTA:-10000000000}
 # The jobs that may save a cache like this one at the same time.
 ORBYT_CACHE_SAVERS=${ORBYT_CACHE_SAVERS:-1}
 
-[ "$#" -gt 0 ] || die "usage: cache-room <path>..."
+[ "$#" -gt 0 ] || usage
 case "${ORBYT_CACHE_SAVERS}" in
 	'' | 0* | *[!0-9]*) die "ORBYT_CACHE_SAVERS must be a positive number: ${ORBYT_CACHE_SAVERS}" ;;
 	*) ;;
 esac
-[ -n "${GH_REPO:-}" ] && [ -n "${GITHUB_REF:-}" ] || die "GH_REPO and GITHUB_REF must be set"
+: "${GH_REPO:?must be set}" "${GITHUB_REF:?must be set}"
 
 default=$(gh api "repos/${GH_REPO}" --jq .default_branch)
 if [ "${GITHUB_REF}" = "refs/heads/${default}" ]; then

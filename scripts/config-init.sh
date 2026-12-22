@@ -16,7 +16,7 @@ set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
 
-[ "$#" -eq 1 ] || die "usage: config-init <directory>"
+[ "$#" -eq 1 ] || usage
 repo=$1
 skeleton="$(dirname -- "$0")/config-init.d"
 PROXY_TEMPLATE="${REPO_DIR}/feed/utils/orbyt-daemons/files/orbyt-proxy/etc/orbyt-proxy/proxy.toml"

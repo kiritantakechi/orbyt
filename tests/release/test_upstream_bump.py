@@ -979,7 +979,7 @@ def test_a_drill_base_that_cannot_be_had_stops_the_drill(
             tmp_path, board, b"a changed factory image", listed=b"the released one"
         )
         result = _drill_base(tmp_path, board, TAG)
-        refusal = f"of {TAG} does not match {board.device}-manifest.json"
+        refusal = f"{board.device}-manifest.json lists"
     assert result.returncode != 0
     assert refusal in result.stderr, result.stderr
     assert not (

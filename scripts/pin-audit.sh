@@ -33,11 +33,6 @@ FOLLOWING_HONK="doona=DOONA_VERSION bpf-linker=BPF_LINKER_VERSION"
 # <package>:<variable>=<path>: the variable pins the commit at <path>.
 FOLLOWING_SUBMODULES="sing-box-dashboard:THEMES_VERSION=vendor/iterm2-color-schemes"
 
-# usage: fail, naming the arguments the script takes.
-usage() {
-	die "usage: pin-audit [--root <dir>] [--into <file>]"
-}
-
 root=${REPO_DIR}
 into=
 while [ "$#" -gt 0 ]; do

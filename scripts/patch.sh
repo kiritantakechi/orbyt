@@ -16,8 +16,7 @@ require_linux
 tree=$(workdir_tree)
 ensure_fhs build "$@"
 
-[ -f "${tree}/feeds.conf" ] || die "no source tree; run 'just fetch' first"
-
+require_sources "${tree}"
 patch_tree openwrt "${tree}"
 # The build timestamp is the pinned commit's, whenever the patches were applied
 # (scripts/get_source_date_epoch.sh reads version.date first). It is written only

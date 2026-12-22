@@ -1,7 +1,6 @@
 #!/bin/sh
 # release-sign: sign the outputs of one build for release (r4s-release-pipeline D2).
-# Usage: scripts/release-sign.sh <build> <signed> --board <board> --channel stable|candidate
-#        --sequence <n> --apk-key <file> --fw-key <file> [--keyring <dir>]
+# Usage: scripts/release-sign.sh <build> <signed> --board <board> --channel <channel> --sequence <n> --apk-key <file> --fw-key <file> [--keyring <dir>]
 # Runs with the pinned signing tools only (nix run .#sign-tools -- ...), never in
 # a job that builds. <build> is the unsigned output of one build of <board>, a
 # board of boards/: manifest.json, which must name that board, and the files it
@@ -27,11 +26,6 @@ set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
 use boards manifest
-
-# usage: fail, naming the arguments the script takes.
-usage() {
-	die "usage: release-sign <build> <signed> --board <board> --channel stable|candidate --sequence <n> --apk-key <file> --fw-key <file> [--keyring <dir>]"
-}
 
 [ "$#" -ge 2 ] || usage
 build=$1
@@ -80,10 +74,8 @@ fw_keys="${keyring}/etc/usign/keys"
 
 scratch_dir orbyt-sign
 
-manifest_checksums "${manifest}" >"${scratch}/expected"
-(cd "${build}" && sha256sum --check --quiet --strict "${scratch}/expected") ||
-	die "artifacts do not match manifest.json; nothing signed"
-info "every artifact matches manifest.json"
+manifest_verify "${manifest}" "${build}"
+info "every artifact is the one manifest.json lists"
 
 fw_id=$(usign -F -s "${fw_key}")
 [ -f "${fw_keys}/${fw_id}" ] || die "firmware key ${fw_id} is not in ${fw_keys}"
@@ -140,6 +132,5 @@ release_check "${signed}/manifest.json"
 usign -S -m "${signed}/manifest.json" -s "${fw_key}" -x "${signed}/manifest.json.sig"
 usign -V -q -m "${signed}/manifest.json" -P "${fw_keys}" ||
 	die "manifest.json does not verify with ${fw_keys}"
-(cd "${signed}" && find . -type f | sed 's|^\./||' | LC_ALL=C sort | xargs sha256sum) >"${scratch}/sums"
-mv "${scratch}/sums" "${signed}/SHA256SUMS"
+write_checksums "${signed}"
 info "signed release in ${signed}"

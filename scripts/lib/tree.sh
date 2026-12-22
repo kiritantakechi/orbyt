@@ -1,9 +1,19 @@
-# tree: the build tree: the files outside it, linked in; files written only on a
-# change; the path a pattern names; a value its makefiles evaluate; its
-# configuration, its stale packages and failed builds' logs, and its checkout.
+# tree: the build tree: what a step finds in it and links into it, a value its
+# makefiles evaluate, its configuration, its outputs, its failed builds' logs and
+# its checkout.
 # Usage: use tree   (POSIX sh; sourced)
 # shellcheck shell=sh
 : "${REPO_DIR:?load scripts/lib/core.sh first}"
+
+# require_tree <tree>: fail unless there is a build tree there.
+require_tree() (
+	[ -d "$1" ] || die "no build tree at $1"
+)
+
+# require_sources <tree>: fail unless fetch and patch put the sources there.
+require_sources() (
+	[ -f "$1/feeds.conf" ] || die "no sources in $1; run 'just fetch' and 'just patch' first"
+)
 
 # symlink <target> <link>: make <link> point to <target>, leaving a link that
 # already does as it is. The kernel's configuration follows its inputs'
@@ -29,7 +39,7 @@ update_file() (
 # compiler cache (files/, env/ and .ccache are all gitignored upstream). The
 # cache reads its settings from config/ccache.conf.
 link_tree() (
-	[ -d "$1" ] || die "link_tree: no build tree at $1"
+	require_tree "$1"
 	workdir=${1%/*}
 	symlink "${REPO_DIR}/files" "$1/files"
 	mkdir -p "$1/env" "$1/tmp" "${workdir}/out"
@@ -57,11 +67,16 @@ sole_path() (
 	printf '%s\n' "$1"
 )
 
-# makefile_value <tree> <dir> <variable>: <variable> as the makefile in the
-# tree's <dir> evaluates it: a package's, with what include/package.mk adds.
+# makefile_value <tree> <variable> [directory]: <variable> as the tree's own
+# makefile evaluates it for the tree's configuration, or as the one in its
+# <directory> does: a package's, with what include/package.mk adds. Fails when
+# the makefile sets none.
 makefile_value() (
-	[ -f "$1/$2/Makefile" ] || die "makefile_value: no Makefile in $2 of the build tree at $1"
-	make -C "$1/$2" -s TOPDIR="$1" "val.$3"
+	directory="$1${3:+/$3}"
+	[ -f "${directory}/Makefile" ] || die "no makefile in ${directory}"
+	value=$(make -C "${directory}" -s TOPDIR="$1" "val.$2")
+	[ -n "${value}" ] || die "the makefile in ${directory} sets no $2"
+	printf '%s\n' "${value}"
 )
 
 # config_options <file>: the option lines of a configuration or a seed,
@@ -90,6 +105,27 @@ stale_packages() (
 	[ -d "$1" ] || exit 0
 	find "$1" -type f -name '*.apk' | LC_ALL=C sort |
 		LC_ALL=C awk -f "${REPO_DIR}/scripts/lib/stale-packages.awk" "$2" "$3" -
+)
+
+# clear_outputs <tree>: remove from the output directories of the configured
+# build what an earlier one left there and this one would not write again, which
+# would pass for this build's. The packages the configuration no longer builds
+# (stale_packages), as an earlier kernel's kmods, go before make, whose package
+# index then lists this build's alone. The images and the files about them in the
+# target directory go whole: make writes each of them anew.
+clear_outputs() (
+	output_dir=$(makefile_value "$1" OUTPUT_DIR)
+	bin_dir=$(makefile_value "$1" BIN_DIR)
+	stale=$(stale_packages "${output_dir}" "$1/.config" "$1/tmp/.packageinfo") ||
+		die "cannot tell the packages the configuration builds"
+	if [ -n "${stale}" ]; then
+		names=$(printf '%s\n' "${stale}" | sed 's|.*/||')
+		info "removing the packages the configuration no longer builds:" "${names}"
+		printf '%s\n' "${stale}" | while IFS= read -r apk; do
+			rm -- "${apk}"
+		done
+	fi
+	[ ! -d "${bin_dir}" ] || find "${bin_dir}" -maxdepth 1 -type f -delete
 )
 
 # failed_builds <logs>: the end of the logs of each build that failed, as
@@ -122,7 +158,7 @@ failed_builds() (
 # suffix): the kernel's configuration follows .config's time, and every kernel
 # module follows the kernel's (build-acceleration D4).
 configure_tree() (
-	[ -d "$1" ] || die "configure_tree: no build tree at $1"
+	require_tree "$1"
 	cp "$2" "$1/.config"
 	make -C "$1" defconfig >/dev/null
 	missing=$(missing_config_lines "$2" "$1/.config")

@@ -1,8 +1,4 @@
-"""The shell library's modules (scripts/lib/).
-
-They are core, tree, caches, toolchain, seeds, runs, github and
-manifest.
-"""
+"""The shell library's modules (scripts/lib/)."""
 
 import hashlib
 import json
@@ -15,10 +11,10 @@ from typing import TYPE_CHECKING, cast
 import pytest
 import yaml
 
-from orbyt_tests.model import git
+from orbyt_tests.model import git, process
 from orbyt_tests.model.boards import load_all
 from orbyt_tests.model.repository import REPO_DIR
-from orbyt_tests.model.shell import awk_program, library
+from orbyt_tests.model.shell import CORE, awk_program, library
 
 if TYPE_CHECKING:
     import subprocess
@@ -222,6 +218,17 @@ def test_a_build_that_failed_nothing_shows_no_log(tmp_path: Path) -> None:
     assert result.stderr == ""
 
 
+def _environment(**env: str) -> dict[str, str]:
+    """Return this process's environment, without a work directory.
+
+    ``env`` is added to it.
+    """
+    environment = {
+        name: value for name, value in os.environ.items() if name != "ORBYT_WORKDIR"
+    }
+    return {**environment, **env}
+
+
 def test_trim_keeps_what_the_build_used(tmp_path: Path) -> None:
     # The caches refresh an entry's time when they use it: sccache on
     # every hit, Go only an entry more than an hour old. What a build
@@ -242,10 +249,20 @@ def test_trim_keeps_what_the_build_used(tmp_path: Path) -> None:
         entry.write_text(name, encoding="utf-8")
         os.utime(entry, (mtime, mtime))
     (tree / ".config").touch()
-    result = library("cache", 'compiler_cache_trim "$1" "$2"', str(tree), str(start))
-    assert result.returncode == 0, result.stderr
-    kept = {str(path.relative_to(tree)) for path in tree.rglob("*") if path.is_file()}
-    assert kept == {
+
+    def kept(**env: str) -> set[str]:
+        trim = 'compiler_cache_trim "$1" "$2"'
+        result = library("cache", trim, str(tree), str(start), env=_environment(**env))
+        assert result.returncode == 0, result.stderr
+        return {
+            path.relative_to(tree).as_posix()
+            for path in tree.rglob("*")
+            if path.is_file()
+        }
+
+    # Only CI asks for it.
+    assert kept() == {".config", *entries}
+    assert kept(ORBYT_COMPILER_CACHE_TRIM="1") == {
         ".config",
         "tmp/go-build/aa/used",
         "tmp/go-build/bb/new",
@@ -630,17 +647,6 @@ def test_the_github_repository_is_the_clone_s_own(tmp_path: Path) -> None:
     assert _repository_of(clone, GITHUB_REPOSITORY="ci/run").stdout.strip() == "ci/run"
 
 
-def _environment(**env: str) -> dict[str, str]:
-    """Return this process's environment, without a work directory.
-
-    ``env`` is added to it.
-    """
-    environment = {
-        name: value for name, value in os.environ.items() if name != "ORBYT_WORKDIR"
-    }
-    return {**environment, **env}
-
-
 def test_a_scratch_directory_goes_with_its_shell(tmp_path: Path) -> None:
     # The directory is made in $TMPDIR, the command runs before it goes,
     # and an interrupt ends the shell rather than leaving it to go on
@@ -775,12 +781,19 @@ def test_a_makefile_value_is_its_directory_s(tmp_path: Path) -> None:
         "TARGET_CFLAGS = -O3 -mcpu=$(notdir $(TOPDIR))\nval.%:\n\t@echo $($*)\n",
         encoding="utf-8",
     )
-    read = 'makefile_value "$1" "$2" TARGET_CFLAGS'
-    result = library("tree", read, str(tmp_path), "package/ucode")
+
+    def value(variable: str, directory: str) -> subprocess.CompletedProcess[str]:
+        command = 'makefile_value "$@"'
+        return library("tree", command, str(tmp_path), variable, directory)
+
+    result = value("TARGET_CFLAGS", "package/ucode")
     assert (result.returncode, result.stdout) == (0, f"-O3 -mcpu={tmp_path.name}\n")
-    result = library("tree", read, str(tmp_path), "package/honk")
+    result = value("TARGET_LDFLAGS", "package/ucode")
     assert result.returncode != 0
-    assert "no Makefile in package/honk" in result.stderr
+    assert "package/ucode sets no TARGET_LDFLAGS" in result.stderr
+    result = value("TARGET_CFLAGS", "package/honk")
+    assert result.returncode != 0
+    assert "no makefile in " in result.stderr
 
 
 def _bin(tmp_path: Path, *tools: str) -> str:
@@ -822,3 +835,136 @@ def test_a_first_build_starts_without_its_ccache(tmp_path: Path) -> None:
     result = library("cache", 'compiler_cache_start "$1"', str(tree))
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip().isdigit()
+
+
+def test_a_script_s_usage_is_its_header_s(tmp_path: Path) -> None:
+    script = tmp_path / "scripts" / "image-probe.sh"
+    script.parent.mkdir()
+    (script.parent / "lib").symlink_to(CORE.parent)
+    script.write_text(
+        "#!/bin/sh\n"
+        "# image-probe: a script that takes a board.\n"
+        "# Usage: scripts/image-probe.sh <board> [--deep]   (runs anywhere)\n"
+        "set -eu\n"
+        '. "$(dirname -- "$0")/lib/core.sh"\n'
+        "usage\n",
+        encoding="utf-8",
+    )
+    result = process.result("sh", script)
+    assert result.returncode == 1
+    assert result.stderr == "error: usage: image-probe <board> [--deep]\n"
+
+
+def test_a_checksum_is_of_the_standard_input() -> None:
+    result = library("", 'printf %s "$1" | sha256', "probe")
+    assert result.stdout == f"{hashlib.sha256(b'probe').hexdigest()}\n"
+
+
+def test_outputs_an_earlier_build_left_are_cleared(tmp_path: Path) -> None:
+    # A stand-in tree: its images, a package it still builds and one it
+    # no longer does.
+    tree = tmp_path / "openwrt"
+    images = tree / "bin" / "targets" / "rockchip"
+    (tree / "tmp").mkdir(parents=True)
+    (tree / "Makefile").write_text(
+        "OUTPUT_DIR = $(TOPDIR)/bin\n"
+        "BIN_DIR = $(TOPDIR)/bin/targets/rockchip\n"
+        "val.%:\n\t@echo $($*)\n",
+        encoding="utf-8",
+    )
+    (tree / ".config").write_text(SELECTED, encoding="utf-8")
+    (tree / "tmp" / ".packageinfo").write_text(PACKAGEINFO, encoding="utf-8")
+    kept = tree / "bin" / "packages" / "base" / "resolveip-2.apk"
+    stale = tree / "bin" / "packages" / "base" / "libjson-c4-0.18-r1.apk"
+    kmod = images / "packages" / "kmod-dummy-6.18.55-r1.apk"
+    image = images / "factory.img.gz"
+    for output in (kept, stale, kmod, image):
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.touch()
+    result = library("tree", 'clear_outputs "$1"', str(tree))
+    assert result.returncode == 0, result.stderr
+    left = {path for path in (tree / "bin").rglob("*") if path.is_file()}
+    assert left == {kept, kmod}
+    assert stale.name in result.stderr
+
+
+@pytest.mark.parametrize(
+    "settings", ["A=1 NAME=value B=2", 'A="1 2" NAME="value" B=2', "NAME=value"]
+)
+def test_a_setting_is_read_by_its_name(settings: str) -> None:
+    read = 'printf "%s\\n" "$1" | manifest_setting NAME'
+    result = library("manifest", read, settings)
+    assert (result.returncode, result.stdout) == (0, "value\n"), result.stderr
+
+
+def test_a_setting_that_is_not_there_fails() -> None:
+    read = 'printf "%s\\n" "$1" | manifest_setting NAME'
+    result = library("manifest", read, "OTHER_NAME=value")
+    assert result.returncode != 0
+    assert "the build's settings hold no NAME" in result.stderr
+
+
+def test_a_directory_is_held_to_its_manifest(tmp_path: Path) -> None:
+    build = tmp_path / "build"
+    build.mkdir()
+    (build / "image").write_bytes(b"image")
+    (build / "kernel").write_bytes(b"kernel")
+    written = library("manifest", 'echo "{}" | manifest_write "$1"', str(build))
+    assert written.returncode == 0, written.stderr
+    (build / "kernel").write_bytes(b"other")
+
+    def verify(*pattern: str) -> subprocess.CompletedProcess[str]:
+        manifest = str(build / "manifest.json")
+        return library(
+            "manifest", 'manifest_verify "$@"', manifest, str(build), *pattern
+        )
+
+    assert verify("^image$").returncode == 0
+    result = verify()
+    assert result.returncode != 0
+    assert f"the files in {build} are not those" in result.stderr
+
+
+def test_a_directory_s_checksums_list_its_other_files(tmp_path: Path) -> None:
+    (tmp_path / "packages").mkdir()
+    contents = {"image": b"image", "packages/probe.apk": b"package"}
+    for name, data in contents.items():
+        (tmp_path / name).write_bytes(data)
+    sums = tmp_path / "SHA256SUMS"
+    # The second time finds the first's list there.
+    for _ in range(2):
+        result = library("manifest", 'write_checksums "$1"', str(tmp_path))
+        assert result.returncode == 0, result.stderr
+        assert sums.read_text(encoding="utf-8") == "".join(
+            f"{hashlib.sha256(data).hexdigest()}  {name}\n"
+            for name, data in contents.items()
+        )
+
+
+def test_an_audit_names_every_finding_that_does_not_hold() -> None:
+    audit = """
+        audit_expect "one holds" "one fails" true
+        audit_expect "two holds" "two fails" false
+        audit_note "three cannot be told"
+        audit_fail "four fails"
+        audit_end "all hold" "the audit found"
+    """
+    result = library("audit", audit)
+    assert result.returncode == 1
+    assert result.stdout.splitlines() == [
+        "ok    one holds",
+        "FAIL  two fails",
+        "note  three cannot be told",
+        "FAIL  four fails",
+    ]
+    assert result.stderr.splitlines() == [
+        "error: the audit found:",
+        "  two fails",
+        "  four fails",
+    ]
+
+
+def test_an_audit_whose_findings_hold_passes() -> None:
+    audit = 'audit_expect "one holds" "one fails" true; audit_end "all hold" "found"'
+    result = library("audit", audit)
+    assert (result.returncode, result.stderr) == (0, "==> all hold\n")

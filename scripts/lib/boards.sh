@@ -21,8 +21,8 @@ board_ids() (
 board_field() (
 	description="${BOARDS_DIR}/$1.json"
 	if [ ! -f "${description}" ]; then
-		known=$(board_ids | tr '\n' ' ')
-		die "no board '$1' (boards: ${known% })"
+		known=$(board_ids | paste -sd ' ' -)
+		die "no board '$1' (boards: ${known})"
 	fi
 	jq -er "$2" "${description}" || die "boards/$1.json has no $2"
 )
@@ -36,7 +36,7 @@ require_board() (
 # directory, and its device, for the A/B hooks of uboot-rockchip and of the image
 # recipe (env/orbyt-boards.mk, board-model D3 and D4).
 write_board_table() (
-	[ -d "$1" ] || die "write_board_table: no build tree at $1"
+	require_tree "$1"
 	boards=
 	devices=
 	ids=$(board_ids)

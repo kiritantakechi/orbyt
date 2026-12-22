@@ -19,7 +19,7 @@ case "${1:-}" in
 	*) set -- push "$@" ;;
 esac
 shift
-[ "$#" -eq 3 ] || die "usage: drill-check [--pull-request | --bump-pull-request] <system-test> <sign> <drill>"
+[ "$#" -eq 3 ] || usage
 system_test=$1 sign=$2 drill=$3
 
 info "${run} run: system-test: ${system_test}, sign: ${sign}, drill: ${drill}"

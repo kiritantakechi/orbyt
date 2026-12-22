@@ -263,7 +263,7 @@ def test_jsonfilter_in_device_code_fails(repo: Path) -> None:
     result = _run(repo, "check.sh", "forbidden-patterns")
     assert result.returncode != 0
     assert "FAIL  forbidden-patterns" in result.stdout
-    assert f"files/etc/uci-defaults/90-orbyt-defaults:{line}:" in result.stdout
+    assert f"files/etc/uci-defaults/90-orbyt-defaults:{line}:" in result.stderr
     assert "no jsonfilter, jshn or /etc/opkg" in result.stderr
 
 
