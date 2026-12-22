@@ -51,5 +51,7 @@
 
 ## 8. Verification
 
-- [ ] 8.1 CI on the branch: every suite passes on both boards; the times of `upgrade`, `slots` and `boot` in `docs/ci.md`.
+- [x] 8.1 CI on the branch: every suite passes on both boards; the times of `upgrade`, `slots` and `boot` in `docs/ci.md`.
+
+  Seen: build 51057206632 on 23abee7 (2026-12-22), every suite and both drills. Two jobs passed on their second attempt, each failed first by a cause outside this change: `storage` on the R4S (containers-follow-data-disk) and `slots` on the R6S (sing-box-default, task 3.5).
 - [ ] 8.2 The next weekly UBSan run traps nowhere but in its probe.
