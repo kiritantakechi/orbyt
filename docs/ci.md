@@ -51,15 +51,16 @@ The report is in every build's log, CI's included.
 
 ## Durations
 
-The host stage builds every toolchain once for all boards, and each firmware job builds the board's target code alone, on a compiler cache of its own (build-acceleration D2, D6). What the jobs of the runs that passed from 2026-12-18 to 2026-12-21 took, on both boards (runs 50393021793, 50451387333, 50632912912 and 50746676862); the runners' CPUs differ, and one takes up to 1.8 times as long as another:
+The host stage builds every toolchain once for all boards, and each firmware job builds the board's target code alone, on a compiler cache of its own (build-acceleration D2, D6). What the jobs of the runs that passed from 2026-12-18 to 2026-12-21 took, on both boards (runs 50393021793, 50451387333, 50632912912 and 50746676862), and those of `upgrade`, `slots` and `boot` on 2026-12-22, since their tests are three suites (run 51057206632); the runners' CPUs differ, and one takes up to 1.8 times as long as another:
 
 | Job | Minutes |
 |---|---|
 | `host-toolchain`, its toolchain restored | 3 to 4 |
 | `host-toolchain`, its toolchain built, as every change to the key's inputs asks | 143 to 212 |
 | `firmware`, the longer on a new toolchain (a new compiler to ccache) or kernel configuration | 64 to 178 |
-| `system-test`: `upgrade` | 80 to 144 |
-| `system-test`: `boot` | 61 to 107 |
+| `system-test`: `upgrade` | 48 to 73 |
+| `system-test`: `slots` | 57 to 65 |
+| `system-test`: `boot` | 55 to 80 |
 | `system-test`: `system` | 54 to 91 |
 | `system-test`: `network` | 75 to 120 |
 | `system-test`: `storage` | 52 to 95 |
