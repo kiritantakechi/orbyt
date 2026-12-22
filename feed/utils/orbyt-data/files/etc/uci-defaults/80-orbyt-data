@@ -7,7 +7,7 @@
 # names a partition of the boot disk, the slot's own overlay or a disk plugged
 # in then, so they differ from slot to slot and from install to install, and
 # none is mounted (general-tests D1). The data disk is orbyt-data's to name.
-# shellcheck source=../../lib/functions/orbyt-data.sh
+# shellcheck source=feed/utils/orbyt-data/files/lib/functions/orbyt-data.sh
 . /lib/functions/orbyt-data.sh
 touch /etc/config/fstab
 uci -q get fstab.orbytdata >/dev/null && exit 0

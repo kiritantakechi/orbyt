@@ -10,7 +10,7 @@
 # kube play would make for Pods. A Pod that does not come up keeps no other from
 # coming up; apply fails at the end, naming each such Pod (device-integrity D4).
 set -eu
-# shellcheck source=../../../../orbyt-data/files/lib/functions/orbyt-data.sh
+# shellcheck source=feed/utils/orbyt-data/files/lib/functions/orbyt-data.sh
 . /lib/functions/orbyt-data.sh
 
 PODS="${ORBYT_DATA}/containers/pods"

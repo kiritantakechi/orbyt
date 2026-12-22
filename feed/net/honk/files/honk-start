@@ -10,7 +10,7 @@
 
 # shellcheck source=/dev/null # the image's
 . /lib/functions.sh
-# shellcheck source=./honk.sh
+# shellcheck source=feed/net/honk/files/honk.sh
 . /lib/functions/honk.sh
 
 config_load honk

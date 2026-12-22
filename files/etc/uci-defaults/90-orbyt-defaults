@@ -6,9 +6,9 @@
 # has it.
 [ -e /etc/orbyt-defaults ] && exit 0
 # The data disk's paths and the proxy's bypass mark.
-# shellcheck source=../../../feed/utils/orbyt-data/files/lib/functions/orbyt-data.sh
+# shellcheck source=feed/utils/orbyt-data/files/lib/functions/orbyt-data.sh
 . /lib/functions/orbyt-data.sh
-# shellcheck source=../../../feed/utils/orbyt-daemons/files/orbyt-proxy/lib/functions/orbyt-proxy.sh
+# shellcheck source=feed/utils/orbyt-daemons/files/orbyt-proxy/lib/functions/orbyt-proxy.sh
 . /lib/functions/orbyt-proxy.sh
 
 # system_defaults: Orbyt's name where base-files has OpenWrt's (orbyt-brand D3);

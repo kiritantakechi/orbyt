@@ -15,7 +15,7 @@
 # data being "data" for a disk that adopt takes and "-" otherwise, for the web
 # interface's Data disk page (web-pages D4).
 set -eu
-# shellcheck source=../../lib/functions/orbyt-data.sh
+# shellcheck source=feed/utils/orbyt-data/files/lib/functions/orbyt-data.sh
 . /lib/functions/orbyt-data.sh
 
 # Seconds to wait for the new data disk's mount.

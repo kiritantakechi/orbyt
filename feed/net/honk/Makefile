@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=honk
 # apk spells the beta prerelease with _beta; HONK_TAG is the upstream tag.
 PKG_VERSION:=0.1.0_beta7
-PKG_RELEASE:=15
+PKG_RELEASE:=16
 HONK_TAG:=v0.1.0-beta.7
 
 PKG_SOURCE:=$(PKG_NAME)-$(patsubst v%,%,$(HONK_TAG)).tar.gz
@@ -40,8 +40,7 @@ define Package/honk
   SUBMENU:=Web Servers/Proxies
   TITLE:=Transparent proxy in eBPF, for the LAN and the router
   URL:=https://github.com/daeuniverse/honk
-  DEPENDS:=@(aarch64||x86_64) $(RUST_ARCH_DEPENDS) +libstdcpp +orbyt-data +orbyt-proxy \
-    +flock +bpftool \
+  DEPENDS:=@(aarch64||x86_64) $(RUST_ARCH_DEPENDS) +libstdcpp +orbyt-proxy +bpftool \
     +kmod-veth +kmod-sched-core +kmod-sched-bpf \
     +kmod-nft-core +kmod-nft-queue +kmod-nfnetlink-queue +kmod-nf-conntrack \
     +@KERNEL_DEBUG_INFO_BTF +@KERNEL_CGROUP_BPF
@@ -100,15 +99,14 @@ define Build/Compile
 endef
 
 # What an upgrade keeps of honk (firmware-hygiene D7): whether it starts at
-# boot, which the config push decides: the rc.d links, as its init's START and
-# STOP name them. Its configuration is rendered anew at every start, from the
-# proxy's model, which orbyt-proxy's list keeps, into a directory of root's
-# alone: it holds the nodes' credentials.
-HONK_START:=$(shell sed -n 's/^START=//p' ./files/init)
-HONK_STOP:=$(shell sed -n 's/^STOP=//p' ./files/init)
-
+# boot, which the config push decides: its rc.d links. Its configuration is
+# rendered anew at every start, from the proxy's model, which orbyt-proxy's
+# list keeps, into a directory of root's alone: it holds the nodes'
+# credentials.
 define Package/honk/install
-	$(INSTALL_DIR) $(1)/usr/bin $(1)/usr/libexec $(1)/etc/config $(1)/etc/honk $(1)/etc/init.d $(1)/etc/capabilities $(1)/etc/healthcheck.d $(1)/etc/sysctl.d $(1)/lib/functions $(1)/lib/upgrade/keep.d
+	$(INSTALL_DIR) $(1)/usr/bin $(1)/usr/libexec $(1)/etc/config $(1)/etc/honk \
+		$(1)/etc/init.d $(1)/etc/capabilities $(1)/etc/healthcheck.d $(1)/etc/sysctl.d \
+		$(1)/lib/functions $(1)/lib/upgrade/keep.d
 	chmod 0700 $(1)/etc/honk
 	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/bin/honk-core $(1)/usr/bin/
 	$(INSTALL_BIN) ./files/honk-start $(1)/usr/libexec/honk-start
@@ -118,8 +116,7 @@ define Package/honk/install
 	$(INSTALL_BIN) ./files/healthcheck $(1)/etc/healthcheck.d/50-honk
 	$(INSTALL_DATA) ./files/sysctl.conf $(1)/etc/sysctl.d/20-honk.conf
 	$(INSTALL_DATA) ./files/honk.sh $(1)/lib/functions/honk.sh
-	printf '%s\n' /etc/rc.d/S$(HONK_START)honk /etc/rc.d/K$(HONK_STOP)honk \
-		>$(1)/lib/upgrade/keep.d/honk
+	echo '/etc/rc.d/[SK][0-9][0-9]honk' >$(1)/lib/upgrade/keep.d/honk
 endef
 
 $(eval $(call BuildPackage,honk))

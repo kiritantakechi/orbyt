@@ -9,7 +9,7 @@
 # runs both once a day. A file comes back by copying it out of a snapshot
 # (docs/services.md).
 set -eu
-# shellcheck source=../../lib/functions/orbyt-data.sh
+# shellcheck source=feed/utils/orbyt-data/files/lib/functions/orbyt-data.sh
 . /lib/functions/orbyt-data.sh
 
 SNAPSHOTTED="containers shares"

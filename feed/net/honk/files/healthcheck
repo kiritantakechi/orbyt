@@ -4,9 +4,9 @@
 # exists, and its WAN programs on the default route's interface, if there is
 # one (honk-router-traffic D6). There is nothing to check while it is disabled,
 # as the image ships it.
-# shellcheck source=../../../utils/orbyt-daemons/files/orbyt-proxy/lib/functions/orbyt-proxy.sh
+# shellcheck source=feed/utils/orbyt-daemons/files/orbyt-proxy/lib/functions/orbyt-proxy.sh
 . /lib/functions/orbyt-proxy.sh
-# shellcheck source=honk.sh
+# shellcheck source=feed/net/honk/files/honk.sh
 . /lib/functions/honk.sh
 /etc/init.d/honk enabled || exit 0
 pidof honk-core >/dev/null || exit 1

@@ -11,7 +11,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=orbyt-daemons
 PKG_VERSION:=0.1.0
-PKG_RELEASE:=9
+PKG_RELEASE:=10
 
 PKG_MAINTAINER:=Takechi Kiritan <kiritantakechi@gmail.com>
 PKG_LICENSE:=GPL-2.0-only MIT
@@ -81,7 +81,7 @@ endef
 define Package/orbyt-proxy
   $(call Package/orbyt-daemons/Default)
   TITLE:=The proxy's model and subscriptions, rendered for its backend
-  DEPENDS+= +ca-bundle
+  DEPENDS+= +ca-bundle +flock +orbyt-data
 endef
 
 define Package/orbyt-proxy/description
@@ -143,7 +143,7 @@ define Package/orbyt-proxy/install
 	chmod 0700 $(1)/etc/orbyt-proxy
 	$(INSTALL_CONF) ./files/orbyt-proxy/etc/orbyt-proxy/proxy.toml $(1)/etc/orbyt-proxy/
 	$(INSTALL_BIN) ./files/orbyt-proxy/etc/uci-defaults/83-orbyt-proxy $(1)/etc/uci-defaults/
-	$(INSTALL_DATA) ./files/orbyt-proxy/lib/functions/orbyt-proxy.sh $(1)/lib/functions/
+	$(INSTALL_DATA) ./files/orbyt-proxy/lib/functions/*.sh $(1)/lib/functions/
 	$(INSTALL_DATA) ./files/orbyt-proxy/lib/upgrade/keep.d/orbyt-proxy $(1)/lib/upgrade/keep.d/
 endef
 
