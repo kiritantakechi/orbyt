@@ -56,6 +56,10 @@ config-init refuses a key file without a post-quantum key before it makes anythi
 
 The weekly UBSan run of 2026-12-19 (50538009178) failed one test on each board: `luci-bwc`, which records the history behind LuCI's realtime graphs, reads each record's time through a pointer to the largest record type, and the last of the load's 12-byte records lies off that type's alignment. Its patch, luci 0010, copies the time out with `memcpy()`, for upstream.
 
+### D8. The proxy's page: the engine's messages apart from the backend's
+
+The page showed the last ten lines that the engine, the services and the backend's process had logged, together. sing-box logs each connection and each query at the model's default level, and honk at `debug`, so a few seconds of traffic pushed the engine's lines out: an administrator who pressed Update now did not see what became of it, and `test_the_page_fetches_every_subscription`, whose model logs at `debug`, waited for its line in vain with either backend (run 50933350087, r4s). The page now has two lists of ten lines: the engine's and the services', and the selected backend's process's. A filter by severity was the alternative; sing-box reports each connection that fails as an error, so a node that is down would hide the engine's lines again.
+
 ## Risks / Trade-offs
 
 - [A router that ran an earlier build and is upgraded with its configuration kept has no `/etc/orbyt-defaults`, so the defaults are set over it] → No such router exists outside the tests; the pull request and this change say to install afresh, or to upgrade with `-n`, and push.

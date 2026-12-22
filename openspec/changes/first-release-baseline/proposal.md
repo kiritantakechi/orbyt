@@ -13,6 +13,7 @@ Three months of changes landed on test builds, and each carried its predecessors
 - **The lock's sources all move with the weekly bump**: the `bump` column and the bump's `--source` go, `reviewed` with them.
 - **Documents say what is**: `docs/ci.md` has the durations of a run in place of the log of runs, and a change records its run in its own tasks; `docs/install.md` replaces the migration from the single-slot image; `docs/undefined-behavior.md` lists the traps found and their patches in place of the runs; `docs/optimization.md` has the current sizes; `docs/validation/` goes.
 - **LuCI's traffic collector reads a load record's time without a misaligned access** (luci patch 0010), which the weekly UBSan run of 2026-12-19 trapped on.
+- **The proxy's page shows the engine's messages apart from the backend's**: sing-box logs every connection, and among its lines the engine's were lost.
 - Archived, as implemented and verified: proxy-page and code-consistency.
 
 ## Capabilities
@@ -31,7 +32,7 @@ None.
 
 ## Impact
 
-- `files/etc/uci-defaults`, `files/lib/upgrade/keep.d`; `feed/utils/orbyt-ab`, `orbyt-sync` and `orbyt-daemons`, each up one release; `feed/luci/luci-app-orbyt` and `luci-theme-corona` (comments).
+- `files/etc/uci-defaults`, `files/lib/upgrade/keep.d`; `feed/utils/orbyt-ab`, `orbyt-sync` and `orbyt-daemons`, each up one release; `feed/luci/luci-app-orbyt-proxy` and its catalogue; `feed/luci/luci-app-orbyt` and `luci-theme-corona` (comments).
 - `patches/openwrt/0050`, without its hook for an earlier build's configuration copy; `patches/luci/0010` (new).
 - `scripts/config-init.sh`, `config-push.d/device.uc`, `upstream-bump.sh`, `pin-audit.sh`, `lib/upstream.sh`; `upstream.lock`; `flake.nix` (erofs-utils from the stable nixpkgs, which has caught up).
 - `docs/`, `README.md`, `openspec/config.yaml`; the tests of each capability above, `tests/verified-elsewhere.toml`.

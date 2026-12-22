@@ -2,14 +2,15 @@
 // (proxy-page D2, D3). The page reads status: what orbyt-proxy status says of
 // the model, its subscriptions, the nodes each backend leaves out and the
 // API, beside each backend's service as procd has it, honk marked
-// experimental, and the system log's last lines of the proxy. It acts through operations named after the command
-// they run: start, stop, restart, enable and disable run the selected
-// backend's service, update runs orbyt-proxy update --all, and use runs
-// orbyt-proxy use with a backend checked against the firmware's two. None
-// takes a command, a path or a file's contents. A call runs inside rpcd,
-// which serves no other call meanwhile, so an operation that waits on the
-// network or on a service runs detached, its output in the system log, and
-// the page follows it through the state it reads.
+// experimental, and the last lines in the system log of the engine and the
+// services and, apart from them, of the selected backend's process. It acts
+// through operations named after the command they run: start, stop, restart,
+// enable and disable run the selected backend's service, update runs
+// orbyt-proxy update --all, and use runs orbyt-proxy use with a backend checked
+// against the firmware's two. None takes a command, a path or a file's
+// contents. A call runs inside rpcd, which serves no other call meanwhile, so
+// an operation that waits on the network or on a service runs detached, its
+// output in the system log, and the page follows it through the state it reads.
 'use strict';
 
 import { access, glob, popen, readfile } from 'fs';
@@ -21,7 +22,8 @@ const ENGINE = '/usr/bin/orbyt-proxy';
 // page marks experimental.
 const BACKENDS = [ 'honk', 'sing-box' ];
 const EXPERIMENTAL = [ 'honk' ];
-// The system log's lines the page shows of the proxy.
+// The system log's lines the page shows of the engine and the services, and
+// of the backend's process.
 const LOG_LINES = 10;
 // The engine's commands that wait for one another (orbyt-proxy's lock), and
 // a service's actions that take a while: one of them running, the page's
@@ -109,18 +111,12 @@ function busy() {
 	return false;
 }
 
-// logged(): the system log's last lines of the proxy: orbyt-proxy's, and each
-// backend's, its service's and its process's, which procd tags with its
-// program's name; blank ones left out. logread picks them out in its own
-// pattern's grammar, POSIX's basic one.
-function logged() {
-	let tags = [ 'orbyt-proxy' ];
-
-	for (let backend in BACKENDS)
-		push(tags, backend, `${backend}-start`);
-
-	let proxy = `^\\(${join('\\|', tags)}\\)\\(\\[[0-9]*\\]\\)\\{0,1\\}: .*[^[:space:]]`;
-	let lines = filter(split(run(`logread -e ${quoted(proxy)}`).output, '\n'), length);
+// logged(...tags): the system log's last lines with one of the tags; blank ones
+// left out. logread picks them out in its own pattern's grammar, POSIX's basic
+// one.
+function logged(...tags) {
+	let tagged = `^\\(${join('\\|', tags)}\\)\\(\\[[0-9]*\\]\\)\\{0,1\\}: .*[^[:space:]]`;
+	let lines = filter(split(run(`logread -e ${quoted(tagged)}`).output, '\n'), length);
 
 	return slice(lines, -LOG_LINES);
 }
@@ -174,7 +170,11 @@ const methods = {
 				busy: busy(),
 				model: engine?.model,
 				api: engine?.api,
-				log: logged()
+				// The backend's process, which procd tags with its program's
+				// name, logs every connection: among its lines the engine's few
+				// would be lost.
+				log: logged('orbyt-proxy', ...BACKENDS),
+				backend_log: logged(`${backend}-start`)
 			};
 		}
 	},
