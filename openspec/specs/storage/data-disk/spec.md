@@ -90,6 +90,17 @@ The proxy's backend SHALL keep its data directory (honk its state database and g
 - **WHEN** the data disk is unmounted while the backend runs, and the backend is stopped before procd has acted on the unmount
 - **THEN** the backend stays stopped
 
+### Requirement: The containers follow the data disk
+When the data disk is unmounted while the system runs, every container SHALL end, as at a power cut, and nothing of what ran SHALL stay behind. Once the disk is mounted again, the declared containers SHALL start from it as after a boot, without a reboot, whatever the container runtime was doing when the disk went.
+
+#### Scenario: Data disk pulled out while a Pod runs
+- **WHEN** the data disk is pulled out while a declared Pod runs, and plugged in again later
+- **THEN** the Pod's containers end while the disk is out, and the Pod runs and serves its files from the disk once it is back
+
+#### Scenario: Data disk pulled out while a Pod starts
+- **WHEN** the data disk is pulled out once the container runtime has given a starting Pod its address and before it has recorded so on the disk, and is plugged in again
+- **THEN** the Pod runs and serves its files from the disk
+
 ### Requirement: The data disk in the web interface
 The web interface SHALL show whether the data disk is mounted, which disk it is, its size and use, and the snapshots of each snapshotted subvolume, and SHALL take snapshots on request as the snapshot command does. It SHALL list the USB disks, set one up as the data disk as the set-up command does, and take in a disk that already holds a data disk's filesystem, one disk at a time.
 
