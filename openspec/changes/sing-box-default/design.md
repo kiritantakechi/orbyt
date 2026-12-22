@@ -20,7 +20,7 @@ The rule accepts, from the devices of `ORBYT_PROXY_LAN`, TCP connections with a 
 
 ### D3. Every suite against sing-box, the proxy's tests once more against honk
 
-The harness's `Backend` gains what the tests of other capabilities asked honk's constants for: its programs on a bridge, on a device without Ethernet headers and on the WAN (none, for sing-box), and its nftables table. Those tests ask `BACKEND`, and run against either. `ORBYT_PROXY_BACKEND` is sing-box unless a suite names another; `proxy` names honk and runs, beside the proxy's modules and its state on the data disk, the tc hooks' order (honk alone has programs there) and the tests in which another service meets the proxy, by their node IDs. A test of one backend alone keeps its `proxy_backend` marker (sing-box-backend D9).
+The harness's `Backend` gains what the tests of other capabilities asked honk's constants for: its programs on a bridge, on a device without Ethernet headers and on the WAN (none, for sing-box), and its nftables table. Those tests ask `BACKEND`, and run against either. `ORBYT_PROXY_BACKEND` is sing-box unless a suite names another. Two name honk: `proxy`, the transparent proxy, its DNS and the tc hooks' order (honk alone has programs there), and `proxy-services`, the engine, the proxy's state on the data disk and the tests in which another service meets the proxy, by their node IDs. Against honk the transparent proxy's module took 34 minutes on the emulated R4S, against sing-box 12 (run 50792415313), and on a slow runner 56 (run 50963084081): one suite of all the proxy's tests would have been the longest. A test of one backend alone keeps its `proxy_backend` marker (sing-box-backend D9).
 
 ### D4. The traffic accounting, by backend
 

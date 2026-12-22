@@ -510,14 +510,18 @@ jobs:
               firmware/test_web_pages.py quality testing unit
           - name: network
             paths: network
-          # The proxy's tests once more, against honk (sing-box-default D3):
-          # the transparent proxy's, its DNS's, its engine's and the tc hooks',
-          # and of the services' tests those of what they have to do with it.
+          # The proxy's tests once more, against honk (sing-box-default D3): the
+          # transparent proxy's, its DNS's and the tc hooks'; and, in a job of
+          # their own, its engine's and those of what the services and the data
+          # disk have to do with it.
           - name: proxy
             backend: honk
             paths: >-
-              network/test_transparent_proxy.py network/test_dns.py network/test_proxy_engine.py
-              network/test_tc_hook_order.py
+              network/test_transparent_proxy.py network/test_dns.py network/test_tc_hook_order.py
+          - name: proxy-services
+            backend: honk
+            paths: >-
+              network/test_proxy_engine.py
               services/test_containers.py::test_container_reaches_a_proxied_target
               services/test_containers.py::test_the_proxy_restarts_beside_the_pods
               services/test_file_sharing.py::test_the_router_is_announced_beside_the_proxy

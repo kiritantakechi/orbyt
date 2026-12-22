@@ -11,7 +11,7 @@ With honk as the default, only the proxy's own tests ran against sing-box. Runni
 - **sing-box is the default backend**: what `/etc/config/orbyt-proxy` ships with, and what the init scripts, the engine and the push take where the configuration names none.
 - **Equal standing**: honk is no longer marked experimental, on the page, in its backend or in the documents.
 - **The firewall lets in what sing-box takes from every device of the LAN side.** sing-box's table redirects a proxied TCP connection to the router itself. fw4 accepts that from the `lan` zone and rejects it from `podman`, `wg` and `tailscale`, whose zones keep the router's services from their devices. The firmware's rule for sing-box accepts such redirected connections, and nothing else, from the devices the proxy binds.
-- **CI runs every suite against sing-box, and the proxy's tests once more against honk**, among them now the order of the tc hooks and the services' tests of what they have to do with the proxy: containers, WireGuard, the tailnet, the shares' announcer, the traffic accounting.
+- **CI runs every suite against sing-box, and the proxy's tests once more against honk**, among them now the order of the tc hooks and the services' tests of what they have to do with the proxy: containers, WireGuard, the tailnet, the shares' announcer, the traffic accounting. They fill two suites, `proxy` and `proxy-services`.
 - **The traffic accounting's limit is honk's alone**: what sing-box takes passes the router's connection table and is counted for its device. The specification and `docs/services.md` say so for each backend, and a test holds each to it.
 - **No code for what never was released**: the engine no longer treats a router without a model as a state of its own (the image ships one), honk's rendered configuration has a fixed place (`option config_file` goes), and the push no longer asks whether the router has the engine.
 
@@ -35,7 +35,7 @@ None.
 - `feed/utils/orbyt-daemons` (`/etc/config/orbyt-proxy`, `/lib/functions/orbyt-proxy.sh`), `feed/net/sing-box` (`fw4-input.nft`), `feed/net/honk`, `feed/utils/orbyt-containers`: each moves up a release. `feed/luci/luci-app-orbyt-proxy` and its catalogue.
 - `crates/orbyt-proxy`: the default, a missing model an error like another.
 - `scripts/config-push.sh`, `scripts/config-push.d/device.uc`.
-- `.github/workflows/build.yml`: each suite's backend, the `proxy` suite's tests.
+- `.github/workflows/build.yml`: each suite's backend, the suites `proxy` and `proxy-services`.
 - Tests: `tests/orbyt_tests/services/datapath.py` (each backend's programs and table), the tests that named honk, `tests/unit/test_shared_facts.py`, `tests/build/test_ci.py`.
 - Documents: `README.md`, `docs/ci.md`, `docs/ops.md`, `docs/services.md`, `docs/release-flow.md`.
 - A router that runs a development build keeps the backend its `/etc/config/orbyt-proxy` names; it moves with `orbyt-proxy use sing-box`. Code changes, so CI runs the full build.

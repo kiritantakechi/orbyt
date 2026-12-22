@@ -20,7 +20,7 @@
 - [x] 3.1 The harness's `Backend`: `lan_bridge`, `lan_tunnel`, `wan`, `table`; sing-box unless `ORBYT_PROXY_BACKEND` names another.
 - [x] 3.2 The tests that named honk ask `BACKEND`: the tc hooks' order, containers, the VPNs, file sharing, the base system, the health check, the config push, the device sync, the release drill.
 - [x] 3.3 The traffic accounting's test of a proxied download, one for each backend.
-- [x] 3.4 `build.yml`: `proxy` against honk with the services' tests of the proxy, every other suite against sing-box; `tests/build/test_ci.py`.
+- [x] 3.4 `build.yml`: `proxy` and `proxy-services` against honk, the services' tests of the proxy among them, every other suite against sing-box; `tests/build/test_ci.py`.
 
   Verify: `just check`, `just unit-test`, `tests/build/test_ci.py`; every suite in CI.
 
@@ -30,5 +30,5 @@
 
 ## 5. Verification
 
-- [ ] 5.1 CI on the branch: every suite passes on both boards, the `proxy` suite against honk among them, and the PR drill's upgraded router equals a fresh install.
-- [ ] 5.2 The run recorded here, and the times of the changed suites in `docs/ci.md`.
+- [ ] 5.1 CI on the branch: every suite passes on both boards, `proxy` and `proxy-services` against honk among them, and the PR drill's upgraded router equals a fresh install.
+- [ ] 5.2 The run recorded here, and the times of the new and changed suites in `docs/ci.md`.
