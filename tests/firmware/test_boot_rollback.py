@@ -15,6 +15,7 @@ from orbyt_tests.device.ab import (
     ENV_COPIES,
     ENV_SIZE,
     FW_ENV,
+    VALIDATION_LIMIT,
     getenv,
     newest_env_copy,
     partition,
@@ -237,11 +238,8 @@ def test_no_upgrade_without_the_bootloader_s_environment(
     other = "b" if slot(router) == "a" else "a"
     before = slot_sha256(router, other)
     router.put(upgrade_image, UPGRADE_IMAGE)
-    # sysupgrade reads the whole image before it refuses: past 60 s on
-    # the emulated R4S in run 48029364158. The A/B tests give their
-    # refusals 120 s too.
     refused = router.run(
-        f"sysupgrade {UPGRADE_IMAGE} 2>&1 || echo refused", timeout=120
+        f"sysupgrade {UPGRADE_IMAGE} 2>&1 || echo refused", timeout=VALIDATION_LIMIT
     )
     assert "names no U-Boot environment" in refused
     assert refused.endswith("refused")

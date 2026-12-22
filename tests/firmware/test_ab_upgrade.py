@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 from orbyt_tests import spec
 from orbyt_tests.device.ab import (
+    VALIDATION_LIMIT,
     boot_area_sha256,
     erofs_size,
     getenv,
@@ -38,9 +39,8 @@ THROTTLED_WRITE = 2 << 20
 SLOW_IMAGE = scratch("slow-image")
 VALIDATION = scratch("validation")
 # How long the validation waits: longer than procd's watchdog timeout
-# (30 s); and how long it may then take to end, the call's own limit.
+# (30 s).
 SLOW_SECONDS = 45
-VALIDATION_LIMIT = 300
 # The upgrade hook, as sysupgrade's second stage loads it, in a shell of
 # a test.
 HOOK = ". /lib/functions.sh && include /lib/upgrade"
@@ -86,7 +86,9 @@ def test_no_upgrade_while_the_running_slot_is_on_trial(
     router.put(upgrade_image, UPGRADE_IMAGE)
     before = (slot_sha256(router, other), _switch(router))
     previous_boot = router.boot_id()
-    output = router.run(f"sysupgrade {UPGRADE_IMAGE} 2>&1; echo exit=$?", timeout=120)
+    output = router.run(
+        f"sysupgrade {UPGRADE_IMAGE} 2>&1; echo exit=$?", timeout=VALIDATION_LIMIT
+    )
     assert f"Slot {running} is on trial" in output, output
     assert output.endswith("exit=1"), output
     assert router.boot_id() == previous_boot
@@ -100,7 +102,11 @@ def test_power_loss_keeps_slot_a(router: Router, upgrade_image: Path) -> None:
     with emulator.throttled_writes(THROTTLED_WRITE):
         since = emulator.console.mark()
         router.detach(f"sysupgrade {UPGRADE_IMAGE}")
-        emulator.console.wait_for("Writing slot b", since=since, timeout=300)
+        # sysupgrade checks the image, and procd once more before it
+        # ends the system.
+        emulator.console.wait_for(
+            "Writing slot b", since=since, timeout=2 * VALIDATION_LIMIT
+        )
         router.disconnect()
         emulator.power_cut()
     emulator.power_on()
@@ -206,7 +212,9 @@ def test_image_for_another_board_is_rejected(
     )
     before = (slot_sha256(router, "a"), slot_sha256(router, "b"))
     previous_boot = router.boot_id()
-    output = router.run(f"sysupgrade {UPGRADE_IMAGE} 2>&1; echo exit=$?", timeout=120)
+    output = router.run(
+        f"sysupgrade {UPGRADE_IMAGE} 2>&1; echo exit=$?", timeout=VALIDATION_LIMIT
+    )
     assert "not supported by this image" in output
     assert output.endswith("exit=1")
     assert router.boot_id() == previous_boot
@@ -233,7 +241,9 @@ def test_the_upgrade_holds_whatever_its_file_is_named(
         f" && fwtool -I {METADATA} {OTHER_IMAGE}"
     )
     before = (slot_sha256(router, "a"), slot_sha256(router, "b"))
-    refused = router.run(f"sysupgrade {OTHER_IMAGE} 2>&1; echo exit=$?", timeout=120)
+    refused = router.run(
+        f"sysupgrade {OTHER_IMAGE} 2>&1; echo exit=$?", timeout=VALIDATION_LIMIT
+    )
     assert "not supported by this image" in refused
     assert refused.endswith("exit=1")
     assert (slot_sha256(router, "a"), slot_sha256(router, "b")) == before
@@ -260,7 +270,7 @@ def test_a_forced_unsigned_image_is_refused(
     before = (slot_sha256(router, "a"), slot_sha256(router, "b"))
     previous_boot = router.boot_id()
     output = router.run(
-        f"sysupgrade -F {UNSIGNED_IMAGE} 2>&1; echo exit=$?", timeout=120
+        f"sysupgrade -F {UNSIGNED_IMAGE} 2>&1; echo exit=$?", timeout=VALIDATION_LIMIT
     )
     assert "carries no valid signature" in output, output
     assert "Image check failed." in output, output

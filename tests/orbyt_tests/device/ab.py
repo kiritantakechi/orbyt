@@ -35,6 +35,10 @@ READ_BLOCK = 1 << 20
 # The boots U-Boot gives a slot on trial before it falls back
 # (CONFIG_BOOTCOUNT_BOOTLIMIT, orbyt-slot's BOOTLIMIT).
 BOOT_LIMIT = 3
+# How long the router may take to check an upgrade image, whose every
+# byte it reads for the signature, the metadata and the members in turn:
+# on a slow runner over 120 s (run 50963084081, r4s).
+VALIDATION_LIMIT = 300
 # How long a trial boot may take until the health check confirms it.
 CONFIRM_TIMEOUT = 400
 
