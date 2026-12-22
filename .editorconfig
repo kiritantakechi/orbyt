@@ -27,9 +27,9 @@ indent_size = 4
 indent_style = space
 indent_size = 4
 
-# OpenWrt package Makefiles: tabs in recipes but two spaces inside define blocks
-# (upstream style), so the indentation style is left open.
-[Makefile]
+# OpenWrt package Makefiles and what they include: tabs in recipes but two spaces
+# inside define blocks (upstream style), so the indentation style is left open.
+[{Makefile,*.mk}]
 indent_style = unset
 
 # The licences' texts, as their authors publish them.
