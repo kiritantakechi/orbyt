@@ -1,6 +1,6 @@
 #!/bin/sh
 # orbyt-containers: run the Pods declared on the data disk (r4s-services D4).
-# Usage: orbyt-containers apply
+# Usage: orbyt-containers apply|abandon
 # Each /mnt/data/containers/pods/<name>.yaml is a Kubernetes Pod named <name>;
 # <name>.options next to it, if any, holds more options of podman kube play, such
 # as --ip for a fixed address (docs/services.md). A declaration that changed since
@@ -16,6 +16,9 @@ set -eu
 PODS="${ORBYT_DATA}/containers/pods"
 # The hash of each declaration as last applied, on the data disk with its Pods.
 APPLIED="${ORBYT_DATA}/containers/applied"
+
+# The cgroup podman puts every container and its conmon in.
+CGROUP=/sys/fs/cgroup/libpod_parent
 
 die() {
 	echo "orbyt-containers: $*" >&2
@@ -67,7 +70,32 @@ apply() {
 	}
 }
 
+# abandon: end whatever podman runs and forget it, as a power cut does. It is for
+# a data disk that has gone: without its storage podman can stop nothing, the
+# containers run on over a filesystem that is no more, and what a command cut
+# short leaves in RAM (a container in crun, an address, a network namespace)
+# fails the Pod's next start (containers-follow-data-disk D1).
+abandon() {
+	# The commands first, since they start what the rest ends, with whatever
+	# they had not put in the cgroup yet.
+	for pid in $(pgrep -f '/orbyt-containers apply'); do
+		kill -KILL "${pid}" || true
+	done
+	killall -q -KILL podman conmon crun netavark aardvark-dns || true
+	[ ! -e "${CGROUP}" ] || echo 1 >"${CGROUP}/cgroup.kill"
+	for netns in /run/netns/netns-*; do
+		[ -e "${netns}" ] || continue
+		umount -l "${netns}" || true
+		rm -f "${netns}"
+	done
+	# What podman and crun keep in RAM of what runs, and podman makes anew after
+	# a boot. The registries' logins, in /run/containers/0, stay.
+	rm -rf /run/libpod /run/crun /run/containers/storage \
+		/run/containers/networks /dev/shm/libpod_lock
+}
+
 case "${1:-}" in
 	apply) apply ;;
-	*) die "usage: orbyt-containers apply" ;;
+	abandon) abandon ;;
+	*) die "usage: orbyt-containers apply|abandon" ;;
 esac

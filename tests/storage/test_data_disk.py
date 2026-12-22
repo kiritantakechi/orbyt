@@ -11,8 +11,8 @@ for the state it needs, the disk in (``pod``) or a boot without it
 whatever state the test before left: the tests without the disk share
 one boot while it stays out, and a test with the disk after them has it
 plugged back in, as a disk that comes late is. The data disk is pulled
-out only while the router is off, as a disk is best moved: pulled out
-while in use, it would lose what was not written out yet.
+out while the router is off, as a disk is best moved, but in the tests
+of a removal in use: what it would lose is written out to it first.
 
 The proxy's state on the disk is its backend's, honk's or sing-box's
 (datapath.Backend.state): the proxy suite runs those tests once more,
@@ -93,15 +93,34 @@ LOCK_TIMEOUT = 30
 CRON_TIMEOUT = 90
 # How long a line logged takes to reach the persistent log.
 LOGGED_TIMEOUT = 30
-# The log service's init script, as procd's trigger commands name it,
-# and how long the commands that a disk's removal and return queue take
-# to run, every service's, one at a time.
+# The log's and the containers' init scripts, as procd's trigger
+# commands name them, and how long the commands that a disk's removal
+# and return queue take to run, every service's, one at a time.
 LOG_SERVICE = "/etc/init.d/log"
+CONTAINERS_SERVICE = "/etc/init.d/orbyt-containers"
 TRIGGERS_TIMEOUT = 600
+# The Pods' links on podman's bridge.
+POD_LINKS = "/sys/class/net/podman0/brif/*"
+# How long the app may take to answer once its container runs.
+PAGE_TIMEOUT = 30
 HEALTHCHECK = (
     "uci set orbyt-ab.healthcheck.total=30 && uci set orbyt-ab.healthcheck.interval=3"
     " && uci commit orbyt-ab && orbyt-healthcheck"
 )
+
+
+def _wait_pod(router: Router) -> None:
+    """Wait until the app Pod runs from the data disk as mounted now.
+
+    The container service has then acted on the disk's last removal and
+    return: a Pod that runs before it has is about to end.
+    """
+    until(
+        lambda: not router.triggered(CONTAINERS_SERVICE),
+        timeout=TRIGGERS_TIMEOUT,
+        what="the container service's trigger commands run",
+    )
+    app.wait_running(router)
 
 
 def _disk_in(online: Online, disk: Disk) -> Online:
@@ -112,7 +131,7 @@ def _disk_in(online: Online, disk: Disk) -> Online:
     if disk.port is None:
         disk.plug(1)
         wait_mounted(online.router)
-        app.wait_running(online.router)
+    _wait_pod(online.router)
     return online
 
 
@@ -154,6 +173,37 @@ def rebooted(app_pod: Online, data_disk: Disk) -> str:
     )
     pod.reboot()
     return line
+
+
+def _pull_out(router: Router, disk: Disk) -> None:
+    """Pull the data disk out in use; return once it is unmounted.
+
+    What was not written to it yet is written out first.
+    """
+    router.run("sync")
+    disk.unplug()
+    removed(router, disk)
+    until(
+        lambda: mount_options(router) is None,
+        timeout=PLUG_TIMEOUT,
+        what=f"{MOUNT} unmounted",
+    )
+
+
+def _back_in(router: Router, disk: Disk) -> None:
+    """Plug the data disk in again; return once the app Pod serves.
+
+    Its page is on the disk, gone from a Pod left on the mount before.
+    """
+    disk.plug(1)
+    wait_mounted(router)
+    _wait_pod(router)
+    page = f"uclient-fetch -q -T 5 -O - http://{app.ADDRESS}/ | grep -qx {app.POD}"
+    until(
+        lambda: router.returncode(page) == 0,
+        timeout=PAGE_TIMEOUT,
+        what="the app's page",
+    )
 
 
 def _services(router: Router) -> dict[str, bool]:
@@ -386,13 +436,7 @@ def test_the_log_follows_the_data_disk_back(pod: Online, data_disk: Disk) -> Non
     # On a busy router, what procd's triggers do on the disk's removal
     # may run only once the disk is back: the test holds it until then.
     with router.triggers_held():
-        data_disk.unplug()
-        removed(router, data_disk)
-        until(
-            lambda: mount_options(router) is None,
-            timeout=PLUG_TIMEOUT,
-            what=f"{MOUNT} unmounted",
-        )
+        _pull_out(router, data_disk)
         data_disk.plug(1)
         wait_mounted(router)
     until(
@@ -411,8 +455,48 @@ def test_the_log_follows_the_data_disk_back(pod: Online, data_disk: Disk) -> Non
         return router.returncode(f"grep -qF {back!r} {LOG}") == 0
 
     until(is_logged, timeout=LOGGED_TIMEOUT, what="a line in the persistent log")
-    # As the module's next tests find the disk.
-    app.wait_running(router)
+
+
+@spec(
+    CAPABILITY,
+    "The containers follow the data disk",
+    "Data disk pulled out while a Pod runs",
+)
+def test_the_containers_end_with_the_data_disk(pod: Online, data_disk: Disk) -> None:
+    router = pod.router
+    assert _services(router)["containers"]
+    _pull_out(router, data_disk)
+    until(
+        lambda: not _services(router)["containers"],
+        timeout=TRIGGERS_TIMEOUT,
+        what="end of the containers",
+    )
+    _back_in(router, data_disk)
+
+
+@spec(
+    CAPABILITY,
+    "The containers follow the data disk",
+    "Data disk pulled out while a Pod starts",
+)
+def test_a_pod_cut_short_by_the_disk_s_removal_starts_again(
+    pod: Online, data_disk: Disk
+) -> None:
+    router = pod.router
+    # podman is held as the Pod's link joins the bridge: the Pod has its
+    # address, as podman's state in RAM says, and podman's record on the
+    # disk does not yet.
+    podman = router.run(
+        f"{CONTAINERS_SERVICE} restart"
+        f' && until set -- {POD_LINKS} && [ -e "$1" ]; do :; done'
+        " && pids=$(pidof podman) && kill -STOP ${pids} && echo ${pids}",
+        timeout=app.START_TIMEOUT,
+    )
+    _pull_out(router, data_disk)
+    # It ends there, cleaning nothing up, as it does when its record
+    # fails under it.
+    router.run(f"kill -KILL {podman} 2>/dev/null || true")
+    _back_in(router, data_disk)
 
 
 @pytest.fixture
