@@ -40,7 +40,9 @@ THROTTLED_WRITE = 2 << 20
 HOSTNAME = "upgraded"
 # What the image's defaults configure (uci-defaults 90-orbyt-defaults),
 # and an administrator's changes to it: options set anew, sections
-# removed, and an example's name taken for a service of their own.
+# removed, and an example's name taken for a service of their own. The
+# certificate names its validation, which acme-common's own script adds
+# at a slot's first boot to one that does not.
 DEFAULTS = (
     "system",
     "network",
@@ -66,6 +68,7 @@ set ddns.myddns_ipv4=service
 set ddns.myddns_ipv4.enabled='0'
 set acme.example_wildcard=cert
 set acme.example_wildcard.enabled='0'
+set acme.example_wildcard.validation_method='webroot'
 delete prometheus-node-exporter-ucode.main.listen_interface"""
 CONFIGURATION = " && ".join(f"uci export {package}" for package in DEFAULTS)
 # An image whose every read waits: a FIFO, whose opening waits for a
