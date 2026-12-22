@@ -23,7 +23,13 @@ from typing import TYPE_CHECKING
 import pytest
 
 from orbyt_tests import spec
-from orbyt_tests.device.ab import boot_area_sha256, other, slot, slot_sha256
+from orbyt_tests.device.ab import (
+    boot_area_sha256,
+    other,
+    slot,
+    slot_sha256,
+    wait_confirmed,
+)
 from orbyt_tests.device.pages import LUCI_ORBYT, page_answer
 from orbyt_tests.device.paths import CRONTAB, scratch
 from orbyt_tests.device.storage import MOUNT, wait_mounted
@@ -103,9 +109,8 @@ MOVED = "7 3 * * * /usr/sbin/orbyt-sync 2>&1 | logger -t orbyt-sync"
 # speed.
 CHECK_TIMEOUT = 120
 # How long an upgrade from the page may take to write the slot and boot
-# it, and the trial boot to be confirmed.
+# it.
 UPGRADE_TIMEOUT = 900
-CONFIRM_TIMEOUT = 400
 
 
 @dataclass(slots=True)
@@ -820,12 +825,7 @@ def test_an_upgrade_from_the_page(
     wait_mounted(router)
     assert slot(router) == other(running)
     # Confirmed after its trial: the upgrade booted it on trial.
-    router.wait_logged(
-        f"slot {other(running)} passed its trial boot and is confirmed",
-        by="orbyt-healthcheck",
-        timeout=CONFIRM_TIMEOUT,
-        every=2,
-    )
+    wait_confirmed(router, other(running))
     # The sandbox's CA and the session's release keys are no
     # configuration of the router's, and the upgrade kept neither: the
     # module's later syncs need both again, as after a drill's upgrade.

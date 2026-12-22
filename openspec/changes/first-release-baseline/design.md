@@ -60,6 +60,12 @@ The weekly UBSan run of 2026-12-19 (50538009178) failed one test on each board: 
 
 The page showed the last ten lines that the engine, the services and the backend's process had logged, together. sing-box logs each connection and each query at the model's default level, and honk at `debug`, so a few seconds of traffic pushed the engine's lines out: an administrator who pressed Update now did not see what became of it, and `test_the_page_fetches_every_subscription`, whose model logs at `debug`, waited for its line in vain with either backend (run 50933350087, r4s). The page now has two lists of ten lines: the engine's and the services', and the selected backend's process's. A filter by severity was the alternative; sing-box reports each connection that fails as an error, so a node that is down would hide the engine's lines again.
 
+### D9. The upgrade's tests in two suites
+
+`firmware/test_ab_upgrade.py` had outgrown its job. On runners in eastus the suite took 127 minutes on the R6S (run 50792415313) and 144 and 141 on the R4S (run 50963084081, both attempts), of a job's 150, against 75 to 98 elsewhere. The budget is 83, for a runner 1.8 times slower (ci-system-split D1). The module holds two subjects: how an upgrade checks an image and writes the other slot, and what the new slot starts with and how one switches between the slots. The second becomes a capability, `firmware/ab-slots`, with its tests in `firmware/test_ab_slots.py`, since a test module holds its capability's tests. The suites: `upgrade` (`test_ab_upgrade.py`, `test_ab_layout.py`), `slots` (`test_ab_slots.py`, `test_health_check.py`), `boot` (`test_boot_rollback.py`), which was the next longest.
+
+The same three jobs failed on limits of their tests: 120 seconds for a refusal of an image, 300 until an upgrade writes the slot. Both are checks of a whole image, one and two of them, and the images grew by a sixth with sing-box. The tests share one limit for a check now, 300 seconds, and the upgrade has two.
+
 ## Risks / Trade-offs
 
 - [A router that ran an earlier build and is upgraded with its configuration kept has no `/etc/orbyt-defaults`, so the defaults are set over it] → No such router exists outside the tests; the pull request and this change say to install afresh, or to upgrade with `-n`, and push.

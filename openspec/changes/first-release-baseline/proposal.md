@@ -14,18 +14,19 @@ Three months of changes landed on test builds, and each carried its predecessors
 - **Documents say what is**: `docs/ci.md` has the durations of a run in place of the log of runs, and a change records its run in its own tasks; `docs/install.md` replaces the migration from the single-slot image; `docs/undefined-behavior.md` lists the traps found and their patches in place of the runs; `docs/optimization.md` has the current sizes; `docs/validation/` goes.
 - **LuCI's traffic collector reads a load record's time without a misaligned access** (luci patch 0010), which the weekly UBSan run of 2026-12-19 trapped on.
 - **The proxy's page shows the engine's messages apart from the backend's**: sing-box logs every connection, and among its lines the engine's were lost.
+- **The upgrade's tests in two suites, with one limit for the check of an image**: `upgrade` had outgrown its job's 150 minutes.
 - Archived, as implemented and verified: proxy-page and code-consistency.
 
 ## Capabilities
 
 ### New Capabilities
 
-None.
+- `firmware/ab-slots`: what each slot keeps of its own, what an upgrade carries over to the new one, and how an administrator switches between them. Four requirements of `firmware/ab-upgrade`; a preserved configuration also keeps the defaults it has taken as the administrator left them.
 
 ### Modified Capabilities
 
 - `services/dynamic-dns`, `services/certificates`, `services/cloudflare-tunnel`, `network/port-mapping`, `network/dns`, `firmware/web-theme`: a fresh install's defaults, without the upgrades that bring a feature.
-- `firmware/ab-upgrade`: a preserved configuration keeps the defaults it has taken as the administrator left them.
+- `firmware/ab-upgrade`: how an upgrade checks an image, writes the other slot and tries it; the rest is `firmware/ab-slots`.
 - `ops/config-push`: config-init refuses a key file without a post-quantum key.
 - `release/device-sync`: the page, and a daily sync whose time an upgrade keeps, as two requirements.
 - `release/upstream-bump`: every source of the lock moves weekly.
@@ -35,6 +36,7 @@ None.
 - `files/etc/uci-defaults`, `files/lib/upgrade/keep.d`; `feed/utils/orbyt-ab`, `orbyt-sync` and `orbyt-daemons`, each up one release; `feed/luci/luci-app-orbyt-proxy` and its catalogue; `feed/luci/luci-app-orbyt` and `luci-theme-corona` (comments).
 - `patches/openwrt/0050`, without its hook for an earlier build's configuration copy; `patches/luci/0010` (new).
 - `scripts/config-init.sh`, `config-push.d/device.uc`, `upstream-bump.sh`, `pin-audit.sh`, `lib/upstream.sh`; `upstream.lock`; `flake.nix` (erofs-utils from the stable nixpkgs, which has caught up).
+- `.github/workflows/build.yml`: the suite `slots`.
 - `docs/`, `README.md`, `openspec/config.yaml`; the tests of each capability above, `tests/verified-elsewhere.toml`.
 - CI: the full build, every suite on both boards. No input of the toolchain's cache key moves.
 - A router on an earlier build is installed afresh with the factory image, or upgraded without its configuration (`sysupgrade -n`), and gets its configuration from a push.

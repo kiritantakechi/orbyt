@@ -35,6 +35,8 @@ READ_BLOCK = 1 << 20
 # The boots U-Boot gives a slot on trial before it falls back
 # (CONFIG_BOOTCOUNT_BOOTLIMIT, orbyt-slot's BOOTLIMIT).
 BOOT_LIMIT = 3
+# How long a trial boot may take until the health check confirms it.
+CONFIRM_TIMEOUT = 400
 
 
 def slot(router: Router) -> str:
@@ -51,6 +53,16 @@ def slot(router: Router) -> str:
 def other(running: str) -> str:
     """Return the other slot."""
     return "b" if running == "a" else "a"
+
+
+def wait_confirmed(router: Router, which: str) -> None:
+    """Wait until the health check confirms the trial slot ``which``."""
+    router.wait_logged(
+        f"slot {which} passed its trial boot and is confirmed",
+        by="orbyt-healthcheck",
+        timeout=CONFIRM_TIMEOUT,
+        every=2,
+    )
 
 
 def getenv(router: Router, name: str) -> str | None:

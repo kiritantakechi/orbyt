@@ -499,8 +499,10 @@ jobs:
         suite:
           - name: upgrade
             paths: firmware/test_ab_upgrade.py firmware/test_ab_layout.py
+          - name: slots
+            paths: firmware/test_ab_slots.py firmware/test_health_check.py
           - name: boot
-            paths: firmware/test_boot_rollback.py firmware/test_health_check.py
+            paths: firmware/test_boot_rollback.py
           - name: system
             paths: >-
               build firmware/test_base_system.py firmware/test_kernel.py firmware/test_key_exchange.py
