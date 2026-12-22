@@ -2,9 +2,14 @@
 //! D6). A link that asks for something sing-box cannot do is left out, with
 //! the reason, rather than dialed differently.
 
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
-use crate::{base64, uri::Uri};
+use super::object::Object;
+use crate::{
+    model::Ports,
+    uri::{self, Uri},
+    vmess::Payload,
+};
 
 /// The Shadowsocks ciphers sing-box has.
 const CIPHERS: [&str; 18] = [
@@ -48,7 +53,7 @@ const FINGERPRINTS: [&str; 15] = [
 
 /// Why sing-box cannot dial a link.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub(crate) enum Unsupported {
+pub(super) enum Unsupported {
     /// The scheme is none sing-box dials.
     #[error("sing-box does not dial {0}://")]
     Scheme(String),
@@ -58,143 +63,6 @@ pub(crate) enum Unsupported {
     /// The link lacks a part, or has one that cannot be read.
     #[error("the link has {0}")]
     Malformed(&'static str),
-}
-
-/// sing-box's outbound `tag` for the node of `link`.
-///
-/// # Errors
-///
-/// When sing-box cannot dial the link as it is written.
-pub(crate) fn outbound(tag: &str, link: &str) -> Result<Value, Unsupported> {
-    let uri = Uri::parse(link).ok_or(Unsupported::Malformed("no scheme"))?;
-    let mut map = match uri.scheme() {
-        "ss" => shadowsocks(link, &uri)?,
-        "vmess" => vmess(link, &uri)?,
-        "vless" => vless(&uri)?,
-        "trojan" => trojan(&uri)?,
-        "hysteria2" | "hy2" => hysteria2(&uri)?,
-        "hysteria" => hysteria(&uri)?,
-        "tuic" => tuic(&uri)?,
-        "anytls" => anytls(&uri)?,
-        "socks" | "socks5" | "socks4" | "socks4a" => socks(&uri)?,
-        other => return Err(Unsupported::Scheme(other.to_owned())),
-    };
-    map.insert("tag".to_owned(), Value::from(tag));
-    Ok(Value::Object(map))
-}
-
-/// An outbound of `kind`, to the link's server and port.
-fn server(kind: &str, uri: &Uri<'_>) -> Result<Map<String, Value>, Unsupported> {
-    let port = uri.port().ok_or(Unsupported::Malformed("no port"))?;
-    at(kind, uri.host(), port)
-}
-
-/// An outbound of `kind`, to `host` and `port`.
-fn at(kind: &str, host: &str, port: u16) -> Result<Map<String, Value>, Unsupported> {
-    if host.is_empty() {
-        return Err(Unsupported::Malformed("no server"));
-    }
-    let mut map = Map::new();
-    map.insert("type".to_owned(), Value::from(kind));
-    map.insert("server".to_owned(), Value::from(host));
-    map.insert("server_port".to_owned(), Value::from(port));
-    Ok(map)
-}
-
-/// The link's user information, decoded, which the protocol needs.
-fn credential(uri: &Uri<'_>) -> Result<String, Unsupported> {
-    uri.user()
-        .filter(|user| !user.is_empty())
-        .ok_or(Unsupported::Malformed("no credential"))
-}
-
-/// `key` set to `value` when there is one.
-fn put(map: &mut Map<String, Value>, key: &str, value: Option<impl Into<Value>>) {
-    if let Some(value) = value {
-        map.insert(key.to_owned(), value.into());
-    }
-}
-
-/// A comma-separated list, its items trimmed.
-fn list(text: &str) -> Vec<String> {
-    text.split(',')
-        .map(str::trim)
-        .filter(|item| !item.is_empty())
-        .map(str::to_owned)
-        .collect()
-}
-
-// Shadowsocks: SIP002, its user information base64 or percent-encoded, or
-// the legacy form, the whole of method:password@host:port in base64.
-fn shadowsocks(link: &str, uri: &Uri<'_>) -> Result<Map<String, Value>, Unsupported> {
-    let (method, password, mut map) = uri
-        .raw_user()
-        .map_or_else(|| legacy_shadowsocks(link), |raw| sip002(uri, raw))?;
-    let method = method.to_ascii_lowercase();
-    if !CIPHERS.contains(&method.as_str()) {
-        return Err(Unsupported::Feature(format!("Shadowsocks cipher {method}")));
-    }
-    map.insert("method".to_owned(), Value::from(method));
-    map.insert("password".to_owned(), Value::from(password));
-    if let Some(plugin) = uri.query("plugin") {
-        let (name, options) = plugin.split_once(';').unwrap_or((plugin, ""));
-        let name = match name {
-            "obfs-local" | "simple-obfs" => "obfs-local",
-            "v2ray-plugin" => "v2ray-plugin",
-            other => return Err(Unsupported::Feature(format!("Shadowsocks plugin {other}"))),
-        };
-        map.insert("plugin".to_owned(), Value::from(name));
-        put(
-            &mut map,
-            "plugin_opts",
-            (!options.is_empty()).then_some(options),
-        );
-    }
-    Ok(map)
-}
-
-/// A SIP002 link's method, password and server.
-fn sip002(uri: &Uri<'_>, raw: &str) -> Result<(String, String, Map<String, Value>), Unsupported> {
-    let user = base64::decode(raw)
-        .and_then(|bytes| String::from_utf8(bytes).ok())
-        .filter(|user| user.contains(':'))
-        .or_else(|| uri.user())
-        .unwrap_or_default();
-    let (method, password) = user
-        .split_once(':')
-        .ok_or(Unsupported::Malformed("no method:password"))?;
-    Ok((
-        method.to_owned(),
-        password.to_owned(),
-        server("shadowsocks", uri)?,
-    ))
-}
-
-/// A legacy link's method, password and server.
-fn legacy_shadowsocks(link: &str) -> Result<(String, String, Map<String, Value>), Unsupported> {
-    let encoded = link
-        .split_once("://")
-        .map_or("", |(_, rest)| rest)
-        .split(['#', '?', '/'])
-        .next()
-        .unwrap_or_default();
-    let decoded = base64::decode(encoded)
-        .and_then(|bytes| String::from_utf8(bytes).ok())
-        .ok_or(Unsupported::Malformed("no SIP002 or legacy form"))?;
-    let (user, server) = decoded
-        .rsplit_once('@')
-        .ok_or(Unsupported::Malformed("no server"))?;
-    let (method, password) = user
-        .split_once(':')
-        .ok_or(Unsupported::Malformed("no method:password"))?;
-    let server = format!("ss://{server}");
-    let inner = Uri::parse(&server).ok_or(Unsupported::Malformed("no server"))?;
-    let port = inner.port().ok_or(Unsupported::Malformed("no port"))?;
-    Ok((
-        method.to_owned(),
-        password.to_owned(),
-        at("shadowsocks", inner.host(), port)?,
-    ))
 }
 
 /// A V2Ray-family link's transport and security, from a URI's query or a
@@ -217,7 +85,282 @@ struct Stream {
     ech: bool,
 }
 
+/// sing-box's outbound `tag` for the node of `link`.
+///
+/// # Errors
+///
+/// When sing-box cannot dial the link as it is written.
+pub(super) fn outbound(tag: &str, link: &str) -> Result<Value, Unsupported> {
+    let uri = Uri::parse(link).ok_or(Unsupported::Malformed("no scheme"))?;
+    let outbound = match uri.scheme() {
+        "ss" => shadowsocks(&uri)?,
+        "vmess" => vmess(&uri)?,
+        "vless" => vless(&uri)?,
+        "trojan" => trojan(&uri)?,
+        "hysteria2" | "hy2" => hysteria2(&uri)?,
+        "hysteria" => hysteria(&uri)?,
+        "tuic" => tuic(&uri)?,
+        "anytls" => anytls(&uri)?,
+        "socks" | "socks5" | "socks4" | "socks4a" => socks(&uri)?,
+        other => return Err(Unsupported::Scheme(other.to_owned())),
+    };
+    Ok(outbound.with("tag", tag).into())
+}
+
+/// Something sing-box does not have.
+fn lacking<T>(feature: impl Into<String>) -> Result<T, Unsupported> {
+    Err(Unsupported::Feature(feature.into()))
+}
+
+/// `value`, when there is one: one of `known`, or else a `feature` sing-box
+/// does not have.
+fn one_of<'a>(
+    feature: &str,
+    known: &[&str],
+    value: Option<&'a str>,
+) -> Result<Option<&'a str>, Unsupported> {
+    match value {
+        Some(value) if !known.contains(&value) => lacking(format!("{feature} {value}")),
+        value => Ok(value),
+    }
+}
+
+/// An outbound of `kind`, to `host`.
+fn to(kind: &str, host: &str) -> Result<Object, Unsupported> {
+    if host.is_empty() {
+        return Err(Unsupported::Malformed("no server"));
+    }
+    Ok(Object::of(kind).with("server", host))
+}
+
+/// An outbound of `kind`, to the link's server and port.
+fn server(kind: &str, uri: &Uri<'_>) -> Result<Object, Unsupported> {
+    let port = uri.port().ok_or(Unsupported::Malformed("no port"))?;
+    Ok(to(kind, uri.host())?.with("server_port", port))
+}
+
+/// The link's user information, decoded, which the protocol needs.
+fn credential(uri: &Uri<'_>) -> Result<String, Unsupported> {
+    uri.user().ok_or(Unsupported::Malformed("no credential"))
+}
+
+/// A comma-separated list, its items trimmed.
+fn list(text: &str) -> Vec<String> {
+    text.split(',')
+        .map(str::trim)
+        .filter(|item| !item.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Shadowsocks: SIP002, its user information in base64 or not, or the legacy
+/// form, `method:password@host:port` in base64 as a whole.
+fn shadowsocks(uri: &Uri<'_>) -> Result<Object, Unsupported> {
+    let (user, outbound) = if uri.user().is_some() {
+        (uri.user_pair(), server("shadowsocks", uri)?)
+    } else {
+        let body = uri
+            .encoded_body()
+            .ok_or(Unsupported::Malformed("no SIP002 or legacy form"))?;
+        let (user, address) = body
+            .rsplit_once('@')
+            .ok_or(Unsupported::Malformed("no server"))?;
+        let address = format!("ss://{address}");
+        let address = Uri::parse(&address).ok_or(Unsupported::Malformed("no server"))?;
+        (uri::pair(user), server("shadowsocks", &address)?)
+    };
+    let (method, password) = user.ok_or(Unsupported::Malformed("no method:password"))?;
+    let method = method.to_ascii_lowercase();
+    let method = one_of("Shadowsocks cipher", &CIPHERS, Some(&method))?;
+    let (plugin, options) = uri
+        .query("plugin")
+        .map(|plugin| plugin.split_once(';').unwrap_or((plugin, "")))
+        .unzip();
+    let plugin = match plugin {
+        Some("simple-obfs") => Some("obfs-local"),
+        plugin => one_of(
+            "Shadowsocks plugin",
+            &["obfs-local", "v2ray-plugin"],
+            plugin,
+        )?,
+    };
+    Ok(outbound
+        .with("method", method)
+        .with("password", password)
+        .with("plugin", plugin)
+        .with("plugin_opts", options.filter(|options| !options.is_empty())))
+}
+
+/// VMess: v2rayN's payload, or a URI as VLESS's.
+fn vmess(uri: &Uri<'_>) -> Result<Object, Unsupported> {
+    let Some(payload) = Payload::of(uri) else {
+        let outbound = server("vmess", uri)?
+            .with("uuid", credential(uri)?)
+            .with("security", uri.query("encryption").unwrap_or("auto"));
+        return Stream::of(uri).apply(outbound, "none");
+    };
+    let field = |key: &str| payload.field(key);
+    let port = field("port")
+        .and_then(|port| port.parse::<u16>().ok())
+        .ok_or(Unsupported::Malformed("no port"))?;
+    let uuid = field("id").ok_or(Unsupported::Malformed("no credential"))?;
+    let alter_id = field("aid")
+        .map(|aid| aid.parse::<u16>())
+        .transpose()
+        .map_err(|_| Unsupported::Malformed("an alterId that is no number"))?;
+    let outbound = to("vmess", &field("add").unwrap_or_default())?
+        .with("server_port", port)
+        .with("uuid", uuid)
+        .with(
+            "security",
+            field("scy").unwrap_or_else(|| "auto".to_owned()),
+        )
+        .with("alter_id", alter_id.filter(|&alter_id| alter_id != 0));
+    Stream::from(&payload).apply(outbound, "none")
+}
+
+fn vless(uri: &Uri<'_>) -> Result<Object, Unsupported> {
+    // Its value is the server's public key: the reason leaves it out.
+    if uri.query("encryption").is_some_and(|name| name != "none") {
+        return lacking("VLESS encryption");
+    }
+    let flow = one_of("VLESS flow", &["xtls-rprx-vision"], uri.query("flow"))?;
+    let outbound = server("vless", uri)?
+        .with("uuid", credential(uri)?)
+        .with("flow", flow);
+    Stream::of(uri).apply(outbound, "none")
+}
+
+fn trojan(uri: &Uri<'_>) -> Result<Object, Unsupported> {
+    let outbound = server("trojan", uri)?.with("password", credential(uri)?);
+    Stream::of(uri).apply(outbound, "tls")
+}
+
+/// AnyTLS, over TLS alone: it has no transport and no REALITY.
+fn anytls(uri: &Uri<'_>) -> Result<Object, Unsupported> {
+    let outbound = server("anytls", uri)?.with("password", credential(uri)?);
+    let stream = Stream {
+        network: None,
+        header_type: None,
+        security: None,
+        ..Stream::of(uri)
+    };
+    stream.apply(outbound, "tls")
+}
+
+fn hysteria2(uri: &Uri<'_>) -> Result<Object, Unsupported> {
+    // Hopping ports are in the authority, `443,20000-30000`, or in `mport`.
+    let ports = uri.port_text().ok_or(Unsupported::Malformed("no port"))?;
+    let port = uri.port();
+    let hopping = uri.query("mport").or(port.is_none().then_some(ports));
+    let obfs = one_of("Hysteria 2 obfs", &["salamander"], uri.query("obfs"))?
+        .map(|kind| {
+            uri.query("obfs-password")
+                .map(|password| json!({ "type": kind, "password": password }))
+                .ok_or(Unsupported::Malformed("salamander without its password"))
+        })
+        .transpose()?;
+    Ok(to("hysteria2", uri.host())?
+        .with("server_port", port)
+        .with("server_ports", hopping.map(hops).transpose()?)
+        .with("password", uri.user())
+        .with("obfs", obfs)
+        .with("tls", quic_tls(uri, &["sni", "peer"])?))
+}
+
+fn hysteria(uri: &Uri<'_>) -> Result<Object, Unsupported> {
+    one_of("Hysteria over", &["udp"], uri.query("protocol"))?;
+    let mbps = |name: &str| {
+        uri.query(name)
+            .and_then(|mbps| mbps.parse::<u32>().ok())
+            .ok_or(Unsupported::Malformed("no upmbps and downmbps"))
+    };
+    let is_obfuscated = uri.query("obfs").is_none_or(|obfs| obfs == "xplus");
+    Ok(server("hysteria", uri)?
+        .with("up_mbps", mbps("upmbps")?)
+        .with("down_mbps", mbps("downmbps")?)
+        .with("auth_str", uri.query("auth"))
+        .with("obfs", uri.query("obfsParam").filter(|_| is_obfuscated))
+        .with("tls", quic_tls(uri, &["peer", "sni"])?))
+}
+
+fn tuic(uri: &Uri<'_>) -> Result<Object, Unsupported> {
+    let (uuid, password) = uri
+        .user_pair()
+        .ok_or(Unsupported::Malformed("no uuid:password"))?;
+    let congestion_control = one_of(
+        "TUIC congestion control",
+        &["cubic", "new_reno", "bbr"],
+        uri.query("congestion_control"),
+    )?;
+    let udp_relay_mode = one_of(
+        "TUIC UDP relay",
+        &["native", "quic"],
+        uri.query("udp_relay_mode"),
+    )?;
+    Ok(server("tuic", uri)?
+        .with("uuid", uuid)
+        .with("password", password)
+        .with("congestion_control", congestion_control)
+        .with("udp_relay_mode", udp_relay_mode)
+        .with("tls", quic_tls(uri, &["sni", "peer"])?))
+}
+
+fn socks(uri: &Uri<'_>) -> Result<Object, Unsupported> {
+    let version = match uri.scheme() {
+        "socks4" => "4",
+        "socks4a" => "4a",
+        _ => "5",
+    };
+    let (name, password) = match uri.user_pair() {
+        Some((name, password)) => (Some(name), Some(password)),
+        None => (uri.user(), None),
+    };
+    Ok(server("socks", uri)?
+        .with("version", version)
+        .with("username", name)
+        .with("password", password))
+}
+
+/// Hysteria's hopping ports, `443,20000-30000`, as sing-box's ranges.
+fn hops(ports: &str) -> Result<Vec<String>, Unsupported> {
+    list(ports)
+        .iter()
+        .map(|range| {
+            Ports::parse(range)
+                .map(|ports| format!("{}:{}", ports.first, ports.last))
+                .ok_or(Unsupported::Malformed("a port range that cannot be read"))
+        })
+        .collect()
+}
+
+/// TLS as the QUIC protocols' links give it, always on; the server's name is
+/// the first of `sni_names` in the query.
+fn quic_tls(uri: &Uri<'_>, sni_names: &[&str]) -> Result<Object, Unsupported> {
+    if uri.query("pinSHA256").is_some() {
+        return lacking("certificate pinning by the certificate's hash");
+    }
+    let is_insecure = ["insecure", "allowInsecure", "allow_insecure"]
+        .iter()
+        .any(|name| uri.flag(name));
+    let server_name = sni_names.iter().find_map(|name| uri.query(name));
+    Ok(Object::default()
+        .with("enabled", true)
+        .with("server_name", server_name)
+        .with("insecure", is_insecure.then_some(true))
+        .with("disable_sni", uri.flag("disable_sni").then_some(true))
+        .with("alpn", uri.query("alpn").map(list)))
+}
+
+/// uTLS with `fingerprint`, one sing-box has.
+fn utls(fingerprint: &str) -> Result<Value, Unsupported> {
+    let fingerprint = fingerprint.to_ascii_lowercase();
+    one_of("uTLS fingerprint", &FINGERPRINTS, Some(&fingerprint))
+        .map(|fingerprint| json!({ "enabled": true, "fingerprint": fingerprint }))
+}
+
 impl Stream {
+    /// The stream a URI's query describes.
     fn of(uri: &Uri<'_>) -> Self {
         let owned = |name: &str| uri.query(name).map(str::to_owned);
         Self {
@@ -238,391 +381,123 @@ impl Stream {
         }
     }
 
-    /// The transport and TLS of the stream into `map`; `security` unless
+    /// `outbound` over the stream's transport and TLS; `security` unless
     /// the stream names one.
-    fn apply(self, map: &mut Map<String, Value>, security: &str) -> Result<(), Unsupported> {
+    fn apply(&self, outbound: Object, security: &str) -> Result<Object, Unsupported> {
         if self.ech {
-            return Err(Unsupported::Feature("ECH from a share link".to_owned()));
+            return lacking("ECH from a share link");
         }
-        let transport = self.transport()?;
-        put(map, "transport", transport);
         let tls = match self.security.as_deref().unwrap_or(security) {
             "" | "none" => None,
-            "tls" => Some(self.tls(false)?),
-            "reality" => Some(self.tls(true)?),
-            other => return Err(Unsupported::Feature(format!("security {other}"))),
+            "tls" => Some(self.tls(None)?),
+            "reality" => Some(self.tls(Some(self.reality()?))?),
+            other => return lacking(format!("security {other}")),
         };
-        put(map, "tls", tls);
-        Ok(())
+        Ok(outbound
+            .with("transport", self.transport()?)
+            .with("tls", tls))
     }
 
-    fn transport(&self) -> Result<Option<Value>, Unsupported> {
+    fn transport(&self) -> Result<Option<Object>, Unsupported> {
         let host = self.host.as_deref();
         let path = self.path.as_deref();
-        Ok(Some(match self.network.as_deref().unwrap_or("tcp") {
+        let transport = match self.network.as_deref().unwrap_or("tcp") {
             "tcp" | "raw" => {
-                return match self.header_type.as_deref() {
-                    None | Some("none") => Ok(None),
-                    Some(other) => Err(Unsupported::Feature(format!("TCP header {other}"))),
-                };
+                one_of("TCP header", &["none"], self.header_type.as_deref())?;
+                return Ok(None);
             }
-            "ws" | "websocket" => {
-                // Early data in the path, `?ed=2048`, as Xray's links write
-                // it, or in the query.
-                let (path, early) = path.map_or(("/", None), |path| {
-                    path.split_once("?ed=")
-                        .map_or((path, None), |(path, early)| (path, Some(early)))
-                });
-                let early = early.or(self.early_data.as_deref());
-                let mut ws = Map::new();
-                ws.insert("type".to_owned(), Value::from("ws"));
-                ws.insert("path".to_owned(), Value::from(path));
-                put(&mut ws, "headers", host.map(|host| json!({ "Host": host })));
-                if let Some(early) = early {
-                    let bytes: u32 = early.parse().map_err(|_| {
-                        Unsupported::Malformed("an early data size that is no number")
-                    })?;
-                    ws.insert("max_early_data".to_owned(), Value::from(bytes));
-                    ws.insert(
-                        "early_data_header_name".to_owned(),
-                        Value::from("Sec-WebSocket-Protocol"),
-                    );
-                }
-                Value::Object(ws)
-            }
+            "ws" | "websocket" => self.websocket()?,
             "grpc" | "gun" => {
-                let mut grpc = Map::new();
-                grpc.insert("type".to_owned(), Value::from("grpc"));
-                put(
-                    &mut grpc,
-                    "service_name",
-                    self.service_name.as_deref().or(path),
-                );
-                Value::Object(grpc)
+                Object::of("grpc").with("service_name", self.service_name.as_deref().or(path))
             }
-            "http" | "h2" => {
-                let mut http = Map::new();
-                http.insert("type".to_owned(), Value::from("http"));
-                put(&mut http, "host", host.map(list));
-                put(&mut http, "path", path);
-                Value::Object(http)
-            }
-            "httpupgrade" => {
-                let mut upgrade = Map::new();
-                upgrade.insert("type".to_owned(), Value::from("httpupgrade"));
-                put(&mut upgrade, "host", host);
-                put(&mut upgrade, "path", path);
-                Value::Object(upgrade)
-            }
-            "xhttp" | "splithttp" => {
-                return Err(Unsupported::Feature("XHTTP transport".to_owned()));
-            }
-            "kcp" | "mkcp" => return Err(Unsupported::Feature("mKCP transport".to_owned())),
-            other => return Err(Unsupported::Feature(format!("{other} transport"))),
-        }))
+            "http" | "h2" => Object::of("http")
+                .with("host", host.map(list))
+                .with("path", path),
+            "httpupgrade" => Object::of("httpupgrade")
+                .with("host", host)
+                .with("path", path),
+            "xhttp" | "splithttp" => return lacking("XHTTP transport"),
+            "kcp" | "mkcp" => return lacking("mKCP transport"),
+            other => return lacking(format!("{other} transport")),
+        };
+        Ok(Some(transport))
     }
 
-    fn tls(&self, reality: bool) -> Result<Value, Unsupported> {
-        let mut tls = Map::new();
-        tls.insert("enabled".to_owned(), Value::Bool(true));
-        put(&mut tls, "server_name", self.sni.as_deref());
-        if self.insecure {
-            tls.insert("insecure".to_owned(), Value::Bool(true));
-        }
-        put(&mut tls, "alpn", self.alpn.as_deref().map(list));
+    fn websocket(&self) -> Result<Object, Unsupported> {
+        // Early data in the path, `?ed=2048`, as Xray's links write it, or in
+        // the query.
+        let path = self.path.as_deref().unwrap_or("/");
+        let (path, early_data) = path
+            .split_once("?ed=")
+            .map_or((path, self.early_data.as_deref()), |(path, size)| {
+                (path, Some(size))
+            });
+        let early_data = early_data
+            .map(str::parse::<u32>)
+            .transpose()
+            .map_err(|_| Unsupported::Malformed("an early data size that is no number"))?;
+        Ok(Object::of("ws")
+            .with("path", path)
+            .with(
+                "headers",
+                self.host.as_ref().map(|host| json!({ "Host": host })),
+            )
+            .with("max_early_data", early_data)
+            .with(
+                "early_data_header_name",
+                early_data.map(|_| "Sec-WebSocket-Protocol"),
+            ))
+    }
+
+    /// TLS, with `reality`, REALITY's part of it, or without.
+    fn tls(&self, reality: Option<Object>) -> Result<Object, Unsupported> {
         // REALITY speaks through uTLS alone: Chrome's unless the link names
         // another.
-        let fingerprint = self.fingerprint.as_deref().or(reality.then_some("chrome"));
-        put(&mut tls, "utls", fingerprint.map(utls).transpose()?);
-        if reality {
-            let public_key = self
-                .public_key
-                .as_deref()
-                .ok_or(Unsupported::Malformed("REALITY without its public key"))?;
-            let mut options = Map::new();
-            options.insert("enabled".to_owned(), Value::Bool(true));
-            options.insert("public_key".to_owned(), Value::from(public_key));
-            put(&mut options, "short_id", self.short_id.as_deref());
-            tls.insert("reality".to_owned(), Value::Object(options));
-        }
-        Ok(Value::Object(tls))
+        let fingerprint = self
+            .fingerprint
+            .as_deref()
+            .or(reality.as_ref().map(|_| "chrome"));
+        Ok(Object::default()
+            .with("enabled", true)
+            .with("server_name", self.sni.as_deref())
+            .with("insecure", self.insecure.then_some(true))
+            .with("alpn", self.alpn.as_deref().map(list))
+            .with("utls", fingerprint.map(utls).transpose()?)
+            .with("reality", reality))
+    }
+
+    fn reality(&self) -> Result<Object, Unsupported> {
+        let public_key = self
+            .public_key
+            .as_deref()
+            .ok_or(Unsupported::Malformed("REALITY without its public key"))?;
+        Ok(Object::default()
+            .with("enabled", true)
+            .with("public_key", public_key)
+            .with("short_id", self.short_id.as_deref()))
     }
 }
 
-/// uTLS with `fingerprint`, one sing-box has.
-fn utls(fingerprint: &str) -> Result<Value, Unsupported> {
-    let fingerprint = fingerprint.to_ascii_lowercase();
-    if FINGERPRINTS.contains(&fingerprint.as_str()) {
-        Ok(json!({ "enabled": true, "fingerprint": fingerprint }))
-    } else {
-        Err(Unsupported::Feature(format!(
-            "uTLS fingerprint {fingerprint}"
-        )))
-    }
-}
-
-// VMess: v2rayN's base64 JSON payload, or a URI as VLESS's.
-fn vmess(link: &str, uri: &Uri<'_>) -> Result<Map<String, Value>, Unsupported> {
-    let encoded = link
-        .split_once("://")
-        .map_or("", |(_, rest)| rest)
-        .split('#')
-        .next()
-        .unwrap_or_default();
-    let Some(payload) = base64::decode(encoded)
-        .and_then(|bytes| serde_json::from_slice::<Map<String, Value>>(&bytes).ok())
-    else {
-        let mut map = server("vmess", uri)?;
-        map.insert("uuid".to_owned(), Value::from(credential(uri)?));
-        map.insert(
-            "security".to_owned(),
-            Value::from(uri.query("encryption").unwrap_or("auto")),
-        );
-        Stream::of(uri).apply(&mut map, "none")?;
-        return Ok(map);
-    };
-    // The payload's values are strings, or numbers as some providers write
-    // them.
-    let field = |key: &str| match payload.get(key) {
-        Some(Value::String(text)) => Some(text.trim().to_owned()).filter(|text| !text.is_empty()),
-        Some(Value::Number(number)) => Some(number.to_string()),
-        Some(Value::Bool(flag)) => Some(flag.to_string()),
-        Some(_) | None => None,
-    };
-    let port = field("port")
-        .and_then(|port| port.parse().ok())
-        .ok_or(Unsupported::Malformed("no port"))?;
-    let mut map = at("vmess", &field("add").unwrap_or_default(), port)?;
-    let uuid = field("id").ok_or(Unsupported::Malformed("no credential"))?;
-    map.insert("uuid".to_owned(), Value::from(uuid));
-    map.insert(
-        "security".to_owned(),
-        Value::from(field("scy").unwrap_or_else(|| "auto".to_owned())),
-    );
-    let alter_id = field("aid").map_or(Ok(0), |aid| {
-        aid.parse::<u16>()
-            .map_err(|_| Unsupported::Malformed("an alterId that is no number"))
-    })?;
-    if alter_id != 0 {
-        map.insert("alter_id".to_owned(), Value::from(alter_id));
-    }
-    let network = field("net");
-    let grpc = matches!(network.as_deref(), Some("grpc"));
-    let stream = Stream {
+/// The stream a VMess payload describes.
+impl From<&Payload> for Stream {
+    fn from(payload: &Payload) -> Self {
+        let field = |key: &str| payload.field(key);
+        let network = field("net");
         // v2rayN keeps the header type in `type`, and gRPC's mode there too.
-        header_type: field("type").filter(|_| !grpc),
-        network,
-        host: field("host"),
-        path: field("path"),
-        security: field("tls"),
-        sni: field("sni"),
-        alpn: field("alpn"),
-        fingerprint: field("fp"),
-        insecure: field("allowInsecure").is_some_and(|flag| flag == "1" || flag == "true"),
-        ..Stream::default()
-    };
-    stream.apply(&mut map, "none")?;
-    Ok(map)
-}
-
-fn vless(uri: &Uri<'_>) -> Result<Map<String, Value>, Unsupported> {
-    let mut map = server("vless", uri)?;
-    map.insert("uuid".to_owned(), Value::from(credential(uri)?));
-    match uri.query("encryption") {
-        None | Some("none") => {}
-        Some(_) => return Err(Unsupported::Feature("VLESS encryption".to_owned())),
-    }
-    match uri.query("flow") {
-        None => {}
-        Some(flow @ "xtls-rprx-vision") => {
-            map.insert("flow".to_owned(), Value::from(flow));
-        }
-        Some(other) => return Err(Unsupported::Feature(format!("VLESS flow {other}"))),
-    }
-    Stream::of(uri).apply(&mut map, "none")?;
-    Ok(map)
-}
-
-fn trojan(uri: &Uri<'_>) -> Result<Map<String, Value>, Unsupported> {
-    let mut map = server("trojan", uri)?;
-    map.insert("password".to_owned(), Value::from(credential(uri)?));
-    Stream::of(uri).apply(&mut map, "tls")?;
-    Ok(map)
-}
-
-/// TLS as the QUIC protocols' links give it, always on.
-fn quic_tls(uri: &Uri<'_>, sni_names: &[&str]) -> Result<Value, Unsupported> {
-    if uri.query("pinSHA256").is_some() {
-        return Err(Unsupported::Feature(
-            "certificate pinning by the certificate's hash".to_owned(),
-        ));
-    }
-    let mut tls = Map::new();
-    tls.insert("enabled".to_owned(), Value::Bool(true));
-    put(
-        &mut tls,
-        "server_name",
-        sni_names.iter().find_map(|name| uri.query(name)),
-    );
-    if uri.flag("insecure") || uri.flag("allowInsecure") || uri.flag("allow_insecure") {
-        tls.insert("insecure".to_owned(), Value::Bool(true));
-    }
-    if uri.flag("disable_sni") {
-        tls.insert("disable_sni".to_owned(), Value::Bool(true));
-    }
-    put(&mut tls, "alpn", uri.query("alpn").map(list));
-    Ok(Value::Object(tls))
-}
-
-/// Hysteria's hopping ports, `443,20000-30000`, as sing-box's ranges.
-fn hops(ports: &str) -> Result<Vec<String>, Unsupported> {
-    list(ports)
-        .iter()
-        .map(|range| {
-            let (first, last) = range.split_once('-').unwrap_or((range, range));
-            first
-                .trim()
-                .parse::<u16>()
-                .ok()
-                .zip(last.trim().parse::<u16>().ok())
-                .filter(|(first, last)| first <= last)
-                .map(|(first, last)| format!("{first}:{last}"))
-                .ok_or(Unsupported::Malformed("a port range that cannot be read"))
-        })
-        .collect()
-}
-
-fn hysteria2(uri: &Uri<'_>) -> Result<Map<String, Value>, Unsupported> {
-    let ports = uri.port_text().ok_or(Unsupported::Malformed("no port"))?;
-    // Hopping ports in the authority, `443,20000-30000`, or in `mport`.
-    let mut map = match (ports.parse::<u16>().ok(), uri.query("mport")) {
-        (Some(port), None) => at("hysteria2", uri.host(), port)?,
-        (port, hopping) => {
-            let ranges = hops(hopping.unwrap_or(ports))?;
-            let mut map = at("hysteria2", uri.host(), port.unwrap_or_default())?;
-            if port.is_none() {
-                map.remove("server_port");
-            }
-            map.insert("server_ports".to_owned(), Value::from(ranges));
-            map
-        }
-    };
-    put(
-        &mut map,
-        "password",
-        uri.user().filter(|user| !user.is_empty()),
-    );
-    match uri.query("obfs") {
-        None => {}
-        Some("salamander") => {
-            let password = uri
-                .query("obfs-password")
-                .ok_or(Unsupported::Malformed("salamander without its password"))?;
-            map.insert(
-                "obfs".to_owned(),
-                json!({ "type": "salamander", "password": password }),
-            );
-        }
-        Some(other) => return Err(Unsupported::Feature(format!("Hysteria 2 obfs {other}"))),
-    }
-    map.insert("tls".to_owned(), quic_tls(uri, &["sni", "peer"])?);
-    Ok(map)
-}
-
-fn hysteria(uri: &Uri<'_>) -> Result<Map<String, Value>, Unsupported> {
-    match uri.query("protocol") {
-        None | Some("udp") => {}
-        Some(other) => return Err(Unsupported::Feature(format!("Hysteria over {other}"))),
-    }
-    let mut map = server("hysteria", uri)?;
-    let mbps = |name: &str| {
-        uri.query(name)
-            .and_then(|mbps| mbps.parse::<u32>().ok())
-            .ok_or(Unsupported::Malformed("no upmbps and downmbps"))
-    };
-    map.insert("up_mbps".to_owned(), Value::from(mbps("upmbps")?));
-    map.insert("down_mbps".to_owned(), Value::from(mbps("downmbps")?));
-    put(&mut map, "auth_str", uri.query("auth"));
-    put(
-        &mut map,
-        "obfs",
-        uri.query("obfsParam")
-            .filter(|_| uri.query("obfs").is_none_or(|obfs| obfs == "xplus")),
-    );
-    map.insert("tls".to_owned(), quic_tls(uri, &["peer", "sni"])?);
-    Ok(map)
-}
-
-fn tuic(uri: &Uri<'_>) -> Result<Map<String, Value>, Unsupported> {
-    let mut map = server("tuic", uri)?;
-    let user = credential(uri)?;
-    let (uuid, password) = user
-        .split_once(':')
-        .ok_or(Unsupported::Malformed("no uuid:password"))?;
-    map.insert("uuid".to_owned(), Value::from(uuid));
-    map.insert("password".to_owned(), Value::from(password));
-    match uri.query("congestion_control") {
-        None => {}
-        Some(control @ ("cubic" | "new_reno" | "bbr")) => {
-            map.insert("congestion_control".to_owned(), Value::from(control));
-        }
-        Some(other) => {
-            return Err(Unsupported::Feature(format!(
-                "TUIC congestion control {other}"
-            )));
+        let header_type = field("type").filter(|_| network.as_deref() != Some("grpc"));
+        Self {
+            network,
+            header_type,
+            host: field("host"),
+            path: field("path"),
+            security: field("tls"),
+            sni: field("sni"),
+            alpn: field("alpn"),
+            fingerprint: field("fp"),
+            insecure: field("allowInsecure").is_some_and(|flag| flag == "1" || flag == "true"),
+            ..Self::default()
         }
     }
-    match uri.query("udp_relay_mode") {
-        None => {}
-        Some(mode @ ("native" | "quic")) => {
-            map.insert("udp_relay_mode".to_owned(), Value::from(mode));
-        }
-        Some(other) => return Err(Unsupported::Feature(format!("TUIC UDP relay {other}"))),
-    }
-    map.insert("tls".to_owned(), quic_tls(uri, &["sni", "peer"])?);
-    Ok(map)
-}
-
-fn anytls(uri: &Uri<'_>) -> Result<Map<String, Value>, Unsupported> {
-    let mut map = server("anytls", uri)?;
-    map.insert("password".to_owned(), Value::from(credential(uri)?));
-    // TLS alone: AnyTLS has no transport and no REALITY.
-    let stream = Stream {
-        network: None,
-        header_type: None,
-        security: Some("tls".to_owned()),
-        ..Stream::of(uri)
-    };
-    stream.apply(&mut map, "tls")?;
-    Ok(map)
-}
-
-fn socks(uri: &Uri<'_>) -> Result<Map<String, Value>, Unsupported> {
-    let mut map = server("socks", uri)?;
-    let version = match uri.scheme() {
-        "socks4" => "4",
-        "socks4a" => "4a",
-        _ => "5",
-    };
-    map.insert("version".to_owned(), Value::from(version));
-    // user:password, which some clients write in base64.
-    let user = uri.raw_user().map(|raw| {
-        base64::decode(raw)
-            .and_then(|bytes| String::from_utf8(bytes).ok())
-            .filter(|user| user.contains(':'))
-            .or_else(|| uri.user())
-            .unwrap_or_default()
-    });
-    if let Some(user) = user.filter(|user| !user.is_empty()) {
-        let (name, password) = user
-            .split_once(':')
-            .map_or((user.as_str(), None), |(name, password)| {
-                (name, Some(password))
-            });
-        map.insert("username".to_owned(), Value::from(name));
-        put(&mut map, "password", password);
-    }
-    Ok(map)
 }
 
 #[cfg(test)]

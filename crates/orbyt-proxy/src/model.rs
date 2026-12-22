@@ -6,6 +6,8 @@
 //! twice is an error. The merged model is then checked whole, so that a
 //! model that loads is one every backend can render.
 
+mod check;
+mod dns_address;
 mod load;
 mod raw;
 
@@ -15,22 +17,11 @@ use regex::Regex;
 
 #[cfg(test)]
 pub(crate) use self::load::parse;
-pub(crate) use self::load::{ModelError, load};
-
-/// Names the backends keep for themselves, and the model's own `own` and
-/// `bootstrap` (sing-box's DNS server of `general.bootstrap_resolver`): no
-/// group, subscription or DNS server takes one, in any case.
-const RESERVED: [&str; 9] = [
-    "direct",
-    "block",
-    "reject",
-    "own",
-    "bootstrap",
-    "final",
-    "fallback",
-    "default",
-    "must",
-];
+pub(crate) use self::{
+    dns_address::{DnsAddress, DnsScheme},
+    load::{ModelError, load},
+};
+use crate::{http::Url, word::Word};
 
 /// The model, checked.
 #[derive(Debug)]
@@ -72,7 +63,7 @@ pub(crate) enum LogLevel {
 #[derive(Debug)]
 pub(crate) struct Subscription {
     pub(crate) name: String,
-    pub(crate) url: String,
+    pub(crate) url: Url,
     /// How long a fetched copy stays fresh.
     pub(crate) interval: Duration,
     pub(crate) user_agent: Option<String>,
@@ -224,34 +215,6 @@ pub(crate) struct Server {
     pub(crate) via: Target,
 }
 
-/// A DNS server's address: `scheme://host[:port][/path][?tls_server_name=…]`
-/// (sing-box-backend D7). It displays as it was written.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct DnsAddress {
-    pub(crate) scheme: DnsScheme,
-    /// An address, without an IPv6 address's brackets, or a name.
-    pub(crate) host: String,
-    /// The port, if the address gives one: the scheme's otherwise.
-    pub(crate) port: Option<u16>,
-    /// The path of an HTTP scheme, if the address gives one.
-    pub(crate) path: Option<String>,
-    /// The name TLS asks the server for, if it is not the host.
-    pub(crate) tls_server_name: Option<String>,
-}
-
-/// How a DNS server is asked. Closed: the schemes both backends have.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum DnsScheme {
-    Udp,
-    Tcp,
-    /// UDP, and TCP for an answer too long for UDP.
-    TcpUdp,
-    Tls,
-    Https,
-    H3,
-    Quic,
-}
-
 /// A DNS rule: queries for the names, of the types, go `to`.
 #[derive(Debug)]
 pub(crate) struct DnsRule {
@@ -296,82 +259,6 @@ impl Api {
     }
 }
 
-impl LogLevel {
-    /// The level as both backends spell it.
-    pub(crate) const fn as_str(self) -> &'static str {
-        match self {
-            Self::Error => "error",
-            Self::Warn => "warn",
-            Self::Info => "info",
-            Self::Debug => "debug",
-            Self::Trace => "trace",
-        }
-    }
-}
-
-impl DnsScheme {
-    /// Every scheme, as the model spells them.
-    pub(crate) const ALL: [Self; 7] = [
-        Self::Udp,
-        Self::Tcp,
-        Self::TcpUdp,
-        Self::Tls,
-        Self::Https,
-        Self::H3,
-        Self::Quic,
-    ];
-
-    /// The scheme as the model and honk spell it.
-    pub(crate) const fn as_str(self) -> &'static str {
-        match self {
-            Self::Udp => "udp",
-            Self::Tcp => "tcp",
-            Self::TcpUdp => "tcp+udp",
-            Self::Tls => "tls",
-            Self::Https => "https",
-            Self::H3 => "h3",
-            Self::Quic => "quic",
-        }
-    }
-
-    /// Whether the queries go over TLS, or QUIC's.
-    pub(crate) const fn is_tls(self) -> bool {
-        match self {
-            Self::Tls | Self::Https | Self::H3 | Self::Quic => true,
-            Self::Udp | Self::Tcp | Self::TcpUdp => false,
-        }
-    }
-
-    /// Whether the queries go over HTTP, which has a path.
-    pub(crate) const fn is_http(self) -> bool {
-        match self {
-            Self::Https | Self::H3 => true,
-            Self::Udp | Self::Tcp | Self::TcpUdp | Self::Tls | Self::Quic => false,
-        }
-    }
-}
-
-impl fmt::Display for DnsAddress {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{}://", self.scheme.as_str())?;
-        if self.host.contains(':') {
-            write!(formatter, "[{}]", self.host)?;
-        } else {
-            formatter.write_str(&self.host)?;
-        }
-        if let Some(port) = self.port {
-            write!(formatter, ":{port}")?;
-        }
-        if let Some(path) = &self.path {
-            formatter.write_str(path)?;
-        }
-        if let Some(name) = &self.tls_server_name {
-            write!(formatter, "?tls_server_name={name}")?;
-        }
-        Ok(())
-    }
-}
-
 impl Target {
     /// The group the target names, if it names one.
     pub(crate) fn group(&self) -> Option<&str> {
@@ -392,6 +279,18 @@ impl fmt::Display for Target {
     }
 }
 
+impl Ports {
+    /// `text` as a port, or as a range, `first-last`.
+    pub(crate) fn parse(text: &str) -> Option<Self> {
+        let (first, last) = text.split_once('-').unwrap_or((text, text));
+        let port = |text: &str| text.trim().parse::<u16>().ok();
+        port(first)
+            .zip(port(last))
+            .map(|(first, last)| Self { first, last })
+            .filter(|ports| ports.first <= ports.last)
+    }
+}
+
 impl fmt::Display for Ports {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.first == self.last {
@@ -399,6 +298,13 @@ impl fmt::Display for Ports {
         } else {
             write!(formatter, "{}-{}", self.first, self.last)
         }
+    }
+}
+
+impl Rule {
+    /// Whether the rule needs the destination's name, which a backend sniffs.
+    pub(crate) fn needs_name(&self) -> bool {
+        !(self.when.name.is_empty() && self.unless.name.is_empty())
     }
 }
 
@@ -439,16 +345,59 @@ impl Filter {
     }
 }
 
-/// Whether `name` may name a group, a subscription or a DNS server: a
-/// letter, then letters, digits, `-` and `_`, at most 64 of them, and none
-/// of the reserved names.
-pub(crate) fn is_name(name: &str) -> bool {
-    name.len() <= 64
-        && name.starts_with(|character: char| character.is_ascii_alphabetic())
-        && name
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || "-_".contains(character))
-        && !RESERVED
-            .iter()
-            .any(|reserved| reserved.eq_ignore_ascii_case(name))
+/// The level as both backends spell it.
+impl Word for LogLevel {
+    const ALL: &'static [Self] = &[
+        Self::Error,
+        Self::Warn,
+        Self::Info,
+        Self::Debug,
+        Self::Trace,
+    ];
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Error => "error",
+            Self::Warn => "warn",
+            Self::Info => "info",
+            Self::Debug => "debug",
+            Self::Trace => "trace",
+        }
+    }
+}
+
+/// The policy as both backends spell it.
+impl Word for Policy {
+    const ALL: &'static [Self] = &[Self::UrlTest, Self::Selector];
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::UrlTest => "urltest",
+            Self::Selector => "selector",
+        }
+    }
+}
+
+/// The protocol as both backends spell it.
+impl Word for Network {
+    const ALL: &'static [Self] = &[Self::Tcp, Self::Udp];
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Tcp => "tcp",
+            Self::Udp => "udp",
+        }
+    }
+}
+
+/// The family as the model spells it.
+impl Word for IpVersion {
+    const ALL: &'static [Self] = &[Self::V4, Self::V6];
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::V4 => "ipv4",
+            Self::V6 => "ipv6",
+        }
+    }
 }

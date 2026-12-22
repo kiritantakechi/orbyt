@@ -6,12 +6,17 @@
 //! file: the lifelines' rules before it, the interfaces, data directory, DNS
 //! listener and the API's token mode after it (honk-router-traffic D2).
 
-use std::fmt::Write as _;
+mod section;
 
+use self::section::{Section, call, quoted};
 use crate::{
-    backend::{LeftOut, Rendering},
-    model::{DnsTarget, IpVersion, Matcher, Model, Names, Network, Policy, Ports, Target},
+    backend::Rendering,
+    model::{
+        Api, Dns, DnsRule, DnsTarget, General, Geodata, Group, IpVersion, Matcher, Model, Names,
+        Route, Rule, Target,
+    },
     nodes::{self, Node},
+    word::Word,
 };
 
 /// The schemes honk dials (honk's nodes reference): any other rejects the
@@ -30,360 +35,270 @@ const SCHEMES: [&str; 12] = [
     "socks4",
     "socks4a",
 ];
+/// What the configuration says of itself.
+const HEADER: &str = "\
+# Written by orbyt-proxy from the model in /etc/orbyt-proxy and the
+# subscriptions it fetched: edit the model instead (proxy-engine D5).
+";
 
-/// The link as honk takes it: `hy2://` as `hysteria2://`, which it is; the
-/// reason when honk cannot take it: a scheme honk does not dial, or a `->`,
-/// past which honk would read nothing.
-fn dialable(link: &str) -> Result<String, String> {
+/// Why honk cannot dial a link.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+enum Unsupported {
+    /// The scheme is none honk dials.
+    #[error("honk does not dial {0}://")]
+    Scheme(String),
+    /// The link has a `->` in it.
+    #[error("honk reads a link no further than a ->")]
+    Arrow,
+}
+
+/// honk's configuration of `model`, with `nodes`.
+pub(crate) fn render(model: &Model, nodes: &[Node]) -> Rendering {
+    let (dialed, left_out) = nodes::dialed(nodes, |node| dialable(&node.link));
+    let node = Section::new("node").with_lines(
+        dialed
+            .iter()
+            .map(|(node, link)| format!("{}: {}", quoted(&node.name), quoted(link))),
+    );
+    let group = Section::new("group").with_sections(model.groups.iter().map(|group| {
+        let nodes = dialed.iter().map(|(node, _)| *node);
+        group_section(group, &nodes::members(group, nodes))
+    }));
+    let sections = [
+        global(&model.general),
+        node,
+        group,
+        dns(&model.dns),
+        routing(&model.route),
+        assets(&model.geodata),
+        experimental(model.api.as_ref()),
+    ];
+    let text = sections
+        .iter()
+        .filter(|section| !section.is_empty())
+        .fold(HEADER.to_owned(), |text, section| {
+            format!("{text}\n{section}")
+        });
+    Rendering { text, left_out }
+}
+
+/// The link as honk takes it, `hy2://` as `hysteria2://`, which it is.
+///
+/// # Errors
+///
+/// When honk cannot take it: honk does not dial its scheme, or it has a
+/// `->`, past which honk would read nothing.
+fn dialable(link: &str) -> Result<String, Unsupported> {
     let (scheme, rest) = link.split_once("://").unwrap_or(("", link));
     let scheme = scheme.to_ascii_lowercase();
     let scheme = if scheme == "hy2" {
         "hysteria2"
     } else {
-        scheme.as_str()
+        &scheme
     };
     if !SCHEMES.contains(&scheme) {
-        Err(format!("honk does not dial {scheme}://"))
+        Err(Unsupported::Scheme(scheme.to_owned()))
     } else if link.contains("->") {
-        Err("honk reads a link no further than a ->".to_owned())
+        Err(Unsupported::Arrow)
     } else {
         Ok(format!("{scheme}://{rest}"))
     }
 }
 
-/// honk's configuration of `model`, with `nodes`.
-pub(crate) fn render(model: &Model, nodes: &[Node]) -> Rendering {
-    let (kept, left_out): (Vec<(Node, String)>, Vec<LeftOut>) = nodes.iter().fold(
-        (Vec::new(), Vec::new()),
-        |(mut kept, mut left_out), node| {
-            match dialable(&node.link) {
-                Ok(link) => kept.push((node.clone(), link)),
-                Err(reason) => left_out.push(LeftOut {
-                    node: node.name.clone(),
-                    reason,
-                }),
-            }
-            (kept, left_out)
-        },
-    );
-    let dialed: Vec<Node> = kept.iter().map(|(node, _)| node.clone()).collect();
-    let mut text = String::from(
-        "# Written by orbyt-proxy from the model in /etc/orbyt-proxy and the\n\
-         # subscriptions it fetched: edit the model instead (proxy-engine D5).\n",
-    );
-    global(&mut text, model);
-    if !kept.is_empty() {
-        text.push_str("\nnode {\n");
-        for (node, link) in &kept {
-            let _ = writeln!(text, "    {}: {}", quoted(&node.name), quoted(link));
-        }
-        text.push_str("}\n");
-    }
-    groups(&mut text, model, &dialed);
-    dns(&mut text, model);
-    routing(&mut text, model);
-    let _ = write!(
-        text,
-        "\nassets {{\n    geodata {{\n        route: {}\n    }}\n}}\n",
-        model.geodata.via
-    );
-    api(&mut text, model);
-    Rendering { text, left_out }
+fn global(general: &General) -> Section {
+    Section::new("global")
+        .with("log_level", [general.log_level.as_str()])
+        // Rules see the destination's name whenever honk can sniff it, as
+        // sing-box's do after its sniff action (D5).
+        .with("dial_mode", ["domain++"])
+        .with("tcp_check_url", general.check_url.as_ref().map(quoted))
+        .with(
+            "check_interval",
+            general
+                .check_interval
+                .map(|interval| format!("{}s", interval.as_secs())),
+        )
+        .with("bootstrap_resolver", general.bootstrap_resolver.map(quoted))
 }
 
-/// `value` between single quotes, which the model's checks and the nodes'
-/// names keep out of it.
-fn quoted(value: &str) -> String {
-    format!("'{value}'")
+/// A group, with `nodes` its members among the nodes honk dials.
+fn group_section(group: &Group, nodes: &[&str]) -> Section {
+    let (groups, outbounds): (Vec<&Target>, Vec<&Target>) = group
+        .members
+        .iter()
+        .partition(|member| member.group().is_some());
+    let named = nodes
+        .iter()
+        .map(quoted)
+        .chain(outbounds.into_iter().map(ToString::to_string));
+    // A default that names no member now, a node of a subscription that
+    // dropped it, is left to the policy.
+    let default = group.default.as_ref().filter(|default| {
+        nodes.contains(&default.as_str())
+            || group
+                .members
+                .iter()
+                .any(|member| member.to_string() == **default)
+    });
+    Section::new(&group.name)
+        .with("filter", call("name", named))
+        .with("filter", call("group", groups.into_iter().map(quoted)))
+        .with("policy", [group.policy.as_str()])
+        .with("tolerance", group.tolerance)
+        .with("default", default.map(quoted))
+        // A group that has nothing to choose stands for its fallback, or
+        // drops its traffic (block): honk drops a dead group's new flows
+        // without one.
+        .with("final", group.fallback.as_ref())
 }
 
-/// The values, quoted, after `key: `, comma-separated.
+fn dns(dns: &Dns) -> Section {
+    // honk routes an upstream without `-> direct` by its traffic rules.
+    let upstream = dns.servers.iter().map(|server| {
+        let address = quoted(&server.address);
+        format!("{}: {address} -> {}", server.name, server.via)
+    });
+    let request = Section::new("request")
+        .with_lines(dns.rules.iter().map(query))
+        .with("fallback", [&dns.last]);
+    Section::new("dns")
+        .with(
+            "ipversion_prefer",
+            dns.prefer.map(|prefer| match prefer {
+                IpVersion::V4 => 4,
+                IpVersion::V6 => 6,
+            }),
+        )
+        .with_sections([
+            Section::new("upstream").with_lines(upstream),
+            Section::new("routing").with_sections([request]),
+        ])
+}
+
+/// A DNS rule: the queries it takes, and the server that answers them.
+fn query(rule: &DnsRule) -> String {
+    // `qname`'s suffix is one at a dot already.
+    let names = names(&rule.name.domain, &rule.name.domain_suffix, &rule.name);
+    let conditions = [call("qname", names), call("qtype", &rule.types)];
+    let to = match &rule.to {
+        DnsTarget::Server(name) => name,
+        DnsTarget::Reject => "reject",
+    };
+    routed(conditions.into_iter().flatten(), to)
+}
+
+fn routing(route: &Route) -> Section {
+    // Until a rule needs the destination's name, a rule decides as soon as
+    // its addresses and ports do: one that sends direct is honk's
+    // direct(must), which keeps the flow in the kernel, unsniffed. After
+    // one, a name honk sniffs later may decide an earlier rule.
+    let unnamed = route.rules.iter().take_while(|rule| !rule.needs_name());
+    let decided = unnamed.count();
+    let rules = route.rules.iter().enumerate().map(|(index, rule)| {
+        let must = if index < decided && rule.to == Target::Direct {
+            "(must)"
+        } else {
+            ""
+        };
+        routed(conditions(rule), &format!("{}{must}", rule.to))
+    });
+    Section::new("routing")
+        .with_lines(rules)
+        .with("fallback", [&route.last])
+}
+
+/// A rule of `conditions`, all of which it needs.
+fn routed(conditions: impl Iterator<Item = String>, to: &str) -> String {
+    let conditions = conditions.collect::<Vec<_>>().join(" && ");
+    format!("{conditions} -> {to}")
+}
+
+/// The conditions of a routing rule: `when`'s, then `unless`'s negated.
+fn conditions(rule: &Rule) -> impl Iterator<Item = String> {
+    let unless = matchers(&rule.unless).map(|matcher| format!("!{matcher}"));
+    matchers(&rule.when).chain(unless)
+}
+
+/// honk's matchers of `matcher`, one for each category it sets.
+fn matchers(matcher: &Matcher) -> impl Iterator<Item = String> {
+    // honk's `suffix:` compares raw text, so the model's suffix, a name or a
+    // name below it, is the name itself and the suffix after a dot.
+    let suffixes = &matcher.name.domain_suffix;
+    let full = [matcher.name.domain.as_slice(), suffixes].concat();
+    let below: Vec<String> = suffixes.iter().map(|name| format!(".{name}")).collect();
+    // Addresses quoted: honk would read an IPv6 one's colons as a key's.
+    let addresses = matcher.ip.iter().map(quoted);
+    let source_addresses = matcher.source_ip.iter().map(quoted);
+    [
+        call("domain", names(&full, &below, &matcher.name)),
+        call("dip", addresses.chain(keyed("geoip", &matcher.geoip))),
+        call("dport", &matcher.port),
+        call("sip", source_addresses),
+        call("sport", &matcher.source_port),
+        call("l4proto", matcher.network.map(Word::as_str)),
+        call("pname", &matcher.process),
+    ]
+    .into_iter()
+    .flatten()
+}
+
+/// The arguments of a matcher of names: `full` and `suffix` as honk compares
+/// them, and the other kinds of `names`.
+fn names<'a>(
+    full: &'a [String],
+    suffix: &'a [String],
+    names: &'a Names,
+) -> impl Iterator<Item = String> {
+    [
+        keyed("full", full),
+        keyed("suffix", suffix),
+        keyed("keyword", &names.domain_keyword),
+        keyed("regex", &names.domain_regex),
+        keyed("geosite", &names.geosite),
+    ]
+    .into_iter()
+    .flatten()
+}
+
+/// Each of `values`, quoted, after `key: `.
 fn keyed(key: &str, values: &[String]) -> impl Iterator<Item = String> {
     values
         .iter()
         .map(move |value| format!("{key}: {}", quoted(value)))
 }
 
-fn global(text: &mut String, model: &Model) {
-    let general = &model.general;
-    text.push_str("\nglobal {\n");
-    let _ = writeln!(text, "    log_level: {}", general.log_level.as_str());
-    // Rules see the destination's name whenever honk can sniff it, as
-    // sing-box's do after its sniff action (D5).
-    text.push_str("    dial_mode: domain++\n");
-    if let Some(url) = &general.check_url {
-        let _ = writeln!(text, "    tcp_check_url: {}", quoted(url));
-    }
-    if let Some(interval) = general.check_interval {
-        let _ = writeln!(text, "    check_interval: {}s", interval.as_secs());
-    }
-    if let Some(resolver) = general.bootstrap_resolver {
-        let _ = writeln!(
-            text,
-            "    bootstrap_resolver: {}",
-            quoted(&resolver.to_string())
-        );
-    }
-    text.push_str("}\n");
+fn assets(geodata: &Geodata) -> Section {
+    Section::new("assets").with_sections([Section::new("geodata").with("route", [&geodata.via])])
 }
 
-fn groups(text: &mut String, model: &Model, nodes: &[Node]) {
-    if model.groups.is_empty() {
-        return;
-    }
-    text.push_str("\ngroup {\n");
-    for group in &model.groups {
-        let members = nodes::members(group, nodes);
-        let _ = writeln!(text, "    {} {{", group.name);
-        let names: Vec<String> = members
-            .iter()
-            .map(|node| quoted(&node.name))
-            .chain(
-                group
-                    .members
-                    .iter()
-                    .filter(|member| member.group().is_none())
-                    .map(ToString::to_string),
-            )
-            .collect();
-        if !names.is_empty() {
-            let _ = writeln!(text, "        filter: name({})", names.join(", "));
-        }
-        let nested: Vec<String> = group
-            .members
-            .iter()
-            .filter_map(Target::group)
-            .map(quoted)
-            .collect();
-        if !nested.is_empty() {
-            let _ = writeln!(text, "        filter: group({})", nested.join(", "));
-        }
-        let policy = match group.policy {
-            Policy::UrlTest => "urltest",
-            Policy::Selector => "selector",
-        };
-        let _ = writeln!(text, "        policy: {policy}");
-        if let Some(tolerance) = group.tolerance {
-            let _ = writeln!(text, "        tolerance: {tolerance}");
-        }
-        // A default that names no member now, a node of a subscription
-        // that dropped it, is left to the policy.
-        let default = group.default.as_ref().filter(|default| {
-            members.iter().any(|node| node.name == **default)
-                || group
-                    .members
-                    .iter()
-                    .any(|member| member.to_string() == **default)
-        });
-        if let Some(default) = default {
-            let _ = writeln!(text, "        default: {}", quoted(default));
-        }
-        // A group that has nothing to choose stands for its fallback, or
-        // drops its traffic (block): honk drops a dead group's new flows
-        // without one.
-        if let Some(fallback) = &group.fallback {
-            let _ = writeln!(text, "        final: {fallback}");
-        }
-        text.push_str("    }\n");
-    }
-    text.push_str("}\n");
-}
-
-/// The conditions of a routing rule: `when`'s, then `unless`'s negated.
-fn conditions(when: &Matcher, unless: &Matcher) -> Vec<String> {
-    let positive = matchers(when).into_iter();
-    let negative = matchers(unless)
-        .into_iter()
-        .map(|matcher| format!("!{matcher}"));
-    positive.chain(negative).collect()
-}
-
-/// honk's matchers of `matcher`, one per category.
-fn matchers(matcher: &Matcher) -> Vec<String> {
-    let mut found = Vec::new();
-    let names = route_names(&matcher.name);
-    if !names.is_empty() {
-        found.push(format!("domain({})", names.join(", ")));
-    }
-    // Addresses quoted: honk would read an IPv6 one's colons as a key's.
-    let addresses: Vec<String> = matcher
-        .ip
-        .iter()
-        .map(|ip| quoted(ip))
-        .chain(keyed("geoip", &matcher.geoip))
-        .collect();
-    if !addresses.is_empty() {
-        found.push(format!("dip({})", addresses.join(", ")));
-    }
-    let ports = |ports: &[Ports]| {
-        ports
-            .iter()
-            .map(ToString::to_string)
-            .collect::<Vec<_>>()
-            .join(", ")
-    };
-    if !matcher.port.is_empty() {
-        found.push(format!("dport({})", ports(&matcher.port)));
-    }
-    if !matcher.source_ip.is_empty() {
-        let addresses: Vec<String> = matcher.source_ip.iter().map(|ip| quoted(ip)).collect();
-        found.push(format!("sip({})", addresses.join(", ")));
-    }
-    if !matcher.source_port.is_empty() {
-        found.push(format!("sport({})", ports(&matcher.source_port)));
-    }
-    if let Some(network) = matcher.network {
-        found.push(format!(
-            "l4proto({})",
-            match network {
-                Network::Tcp => "tcp",
-                Network::Udp => "udp",
-            }
-        ));
-    }
-    if !matcher.process.is_empty() {
-        found.push(format!("pname({})", matcher.process.join(", ")));
-    }
-    found
-}
-
-/// A routing rule's names. honk's `suffix:` compares raw text, so the
-/// model's suffix, a name or a name below it, is the name itself and the
-/// suffix after a dot.
-fn route_names(names: &Names) -> Vec<String> {
-    let full = names
-        .domain
-        .iter()
-        .chain(&names.domain_suffix)
-        .map(|name| format!("full: {}", quoted(name)));
-    let suffix = names
-        .domain_suffix
-        .iter()
-        .map(|name| format!("suffix: {}", quoted(&format!(".{name}"))));
-    full.chain(suffix)
-        .chain(keyed("keyword", &names.domain_keyword))
-        .chain(keyed("regex", &names.domain_regex))
-        .chain(keyed("geosite", &names.geosite))
-        .collect()
-}
-
-/// A DNS rule's names: `qname`'s suffix is one at a dot already.
-fn query_names(names: &Names) -> Vec<String> {
-    keyed("full", &names.domain)
-        .chain(keyed("suffix", &names.domain_suffix))
-        .chain(keyed("keyword", &names.domain_keyword))
-        .chain(keyed("regex", &names.domain_regex))
-        .chain(keyed("geosite", &names.geosite))
-        .collect()
-}
-
-fn routing(text: &mut String, model: &Model) {
-    text.push_str("\nrouting {\n");
-    // Until a rule needs the destination's name, a rule decides as soon as
-    // its addresses and ports do: one that sends direct is honk's
-    // direct(must), which keeps the flow in the kernel, unsniffed. After
-    // one, a name honk sniffs later may decide an earlier rule.
-    let mut named = false;
-    for rule in &model.route.rules {
-        named = named || !rule.when.name.is_empty() || !rule.unless.name.is_empty();
-        let must = if !named && rule.to == Target::Direct {
-            "(must)"
-        } else {
-            ""
-        };
-        let _ = writeln!(
-            text,
-            "    {} -> {}{must}",
-            conditions(&rule.when, &rule.unless).join(" && "),
-            rule.to
-        );
-    }
-    let _ = writeln!(text, "    fallback: {}", model.route.last);
-    text.push_str("}\n");
-}
-
-fn dns(text: &mut String, model: &Model) {
-    let dns = &model.dns;
-    text.push_str("\ndns {\n");
-    match dns.prefer {
-        Some(IpVersion::V4) => text.push_str("    ipversion_prefer: 4\n"),
-        Some(IpVersion::V6) => text.push_str("    ipversion_prefer: 6\n"),
-        None => {}
-    }
-    text.push_str("    upstream {\n");
-    // honk routes an upstream without `-> direct` by its traffic rules.
-    for server in &dns.servers {
-        let _ = writeln!(
-            text,
-            "        {}: {} -> {}",
-            server.name,
-            quoted(&server.address.to_string()),
-            server.via
-        );
-    }
-    text.push_str("    }\n    routing {\n        request {\n");
-    for rule in &dns.rules {
-        let names = query_names(&rule.name);
-        let conditions = (!names.is_empty())
-            .then(|| format!("qname({})", names.join(", ")))
-            .into_iter()
-            .chain((!rule.types.is_empty()).then(|| format!("qtype({})", rule.types.join(", "))));
-        let to = match &rule.to {
-            DnsTarget::Server(name) => name.as_str(),
-            DnsTarget::Reject => "reject",
-        };
-        let _ = writeln!(
-            text,
-            "            {} -> {to}",
-            conditions.collect::<Vec<_>>().join(" && ")
-        );
-    }
-    let _ = writeln!(text, "            fallback: {}", dns.last);
-    text.push_str("        }\n    }\n}\n");
-}
-
-fn api(text: &mut String, model: &Model) {
-    let Some(api) = &model.api else {
-        return;
-    };
-    text.push_str("\nexperimental {\n    native_api {\n        enabled: true\n");
-    let _ = writeln!(text, "        listen: {}", quoted(&api.listen.to_string()));
-    let _ = writeln!(text, "        secret: {}", quoted(&api.secret));
-    if api.ui {
-        text.push_str("        ui: 'embedded'\n");
-    }
-    // A proxied page's origin needs its own entry: honk takes the plain-HTTP
-    // origin of its listener alone by itself.
-    if !api.allowed_hosts.is_empty() {
-        let hosts: Vec<String> = api.allowed_hosts.iter().map(|host| quoted(host)).collect();
-        let origins: Vec<String> = api
-            .proxied_origins()
-            .map(|origin| quoted(&origin))
-            .collect();
-        let _ = writeln!(text, "        allowed_hosts: {}", hosts.join(", "));
-        let _ = writeln!(text, "        allow_origins: {}", origins.join(", "));
-    }
-    text.push_str("    }\n}\n");
+fn experimental(api: Option<&Api>) -> Section {
+    Section::new("experimental").with_sections(api.map(|api| {
+        // A proxied page's origin needs its own entry: honk takes the
+        // plain-HTTP origin of its listener alone by itself.
+        let origins = api.proxied_origins().map(quoted);
+        Section::new("native_api")
+            .with("enabled", [true])
+            .with("listen", [quoted(api.listen)])
+            .with("secret", [quoted(&api.secret)])
+            .with("ui", api.ui.then_some("'embedded'"))
+            .with("allowed_hosts", api.allowed_hosts.iter().map(quoted))
+            .with("allow_origins", origins)
+    }))
 }
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
     use super::*;
-    use crate::{model, nodes};
+    use crate::{
+        nodes::LeftOut,
+        testing::{self, DNS},
+    };
 
     fn rendered(text: &str, cached: &[(&str, Vec<String>)]) -> Rendering {
-        let model = model::parse(&[(PathBuf::from("test.toml"), text.to_owned())]).unwrap();
+        let model = testing::model(text);
         let nodes = nodes::assemble(&model, cached);
         render(&model, &nodes)
     }
-
-    const DNS: &str = r#"
-        [[dns.server]]
-        name = "isp"
-        address = "udp://203.0.113.53:53"
-    "#;
 
     /// The lines of `section`'s block in `text`, without their indent.
     fn section(text: &str, section: &str) -> Vec<String> {

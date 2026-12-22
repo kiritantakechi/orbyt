@@ -5,4 +5,4 @@ allow-unwrap-in-tests = true
 allow-expect-in-tests = true
 allow-panic-in-tests = true
 upper-case-acronyms-aggressive = true
-doc-valid-idents = ["LuCI", "OpenWrt", "ubus", "ubusd", "uhttpd", "rpcd", "procd", "logd", "libubus", "libubox", "blobmsg", "xterm.js", "WS-Discovery", "DNS-SD", "NetBIOS", "VMess", "VLESS", "V2Ray", "MetaCubeX", "ProbeMatch", "ResolveMatch", ".."]
+doc-valid-idents = ["LuCI", "OpenWrt", "ubus", "ubusd", "uhttpd", "rpcd", "procd", "logd", "libubus", "libubox", "blobmsg", "xterm.js", "WS-Discovery", "DNS-SD", "NetBIOS", "AnyTLS", "VMess", "VLESS", "V2Ray", "MetaCubeX", "ProbeMatch", "ResolveMatch", ".."]

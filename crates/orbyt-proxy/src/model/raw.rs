@@ -1,31 +1,29 @@
 //! The model as its files write it, before it is checked: one field per
 //! key, and no key the model does not know.
+//!
+//! A rule and its `unless` list the matcher's keys each for itself: serde
+//! cannot both flatten one struct into another and refuse unknown keys.
+
+use std::fmt;
 
 use serde::Deserialize;
 
 /// A file of the model, or the merged model.
 #[derive(Debug, Default, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(default, deny_unknown_fields)]
 pub(super) struct RawModel {
-    #[serde(default)]
     pub(super) general: RawGeneral,
-    #[serde(default)]
     pub(super) subscription: Vec<RawSubscription>,
-    #[serde(default)]
     pub(super) node: Vec<RawNode>,
-    #[serde(default)]
     pub(super) group: Vec<RawGroup>,
-    #[serde(default)]
     pub(super) route: RawRoute,
-    #[serde(default)]
     pub(super) dns: RawDns,
     pub(super) api: Option<RawApi>,
-    #[serde(default)]
     pub(super) geodata: RawGeodata,
 }
 
 #[derive(Debug, Default, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(default, deny_unknown_fields)]
 pub(super) struct RawGeneral {
     pub(super) log_level: Option<String>,
     pub(super) check_url: Option<String>,
@@ -72,11 +70,10 @@ pub(super) struct RawFilter {
 }
 
 #[derive(Debug, Default, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(default, deny_unknown_fields)]
 pub(super) struct RawRoute {
     #[serde(rename = "final")]
     pub(super) last: Option<String>,
-    #[serde(default)]
     pub(super) rule: Vec<RawRule>,
 }
 
@@ -113,35 +110,24 @@ pub(super) struct RawRule {
 
 /// A rule's `unless`: the matcher's keys alone.
 #[derive(Debug, Default, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(default, deny_unknown_fields)]
 pub(super) struct RawMatcher {
-    #[serde(default)]
     pub(super) domain: Vec<String>,
-    #[serde(default)]
     pub(super) domain_suffix: Vec<String>,
-    #[serde(default)]
     pub(super) domain_keyword: Vec<String>,
-    #[serde(default)]
     pub(super) domain_regex: Vec<String>,
-    #[serde(default)]
     pub(super) geosite: Vec<String>,
-    #[serde(default)]
     pub(super) ip: Vec<String>,
-    #[serde(default)]
     pub(super) geoip: Vec<String>,
-    #[serde(default)]
     pub(super) port: Vec<RawPorts>,
-    #[serde(default)]
     pub(super) source_ip: Vec<String>,
-    #[serde(default)]
     pub(super) source_port: Vec<RawPorts>,
     pub(super) network: Option<String>,
-    #[serde(default)]
     pub(super) process: Vec<String>,
 }
 
 /// A port as a number, or a range as `first-last`.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Deserialize)]
 #[serde(untagged)]
 pub(super) enum RawPorts {
     One(u16),
@@ -149,14 +135,12 @@ pub(super) enum RawPorts {
 }
 
 #[derive(Debug, Default, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(default, deny_unknown_fields)]
 pub(super) struct RawDns {
     pub(super) prefer: Option<String>,
     #[serde(rename = "final")]
     pub(super) last: Option<String>,
-    #[serde(default)]
     pub(super) server: Vec<RawServer>,
-    #[serde(default)]
     pub(super) rule: Vec<RawDnsRule>,
 }
 
@@ -198,7 +182,55 @@ pub(super) struct RawApi {
 }
 
 #[derive(Debug, Default, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(default, deny_unknown_fields)]
 pub(super) struct RawGeodata {
     pub(super) via: Option<String>,
+}
+
+impl RawRule {
+    /// What the rule matches, what it leaves out of that, and where it
+    /// sends the rest of it.
+    pub(super) fn into_parts(self) -> (RawMatcher, RawMatcher, String) {
+        let Self {
+            domain,
+            domain_suffix,
+            domain_keyword,
+            domain_regex,
+            geosite,
+            ip,
+            geoip,
+            port,
+            source_ip,
+            source_port,
+            network,
+            process,
+            unless,
+            to,
+        } = self;
+        let when = RawMatcher {
+            domain,
+            domain_suffix,
+            domain_keyword,
+            domain_regex,
+            geosite,
+            ip,
+            geoip,
+            port,
+            source_ip,
+            source_port,
+            network,
+            process,
+        };
+        (when, unless.unwrap_or_default(), to)
+    }
+}
+
+/// The text a file gives: the port's digits, or the range.
+impl fmt::Display for RawPorts {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::One(port) => port.fmt(formatter),
+            Self::Range(range) => formatter.write_str(range),
+        }
+    }
 }

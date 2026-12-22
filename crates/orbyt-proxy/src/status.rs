@@ -7,16 +7,18 @@
 
 use std::{
     collections::BTreeMap,
+    error::Error,
     time::{SystemTime, UNIX_EPOCH},
 };
 
 use serde::Serialize;
 
 use crate::{
-    backend::{Backend, LeftOut},
+    backend::Backend,
     model::{Api, Model, ModelError, Source},
-    nodes,
+    nodes::{self, LeftOut},
     subscription::Cache,
+    word::Word as _,
 };
 
 /// What `status` prints.
@@ -84,10 +86,10 @@ impl Status {
                 ModelStatus::of(&model, cache, now),
                 model.api.as_ref().map(|api| ApiStatus::of(api, backend)),
             ),
-            Err(error) => (ModelStatus::failed(error.to_string()), None),
+            Err(error) => (ModelStatus::failed(&error), None),
         };
         Self {
-            backend: backend.name(),
+            backend: backend.as_str(),
             model,
             api,
         }
@@ -95,32 +97,17 @@ impl Status {
 }
 
 impl ModelStatus {
-    fn failed(error: String) -> Self {
+    fn failed(error: &dyn Error) -> Self {
         Self {
-            error: Some(error),
+            error: Some(error.to_string()),
             ..Self::default()
         }
     }
 
     fn of(model: &Model, cache: &Cache, now: SystemTime) -> Self {
-        let cached = model
-            .subscriptions
-            .iter()
-            .map(|subscription| {
-                cache
-                    .read(&subscription.name)
-                    .map(|links| (subscription.name.as_str(), links))
-                    .map_err(|_| {
-                        format!(
-                            "cannot read the cached copy of subscription {:?}",
-                            subscription.name
-                        )
-                    })
-            })
-            .collect::<Result<Vec<_>, _>>();
-        let cached = match cached {
+        let cached = match cache.read_all(&model.subscriptions) {
             Ok(cached) => cached,
-            Err(error) => return Self::failed(error),
+            Err(error) => return Self::failed(&error),
         };
         let nodes = nodes::assemble(model, &cached);
         let from = |source: &Source| nodes.iter().filter(|node| node.source == *source).count();
@@ -139,8 +126,8 @@ impl ModelStatus {
             })
             .collect();
         let left_out = Backend::ALL
-            .into_iter()
-            .map(|backend| (backend.name(), backend.render(model, &nodes).left_out))
+            .iter()
+            .map(|backend| (backend.as_str(), backend.render(model, &nodes).left_out))
             .collect();
         Self {
             error: None,
@@ -164,12 +151,12 @@ impl ApiStatus {
 
 #[cfg(test)]
 mod tests {
-    use std::{fs, path::PathBuf, time::Duration};
+    use std::time::Duration;
 
     use serde_json::{Value, json};
 
     use super::*;
-    use crate::model;
+    use crate::testing::{self, DNS, Scratch};
 
     const MODEL: &str = r#"
         [[subscription]]
@@ -188,10 +175,6 @@ mod tests {
         [route]
         final = "proxy"
 
-        [[dns.server]]
-        name = "isp"
-        address = "udp://203.0.113.53:53"
-
         [api]
         listen = "127.0.0.1:9527"
         secret = "orbyt-test-native-api-token-0123456789"
@@ -201,30 +184,18 @@ mod tests {
     const LINKS: &str = "vless://id@hk.example:443?type=xhttp&security=tls#HK xhttp\n\
                          trojan://subscription-password@jp.example:443#JP 01\n";
 
-    /// A directory of its own for a test.
-    fn scratch(name: &str) -> PathBuf {
-        let directory =
-            std::env::temp_dir().join(format!("orbyt-proxy-status-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&directory);
-        directory
-    }
-
-    fn parsed(text: &str) -> Result<Model, ModelError> {
-        model::parse(&[(PathBuf::from("test.toml"), text.to_owned())])
-    }
-
     fn shown(status: &Status) -> Value {
         serde_json::to_value(status).unwrap()
     }
 
     #[test]
     fn subscriptions_nodes_and_the_api_are_shown_without_secrets() {
-        let directory = scratch("shown");
+        let directory = Scratch::new("shown");
         let cache = Cache::new(&directory);
         let links: Vec<String> = LINKS.lines().map(str::to_owned).collect();
         let then = SystemTime::now() - Duration::from_secs(60);
         cache.store("sub", &links, then).unwrap();
-        let model = parsed(MODEL).unwrap();
+        let model = testing::parse(&[MODEL, DNS]).unwrap();
         let status = Status::of(Ok(model), &cache, Backend::SingBox, SystemTime::now());
         let shown = shown(&status);
         let fetched = then.duration_since(UNIX_EPOCH).unwrap().as_secs();
@@ -262,13 +233,12 @@ mod tests {
         ] {
             assert!(!text.contains(secret), "{secret} in {text}");
         }
-        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
     fn a_subscription_never_fetched_is_due() {
-        let directory = scratch("due");
-        let model = parsed(MODEL).unwrap();
+        let directory = Scratch::new("due");
+        let model = testing::parse(&[MODEL, DNS]).unwrap();
         let status = Status::of(
             Ok(model),
             &Cache::new(&directory),
@@ -286,10 +256,10 @@ mod tests {
 
     #[test]
     fn a_model_that_does_not_load_is_shown_by_its_error() {
-        let error = parsed(&format!("{MODEL}\n[general]\nlog_level = \"loud\"\n")).unwrap_err();
+        let error = testing::parse(&[MODEL, DNS, "[general]\nlog_level = \"loud\"\n"]).unwrap_err();
         let broken = shown(&Status::of(
             Err(error),
-            &Cache::new(&scratch("broken")),
+            &Cache::new(&Scratch::new("broken")),
             Backend::Honk,
             SystemTime::now(),
         ));

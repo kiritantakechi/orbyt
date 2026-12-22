@@ -30,7 +30,12 @@ mod output;
 mod sing_box;
 mod status;
 mod subscription;
+#[cfg(test)]
+mod testing;
+mod text;
 mod uri;
+mod vmess;
+mod word;
 
 use std::{env, process::ExitCode};
 
