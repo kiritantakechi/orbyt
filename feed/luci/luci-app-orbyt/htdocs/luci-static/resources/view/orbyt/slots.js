@@ -1,19 +1,17 @@
 'use strict';
 'require form';
 'require view';
-'require orbyt.page as page';
+'require page';
 
 // System → Boot slots (web-pages D5): the A/B state as orbyt-slot status shows
 // it, the manual switch, and the health check's time limits.
 
-const call = page.operations({
+const call = page.operations('luci.orbyt', {
 	slots: [],
 	slot_switch: []
-});
-
-const FAILURES = {
+}, {
 	unknown: _('The U-Boot environment cannot be read: the slot cannot be switched.')
-};
+});
 
 // slotName(slot): a slot's name as the page writes it.
 function slotName(slot) {
@@ -45,10 +43,8 @@ function health(checked) {
 function handleSwitch(state) {
 	page.ask(_('Switch to slot %s?').format(slotName(state.other)), [
 		E('p', {}, [ _('The router reboots into slot %s, on trial. The health check confirms it; if three boots in a row go unconfirmed, the router goes back to slot %s by itself.').format(slotName(state.other), slotName(state.slot)) ])
-	], _('Switch and reboot'), () => call.slot_switch().then((result) => {
-		if (page.done(result, null, FAILURES))
-			page.rebooting(_('The router is rebooting into slot %s. This page reloads once it is back.').format(slotName(state.other)));
-	}));
+	], _('Switch and reboot'), () => call.slot_switch().then(() =>
+		page.rebooting(_('The router is rebooting into slot %s. This page reloads once it is back.').format(slotName(state.other)))));
 }
 
 return view.extend({
@@ -60,9 +56,9 @@ return view.extend({
 		const m = new form.Map('orbyt-ab', _('Boot slots'),
 			_('The router has two slots for its system, A and B. An upgrade writes the slot that is not running and boots it on trial; the health check confirms it, or the router goes back to the other slot.'));
 
-		const shown = m.section(page.Panel, _('State'), null, (state) => state.error ? [
+		const shown = m.section(page.Panel, _('State'), (state) => state.unreadable != null ? [
 			page.rows([ [ _('State'), page.label('bad', _('The slots cannot be read.')) ] ]),
-			E('pre', {}, [ state.output ?? '' ])
+			E('pre', {}, [ state.unreadable ])
 		] : [
 			page.rows([
 				[ _('Running slot'), slotName(state.slot) ],
@@ -72,9 +68,9 @@ return view.extend({
 			page.messages(state.log)
 		]);
 
-		const operations = m.section(page.Panel, _('Operations'), null, (state) => [
+		const operations = m.section(page.Panel, _('Operations'), (state) => [
 			page.action(_('Switch slot'), [
-				page.button('negative', _('Switch to slot %s…').format(slotName(state.other)), () => handleSwitch(state), state.error || state.state == 'unknown')
+				page.button('negative', _('Switch to slot %s…').format(slotName(state.other)), () => handleSwitch(state), state.unreadable != null || state.state == 'unknown')
 			], _('Boots the other slot on trial, as orbyt-slot switch does: for example to go back to the previous version.'))
 		]);
 

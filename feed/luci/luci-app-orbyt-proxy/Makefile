@@ -12,7 +12,7 @@ PKG_MAINTAINER:=Takechi Kiritan <kiritantakechi@gmail.com>
 PKG_LICENSE:=Apache-2.0
 
 LUCI_TITLE:=LuCI support for the proxy
-LUCI_DEPENDS:=+luci-base +rpcd-mod-ucode +orbyt-proxy
+LUCI_DEPENDS:=+luci-base +luci-lib-page +rpcd-mod-ucode +orbyt-proxy
 LUCI_PKGARCH:=all
 
 include $(TOPDIR)/feeds/luci/luci.mk

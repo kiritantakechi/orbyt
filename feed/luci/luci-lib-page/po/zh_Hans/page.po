@@ -1,0 +1,35 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: zh_Hans\n"
+"MIME-Version: 1.0\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:254
+msgid "Cancel"
+msgstr "取消"
+
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:274
+msgid "Close"
+msgstr "关闭"
+
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:313
+msgid "Rebooting…"
+msgstr "正在重启…"
+
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:157
+msgid "Recent messages"
+msgstr "最近消息"
+
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:294
+msgid "Save & Apply"
+msgstr "保存并应用"
+
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:195
+msgid "The operation failed."
+msgstr "操作失败。"
+
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:310
+msgid "The router did not reboot. Its recent messages say why."
+msgstr "路由器没有重启，原因见最近消息。"

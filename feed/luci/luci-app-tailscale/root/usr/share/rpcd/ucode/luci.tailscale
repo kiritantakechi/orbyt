@@ -9,11 +9,13 @@
 // under tailscale, and the page follows them through the state it reads.
 'use strict';
 
-import { glob, open, popen, readfile } from 'fs';
-import * as ubus from 'ubus';
+import { open } from 'fs';
+import { answered, detached, guarded, logged, output, parsed, processes, quoted, run } from 'luci.page';
+import { connect } from 'ubus';
 
-// The system log's lines the page shows of Tailscale.
+// The system log's lines the page shows of Tailscale, and their tag.
 const LOG_LINES = 5;
+const TAG = 'tailscale';
 // What tailscale prints when it has no daemon to ask.
 const TAILSCALE_DOWN = /failed to connect to local tailscaled/;
 // The states of a node that is not logged in.
@@ -37,82 +39,6 @@ const LOGIN_URL = /^https?:\/\//;
 // them. The length is counted apart: musl's patterns repeat at most 255 times.
 const AUTH_KEY = /^[[:graph:]]*$/;
 const AUTH_KEY_LENGTH = 512;
-
-// --- What every operation uses
-
-// quoted(word): a word for the shell, in single quotes.
-function quoted(word) {
-	return `'${replace(word, "'", "'\\''")}'`;
-}
-
-// run(command): a command line's exit status and its output, both streams.
-function run(command) {
-	let process = popen(`${command} 2>&1`);
-	let output = process?.read('all') ?? '';
-	let status = process?.close() ?? -1;
-
-	return { status, output: trim(output) };
-}
-
-// output(command): what a command prints on its standard output alone, its
-// diagnostics left out: the JSON a tool prints, which a warning would break.
-function output(command) {
-	let process = popen(`${command} 2>/dev/null`);
-	let text = process?.read('all') ?? '';
-
-	process?.close();
-
-	return text;
-}
-
-// detached(command): start a command that outlives the call, without input,
-// its output to the system log under tailscale.
-function detached(command) {
-	system(`( ${command} ) </dev/null 2>&1 | logger -t tailscale >/dev/null 2>&1 &`);
-}
-
-// answered(found, failure): an operation's answer to a command it ran: ok when
-// the command succeeded, otherwise the failure, with what the command said.
-function answered(found, failure) {
-	return found.status == 0 ? { ok: true } : { error: failure, output: found.output };
-}
-
-// parsed(text): a JSON value, or null for text that is none.
-function parsed(text) {
-	try {
-		return json(text);
-	}
-	catch (e) {
-		return null;
-	}
-}
-
-// processes(command): the processes that run tailscale's command (up,
-// logout), by their IDs.
-function processes(command) {
-	let found = [];
-
-	for (let path in glob('/proc/[0-9]*/cmdline')) {
-		let words = split(rtrim(readfile(path) ?? '', '\0'), '\0');
-		let program = words[0] ?? '';
-
-		if ((program == 'tailscale' || substr(program, -10) == '/tailscale') && words[1] == command)
-			push(found, split(path, '/')[2]);
-	}
-
-	return found;
-}
-
-// logged(): the system log's last lines written under tailscale, the page's
-// logins' and logouts'; blank ones left out. logread picks them out in its own
-// pattern's grammar, POSIX's basic one.
-function logged() {
-	let lines = filter(split(run(`logread -e '^tailscale\\(\\[[0-9]*\\]\\)\\{0,1\\}: .*[^[:space:]]'`).output, '\n'), length);
-
-	return slice(lines, -LOG_LINES);
-}
-
-// --- Tailscale
 
 // tailscale_status(): tailscaled's state, as tailscale status prints it; null
 // when tailscaled does not answer.
@@ -171,7 +97,7 @@ function secret(path, text) {
 // lan_prefix(): the LAN's IPv4 prefix, which the settings offer to advertise;
 // null while the LAN has no address.
 function lan_prefix() {
-	let connection = ubus.connect();
+	let connection = connect();
 	let address = connection?.call('network.interface.lan', 'status')?.['ipv4-address']?.[0];
 
 	connection?.disconnect();
@@ -206,22 +132,21 @@ function node(found) {
 	};
 }
 
-// tailscale_ready(logged): the failure of an operation on tailscaled while it
-// does not run, while the node is logged in or out against what the operation
-// needs (logged), or while a logout runs; null when it may go on.
-function tailscale_ready(logged) {
-	let status = tailscale_status();
+// node_is(joined, operation): an operation on a node that is logged in, or on
+// one that is not: refused while tailscaled does not run, while the node is
+// the other, and while a logout runs.
+function node_is(joined, operation) {
+	return guarded(() => {
+		let status = tailscale_status();
 
-	if (!status)
-		return { error: 'stopped' };
+		if (!status)
+			return { error: 'stopped' };
 
-	if (logged_in(status) != logged)
-		return { error: logged ? 'logged_out' : 'logged_in' };
+		if (logged_in(status) != joined)
+			return { error: joined ? 'logged_out' : 'logged_in' };
 
-	if (length(processes('logout')))
-		return { error: 'running' };
-
-	return null;
+		return length(processes('tailscale', 'logout')) ? { error: 'running' } : null;
+	}, operation);
 }
 
 const methods = {
@@ -233,7 +158,7 @@ const methods = {
 			if (!status) {
 				let said = run('tailscale status').output;
 
-				return { running: false, error: match(said, TAILSCALE_DOWN) ? null : said };
+				return { running: false, unreachable: match(said, TAILSCALE_DOWN) ? null : said };
 			}
 
 			return {
@@ -241,7 +166,7 @@ const methods = {
 				state: status.BackendState,
 				logged_in: logged_in(status),
 				login_url: match(status.AuthURL ?? '', LOGIN_URL) ? status.AuthURL : null,
-				log: logged(),
+				log: logged(LOG_LINES, TAG),
 				tailnet: status.CurrentTailnet?.Name,
 				self: logged_in(status) && status.Self ? node(status.Self) : null,
 				health: status.Health ?? [],
@@ -253,14 +178,10 @@ const methods = {
 	},
 
 	// A login through a link or with an auth key.
-	login: {
+	login: node_is(false, {
 		args: { server: '', key: '' },
 		call: function(request) {
 			let server = request.args.server ?? '', key = request.args.key ?? '';
-			let refused = tailscale_ready(false);
-
-			if (refused)
-				return refused;
 
 			if (type(server) != 'string' || !match(server, SERVER))
 				return { error: 'login' };
@@ -275,7 +196,7 @@ const methods = {
 			if (length(server))
 				push(flags, `--login-server=${quoted(server)}`);
 
-			let waiting = processes('up');
+			let waiting = processes('tailscale', 'up');
 
 			if (length(waiting))
 				run(`kill ${join(' ', waiting)}`);
@@ -291,32 +212,16 @@ const methods = {
 				command += ` --auth-key=file:${file}; rm -f ${file}`;
 			}
 
-			detached(command);
-
-			return { ok: true };
+			return detached(command, TAG);
 		}
-	},
+	}),
 
-	logout: {
+	logout: node_is(true, {
+		call: () => detached('tailscale logout', TAG)
+	}),
+
+	up: node_is(true, {
 		call: function() {
-			let refused = tailscale_ready(true);
-
-			if (refused)
-				return refused;
-
-			detached('tailscale logout');
-
-			return { ok: true };
-		}
-	},
-
-	up: {
-		call: function() {
-			let refused = tailscale_ready(true);
-
-			if (refused)
-				return refused;
-
 			// A bare tailscale up connects with the settings as they are, and
 			// waits for the node to connect: no longer than a moment here.
 			let found = run(`timeout ${UP_TIMEOUT} tailscale up`);
@@ -324,15 +229,11 @@ const methods = {
 
 			return state != null && state != 'Stopped' ? { ok: true } : { error: 'up', output: found.output };
 		}
-	},
+	}),
 
-	down: {
-		call: function() {
-			let refused = tailscale_ready(true);
-
-			return refused ?? answered(run('tailscale down'), 'down');
-		}
-	},
+	down: node_is(true, {
+		call: () => answered(run('tailscale down'), 'down')
+	}),
 
 	// The name, the advertised routes, the exit node offer and the routes'
 	// acceptance.

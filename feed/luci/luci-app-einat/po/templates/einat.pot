@@ -1,15 +1,15 @@
 msgid ""
 msgstr "Content-Type: text/plain; charset=UTF-8"
 
-#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:93
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:29
 msgid "Disabled"
 msgstr ""
 
-#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:128
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:63
 msgid "Enable"
 msgstr ""
 
-#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:112
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:48
 #: applications/luci-app-einat/root/usr/share/luci/menu.d/luci-app-einat.json:3
 msgid "Full-cone NAT"
 msgstr ""
@@ -18,84 +18,84 @@ msgstr ""
 msgid "Grant access to einat"
 msgstr ""
 
-#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:120
-#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:152
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:56
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:87
 msgid "Inbound mark"
 msgstr ""
 
-#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:116
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:52
 msgid "NAT"
 msgstr ""
 
-#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:103
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:39
 msgid "Not attached to %s"
 msgstr ""
 
-#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:93
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:29
 msgid "Not running"
 msgstr ""
 
-#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:118
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:54
 msgid "Public address"
 msgstr ""
 
-#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:119
-#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:136
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:55
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:71
 msgid "Public ports"
 msgstr ""
 
-#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:126
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:61
 msgid "Settings"
 msgstr ""
 
-#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:115
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:51
 msgid "State"
 msgstr ""
 
-#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:131
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:66
 msgid "The device einat translates on: the PPPoE session's, pppoe-wan."
 msgstr ""
 
-#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:153
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:88
 msgid ""
 "The mark einat sets on what it translates back inward. The firewall accepts "
 "exactly those packets, and the mark allocation table reserves it: it is not "
 "changed here."
 msgstr ""
 
-#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:137
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:72
 msgid ""
 "The range einat hands out, first-last. It must stay clear of the router's "
 "own ports, %d-%d. Port mapping's limits were written from this range at the "
 "first boot: after a change, set them anew under Services → UPnP IGD & PCP."
 msgstr ""
 
-#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:147
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:82
 msgid "The range overlaps the router's own ports, %d-%d"
 msgstr ""
 
-#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:102
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:38
 msgid "Translating on %s"
 msgstr ""
 
-#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:144
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:79
 msgid "Two ports from 1024 to 65535, first-last"
 msgstr ""
 
-#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:117
-#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:131
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:53
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:66
 msgid "WAN device"
 msgstr ""
 
-#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:96
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:32
 msgid "Waiting for %s"
 msgstr ""
 
-#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:99
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:35
 msgid "Waiting for the WAN to connect"
 msgstr ""
 
-#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:113
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:49
 msgid ""
 "einat translates the LAN's IPv4 TCP, UDP and ICMP on the WAN as full-cone "
 "NAT: a host that has sent from a port is reached at the public port einat "
