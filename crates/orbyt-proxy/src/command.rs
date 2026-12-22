@@ -384,8 +384,10 @@ fn fetch_one(client: &Client, cache: &Cache, subscription: &Subscription) -> boo
 #[cfg(test)]
 mod tests {
     use std::{
-        fs, thread,
-        time::{Duration, Instant},
+        fs,
+        sync::mpsc::{self, RecvTimeoutError},
+        thread,
+        time::Duration,
     };
 
     use super::*;
@@ -394,19 +396,17 @@ mod tests {
     fn a_run_waits_for_the_one_before() {
         let path = std::env::temp_dir().join(format!("orbyt-proxy-lock-{}", std::process::id()));
         let held = lock(&path).unwrap();
-        let waiting = thread::spawn({
-            let path = path.clone();
-            move || {
-                let asked = Instant::now();
-                let taken = lock(&path).unwrap();
-                drop(taken);
-                asked.elapsed()
-            }
+        let (taken, took) = mpsc::channel();
+        thread::scope(|scope| {
+            scope.spawn(|| {
+                let _next = lock(&path).unwrap();
+                taken.send(()).unwrap();
+            });
+            let early = took.recv_timeout(Duration::from_millis(300));
+            assert_eq!(early, Err(RecvTimeoutError::Timeout));
+            drop(held);
+            took.recv().unwrap();
         });
-        let pause = Duration::from_millis(300);
-        thread::sleep(pause);
-        drop(held);
-        assert!(waiting.join().unwrap() >= pause);
         fs::remove_file(path).unwrap();
     }
 }
