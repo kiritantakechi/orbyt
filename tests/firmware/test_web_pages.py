@@ -2,8 +2,9 @@
 
 They come as LuCI apps, one for each software they drive and one for
 Orbyt's own tools (luci-apps D1), the proxy's for its engine, whichever
-backend runs it (proxy-page D1): each app's files, its catalogue, and
-its backend's grants. The files and the catalogues are read from this
+backend runs it (proxy-page D1), and one library for what the apps share
+(shared-parts D1): each package's files and catalogue, and each app's
+backend and grants. The files and the catalogues are read from this
 repository's feed and the grants and the backends' operations from the
 router, called as LuCI's pages call them; every granted operation must
 be called so by a test of this repository. How each page looks, its
@@ -40,7 +41,12 @@ if TYPE_CHECKING:
 
 CAPABILITY = "firmware/web-pages"
 LUCI_DIR = FEED_DIR / "luci"
-# Where luci.mk installs an app's catalogue for Simplified Chinese, and
+# What the apps share: the module their views draw with and the one their
+# backends run commands with.
+LIBRARY = LUCI_DIR / "luci-lib-page"
+VIEWS_USE = "'require page';"
+BACKENDS_USE = "from 'luci.page';"
+# Where luci.mk installs a package's catalogue for Simplified Chinese, and
 # where rpcd reads an access grant.
 ROUTER_CATALOGUES = "/usr/lib/lua/luci/i18n"
 GRANTS = "usr/share/rpcd/acl.d"
@@ -124,9 +130,9 @@ class App:
         return self.directory / "root" / GRANTS / f"{self.package}.json"
 
     @property
-    def catalogue(self) -> Path:
-        """Return the app's Simplified Chinese catalogue."""
-        return self.directory / "po" / "zh_Hans" / f"{self.software}.po"
+    def service(self) -> Path:
+        """Return the app's rpcd backend."""
+        return self.directory / "root/usr/share/rpcd/ucode" / self.backend
 
 
 APPS = (
@@ -142,25 +148,42 @@ APPS = (
     App("orbyt-proxy", LUCI_ORBYT_PROXY, "status", frozenset()),
 )
 BY_SOFTWARE = pytest.mark.parametrize("app", APPS, ids=lambda app: app.software)
+BY_PACKAGE = pytest.mark.parametrize(
+    "package", [*(app.directory for app in APPS), LIBRARY], ids=lambda path: path.name
+)
 
 
-def _files(app: App) -> list[Path]:
-    """Return the app's files but its catalogues."""
-    return [
-        path
-        for path in app.directory.rglob("*")
-        if path.is_file() and "po" not in path.relative_to(app.directory).parts
-    ]
+def _files(package: Path) -> dict[str, str]:
+    """Return the package's files but its catalogues, by their paths."""
+    return {
+        str(path.relative_to(package)): path.read_text(encoding="utf-8")
+        for path in package.rglob("*")
+        if path.is_file() and "po" not in path.relative_to(package).parts
+    }
 
 
-def _translatable(app: App) -> set[str]:
-    """Return the strings the app's pages show: views' and menu's."""
+def _catalogues(package: Path) -> tuple[Path, Path]:
+    """Return the package's template and Simplified Chinese catalogue.
+
+    Each is named after what follows the package's kind, as luci.mk
+    names its translations' package: page of luci-lib-page.
+    """
+    name = package.name.split("-", 2)[2]
+    return (
+        package / "po" / "templates" / f"{name}.pot",
+        package / "po" / "zh_Hans" / f"{name}.po",
+    )
+
+
+def _translatable(package: Path) -> set[str]:
+    """Return the strings the package shows: its scripts' and its menu's."""
     found: set[str] = set()
-    for path in app.resources.rglob("*.js"):
+    for path in package.rglob("*.js"):
         for single, double in TRANSLATED.findall(path.read_text(encoding="utf-8")):
             found.add(re.sub(r"\\(.)", r"\1", single or double))
-    menu = json.loads(app.menu.read_text(encoding="utf-8"))
-    found |= {entry["title"] for entry in menu.values()}
+    for path in package.glob(f"root/{MENU}/*.json"):
+        menu = json.loads(path.read_text(encoding="utf-8"))
+        found |= {entry["title"] for entry in menu.values()}
     return found
 
 
@@ -242,13 +265,7 @@ def test_each_app_is_its_software_s_own(app: App) -> None:
     assert {path.name for path in LUCI_DIR.glob("luci-app-*")} == {
         other.package for other in APPS
     }
-    named = [
-        app.menu,
-        app.grant,
-        app.directory / "root/usr/share/rpcd/ucode" / app.backend,
-        app.directory / "po" / "templates" / f"{app.software}.pot",
-        app.catalogue,
-    ]
+    named = [app.menu, app.grant, app.service, *_catalogues(app.directory)]
     assert [path.name for path in named if not path.is_file()] == []
     # Its views under view/<software>/, a module of its own under
     # <software>/.
@@ -275,34 +292,45 @@ def test_each_app_is_its_software_s_own(app: App) -> None:
     # Nothing of another app: its module, its backend, its grant.
     others = [other for other in APPS if other != app]
     found = {
-        str(path.relative_to(app.directory)): name
-        for path in _files(app)
+        path: name
+        for path, text in _files(app.directory).items()
         for other in others
         for name in (other.backend, other.package, f"'require {other.software}")
-        if _names(path.read_text(encoding="utf-8"), name)
+        if _names(text, name)
     }
     assert found == {}
 
 
-@spec(CAPABILITY, "LuCI's widgets alone", "The pages' files")
-@BY_SOFTWARE
-def test_the_pages_bring_no_style_of_their_own(app: App) -> None:
-    files = _files(app)
-    assert files
-    assert [path.name for path in files if path.suffix == ".css"] == []
-    texts = {
-        str(path.relative_to(app.directory)): path.read_text(encoding="utf-8")
-        for path in files
+@spec(CAPABILITY, "One library for what the apps share", "The library in the feed")
+def test_what_the_apps_share_is_one_library() -> None:
+    assert list(LUCI_DIR.glob("luci-lib-*")) == [LIBRARY]
+    # Its two modules, and no page, backend or grant.
+    assert _files(LIBRARY).keys() == {
+        "Makefile",
+        "htdocs/luci-static/resources/page.js",
+        "ucode/page.uc",
     }
+    assert [path.name for path in _catalogues(LIBRARY) if not path.is_file()] == []
+    for app in APPS:
+        files = _files(app.directory)
+        assert _names(files["Makefile"], LIBRARY.name), app.software
+        assert any(VIEWS_USE in text for text in files.values()), app.software
+        assert BACKENDS_USE in app.service.read_text(encoding="utf-8"), app.software
+
+
+@spec(CAPABILITY, "LuCI's widgets alone", "The pages' files")
+@BY_PACKAGE
+def test_the_pages_bring_no_style_of_their_own(package: Path) -> None:
+    files = _files(package)
+    assert files
+    assert [path for path in files if path.endswith(".css")] == []
     # The terminal's page links its emulator's stylesheet, once.
-    linked = {name for name, text in texts.items() if EMULATOR_STYLESHEET in text}
-    assert linked == ({EMULATOR_PAGE} if app.daemons else set())
-    for name in linked:
-        assert texts[name].count(EMULATOR_STYLESHEET) == 1
-        texts[name] = texts[name].replace(EMULATOR_STYLESHEET, "")
+    if EMULATOR_PAGE in files:
+        assert files[EMULATOR_PAGE].count(EMULATOR_STYLESHEET) == 1
+        files[EMULATOR_PAGE] = files[EMULATOR_PAGE].replace(EMULATOR_STYLESHEET, "")
     found = {
         name: match.group(0)
-        for name, text in texts.items()
+        for name, text in files.items()
         for pattern in STYLES
         if (match := pattern.search(text))
     }
@@ -325,19 +353,24 @@ def test_every_entry_of_the_menu_starts_with_a_capital(
 
 
 @spec(CAPABILITY, "Simplified Chinese", "Every string translated")
-@BY_SOFTWARE
-def test_every_string_of_the_pages_is_translated(router: Router, app: App) -> None:
-    strings = _translatable(app)
-    translations = _translations(app.catalogue)
+@BY_PACKAGE
+def test_every_string_of_the_pages_is_translated(router: Router, package: Path) -> None:
+    strings = _translatable(package)
+    _, catalogue = _catalogues(package)
+    translations = _translations(catalogue)
     assert strings
     assert sorted(strings - translations.keys()) == []
     assert sorted(text for text in strings if not translations[text].strip()) == []
-    # A translation of a string no page shows any longer is stale; the
-    # grant's description is LuCI's scanner's too.
-    description = str(_grant(app)[app.package]["description"])
-    assert sorted(translations.keys() - strings - {description}) == []
-    catalogue = f"{ROUTER_CATALOGUES}/{app.software}.zh-cn.lmo"
-    assert router.returncode(f"test -s {catalogue}") == 0
+    # A translation of a string no page shows any longer is stale; an
+    # app's grant's description is LuCI's scanner's too.
+    descriptions = {
+        str(_grant(app)[app.package]["description"])
+        for app in APPS
+        if app.directory == package
+    }
+    assert sorted(translations.keys() - strings - descriptions) == []
+    installed = f"{ROUTER_CATALOGUES}/{catalogue.stem}.zh-cn.lmo"
+    assert router.returncode(f"test -s {installed}") == 0
 
 
 @spec(CAPABILITY, "Fixed operations for a logged-in administrator", "Without a session")

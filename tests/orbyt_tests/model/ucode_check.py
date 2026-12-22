@@ -25,8 +25,10 @@ from orbyt_tests.model.repository import REPO_DIR, repository_files
 INTERPRETERS = frozenset({"#!/usr/bin/ucode", "#!/usr/bin/env ucode"})
 # Where the image keeps ucode modules: an import of 'orbyt.ab' finds
 # usr/share/ucode/orbyt/ab.uc. The feed's packages keep their modules
-# and rpcd plugins at the paths they install them to.
-MODULE_DIR = "usr/share/ucode"
+# and rpcd plugins at the paths they install them to, but a LuCI package
+# its modules in ucode/, which luci.mk installs below luci/.
+MODULE = re.compile(r"/files/usr/share/ucode/(?P<path>.+\.uc)$")
+LUCI_MODULE = re.compile(r"^feed/luci/[^/]+/ucode/(?P<path>.+\.uc)$")
 RPCD_PLUGINS = "usr/share/rpcd/ucode/"
 DEVICE_CODE = ("feed/", "files/", "scripts/config-push.d/")
 IMPORT = re.compile(r"^\s*import\s+(.+?)\s+from\s+'([^']+)'", re.MULTILINE | re.DOTALL)
@@ -56,13 +58,24 @@ def _is_ucode(name: str) -> bool:
     return first in INTERPRETERS
 
 
+def module_path(name: str) -> str | None:
+    """Return where the image keeps the repository file ``name`` as a module.
+
+    That is its path below /usr/share/ucode; None for a file that is no
+    module.
+    """
+    if found := MODULE.search(name):
+        return found["path"]
+    if found := LUCI_MODULE.search(name):
+        return f"luci/{found['path']}"
+    return None
+
+
 def _flags(name: str) -> tuple[str, ...]:
     """Return the compiler's flags for the ucode file ``name``."""
     if name.endswith(".ut"):
         return ("-c", "-T")
-    if f"/{MODULE_DIR}/" in name:
-        return ("-cmodule",)
-    return ("-c",)
+    return ("-cmodule",) if module_path(name) else ("-c",)
 
 
 def sources() -> list[Source]:
@@ -94,21 +107,6 @@ def imports(text: str) -> list[tuple[str, list[str]]]:
     return found
 
 
-def _module_dirs() -> list[Path]:
-    """Return the feed's directories of ucode modules."""
-    return sorted(
-        path
-        for path in (REPO_DIR / "feed").glob(f"*/*/files/{MODULE_DIR}")
-        if path.is_dir()
-    )
-
-
-def _is_in_repository(module: str, directories: list[Path]) -> bool:
-    """Return whether ``module`` is one of the repository's own."""
-    relative = module.replace(".", "/") + ".uc"
-    return any((directory / relative).is_file() for directory in directories)
-
-
 def _export(name: str) -> str:
     """Return a stand-in's export of ``name``."""
     if name == "default":
@@ -116,35 +114,43 @@ def _export(name: str) -> str:
     return f"export const {name} = null;"
 
 
-def write_stand_ins(
-    found: list[Source], directories: list[Path], scratch: Path
-) -> None:
-    """Write into ``scratch`` a stand-in per native module."""
+def write_modules(found: list[Source], directory: Path) -> None:
+    """Put the modules that the sources import into ``directory``.
+
+    The repository's own are linked where the image keeps them; the
+    others are native, and a stand-in takes the place of each.
+    """
     exported: dict[str, set[str]] = {}
     for source in found:
-        for module, names in imports(source.path.read_text(encoding="utf-8")):
-            if module.startswith(".") or _is_in_repository(module, directories):
-                continue
-            exported.setdefault(module, set()).update(names)
-    for module, names in exported.items():
-        path = scratch / (module.replace(".", "/") + ".uc")
-        path.parent.mkdir(parents=True, exist_ok=True)
+        if path := module_path(str(source.path.relative_to(REPO_DIR))):
+            module = directory / path
+            module.parent.mkdir(parents=True, exist_ok=True)
+            module.symlink_to(source.path)
+        for name, names in imports(source.path.read_text(encoding="utf-8")):
+            if not name.startswith("."):
+                exported.setdefault(name, set()).update(names)
+    for name, names in exported.items():
+        module = directory / (name.replace(".", "/") + ".uc")
+        if module.exists():
+            continue
+        module.parent.mkdir(parents=True, exist_ok=True)
         lines = ["'use strict';", *(_export(name) for name in sorted(names))]
-        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        module.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def compile_errors() -> list[str]:
     """Return the compiler's report on each source that fails."""
     found = sources()
-    directories = _module_dirs()
     problems = []
-    with tempfile.TemporaryDirectory(prefix="orbyt-ucode-") as scratch:
-        write_stand_ins(found, directories, Path(scratch))
-        search = [f"{scratch}/*.uc", *(f"{path}/*.uc" for path in directories)]
-        library = [argument for pattern in search for argument in ("-L", pattern)]
+    with tempfile.TemporaryDirectory(prefix="orbyt-ucode-") as modules:
+        write_modules(found, Path(modules))
         for source in found:
             result = process.result(
-                "ucode", *source.flags, "-o", "/dev/null", *library, source.path
+                "ucode",
+                *source.flags,
+                *("-o", "/dev/null"),
+                *("-L", f"{modules}/*.uc"),
+                source.path,
             )
             if result.returncode != 0:
                 report = (result.stderr or result.stdout).strip()

@@ -1,0 +1,30 @@
+msgid ""
+msgstr "Content-Type: text/plain; charset=UTF-8"
+
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:254
+msgid "Cancel"
+msgstr ""
+
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:274
+msgid "Close"
+msgstr ""
+
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:313
+msgid "Rebooting…"
+msgstr ""
+
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:157
+msgid "Recent messages"
+msgstr ""
+
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:294
+msgid "Save & Apply"
+msgstr ""
+
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:195
+msgid "The operation failed."
+msgstr ""
+
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:310
+msgid "The router did not reboot. Its recent messages say why."
+msgstr ""

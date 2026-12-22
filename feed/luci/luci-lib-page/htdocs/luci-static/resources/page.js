@@ -6,15 +6,13 @@
 'require rpc';
 'require ui';
 
-// orbyt.page: what the pages of Orbyt's own tools share (web-pages D3,
-// luci-apps D4). A page is a form map: its title and description, then panels
-// for its state and operations, then the sections of its settings. A panel
-// draws rows, labels, tables and buttons in LuCI's own widgets, and is drawn
-// again with every state that differs from the one drawn. No style of its
-// own: the theme draws the pages, the stock theme too.
-
-// The app's backend (web-pages D4).
-const BACKEND = 'luci.orbyt';
+// page: what the pages of Orbyt's LuCI apps share (web-pages D3, shared-parts
+// D1). A page is a form map: its title and description, then panels for its
+// state and operations, then the sections of its settings. A panel draws rows,
+// labels, tables and buttons in LuCI's own widgets, and is drawn again with
+// every state that differs from the one drawn. An operation that fails rejects,
+// however it failed, and the button or the dialog that ran it says so. No style
+// of its own: the theme draws the pages, the stock theme too.
 
 // Seconds between two readings of a page's state.
 const INTERVAL = 5;
@@ -32,9 +30,10 @@ const TONES = {
 };
 
 // A section of a form map that draws a state with a function of its own,
-// draw(state), and draws it again with each state that differs from the last.
+// draw(state), and draws it again with each state that differs from the last:
+// map.section(page.Panel, title, draw, description).
 const Panel = form.AbstractSection.extend({
-	__init__(map, title, description, draw) {
+	__init__(map, title, draw, description) {
 		this.super('__init__', [ map, 'panel', title, description ]);
 		this.draw = draw;
 		this.state = null;
@@ -48,9 +47,9 @@ const Panel = form.AbstractSection.extend({
 
 	contents() {
 		return [
-			this.title ? E('h3', {}, [ this.title ]) : '',
+			E('h3', {}, [ this.title ]),
 			this.description ? E('div', { 'class': 'cbi-section-descr' }, [ this.description ]) : '',
-			...[ this.state != null ? this.draw(this.state) : E('p', { 'class': 'spinning' }, [ _('Loading…') ]) ].flat()
+			...[ this.draw(this.state) ].flat()
 		];
 	},
 
@@ -76,23 +75,41 @@ const Panel = form.AbstractSection.extend({
 	}
 });
 
+// failure(answer, failures): the error of an operation that answered one: what
+// the page says of it, as failures names it, and what the command said.
+function failure(answer, failures) {
+	return Object.assign(new Error(answer.output ?? ''), { said: failures?.[answer.error] });
+}
+
 return baseclass.extend({
 	Panel,
 
-	// operations(declared): the backend's operations a page calls, by name,
-	// each a function that takes its parameters in their declared order:
-	// operations({ pod_logs: [ 'name' ] }).pod_logs('web'). A call that rpcd
-	// refuses or that gets no answer in time fails; it answers nothing.
-	operations(declared) {
-		return Object.fromEntries(Object.entries(declared).map(([ method, params ]) =>
-			[ method, rpc.declare({ object: BACKEND, method, params, reject: true }) ]));
+	// operations(object, declared, failures): a backend's operations a page
+	// calls, by name, each a function that takes its parameters in their
+	// declared order: operations('luci.orbyt', { pod_logs: [ 'name' ] })
+	// .pod_logs('web'). It rejects when rpcd refuses the call, when no answer
+	// comes in time, and when the answer is a failure, which failures names.
+	operations(object, declared, failures) {
+		return Object.fromEntries(Object.entries(declared).map(([ method, params ]) => {
+			const call = rpc.declare({ object, method, params, reject: true });
+
+			return [ method, (...args) => call(...args).then((answer) => {
+				if (answer?.error)
+					throw failure(answer, failures);
+
+				return answer;
+			}) ];
+		}));
 	},
 
 	// follow(read, panels, state): draw the state in each of the panels, then
-	// read it again every few seconds and draw it anew.
+	// read it again every few seconds and draw it anew. A reading that fails
+	// leaves the panels as they are, for the next one to draw.
 	follow(read, panels, state) {
-		panels.forEach((panel) => panel.update(state));
-		poll.add(() => read().then((state) => panels.forEach((panel) => panel.update(state))), INTERVAL);
+		const draw = (state) => panels.forEach((panel) => panel.update(state));
+
+		draw(state);
+		poll.add(() => read().then(draw, () => {}), INTERVAL);
 	},
 
 	// label(tone, text): a state in the theme's tone for what it means: good,
@@ -127,11 +144,17 @@ return baseclass.extend({
 		return items?.length ? E('div', {}, items.flatMap((item, i) => i ? [ E('br'), item ] : [ item ])) : '-';
 	},
 
-	// messages(lines): a tool's last lines in the system log, the panel's whole
-	// width under its state; nothing when there are none.
-	messages(lines) {
+	// link(url, text): a link to a page outside LuCI, opened in a tab of its
+	// own; its address is its text unless one is given.
+	link(url, text) {
+		return E('a', { 'href': url, 'target': '_blank', 'rel': 'noreferrer' }, [ text ?? url ]);
+	},
+
+	// messages(lines, title): a tool's last lines in the system log, the
+	// panel's whole width under its state; nothing when there are none.
+	messages(lines, title) {
 		return lines?.length ? E('div', {}, [
-			E('h4', {}, [ _('Recent messages') ]),
+			E('h4', {}, [ title ?? _('Recent messages') ]),
 			E('pre', { 'class': 'command-output' }, [ lines.join('\n') ])
 		]) : '';
 	},
@@ -157,26 +180,31 @@ return baseclass.extend({
 
 	// buttons(buttons): buttons side by side, in a table's cell as in a form.
 	buttons(buttons) {
-		return buttons.flatMap((button, i) => i ? [ ' ', button ] : [ button ]);
+		return E('div', {}, buttons.flatMap((button, i) => i ? [ ' ', button ] : [ button ]));
 	},
 
-	// failed(error): say that an operation's call failed, as done() says the
-	// failure an operation answered, with what the call said.
+	// done(message): say, for a moment, what an operation did.
+	done(message) {
+		ui.addTimeLimitedNotification(null, E('p', {}, [ message ]), 5000, 'info');
+	},
+
+	// failed(error): say that an operation failed, as its backend's failure is
+	// named, with what the command or the call said.
 	failed(error) {
 		ui.addNotification(null, [
-			E('p', {}, [ _('The operation failed.') ]),
-			E('pre', {}, [ error.message ])
+			E('p', {}, [ error.said ?? _('The operation failed.') ]),
+			error.message ? E('pre', {}, [ error.message ]) : ''
 		], 'danger');
 	},
 
 	// button(role, text, handle, disabled): a button of LuCI's role (action,
-	// apply, positive, negative, neutral) that shows its spinner while handle()
-	// runs, and says so when handle()'s call fails.
+	// positive, negative, neutral) that shows its spinner while handle() runs,
+	// and says so when it fails.
 	button(role, text, handle, disabled) {
 		return E('button', {
 			'class': `cbi-button cbi-button-${role}`,
 			'disabled': disabled ? '' : null,
-			'click': ui.createHandlerFn(this, () => Promise.resolve(handle()).catch((error) => this.failed(error)))
+			'click': ui.createHandlerFn(this, () => Promise.resolve(handle()).catch(this.failed))
 		}, [ text ]);
 	},
 
@@ -205,29 +233,10 @@ return baseclass.extend({
 		return ms > 0 ? new Date(ms).toLocaleString() : null;
 	},
 
-	// done(result, success, failures): what an operation answered: its failure
-	// as a notification, said as failures names it, with what the command
-	// said; its success as a short one when there is a message for it.
-	done(result, success, failures) {
-		if (result?.error) {
-			ui.addNotification(null, [
-				E('p', {}, [ failures?.[result.error] ?? _('The operation failed.') ]),
-				result.output ? E('pre', {}, [ result.output ]) : ''
-			], 'danger');
-
-			return false;
-		}
-
-		if (success)
-			ui.addTimeLimitedNotification(null, E('p', {}, [ success ]), 5000, 'info');
-
-		return true;
-	},
-
 	// dialog(role, title, body, confirm, run, ready): a modal whose confirming
-	// button, of LuCI's role, closes it and runs run(), and says so when run()'s
-	// call fails; ready(), when given, enables the button while it holds, as
-	// the fields change.
+	// button, of LuCI's role, closes it and runs run(), and says so when it
+	// fails; ready(), when given, enables the button while it holds, as the
+	// fields change.
 	dialog(role, title, body, confirm, run, ready) {
 		const go = E('button', {
 			'class': `cbi-button cbi-button-${role} important`,
@@ -235,7 +244,7 @@ return baseclass.extend({
 			'click': () => {
 				ui.hideModal();
 
-				return Promise.resolve(run()).catch((error) => this.failed(error));
+				return Promise.resolve(run()).catch(this.failed);
 			}
 		}, [ confirm ]);
 
@@ -263,6 +272,26 @@ return baseclass.extend({
 		ui.showModal(title, [
 			...body,
 			E('div', { 'class': 'right' }, [ E('button', { 'class': 'cbi-button', 'click': ui.hideModal }, [ _('Close') ]) ])
+		]);
+	},
+
+	// save(map, set): the settings of a page whose JSON map's section settings
+	// goes to its tool at once, not to UCI: set(get), where get(option) is an
+	// option's value, once the form holds them. An invalid field is said by the
+	// form's own dialog, a failure of set() as a button's.
+	save(map, set) {
+		return map.save().then(() => set((option) => map.data.get('json', 'settings', option)).catch(this.failed), () => false);
+	},
+
+	// footer(view): such a page's footer: Save & Apply alone, which runs the
+	// view's handleSaveApply(), as nothing is saved apart, reset or applied
+	// unchecked. It stands where LuCI's footer puts it.
+	footer(view) {
+		return E('div', { 'class': 'cbi-page-actions' }, [
+			E('button', {
+				'class': 'btn cbi-button cbi-button-apply important',
+				'click': ui.createHandlerFn(view, 'handleSaveApply')
+			}, [ _('Save & Apply') ])
 		]);
 	},
 

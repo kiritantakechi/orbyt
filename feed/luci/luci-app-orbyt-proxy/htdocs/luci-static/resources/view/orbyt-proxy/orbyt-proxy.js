@@ -1,9 +1,6 @@
 'use strict';
-'require dom';
 'require form';
-'require poll';
-'require rpc';
-'require ui';
+'require page';
 'require view';
 
 // Services → Proxy (proxy-page D1, D5): the proxy, whichever backend runs it:
@@ -12,14 +9,9 @@
 // the backend's; a start, a stop and a restart, an update of every
 // subscription, and the switch to the other backend; the start at boot. The
 // model comes from the configuration push alone (ops/config-push): the page
-// shows it and changes nothing of it. Each backend's own web UI is linked. The
-// page draws in LuCI's own widgets alone, in the order of the image's other
-// pages: its state, kept current, then its operations, then its settings.
+// shows it and changes nothing of it. Each backend's own web UI is linked.
 
-// The backend's operations the page calls, each a function that takes its
-// parameters in their order: call.use(backend). A call that rpcd refuses or
-// that gets no answer in time fails; it answers nothing.
-const call = Object.fromEntries(Object.entries({
+const call = page.operations('luci.orbyt-proxy', {
 	status: [],
 	start: [],
 	stop: [],
@@ -28,155 +20,13 @@ const call = Object.fromEntries(Object.entries({
 	disable: [],
 	update: [],
 	use: [ 'backend' ]
-}).map(([ method, params ]) => [ method, rpc.declare({ object: 'luci.orbyt-proxy', method, params, reject: true }) ]));
-
-const FAILURES = {
+}, {
 	busy: _('The proxy is busy with another operation; try again once it is done.'),
 	backend: _('There is no such backend.'),
 	not_installed: _('This router does not have that backend.'),
 	enable: _('The backend could not be set to start at boot.'),
 	disable: _('The backend could not be kept from starting at boot.')
-};
-
-// Seconds between two readings of the state.
-const INTERVAL = 5;
-// A section of the form map that draws the state with a function of its own,
-// draw(state), and draws it again with each state that differs from the last.
-const Panel = form.AbstractSection.extend({
-	__init__(map, title, draw) {
-		this.super('__init__', [ map, 'panel', title ]);
-		this.draw = draw;
-		this.state = null;
-		this.drawn = null;
-		this.node = null;
-	},
-
-	cfgsections() {
-		return [];
-	},
-
-	contents() {
-		return [ E('h3', {}, [ this.title ]), ...[ this.draw(this.state) ].flat() ];
-	},
-
-	update(state) {
-		const read = JSON.stringify(state);
-
-		// A state that reads as the one drawn leaves the panel as it is: what
-		// is selected in it stays, and so does a button whose operation runs.
-		if (read == this.drawn)
-			return;
-
-		this.drawn = read;
-		this.state = state;
-
-		if (this.node)
-			dom.content(this.node, this.contents());
-	},
-
-	render() {
-		this.node = E('div', { 'class': 'cbi-section' }, this.contents());
-
-		return this.node;
-	}
 });
-
-// label(tone, text): a state in the theme's tone for what it means: success,
-// notice, warning or important; none for a neutral one.
-function label(tone, text) {
-	return E('span', { 'class': `label ${tone}` }, [ text ]);
-}
-
-// rows(rows): a table of names and their values, as Status → Overview draws
-// one; a row whose value is null is left out.
-function rows(rows) {
-	return E('table', { 'class': 'table' }, rows.filter((row) => row[1] != null).map((row) => E('tr', { 'class': 'tr' }, [
-		E('td', { 'class': 'td left', 'width': '33%' }, [ row[0] ]),
-		E('td', { 'class': 'td left' }, [ row[1] ])
-	])));
-}
-
-// table(titles, rows, empty): a table of rows under their columns' titles,
-// stacked on a phone; empty is said where there is no row.
-function table(titles, rows, empty) {
-	return E('table', { 'class': 'table cbi-section-table' }, [
-		E('tr', { 'class': 'tr table-titles' }, titles.map((title) => E('th', { 'class': 'th' }, [ title ]))),
-		...(rows.length ? rows.map((row) => E('tr', { 'class': 'tr cbi-section-table-row' }, row.map((cell, i) =>
-			E('td', { 'class': 'td', 'data-title': titles[i] }, [ cell ])))) : [
-			E('tr', { 'class': 'tr placeholder' }, [ E('td', { 'class': 'td' }, [ E('em', {}, [ empty ]) ]) ])
-		])
-	]);
-}
-
-// list(items): items one under the other; a dash for none.
-function list(items) {
-	return items?.length ? E('div', {}, items.flatMap((item, i) => i ? [ E('br'), item ] : [ item ])) : '-';
-}
-
-// messages(title, lines): the last lines of a part of the proxy in the system
-// log, the panel's whole width under its state; nothing when there are none.
-function messages(title, lines) {
-	return lines?.length ? E('div', {}, [
-		E('h4', {}, [ title ]),
-		E('pre', { 'class': 'command-output' }, [ lines.join('\n') ])
-	]) : '';
-}
-
-// field(title, contents, description): a title and what it names, as LuCI's
-// form draws an option: an operation's buttons.
-function field(title, contents, description) {
-	return E('div', { 'class': 'cbi-value' }, [
-		E('label', { 'class': 'cbi-value-title' }, [ title ]),
-		E('div', { 'class': 'cbi-value-field' }, [
-			contents,
-			description ? E('div', { 'class': 'cbi-value-description' }, [ description ]) : ''
-		])
-	]);
-}
-
-// failed(error): say that an operation's call failed, as done() says the
-// failure an operation answered, with what the call said.
-function failed(error) {
-	ui.addNotification(null, [
-		E('p', {}, [ _('The operation failed.') ]),
-		E('pre', {}, [ error.message ])
-	], 'danger');
-}
-
-// button(role, text, handle, disabled): a button of LuCI's role (action,
-// positive, negative) that shows its spinner while handle() runs, and says a
-// call of it that failed.
-function button(role, text, handle, disabled) {
-	return E('button', {
-		'class': `cbi-button cbi-button-${role}`,
-		'disabled': disabled ? '' : null,
-		'click': ui.createHandlerFn(null, () => Promise.resolve(handle()).catch(failed))
-	}, [ text ]);
-}
-
-// done(result, success): what an operation answered: its failure as a
-// notification, said as FAILURES names it, with what the command said; its
-// success as a short one.
-function done(result, success) {
-	if (result?.error) {
-		ui.addNotification(null, [
-			E('p', {}, [ FAILURES[result.error] ?? _('The operation failed.') ]),
-			result.output ? E('pre', {}, [ result.output ]) : ''
-		], 'danger');
-
-		return false;
-	}
-
-	ui.addTimeLimitedNotification(null, E('p', {}, [ success ]), 5000, 'info');
-
-	return true;
-}
-
-// time(seconds): a time in seconds since the epoch as the browser writes it;
-// null for none.
-function time(seconds) {
-	return seconds > 0 ? new Date(seconds * 1000).toLocaleString() : null;
-}
 
 // other(state): the backend the switch would move the proxy to.
 function other(state) {
@@ -194,26 +44,26 @@ function proxy(state) {
 	const service = selected(state);
 
 	if (state.busy)
-		return label('notice', _('Working…'));
+		return page.label('busy', _('Working…'));
 
 	if (!service.installed)
-		return label('important', _('%s is not installed').format(state.backend));
+		return page.label('bad', _('%s is not installed').format(state.backend));
 
 	if (service.running)
-		return state.holds ? label('success', _('Proxying')) : label('notice', _('Starting'));
+		return state.holds ? page.label('good', _('Proxying')) : page.label('busy', _('Starting'));
 
-	return service.enabled ? label('important', _('Not running')) : label('', _('Off: the traffic goes direct'));
+	return service.enabled ? page.label('bad', _('Not running')) : page.label('', _('Off: the traffic goes direct'));
 }
 
 // model(state): the model, as its subscriptions and nodes count it, or why it
 // counts none.
 function model(state) {
 	if (!state.engine)
-		return label('important', _('orbyt-proxy did not answer'));
+		return page.label('bad', _('orbyt-proxy did not answer'));
 
 	if (state.model.error)
 		return E('span', {}, [
-			label('important', _('Not usable')), ' ', state.model.error, E('br'),
+			page.label('bad', _('Not usable')), ' ', state.model.error, E('br'),
 			E('small', {}, [ _('orbyt-proxy check, over SSH, says why.') ])
 		]);
 
@@ -223,7 +73,7 @@ function model(state) {
 
 // leftOut(nodes): the nodes a backend cannot dial, each with why.
 function leftOut(nodes) {
-	return list(nodes.map((node) => E('span', {}, [ E('strong', {}, [ node.node ]), ': ', node.reason ])));
+	return page.list(nodes.map((node) => E('span', {}, [ E('strong', {}, [ node.node ]), ': ', node.reason ])));
 }
 
 // address(listen): the host and the port of the API's listener.
@@ -243,10 +93,8 @@ function webUi(state) {
 	if (!api?.web_ui)
 		return null;
 
-	const link = (url) => E('a', { 'href': url, 'target': '_blank', 'rel': 'noreferrer' }, [ url ]);
-
 	if (api.hosts.length)
-		return link(`https://${api.hosts[0]}${api.web_ui}`);
+		return page.link(`https://${api.hosts[0]}${api.web_ui}`);
 
 	const listen = address(api.listen);
 
@@ -260,40 +108,40 @@ function webUi(state) {
 		return E('span', {}, [
 			_('The API listens on the router\'s loopback alone; open it through an SSH tunnel:'), ' ',
 			E('code', {}, [ `ssh -L ${listen.port}:${bracketed(listen.host)}:${listen.port} root@${bracketed(browser)}` ]),
-			', ', link(`http://localhost:${listen.port}${api.web_ui}`)
+			', ', page.link(`http://localhost:${listen.port}${api.web_ui}`)
 		]);
 
 	const host = listen.host == '0.0.0.0' || listen.host == '::' ? browser : listen.host;
 
-	return link(`http://${bracketed(host)}:${listen.port}${api.web_ui}`);
+	return page.link(`http://${bracketed(host)}:${listen.port}${api.web_ui}`);
 }
 
 // subscriptions(state): each subscription as the router holds it.
 function subscriptions(state) {
 	const found = state.model?.subscriptions ?? [];
 
-	return table([ _('Subscription'), _('Nodes'), _('Fetched'), _('Next fetch') ], found.map((subscription) => [
+	return page.table([ _('Subscription'), _('Nodes'), _('Fetched'), _('Next fetch') ], found.map((subscription) => [
 		E('strong', {}, [ subscription.name ]),
 		String(subscription.nodes),
-		time(subscription.fetched) ?? _('Not yet'),
-		subscription.due ? _('At the next update') : time(subscription.fetched + subscription.interval)
+		page.time(subscription.fetched) ?? _('Not yet'),
+		subscription.due ? _('At the next update') : page.time(subscription.fetched + subscription.interval)
 	]), state.model?.error ? _('The model is not usable.') : _('The model has no subscription.'));
 }
 
 function handleStart() {
-	return call.start().then((result) => done(result, _('The backend is starting.')));
+	return call.start().then(() => page.done(_('The backend is starting.')));
 }
 
 function handleStop() {
-	return call.stop().then((result) => done(result, _('The backend is stopping; the traffic goes direct.')));
+	return call.stop().then(() => page.done(_('The backend is stopping; the traffic goes direct.')));
 }
 
 function handleRestart() {
-	return call.restart().then((result) => done(result, _('The backend is restarting.')));
+	return call.restart().then(() => page.done(_('The backend is restarting.')));
 }
 
 function handleUpdate() {
-	return call.update().then((result) => done(result, _('Every subscription is being fetched; this page shows when.')));
+	return call.update().then(() => page.done(_('Every subscription is being fetched; this page shows when.')));
 }
 
 // The switch asks first: the proxy's connections end, and the other backend
@@ -301,28 +149,16 @@ function handleUpdate() {
 function handleSwitch(state) {
 	const to = other(state);
 	const left = state.model?.left_out?.[to.name] ?? [];
-	const on = selected(state).enabled;
-	const go = E('button', {
-		'class': 'cbi-button cbi-button-action important',
-		'click': () => {
-			ui.hideModal();
 
-			return call.use(to.name).then((result) => done(result, _('The proxy is switching to %s.').format(to.name)), failed);
-		}
-	}, [ _('Switch now') ]);
-
-	ui.showModal(_('Switch the proxy to %s?').format(to.name), [
-		E('p', {}, [ on
+	page.dialog('action', _('Switch the proxy to %s?').format(to.name), [
+		E('p', {}, [ selected(state).enabled
 			? _('The model is rendered for %s and checked first. Then %s stops and %s starts: the connections through the proxy end, and direct traffic goes on.').format(to.name, state.backend, to.name)
 			: _('The model is rendered for %s and checked first. The proxy is off, and stays off until it starts.').format(to.name) ]),
 		left.length ? E('div', {}, [
 			E('p', {}, [ _('%s cannot dial %d of the nodes, which it leaves out:').format(to.name, left.length) ]),
 			leftOut(left)
-		]) : '',
-		E('div', { 'class': 'right' }, [
-			E('button', { 'class': 'cbi-button', 'click': ui.hideModal }, [ _('Cancel') ]), ' ', go
-		])
-	]);
+		]) : ''
+	], _('Switch now'), () => call.use(to.name).then(() => page.done(_('The proxy is switching to %s.').format(to.name))));
 }
 
 return view.extend({
@@ -336,41 +172,39 @@ return view.extend({
 		}, _('Proxy'),
 			_('The proxy sends the traffic of the LAN, the containers, the tailnet and the router itself by its rules, through sing-box or honk, and the router\'s lifelines direct. Its model, the subscriptions, nodes, groups and rules, comes from the configuration push; this page shows it, runs the proxy and switches it between the backends.'));
 
-		const shown = m.section(Panel, _('State'), (state) => [
-			rows([
+		const shown = m.section(page.Panel, _('State'), (state) => [
+			page.rows([
 				[ _('Proxy'), proxy(state) ],
 				[ _('Backend'), state.backend ],
 				[ _('Proxy model'), model(state) ],
 				[ _('Nodes left out'), state.model?.left_out ? leftOut(state.model.left_out[state.backend] ?? []) : null ],
 				[ _('Web UI'), webUi(state) ]
 			]),
-			messages(_('Recent messages'), state.log),
-			messages(_('Recent messages of %s').format(state.backend), state.backend_log)
+			page.messages(state.log),
+			page.messages(state.backend_log, _('Recent messages of %s').format(state.backend))
 		]);
 
-		const listed = m.section(Panel, _('Subscriptions'), (state) => [ subscriptions(state) ]);
+		const listed = m.section(page.Panel, _('Subscriptions'), (state) => [ subscriptions(state) ]);
 
-		const operations = m.section(Panel, _('Operations'), (state) => {
+		const operations = m.section(page.Panel, _('Operations'), (state) => {
 			const service = selected(state), to = other(state);
 
 			return [
-				field(_('Service'), E('span', {}, [
-					button('positive', _('Start'), handleStart, state.busy || !service.installed || service.running), ' ',
-					button('negative', _('Stop'), handleStop, state.busy || !service.running), ' ',
-					button('action', _('Restart'), handleRestart, state.busy || !service.running)
-				]), _('Stopped, the backend takes nothing and the traffic goes direct, until it starts again or the router boots.')),
-				field(_('Subscriptions'), button('action', _('Update now'), handleUpdate, state.busy || !state.model?.subscriptions?.length),
-					_('Fetches every subscription anew, keeping the last good copy of one that fails, and applies what changed. The router does so every hour for the subscriptions that are due.')),
-				field(_('Backend'), button('action', _('Switch to %s…').format(to.name), () => handleSwitch(state),
-					state.busy || !to.installed),
-				to.installed ? _('Runs the proxy on the other backend from now on, after a reboot too.') : _('This router does not have %s.').format(to.name))
+				page.action(_('Service'), [
+					page.button('positive', _('Start'), handleStart, state.busy || !service.installed || service.running),
+					page.button('negative', _('Stop'), handleStop, state.busy || !service.running),
+					page.button('action', _('Restart'), handleRestart, state.busy || !service.running)
+				], _('Stopped, the backend takes nothing and the traffic goes direct, until it starts again or the router boots.')),
+				page.action(_('Subscriptions'), [
+					page.button('action', _('Update now'), handleUpdate, state.busy || !state.model?.subscriptions?.length)
+				], _('Fetches every subscription anew, keeping the last good copy of one that fails, and applies what changed. The router does so every hour for the subscriptions that are due.')),
+				page.action(_('Backend'), [
+					page.button('action', _('Switch to %s…').format(to.name), () => handleSwitch(state), state.busy || !to.installed)
+				], to.installed ? _('Runs the proxy on the other backend from now on, after a reboot too.') : _('This router does not have %s.').format(to.name))
 			];
 		});
 
-		const panels = [ shown, listed, operations ];
-
-		panels.forEach((panel) => panel.update(state));
-		poll.add(() => call.status().then((now) => panels.forEach((panel) => panel.update(now))), INTERVAL);
+		page.follow(call.status, [ shown, listed, operations ], state);
 
 		const s = m.section(form.NamedSection, 'settings', 'settings', _('Settings'));
 
@@ -381,25 +215,14 @@ return view.extend({
 		return m.render();
 	},
 
-	// Save & Apply alone: the setting goes to the backend's service at once,
-	// not to UCI, so nothing is saved apart, reset or applied unchecked. It
-	// stands where LuCI's footer puts it.
 	addFooter() {
-		return E('div', { 'class': 'cbi-page-actions' }, [
-			E('button', {
-				'class': 'btn cbi-button cbi-button-apply important',
-				'click': ui.createHandlerFn(this, 'handleSaveApply')
-			}, [ _('Save & Apply') ])
-		]);
+		return page.footer(this);
 	},
 
-	// The start at boot through the backend's service, once the form holds it.
+	// The start at boot through the backend's service.
 	handleSaveApply() {
-		return this.map.save().then(() => {
-			const enabled = this.map.data.get('json', 'settings', 'enabled') == '1';
-
-			return (enabled ? call.enable() : call.disable())
-				.then((result) => done(result, enabled ? _('The proxy starts at boot.') : _('The proxy no longer starts at boot.')), failed);
-		}, () => false);
+		return page.save(this.map, (get) => get('enabled') == '1'
+			? call.enable().then(() => page.done(_('The proxy starts at boot.')))
+			: call.disable().then(() => page.done(_('The proxy no longer starts at boot.'))));
 	}
 });

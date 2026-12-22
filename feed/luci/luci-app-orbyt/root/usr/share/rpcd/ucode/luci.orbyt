@@ -11,90 +11,14 @@
 // through the state it reads.
 'use strict';
 
-import { access, glob, lsdir, open, popen, readfile, readlink, stat, statvfs } from 'fs';
+import { access, glob, lsdir, open, readfile, readlink, stat, statvfs } from 'fs';
+import { answered, detached, guarded, logged, output, parsed, processes, quoted, run } from 'luci.page';
 import { cursor } from 'uci';
 
 // The system log's lines a page shows of a tool.
 const LOG_LINES = 5;
 // A Pod's, a release's or a snapshot's name: a plain file name.
 const NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
-
-// --- What every page uses
-
-// quoted(word): a word for the shell, in single quotes.
-function quoted(word) {
-	return `'${replace(word, "'", "'\\''")}'`;
-}
-
-// run(command): a command line's exit status and its output, both streams.
-function run(command) {
-	let process = popen(`${command} 2>&1`);
-	let output = process?.read('all') ?? '';
-	let status = process?.close() ?? -1;
-
-	return { status, output: trim(output) };
-}
-
-// output(command): what a command prints on its standard output alone, its
-// diagnostics left out: the JSON a tool prints, which a warning would break.
-function output(command) {
-	let process = popen(`${command} 2>/dev/null`);
-	let text = process?.read('all') ?? '';
-
-	process?.close();
-
-	return text;
-}
-
-// detached(command, tag): start a command that outlives the call, without
-// input, its output to the system log under the tag.
-function detached(command, tag) {
-	system(`( ${command} ) </dev/null 2>&1 | logger -t ${tag} >/dev/null 2>&1 &`);
-}
-
-// answered(found, failure): an operation's answer to a command it ran: ok when
-// the command succeeded, otherwise the failure, with what the command said.
-function answered(found, failure) {
-	return found.status == 0 ? { ok: true } : { error: failure, output: found.output };
-}
-
-// parsed(text): a JSON value, or null for text that is none.
-function parsed(text) {
-	try {
-		return json(text);
-	}
-	catch (e) {
-		return null;
-	}
-}
-
-// active(program, argument): whether a process runs the program (a binary or
-// a script, by its file name), with the argument after it when one is given.
-function active(program, argument) {
-	for (let path in glob('/proc/[0-9]*/cmdline')) {
-		let words = split(rtrim(readfile(path) ?? '', '\0'), '\0');
-
-		for (let i = 0; i < length(words) && i < 2; i++) {
-			let named = words[i] == program || substr(words[i], -length(program) - 1) == `/${program}`;
-
-			if (named && (argument == null || words[i + 1] == argument))
-				return true;
-		}
-	}
-
-	return false;
-}
-
-// logged(...tags): the system log's last lines that the tools wrote, by their
-// tags; blank ones left out. logread picks them out of logd's buffer in memory
-// (1 MiB, 90-orbyt-defaults), in its own pattern's grammar, POSIX's basic
-// one: a line the buffer has rolled past is not among them.
-function logged(...tags) {
-	let mine = `^\\(${join('\\|', tags)}\\)\\(\\[[0-9]*\\]\\)\\{0,1\\}: .*[^[:space:]]`;
-	let lines = filter(split(run(`logread -e ${quoted(mine)}`).output, '\n'), length);
-
-	return slice(lines, -LOG_LINES);
-}
 
 // --- The data disk, which the releases, the snapshots and the Pods need
 
@@ -122,9 +46,7 @@ function mounted() {
 // mounted: the releases and the Pods' declarations are on it, and podman
 // anywhere else would make its storage on the boot disk.
 function on_disk(operation) {
-	let call = operation.call;
-
-	return { ...operation, call: (request) => mounted() ? call(request) : { error: 'unmounted' } };
+	return guarded(() => mounted() ? null : { error: 'unmounted' }, operation);
 }
 
 // filesystems(): the filesystems block finds, by device: type, label and
@@ -185,20 +107,20 @@ function disk_busy() {
 	return file != null && !free;
 }
 
-// disk_refused(disk): the failure of a set-up or a take-in of the disk while a
-// data disk is mounted, while it is not one of the USB disks, or while another
-// runs; null when it may go on. orbyt-data checks all three again.
-function disk_refused(disk) {
-	if (mounted())
-		return { error: 'mounted' };
+// off_disk(operation): an operation that sets up or takes in the disk its
+// request names, refused while a data disk is mounted, while the disk is not
+// one of the USB disks, and while another such operation runs. orbyt-data
+// checks all three again.
+function off_disk(operation) {
+	return guarded((request) => {
+		if (mounted())
+			return { error: 'mounted' };
 
-	if (!(disk in map(usb_disks(), (fields) => fields[0])))
-		return { error: 'disk' };
+		if (!(request.args.device in map(usb_disks(), (fields) => fields[0])))
+			return { error: 'disk' };
 
-	if (disk_busy())
-		return { error: 'running' };
-
-	return null;
+		return disk_busy() ? { error: 'running' } : null;
+	}, operation);
 }
 
 // --- The releases
@@ -247,6 +169,11 @@ function current() {
 	return found ? replace(found, /^releases\//, '') : null;
 }
 
+// syncing(): whether a sync runs.
+function syncing() {
+	return length(processes('orbyt-sync')) > 0;
+}
+
 // --- The Pods, which podman runs only while the data disk is mounted:
 // anywhere else it would make its storage on the boot disk
 
@@ -257,6 +184,11 @@ const POD_LOG_BYTES = 65536;
 // declared(): the Pods declared on the data disk, by name.
 function declared() {
 	return sort(map(glob(`${PODS}/*.yaml`), (path) => substr(path, length(PODS) + 1, -5)));
+}
+
+// applying(): whether the declarations are being played.
+function applying() {
+	return length(processes('orbyt-containers', 'apply')) > 0;
 }
 
 // podman_pods(): the Pods podman knows, as it lists them.
@@ -336,9 +268,7 @@ function pod_command(command) {
 			if (!pod_declared(name) && !pod_known(name))
 				return { error: 'pod' };
 
-			detached(`podman pod ${command} ${quoted(name)} >/dev/null`, 'orbyt-containers');
-
-			return { ok: true };
+			return detached(`podman pod ${command} ${quoted(name)} >/dev/null`, 'orbyt-containers');
 		}
 	});
 }
@@ -351,7 +281,7 @@ const methods = {
 			let found = run('orbyt-slot status --json');
 			let state = found.status == 0 ? parsed(found.output) : null;
 
-			return state ? { ...state, log: logged('orbyt-slot') } : { error: 'slots', output: found.output };
+			return state ? { ...state, log: logged(LOG_LINES, 'orbyt-slot') } : { unreadable: found.output };
 		}
 	},
 
@@ -363,9 +293,7 @@ const methods = {
 				return { error: 'unknown' };
 
 			// A moment for the answer to leave before the reboot.
-			detached('sleep 1; orbyt-slot switch', 'orbyt-slot');
-
-			return { ok: true };
+			return detached('sleep 1; orbyt-slot switch', 'orbyt-slot');
 		}
 	},
 
@@ -380,9 +308,9 @@ const methods = {
 				device: device(),
 				channel: cursor().get('orbyt-sync', 'main', 'channel'),
 				mounted: mounted() != null,
-				syncing: active('orbyt-sync'),
+				syncing: syncing(),
 				synced: access(SYNC_LOCK),
-				log: logged('orbyt-sync', 'orbyt-update'),
+				log: logged(LOG_LINES, 'orbyt-sync', 'orbyt-update'),
 				current: null,
 				releases: []
 			};
@@ -399,22 +327,13 @@ const methods = {
 	},
 
 	release_sync: on_disk({
-		call: function() {
-			if (active('orbyt-sync'))
-				return { error: 'running' };
-
-			detached('orbyt-sync', 'orbyt-sync');
-
-			return { ok: true };
-		}
+		call: () => syncing() ? { error: 'running' } : detached('orbyt-sync', 'orbyt-sync')
 	}),
 
 	// orbyt-update passes its options to sysupgrade: with -T, it checks the
 	// image the upgrade would write, as the upgrade checks it.
 	release_check: on_disk({
-		call: function() {
-			return current() ? answered(run('orbyt-update -T'), 'check') : { error: 'none' };
-		}
+		call: () => current() ? answered(run('orbyt-update -T'), 'check') : { error: 'none' }
 	}),
 
 	release_upgrade: on_disk({
@@ -425,9 +344,7 @@ const methods = {
 
 			// orbyt-update writes the image its signed manifest names, and
 			// never forces it; -n starts the new slot without the settings.
-			detached(`sleep 1; orbyt-update${request.args.keep === false ? ' -n' : ''}`, 'orbyt-update');
-
-			return { ok: true };
+			return detached(`sleep 1; orbyt-update${request.args.keep === false ? ' -n' : ''}`, 'orbyt-update');
 		}
 	}),
 
@@ -441,7 +358,7 @@ const methods = {
 				device: data,
 				uuid: cursor().get('fstab', 'orbytdata', 'uuid'),
 				busy: disk_busy(),
-				log: logged('orbyt-data'),
+				log: logged(LOG_LINES, 'orbyt-data'),
 				subvolumes: [],
 				snapshots: {},
 				disks: disks(data)
@@ -464,45 +381,27 @@ const methods = {
 	},
 
 	disk_snapshot: on_disk({
-		call: function() {
-			return answered(run('orbyt-snap now'), 'snapshot');
-		}
+		call: () => answered(run('orbyt-snap now'), 'snapshot')
 	}),
 
-	disk_init: {
+	disk_init: off_disk({
 		args: { device: '', confirm: '' },
 		call: function(request) {
-			let disk = request.args.device;
-			let refused = disk_refused(disk);
-
-			if (refused)
-				return refused;
+			let disk = request.args.device, typed = request.args.confirm;
 
 			// The name typed again, as orbyt-data init asks for it (web-pages
 			// D7); orbyt-data checks it once more.
-			if (request.args.confirm !== disk)
+			if (typed !== disk)
 				return { error: 'confirm' };
 
-			detached(`printf '%s\\n' ${quoted(request.args.confirm)} | orbyt-data init ${quoted(disk)}`, 'orbyt-data');
-
-			return { ok: true };
+			return detached(`printf '%s\\n' ${quoted(typed)} | orbyt-data init ${quoted(disk)}`, 'orbyt-data');
 		}
-	},
+	}),
 
-	disk_adopt: {
+	disk_adopt: off_disk({
 		args: { device: '' },
-		call: function(request) {
-			let disk = request.args.device;
-			let refused = disk_refused(disk);
-
-			if (refused)
-				return refused;
-
-			detached(`orbyt-data adopt ${quoted(disk)}`, 'orbyt-data');
-
-			return { ok: true };
-		}
-	},
+		call: (request) => detached(`orbyt-data adopt ${quoted(request.args.device)}`, 'orbyt-data')
+	}),
 
 	// Services → Containers: the Pods; a Pod started, stopped or restarted, its
 	// logs and its declaration; the declarations played again.
@@ -513,8 +412,8 @@ const methods = {
 
 			return {
 				mounted: true,
-				applying: active('orbyt-containers', 'apply'),
-				log: logged('orbyt-containers'),
+				applying: applying(),
+				log: logged(LOG_LINES, 'orbyt-containers'),
 				pods: pods_listed()
 			};
 		}
@@ -554,14 +453,7 @@ const methods = {
 	}),
 
 	pods_apply: on_disk({
-		call: function() {
-			if (active('orbyt-containers', 'apply'))
-				return { error: 'running' };
-
-			detached('orbyt-containers apply', 'orbyt-containers');
-
-			return { ok: true };
-		}
+		call: () => applying() ? { error: 'running' } : detached('orbyt-containers apply', 'orbyt-containers')
 	})
 };
 

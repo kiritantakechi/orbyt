@@ -1,19 +1,12 @@
 'use strict';
 'require form';
 'require view';
-'require orbyt.page as page';
+'require page';
 
 // System → Release updates (web-pages D5): the running system and the sync,
 // then the releases the local repository on the data disk keeps; a sync now,
 // an upgrade to the current release; the channel and how many releases to
 // keep.
-
-const call = page.operations({
-	releases: [],
-	release_sync: [],
-	release_check: [],
-	release_upgrade: [ 'keep' ]
-});
 
 // Where the router answers after an upgrade without its settings: the image's
 // LAN address and its name there (config/system.seed, 90-orbyt-defaults).
@@ -26,26 +19,28 @@ const FAILURES = {
 	check: _('The upgrade image did not pass its check; nothing was written.')
 };
 
+const call = page.operations('luci.orbyt', {
+	releases: [],
+	release_sync: [],
+	release_check: [],
+	release_upgrade: [ 'keep' ]
+}, FAILURES);
+
 function handleSync() {
-	return call.release_sync().then((result) => page.done(result, _('The sync has started.'), FAILURES));
+	return call.release_sync().then(() => page.done(_('The sync has started.')));
 }
 
 function handleUpgrade(state) {
-	return call.release_check().then((checked) => {
-		if (!page.done(checked, null, FAILURES))
-			return;
-
+	return call.release_check().then(() => {
 		const keep = E('input', { 'type': 'checkbox', 'checked': '' });
 
 		page.ask(_('Upgrade to %s?').format(state.current), [
 			E('p', {}, [ _('The router writes release %s to the slot that is not running, then reboots into it on trial. The health check confirms it; if three boots in a row go unconfirmed, the router goes back to the running system.').format(state.current) ]),
 			E('p', {}, [ E('label', {}, [ keep, ' ', _('Keep the settings') ]) ]),
 			E('p', {}, [ _('Without them, the router comes back with the image\'s defaults, at %s.').format(DEFAULT_HOSTS[0]) ])
-		], _('Upgrade and reboot'), () => call.release_upgrade(keep.checked).then((result) => {
-			if (page.done(result, null, FAILURES))
-				page.rebooting(_('The router is writing the upgrade and will reboot. Do not power it off. This page reloads once it is back.'),
-					keep.checked ? [] : DEFAULT_HOSTS);
-		}));
+		], _('Upgrade and reboot'), () => call.release_upgrade(keep.checked).then(() =>
+			page.rebooting(_('The router is writing the upgrade and will reboot. Do not power it off. This page reloads once it is back.'),
+				keep.checked ? [] : DEFAULT_HOSTS)));
 	});
 }
 
@@ -67,7 +62,7 @@ return view.extend({
 		const m = new form.Map('orbyt-sync', _('Release updates'),
 			_('The router keeps the newest releases of its channel in a local repository on the data disk, synced daily through the proxy, and upgrades from it. Packages install from it as well.'));
 
-		const shown = m.section(page.Panel, _('State'), null, (state) => [
+		const shown = m.section(page.Panel, _('State'), (state) => [
 			page.rows([
 				[ _('Running system'), [ state.system.name, state.system.build ].filter((part) => part).join(' / ') ],
 				[ _('Device'), state.device ],
@@ -79,7 +74,7 @@ return view.extend({
 			page.messages(state.log)
 		]);
 
-		const kept = m.section(page.Panel, _('Local repository'), null, (state) => [
+		const kept = m.section(page.Panel, _('Local repository'), (state) => [
 			page.table([ _('Release'), _('Build'), _('Current since') ], state.mounted ? state.releases.map((release) => [
 				release.tag == state.current ? E('span', {}, [ E('strong', {}, [ release.tag ]), ' ', page.label('good', _('Current')) ]) : release.tag,
 				E('code', {}, [ release.commit?.substring(0, 12) ?? '-' ]),
@@ -87,7 +82,7 @@ return view.extend({
 			]) : [], state.mounted ? _('No release has been synced yet.') : FAILURES.unmounted)
 		]);
 
-		const operations = m.section(page.Panel, _('Operations'), null, (state) => [
+		const operations = m.section(page.Panel, _('Operations'), (state) => [
 			page.action(_('Sync'), [
 				page.button('action', _('Sync now'), handleSync, !state.mounted || state.syncing)
 			], _('Fetches the newest release of the channel and makes it current once its signature and files are verified, as the daily sync does.')),
