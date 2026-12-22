@@ -34,7 +34,7 @@ The "Check name" column in the table below uses the names that `scripts/check.sh
 
 The repository's own checks, `forbidden-patterns`, `skeleton`, `modules`, `order`, `board-schema` and `ucode`, are one command of the test harness's, `code-check <name>`, with a module for each in `tests/orbyt_tests/model/checks`, whose docstring says what it holds the code to; a new one is a module there and a line in its table.
 
-Files exempt from these rules, listed once, in `repo_files` (`scripts/lib/core.sh`), from which every check takes its files: `patches/` and `docs/upstream/` (upstream patches are kept verbatim), and `.agents/` and `.claude/` (tool-generated: OpenSpec's skills, which `.claude/skills` links to). editorconfig-checker also leaves out the lock files, which their tools write. OpenWrt package `Makefile`s mix tabs and two spaces by upstream convention, so their indent style is not checked.
+Files exempt from these rules, listed once, in `repo_files` (`scripts/lib/core.sh`), from which every check takes its files: `patches/` and `docs/upstream/` (upstream patches are kept verbatim), and `.agents/` and `.claude/` (tool-generated: OpenSpec's skills, which `.claude/skills` links to). editorconfig-checker also leaves out the lock files, which their tools write. OpenWrt package `Makefile`s, and the `.mk` files they include, mix tabs and two spaces by upstream convention, so their indent style is not checked.
 
 ## Script skeleton
 

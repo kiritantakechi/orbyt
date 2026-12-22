@@ -230,25 +230,33 @@ by = "2026-11-23, the load graph light and dark and the bandwidth graph light: t
 # with user networking and a 1 GiB USB disk, its luci-app-orbyt-pages replaced by
 # the files of 2026-12-02 (web-pages D9's Tailscale page), in Simplified Chinese.
 # On 2026-12-05 the same image, its kernel started by QEMU itself, took the three
-# apps of luci-apps in place of luci-app-orbyt-pages.
+# apps of luci-apps in place of luci-app-orbyt-pages; on 2026-12-22 the four apps
+# and the library of shared-parts, with stand-ins for the proxy's programs, which
+# that image lacks.
 
 [[scenario]]
 capability = "firmware/web-pages"
 requirement = "One order on every page"
 scenario = "The pages in a browser"
-by = "2026-12-02, the six pages and qosify's in the image's theme and in Bootstrap, light and dark, at 1280 and 375 pixels, the data disk away and then mounted: each page's state, operations and settings in that order (Tailscale's state, peers, operations, settings), no script error, no page wider than the window; the NAT's page showed einat stopped over SSH 3.4 s later and started again 3.3 s later; 2026-12-05, the three apps (luci-apps): the six pages in the image's theme, light and dark, at 1280 and 375 pixels, each in the same order, no script error, none wider than the window, Tailscale's and the NAT's at admin/vpn/tailscale and admin/network/einat; Tailscale's page logged the node in to a Headscale with an auth key, renamed it, disconnected and connected it and logged it out, each cancelled dialog changing nothing"
+by = "2026-12-02, the six pages and qosify's in the image's theme and in Bootstrap, light and dark, at 1280 and 375 pixels, the data disk away and then mounted: each page's state, operations and settings in that order (Tailscale's state, peers, operations, settings), no script error, no page wider than the window; the NAT's page showed einat stopped over SSH 3.4 s later and started again 3.3 s later; 2026-12-05, the three apps (luci-apps): the six pages in the image's theme, light and dark, at 1280 and 375 pixels, each in the same order, no script error, none wider than the window, Tailscale's and the NAT's at admin/vpn/tailscale and admin/network/einat; Tailscale's page logged the node in to a Headscale with an auth key, renamed it, disconnected and connected it and logged it out, each cancelled dialog changing nothing; 2026-12-22, the four apps on their library (shared-parts D1): the seven pages in the image's theme and in Bootstrap, light and dark, at 1280 and 375 pixels, each in the same order, no script error, none wider than the window; the NAT's page showed einat stopped over SSH after 2.9 s and started again after 4.1 s, the proxy's a line of the engine's log after 3.4 s"
 
 [[scenario]]
 capability = "firmware/web-pages"
 requirement = "Asked before what cannot be undone"
 scenario = "Asked first"
-by = "2026-12-02, the erase of the USB disk, the switch to slot B and the upgrade to the current release (the dev image's unsigned upgrade image let through sysupgrade -T alone, by a stand-in) each opened its dialog, the erase's button enabled only once /dev/sda was typed; each cancelled, then: the U-Boot environment unchanged, the router not rebooted, the disk without a filesystem, orbyt-update never in the log"
+by = "2026-12-02, the erase of the USB disk, the switch to slot B and the upgrade to the current release (the dev image's unsigned upgrade image let through sysupgrade -T alone, by a stand-in) each opened its dialog, the erase's button enabled only once /dev/sda was typed; each cancelled, then: the U-Boot environment unchanged, the router not rebooted, the disk without a filesystem, orbyt-update never in the log; 2026-12-22, the same three on the apps' library, each cancelled, then: the router not rebooted, the disk without a filesystem, orbyt-update not run"
+
+[[scenario]]
+capability = "firmware/web-pages"
+requirement = "A failed operation says so"
+scenario = "An operation that fails"
+by = "2026-12-22: Take snapshots now without orbyt-snap on the router showed 'The snapshots could not be taken.' with 'sh: line 0: orbyt-snap: not found'; with rpcd stopped, 'The operation failed.' with the call's 'Object not found'"
 
 [[scenario]]
 capability = "firmware/web-pages"
 requirement = "A reboot followed"
 scenario = "A reboot that does not come"
-by = "2026-12-02, the files after the review, orbyt-update replaced by a stand-in that passed -T and ended with a message before any write: the upgrade without the settings confirmed in its dialog, which named 10.0.0.1 as the address without them; the modal waited, then 181 s after the confirmation closed under the notification that the router did not reboot, and the state's recent messages held the stand-in's line; the router's uptime unbroken"
+by = "2026-12-02, the files after the review, orbyt-update replaced by a stand-in that passed -T and ended with a message before any write: the upgrade without the settings confirmed in its dialog, which named 10.0.0.1 as the address without them; the modal waited, then 181 s after the confirmation closed under the notification that the router did not reboot, and the state's recent messages held the stand-in's line; the router's uptime unbroken; 2026-12-22, the same on the apps' library, the notification again 181 s after the confirmation"
 
 [[scenario]]
 capability = "network/nat"
