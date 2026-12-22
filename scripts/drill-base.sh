@@ -16,8 +16,11 @@ set -eu
 . "$(dirname -- "$0")/lib/core.sh"
 use boards github manifest
 
-board=${1:-}
-[ -n "${board}" ] || die "usage: drill-base <board>"
+# The factory image's path in a build's manifest.
+FACTORY='^targets/[^/]+-factory\.img\.gz$'
+
+[ "$#" -eq 1 ] || usage
+board=$1
 
 workdir_tree >/dev/null
 device=$(board_field "${board}" .device)
@@ -45,14 +48,13 @@ if [ -n "${tag}" ] &&
 	gh release download "${tag}" --repo "${repository}" --pattern "${manifest}" --dir "${scratch}" ||
 		die "cannot download ${manifest} of ${tag}"
 	manifest_files_check "${scratch}/${manifest}"
-	manifest_checksums "${scratch}/${manifest}" '^targets/[^/]+-factory\.img\.gz$' >"${scratch}/factory.sha256"
+	manifest_checksums "${scratch}/${manifest}" "${FACTORY}" >"${scratch}/factory.sha256"
 	images=$(wc -l <"${scratch}/factory.sha256")
 	[ "${images}" -eq 1 ] || die "${manifest} of ${tag} does not name one factory image"
 	read -r _ image <"${scratch}/factory.sha256"
 	gh release download "${tag}" --repo "${repository}" --pattern "${image#targets/}" \
 		--dir "${base}/targets" || die "cannot download ${image#targets/} of ${tag}"
-	(cd "${base}" && sha256sum --check --quiet --strict "${scratch}/factory.sha256") ||
-		die "${image#targets/} of ${tag} does not match ${manifest}"
+	manifest_verify "${scratch}/${manifest}" "${base}" "${FACTORY}"
 	built="${scratch}/${manifest}"
 	info "drill base: ${tag}, the latest stable release"
 else

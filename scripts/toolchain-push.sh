@@ -13,11 +13,11 @@ use registry
 ARTIFACT_TYPE=application/vnd.orbyt.toolchain.v1
 LAYER_TYPE=application/vnd.orbyt.toolchain.archive.v1.tar+zstd
 
-[ "$#" -eq 2 ] || die "usage: toolchain-push <key> <archive.tar.zst>"
+[ "$#" -eq 2 ] || usage
 key=$1
 archive=$2
 [ -f "${archive}" ] || die "archive not found: ${archive}"
-[ -n "${GH_TOKEN:-}" ] && [ -n "${GITHUB_ACTOR:-}" ] || die "GH_TOKEN and GITHUB_ACTOR must be set"
+: "${GH_TOKEN:?must be set}" "${GITHUB_ACTOR:?must be set}"
 reference=$(registry_reference "${key}")
 repository=$(github_repository)
 name=$(registry_archive)

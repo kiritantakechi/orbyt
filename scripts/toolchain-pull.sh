@@ -15,7 +15,7 @@ use registry
 SIGNER=.github/workflows/build.yml
 SOURCE_REF=refs/heads/main
 
-[ "$#" -eq 2 ] || die "usage: toolchain-pull <key> <archive.tar.zst>"
+[ "$#" -eq 2 ] || usage
 key=$1
 archive=$2
 reference=$(registry_reference "${key}")

@@ -3,6 +3,7 @@
 # Usage: use cache   (POSIX sh; sourced)
 # shellcheck shell=sh
 : "${REPO_DIR:?load scripts/lib/core.sh first}"
+use tree
 
 # ccache_run <tree> <args>: the ccache that OpenWrt builds (tools/ccache), on the
 # cache the tree links to, when the configuration selects it (CONFIG_CCACHE);
@@ -10,7 +11,7 @@
 # built it. OpenWrt prints the cache's statistics after a build itself, but only
 # into its silenced output.
 ccache_run() (
-	[ -d "$1" ] || die "ccache_run: no build tree at $1"
+	require_tree "$1"
 	tree=$1
 	shift
 	grep -qx 'CONFIG_CCACHE=y' "${tree}/.config" || exit 0
@@ -23,7 +24,7 @@ ccache_run() (
 # packages use it (CONFIG_RUST_SCCACHE); nothing when they do not, and a failure
 # when they do and the environment has no sccache.
 sccache_run() (
-	[ -d "$1" ] || die "sccache_run: no build tree at $1"
+	require_tree "$1"
 	tree=$1
 	shift
 	grep -qx 'CONFIG_RUST_SCCACHE=y' "${tree}/.config" || exit 0
@@ -33,7 +34,7 @@ sccache_run() (
 
 # go_cache_entries <tree>: how many entries Go's build cache holds.
 go_cache_entries() (
-	[ -d "$1" ] || die "go_cache_entries: no build tree at $1"
+	require_tree "$1"
 	cache="$1/tmp/go-build"
 	[ -d "${cache}/" ] || {
 		echo 0
@@ -48,7 +49,7 @@ go_cache_entries() (
 # an action it ran. Those since <start> that hold an output count, but the index
 # of a package's sources, which Go writes again for sources unpacked anew.
 go_cache_compiled() (
-	[ -d "$1" ] || die "go_cache_compiled: no build tree at $1"
+	require_tree "$1"
 	cache="$1/tmp/go-build"
 	[ -d "${cache}/" ] || {
 		echo 0
@@ -76,7 +77,7 @@ trim_unused() (
 # build may reach its Rust packages long after it starts: this one runs until
 # compiler_cache_report stops it.
 compiler_cache_start() (
-	[ -d "$1" ] || die "compiler_cache_start: no build tree at $1"
+	require_tree "$1"
 	# A tree that has not built its tools yet has no ccache to zero, and its
 	# first build's report counts what the cache held before as well.
 	if [ -x "$1/staging_dir/host/bin/ccache" ]; then
@@ -95,7 +96,7 @@ compiler_cache_start() (
 # build begun at <start>; then stop sccache's server, which outlives the build
 # otherwise.
 compiler_cache_report() (
-	[ -d "$1" ] || die "compiler_cache_report: no build tree at $1"
+	require_tree "$1"
 	ccache_run "$1" --show-stats --verbose
 	sccache_run "$1" --show-stats 2>/dev/null || true
 	compiled=$(go_cache_compiled "$1" "$2")
@@ -104,14 +105,18 @@ compiler_cache_report() (
 	sccache_run "$1" --stop-server >/dev/null 2>&1 || true
 )
 
-# compiler_cache_trim <tree> <start>: drop from every compiler cache what a build
-# begun at <start>, seconds since the epoch, did not use (CI, where each stage
-# keeps a cache of its own): ccache by its record of each entry's last use, Go's
-# cache and sccache's by modification time, which both refresh on use. sccache
-# refreshes an entry on every hit, Go only one more than an hour old, so Go's
-# cache keeps the hour before the build as well.
+# compiler_cache_trim <tree> <start>: with ORBYT_COMPILER_CACHE_TRIM set, drop from
+# every compiler cache what a build begun at <start>, seconds since the epoch, did
+# not use. CI sets it, where each stage keeps a cache of its own, and entries of an
+# earlier toolchain or kernel configuration would pile up past the caches' quota;
+# locally the stages share the caches, which keep everything up to their own
+# limits. ccache goes by its record of each entry's last use, Go's cache and
+# sccache's by modification time, which both refresh on use: sccache on every
+# hit, Go only for an entry more than an hour old, so Go's cache keeps the hour
+# before the build as well.
 compiler_cache_trim() (
-	[ -d "$1" ] || die "compiler_cache_trim: no build tree at $1"
+	require_tree "$1"
+	[ -n "${ORBYT_COMPILER_CACHE_TRIM:-}" ] || exit 0
 	now=$(date +%s)
 	ccache_run "$1" --evict-older-than "$((now - $2 + 1))s"
 	trim_unused "$1/tmp/go-build" "$(($2 - 3600))"

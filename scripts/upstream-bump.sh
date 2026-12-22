@@ -14,11 +14,6 @@ use upstream
 
 SUMMARY=50
 
-# usage: fail, naming the arguments the script takes.
-usage() {
-	die "usage: upstream-bump <description> [--lock <file>]"
-}
-
 [ "$#" -ge 1 ] || usage
 description=$1
 shift

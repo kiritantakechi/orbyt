@@ -28,11 +28,6 @@ ENVIRONMENT=release-signing
 # follows (RFC 8410), as printf's octal escapes.
 ED25519_PKCS8='\060\056\002\001\000\060\005\006\003\053\145\160\004\042\004\040'
 
-# usage: fail, naming the arguments the script takes.
-usage() {
-	die "usage: release-keys <directory> [--upload] [--keyring <dir>]"
-}
-
 [ "$#" -ge 1 ] || usage
 directory=$1
 shift

@@ -11,17 +11,16 @@ set -eu
 . "$(dirname -- "$0")/lib/core.sh"
 use boards seeds tree
 
-board=${1:-}
-profile=${2:-dev}
-
 # A non-Linux host first, its usage included (build/environment).
 require_linux
+[ "$#" -ge 1 ] || usage
+board=$1
+profile=${2:-dev}
 tree=$(workdir_tree)
 ensure_fhs build "$@"
 
-[ -n "${board}" ] || die "usage: config <board> [profile]"
 require_board "${board}"
-[ -f "${tree}/feeds.conf" ] || die "no source tree; run 'just fetch' and 'just patch' first"
+require_sources "${tree}"
 
 link_tree "${tree}"
 write_board_table "${tree}"

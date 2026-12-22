@@ -11,11 +11,10 @@ set -eu
 . "$(dirname -- "$0")/lib/core.sh"
 use boards
 
-stage=${1:-}
-
-[ -n "${stage}" ] || die "usage: compiler-cache-key <stage>"
+[ "$#" -eq 1 ] || usage
+stage=$1
 [ "${stage}" = host ] || require_board "${stage}"
 
-settings=$(grep -Ev '^[[:space:]]*(#|$)' "${REPO_DIR}/config/ccache.conf" | sha256sum)
-prefix="compiler-cache-${stage}-${settings%% *}-"
+settings=$(grep -Ev '^[[:space:]]*(#|$)' "${REPO_DIR}/config/ccache.conf" | sha256)
+prefix="compiler-cache-${stage}-${settings}-"
 printf 'key=%s%s\nprefix=%s\n' "${prefix}" "${GITHUB_RUN_ID:-local}" "${prefix}"

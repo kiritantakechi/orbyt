@@ -5,8 +5,8 @@ set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
 
-archive=${1:-}
-[ -n "${archive}" ] || die "usage: toolchain-pack <archive.tar.zst>"
+[ "$#" -eq 1 ] || usage
+archive=$1
 
 require_linux
 tree=$(workdir_tree)

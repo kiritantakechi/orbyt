@@ -33,11 +33,6 @@ set -eu
 use seeds
 umask 077
 
-# usage: fail, naming the arguments the script takes.
-usage() {
-	die "usage: config-push <host> [--identity <key>]"
-}
-
 [ "$#" -ge 1 ] || usage
 host=$1
 shift
@@ -169,8 +164,7 @@ for service in "${new}"/*/; do
 	service=${service%/}
 	sums=$(cd "${service}" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) ||
 		die "cannot hash the files of ${service##*/}"
-	sum=$(printf '%s\n' "${sums}" | sha256sum)
-	printf '%s\n' "${sum%% *}" >"${service}.sha256"
+	printf '%s\n' "${sums}" | sha256 >"${service}.sha256"
 done
 
 uploaded=1

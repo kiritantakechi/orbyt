@@ -1,6 +1,6 @@
 #!/bin/sh
 # workdir-mount: loop-mount the ext4 build volume inside the Linux VM.
-# Usage: scripts/workdir-mount.sh [--format [--owner user]] [image] [mountpoint]   (as root)
+# Usage: scripts/workdir-mount.sh [--format [--owner <user>]] [image] [mountpoint]   (as root)
 # The image file lives on an external SSD (r4s-build-foundation D9), named by the argument or
 # by ORBYT_WORKDIR_IMAGE. Mounting twice is a no-op.
 # --format creates the filesystem once (never over one) and gives its top
@@ -17,11 +17,13 @@ while [ "$#" -gt 0 ]; do
 	case "$1" in
 		--format) format=1 ;;
 		--owner)
+			[ "$#" -ge 2 ] || usage
 			user=$(id -u "$2") || die "no user $2"
 			group=$(id -g "$2")
 			owner=${user}:${group}
 			shift
 			;;
+		-*) usage ;;
 		*) break ;;
 	esac
 	shift
@@ -29,7 +31,7 @@ done
 image=${1:-${ORBYT_WORKDIR_IMAGE:-}}
 mountpoint=${2:-/mnt/orbyt}
 
-[ -n "${image}" ] || die "usage: workdir-mount [--format [--owner user]] <image> [mountpoint] (or ORBYT_WORKDIR_IMAGE set)"
+[ -n "${image}" ] || die "no image named, and ORBYT_WORKDIR_IMAGE is not set"
 
 require_linux
 require_root

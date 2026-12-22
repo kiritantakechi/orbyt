@@ -17,9 +17,8 @@ set -eu
 BOT_NAME="github-actions[bot]"
 BOT_EMAIL="41898282+github-actions[bot]@users.noreply.github.com"
 
-description=${1:-}
-
-[ -n "${description}" ] || die "usage: bump-open <pull request text>"
+[ "$#" -eq 1 ] || usage
+description=$1
 if [ ! -s "${description}" ]; then
 	info "upstream has not moved"
 	exit 0

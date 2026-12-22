@@ -7,7 +7,6 @@ import re
 import shutil
 import signal
 import subprocess
-import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -19,6 +18,7 @@ import yaml
 from orbyt_tests import spec
 from orbyt_tests.model import process
 from orbyt_tests.model.boards import BOARDS_DIR, Board, Description, load_all
+from orbyt_tests.model.checks import boards as board_schema
 from orbyt_tests.model.data import JSONObject, read_json, write_json
 from orbyt_tests.model.outputs import (
     MANIFEST_FILE,
@@ -45,7 +45,6 @@ SEARCHED = (
     ".github",
 )
 SEARCHED_FILES = ("justfile", "flake.nix")
-BOARD_SCHEMA = Path(sys.executable).with_name("board-schema")
 BOARD_RECIPES = ("build", "config", "test", "drill-base")
 IMAGES = ("*-factory.img.gz", "*-sysupgrade.tar.gz")
 # The board-neutral flags a toolchain records (config/toolchain.seed).
@@ -116,11 +115,9 @@ def test_a_malformed_description_is_named(tmp_path: Path) -> None:
     del description["cpu"]
     description["emulator"]["cores"] = "eight"
     (boards / "r6s.json").write_text(json.dumps(description), encoding="utf-8")
-    result = process.result(BOARD_SCHEMA, "--boards", boards)
-    assert result.returncode != 0
-    assert "r6s.json: cpu: Field required" in result.stderr
-    assert "r6s.json: emulator.cores:" in result.stderr
-    assert "r4s.json" not in result.stderr
+    missing, mistyped = board_schema.problems(boards)
+    assert missing.endswith("r6s.json: cpu: Field required")
+    assert "r6s.json: emulator.cores:" in mistyped
 
 
 @spec(
@@ -303,6 +300,10 @@ def _tree_with_toolchain(
     )
     (tree / "Makefile").write_text(
         f"TOOLCHAIN_DIR := {toolchain}\n"
+        "BUILD_DIR := $(CURDIR)/build_dir\n"
+        "STAGING_DIR := $(CURDIR)/staging_dir\n"
+        "OUTPUT_DIR := $(CURDIR)/bin\n"
+        "BIN_DIR := $(OUTPUT_DIR)/targets\n"
         ".DEFAULT_GOAL := world\n"
         "val.%:\n\t@echo '$($*)'\n"
         "download:\n\t@:\n"

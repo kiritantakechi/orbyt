@@ -9,7 +9,7 @@ set -eu
 . "$(dirname -- "$0")/lib/core.sh"
 use registry
 
-[ "$#" -eq 1 ] || die "usage: toolchain-held <key>"
+[ "$#" -eq 1 ] || usage
 reference=$(registry_reference "$1")
 if oras manifest fetch --descriptor "${reference}" >/dev/null; then
 	echo held=true

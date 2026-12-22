@@ -12,12 +12,9 @@ dependencies = [
 ]
 
 [project.scripts]
-board-schema = "orbyt_tests.model.boards:main"
+code-check = "orbyt_tests.model.checks.command:main"
 emu-prepare = "orbyt_tests.device.prepare:main"
-lib-check = "orbyt_tests.model.lib_check:main"
-order-check = "orbyt_tests.model.order_check:main"
 spec-coverage = "orbyt_tests.model.coverage:main"
-ucode-check = "orbyt_tests.model.ucode_check:main"
 
 [dependency-groups]
 dev = [

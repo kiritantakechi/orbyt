@@ -45,7 +45,7 @@ merge_seeds() (
 # device, none of their CPU tuning, and no other device, which buildbot mode
 # would otherwise add.
 compose_seeds() (
-	[ -d "$1" ] || die "compose_seeds: no build tree at $1"
+	require_tree "$1"
 	tree=$1 profile=$2 board=$3 output=$4
 	seeds=$(profile_seeds "${profile}") || exit
 	if [ -z "${board}" ]; then

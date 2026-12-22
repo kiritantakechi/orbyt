@@ -361,7 +361,7 @@ def test_two_builds_are_not_mixed(
     replace(upgrade, upgrade.read_bytes() + b"another build")
     result = _publish(mixed, tmp_path / "release", gh=gh)
     assert result.returncode != 0
-    assert "not all from the build" in result.stderr
+    assert f"the files in {mixed / board.id} are not those" in result.stderr
     assert not (tmp_path / "release").exists()
     assert not (gh / "gh.args").exists()
 
@@ -636,7 +636,7 @@ def test_an_asset_the_checksums_do_not_list_is_not_published(
     result = _publish_assembled(release, gh)
     assert result.returncode != 0
     assert (
-        f"the assets of {release} are not those SHA256SUMS lists: unlisted.img.gz"
-        in result.stderr
-    )
+        f"the assets of {release} are not those SHA256SUMS lists:\n"
+        "  unlisted.img.gz\n" in result.stderr
+    ), result.stderr
     assert not (gh / "gh.args").exists()

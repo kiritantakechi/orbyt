@@ -15,7 +15,7 @@ require_linux
 tree=$(workdir_tree)
 ensure_fhs build "$@"
 
-[ -f "${tree}/feeds.conf" ] || die "no source tree; run 'just fetch' and 'just patch' first"
+require_sources "${tree}"
 
 arch=$(uname -m)
 # The generic kernel files go with toolchain/: the toolchain's kernel headers come
@@ -34,7 +34,7 @@ build_files=$(git -C "${tree}" rev-parse HEAD:rules.mk HEAD:include HEAD:scripts
 scratch_dir orbyt-toolchain-key
 configuration="${scratch}/configuration"
 compose_seeds "${tree}" "${profile}" "" "${configuration}"
-seed=$(config_options "${configuration}" | sha256sum)
+seed=$(config_options "${configuration}" | sha256)
 # The target and subtarget the configuration selects, by their makefiles, which
 # name what the toolchain is built for: the architecture, the CPU type, the
 # features and the kernel version, whose headers the toolchain carries
@@ -53,7 +53,7 @@ environment=$(toolchain_environment)
 set -- "${REPO_DIR}/scripts/toolchain-build.sh" "${REPO_DIR}/scripts/toolchain-pack.sh"
 modules=$(loaded_modules "$@")
 # shellcheck disable=SC2086 # modules is a newline-separated list of plain paths
-recipe=$(cat "$@" ${modules} | sha256sum)
+recipe=$(cat "$@" ${modules} | sha256)
 
-digest=$(printf '%s\n' "${arch}" "${trees}" "${langs}" "${build_files}" "${seed}" "${definition}" "${environment}" "${recipe}" | sha256sum)
-printf 'key=toolchain-%s\n' "${digest%% *}"
+digest=$(printf '%s\n' "${arch}" "${trees}" "${langs}" "${build_files}" "${seed}" "${definition}" "${environment}" "${recipe}" | sha256)
+printf 'key=toolchain-%s\n' "${digest}"

@@ -32,6 +32,8 @@ The "Check name" column in the table below uses the names that `scripts/check.sh
 | Spec-to-test structure: markers point to existing scenarios, one test per scenario, directory rules (r4s-build-foundation D13) | `spec-coverage` | — |
 | Specs and changes: OpenSpec's strict validation, and the lifecycle actions of `openspec/config.yaml` | `openspec` | — |
 
+The repository's own checks, `forbidden-patterns`, `skeleton`, `modules`, `order`, `board-schema` and `ucode`, are one command of the test harness's, `code-check <name>`, with a module for each in `tests/orbyt_tests/model/checks`, whose docstring says what it holds the code to; a new one is a module there and a line in its table.
+
 Files exempt from these rules, listed once, in `repo_files` (`scripts/lib/core.sh`), from which every check takes its files: `patches/` and `docs/upstream/` (upstream patches are kept verbatim), and `.agents/` and `.claude/` (tool-generated: OpenSpec's skills, which `.claude/skills` links to). editorconfig-checker also leaves out the lock files, which their tools write. OpenWrt package `Makefile`s mix tabs and two spaces by upstream convention, so their indent style is not checked.
 
 ## Script skeleton
@@ -72,6 +74,7 @@ What the scripts and modules under `scripts/` say one way:
 - **Options** that all take a value are read in one loop that checks each has its value first, `[ "$#" -ge 2 ] || usage`, and shifts both (`upstream-bump.sh`); a flag among them shifts alone, and an option beside it checks its value in its own branch (`release-keys.sh`).
 - **A signal** ends a script that cleans up on its way out as it would end a shell: `HUP` with 129, `INT` with 130, `TERM` with 143 (`scratch_dir`).
 - **A suppression says why**, here and in every other file: a shellcheck directive, a `noqa` or a `ty: ignore` gives its reason after a second `#` on its line, or in the comment above it when the line cannot hold it. Of a run of the same directive, as on an init script's `START`, `STOP` and `USE_PROCD`, the first gives it.
+- **A wrong command line** fails with `usage`, which prints the arguments the script's own `# Usage:` line names: the header says them once.
 
 ## Naming
 
@@ -89,23 +92,24 @@ The scripts' shared functions live in `scripts/lib/`, one module per domain. A s
 
 | Module | Domain |
 |---|---|
-| `core` | The repository's place (`REPO_DIR`), messages (`die`, `info`, and `message`, which both print through), `use` and `loaded_modules`, the host and environment guards (`require_linux`, `require_root`, `ensure_fhs`), the build tree (`workdir_tree`), a script's scratch directory (`scratch_dir`), the build's job count (`build_jobs`), the repository's files (`repo_files`, `format_files`), the tests' virtual environment, the quality tools' prelude |
+| `core` | The repository's place (`REPO_DIR`), messages (`die`, `info`, and `message`, which both print through; `usage`, which fails with the arguments the script's header names), `use` and `loaded_modules`, the host and environment guards (`require_linux`, `require_root`, `ensure_fhs`), the build tree (`workdir_tree`), a script's scratch directory (`scratch_dir`), a checksum of the standard input (`sha256`), the build's job count (`build_jobs`), the repository's files (`repo_files`, `format_files`), the tests' virtual environment, the quality tools' prelude |
 | `boards` | The board descriptions (`BOARDS_DIR`, `board_ids`, `board_field`, `require_board`) and the table of them the A/B hooks read |
-| `tree` | The build tree's files: links into it, files written only when they change, the one path a pattern names (`sole_path`), a value its makefiles evaluate (`makefile_value`), its configuration, read as its option lines (`config_options`), and the packages it no longer builds, and moving its checkout |
+| `tree` | The build tree: whether there is one (`require_tree`) with its sources (`require_sources`), links into it, files written only when they change, the one path a pattern names (`sole_path`), a value its makefiles evaluate (`makefile_value`), its configuration, read as its option lines (`config_options`), its outputs and the packages it no longer builds, the logs of its failed builds, and moving its checkout |
 | `seeds` | A configuration composed from a profile's and a board's seeds; the LAN's address and subnet, which the system seed sets |
 | `cache` | The compiler caches the tree links to: running them, their statistics and their trimming |
-| `toolchain` | What a toolchain was built with, which part of it its record no longer names, and the stages of a build that built any of it |
+| `toolchain` | A tree's toolchain: the record of what it was built with, which part of it the record no longer names, whether it is the one every board shares (`require_toolchain`), and the stages of a build that built any of it |
 | `timing` | A build's time log, and the report of where its time went |
 | `warnings` | The UB-indicative warnings (`UB_WARNINGS`): read from a build's logs, recorded, and gathered for an image |
 | `upstream` | The sources pinned in `upstream.lock` (`LOCK_FILE`), fetched and patched |
-| `manifest` | A build's manifest: the commit it was built from, its writer, its facts and the compiler flags it records (`manifest_flags`), and the check and checksums of the files it lists |
+| `manifest` | A build's manifest: the commit it was built from, its writer, its facts, settings and compiler flags, and the check and checksums of the files it lists; a directory's own checksums (`write_checksums`) |
+| `audit` | An audit's findings, a line for each as it holds or not (`audit_expect`), and its verdict (`audit_end`) |
 | `runs` | Which changes run the build workflow, read from the workflow's own path list, and which commits a newer run supersedes |
 | `github` | The GitHub repository the scripts talk to: CI's, or the clone's own |
 
 - **The tree is an argument.** `workdir_tree` checks `ORBYT_WORKDIR` and prints the tree's path; a script keeps it in its own variable, `tree=$(workdir_tree)`, and every function that works on a tree takes it first and checks it. The only globals are core's and each module's constants, derived from the repository's place.
 - **A module starts from core**, and says so: `: "${REPO_DIR:?load scripts/lib/core.sh first}"` after its header, before its `use` line.
 - **An awk program of more than ten lines** is a file beside its module (`ub-warnings.awk`, `image-logs.awk`, `merge-seeds.awk`, `stale-packages.awk`), which the function runs with `awk -f` and the unit tests run directly; a shorter one stays inline.
-- **`modules`** (`lib-check`) fails on a call of a library function that the modules a file loads do not provide, and on a function that no script, module, test, workflow or recipe calls. The toolchain's cache key hashes the modules its scripts load.
+- **`modules`** fails on a call of a library function that the modules a file loads do not provide, and on a function that no script, module, test, workflow or recipe calls. The toolchain's cache key hashes the modules its scripts load.
 
 ## First-boot defaults
 

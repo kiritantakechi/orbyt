@@ -17,11 +17,6 @@ set -eu
 . "$(dirname -- "$0")/lib/core.sh"
 use boards runs
 
-# usage: fail, naming the arguments the script takes.
-usage() {
-	die "usage: release-publish <release>"
-}
-
 [ "$#" -eq 1 ] || usage
 release=$1
 record="${release}/release.json"
@@ -36,9 +31,8 @@ scratch_dir orbyt-publish
 sed 's/^[0-9a-f]\{64\} [ *]//' "${release}/SHA256SUMS" | LC_ALL=C sort >"${scratch}/listed"
 jq -r '.assets[] | select(. != "release.json" and . != "SHA256SUMS")' "${record}" |
 	LC_ALL=C sort >"${scratch}/assets"
-differing=$(LC_ALL=C comm -3 "${scratch}/listed" "${scratch}/assets" | tr -d '\t' | tr '\n' ' ')
-[ -z "${differing}" ] ||
-	die "the assets of ${release} are not those SHA256SUMS lists: ${differing% }"
+differing=$(LC_ALL=C comm -3 "${scratch}/listed" "${scratch}/assets" | tr -d '\t')
+[ -z "${differing}" ] || die "the assets of ${release} are not those SHA256SUMS lists:" "${differing}"
 
 tag=$(jq -r .tag "${record}")
 prerelease=$(jq -r .prerelease "${record}")

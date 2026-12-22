@@ -9,7 +9,6 @@ session's release keys; the router trusts those keys (conftest), as a
 release image trusts the production ones.
 """
 
-import re
 import shutil
 import subprocess
 from typing import TYPE_CHECKING, cast
@@ -177,9 +176,7 @@ def test_a_changed_artifact_is_not_signed(
 ) -> None:
     changed = linked_copy(build_output, tmp_path / "build")
     replace(changed / INDEX, (changed / INDEX).read_bytes() + b"\0")
-    with pytest.raises(
-        subprocess.CalledProcessError, match=re.escape("do not match manifest.json")
-    ):
+    with pytest.raises(subprocess.CalledProcessError, match="are not those"):
         sign(changed, tmp_path / "signed", release_keys)
     assert not (tmp_path / "signed").exists()
 

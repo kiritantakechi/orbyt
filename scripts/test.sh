@@ -17,9 +17,9 @@ set -eu
 . "$(dirname -- "$0")/lib/core.sh"
 use boards
 
-board=${1:-}
+[ "$#" -ge 1 ] || usage
+board=$1
 profile=${2:-dev}
-[ -n "${board}" ] || die "usage: test <board> [profile] [pytest args]"
 
 require_linux
 workdir_tree >/dev/null
