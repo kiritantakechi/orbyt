@@ -21,6 +21,7 @@
 - [x] 3.2 The tests that named honk ask `BACKEND`: the tc hooks' order, containers, the VPNs, file sharing, the base system, the health check, the config push, the device sync, the release drill.
 - [x] 3.3 The traffic accounting's test of a proxied download, one for each backend.
 - [x] 3.4 `build.yml`: `proxy` and `proxy-services` against honk, the services' tests of the proxy among them, every other suite against sing-box; `tests/build/test_ci.py`.
+- [x] 3.5 The health check's tests give each check 10 seconds in place of 3, with which einat's failed now and then while the WAN dialled again.
 
   Verify: `just check`, `just unit-test`, `tests/build/test_ci.py`; every suite in CI.
 

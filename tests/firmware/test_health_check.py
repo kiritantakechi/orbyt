@@ -27,15 +27,20 @@ if TYPE_CHECKING:
 
 CAPABILITY = "firmware/health-check"
 FAILING = scratch("demo-fails")
-# Limits short enough for a test and long enough for a check to fail
-# twice. A test sets them without committing them: they hold for the
-# health check it runs, which reads the changes in /tmp/.uci, and the
-# boot it reboots into checks with the image's limits.
-QUICK_LIMITS = frozendict({"total": 6, "interval": 3, "timeout": 3})
+# How long one check may take. The image's own take a few times longer
+# than usual while the WAN dials again, as it does every 40 s without a
+# provider: with 3 s, einat's failed now and then (run 51057206632).
+CHECK_LIMIT = 10
+# Limits short enough for a test and long enough for a check that fails
+# at once to fail twice. A test sets them without committing them: they
+# hold for the health check it runs, which reads the changes in
+# /tmp/.uci, and the boot it reboots into checks with the image's
+# limits.
+QUICK_LIMITS = frozendict({"total": 6, "interval": 3, "timeout": CHECK_LIMIT})
 # Limits long enough for a check to fail for a few rounds and then
 # pass: a service that comes up late, a clock set forward, a switch
 # written meanwhile.
-SLOW_LIMITS = frozendict({"total": 60, "interval": 3, "timeout": 3})
+SLOW_LIMITS = frozendict({"total": 60, "interval": 3, "timeout": CHECK_LIMIT})
 DAY = 86400
 # A directory ahead of the system's on PATH, holding a U-Boot tool that
 # fails.
