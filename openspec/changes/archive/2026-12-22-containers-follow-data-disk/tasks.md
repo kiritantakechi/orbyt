@@ -15,4 +15,4 @@
 
 ## 3. Verification
 
-- [ ] 3.1 CI on the branch: every suite passes on both boards.
+- [x] 3.1 CI on the branch: every suite passes on both boards (run 50944337868, the network suite's jobs and the R6S's storage on their second attempt).
