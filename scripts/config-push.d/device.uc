@@ -175,83 +175,16 @@ function hashes() {
 		printf('%s %s\n', name, trim(readfile(`${STATE}/${name}`) ?? '') || 'none');
 }
 
-// entry_of(file, name): the passwd-style file's entry for name, its fields, or null.
-function entry_of(file, name) {
-	let entry = filter(split(readfile(file) ?? '', '\n'), (line) => index(line, `${name}:`) == 0)[0];
-
-	return entry != null ? split(entry, ':') : null;
-}
-
-// append(file, line): add a line to the end of the file; false if it cannot.
-function append(file, line) {
-	let handle = open(file, 'a');
-
-	if (!handle)
-		return failed(`cannot write ${file}`);
-
-	handle.write(`${line}\n`);
-	handle.close();
-
-	return true;
-}
-
-// adduser(user, password): the SMB user added or updated with the password, which
-// ksmbd.adduser reads on its standard input, typed twice as at its prompt, and
-// never on a command line (packages 0014); true if it took it.
-function adduser(user, password) {
-	let process = popen(`ksmbd.adduser ${quoted(user)} >&2`, 'w');
-
-	if (!process)
-		return false;
-
-	process.write(`${password}\n${password}\n`);
-
-	return process.close() == 0;
-}
-
-// tailscale_state(): where tailscaled keeps its node's state, its login among it.
-function tailscale_state() {
-	return cursor().get('tailscale', 'settings', 'state_file') ?? '/etc/tailscale/tailscaled.state';
-}
-
-// owned(name): the paths a push of the service changes, files or directories.
-function owned(name) {
-	switch (name) {
-	case 'proxy':
-		// The model, the subscriptions as fetched, and each backend's
-		// configuration as rendered and start-at-boot switch: its init
-		// script's rc.d links.
-		let paths = [ MODEL, SUBSCRIPTIONS ];
-
-		for (let each in BACKENDS)
-			push(paths, `/etc/${each}`, `/etc/rc.d/S99${each}`, `/etc/rc.d/K01${each}`);
-
-		return paths;
-
-	case 'pods':
-		return [ PODS ];
-
-	case 'smb':
-		return [ '/etc/passwd', '/etc/group', '/etc/ksmbd/ksmbdpwd.db' ];
-
-	case 'tailscale':
-		return [ TAILSCALE_KEY, TAILSCALE_OPTIONS, tailscale_state() ];
-
-	default:
-		return [ '/etc/config' ];
-	}
-}
-
-// save(name): keep a copy of each path the service's push changes, an absent
-// one as absent, for restore to put back as it was, removing what the push
-// added.
-function save(name) {
+// save(name, paths): keep a copy of each path the service's push changes, an
+// absent one as absent, for restore to put back as it was, removing what the
+// push added.
+function save(name, paths) {
 	let saved = `${SAVED}/${name}`;
 
 	if (!run(`rm -rf ${quoted(saved)} && mkdir -p ${quoted(saved)}`))
 		fail(`${name}: cannot save its files`);
 
-	for (let i, path in owned(name))
+	for (let i, path in paths)
 		if (lstat(path) && !run(`cp -a ${quoted(path)} ${quoted(`${saved}/${i}`)}`))
 			fail(`${name}: cannot save ${path}`);
 }
@@ -278,11 +211,12 @@ function put_back(copy, path) {
 	}
 }
 
-// restore(name): put back what save kept of the service, saying what it cannot.
-function restore(name) {
+// restore(name, paths): put back what save kept of the service, saying what it
+// cannot.
+function restore(name, paths) {
 	let saved = `${SAVED}/${name}`;
 
-	for (let i, path in owned(name))
+	for (let i, path in paths)
 		if (!put_back(`${saved}/${i}`, path))
 			failed(`${name}: cannot put ${path} back`);
 }
@@ -314,123 +248,6 @@ function commit_batches(name) {
 	run(`rm -rf ${quoted(changes)}`);
 
 	return written;
-}
-
-// write(name): the service's new files in place; false, having said why, when
-// one could not be written, which apply puts back as it puts back a failed reload.
-function write(name) {
-	let files = `${NEW}/${name}`;
-
-	switch (name) {
-	case 'proxy':
-		// The pushed model replaces the directory's, readable by root alone; a
-		// copy that fails goes. Every subscription is fetched anew, one that
-		// fails keeping its last good copy (proxy-engine D4); then the
-		// backend's configuration is rendered, and the backend starts at boot
-		// from now on, the other not.
-		if (!run(`rm -rf ${MODEL}.new && mkdir -m 700 ${MODEL}.new && cp ${quoted(files)}/* ${MODEL}.new/` +
-			` && chmod 600 ${MODEL}.new/* && rm -rf ${MODEL} && mv ${MODEL}.new ${MODEL}`)) {
-			run(`rm -rf ${MODEL}.new`);
-
-			return failed('proxy: cannot write its model');
-		}
-
-		if (!run(`${ENGINE} fetch --all`))
-			failed('proxy: a subscription could not be fetched; its last good copy stays');
-
-		let selected = backend();
-		let others = filter(BACKENDS, (other) => other != selected);
-
-		return (run(`${ENGINE} render`) &&
-			run(`/etc/init.d/${selected} enable`) &&
-			length(filter(others, (other) => !run(`/etc/init.d/${other} disable`))) == 0) ||
-			failed(`proxy: cannot render ${selected}'s configuration and switch the proxy to it`);
-
-	case 'pods':
-		return run(`mkdir -p ${quoted(PODS)} && cp ${quoted(files)}/* ${quoted(PODS)}/`) ||
-			failed('pods: cannot write the Pods');
-
-	case 'smb':
-		// A user per line, its password after the first blank.
-		for (let line in split(readfile(`${files}/users`) ?? '', '\n')) {
-			let entry = match(trim(line), /^(\S+)\s+(.*)$/);
-
-			if (!entry)
-				continue;
-
-			let user = entry[1], password = entry[2];
-			let account = entry_of('/etc/passwd', user), group = entry_of('/etc/group', user);
-
-			// A share user is an account and a group of its own, as an earlier
-			// push made them: never the system's (release-chain-hardening D6).
-			if ((account && account[2] != SHARE_ID) || (group && group[2] != SHARE_ID))
-				return failed(`smb: ${user} is a system account, not a share user`);
-
-			if (!account && !append('/etc/passwd', `${user}:x:${SHARE_ID}:${SHARE_ID}::/var:/bin/false`))
-				return false;
-
-			if (!group && !append('/etc/group', `${user}:x:${SHARE_ID}:`))
-				return false;
-
-			if (!adduser(user, password))
-				return failed(`smb: cannot add ${user}`);
-		}
-		return true;
-
-	case 'tailscale':
-		// The key readable by root alone.
-		return run(`mkdir -p ${quoted(STATE)} && cp ${quoted(`${files}/auth_key`)} ${quoted(TAILSCALE_KEY)}` +
-			` && chmod 600 ${quoted(TAILSCALE_KEY)} && cp ${quoted(`${files}/options`)} ${quoted(TAILSCALE_OPTIONS)}`) ||
-			failed('tailscale: cannot write its login');
-
-	default:
-		return commit_batches(name);
-	}
-}
-
-// reload(name): have the service take its configuration; false when the command
-// that does so fails. Whether the service came back is for settle to tell.
-function reload(name) {
-	switch (name) {
-	case 'proxy':
-		// A backend runs while it starts at boot: a push turns the selected
-		// one on and the other off, and putting back a router where the
-		// proxy was off stops it again. The backends that stay off stop
-		// first, so that two never run at once.
-		let enabled = filter(BACKENDS, (each) => run(`/etc/init.d/${each} enabled`));
-		let stopped = filter(BACKENDS, (each) => !(each in enabled) && !run(`/etc/init.d/${each} stop`));
-		let restarted = filter(enabled, (each) => !run(`/etc/init.d/${each} restart`));
-
-		return length(stopped) + length(restarted) == 0;
-
-	case 'pods':
-		return !stat(PODS) || run('/etc/init.d/orbyt-containers restart');
-
-	case 'smb':
-		return run('/etc/init.d/ksmbd restart');
-
-	case 'tailscale':
-		// The key from its file, never on the command line; the options are
-		// separate words. tailscale up takes a key only to log in anew, which a
-		// node logged in already does with --force-reauth alone. A key control
-		// refuses fails it, while tailscaled keeps its earlier login and reports
-		// itself running.
-		return run(`tailscale up --reset --force-reauth --auth-key=${quoted(`file:${TAILSCALE_KEY}`)}` +
-			` ${trim(readfile(TAILSCALE_OPTIONS) ?? '')} --timeout=60s`);
-
-	case 'network':
-		return run('/etc/init.d/network reload');
-
-	default:
-		return run('reload_config');
-	}
-}
-
-// restart_restored(name): have the service take back its saved files, as reload
-// does. Tailscale starts again on its saved state rather than logging in once
-// more: the key of an earlier login may be spent.
-function restart_restored(name) {
-	return name == 'tailscale' ? run('/etc/init.d/tailscale restart') : reload(name);
 }
 
 // procd_services(): procd's services.
@@ -514,50 +331,6 @@ function quiet(before) {
 	return stop + STEP;
 }
 
-// pods_running(): every declared Pod runs.
-function pods_running() {
-	for (let declaration in glob(`${PODS}/*.yaml`) ?? []) {
-		let pod = replace(basename(declaration), /\.yaml$/, '');
-
-		if (output(`podman pod inspect --format '{{.State}}' ${quoted(pod)}`).text != 'Running')
-			return false;
-	}
-
-	return true;
-}
-
-// sharing(): ksmbd runs if its configuration offers a share.
-function sharing() {
-	let offered = filter(split(readfile(KSMBD_CONF) ?? '', '\n'),
-		(line) => match(line, /^\[/) && line != '[global]');
-
-	return !length(offered) || system('pidof ksmbd.mountd >/dev/null') == 0;
-}
-
-// back(name): the service's own check passes after its reload.
-function back(name) {
-	switch (name) {
-	case 'proxy':
-		return length(filter(BACKENDS,
-			(each) => system(`/etc/healthcheck.d/50-${each} >/dev/null 2>&1`) != 0)) == 0;
-
-	case 'network':
-		return ubus_call('network.interface.lan', 'status')?.up == true;
-
-	case 'pods':
-		return pods_running();
-
-	case 'smb':
-		return sharing();
-
-	case 'tailscale':
-		return system('tailscale status >/dev/null 2>&1') == 0;
-
-	default:
-		return true;
-	}
-}
-
 // acted(): wait until procd has run every command its triggers queued; true if
 // it did within QUEUE_WAIT. A command that hangs would hold up all the others.
 function acted() {
@@ -575,14 +348,15 @@ function acted() {
 	return failed(`procd still has to run: ${join(' ', commands[0].command)}`);
 }
 
-// settle(name, before): wait until procd has acted on the change, then until the
-// service's own check passes, and every daemon that ran before runs through one
-// incarnation for quiet() seconds. A restart under way and a failing daemon, which
-// procd respawns and which then runs for a moment at a time, break the run; the
-// commands other services' triggers bring all the while, on interface events for
-// one, do not. True if the service came back within WAIT of procd's acting on the
-// change; otherwise says what kept it from counting as back.
-function settle(name, before) {
+// settle(name, service, before): wait until procd has acted on the change, then
+// until the service's own check passes, and every daemon that ran before runs
+// through one incarnation for quiet() seconds. A restart under way and a failing
+// daemon, which procd respawns and which then runs for a moment at a time, break
+// the run; the commands other services' triggers bring all the while, on
+// interface events for one, do not. True if the service came back within WAIT of
+// procd's acting on the change; otherwise says what kept it from counting as
+// back.
+function settle(name, service, before) {
 	if (!acted())
 		return false;
 
@@ -596,7 +370,7 @@ function settle(name, before) {
 
 		holding = [];
 
-		if (!back(name))
+		if (!service.back())
 			push(holding, 'its own check fails');
 
 		if (length(stopped))
@@ -615,6 +389,28 @@ function settle(name, before) {
 	}
 
 	return failed(`${name}: ${join('; ', holding)}`);
+}
+
+// The services a push knows, each by what is its own:
+//   paths()     the paths its push changes, files or directories;
+//   write()     puts its new files in place: false, having said why, when one
+//               could not be written, which apply puts back as it puts back a
+//               failed reload;
+//   reload()    has it take its configuration: false when the command that does
+//               so fails. Whether the service came back is for settle to tell;
+//   back()      whether its own check passes after its reload;
+//   restored()  has it take back its saved files, where reload() would not do;
+//   pushed()    what follows a push it came back from, if anything does.
+
+// uci_service(name): a service that is a uci configuration: its batches,
+// committed, and whatever procd reloads for them.
+function uci_service(name) {
+	return {
+		paths: () => [ '/etc/config' ],
+		write: () => commit_batches(name),
+		reload: () => run('reload_config'),
+		back: () => true
+	};
 }
 
 // online(): wait until the WAN is up, for at most WAN_WAIT: a new PPPoE account
@@ -636,53 +432,231 @@ function online() {
 		' may not come back');
 }
 
+// The network: its interfaces, the WAN up before what is pushed after it.
+const network = {
+	...uci_service('network'),
+	reload: () => run('/etc/init.d/network reload'),
+	back: () => ubus_call('network.interface.lan', 'status')?.up == true,
+	pushed: online
+};
+
+// The proxy: its model, and the backend it selects.
+const proxy = {
+	// The model, the subscriptions as fetched, and each backend's configuration
+	// as rendered and start-at-boot switch: its init script's rc.d links.
+	paths: function() {
+		let paths = [ MODEL, SUBSCRIPTIONS ];
+
+		for (let each in BACKENDS)
+			push(paths, `/etc/${each}`, `/etc/rc.d/S99${each}`, `/etc/rc.d/K01${each}`);
+
+		return paths;
+	},
+
+	// The pushed model replaces the directory's, readable by root alone; a copy
+	// that fails goes. Every subscription is fetched anew, one that fails
+	// keeping its last good copy (proxy-engine D4); then the backend's
+	// configuration is rendered, and the backend starts at boot from now on,
+	// the other not.
+	write: function() {
+		if (!run(`rm -rf ${MODEL}.new && mkdir -m 700 ${MODEL}.new && cp ${NEW}/proxy/* ${MODEL}.new/` +
+			` && chmod 600 ${MODEL}.new/* && rm -rf ${MODEL} && mv ${MODEL}.new ${MODEL}`)) {
+			run(`rm -rf ${MODEL}.new`);
+
+			return failed('proxy: cannot write its model');
+		}
+
+		if (!run(`${ENGINE} fetch --all`))
+			failed('proxy: a subscription could not be fetched; its last good copy stays');
+
+		let selected = backend();
+		let others = filter(BACKENDS, (other) => other != selected);
+
+		return (run(`${ENGINE} render`) &&
+			run(`/etc/init.d/${selected} enable`) &&
+			length(filter(others, (other) => !run(`/etc/init.d/${other} disable`))) == 0) ||
+			failed(`proxy: cannot render ${selected}'s configuration and switch the proxy to it`);
+	},
+
+	// A backend runs while it starts at boot: a push turns the selected one on
+	// and the other off, and putting back a router where the proxy was off
+	// stops it again. The backends that stay off stop first, so that two never
+	// run at once.
+	reload: function() {
+		let enabled = filter(BACKENDS, (each) => run(`/etc/init.d/${each} enabled`));
+		let stopped = filter(BACKENDS, (each) => !(each in enabled) && !run(`/etc/init.d/${each} stop`));
+		let restarted = filter(enabled, (each) => !run(`/etc/init.d/${each} restart`));
+
+		return length(stopped) + length(restarted) == 0;
+	},
+
+	back: () => length(filter(BACKENDS,
+		(each) => system(`/etc/healthcheck.d/50-${each} >/dev/null 2>&1`) != 0)) == 0
+};
+
+// pods_running(): every declared Pod runs.
+function pods_running() {
+	for (let declaration in glob(`${PODS}/*.yaml`) ?? []) {
+		let pod = replace(basename(declaration), /\.yaml$/, '');
+
+		if (output(`podman pod inspect --format '{{.State}}' ${quoted(pod)}`).text != 'Running')
+			return false;
+	}
+
+	return true;
+}
+
+// The Pods' declarations.
+const pods = {
+	paths: () => [ PODS ],
+	write: () => run(`mkdir -p ${PODS} && cp ${NEW}/pods/* ${PODS}/`) || failed('pods: cannot write the Pods'),
+	reload: () => !stat(PODS) || run('/etc/init.d/orbyt-containers restart'),
+	back: pods_running
+};
+
+// entry_of(file, name): the passwd-style file's entry for name, its fields, or null.
+function entry_of(file, name) {
+	let entry = filter(split(readfile(file) ?? '', '\n'), (line) => index(line, `${name}:`) == 0)[0];
+
+	return entry != null ? split(entry, ':') : null;
+}
+
+// append(file, line): add a line to the end of the file; false if it cannot.
+function append(file, line) {
+	let handle = open(file, 'a');
+
+	if (!handle)
+		return failed(`cannot write ${file}`);
+
+	handle.write(`${line}\n`);
+	handle.close();
+
+	return true;
+}
+
+// adduser(user, password): the SMB user added or updated with the password, which
+// ksmbd.adduser reads on its standard input, typed twice as at its prompt, and
+// never on a command line (packages 0014); true if it took it.
+function adduser(user, password) {
+	let process = popen(`ksmbd.adduser ${quoted(user)} >&2`, 'w');
+
+	if (!process)
+		return false;
+
+	process.write(`${password}\n${password}\n`);
+
+	return process.close() == 0;
+}
+
+// share_user(user, password): the SMB user as the push has it, with an account
+// and a group of its own; false, having said why, when it cannot be made.
+function share_user(user, password) {
+	let account = entry_of('/etc/passwd', user), group = entry_of('/etc/group', user);
+
+	// The account and the group are as an earlier push made them, never the
+	// system's (release-chain-hardening D6).
+	if ((account && account[2] != SHARE_ID) || (group && group[2] != SHARE_ID))
+		return failed(`smb: ${user} is a system account, not a share user`);
+
+	if (!account && !append('/etc/passwd', `${user}:x:${SHARE_ID}:${SHARE_ID}::/var:/bin/false`))
+		return false;
+
+	if (!group && !append('/etc/group', `${user}:x:${SHARE_ID}:`))
+		return false;
+
+	return adduser(user, password) || failed(`smb: cannot add ${user}`);
+}
+
+// sharing(): ksmbd runs if its configuration offers a share.
+function sharing() {
+	let offered = filter(split(readfile(KSMBD_CONF) ?? '', '\n'),
+		(line) => match(line, /^\[/) && line != '[global]');
+
+	return !length(offered) || system('pidof ksmbd.mountd >/dev/null') == 0;
+}
+
+// The share users.
+const smb = {
+	paths: () => [ '/etc/passwd', '/etc/group', '/etc/ksmbd/ksmbdpwd.db' ],
+
+	// A user per line, its password after the first blank.
+	write: function() {
+		for (let line in split(readfile(`${NEW}/smb/users`) ?? '', '\n')) {
+			let entry = match(trim(line), /^(\S+)\s+(.*)$/);
+
+			if (entry && !share_user(entry[1], entry[2]))
+				return false;
+		}
+
+		return true;
+	},
+
+	reload: () => run('/etc/init.d/ksmbd restart'),
+	back: sharing
+};
+
+// tailscale_state(): where tailscaled keeps its node's state, its login among it.
+function tailscale_state() {
+	return cursor().get('tailscale', 'settings', 'state_file') ?? '/etc/tailscale/tailscaled.state';
+}
+
+// Tailscale's login.
+const tailscale = {
+	paths: () => [ TAILSCALE_KEY, TAILSCALE_OPTIONS, tailscale_state() ],
+
+	// The key readable by root alone.
+	write: () => run(`mkdir -p ${STATE} && cp ${NEW}/tailscale/auth_key ${TAILSCALE_KEY}` +
+		` && chmod 600 ${TAILSCALE_KEY} && cp ${NEW}/tailscale/options ${TAILSCALE_OPTIONS}`) ||
+		failed('tailscale: cannot write its login'),
+
+	// The key from its file, never on the command line; the options are separate
+	// words. tailscale up takes a key only to log in anew, which a node logged
+	// in already does with --force-reauth alone. A key control refuses fails
+	// it, while tailscaled keeps its earlier login and reports itself running.
+	reload: () => run(`tailscale up --reset --force-reauth --auth-key=file:${TAILSCALE_KEY}` +
+		` ${trim(readfile(TAILSCALE_OPTIONS) ?? '')} --timeout=60s`),
+
+	back: () => system('tailscale status >/dev/null 2>&1') == 0,
+
+	// On its saved state rather than by logging in once more: the key of an
+	// earlier login may be spent.
+	restored: () => run('/etc/init.d/tailscale restart'),
+
+	// The auth key served its login, which tailscaled keeps: no restart and no
+	// later push needs it (release-chain-hardening D6).
+	pushed: () => unlink(TAILSCALE_KEY)
+};
+
+const SERVICES = { network, proxy, pods, smb, tailscale };
+
 // apply(name): the apply command: the service's new files in place, or its
 // previous ones back; fails unless the new ones came back.
 function apply(name) {
+	let service = SERVICES[name] ?? uci_service(name);
+	let paths = service.paths();
 	let before = steady(daemons());
 
-	save(name);
+	save(name, paths);
 
-	if (write(name) && reload(name) && settle(name, before)) {
+	if (service.write() && service.reload() && settle(name, service, before)) {
 		mkdir(STATE);
 		writefile(`${STATE}/${name}`, readfile(`${NEW}/${name}.sha256`) ?? '');
-
-		// Tailscale's auth key served its login, which tailscaled keeps: no
-		// restart and no later push needs it (release-chain-hardening D6).
-		if (name == 'tailscale')
-			unlink(TAILSCALE_KEY);
-
-		if (name == 'network')
-			online();
+		service.pushed?.();
 
 		return;
 	}
 
-	restore(name);
+	restore(name, paths);
 
-	if (!restart_restored(name) || !settle(name, before))
+	if (!(service.restored ?? service.reload)() || !settle(name, service, before))
 		fail(`${name} did not come back with the new configuration, nor with the previous one`);
 
 	fail(`${name} did not come back with the new configuration; the previous one is back`);
 }
 
-switch (ARGV[0]) {
-case 'validate':
-	validate();
-	break;
+const COMMANDS = { validate, hashes, unsteady, apply };
 
-case 'hashes':
-	hashes();
-	break;
-
-case 'unsteady':
-	unsteady();
-	break;
-
-case 'apply':
-	apply(ARGV[1]);
-	break;
-
-default:
+if (!(ARGV[0] in COMMANDS))
 	fail('usage: validate | hashes | unsteady | apply <service>');
-}
+
+COMMANDS[ARGV[0]](ARGV[1]);

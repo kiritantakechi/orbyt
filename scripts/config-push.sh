@@ -26,6 +26,7 @@
 # root's alone here and on the router, the decrypted ones in the system's
 # temporary directory, never on a work volume, and the router's copy goes
 # however the push ends (device-integrity D8).
+# shellcheck disable=SC2310 # router's status is ssh's alone
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
@@ -80,7 +81,6 @@ ROUTER_PUSH=/var/run/orbyt-push
 # leave_router: remove the router's copy, once uploaded; the local one goes as
 # well, however the push ends.
 leave_router() {
-	# shellcheck disable=SC2310 # router's status is ssh's alone
 	[ "${uploaded}" -eq 0 ] || router "rm -rf ${ROUTER_PUSH}" || true
 }
 uploaded=0
@@ -91,17 +91,30 @@ mkdir -p "${new}"
 sops decrypt --output-type json "${config}/secrets/secrets.enc.yaml" >"${scratch}/secrets.json" ||
 	die "cannot decrypt the secrets (is the age key in \$SOPS_AGE_KEY_FILE?)"
 
-# The proxy's model holds its subscriptions, nodes and token: it is committed
-# encrypted, as the Pods are.
-for plain in "${config}"/proxy/*.toml; do
-	[ ! -e "${plain}" ] || die "proxy/${plain##*/} is in plain text: encrypt it as proxy/${plain##*/}.enc (docs/ops.md)"
-done
-for encrypted in "${config}"/proxy/*.toml.enc; do
-	[ -e "${encrypted}" ] || continue
-	mkdir -p "${new}/proxy"
-	name=${encrypted##*/}
-	sops decrypt --input-type binary --output-type binary "${encrypted}" >"${new}/proxy/${name%.enc}" ||
-		die "cannot decrypt proxy/${name}"
+# decrypt_files <service> <extension>: the service's files with that extension,
+# which may hold secrets and so are committed encrypted, as <name>.enc, decrypted
+# among its new files; one in plain text is refused.
+decrypt_files() {
+	for plain in "${config}/$1"/*."$2"; do
+		[ ! -e "${plain}" ] || die "$1/${plain##*/} is in plain text: encrypt it as $1/${plain##*/}.enc (docs/ops.md)"
+	done
+	for encrypted in "${config}/$1"/*."$2".enc; do
+		[ -e "${encrypted}" ] || continue
+		mkdir -p "${new}/$1"
+		name=${encrypted##*/}
+		sops decrypt --input-type binary --output-type binary "${encrypted}" >"${new}/$1/${name%.enc}" ||
+			die "cannot decrypt $1/${name}"
+	done
+}
+
+# The proxy's model, with its subscriptions, nodes and token, and the Pods, with
+# their options beside them.
+decrypt_files proxy toml
+decrypt_files pods yaml
+for options in "${config}"/pods/*.options; do
+	[ -e "${options}" ] || continue
+	mkdir -p "${new}/pods"
+	cp "${options}" "${new}/pods/"
 done
 
 # The uci templates: comments and blank lines go, and @path@ is the secret at
@@ -149,22 +162,6 @@ if [ -n "${users}" ]; then
 	mkdir -p "${new}/smb"
 	printf '%s\n' "${users}" >"${new}/smb/users"
 fi
-# A Pod may hold secrets: it is committed encrypted, as the proxy's model is.
-for plain in "${config}"/pods/*.yaml; do
-	[ ! -e "${plain}" ] || die "pods/${plain##*/} is in plain text: encrypt it as pods/${plain##*/}.enc (docs/ops.md)"
-done
-for encrypted in "${config}"/pods/*.yaml.enc; do
-	[ -e "${encrypted}" ] || continue
-	mkdir -p "${new}/pods"
-	name=${encrypted##*/}
-	sops decrypt --input-type binary --output-type binary "${encrypted}" >"${new}/pods/${name%.enc}" ||
-		die "cannot decrypt pods/${name}"
-done
-for options in "${config}"/pods/*.options; do
-	[ -e "${options}" ] || continue
-	mkdir -p "${new}/pods"
-	cp "${options}" "${new}/pods/"
-done
 
 # A hash of each service's files: what the router compares with its last push.
 # The names in one order wherever the push runs, whatever they hold.
@@ -177,11 +174,9 @@ for service in "${new}"/*/; do
 done
 
 uploaded=1
-# shellcheck disable=SC2310 # router's status is ssh's alone
 tar -C "${new}" -cf - . | router "umask 077 && rm -rf ${ROUTER_PUSH} && mkdir -p ${ROUTER_PUSH}/new &&
 	tar -xf - -C ${ROUTER_PUSH}/new" ||
 	die "cannot log in to ${host} with a key"
-# shellcheck disable=SC2310 # router's status is ssh's alone
 router ucode - validate <"${device}" ||
 	die "the configuration does not validate; ${host} is unchanged"
 info "the configuration validates"
@@ -211,12 +206,10 @@ done
 changed="${first}${second}${others}"
 status=0
 if [ -n "${changed}" ]; then
-	# shellcheck disable=SC2310 # router's status is ssh's alone
 	router ucode - unsteady <"${device}" ||
 		die "cannot watch the daemons on ${host}; ${host} is unchanged"
 fi
 for name in ${changed}; do
-	# shellcheck disable=SC2310 # router's status is ssh's alone
 	if router ucode - apply "${name}" <"${device}"; then
 		info "${name}: pushed"
 	else
