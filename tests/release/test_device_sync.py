@@ -24,6 +24,7 @@ import pytest
 
 from orbyt_tests import spec
 from orbyt_tests.device.ab import (
+    VALIDATION_LIMIT,
     boot_area_sha256,
     other,
     slot,
@@ -103,11 +104,6 @@ OUTSIDE = "/etc/shadow"
 # slot runs it, and the line at a time of the administrator's.
 SYNC_DEFAULTS = "/rom/etc/uci-defaults/82-orbyt-sync"
 MOVED = "7 3 * * * /usr/sbin/orbyt-sync 2>&1 | logger -t orbyt-sync"
-# The page's check answers once sysupgrade has checked the whole image,
-# its signature and its contents. Under emulation that took longer than
-# a web call's usual 30 s in run 47847020464, on a runner of the usual
-# speed.
-CHECK_TIMEOUT = 120
 # How long an upgrade from the page may take to write the slot and boot
 # it.
 UPGRADE_TIMEOUT = 900
@@ -483,12 +479,12 @@ def test_a_tampered_image_is_refused(
     (unsigned,) = build_output.glob(UPGRADE)
     try:
         _flip_a_bit(router, image, TAMPERED)
-        tampered = router.run("orbyt-update 2>&1 || true", timeout=300)
+        tampered = router.run("orbyt-update 2>&1 || true", timeout=VALIDATION_LIMIT)
         assert "Image check failed" in tampered, tampered
         # An image without a signature is refused as well: this build's
         # own.
         router.put(unsigned, image)
-        refused = router.run("orbyt-update 2>&1 || true", timeout=300)
+        refused = router.run("orbyt-update 2>&1 || true", timeout=VALIDATION_LIMIT)
         assert "Image check failed" in refused, refused
     finally:
         router.run(f"mv {image}.whole {image}")
@@ -509,7 +505,7 @@ def test_the_upgrade_takes_the_manifest_s_image(
     beside = f"{LOCAL}/current/targets/zz-sysupgrade.tar.gz"
     router.run(f"cp {image} {beside}")
     try:
-        said = router.run("orbyt-update -T 2>&1", timeout=300)
+        said = router.run("orbyt-update -T 2>&1", timeout=VALIDATION_LIMIT)
     finally:
         router.run(f"rm -f {beside}")
     assert f"orbyt-update: {image}" in said.splitlines(), said
@@ -708,7 +704,7 @@ def test_a_release_of_several_boards(
     router = stand_in.router
     (image,) = router.run(f"ls {LOCAL}/current/{UPGRADE}").split()
     assert f"-{board.device}-" in image
-    router.run("orbyt-update -T", timeout=300)
+    router.run("orbyt-update -T", timeout=VALIDATION_LIMIT)
 
 
 @spec(CAPABILITY, "Sync the device's own board", "Another board's manifest")
@@ -814,7 +810,7 @@ def test_an_upgrade_from_the_page(
     router = stand_in.router
     stand_in.synced()
     running = slot(router)
-    checked = page_answer(router, LUCI_ORBYT, "release_check", timeout=CHECK_TIMEOUT)
+    checked = page_answer(router, LUCI_ORBYT, "release_check", timeout=VALIDATION_LIMIT)
     assert checked["ok"] is True, checked
     previous_boot = router.boot_id()
     assert page_answer(router, LUCI_ORBYT, "release_upgrade", {"keep": True}) == {
