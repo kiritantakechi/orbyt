@@ -3,8 +3,8 @@
 Playwright drives the test environment's Chromium by its path, without
 Chromium's own sandbox, which refuses the namespace's root the tests run
 as. A session logs in as LuCI's login page does, with the router's empty
-password, and reads the menu as the pages do; a visit opens one page in
-one window and says what went wrong in it.
+password, and reads the menu as the pages do; a test drives a page in a
+window of its own, or visits one, which says what went wrong in it.
 """
 
 import os
@@ -118,8 +118,10 @@ class Window:
         return f"{self.width} px, {self.scheme}"
 
 
-# Each page's windows: a desktop's in light, a phone's in dark.
-WINDOWS = (Window(1280, "light"), Window(375, "dark"))
+DESKTOP = Window(1280, "light")
+PHONE = Window(375, "dark")
+# The windows each page is visited in.
+WINDOWS = (DESKTOP, PHONE)
 
 
 def menu_pages(menu: JSONObject, path: tuple[str, ...] = ()) -> list[str]:
@@ -147,9 +149,9 @@ def menu_pages(menu: JSONObject, path: tuple[str, ...] = ()) -> list[str]:
 class Session:
     """A browser logged in to the router's web interface.
 
-    ``start`` launches a browser and logs it in. A visit has a page of
-    its own, so that one page's end is no other's, and a browser that
-    has gone is started again for the next visit.
+    ``start`` launches a browser and logs it in. Each window is a page
+    of its own, so that one page's end is no other's, and a browser that
+    has gone is started again for the next one.
     """
 
     base: str
@@ -161,6 +163,30 @@ class Session:
         menu = self.context.request.get(f"{self.base}{MENU}")
         return menu_pages(cast("JSONObject", menu.json()))
 
+    @contextmanager
+    def window(self, window: Window) -> Generator[Page]:
+        """Open an empty page in ``window``, closed on leaving.
+
+        Whatever a test waits for in it gets the time a page's drawing
+        does, as the menu and a page opened from it take as long.
+        """
+        if not self.context.browser or not self.context.browser.is_connected():
+            self.context = self.start()
+        page = self.context.new_page()
+        page.set_viewport_size({"width": window.width, "height": WINDOW_HEIGHT})
+        page.emulate_media(color_scheme=window.scheme)
+        page.set_default_timeout(DRAW_TIMEOUT_MS)
+        try:
+            yield page
+        finally:
+            if not page.is_closed():
+                page.close()
+
+    def draw(self, page: Page, path: str) -> None:
+        """Load the page at ``path`` in ``page``; wait until drawn."""
+        page.goto(f"{self.base}{LUCI}{path}", wait_until="load")
+        page.wait_for_function(DRAWN)
+
     def visit(self, path: str, window: Window) -> list[str]:
         """Open the page at ``path`` in ``window``; say what went wrong.
 
@@ -169,8 +195,6 @@ class Session:
         A failed request is no error of the page's own: the status pages
         probe for tools that may be missing.
         """
-        if not self.context.browser or not self.context.browser.is_connected():
-            self.context = self.start()
         problems: list[str] = []
 
         def logged(message: ConsoleMessage) -> None:
@@ -185,23 +209,17 @@ class Session:
         def crashed(_: Page) -> None:
             problems.append("crashed")
 
-        page = self.context.new_page()
-        page.set_viewport_size({"width": window.width, "height": WINDOW_HEIGHT})
-        page.emulate_media(color_scheme=window.scheme)
-        page.on("console", logged)
-        page.on("pageerror", raised)
-        page.on("crash", crashed)
-        try:
-            page.goto(f"{self.base}{LUCI}{path}", wait_until="load")
-            page.wait_for_function(DRAWN, timeout=DRAW_TIMEOUT_MS)
-            drawn, inner = cast("list[int]", page.evaluate(WIDTHS))
-            if drawn > inner:
-                problems.append(f"drawn {drawn} px wide in a window of {inner}")
-        except Error as error:
-            problems.append(f"not drawn: {error.message.splitlines()[0]}")
-        finally:
-            if not page.is_closed():
-                page.close()
+        with self.window(window) as page:
+            page.on("console", logged)
+            page.on("pageerror", raised)
+            page.on("crash", crashed)
+            try:
+                self.draw(page, path)
+                drawn, inner = cast("list[int]", page.evaluate(WIDTHS))
+                if drawn > inner:
+                    problems.append(f"drawn {drawn} px wide in a window of {inner}")
+            except Error as error:
+                problems.append(f"not drawn: {error.message.splitlines()[0]}")
         return problems
 
 

@@ -3,19 +3,21 @@
 They come as LuCI apps, one for each software they drive and one for
 Orbyt's own tools (luci-apps D1), the proxy's for its engine, whichever
 backend runs it (proxy-page D1), and one library for what the apps share
-(shared-parts D1): each package's files and catalogue, and each app's
-backend and grants. The files and the catalogues are read from this
-repository's feed and the grants and the backends' operations from the
-router, called as LuCI's pages call them; every granted operation must
-be called so by a test of this repository. How each page looks, its
-order, its refresh and its confirmations, is verified in a browser
-(verified-elsewhere); each page's own scenarios are in its capability's
-module.
+(shared-parts D1): each package's files and catalogue, the stylesheet
+the pages share, and each app's backend and grants. The files and the
+catalogues are read from this repository's feed, and the grants, the
+backends' operations and the themes' stylesheets from the router, called
+as LuCI's pages call them; every granted operation must be called so by
+a test of this repository. How each page looks, its order, its refresh
+and its confirmations, is verified in a browser (verified-elsewhere);
+each page's own scenarios are in its capability's module.
 """
 
 import json
 import re
 from dataclasses import dataclass
+from http import HTTPStatus
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -34,8 +36,6 @@ from orbyt_tests.model.repository import FEED_DIR, TESTS_DIR
 from orbyt_tests.sandbox.oci import extract_root
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from orbyt_tests.device.router import Router
     from orbyt_tests.model.data import JSONObject
 
@@ -52,9 +52,16 @@ ROUTER_CATALOGUES = "/usr/lib/lua/luci/i18n"
 GRANTS = "usr/share/rpcd/acl.d"
 # Where LuCI reads its menu's entries, each package's in its own file.
 MENU = "usr/share/luci/menu.d"
-# What gives a page a style of its own: a stylesheet, a style element,
-# a style attribute in markup or among E()'s attributes, a style set
-# from a script.
+# How the parts the library draws lie on a page, which each page's menu
+# entry names for the theme to link (web-redesign D4); the terminal's
+# names its emulator's instead, which draws the terminal's cells alone
+# (rust-daemons D2).
+STYLESHEET = "page.css"
+EMULATOR_PAGE = "orbyt/terminal"
+EMULATOR_STYLESHEET = "xterm/xterm.css"
+# What would give a page a style beside it: a link, a style element, a
+# style attribute in markup or among E()'s attributes, a style set from
+# a script.
 STYLES = (
     re.compile(r"<style\b|\bstylesheet\b", re.IGNORECASE),
     re.compile(r"\bstyle\s*=|['\"]?\bstyle['\"]?\s*:"),
@@ -65,12 +72,18 @@ TRANSLATED = re.compile(r"""\b_\(\s*(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")"
 # An operation of a backend in ubus's verbose list: its name and
 # arguments, one to a line.
 OPERATION = re.compile(r'^\s+"(\w+)":\{', re.MULTILINE)
-# The one stylesheet a page links: the terminal's emulator's, which
-# draws the terminal's cells alone (rust-daemons D2).
-EMULATOR_STYLESHEET = (
-    "E('link', { 'rel': 'stylesheet', 'href': L.resource(EMULATOR_STYLESHEET) })"
+# The one style a page sets: how far a progress bar is, as LuCI's own
+# status pages do.
+PROGRESS = "'style': `width:${percent}%`"
+# A color written out, and a property taken: every one is a theme's but
+# the stylesheet's own.
+COLOR = re.compile(
+    r"#[0-9a-f]{3,8}\b|\b(?:rgb|hsl|hwb|lab|lch|oklab|oklch|color|color-mix)a?\(",
+    re.IGNORECASE,
 )
-EMULATOR_PAGE = "htdocs/luci-static/resources/view/orbyt/terminal.js"
+PROPERTY_TAKEN = re.compile(r"var\((--[\w-]+)")
+PROPERTY_SET = re.compile(r"(--[\w-]+)\s*:")
+THEMES = ("corona", "bootstrap")
 # What a page may do with an object a daemon makes for each of its
 # sessions, below the daemon's own: follow it.
 SUBSCRIBE = ":subscribe"
@@ -159,6 +172,13 @@ def _files(package: Path) -> dict[str, str]:
         for path in package.rglob("*")
         if path.is_file() and "po" not in path.relative_to(package).parts
     }
+
+
+def _served(router: Router, path: str) -> str:
+    """Return a stylesheet the router serves, without its comments."""
+    status, body = router.http(f"/luci-static/{path}")
+    assert status == HTTPStatus.OK, (path, status)
+    return re.sub(r"/\*.*?\*/", "", body, flags=re.DOTALL)
 
 
 def _catalogues(package: Path) -> tuple[Path, Path]:
@@ -303,9 +323,10 @@ def test_each_app_is_its_software_s_own(app: App) -> None:
 @spec(CAPABILITY, "One library for what the apps share", "The library in the feed")
 def test_what_the_apps_share_is_one_library() -> None:
     assert list(LUCI_DIR.glob("luci-lib-*")) == [LIBRARY]
-    # Its two modules, and no page, backend or grant.
+    # Its two modules and its stylesheet, and no page, backend or grant.
     assert _files(LIBRARY).keys() == {
         "Makefile",
+        f"htdocs/luci-static/resources/{STYLESHEET}",
         "htdocs/luci-static/resources/page.js",
         "ucode/page.uc",
     }
@@ -317,23 +338,49 @@ def test_what_the_apps_share_is_one_library() -> None:
         assert any(BACKENDS_USE in text for text in files.values()), app.software
 
 
-@spec(CAPABILITY, "LuCI's widgets alone", "The pages' files")
+@spec(CAPABILITY, "One stylesheet in the theme's colors", "The pages' files")
 @BY_PACKAGE
 def test_the_pages_bring_no_style_of_their_own(package: Path) -> None:
     files = _files(package)
     assert files
-    assert [path for path in files if path.endswith(".css")] == []
-    # The terminal's page links its emulator's stylesheet, once.
-    if EMULATOR_PAGE in files:
-        assert files[EMULATOR_PAGE].count(EMULATOR_STYLESHEET) == 1
-        files[EMULATOR_PAGE] = files[EMULATOR_PAGE].replace(EMULATOR_STYLESHEET, "")
+    sheets = [path for path in files if path.endswith(".css")]
+    assert [Path(path).name for path in sheets] == (
+        [STYLESHEET] if package == LIBRARY else []
+    )
+    scripts = {
+        name: text.replace(PROGRESS, "")
+        for name, text in files.items()
+        if name not in sheets
+    }
     found = {
         name: match.group(0)
-        for name, text in files.items()
+        for name, text in scripts.items()
         for pattern in STYLES
         if (match := pattern.search(text))
     }
     assert found == {}
+
+
+@spec(CAPABILITY, "One stylesheet in the theme's colors", "The menu's links")
+@BY_SOFTWARE
+def test_every_page_links_the_shared_stylesheet(app: App) -> None:
+    menu = json.loads(app.menu.read_text(encoding="utf-8"))
+    linked = {entry["action"]["path"]: entry.get("css") for entry in menu.values()}
+    assert linked == {
+        page: EMULATOR_STYLESHEET if page == EMULATOR_PAGE else STYLESHEET
+        for page in linked
+    }
+
+
+@spec(CAPABILITY, "One stylesheet in the theme's colors", "Colors of both themes")
+def test_the_shared_stylesheet_takes_the_themes_colors(router: Router) -> None:
+    sheet = _served(router, f"resources/{STYLESHEET}")
+    assert COLOR.findall(sheet) == []
+    taken = set(PROPERTY_TAKEN.findall(sheet)) - set(PROPERTY_SET.findall(sheet))
+    assert taken
+    for theme in THEMES:
+        given = set(PROPERTY_SET.findall(_served(router, f"{theme}/cascade.css")))
+        assert taken - given == set(), theme
 
 
 @spec(CAPABILITY, "A menu in one case", "The menu's entries")

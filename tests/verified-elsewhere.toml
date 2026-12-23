@@ -191,72 +191,50 @@ requirement = "LTO, mold, and gc-sections by default"
 scenario = "Package incompatible with LTO"
 by = "docs/optimization.md lists every no-lto opt-out with its patch in patches/packages"
 
-# firmware/web-theme: looked at in a browser against the emulator's LuCI, reached
-# from the Mac through a port forwarded into the test's network namespace
-# (orbyt-theme D6), on the R4S image of 83fd67f with the stylesheet of 2026-11-23.
-
-[[scenario]]
-capability = "firmware/web-theme"
-requirement = "Light and dark"
-scenario = "A browser that prefers dark"
-by = "2026-11-23, the browser emulating a dark preference and nothing stored: the login page and the overview dark, :root's data-darkmode true and the theme choice automatic, the mark's stops in their dark inks; at 375 pixels the overview turned dark as the preference changed, the choice still automatic"
-
-[[scenario]]
-capability = "firmware/web-theme"
-requirement = "Light and dark"
-scenario = "Dark pinned in a light browser"
-by = "2026-11-23, the browser emulating a light preference: Dark pinned with the switch on the interfaces page, then the firewall page opened: prefers-color-scheme light, the key luci-theme-orbyt (luci-theme-corona since luci-apps) stored as dark, data-darkmode true, the ground #040d1a, the mark's stops in their dark inks"
-
-[[scenario]]
-capability = "firmware/web-theme"
-requirement = "Usable at phone width"
-scenario = "A page at phone width"
-by = "2026-11-23, at 375 by 812 pixels: the overview, the interfaces page, the firewall's zones and the login, light and dark, tables stacked as rows and the document as wide as the window, the interfaces page and the zones also after they were first drawn at 1024 pixels; the menu drawer opened with its button and closed by a tap beside it; the tabs on one row on their hairline, scrolling sideways; the login's lockup with its name and hostname"
+# firmware/web-theme and firmware/web-pages: looked at in Chromium, driven by
+# Playwright in a cloud thread, against the LuCI of the R4S dev image booted in
+# stock QEMU with user networking and a USB disk, on 2026-12-23 with the theme, the
+# library and the apps of web-redesign in place of the image's own. States that
+# router cannot have were given to the pages as their backends' answers.
 
 [[scenario]]
 capability = "firmware/web-theme"
 requirement = "LuCI's icons and colors in the theme's style"
 scenario = "A device up and one down"
-by = "2026-11-23, the interfaces page's devices, light and dark: the theme's glyphs for LuCI's bridge, Ethernet, alias and tunnel icons, the devices up in the accent (#047857 light, #10b981 dark) and those down (ethernet_disabled, alias_disabled, tunnel_disabled) in the off ink (#94a3b8, #64748b); the overview's ports with link (port_up) in the accent"
+by = "2026-12-23, the interfaces page's devices, light and dark: the theme's glyphs for LuCI's bridge, Ethernet, alias and tunnel icons, the devices up in the accent (#047857 light, #10b981 dark) and those down (ethernet_disabled, alias_disabled, tunnel_disabled) in the off ink (#94a3b8, #64748b)"
 
 [[scenario]]
 capability = "firmware/web-theme"
 requirement = "LuCI's icons and colors in the theme's style"
 scenario = "A realtime graph"
-by = "2026-11-23, the load graph light and dark and the bandwidth graph light: the box on the surface with the theme's border, grid and labels in its line and muted colors, and each line in the series color its legend's underline has (load 1, 5, 15 minutes #2a78d6, #eb6834, #1baf7a; inbound #2a78d6, outbound #1baf7a)"
-
-# firmware/web-pages and network/nat: looked at in Chromium, driven by Playwright
-# in a cloud thread, against the LuCI of the R4S dev image booted in stock QEMU
-# with user networking and a 1 GiB USB disk, its luci-app-orbyt-pages replaced by
-# the files of 2026-12-02 (web-pages D9's Tailscale page), in Simplified Chinese.
-# On 2026-12-05 the same image, its kernel started by QEMU itself, took the three
-# apps of luci-apps in place of luci-app-orbyt-pages; on 2026-12-22 the four apps
-# and the library of shared-parts, with stand-ins for the proxy's programs, which
-# that image lacks.
+by = "2026-12-23, the load graph, light and dark: the box on the card's surface with the theme's hairline, grid and labels in its muted colors, and each line in the series color its legend's underline has (load 1, 5, 15 minutes #2a78d6, #eb6834, #1baf7a in light, #3987e5, #d95926, #199e70 in dark)"
 
 [[scenario]]
 capability = "firmware/web-pages"
 requirement = "One order on every page"
 scenario = "The pages in a browser"
-by = "2026-12-02, the six pages and qosify's in the image's theme and in Bootstrap, light and dark, at 1280 and 375 pixels, the data disk away and then mounted: each page's state, operations and settings in that order (Tailscale's state, peers, operations, settings), no script error, no page wider than the window; the NAT's page showed einat stopped over SSH 3.4 s later and started again 3.3 s later; 2026-12-05, the three apps (luci-apps): the six pages in the image's theme, light and dark, at 1280 and 375 pixels, each in the same order, no script error, none wider than the window, Tailscale's and the NAT's at admin/vpn/tailscale and admin/network/einat; Tailscale's page logged the node in to a Headscale with an auth key, renamed it, disconnected and connected it and logged it out, each cancelled dialog changing nothing; 2026-12-22, the four apps on their library (shared-parts D1): the seven pages in the image's theme and in Bootstrap, light and dark, at 1280 and 375 pixels, each in the same order, no script error, none wider than the window; the NAT's page showed einat stopped over SSH after 2.9 s and started again after 4.1 s, the proxy's a line of the engine's log after 3.4 s"
+by = "2026-12-23, the seven pages in the image's theme and in LuCI's stock theme, light and dark, at 1280 and 375 pixels, each in two states, one with everything there (a data disk, Pods, releases, a tailnet) and one with nothing: the state in a sentence with its operations, then the cards and tables with theirs, then the settings; no script error, none wider than the window; the NAT's page said that einat stopped over SSH after 1.5 s and that it started again after 3.2 s"
 
 [[scenario]]
 capability = "firmware/web-pages"
 requirement = "Asked before what cannot be undone"
 scenario = "Asked first"
-by = "2026-12-02, the erase of the USB disk, the switch to slot B and the upgrade to the current release (the dev image's unsigned upgrade image let through sysupgrade -T alone, by a stand-in) each opened its dialog, the erase's button enabled only once /dev/sda was typed; each cancelled, then: the U-Boot environment unchanged, the router not rebooted, the disk without a filesystem, orbyt-update never in the log; 2026-12-22, the same three on the apps' library, each cancelled, then: the router not rebooted, the disk without a filesystem, orbyt-update not run"
+by = "2026-12-23, the set-up of a USB disk, the switch to the other slot and the upgrade to the current release each opened its dialog, the set-up's button enabled only once /dev/sdb was typed whole; each cancelled, then: the page called no such operation, the U-Boot environment unchanged, the router not rebooted"
 
 [[scenario]]
 capability = "firmware/web-pages"
 requirement = "A failed operation says so"
 scenario = "An operation that fails"
-by = "2026-12-22: Take snapshots now without orbyt-snap on the router showed 'The snapshots could not be taken.' with 'sh: line 0: orbyt-snap: not found'; with rpcd stopped, 'The operation failed.' with the call's 'Object not found'"
+by = "2026-12-23: Take snapshots now without orbyt-snap on the router showed 'The snapshots could not be taken.' with 'sh: line 0: orbyt-snap: not found'; with rpcd stopped, 'The operation failed.' with the call's 'Object not found'"
 
 [[scenario]]
 capability = "firmware/web-pages"
 requirement = "A reboot followed"
 scenario = "A reboot that does not come"
-by = "2026-12-02, the files after the review, orbyt-update replaced by a stand-in that passed -T and ended with a message before any write: the upgrade without the settings confirmed in its dialog, which named 10.0.0.1 as the address without them; the modal waited, then 181 s after the confirmation closed under the notification that the router did not reboot, and the state's recent messages held the stand-in's line; the router's uptime unbroken; 2026-12-22, the same on the apps' library, the notification again 181 s after the confirmation"
+by = "2026-12-23, an upgrade confirmed in its dialog, answered as started and never run: the page waited in its dialog, then 181 s after the confirmation closed it under the notification that the router did not reboot, and opened its recent messages, which held the upgrade's last line; the router's uptime unbroken"
+
+# network/nat: looked at in the same way, on the image of 2026-12-02 and with the
+# app of 2026-12-05.
 
 [[scenario]]
 capability = "network/nat"
