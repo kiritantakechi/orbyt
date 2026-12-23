@@ -15,7 +15,7 @@
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
-use boards
+use boards quality
 
 [ "$#" -ge 1 ] || usage
 board=$1

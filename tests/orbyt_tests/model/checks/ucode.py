@@ -2,8 +2,8 @@
 
 The device's ucode is the feed's programs and modules, the rpcd plugins,
 the theme's templates and config-push's device side. Each is compiled
-with the ucode of OpenWrt's pin (flake.nix, static-checks D3): a problem
-is a syntax error, or an import of a name that a module of the
+with the ucode of OpenWrt's pin (nix/ucode.nix, static-checks D3): a
+problem is a syntax error, or an import of a name that a module of the
 repository does not export, and names the file and the line.
 
 The router's native modules (``fs``, ``uci``, ``ubus`` and the like)
@@ -23,8 +23,10 @@ INTERPRETERS = frozenset({"#!/usr/bin/ucode", "#!/usr/bin/env ucode"})
 # Where the image keeps ucode modules: an import of 'orbyt.ab' finds
 # usr/share/ucode/orbyt/ab.uc. The feed's packages keep their modules
 # and rpcd plugins at the paths they install them to, but a LuCI package
-# its modules in ucode/, which luci.mk installs below luci/.
+# its modules in ucode/, which luci.mk installs below luci/. A push
+# brings its own, push.*.
 MODULES = (
+    (re.compile(r"^scripts/config-push\.d/(push/.+\.uc)$"), r"\1"),
     (re.compile(r"/files/usr/share/ucode/(.+\.uc)$"), r"\1"),
     (re.compile(r"^feed/luci/[^/]+/ucode/(.+\.uc)$"), r"luci/\1"),
 )

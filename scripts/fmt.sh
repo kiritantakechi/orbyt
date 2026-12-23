@@ -6,15 +6,10 @@
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
+use quality
 
 FORMATTERS='shfmt nixfmt ruff-format rustfmt'
-requested=$*
-for name in ${requested}; do
-	case " ${FORMATTERS} " in
-		*" ${name} "*) ;;
-		*) die "unknown formatter '${name}' (formatters: ${FORMATTERS})" ;;
-	esac
-done
+formatters=$(chosen formatter "${FORMATTERS}" "$@")
 
 quality_prelude "$@"
 shell_files=$(format_files shell)
@@ -24,10 +19,10 @@ edition=$(rust_edition)
 
 # format <name> <command...>: run a requested formatter.
 format() {
-	formatter=$1
+	name=$1
 	shift
-	case " ${requested:-${formatter}} " in
-		*" ${formatter} "*) "$@" ;;
+	case " ${formatters} " in
+		*" ${name} "*) "$@" ;;
 		*) ;;
 	esac
 }

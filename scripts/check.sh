@@ -6,15 +6,10 @@
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
+use quality
 
 CHECKS='shfmt shellcheck nixfmt actionlint zizmor editorconfig-checker gitleaks marks forbidden-patterns skeleton modules order board-schema ucode ruff-format ruff-check ty tach eslint rustfmt clippy spec-coverage openspec'
-requested=$*
-for name in ${requested}; do
-	case " ${CHECKS} " in
-		*" ${name} "*) ;;
-		*) die "unknown check '${name}' (checks: ${CHECKS})" ;;
-	esac
-done
+checks=$(chosen check "${CHECKS}" "$@")
 
 quality_prelude "$@"
 files=$(repo_files)
@@ -46,9 +41,9 @@ quiet() {
 	return 1
 }
 
-# wanted <name>: whether the check <name> runs (every check when none is named).
+# wanted <name>: whether the check <name> runs.
 wanted() {
-	case " ${requested:-${1}} " in
+	case " ${checks} " in
 		*" ${1} "*) return 0 ;;
 		*) return 1 ;;
 	esac
