@@ -6,157 +6,153 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:70
-msgid "%d subscriptions, %d nodes, %d of them the router's own"
-msgstr "%d 个订阅，%d 个节点，其中 %d 个是路由器自有的"
-
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:158
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:138
 msgid "%s cannot dial %d of the nodes, which it leaves out:"
 msgstr "%s 连不了其中 %d 个节点，会把它们略去："
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:50
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:160
 msgid "%s is not installed"
 msgstr "未安装 %s"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:127
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:168
+msgid "%s is not running"
+msgstr "%s 未运行"
+
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:165
+msgid "%s is starting"
+msgstr "%s 正在启动"
+
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:108
 msgid "At the next update"
 msgstr "下次更新时"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:178
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:201
-msgid "Backend"
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:211
+msgid "Backends"
 msgstr "后端"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:144
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:212
+msgid "Either runs the same model. The proxy runs on the one in use, after a reboot too."
+msgstr "两个后端运行同一个模型。代理由使用中的后端运行，重启后也是。"
+
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:125
 msgid "Every subscription is being fetched; this page shows when."
 msgstr "正在重新获取所有订阅，完成时间会显示在本页。"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:123
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:104
 msgid "Fetched"
 msgstr "获取于"
-
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:200
-msgid "Fetches every subscription anew, keeping the last good copy of one that fails, and applies what changed. The router does so every hour for the subscriptions that are due."
-msgstr "重新获取所有订阅（获取失败的保留上一份可用副本），并应用有变化的部分。路由器每小时会为到期的订阅自动做一次。"
 
 #: applications/luci-app-orbyt-proxy/root/usr/share/rpcd/acl.d/luci-app-orbyt-proxy.json:3
 msgid "Grant access to the proxy"
 msgstr "授予访问代理的权限"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:123
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:180
+msgid "In use"
+msgstr "使用中"
+
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:104
 msgid "Next fetch"
 msgstr "下次获取"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:123
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:50
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:104
 msgid "Nodes"
 msgstr "节点数"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:180
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:183
 msgid "Nodes left out"
 msgstr "略去的节点"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:55
-msgid "Not running"
-msgstr "未运行"
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:183
+msgid "None"
+msgstr "无"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:66
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:180
+msgid "Not installed"
+msgstr "未安装"
+
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:44
 msgid "Not usable"
 msgstr "不可用"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:126
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:107
 msgid "Not yet"
 msgstr "尚未获取"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:55
-msgid "Off: the traffic goes direct"
-msgstr "已关闭：流量直连"
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:51
+msgid "Own nodes"
+msgstr "自有节点数"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:189
-msgid "Operations"
-msgstr "操作"
-
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:172
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:177
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:198
 #: applications/luci-app-orbyt-proxy/root/usr/share/luci/menu.d/luci-app-orbyt-proxy.json:3
 msgid "Proxy"
 msgstr "代理"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:179
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:40
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:43
 msgid "Proxy model"
 msgstr "代理模型"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:53
-msgid "Proxying"
-msgstr "代理中"
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:164
+msgid "Proxying through %s"
+msgstr "正在通过 %s 代理"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:184
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:206
 msgid "Recent messages of %s"
 msgstr "%s 的最近消息"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:196
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:150
 msgid "Restart"
 msgstr "重启"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:203
-msgid "Runs the proxy on the other backend from now on, after a reboot too."
-msgstr "从现在起改用另一个后端运行代理，重启后也是如此。"
-
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:193
-msgid "Service"
-msgstr "服务"
-
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:209
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:225
 msgid "Settings"
 msgstr "设置"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:194
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:180
+msgid "Standby"
+msgstr "备用"
+
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:153
 msgid "Start"
 msgstr "启动"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:211
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:227
 msgid "Start at boot"
 msgstr "开机启动"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:53
-msgid "Starting"
-msgstr "正在启动"
-
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:175
-msgid "State"
-msgstr "状态"
-
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:195
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:151
 msgid "Stop"
 msgstr "停止"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:197
-msgid "Stopped, the backend takes nothing and the traffic goes direct, until it starts again or the router boots."
-msgstr "停止后后端不接管任何流量，流量直连，直到再次启动或路由器重启。"
-
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:123
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:104
 msgid "Subscription"
 msgstr "订阅"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:187
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:198
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:49
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:217
 msgid "Subscriptions"
 msgstr "订阅"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:161
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:141
 msgid "Switch now"
 msgstr "立即切换"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:153
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:133
 msgid "Switch the proxy to %s?"
 msgstr "将代理切换到 %s？"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:202
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:186
 msgid "Switch to %s…"
 msgstr "切换到 %s…"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:109
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:90
 msgid "The API listens on the router's loopback alone; open it through an SSH tunnel:"
 msgstr "API 只监听路由器的环回地址；请通过 SSH 隧道打开："
+
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:164
+msgid "The LAN, the containers, the tailnet and the router itself go by the model's rules."
+msgstr "局域网、容器、tailnet 和路由器自身的流量都按模型的规则走。"
 
 #: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:28
 msgid "The backend could not be kept from starting at boot."
@@ -166,86 +162,98 @@ msgstr "无法取消后端的开机启动。"
 msgid "The backend could not be set to start at boot."
 msgstr "无法将后端设为开机启动。"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:140
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:121
 msgid "The backend is restarting."
 msgstr "后端正在重启。"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:132
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:113
 msgid "The backend is starting."
 msgstr "后端正在启动。"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:136
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:117
 msgid "The backend is stopping; the traffic goes direct."
 msgstr "后端正在停止，流量改为直连。"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:211
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:227
 msgid "The backend starts with the router, and the proxy runs. Off, the router boots with the traffic direct."
 msgstr "后端随路由器启动，代理随之运行。关闭后，路由器启动时流量直连。"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:128
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:109
 msgid "The model has no subscription."
 msgstr "模型中没有订阅。"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:128
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:109
 msgid "The model is not usable."
 msgstr "模型不可用。"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:156
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:136
 msgid "The model is rendered for %s and checked first. The proxy is off, and stays off until it starts."
 msgstr "先为 %s 生成配置并检查。代理当前已关闭，在启动之前保持关闭。"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:155
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:135
 msgid "The model is rendered for %s and checked first. Then %s stops and %s starts: the connections through the proxy end, and direct traffic goes on."
 msgstr "先为 %s 生成配置并检查。然后 %s 停止、%s 启动：经过代理的连接会断开，直连流量不受影响。"
+
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:157
+msgid "The proxy is busy with an operation."
+msgstr "代理正在执行一项操作。"
 
 #: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:24
 msgid "The proxy is busy with another operation; try again once it is done."
 msgstr "代理正在执行其他操作，完成后再试。"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:161
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:169
+msgid "The proxy is off"
+msgstr "代理已关闭"
+
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:141
 msgid "The proxy is switching to %s."
 msgstr "代理正在切换到 %s。"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:226
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:242
 msgid "The proxy no longer starts at boot."
 msgstr "代理不再开机启动。"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:173
-msgid "The proxy sends the traffic of the LAN, the containers, the tailnet and the router itself by its rules, through sing-box or honk, and the router's lifelines direct. Its model, the subscriptions, nodes, groups and rules, comes from the configuration push; this page shows it, runs the proxy and switches it between the backends."
-msgstr "代理按规则转发局域网、容器、tailnet 和路由器自身的流量，后端为 sing-box 或 honk；路由器的生命线流量始终直连。代理模型（订阅、节点、分组和规则）来自配置推送；本页显示模型、运行代理，并在两个后端之间切换。"
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:199
+msgid "The proxy sends the router's traffic by the rules of its model, which the configuration push writes; the router's lifelines go direct."
+msgstr "代理按模型的规则转发经过路由器的流量。模型由配置推送写入；路由器赖以联网的基本流量始终直连。"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:225
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:241
 msgid "The proxy starts at boot."
 msgstr "代理将开机启动。"
+
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:218
+msgid "The router fetches each when it is due, and keeps the last good copy of one that fails."
+msgstr "到期后路由器会自动获取各个订阅；获取失败时保留上一次的可用内容。"
+
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:148
+msgid "The traffic goes direct."
+msgstr "流量直连。"
 
 #: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:25
 msgid "There is no such backend."
 msgstr "没有这个后端。"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:203
-msgid "This router does not have %s."
-msgstr "这台路由器没有 %s。"
-
 #: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:26
 msgid "This router does not have that backend."
 msgstr "这台路由器没有该后端。"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:199
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:219
 msgid "Update now"
 msgstr "立即更新"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:181
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:184
 msgid "Web UI"
 msgstr "网页界面"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:47
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:157
 msgid "Working…"
 msgstr "执行中…"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:67
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:45
 msgid "orbyt-proxy check, over SSH, says why."
 msgstr "通过 SSH 运行 orbyt-proxy check 可查看原因。"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:62
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:40
 msgid "orbyt-proxy did not answer"
 msgstr "orbyt-proxy 没有响应"

@@ -29,10 +29,10 @@ const MIN_ROWS = 10;
 const FONT = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 
 // xterm.js and its addon that sizes the terminal to its element, as ES
-// modules.
+// modules; the page's menu entry links the emulator's own css, which draws the
+// terminal's cells.
 const EMULATOR = 'xterm/xterm.js';
 const FIT = 'xterm/addon-fit.js';
-const EMULATOR_STYLESHEET = 'xterm/xterm.css';
 
 const callOpen = rpc.declare({ object: OBJECT, method: 'open', params: [ 'rows', 'cols' ], expect: { id: '' } });
 const callInput = rpc.declare({ object: OBJECT, method: 'input', params: [ 'id', 'data' ] });
@@ -75,12 +75,7 @@ async function events(response, handle) {
 }
 
 return view.extend({
-	// load(): xterm.js, its addon and the emulator's own styles, which draw
-	// the terminal's cells; LuCI's theme draws the rest of the page.
 	load() {
-		if (!document.querySelector(`link[href="${L.resource(EMULATOR_STYLESHEET)}"]`))
-			document.head.appendChild(E('link', { 'rel': 'stylesheet', 'href': L.resource(EMULATOR_STYLESHEET) }));
-
 		return Promise.all([ import(L.resource(EMULATOR)), import(L.resource(FIT)) ]);
 	},
 

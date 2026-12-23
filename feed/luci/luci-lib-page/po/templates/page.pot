@@ -1,30 +1,34 @@
 msgid ""
 msgstr "Content-Type: text/plain; charset=UTF-8"
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:254
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:184
+msgid "%s of %s used (%d%%)"
+msgstr ""
+
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:317
 msgid "Cancel"
 msgstr ""
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:274
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:337
 msgid "Close"
 msgstr ""
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:313
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:377
 msgid "Rebooting…"
 msgstr ""
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:157
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:218
 msgid "Recent messages"
 msgstr ""
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:294
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:357
 msgid "Save & Apply"
 msgstr ""
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:195
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:258
 msgid "The operation failed."
 msgstr ""
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:310
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:373
 msgid "The router did not reboot. Its recent messages say why."
 msgstr ""

@@ -3,16 +3,10 @@
 'require view';
 'require page';
 
-// Services → Containers (web-pages D5): the Pods declared on the data disk and
-// those podman runs, started, stopped and restarted, their logs and their
-// declarations, which the configuration push writes and the page only shows
+// Services → Containers (web-pages D5, web-redesign D5): the Pods declared on the
+// data disk and those podman runs, each with its start, stop and restart, its logs
+// and its declaration, which the configuration push writes and the page only shows
 // (web-pages D6).
-
-const FAILURES = {
-	unmounted: _('The data disk is not mounted: the Pods need it.'),
-	pod: _('There is no such Pod.'),
-	running: _('The declarations are being played already.')
-};
 
 const call = page.operations('luci.orbyt', {
 	pods: [],
@@ -22,9 +16,19 @@ const call = page.operations('luci.orbyt', {
 	pod_logs: [ 'name' ],
 	pod_declaration: [ 'name' ],
 	pods_apply: []
-}, FAILURES);
+}, {
+	unmounted: _('The data disk is not mounted: the Pods need it.'),
+	pod: _('There is no such Pod.'),
+	running: _('The declarations are being played already.')
+});
 
-// The tone of a Pod's or a container's state, as podman names it.
+// running(state): whether a Pod's or a container's state, as podman names it, is
+// that of one that runs.
+function running(state) {
+	return (state ?? '').toLowerCase() == 'running';
+}
+
+// stateLabel(state): such a state in its tone.
 function stateLabel(state) {
 	switch ((state ?? '').toLowerCase()) {
 	case 'running':
@@ -67,30 +71,54 @@ function handleDeclaration(name) {
 		]));
 }
 
-function podRow(found) {
-	const running = (found.state ?? '').toLowerCase() == 'running';
+// summary(state): how many of the Pods run.
+function summary(state) {
+	const up = state.pods.filter((pod) => running(pod.state)).length;
+	const buttons = [ page.button('action', _('Play the declarations'), handleApply, state.applying) ];
+
+	if (!state.mounted)
+		return page.summary('warn', _('No Pod runs'), [
+			_('The Pods are on the data disk, which is not mounted.'), ' ',
+			E('a', { 'href': L.url('admin/services/orbyt-disk') }, [ _('Data disk') ])
+		]);
+
+	if (state.applying)
+		return page.summary('busy', _('The declarations are being played'), _('Each that changed since it was last played is played anew, and the Pods of the others start.'), buttons);
+
+	if (!state.pods.length)
+		return page.summary(null, _('No Pod is declared'), _('The configuration push writes the declarations to /mnt/data/containers/pods.'), buttons);
+
+	return page.summary(up == state.pods.length ? 'good' : 'warn', _('%d of %d Pods run').format(up, state.pods.length),
+		_('The Pods start once the data disk is mounted. A play starts those that do not run and plays anew what changed.'), buttons);
+}
+
+// pod(found): a Pod's card: its addresses and its containers, and what podman
+// and its declaration allow.
+function pod(found) {
+	const { name, state } = found;
 	const buttons = [];
 
-	if (found.state) {
-		buttons.push(running
-			? page.button('negative', _('Stop'), () => handlePod(call.pod_stop, found.name, _('%s is stopping.').format(found.name)))
-			: page.button('positive', _('Start'), () => handlePod(call.pod_start, found.name, _('%s is starting.').format(found.name))));
-		buttons.push(page.button('action', _('Restart'), () => handlePod(call.pod_restart, found.name, _('%s is restarting.').format(found.name))));
-		buttons.push(page.button('neutral', _('Logs'), () => handleLogs(found.name)));
-	}
+	if (state)
+		buttons.push(running(state)
+			? page.button('negative', _('Stop'), () => handlePod(call.pod_stop, name, _('%s is stopping.').format(name)))
+			: page.button('positive', _('Start'), () => handlePod(call.pod_start, name, _('%s is starting.').format(name))),
+		page.button('action', _('Restart'), () => handlePod(call.pod_restart, name, _('%s is restarting.').format(name))),
+		page.button('neutral', _('Logs'), () => handleLogs(name)));
 
 	if (found.declared)
-		buttons.push(page.button('neutral', _('Declaration'), () => handleDeclaration(found.name)));
+		buttons.push(page.button('neutral', _('Declaration'), () => handleDeclaration(name)));
 
-	return [
-		E('strong', {}, [ found.name ]),
-		stateLabel(found.state),
-		page.list(found.containers.map((container) => E('span', {}, [
-			container.name, ' ', stateLabel(container.state), E('br'), E('small', {}, [ container.image ])
-		]))),
-		page.list(found.addresses),
-		page.buttons(buttons)
-	];
+	return {
+		title: name,
+		label: stateLabel(state),
+		contents: page.facts([
+			[ _('Address'), found.addresses.length ? page.list(found.addresses) : null, true ],
+			[ _('Containers'), found.containers.length ? page.list(found.containers.map((container) => [
+				page.line([ container.name, stateLabel(container.state) ]), E('small', {}, [ container.image ])
+			])) : null, true ]
+		]),
+		buttons
+	};
 }
 
 return view.extend({
@@ -100,21 +128,17 @@ return view.extend({
 
 	render(state) {
 		const m = new form.JSONMap({}, _('Containers'),
-			_('Apps run as Pods of containers, each declared on the data disk in /mnt/data/containers/pods and played once the disk is mounted. The configuration push writes the declarations; this page starts and stops the Pods and shows them.'));
+			_('Apps run as Pods of containers. The configuration push writes their declarations; this page starts and stops them.'));
 
-		const shown = m.section(page.Panel, _('Pods'), (state) => [
-			page.table([ _('Pod'), _('State'), _('Containers'), _('Address'), '' ], state.mounted ? state.pods.map(podRow) : [],
-				state.mounted ? _('No Pod is declared.') : FAILURES.unmounted),
-			page.messages(state.log)
-		]);
+		const shown = m.section(page.Panel, {
+			draw: (state) => [
+				summary(state),
+				state.pods.length ? page.cards(state.pods.map(pod)) : '',
+				page.log(state.log)
+			]
+		});
 
-		const operations = m.section(page.Panel, _('Operations'), (state) => [
-			page.action(_('Declarations'), [
-				page.button('action', state.applying ? _('Playing…') : _('Play the declarations'), handleApply, !state.mounted || state.applying)
-			], _('Plays each declaration that changed since it was last played, and starts the Pods of the others, as the data disk\'s mount does.'))
-		]);
-
-		page.follow(call.pods, [ shown, operations ], state);
+		page.follow(call.pods, [ shown ], state);
 
 		return m.render();
 	},

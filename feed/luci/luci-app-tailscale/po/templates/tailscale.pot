@@ -1,81 +1,71 @@
 msgid ""
 msgstr "Content-Type: text/plain; charset=UTF-8"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:219
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:209
 msgid "Accept routes"
 msgstr ""
 
 #: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:154
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:165
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:166
 msgid "Addresses"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:155
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:209
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:156
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:199
 msgid "Advertised routes"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:65
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:120
+msgid "An administrator of the tailnet opens this page:"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:43
 msgid "Approved"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:109
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:80
 msgid "Auth key"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:183
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:126
 msgid "Connect"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:47
-msgid "Connected"
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:113
+msgid "Connected to %s"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:50
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:117
 msgid "Connecting"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:182
-msgid "Connection"
-msgstr ""
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:108
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:79
 msgid "Control server"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:97
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:68
 msgid "Directly, at %s"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:184
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:114
 msgid "Disconnect"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:56
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:125
 msgid "Disconnected"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:185
-msgid ""
-"Disconnected, the node stays logged in and leaves the tailnet until it "
-"connects again, after a reboot too."
-msgstr ""
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:157
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:155
 msgid "Does not expire"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:108
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:79
 msgid "Empty for Tailscale's; another, such as Headscale, by its address."
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:159
-msgid "Error"
-msgstr ""
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:156
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:167
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:217
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:157
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:168
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:207
 msgid "Exit node"
 msgstr ""
 
@@ -83,56 +73,47 @@ msgstr ""
 msgid "Grant access to Tailscale"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:157
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:155
 msgid "Key expiry"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:214
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:204
 msgid "LAN (%s)"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:207
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:197
 msgid "Letters, digits and hyphens, at most 63"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:110
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:81
 msgid "Log in"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:106
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:77
 msgid "Log in to a tailnet"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:180
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:105
 msgid "Log in…"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:120
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:91
 msgid "Log out of the tailnet"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:118
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:89
 msgid "Log out of the tailnet?"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:179
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:106
 msgid "Log out…"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:151
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:178
-msgid "Login"
-msgstr ""
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:181
-msgid "Logs the node in to a tailnet, or out of it."
-msgstr ""
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:205
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:195
 msgid "Name"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:174
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:175
 msgid "No peer."
 msgstr ""
 
@@ -140,93 +121,75 @@ msgstr ""
 msgid "Node"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:71
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:49
 msgid "None"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:52
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:121
 msgid "Not logged in"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:81
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:57
 msgid "Not offered"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:81
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:57
 msgid "Offered"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:217
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:207
 msgid ""
 "Offers the router to the tailnet as an exit node, for its peers' internet "
 "traffic. The tailnet's administrator approves it."
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:91
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:62
 msgid "Offline"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:91
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:62
 msgid "Online"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:86
-msgid "Open the login page"
-msgstr ""
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:177
-msgid "Operations"
-msgstr ""
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:109
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:80
 msgid ""
 "Optional. Written to a file only root reads while the login runs, then "
 "removed."
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:165
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:166
 msgid "Peer"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:164
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:165
 msgid "Peers"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:165
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:166
 msgid "Reached"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:165
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:166
 msgid "Seen"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:202
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:192
 msgid "Settings"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:148
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:150
-msgid "State"
-msgstr ""
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:165
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:166
 msgid "System"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:152
-msgid "Tailnet"
-msgstr ""
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:145
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:146
 #: applications/luci-app-tailscale/root/usr/share/luci/menu.d/luci-app-tailscale.json:3
 msgid "Tailscale"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:146
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:147
 msgid ""
-"Tailscale connects the router to a tailnet: its peers reach the router, and "
-"through it the routes it advertises, such as the LAN; the router can be "
-"their exit node to the internet."
+"Tailscale connects the router to a tailnet, a private network of your "
+"devices; the router can be their way into the LAN and out to the internet."
 msgstr ""
 
 #: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:27
@@ -237,21 +200,21 @@ msgstr ""
 msgid "The control server or the auth key is not valid."
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:215
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:205
 msgid "The exit node's setting advertises the default routes"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:111
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:82
 msgid "The login link appears on this page in a moment."
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:210
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:200
 msgid ""
 "The networks the tailnet reaches through the router, such as the LAN, %s. "
 "The tailnet's administrator approves each."
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:211
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:201
 msgid ""
 "The networks the tailnet reaches through the router. The tailnet's "
 "administrator approves each."
@@ -265,11 +228,11 @@ msgstr ""
 msgid "The node did not disconnect."
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:124
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:95
 msgid "The node is connecting."
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:128
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:99
 msgid "The node is disconnected."
 msgstr ""
 
@@ -277,16 +240,16 @@ msgstr ""
 msgid "The node is logged in already."
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:111
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:82
 msgid "The node is logging in."
 msgstr ""
 
 #: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:24
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:120
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:91
 msgid "The node is logging out."
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:174
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:175
 msgid "The node is not in a tailnet."
 msgstr ""
 
@@ -294,30 +257,40 @@ msgstr ""
 msgid "The node is not logged in."
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:119
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:90
 msgid ""
 "The node leaves the tailnet: its peers no longer reach the router or the "
 "routes it advertises, and its settings go back to Tailscale's defaults. "
 "Logging in again takes a link or an auth key."
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:203
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:125
+msgid ""
+"The node stays logged in, and out of the tailnet until it connects again, "
+"after a reboot too."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:193
 msgid ""
 "The node's settings in Tailscale, applied at once. A login keeps them; the "
 "configuration push's login sets them anew."
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:219
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:113
+msgid "The peers reach the router, and through it the routes it advertises."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:209
 msgid ""
 "The router takes the routes other nodes advertise, and reaches their "
 "networks through the tailnet."
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:205
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:195
 msgid "The router's name in the tailnet; empty for its hostname."
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:235
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:225
 msgid "The settings are applied."
 msgstr ""
 
@@ -325,34 +298,39 @@ msgstr ""
 msgid "The settings are not valid."
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:99
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:123
+msgid "The tailnet's administrator approves the node."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:70
 msgid "Through the relay %s"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:65
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:43
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:123
 msgid "Waiting for approval"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:52
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:120
 msgid "Waiting for the login"
-msgstr ""
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:54
-msgid "Waiting for the tailnet's administrator to approve the node"
 msgstr ""
 
 #: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:158
 msgid "Warnings"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:107
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:121
+msgid "Without a tailnet, the peers do not reach the router."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:78
 msgid ""
 "Without an auth key, this page shows a link to log in through, for an "
 "administrator of the tailnet to open. With a key, the node logs in at once. "
 "The node keeps its settings below."
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:43
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:109
 msgid "tailscaled is not running"
 msgstr ""
 

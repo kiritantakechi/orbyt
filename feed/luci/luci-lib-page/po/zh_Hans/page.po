@@ -6,30 +6,34 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:254
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:184
+msgid "%s of %s used (%d%%)"
+msgstr "已用 %s，共 %s（%d%%）"
+
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:317
 msgid "Cancel"
 msgstr "取消"
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:274
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:337
 msgid "Close"
 msgstr "关闭"
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:313
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:377
 msgid "Rebooting…"
 msgstr "正在重启…"
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:157
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:218
 msgid "Recent messages"
 msgstr "最近消息"
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:294
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:357
 msgid "Save & Apply"
 msgstr "保存并应用"
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:195
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:258
 msgid "The operation failed."
 msgstr "操作失败。"
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:310
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:373
 msgid "The router did not reboot. Its recent messages say why."
 msgstr "路由器没有重启，原因见最近消息。"

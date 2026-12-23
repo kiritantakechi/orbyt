@@ -6,6 +6,7 @@
       "type": "view",
       "path": "einat/einat"
     },
+    "css": "page.css",
     "depends": {
       "acl": [ "luci-app-einat" ],
       "uci": { "einat": true }

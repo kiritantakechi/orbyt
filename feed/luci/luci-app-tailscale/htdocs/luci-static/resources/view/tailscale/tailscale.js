@@ -3,12 +3,12 @@
 'require page';
 'require view';
 
-// VPN → Tailscale (web-pages D5, D9; luci-apps D1): the node and its peers; a
-// login through a link or with an auth key, a logout, a connect and a
-// disconnect; the node's settings: its name, the routes it advertises, whether
+// VPN → Tailscale (web-pages D5, D9; web-redesign D5; luci-apps D1): the node, with
+// a login through a link or with an auth key, a logout, a connect and a
+// disconnect; its peers; its settings: its name, the routes it advertises, whether
 // it offers itself as an exit node and whether it takes the routes other nodes
-// advertise. A login keeps the settings; the configuration push's own login
-// sets them anew (web-pages D6).
+// advertise. A login keeps the settings; the configuration push's own login sets
+// them anew (web-pages D6).
 
 const call = page.operations('luci.tailscale', {
 	status: [],
@@ -37,28 +37,6 @@ const SERVER = /^(https?:\/\/[A-Za-z0-9.-]+(:[0-9]+)?(\/[A-Za-z0-9._~\/-]*)?)?$/
 // The default routes, which the exit node's setting advertises.
 const EXIT_ROUTES = [ '0.0.0.0/0', '::/0' ];
 
-// connection(state): Tailscale's backend state, as the page says it.
-function connection(state) {
-	if (!state.running)
-		return page.label('bad', _('tailscaled is not running'));
-
-	switch (state.state) {
-	case 'Running':
-		return page.label('good', _('Connected'));
-	case 'Starting':
-	case 'NoState':
-		return page.label('busy', _('Connecting'));
-	case 'NeedsLogin':
-		return state.login_url ? page.label('busy', _('Waiting for the login')) : page.label('warn', _('Not logged in'));
-	case 'NeedsMachineAuth':
-		return page.label('warn', _('Waiting for the tailnet\'s administrator to approve the node'));
-	case 'Stopped':
-		return page.label('warn', _('Disconnected'));
-	default:
-		return page.label('', state.state ?? '?');
-	}
-}
-
 // approval(approved): whether the tailnet's administrator approved what the
 // node offers.
 function approval(approved) {
@@ -70,25 +48,18 @@ function routes(state) {
 	if (!state.settings.routes.length)
 		return _('None');
 
-	return page.list(state.settings.routes.map((route) => E('span', {}, [
-		route, ' ', approval(state.self?.routes.includes(route))
-	])));
+	return page.list(state.settings.routes.map((route) => page.line([ route, approval(state.self?.routes.includes(route)) ])));
 }
 
 // exitNode(state): whether the node offers itself as an exit node, with its
 // approval.
 function exitNode(state) {
-	return state.settings.exit_node ? E('span', {}, [ _('Offered'), ' ', approval(state.self?.exit_node) ]) : _('Not offered');
-}
-
-// loginLink(url): the link a login waits on, and its address.
-function loginLink(url) {
-	return E('span', {}, [ page.link(url, _('Open the login page')), E('br'), E('small', {}, [ url ]) ]);
+	return state.settings.exit_node ? page.line([ _('Offered'), approval(state.self?.exit_node) ]) : _('Not offered');
 }
 
 // seen(peer): online, or when the peer was last seen.
 function seen(peer) {
-	return peer.online ? page.label('good', _('Online')) : E('span', {}, [ page.label('', _('Offline')), ' ', page.time(peer.seen) ?? '' ]);
+	return peer.online ? page.label('good', _('Online')) : page.line([ page.label('', _('Offline')), page.time(peer.seen) ]);
 }
 
 // reached(peer): how the node reaches the peer.
@@ -128,6 +99,36 @@ function handleDown() {
 	return call.down().then(() => page.done(_('The node is disconnected.')));
 }
 
+// summary(state): Tailscale's backend state, as the page says it, with what the
+// node can do next.
+function summary(state) {
+	const login = page.button('action important', _('Log in…'), handleLogin);
+	const logout = page.button('negative', _('Log out…'), handleLogout);
+
+	if (!state.running)
+		return page.summary('bad', _('tailscaled is not running'), state.unreachable);
+
+	switch (state.state) {
+	case 'Running':
+		return page.summary('good', _('Connected to %s').format(state.tailnet), _('The peers reach the router, and through it the routes it advertises.'),
+			[ page.button('action', _('Disconnect'), handleDown), logout ]);
+	case 'Starting':
+	case 'NoState':
+		return page.summary('busy', _('Connecting'), null, state.logged_in ? [ logout ] : []);
+	case 'NeedsLogin':
+		return state.login_url
+			? page.summary('busy', _('Waiting for the login'), [ _('An administrator of the tailnet opens this page:'), ' ', page.link(state.login_url) ], [ login ])
+			: page.summary('warn', _('Not logged in'), _('Without a tailnet, the peers do not reach the router.'), [ login ]);
+	case 'NeedsMachineAuth':
+		return page.summary('warn', _('Waiting for approval'), _('The tailnet\'s administrator approves the node.'), [ logout ]);
+	case 'Stopped':
+		return page.summary('warn', _('Disconnected'), _('The node stays logged in, and out of the tailnet until it connects again, after a reboot too.'),
+			[ page.button('action important', _('Connect'), handleUp), logout ]);
+	default:
+		return page.summary(null, state.state ?? '?', null, [ state.logged_in ? logout : login ]);
+	}
+}
+
 return view.extend({
 	load() {
 		return call.status();
@@ -143,47 +144,36 @@ return view.extend({
 				accept_routes: settings.accept_routes ? '1' : '0'
 			}
 		}, _('Tailscale'),
-			_('Tailscale connects the router to a tailnet: its peers reach the router, and through it the routes it advertises, such as the LAN; the router can be their exit node to the internet.'));
+			_('Tailscale connects the router to a tailnet, a private network of your devices; the router can be their way into the LAN and out to the internet.'));
 
-		const shown = m.section(page.Panel, _('State'), (state) => [
-			page.rows([
-				[ _('State'), connection(state) ],
-				[ _('Login'), state.login_url ? loginLink(state.login_url) : null ],
-				[ _('Tailnet'), state.logged_in ? state.tailnet : null ],
-				[ _('Node'), state.self ? [ ...new Set([ state.self.name, state.self.dns ].filter((part) => part)) ].join(' / ') : null ],
-				[ _('Addresses'), state.self?.addresses.length ? page.list(state.self.addresses) : null ],
-				[ _('Advertised routes'), state.self ? routes(state) : null ],
-				[ _('Exit node'), state.self ? exitNode(state) : null ],
-				[ _('Key expiry'), state.self ? (page.time(state.self.expiry) ?? _('Does not expire')) : null ],
-				[ _('Warnings'), state.health?.length ? page.list(state.health) : null ],
-				[ _('Error'), state.unreachable ? E('pre', {}, [ state.unreachable ]) : null ]
-			]),
-			page.messages(state.log)
-		]);
-
-		const peers = m.section(page.Panel, _('Peers'), (state) => [
-			page.table([ _('Peer'), _('Addresses'), _('System'), _('Seen'), _('Reached') ], (state.peers ?? []).map((peer) => [
-				E('span', {}, [
-					E('strong', {}, [ peer.name ?? '?' ]), peer.exit_node ? [ ' ', page.label('', _('Exit node')) ] : '',
-					E('br'), E('small', {}, [ peer.dns ?? '' ])
+		const shown = m.section(page.Panel, {
+			draw: (state) => [
+				summary(state),
+				page.facts([
+					[ _('Node'), state.self ? page.list([ state.self.name, state.self.dns ].filter((part) => part)) : null ],
+					[ _('Addresses'), state.self?.addresses.length ? page.list(state.self.addresses) : null ],
+					[ _('Key expiry'), state.self ? (page.time(state.self.expiry) ?? _('Does not expire')) : null ],
+					[ _('Advertised routes'), state.self ? routes(state) : null ],
+					[ _('Exit node'), state.self ? exitNode(state) : null ],
+					[ _('Warnings'), state.health?.length ? page.list(state.health) : null, true ]
 				]),
+				page.log(state.log)
+			]
+		});
+
+		const peers = m.section(page.Panel, {
+			title: _('Peers'),
+			draw: (state) => page.table([ _('Peer'), _('Addresses'), _('System'), _('Seen'), _('Reached') ], (state.peers ?? []).map((peer) => [
+				[
+					page.line([ E('strong', {}, [ peer.name ?? '?' ]), peer.exit_node ? page.label('', _('Exit node')) : null ]),
+					E('small', {}, [ peer.dns ?? '' ])
+				],
 				page.list(peer.addresses),
 				peer.os ?? '-',
 				seen(peer),
 				reached(peer)
 			]), state.logged_in ? _('No peer.') : _('The node is not in a tailnet.'))
-		]);
-
-		const operations = m.section(page.Panel, _('Operations'), (state) => [
-			page.action(_('Login'), [ state.logged_in
-				? page.button('negative', _('Log out…'), handleLogout, !state.running)
-				: page.button('action', _('Log in…'), handleLogin, !state.running)
-			], _('Logs the node in to a tailnet, or out of it.')),
-			state.logged_in ? page.action(_('Connection'), [ state.state == 'Stopped'
-				? page.button('positive', _('Connect'), handleUp)
-				: page.button('negative', _('Disconnect'), handleDown)
-			], _('Disconnected, the node stays logged in and leaves the tailnet until it connects again, after a reboot too.')) : ''
-		]);
+		});
 
 		// A login or a logout changes the settings the form shows: the page
 		// loads again to show them.
@@ -194,7 +184,7 @@ return view.extend({
 			}
 		};
 
-		page.follow(call.status, [ shown, peers, operations, reload ], state);
+		page.follow(call.status, [ shown, peers, reload ], state);
 
 		if (!state.running)
 			return m.render();
