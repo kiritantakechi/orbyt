@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Any, Self, cast
 from orbyt_tests.model import process
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox.internet import HEADSCALE, WG_PEER
-from orbyt_tests.sandbox.net import LAN_PREFIX
+from orbyt_tests.sandbox.topology import LAN_PREFIX
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Sequence
@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from orbyt_tests.device.router import Router
     from orbyt_tests.model.data import JSONObject
     from orbyt_tests.sandbox.net import Netns, Network
-    from orbyt_tests.services.datapath import Online
+    from orbyt_tests.services.online import Online
 
 WG_PORT = 51820
 # The router's and wg-peer's addresses in the tunnel.

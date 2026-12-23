@@ -17,7 +17,9 @@ import pytest
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox import pki
 from orbyt_tests.sandbox.net import Netns, ip
-from orbyt_tests.sandbox.netprobe import BIG, BULK_BLOCK, BULK_PORT, PORT
+from orbyt_tests.sandbox.netprobe import BULK_PORT, PORT
+from orbyt_tests.sandbox.netprobe.server import BIG
+from orbyt_tests.sandbox.netprobe.wire import BULK_BLOCK
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

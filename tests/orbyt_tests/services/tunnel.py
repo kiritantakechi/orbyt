@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 
     from orbyt_tests.device.router import Router
     from orbyt_tests.sandbox.cloudflare_edge import Contact
-    from orbyt_tests.services.datapath import Online
+    from orbyt_tests.services.online import Online
 
 CONFIG = "/etc/config/cloudflared"
 SERVICE = "cloudflared"

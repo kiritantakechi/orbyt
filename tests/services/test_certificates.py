@@ -24,7 +24,7 @@ from orbyt_tests.services.certs import Certs
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from orbyt_tests.services.datapath import Online
+    from orbyt_tests.services.online import Online
 
 CAPABILITY = "services/certificates"
 CERTIFICATES = "uci -q show acme | sed -n 's/^acme\\.\\([^.=]*\\)=cert$/\\1/p'"

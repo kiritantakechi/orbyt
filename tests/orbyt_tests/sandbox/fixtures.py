@@ -15,8 +15,9 @@ import pytest
 
 from orbyt_tests.sandbox.internet import REGISTRY
 from orbyt_tests.sandbox.isp import ISP
-from orbyt_tests.sandbox.net import RUNNER_ADDRESS, Network, topology
+from orbyt_tests.sandbox.net import Network
 from orbyt_tests.sandbox.oci import IMAGE, TAG, extract_root, image_layout, push
+from orbyt_tests.sandbox.topology import RUNNER_ADDRESS, topology
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

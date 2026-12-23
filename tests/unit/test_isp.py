@@ -20,7 +20,7 @@ from orbyt_tests.sandbox.isp import (
     POOL_START,
     RESOLVER,
 )
-from orbyt_tests.sandbox.net import Namespace, Port
+from orbyt_tests.sandbox.topology import Namespace, Port
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator

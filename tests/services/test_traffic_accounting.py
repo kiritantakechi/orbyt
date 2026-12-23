@@ -17,14 +17,20 @@ from typing import TYPE_CHECKING
 import pytest
 
 from orbyt_tests import spec
-from orbyt_tests.sandbox.net import DIRECT_TARGET, LAN_PREFIX, PROXIED_TARGET, PROXY
+from orbyt_tests.sandbox.topology import (
+    DIRECT_TARGET,
+    LAN_PREFIX,
+    PROXIED_TARGET,
+    PROXY,
+)
 from orbyt_tests.services import accounting
 from orbyt_tests.services.accounting import Count, Transfer
-from orbyt_tests.services.datapath import HONK, SING_BOX
+from orbyt_tests.services.honk import HONK
+from orbyt_tests.services.sing_box import SING_BOX
 
 if TYPE_CHECKING:
     from orbyt_tests.device.router import Router
-    from orbyt_tests.services.datapath import Online
+    from orbyt_tests.services.online import Online
 
 CAPABILITY = "services/traffic-accounting"
 MENU = "/usr/share/luci/menu.d/luci-app-nlbwmon.json"

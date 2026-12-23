@@ -15,7 +15,7 @@ out while the router is off, as a disk is best moved, but in the tests
 of a removal in use: what it would lose is written out to it first.
 
 The proxy's state on the disk is its backend's, honk's or sing-box's
-(datapath.Backend.state): the proxy suite runs those tests once more,
+(Backend.state): the proxy suite runs those tests once more,
 against sing-box (sing-box-backend D9).
 """
 
@@ -31,6 +31,7 @@ import pytest
 from orbyt_tests import spec
 from orbyt_tests.device.pages import LUCI_ORBYT, page_answer
 from orbyt_tests.device.paths import CRONTAB, HEALTH_RESULT, scratch
+from orbyt_tests.device.procd import triggers_held
 from orbyt_tests.device.storage import (
     INIT_TIMEOUT,
     MOUNT,
@@ -48,9 +49,14 @@ from orbyt_tests.device.storage import (
 )
 from orbyt_tests.model.poll import until
 from orbyt_tests.model.repository import REPO_DIR
-from orbyt_tests.sandbox.net import DIRECT_NAME, DIRECT_TARGET, PROXIED_TARGET, PROXY
+from orbyt_tests.sandbox.topology import (
+    DIRECT_NAME,
+    DIRECT_TARGET,
+    PROXIED_TARGET,
+    PROXY,
+)
 from orbyt_tests.services import app
-from orbyt_tests.services.datapath import (
+from orbyt_tests.services.proxy import (
     BACKEND,
     PROXY_TIMEOUT,
     proxy_on,
@@ -67,7 +73,7 @@ if TYPE_CHECKING:
 
     from orbyt_tests.device.emu import Emulator
     from orbyt_tests.device.router import Router
-    from orbyt_tests.services.datapath import Online
+    from orbyt_tests.services.online import Online
 
 CAPABILITY = "storage/data-disk"
 SERVICES_DOC = REPO_DIR / "docs" / "services.md"
@@ -435,7 +441,7 @@ def test_the_log_follows_the_data_disk_back(pod: Online, data_disk: Disk) -> Non
     router = pod.router
     # On a busy router, what procd's triggers do on the disk's removal
     # may run only once the disk is back: the test holds it until then.
-    with router.triggers_held():
+    with triggers_held(router):
         _pull_out(router, data_disk)
         data_disk.plug(1)
         wait_mounted(router)

@@ -11,7 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
 
-from orbyt_tests.device.router import Instance
+from orbyt_tests.device.procd import Instance
 from orbyt_tests.model import poll
 from orbyt_tests.services import certs
 from orbyt_tests.services.certs import Certs
@@ -19,7 +19,7 @@ from orbyt_tests.services.certs import Certs
 if TYPE_CHECKING:
     import pytest
 
-    from orbyt_tests.services.datapath import Online
+    from orbyt_tests.services.online import Online
 
 SERVER = "/usr/sbin/uhttpd"
 # The server before the reload, gone during it, and anew on the links.

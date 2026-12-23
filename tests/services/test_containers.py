@@ -22,16 +22,12 @@ from orbyt_tests.device.pages import LUCI_ORBYT, page_answer
 from orbyt_tests.device.paths import scratch
 from orbyt_tests.device.storage import MOUNT
 from orbyt_tests.model.poll import until
-from orbyt_tests.sandbox.net import DIRECT_TARGET, PROXIED_TARGET, PROXY
 from orbyt_tests.sandbox.netprobe import HTTP_PORT, PORT
+from orbyt_tests.sandbox.topology import DIRECT_TARGET, PROXIED_TARGET, PROXY
 from orbyt_tests.services import app
-from orbyt_tests.services.datapath import (
-    BACKEND,
-    EINAT_PORTS,
-    hooks,
-    proxy_pid,
-    wait_proxy,
-)
+from orbyt_tests.services.hooks import hooks
+from orbyt_tests.services.nat import EINAT_PORTS
+from orbyt_tests.services.proxy import BACKEND, proxy_pid, wait_proxy
 
 if TYPE_CHECKING:
     from orbyt_tests.device.router import Router
@@ -39,7 +35,7 @@ if TYPE_CHECKING:
     from orbyt_tests.model.data import JSONObject
     from orbyt_tests.sandbox.net import Netns
     from orbyt_tests.sandbox.netprobe import Seen
-    from orbyt_tests.services.datapath import Online
+    from orbyt_tests.services.online import Online
     from orbyt_tests.services.vpn import Tailnet, WireGuard
 
 CAPABILITY = "services/containers"

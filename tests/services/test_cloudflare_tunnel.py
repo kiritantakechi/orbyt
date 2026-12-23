@@ -26,7 +26,7 @@ from orbyt_tests.services.tunnel import Preset, Tunnel
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from orbyt_tests.services.datapath import Online
+    from orbyt_tests.services.online import Online
 
 CAPABILITY = "services/cloudflare-tunnel"
 OPTION = f"uci -q get {tunnel.SERVICE}.config"

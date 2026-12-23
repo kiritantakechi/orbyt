@@ -14,16 +14,15 @@ from http import HTTPStatus
 
 import pytest
 
-from orbyt_tests.device.paths import ROOT_ALONE
-from orbyt_tests.device.router import (
-    ACCESS_DENIED,
+from orbyt_tests.device.modules import (
     ASKER,
-    NULL_SESSION,
-    Instance,
     ModuleRequest,
-    Router,
     marked,
+    module_requests,
 )
+from orbyt_tests.device.paths import ROOT_ALONE
+from orbyt_tests.device.procd import Instance
+from orbyt_tests.device.router import ACCESS_DENIED, NULL_SESSION, Router
 from orbyt_tests.model import process
 
 # What procd lists of a service with one instance that runs, started
@@ -193,7 +192,7 @@ def test_a_module_request_is_recorded_with_who_waited_on_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     router, _ = _router(monkeypatch, RECORDS)
-    with router.module_requests() as requested:
+    with module_requests(router) as requested:
         requests = requested()
     assert requests == [
         ModuleRequest("-q -- netdev-pppoe-wan", (("checks", "ip"),)),

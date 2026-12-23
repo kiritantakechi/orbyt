@@ -36,7 +36,7 @@ from orbyt_tests.model.outputs import (
     Manifest,
     sha256,
 )
-from orbyt_tests.sandbox.net import ROUTER_ADDRESS, segments, taps
+from orbyt_tests.sandbox.topology import ROUTER_ADDRESS, segments, taps
 
 FACTORY_IMAGE = "targets/*-factory.img.gz"
 FIRMWARE = "u-boot-qemu.bin"

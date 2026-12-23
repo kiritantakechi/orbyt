@@ -11,13 +11,13 @@ import uuid
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, cast
 
-from orbyt_tests.sandbox.net import WAN_DEVICE
+from orbyt_tests.sandbox.topology import WAN_DEVICE
 
 if TYPE_CHECKING:
     from collections.abc import Generator
 
     from orbyt_tests.device.router import Router
-    from orbyt_tests.services.datapath import Online
+    from orbyt_tests.services.online import Online
 
 # Read with the image's own rules: the init script loads
 # /etc/qosify/*.conf.

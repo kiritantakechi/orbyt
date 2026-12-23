@@ -17,8 +17,8 @@ import pytest
 
 from orbyt_tests import spec
 from orbyt_tests.model.poll import until
-from orbyt_tests.sandbox.net import DIRECT_TARGET, INET_GATEWAY
 from orbyt_tests.sandbox.netprobe import HTTP_PORT, PORT
+from orbyt_tests.sandbox.topology import DIRECT_TARGET, INET_GATEWAY
 from orbyt_tests.services import mapping
 
 if TYPE_CHECKING:
@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 
     from orbyt_tests.sandbox.net import Netns
     from orbyt_tests.sandbox.netprobe import Seen
-    from orbyt_tests.services.datapath import Online
+    from orbyt_tests.services.online import Online
 
 CAPABILITY = "network/port-mapping"
 # The network the emulated internet's hosts are in.

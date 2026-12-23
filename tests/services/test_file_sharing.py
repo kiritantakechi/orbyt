@@ -26,8 +26,8 @@ from orbyt_tests.device.storage import (
 )
 from orbyt_tests.model import process
 from orbyt_tests.model.poll import until
-from orbyt_tests.sandbox.net import ROUTER_ADDRESS
-from orbyt_tests.services.datapath import proxy_start, proxy_stop, wait_proxy
+from orbyt_tests.sandbox.topology import ROUTER_ADDRESS
+from orbyt_tests.services.proxy import proxy_start, proxy_stop, wait_proxy
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -35,7 +35,7 @@ if TYPE_CHECKING:
     from orbyt_tests.device.router import Router
     from orbyt_tests.device.storage import Disk
     from orbyt_tests.sandbox.net import Netns
-    from orbyt_tests.services.datapath import Online
+    from orbyt_tests.services.online import Online
     from orbyt_tests.services.vpn import Tailnet, WireGuard
 
 CAPABILITY = "services/file-sharing"

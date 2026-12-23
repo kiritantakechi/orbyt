@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import TYPE_CHECKING, cast, override
 
-from orbyt_tests.sandbox.netprobe import (
+from orbyt_tests.sandbox.netprobe.terminal import (
     EVENT_STREAM,
     NULL_SESSION,
     TERMINAL_ACK,

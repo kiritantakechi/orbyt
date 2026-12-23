@@ -1,4 +1,4 @@
-"""The waits for the router to settle online (services.datapath).
+"""The waits for the router to settle online (services.online).
 
 wan6 settles with the delegated prefix and an address of the prefix the
 ISP advertises, and is steady once it has stayed up WAN6_STEADY s since:
@@ -10,7 +10,7 @@ are done once no process runs them.
 import pytest
 
 from orbyt_tests.sandbox.isp import DELEGATED_PREFIX
-from orbyt_tests.services.datapath import (
+from orbyt_tests.services.online import (
     WAN6_STEADY,
     is_iface_hotplug_running,
     is_wan6_settled,

@@ -37,7 +37,7 @@ if TYPE_CHECKING:
     from orbyt_tests.device.storage import Disk
     from orbyt_tests.model.keys import Keys
     from orbyt_tests.services.config import ConfigRepository
-    from orbyt_tests.services.datapath import Online
+    from orbyt_tests.services.online import Online
 
 ASSEMBLE = REPO_DIR / "scripts" / "release-assemble.sh"
 # The candidate's repository at the Releases stand-in.

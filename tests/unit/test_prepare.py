@@ -10,7 +10,7 @@ import pytest
 
 from orbyt_tests.device.prepare import BOOT_DISKS, Machine
 from orbyt_tests.model.boards import Board, load_all
-from orbyt_tests.sandbox.net import segments, taps
+from orbyt_tests.sandbox.topology import segments, taps
 
 if TYPE_CHECKING:
     from pathlib import Path

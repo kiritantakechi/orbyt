@@ -34,7 +34,6 @@ GROUPS = (
     "docs/upstream/",
 )
 
-
 # The series that go to OpenWrt's repositories, whose commit checks hold
 # a subject to 60 characters and a line of the message to 75, trailers
 # aside (docs/patches.md).

@@ -9,16 +9,17 @@ from typing import TYPE_CHECKING, cast
 
 from orbyt_tests import spec
 from orbyt_tests.device.ab import getenv, setenv, slot
+from orbyt_tests.device.modules import marked, module_requests
 from orbyt_tests.device.paths import (
     HEALTH_CHECKS,
     HEALTH_RESULT,
     health_check,
     scratch,
 )
-from orbyt_tests.device.router import BOOT_ID, marked
+from orbyt_tests.device.router import BOOT_ID
 from orbyt_tests.model.poll import until
-from orbyt_tests.sandbox.net import WAN_DEVICE
-from orbyt_tests.services.datapath import BACKENDS
+from orbyt_tests.sandbox.topology import WAN_DEVICE
+from orbyt_tests.services.proxy import BACKENDS
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -365,7 +366,7 @@ def test_the_checks_ask_for_no_module_without_the_wan(router: Router) -> None:
         timeout=WAN_GONE_TIMEOUT,
         what=f"{WAN_DEVICE} gone",
     )
-    with router.module_requests() as requested:
+    with module_requests(router) as requested:
         router.run(marked(CHECKS, EVERY_CHECK))
         router.run(marked(CHECKS, EVERY_DATAPATH))
         router.run(marked(SURELY_ASKS, f"ip link show dev {WAN_DEVICE} || :"))
