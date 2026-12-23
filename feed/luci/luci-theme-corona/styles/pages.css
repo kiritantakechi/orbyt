@@ -1,0 +1,109 @@
+/* Pages of LuCI that draw for a theme of their own. */
+
+[data-darkmode="true"] [data-page="admin-statistics-graphs"] [data-plugin] img {
+	filter: invert(100%) hue-rotate(150deg);
+}
+
+/* LuCI's realtime graphs (orbyt-theme D10): their box, grid and labels in the
+ * mode's colors, and each series in the theme's palette, keyed by the color LuCI
+ * writes inline on a line and on its legend alike: blue, red and green, and the
+ * load's three reds. */
+#view div[style*="border:1px solid #000"][style*="background:#fff"] {
+	overflow: hidden;
+	border: 1px solid var(--line) !important;
+	border-radius: var(--r);
+	background: var(--raised) !important;
+}
+
+#view div[style] > svg line[style] {
+	stroke: var(--line-strong) !important;
+}
+
+#view div[style] > svg text[style] {
+	fill: var(--muted) !important;
+	font: 12px var(--font-ui) !important;
+	letter-spacing: 0;
+	text-shadow: none !important;
+}
+
+#view div[style] > svg polyline[style] {
+	fill-opacity: .18 !important;
+	stroke-width: 1.5 !important;
+}
+
+#view div[style] > svg polyline:is([style*="stroke:blue"], [style*="stroke:#ff0000"]) {
+	fill: var(--chart-1) !important;
+	stroke: var(--chart-1) !important;
+}
+
+#view div[style] > svg polyline:is([style*="stroke:red"], [style*="stroke:#ff6600"]) {
+	fill: var(--chart-2) !important;
+	stroke: var(--chart-2) !important;
+}
+
+#view div[style] > svg polyline:is([style*="stroke:green"], [style*="stroke:#ffaa00"]) {
+	fill: var(--chart-3) !important;
+	stroke: var(--chart-3) !important;
+}
+
+#view :is([style*="solid blue"], [style*="solid #f00"]) {
+	border-bottom-color: var(--chart-1) !important;
+}
+
+#view :is([style*="solid red"], [style*="solid #f60"]) {
+	border-bottom-color: var(--chart-2) !important;
+}
+
+#view :is([style*="solid green"], [style*="solid #fa0"]) {
+	border-bottom-color: var(--chart-3) !important;
+}
+
+/* Colors LuCI's views set inline for a state (the port status's PoE power, the
+ * password's strength), in the tokens that turn dark with the mode. */
+[style="color:#000"] { color: var(--ink) !important; }
+[style="color:#888"] { color: var(--faint) !important; }
+:is([style="color:#d9534f"], [style="color:red"]) { color: var(--crit) !important; }
+[style="color:orange"] { color: var(--warn) !important; }
+[style="color:green"] { color: var(--accent-strong) !important; }
+
+/* qosify's page (web-pages D8). */
+
+/* The page draws each traffic class in a color of its own, from these
+ * variables; its stylesheet falls back to the theme's primary, success, warning
+ * and error colors for red, blue, yellow and green, and here the first two are
+ * one emerald. So the theme sets all thirteen itself, on a selector stronger
+ * than the page's #qos-app: blue and orange are the graphs' series, the others
+ * stepped with them, each set the page shows at once checked for color vision
+ * deficiencies against the panel's ground, in each mode. none, a class with no
+ * codepoint, stays a translucent gray. */
+:root #qos-app {
+	--qos-c-red: #c41247;
+	--qos-c-blue: var(--chart-1);
+	--qos-c-yellow: #dfab18;
+	--qos-c-green: #26d164;
+	--qos-c-purple: #5739a8;
+	--qos-c-orange: var(--chart-2);
+	--qos-c-cyan: #25c6f3;
+	--qos-c-forest: #227b55;
+	--qos-c-pine: #12acb2;
+	--qos-c-grey: #8d9198;
+	--qos-c-brown: #925b06;
+	--qos-c-pink: #f47dc5;
+	--qos-c-none: rgb(100 116 139 / .4);
+}
+
+:root[data-darkmode="true"] #qos-app {
+	--qos-c-red: #c50044;
+	--qos-c-blue: var(--chart-1);
+	--qos-c-yellow: #b9951c;
+	--qos-c-green: #41b661;
+	--qos-c-purple: #9a53e5;
+	--qos-c-orange: var(--chart-2);
+	--qos-c-cyan: #037196;
+	--qos-c-forest: #03895a;
+	--qos-c-pine: #22acb9;
+	--qos-c-grey: #838e9f;
+	--qos-c-brown: #8e5300;
+	--qos-c-pink: #d27aa0;
+	--qos-c-none: rgb(148 163 184 / .4);
+}

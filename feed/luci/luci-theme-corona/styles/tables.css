@@ -1,0 +1,222 @@
+/* Tables: <table> and LuCI's .table/.tr/.td boxes. */
+
+.table {
+	position: relative;
+	display: table;
+	width: 100%;
+	margin: 0;
+	padding: 0;
+	border-collapse: collapse;
+	font-variant-numeric: tabular-nums;
+}
+
+.tr {
+	display: table-row;
+}
+
+/* A cell's long token, an IPv6 address or a path, breaks where it must: a table of
+ * many such columns (Status → Routing) would otherwise grow past its section and
+ * the window. */
+.table .th,
+.table .td,
+table.table th,
+table.table td {
+	display: table-cell;
+	padding: 10px var(--space-3);
+	border-top: 1px solid var(--line);
+	text-align: left;
+	vertical-align: middle;
+	line-height: 1.45;
+	overflow-wrap: anywhere;
+}
+
+/* The table's first row, bare or in its first row group, draws no line above it:
+ * under a section's header strip that line would double the strip's. */
+.table > .tr:first-child > :is(.th, .td),
+.table > :first-child > .tr:first-child > :is(.th, .td) {
+	border-top: 0;
+}
+
+/* The table's first and last columns sit flush with the panel's content. */
+.table .tr > :is(.th, .td):first-child,
+table.table tr > :is(th, td):first-child {
+	padding-left: 0;
+}
+
+.table .tr > :is(.th, .td):last-child,
+table.table tr > :is(th, td):last-child {
+	padding-right: 0;
+}
+
+/* A strong line under the header row, hairlines between the rows; the row after
+ * the header draws no line of its own. The heads are TouhouAsia's table heads: the
+ * eyebrow's monospace capitals, in the faint ink. A head of two words takes two
+ * lines where its column is narrower, but never breaks a word: eleven heads of
+ * Menlo's width on one line each (Status → Routing's rules) run past the window. */
+.table .tr:first-child .th,
+table.table th {
+	border-top: 0;
+	border-bottom: 1px solid var(--line-strong);
+	color: var(--faint);
+	font-family: var(--font-code);
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: .04em;
+	text-transform: uppercase;
+	vertical-align: top;
+	overflow-wrap: normal;
+}
+
+.table .tr:has(> .th) + .tr > .td,
+table.table tr:has(> th) + tr > td {
+	border-top: 0;
+}
+
+.table[width="33%"], .th[width="33%"], .td[width="33%"] { width: 33%; }
+.table[width="100%"], .th[width="100%"], .td[width="100%"] { width: 100%; }
+
+/* A table of keys and values, the overview's and each page's state: the key
+ * column, a third of the table by LuCI's own markup, in the faint ink, as the
+ * canvas's rows of keys and values (orbyt-theme D3). */
+.table .td[width="33%"] {
+	color: var(--faint);
+	font-size: 13px;
+	letter-spacing: -0.006em;
+	font-weight: 500;
+}
+
+.tr.table-titles .th,
+.tr.cbi-section-table-titles .th {
+	border-top: 0;
+	border-bottom: 1px solid var(--line-strong);
+}
+
+.tr.placeholder {
+	height: calc(3em + 20px);
+}
+
+.tr.placeholder > .td {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	border-top: 0;
+	color: var(--muted);
+	text-align: center;
+	line-height: 3em;
+}
+
+.tr.drag-over-above,
+.tr.drag-over-below {
+	border: 2px solid var(--accent);
+	border-width: 2px 0 0;
+}
+
+.tr.drag-over-below {
+	border-width: 0 0 2px;
+}
+
+th[data-sortable-row] { cursor: pointer; }
+th[data-sort-direction="asc"]::after { content: "\a0\25b2"; }
+th[data-sort-direction="desc"]::after { content: "\a0\25bc"; }
+
+.cbi-section-table .tr.cbi-section-table-descr .th {
+	font-weight: normal;
+}
+
+.cbi-section-table-titles {
+	font-weight: 600;
+}
+
+.cbi-section-table-descr.named::before,
+.cbi-section-table-row[data-title]::before {
+	content: none;
+}
+
+.cbi-section-table-titles.named::before,
+.cbi-section-table-descr.named::before,
+.cbi-section-table-row[data-title]::before {
+	border-top: 1px solid var(--line);
+}
+
+.table.cbi-section-table input[type="password"],
+.table.cbi-section-table input[type="text"],
+.table.cbi-section-table textarea,
+.table.cbi-section-table select {
+	width: 100%;
+	min-width: auto;
+	max-width: none;
+}
+
+/* A select keeps room for LuCI's short choices (accept, reject, drop) with its
+ * arrow: squeezed to its cell, the firewall's zones showed one character each.
+ * A table too wide for its card scrolls in it. */
+.table.cbi-section-table select {
+	min-width: 6.5em;
+}
+
+.table.cbi-section-table .td.cbi-section-table-cell {
+	text-align: right;
+	white-space: nowrap;
+}
+
+.table.cbi-section-table .td.cbi-section-table-cell select {
+	width: inherit;
+}
+
+.td.cbi-section-actions {
+	width: 15%;
+	text-align: right;
+	vertical-align: middle;
+}
+
+.td.cbi-section-actions > * {
+	display: flex;
+	gap: var(--space-1);
+	justify-content: flex-end;
+}
+
+.td.cbi-section-actions > :not(.cbi-dropdown) > *,
+.td.cbi-section-actions > * > form > * {
+	flex: 0 1 auto;
+	margin: 0;
+}
+
+.td.cbi-section-actions > * > form {
+	display: inline-flex;
+	margin: 0;
+}
+
+table table td,
+.cbi-value-field table td {
+	border: 0;
+}
+
+.assoclist .ifacebadge {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	white-space: normal;
+	text-align: center;
+}
+
+.assoclist .ifacebadge > img {
+	margin: .2em;
+}
+
+.assoclist .td:nth-of-type(3),
+.assoclist .td:nth-of-type(5) {
+	width: 25%;
+}
+
+.assoclist .td:nth-of-type(6) button {
+	word-break: normal;
+}
+
+#syslog {
+	width: 100%;
+	max-width: none;
+	min-height: 60vh;
+	color: var(--ink);
+	font-family: var(--font-code);
+}

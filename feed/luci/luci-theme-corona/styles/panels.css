@@ -1,0 +1,89 @@
+/* Maps and sections as panels (orbyt-theme D3). */
+
+.cbi-map {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-6);
+}
+
+/* The page's title, from the left edge, no rule under it: the brand rule marks
+ * only the reader's place (the menu's entry, the tab). Its description follows
+ * close below, within the measure. */
+.cbi-map > h2,
+#view > h2,
+#maincontent > h2 {
+	line-height: 1.25;
+}
+
+.cbi-map > h2 + .cbi-map-descr {
+	margin-top: -12px;
+}
+
+.cbi-map-descr,
+.cbi-section-descr,
+.table .tr.cbi-section-table-descr .th {
+	margin: 0;
+	color: var(--muted);
+	font-weight: normal;
+}
+
+.cbi-map-descr,
+.cbi-section-descr {
+	max-width: 640px;
+}
+
+.cbi-section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+	min-width: 0;
+	padding: var(--space-6);
+	border: 1px solid var(--line-brand);
+	border-radius: var(--r);
+	background: var(--surface);
+}
+
+.cbi-title {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+}
+
+.cbi-section .cbi-section,
+.cbi-value > .cbi-section,
+.cbi-value > .cbi-tblsection,
+.modal .cbi-section {
+	width: 100%;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: none;
+}
+
+.cbi-section-node {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.cbi-tblsection {
+	min-width: 0;
+	overflow-x: auto;
+}
+
+.cbi-section-error {
+	padding: 10px var(--space-3);
+	border: 1px solid color-mix(in srgb, var(--crit) 30%, transparent);
+	border-radius: var(--r);
+	background: var(--crit-soft);
+}
+
+.cbi-section-error ul {
+	margin: 0 0 0 1.25em;
+}
+
+.cbi-section-error ul li {
+	color: var(--crit);
+	font-weight: 600;
+}

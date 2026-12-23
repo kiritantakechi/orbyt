@@ -1,0 +1,33 @@
+/* Forced colors: the system's colors replace the palette. What only a fill draws is
+ * drawn again in the system's inks: the brand rules of the current entry and tab,
+ * the radio's dot, the check, LuCI's icons; tags and callouts take an edge. */
+@media (forced-colors: active) {
+	.menu-list a[aria-current]::before,
+	.tabs > li.active > a::after,
+	.cbi-tabmenu > li:not(.cbi-tab-disabled) > a::after,
+	input[type="radio"]:checked::after {
+		forced-color-adjust: none;
+		background: Highlight;
+	}
+
+	input[type="checkbox"]:checked::after,
+	img:is([src*="/luci-static/resources/icons/"], [src*="/luci-static/resources/cbi/"])[src$=".svg"] {
+		forced-color-adjust: none;
+		background-color: CanvasText;
+	}
+
+	.label,
+	.alert-message,
+	#indicators [data-indicator] {
+		border: 1px solid CanvasText;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		transition: none !important;
+		animation: none !important;
+	}
+}

@@ -1,0 +1,81 @@
+/* The modal, which ui.js shows over the page. */
+
+#modal_overlay {
+	position: fixed;
+	top: 0;
+	bottom: 0;
+	z-index: 900;
+	overflow: auto;
+	overscroll-behavior: contain;
+	background: var(--overlay);
+	opacity: 0;
+	visibility: hidden;
+}
+
+body.modal-overlay-active {
+	height: 100dvh;
+	overflow: hidden;
+}
+
+body.modal-overlay-active #modal_overlay {
+	left: 0;
+	right: 0;
+	opacity: 1;
+	visibility: visible;
+}
+
+.modal {
+	display: flex;
+	flex-direction: column;
+	gap: .75em;
+	width: 90%;
+	min-width: 270px;
+	max-width: 600px;
+	min-height: 32px;
+	margin: 6em auto;
+	padding: var(--space-6);
+	border: 1px solid var(--line-brand);
+	border-radius: var(--r);
+	background: var(--surface);
+}
+
+.modal > * {
+	max-width: 100%;
+	margin: 0;
+	line-height: 1.5;
+}
+
+.modal > h4 {
+	color: var(--ink);
+	font-size: 20px;
+	font-weight: 800;
+	letter-spacing: -0.012em;
+}
+
+.modal > pre,
+.modal > textarea {
+	width: 100%;
+	max-width: none;
+	overflow: auto;
+	white-space: pre-wrap;
+}
+
+.modal > .button-row {
+	justify-content: space-between;
+}
+
+.modal > .button-row > button:first-of-type {
+	margin-right: auto;
+}
+
+#modal_overlay > .modal.uci-dialog,
+#modal_overlay > .modal.cbi-modal {
+	max-width: 900px;
+}
+
+#modal_overlay > .modal.login > button.important {
+	width: 100%;
+	margin-top: .5em;
+	font-size: 15px !important;
+	letter-spacing: -0.009em;
+}

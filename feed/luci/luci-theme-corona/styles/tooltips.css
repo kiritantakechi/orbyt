@@ -1,0 +1,44 @@
+/* Tooltips, out of sight until their owner is pointed at. */
+
+.cbi-tooltip-container {
+	cursor: help;
+}
+
+.cbi-tooltip {
+	position: absolute;
+	z-index: 1000;
+	left: -10000px;
+	padding: 6px 10px;
+	border: 1px solid var(--line-strong);
+	border-radius: var(--r);
+	background: var(--raised);
+	color: var(--ink);
+	font-size: 12px;
+	letter-spacing: 0;
+	white-space: pre;
+	opacity: 0;
+}
+
+.cbi-tooltip-container:hover .cbi-tooltip:not(:empty) {
+	left: auto;
+	opacity: 1;
+}
+
+.cbi-tooltip.error {
+	border-color: var(--crit);
+	background: var(--crit-soft);
+}
+
+.cbi-tooltip.success {
+	border-color: var(--success);
+	background: var(--accent-soft);
+}
+
+.cbi-tooltip.info {
+	border-color: var(--info);
+	background: var(--info-soft);
+}
+
+.cbi-tooltip.notice {
+	background: var(--sunken);
+}

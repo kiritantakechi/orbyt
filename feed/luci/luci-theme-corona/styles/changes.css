@@ -1,0 +1,83 @@
+/* The pending changes: what uci would write, line by line. */
+
+.uci-change-list {
+	line-height: 170%;
+	white-space: pre;
+}
+
+.uci-dialog div > del,
+.uci-dialog div > ins,
+.uci-dialog div > var {
+	position: relative;
+	margin-bottom: 2px;
+	padding: 3px 6px;
+	border: 1px solid var(--line);
+	border-radius: var(--r-sm);
+	background-color: var(--raised);
+	line-height: 16px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.uci-dialog div > ins {
+	background-color: rgba(var(--success-color-high-rgb), .18);
+	border-color: rgba(var(--success-color-high-rgb), .5);
+}
+
+.uci-dialog div > del {
+	background-color: rgba(var(--error-color-high-rgb), .18);
+	border-color: rgba(var(--error-color-high-rgb), .5);
+}
+
+.uci-dialog var > ins {
+	background-color: rgba(var(--success-color-high-rgb), .18);
+}
+
+.uci-dialog var > del {
+	background-color: rgba(var(--error-color-high-rgb), .18);
+}
+
+.uci-change-list > var > * {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.uci-dialog del,
+.uci-dialog ins,
+.uci-dialog var {
+	display: block;
+	color: var(--ink);
+	font-family: var(--font-code);
+	font-style: normal;
+	text-decoration: none;
+}
+
+.uci-change-legend {
+	display: flex;
+	flex-wrap: wrap;
+}
+
+.uci-change-legend-label {
+	display: flex;
+	align-items: center;
+	flex-basis: 150px;
+	margin: 2px;
+}
+
+.uci-change-legend-label > ins,
+.uci-change-legend-label > del,
+.uci-change-legend-label > var {
+	display: flex;
+	width: 16px;
+	height: 16px;
+	margin-right: var(--space-1);
+}
+
+.uci-change-legend-label > * > * {
+	flex-basis: 100%;
+	padding: 1px;
+}
+
+#applyreboot-section {
+	line-height: 300%;
+}

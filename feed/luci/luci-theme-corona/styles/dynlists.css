@@ -1,0 +1,97 @@
+/* Dynamic lists: a field of any number of values. */
+
+.cbi-dynlist {
+	display: inline-flex;
+	flex-direction: column;
+	gap: 6px;
+	width: 100%;
+	max-width: 420px;
+	min-height: var(--field-height);
+}
+
+.cbi-dynlist > .item {
+	position: relative;
+	padding: 9px 2.6em 9px var(--space-3);
+	border: 1px solid var(--line-strong);
+	border-radius: var(--r);
+	background: var(--raised);
+	color: var(--ink);
+	font-family: var(--font-code);
+	font-size: 13px;
+	letter-spacing: 0;
+	overflow: hidden;
+	word-break: break-all;
+	pointer-events: auto;
+	cursor: move;
+	user-select: text;
+}
+
+.cbi-dynlist > .item::after {
+	content: "×";
+	position: absolute;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	display: inline-flex;
+	align-items: center;
+	padding: 0 11px;
+	border-left: 1px solid var(--line);
+	color: var(--crit);
+	font-family: var(--font-ui);
+	font-size: 16px;
+	letter-spacing: -0.011em;
+	font-weight: 600;
+	pointer-events: auto;
+	cursor: pointer;
+}
+
+.cbi-dynlist > .item:hover::after {
+	background: var(--crit-soft);
+}
+
+.cbi-dynlist > .item > span {
+	pointer-events: none;
+}
+
+.cbi-dynlist > .item.drag-over {
+	border-top: 2px solid var(--accent);
+}
+
+.cbi-dynlist > .item.dragging {
+	opacity: .5;
+}
+
+.cbi-dynlist > .add-item {
+	display: flex;
+	gap: 6px;
+}
+
+.cbi-dynlist > .add-item > input,
+.cbi-dynlist > .add-item > button {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.cbi-dynlist > .add-item > button {
+	flex: 0 0 auto;
+}
+
+.cbi-dynlist > .add-item > .cbi-input-text.drag-over,
+.cbi-dynlist > .add-item > .cbi-button-add.drag-over {
+	border-top: 2px solid var(--accent);
+}
+
+.cbi-dynlist > .add-item > .cbi-dropdown,
+.td > input[type="text"],
+.td > input[type="password"],
+.td > select,
+.td > .cbi-dropdown:not(.btn):not(.cbi-button) {
+	width: 100%;
+}
+
+[data-page="admin-system-admin-sshkeys"] .cbi-dynlist {
+	max-width: none;
+}

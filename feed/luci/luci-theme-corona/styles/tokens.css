@@ -1,0 +1,165 @@
+/*
+ * luci-theme-corona (orbyt-theme D1 to D5): a header with the lockup, LuCI's
+ * indicators and the light/dark switch, a sidebar of LuCI's menu, and the page's
+ * sections as flat panels: white with a mint second ground in light, night navy in
+ * dark, emerald as the one action color. Dark mode is LuCI's own
+ * :root[data-darkmode="true"]. System fonts only: nothing loads from outside the
+ * router.
+ *
+ * The rules that make LuCI's widgets work (dropdowns, tooltips, the modal, tab
+ * panes, the file browser, tables stacked on phones) follow LuCI's bootstrap
+ * theme, restyled here. !important stands where bootstrap's own rules have it,
+ * and against a style LuCI writes inline (a zone's color, the realtime graphs,
+ * a view's state colors); nowhere else but for reduced motion.
+ * Licensed under the Apache License 2.0, as LuCI.
+ */
+
+/* The values are TouhouAsia's semantic layer (orbyt-theme D1): the ground, the
+ * second ground of panels and the sidebar, the raised ground of fields and tiles,
+ * a neutral tint, three inks, the accent, hairlines and the three tones. */
+:root {
+	--canvas: #ffffff;
+	--surface: #f0fdf4;
+	--raised: #ffffff;
+	--sunken: #f1f5f9;
+	--ink: #0f172a;
+	--muted: #334155;
+	--faint: #64748b;
+	/* A device that is down, a port without link, a signal gone. */
+	--off: #94a3b8;
+	--line: #e2e8f0;
+	--line-brand: #a7f3d0;
+	--line-strong: #64748b;
+	--outline: rgb(15 23 42 / .26);
+	--rule: #059669;
+	--focus: #047857;
+	--focus-gap: #ffffff;
+	/* The focus ring: a gap in the ground's color, then the focus color. */
+	--focus-ring: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--focus);
+	--selection: #a7f3d0;
+	--link-hover: #065f46;
+	--accent: #047857;
+	--accent-strong: #065f46;
+	--accent-ink: #ffffff;
+	--accent-soft: #ecfdf5;
+	--success: #047857;
+	--warn: #b45309;
+	--warn-soft: #fffbeb;
+	--crit: #b91c1c;
+	--crit-soft: #fef2f2;
+	--crit-ink: #ffffff;
+	--info: #1d4ed8;
+	--info-soft: #eff6ff;
+	/* The ink on a zone's own color, LuCI's light pastels, in either mode. */
+	--on-zone: #0f172a;
+	/* Series of LuCI's graphs (orbyt-theme D10): blue, orange, aqua, validated as a
+	 * set against each mode's surface. Red stays the color of errors. */
+	--chart-1: #2a78d6;
+	--chart-2: #eb6834;
+	--chart-3: #1baf7a;
+	--overlay: rgb(4 13 26 / .45);
+	--font-ui: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+		"Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", Inter, sans-serif;
+	--font-code: ui-monospace, "SF Mono", Menlo, Consolas, "Monaspace Neon Var", monospace;
+	/* TouhouAsia's spacing scale. A component's own metrics, as its gaps of 6 and
+	 * 10 px, stay with the component, as in TouhouAsia's. */
+	--space-1: 4px;
+	--space-2: 8px;
+	--space-3: 12px;
+	--space-4: 16px;
+	--space-5: 20px;
+	--space-6: 24px;
+	--space-8: 32px;
+	--space-10: 40px;
+	--space-12: 48px;
+	--space-16: 64px;
+	/* Rectangles take 8 px; inline code 4 px; buttons, tags and rules are pills. */
+	--r-sm: 4px;
+	--r: 8px;
+	--r-pill: 999px;
+	--header: 64px;
+	--sidebar: 256px;
+	--field-height: 40px;
+	--button-small: 32px;
+	/* Motion is color, background, border and ring only (orbyt-theme D1). */
+	--ease: cubic-bezier(.22, .61, .36, 1);
+	--slide: 220ms;
+	--motion: color 140ms var(--ease), background-color 140ms var(--ease),
+		border-color 140ms var(--ease), box-shadow 140ms var(--ease);
+
+	/* bootstrap's names, which LuCI applications' own styles use. */
+	--background-color-high: var(--raised);
+	--background-color-medium: var(--surface);
+	--background-color-low: var(--sunken);
+	--text-color-highest: var(--ink);
+	--text-color-high: var(--ink);
+	--text-color-medium: var(--muted);
+	--text-color-low: var(--faint);
+	--border-color-high: var(--line-strong);
+	--border-color-medium: var(--line);
+	--border-color-low: var(--line);
+	--primary-color-high: var(--accent);
+	--primary-color-medium: var(--accent);
+	--primary-color-low: var(--accent-strong);
+	--on-primary-color: var(--accent-ink);
+	--error-color-high-rgb: 185, 28, 28;
+	--error-color-high: rgb(var(--error-color-high-rgb));
+	--error-color-medium: var(--crit);
+	--error-color-low: var(--crit);
+	--on-error-color: var(--crit-ink);
+	--success-color-high-rgb: 4, 120, 87;
+	--success-color-high: rgb(var(--success-color-high-rgb));
+	--success-color-medium: var(--accent);
+	--success-color-low: var(--accent-strong);
+	--on-success-color: var(--accent-ink);
+	--warn-color-high: var(--warn);
+	--warn-color-medium: var(--warn);
+	--warn-color-low: var(--warn);
+	--on-warn-color: var(--ink);
+	/* For LuCI applications' own styles only: the theme never fades a state. */
+	--disabled-opacity: .55;
+	--font-sans: var(--font-ui);
+	--font-mono: var(--font-code);
+
+	color-scheme: light;
+}
+
+:root[data-darkmode="true"] {
+	--canvas: #040d1a;
+	--surface: #0b1d33;
+	--raised: #07182b;
+	--sunken: rgb(241 245 249 / .10);
+	--ink: #f1f5f9;
+	--muted: #cbd5e1;
+	--faint: #94a3b8;
+	--off: #64748b;
+	--line: rgb(241 245 249 / .12);
+	--line-brand: rgb(100 255 218 / .16);
+	--outline: rgb(241 245 249 / .26);
+	--rule: #10b981;
+	--focus: #64ffda;
+	--focus-gap: #040d1a;
+	--selection: rgb(100 255 218 / .24);
+	--link-hover: #64ffda;
+	--accent: #10b981;
+	--accent-strong: #34d399;
+	--accent-ink: #040d1a;
+	--accent-soft: rgb(16 185 129 / .14);
+	--success: #34d399;
+	--warn: #fbbf24;
+	--warn-soft: rgb(251 191 36 / .14);
+	--crit: #f87171;
+	--crit-soft: rgb(248 113 113 / .14);
+	--crit-ink: #040d1a;
+	--info: #93c5fd;
+	--info-soft: rgb(96 165 250 / .14);
+	--chart-1: #3987e5;
+	--chart-2: #d95926;
+	--chart-3: #199e70;
+	--overlay: rgb(4 13 26 / .6);
+	--error-color-high-rgb: 248, 113, 113;
+	--success-color-high-rgb: 52, 211, 153;
+	--disabled-opacity: .45;
+
+	color-scheme: dark;
+}

@@ -1,0 +1,350 @@
+/* The shell (orbyt-theme D2): the header, the sidebar and the page's place. */
+
+.shell {
+	display: grid;
+	grid-template-columns: var(--sidebar) minmax(0, 1fr);
+	grid-template-rows: var(--header) minmax(0, 1fr);
+	min-height: 100%;
+}
+
+.topbar {
+	position: sticky;
+	top: 0;
+	z-index: 50;
+	grid-column: 1 / -1;
+	display: flex;
+	align-items: center;
+	gap: var(--space-4);
+	height: var(--header);
+	padding: 0 var(--space-8);
+	border-bottom: 1px solid var(--line);
+	background: var(--canvas);
+}
+
+.lockup {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+	color: var(--ink);
+	font-size: 20px;
+	font-weight: 800;
+	letter-spacing: -0.012em;
+	line-height: 1.2;
+}
+
+.lockup:hover {
+	color: var(--ink);
+	text-decoration: none;
+}
+
+.lockup-text {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.lockup small {
+	overflow: hidden;
+	color: var(--faint);
+	font-size: 12px;
+	font-weight: 500;
+	letter-spacing: 0;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.spacer {
+	flex: 1;
+}
+
+#indicators {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	justify-content: flex-end;
+}
+
+/* LuCI's indicators (the pending changes) are tags: neutral, and in the warning
+ * tone while active. */
+#indicators [data-indicator] {
+	display: inline-flex;
+	align-items: center;
+	height: 22px;
+	padding: 0 10px;
+	border-radius: var(--r-pill);
+	background: var(--sunken);
+	color: var(--muted);
+	font-size: 12px;
+	font-weight: 500;
+	letter-spacing: 0;
+	white-space: nowrap;
+}
+
+#indicators [data-indicator][data-clickable] {
+	cursor: pointer;
+}
+
+#indicators [data-indicator][data-style="active"] {
+	background: var(--warn-soft);
+	color: var(--warn);
+}
+
+.segmented {
+	display: inline-flex;
+	gap: 2px;
+	padding: 2px;
+	border: 1px solid var(--line);
+	border-radius: var(--r-pill);
+}
+
+.segmented button {
+	display: inline-flex;
+	align-items: center;
+	height: 28px;
+	padding: 0 var(--space-3);
+	border: 0;
+	border-radius: var(--r-pill);
+	background: none;
+	color: var(--muted);
+	font: inherit;
+	letter-spacing: -0.006em;
+	font-size: 13px;
+	font-weight: 500;
+	cursor: pointer;
+	transition: var(--motion);
+}
+
+.segmented button:hover {
+	color: var(--accent);
+}
+
+.segmented button[aria-pressed="true"] {
+	background: var(--accent-soft);
+	color: var(--accent);
+}
+
+.icon-btn {
+	display: inline-grid;
+	place-items: center;
+	width: 40px;
+	height: 40px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--r-pill);
+	background: none;
+	color: var(--ink);
+	cursor: pointer;
+	transition: var(--motion);
+}
+
+.icon-btn:hover {
+	background: var(--accent-soft);
+	color: var(--accent);
+}
+
+/* The drawer's button, after .icon-btn so that this display wins; below 1024 pixels it shows. */
+.menu-toggle {
+	display: none;
+	margin-left: -8px;
+}
+
+/* The sidebar: TouhouAsia's aside, on the page's own ground, holding the menu as its
+ * table of contents: each of the menu's first level an eyebrow over its entries,
+ * which hang from a hairline; the current entry in the text color, its brand rule
+ * on the hairline. */
+.sidebar {
+	position: sticky;
+	top: var(--header);
+	align-self: start;
+	height: calc(100dvh - var(--header));
+	overflow-y: auto;
+	/* Scrolled to its end, the menu does not go on to scroll the page behind it. */
+	overscroll-behavior: contain;
+	display: flex;
+	flex-direction: column;
+	gap: 28px;
+	padding: var(--space-8) var(--space-6) var(--space-6) var(--space-8);
+	border-right: 1px solid var(--line);
+	background: var(--canvas);
+}
+
+.mainmenu {
+	display: flex;
+	flex-direction: column;
+	gap: 28px;
+}
+
+/* The eyebrow: TouhouAsia's label above a table of contents. */
+.mainmenu h2 {
+	margin: 0 0 var(--space-3);
+	color: var(--accent);
+	font-family: var(--font-code);
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: .04em;
+	line-height: 1.4;
+	text-transform: uppercase;
+}
+
+.menu-list {
+	display: flex;
+	flex-direction: column;
+	border-left: 1px solid var(--line);
+}
+
+.menu-list a {
+	position: relative;
+	display: block;
+	padding: 6px 0 6px var(--space-4);
+	color: var(--muted);
+	font-size: 14px;
+	letter-spacing: -0.006em;
+	line-height: 1.4;
+}
+
+.menu-list a:hover {
+	color: var(--ink);
+}
+
+.menu-list a[aria-current] {
+	color: var(--ink);
+	font-weight: 600;
+}
+
+.menu-list a[aria-current]::before {
+	content: "";
+	position: absolute;
+	top: 6px;
+	bottom: 6px;
+	left: -2px;
+	width: 3px;
+	border-radius: var(--r-pill);
+	background: var(--rule);
+}
+
+.sidebar-foot {
+	display: grid;
+	justify-items: start;
+	gap: var(--space-4);
+	margin-top: auto;
+	color: var(--faint);
+	font-size: 12px;
+	letter-spacing: 0;
+}
+
+.sidebar-foot .modes {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+}
+
+.sidebar-foot .modes a.active {
+	color: var(--ink);
+	font-weight: 600;
+}
+
+/* Logout and the light/dark switch are the header's from 800 pixels up, the
+ * drawer's foot's on phones. */
+.menu-logout,
+.sidebar-foot .segmented {
+	display: none;
+}
+
+.menu-logout {
+	font-size: 14px;
+	letter-spacing: -0.006em;
+	font-weight: 600;
+}
+
+.main {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+/* The page's place, TouhouAsia's breadcrumb: the levels above as links, " / "
+ * between them, the page itself in the text color. Each part truncates on its own,
+ * the separator at the start of the parts after the first, so that an ellipsis
+ * clips a name and never a "/"; the levels give way, the page's own name only once
+ * it fills the line. */
+.crumbs {
+	display: flex;
+	align-items: baseline;
+	width: 100%;
+	max-width: 1200px;
+	min-width: 0;
+	margin: 0 auto;
+	padding: var(--space-8) var(--space-12) 0;
+	color: var(--muted);
+	font-size: 14px;
+	letter-spacing: -0.006em;
+	white-space: nowrap;
+}
+
+.crumbs > * {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.crumbs > * + *::before {
+	content: "/";
+	margin: 0 10px;
+	color: var(--faint);
+}
+
+.crumbs a {
+	color: var(--muted);
+}
+
+.crumbs a:hover {
+	color: var(--link-hover);
+	text-decoration: underline;
+}
+
+.crumbs [aria-current] {
+	flex-shrink: 0;
+	max-width: 100%;
+	color: var(--ink);
+	font-weight: 500;
+}
+
+.container,
+#maincontent {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-6);
+	width: 100%;
+	max-width: 1200px;
+	margin: 0 auto;
+	padding: var(--space-5) var(--space-12) var(--space-16);
+}
+
+#maincontent > #view {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-6);
+}
+
+.footer {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+	margin-top: auto;
+	padding: var(--space-5) var(--space-12) 28px;
+	border-top: 1px solid var(--line);
+	background: var(--surface);
+	color: var(--faint);
+	font-size: 12px;
+	letter-spacing: 0;
+}
+
+.footer a {
+	color: var(--muted);
+}
+
+.scrim {
+	display: none;
+}

@@ -1,0 +1,59 @@
+/* luci-base's icons (icons/*.svg: devices, ports, signal strength, loading) and the
+ * file browser's (cbi/*.svg), drawn in the theme's glyphs, icons/ beside the stylesheet
+ * (orbyt-theme D9): the stock picture moves out of its box, and the box's
+ * background, in the color of what the icon tells, shows through the glyph. An icon
+ * named nowhere below gets the generic glyph; tests/firmware/test_web_theme.py has
+ * every icon LuCI installs named. */
+img:is([src*="/luci-static/resources/icons/"], [src*="/luci-static/resources/cbi/"])[src$=".svg"] {
+	/* A glyph keeps its size: under img's max-width of 100% a table would size its
+	 * column as if the icon had no width, and the badge around it overflowed. */
+	flex: none;
+	max-width: none;
+	object-position: -99999px 0;
+	background-color: var(--glyph-ink, var(--accent));
+	mask: var(--glyph, url(icons/generic.svg)) center / contain no-repeat;
+}
+
+/* What an icon tells: a device disabled or down, a port without link and no signal
+ * in the off color (orbyt-theme D1); the file browser's files and links in the
+ * muted tone, its directories, which open, in the accent. */
+img:is([src$="_disabled.svg"], [src$="/port_down.svg"], [src$="/port_pse_down.svg"], [src$="/signal-none.svg"]) {
+	--glyph-ink: var(--off);
+}
+
+img:is([src$="/resources/cbi/file.svg"], [src$="/resources/cbi/link.svg"]) {
+	--glyph-ink: var(--muted);
+}
+
+img[src$="/resources/icons/loading.svg"] {
+	animation: glyph-turn 1s linear infinite;
+}
+
+@keyframes glyph-turn {
+	to { transform: rotate(1turn); }
+}
+
+/* Each icon's glyph, named after the icon: a device's _disabled icon shares its
+ * glyph, and a port without link shows the Ethernet socket. */
+img:is([src$="/resources/icons/alias.svg"], [src$="/resources/icons/alias_disabled.svg"]) { --glyph: url(icons/alias.svg); }
+img:is([src$="/resources/icons/bridge.svg"], [src$="/resources/icons/bridge_disabled.svg"]) { --glyph: url(icons/bridge.svg); }
+img:is([src$="/resources/icons/ethernet.svg"], [src$="/resources/icons/ethernet_disabled.svg"], [src$="/resources/icons/port_down.svg"]) { --glyph: url(icons/ethernet.svg); }
+img:is([src$="/resources/icons/switch.svg"], [src$="/resources/icons/switch_disabled.svg"]) { --glyph: url(icons/switch.svg); }
+img:is([src$="/resources/icons/tunnel.svg"], [src$="/resources/icons/tunnel_disabled.svg"]) { --glyph: url(icons/tunnel.svg); }
+img:is([src$="/resources/icons/vlan.svg"], [src$="/resources/icons/vlan_disabled.svg"]) { --glyph: url(icons/vlan.svg); }
+img:is([src$="/resources/icons/vrf.svg"], [src$="/resources/icons/vrf_disabled.svg"]) { --glyph: url(icons/vrf.svg); }
+img:is([src$="/resources/icons/wifi.svg"], [src$="/resources/icons/wifi_disabled.svg"]) { --glyph: url(icons/wifi.svg); }
+img:is([src$="/resources/icons/wireguard.svg"], [src$="/resources/icons/wireguard_disabled.svg"]) { --glyph: url(icons/wireguard.svg); }
+img[src$="/resources/icons/port_up.svg"] { --glyph: url(icons/port_up.svg); }
+img[src$="/resources/icons/port_pse_down.svg"] { --glyph: url(icons/port_pse_down.svg); }
+img[src$="/resources/icons/port_pse_up.svg"] { --glyph: url(icons/port_pse_up.svg); }
+img[src$="/resources/icons/signal-none.svg"] { --glyph: url(icons/signal-none.svg); }
+img[src$="/resources/icons/signal-000-000.svg"] { --glyph: url(icons/signal-000-000.svg); }
+img[src$="/resources/icons/signal-000-025.svg"] { --glyph: url(icons/signal-000-025.svg); }
+img[src$="/resources/icons/signal-025-050.svg"] { --glyph: url(icons/signal-025-050.svg); }
+img[src$="/resources/icons/signal-050-075.svg"] { --glyph: url(icons/signal-050-075.svg); }
+img[src$="/resources/icons/signal-075-100.svg"] { --glyph: url(icons/signal-075-100.svg); }
+img[src$="/resources/icons/loading.svg"] { --glyph: url(icons/loading.svg); }
+img[src$="/resources/cbi/file.svg"] { --glyph: url(icons/file.svg); }
+img[src$="/resources/cbi/folder.svg"] { --glyph: url(icons/folder.svg); }
+img[src$="/resources/cbi/link.svg"] { --glyph: url(icons/link.svg); }
