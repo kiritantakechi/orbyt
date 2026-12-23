@@ -3,13 +3,13 @@
 'require page';
 'require view';
 
-// Services → Proxy (proxy-page D1, D5): the proxy, whichever backend runs it:
-// its state, the model's subscriptions as the router holds them, the nodes
-// the backend cannot dial and the last lines of the engine's log and, apart, of
-// the backend's; a start, a stop and a restart, an update of every
-// subscription, and the switch to the other backend; the start at boot. The
-// model comes from the configuration push alone (ops/config-push): the page
-// shows it and changes nothing of it. Each backend's own web UI is linked.
+// Services → Proxy (proxy-page D1, D5; web-redesign D5): the proxy, whichever
+// backend runs it, with its start, stop and restart; the two backends alike, with
+// the switch on the one that does not run, the nodes each cannot dial and its own
+// web UI; the model's subscriptions as the router holds them, with an update of
+// every one; the start at boot; the last lines of the engine's log and, apart, of
+// the backend's. The model comes from the configuration push alone
+// (ops/config-push): the page shows it and changes nothing of it.
 
 const call = page.operations('luci.orbyt-proxy', {
 	status: [],
@@ -28,47 +28,28 @@ const call = page.operations('luci.orbyt-proxy', {
 	disable: _('The backend could not be kept from starting at boot.')
 });
 
-// other(state): the backend the switch would move the proxy to.
-function other(state) {
-	return state.backends.find((found) => found.name != state.backend);
-}
-
 // selected(state): the selected backend's service, as procd has it.
 function selected(state) {
 	return state.backends.find((found) => found.name == state.backend);
 }
 
-// proxy(state): the proxy's state, as the page says it: proxying once the
-// backend's datapath is in place.
-function proxy(state) {
-	const service = selected(state);
-
-	if (state.busy)
-		return page.label('busy', _('Working…'));
-
-	if (!service.installed)
-		return page.label('bad', _('%s is not installed').format(state.backend));
-
-	if (service.running)
-		return state.holds ? page.label('good', _('Proxying')) : page.label('busy', _('Starting'));
-
-	return service.enabled ? page.label('bad', _('Not running')) : page.label('', _('Off: the traffic goes direct'));
-}
-
-// model(state): the model, as its subscriptions and nodes count it, or why it
-// counts none.
+// model(state): the facts of the model: how many subscriptions and nodes it has,
+// or why it has none.
 function model(state) {
 	if (!state.engine)
-		return page.label('bad', _('orbyt-proxy did not answer'));
+		return [ [ _('Proxy model'), page.label('bad', _('orbyt-proxy did not answer')), true ] ];
 
 	if (state.model.error)
-		return E('span', {}, [
-			page.label('bad', _('Not usable')), ' ', state.model.error, E('br'),
+		return [ [ _('Proxy model'), [
+			page.line([ page.label('bad', _('Not usable')), state.model.error ]),
 			E('small', {}, [ _('orbyt-proxy check, over SSH, says why.') ])
-		]);
+		], true ] ];
 
-	return _('%d subscriptions, %d nodes, %d of them the router\'s own').format(
-		state.model.subscriptions.length, state.model.nodes, state.model.own);
+	return [
+		[ _('Subscriptions'), state.model.subscriptions.length ],
+		[ _('Nodes'), state.model.nodes ],
+		[ _('Own nodes'), state.model.own ]
+	];
 }
 
 // leftOut(nodes): the nodes a backend cannot dial, each with why.
@@ -146,19 +127,64 @@ function handleUpdate() {
 
 // The switch asks first: the proxy's connections end, and the other backend
 // may leave out nodes this one dials.
-function handleSwitch(state) {
-	const to = other(state);
-	const left = state.model?.left_out?.[to.name] ?? [];
+function handleSwitch(state, to) {
+	const left = state.model?.left_out?.[to] ?? [];
 
-	page.dialog('action', _('Switch the proxy to %s?').format(to.name), [
+	page.dialog('action', _('Switch the proxy to %s?').format(to), [
 		E('p', {}, [ selected(state).enabled
-			? _('The model is rendered for %s and checked first. Then %s stops and %s starts: the connections through the proxy end, and direct traffic goes on.').format(to.name, state.backend, to.name)
-			: _('The model is rendered for %s and checked first. The proxy is off, and stays off until it starts.').format(to.name) ]),
+			? _('The model is rendered for %s and checked first. Then %s stops and %s starts: the connections through the proxy end, and direct traffic goes on.').format(to, state.backend, to)
+			: _('The model is rendered for %s and checked first. The proxy is off, and stays off until it starts.').format(to) ]),
 		left.length ? E('div', {}, [
-			E('p', {}, [ _('%s cannot dial %d of the nodes, which it leaves out:').format(to.name, left.length) ]),
+			E('p', {}, [ _('%s cannot dial %d of the nodes, which it leaves out:').format(to, left.length) ]),
 			leftOut(left)
 		]) : ''
-	], _('Switch now'), () => call.use(to.name).then(() => page.done(_('The proxy is switching to %s.').format(to.name))));
+	], _('Switch now'), () => call.use(to).then(() => page.done(_('The proxy is switching to %s.').format(to))));
+}
+
+// summary(state): the proxy's state: proxying once the backend's datapath is in
+// place; with what starts it, or stops it.
+function summary(state) {
+	const service = selected(state);
+	const direct = _('The traffic goes direct.');
+	const buttons = service.running ? [
+		page.button('action', _('Restart'), handleRestart, state.busy),
+		page.button('negative', _('Stop'), handleStop, state.busy)
+	] : [
+		page.button('action important', _('Start'), handleStart, state.busy || !service.installed)
+	];
+
+	if (state.busy)
+		return page.summary('busy', _('Working…'), _('The proxy is busy with an operation.'), buttons);
+
+	if (!service.installed)
+		return page.summary('bad', _('%s is not installed').format(state.backend), direct, buttons);
+
+	if (service.running)
+		return state.holds
+			? page.summary('good', _('Proxying through %s').format(state.backend), _('The LAN, the containers, the tailnet and the router itself go by the model\'s rules.'), buttons)
+			: page.summary('busy', _('%s is starting').format(state.backend), direct, buttons);
+
+	return service.enabled
+		? page.summary('bad', _('%s is not running').format(state.backend), direct, buttons)
+		: page.summary(null, _('The proxy is off'), direct, buttons);
+}
+
+// backend(found, state): a backend's card: whether the proxy runs on it, what it
+// leaves out of the model, and its web UI or the switch to it.
+function backend({ name, installed }, state) {
+	const used = name == state.backend;
+	const left = state.model?.left_out?.[name];
+
+	return {
+		title: name,
+		label: used ? page.label('good', _('In use')) : page.label('', installed ? _('Standby') : _('Not installed')),
+		tone: used ? 'good' : null,
+		contents: page.facts([
+			[ _('Nodes left out'), left ? (left.length ? leftOut(left) : _('None')) : null, true ],
+			[ _('Web UI'), used ? webUi(state) : null, true ]
+		]),
+		buttons: used ? [] : [ page.button('action', _('Switch to %s…').format(name), () => handleSwitch(state, name), state.busy || !installed) ]
+	};
 }
 
 return view.extend({
@@ -170,41 +196,31 @@ return view.extend({
 		const m = new form.JSONMap({
 			settings: { enabled: selected(state).enabled ? '1' : '0' }
 		}, _('Proxy'),
-			_('The proxy sends the traffic of the LAN, the containers, the tailnet and the router itself by its rules, through sing-box or honk, and the router\'s lifelines direct. Its model, the subscriptions, nodes, groups and rules, comes from the configuration push; this page shows it, runs the proxy and switches it between the backends.'));
+			_('The proxy sends the router\'s traffic by the rules of its model, which the configuration push writes; the router\'s lifelines go direct.'));
 
-		const shown = m.section(page.Panel, _('State'), (state) => [
-			page.rows([
-				[ _('Proxy'), proxy(state) ],
-				[ _('Backend'), state.backend ],
-				[ _('Proxy model'), model(state) ],
-				[ _('Nodes left out'), state.model?.left_out ? leftOut(state.model.left_out[state.backend] ?? []) : null ],
-				[ _('Web UI'), webUi(state) ]
-			]),
-			page.messages(state.log),
-			page.messages(state.backend_log, _('Recent messages of %s').format(state.backend))
-		]);
-
-		const listed = m.section(page.Panel, _('Subscriptions'), (state) => [ subscriptions(state) ]);
-
-		const operations = m.section(page.Panel, _('Operations'), (state) => {
-			const service = selected(state), to = other(state);
-
-			return [
-				page.action(_('Service'), [
-					page.button('positive', _('Start'), handleStart, state.busy || !service.installed || service.running),
-					page.button('negative', _('Stop'), handleStop, state.busy || !service.running),
-					page.button('action', _('Restart'), handleRestart, state.busy || !service.running)
-				], _('Stopped, the backend takes nothing and the traffic goes direct, until it starts again or the router boots.')),
-				page.action(_('Subscriptions'), [
-					page.button('action', _('Update now'), handleUpdate, state.busy || !state.model?.subscriptions?.length)
-				], _('Fetches every subscription anew, keeping the last good copy of one that fails, and applies what changed. The router does so every hour for the subscriptions that are due.')),
-				page.action(_('Backend'), [
-					page.button('action', _('Switch to %s…').format(to.name), () => handleSwitch(state), state.busy || !to.installed)
-				], to.installed ? _('Runs the proxy on the other backend from now on, after a reboot too.') : _('This router does not have %s.').format(to.name))
-			];
+		const shown = m.section(page.Panel, {
+			draw: (state) => [
+				summary(state),
+				page.facts(model(state)),
+				page.log(state.log),
+				page.log(state.backend_log, _('Recent messages of %s').format(state.backend))
+			]
 		});
 
-		page.follow(call.status, [ shown, listed, operations ], state);
+		const backends = m.section(page.Panel, {
+			title: _('Backends'),
+			description: _('Either runs the same model. The proxy runs on the one in use, after a reboot too.'),
+			draw: (state) => page.cards(state.backends.map((found) => backend(found, state)))
+		});
+
+		const listed = m.section(page.Panel, {
+			title: _('Subscriptions'),
+			description: _('The router fetches each when it is due, and keeps the last good copy of one that fails.'),
+			buttons: (state) => [ page.button('action', _('Update now'), handleUpdate, state.busy || !state.model?.subscriptions?.length) ],
+			draw: subscriptions
+		});
+
+		page.follow(call.status, [ shown, backends, listed ], state);
 
 		const s = m.section(form.NamedSection, 'settings', 'settings', _('Settings'));
 

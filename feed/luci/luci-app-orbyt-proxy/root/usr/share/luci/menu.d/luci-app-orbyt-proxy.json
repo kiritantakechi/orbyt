@@ -6,6 +6,7 @@
       "type": "view",
       "path": "orbyt-proxy/orbyt-proxy"
     },
+    "css": "page.css",
     "depends": {
       "acl": [ "luci-app-orbyt-proxy" ]
     }

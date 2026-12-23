@@ -3,9 +3,9 @@
 'require page';
 'require view';
 
-// Network → Full-cone NAT (web-pages D5, luci-apps D1): einat's state on the
-// WAN device, kept current, and its interface and public port range; the mark
-// is shown and not changed.
+// Network → Full-cone NAT (web-pages D5, web-redesign D5, luci-apps D1): einat's
+// state on the WAN device, kept current, and its interface and public port range;
+// the mark is shown and not changed.
 
 const call = page.operations('luci.einat', { status: [] });
 
@@ -22,21 +22,23 @@ function portRange(value) {
 	return range && first >= 1024 && last <= 65535 && first <= last ? [ first, last ] : null;
 }
 
-// attachment(state): whether einat translates on the WAN device, or what it
-// waits for.
-function attachment(state) {
+// summary(state): whether einat translates on the WAN device, or what it waits
+// for.
+function summary(state) {
 	if (!state.running)
-		return state.enabled ? page.label('bad', _('Not running')) : page.label('', _('Disabled'));
+		return state.enabled
+			? page.summary('bad', _('einat is not running'), _('The firewall\'s masquerade translates instead, and hosts are not reached at a public port of their own.'))
+			: page.summary(null, _('einat is off'), _('The firewall\'s masquerade translates instead.'));
 
 	if (!state.device)
-		return page.label('warn', _('Waiting for %s').format(state.ifname ?? '?'));
+		return page.summary('warn', _('Waiting for %s').format(state.ifname ?? '?'), _('einat attaches once the device is there.'));
 
 	if (!state.addresses.length)
-		return page.label('busy', _('Waiting for the WAN to connect'));
+		return page.summary('busy', _('Waiting for the WAN to connect'), _('einat takes the address the WAN gets.'));
 
 	return state.ingress && state.egress
-		? page.label('good', _('Translating on %s').format(state.ifname))
-		: page.label('bad', _('Not attached to %s').format(state.ifname));
+		? page.summary('good', _('Translating on %s').format(state.ifname), _('A host that has sent from a port is reached at the public port einat gave it, by anyone.'))
+		: page.summary('bad', _('Not attached to %s').format(state.ifname), _('The firewall\'s masquerade translates instead.'));
 }
 
 return view.extend({
@@ -46,15 +48,19 @@ return view.extend({
 
 	render(state) {
 		const m = new form.Map('einat', _('Full-cone NAT'),
-			_('einat translates the LAN\'s IPv4 TCP, UDP and ICMP on the WAN as full-cone NAT: a host that has sent from a port is reached at the public port einat gave it, by anyone. Other protocols, and everything while einat is stopped, go through the firewall\'s masquerade.'));
+			_('einat translates the LAN\'s IPv4 TCP, UDP and ICMP on the WAN; other protocols go through the firewall\'s masquerade.'));
 
-		const shown = m.section(page.Panel, _('State'), (state) => page.rows([
-			[ _('NAT'), attachment(state) ],
-			[ _('WAN device'), state.ifname ],
-			[ _('Public address'), page.list(state.addresses) ],
-			[ _('Public ports'), state.ports ],
-			[ _('Inbound mark'), state.mark ? E('code', {}, [ state.mark ]) : null ]
-		]));
+		const shown = m.section(page.Panel, {
+			draw: (state) => [
+				summary(state),
+				page.facts([
+					[ _('WAN device'), state.ifname ],
+					[ _('Public address'), state.addresses.length ? page.list(state.addresses) : null ],
+					[ _('Public ports'), state.ports ],
+					[ _('Inbound mark'), state.mark ? E('code', {}, [ state.mark ]) : null ]
+				])
+			]
+		});
 
 		page.follow(call.status, [ shown ], state);
 

@@ -6,6 +6,7 @@
       "type": "view",
       "path": "tailscale/tailscale"
     },
+    "css": "page.css",
     "depends": {
       "acl": [ "luci-app-tailscale" ]
     }

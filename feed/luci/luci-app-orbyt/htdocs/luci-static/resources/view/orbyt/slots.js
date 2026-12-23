@@ -3,8 +3,9 @@
 'require view';
 'require page';
 
-// System → Boot slots (web-pages D5): the A/B state as orbyt-slot status shows
-// it, the manual switch, and the health check's time limits.
+// System → Boot slots (web-pages D5, web-redesign D5): the A/B state as orbyt-slot
+// status shows it, the two slots, with the manual switch on the one that does not
+// run, and the health check's time limits.
 
 const call = page.operations('luci.orbyt', {
 	slots: [],
@@ -18,25 +19,33 @@ function slotName(slot) {
 	return slot ? slot.toUpperCase() : '?';
 }
 
-function condition(state) {
+// summary(state): what the slots' state means for the next boot.
+function summary(state) {
+	const running = slotName(state.slot), other = slotName(state.other);
+
+	if (state.unreadable != null)
+		return page.summary('bad', _('The slots cannot be read'));
+
 	switch (state.state) {
 	case 'confirmed':
-		return page.label('good', _('Confirmed'));
+		return state.health?.result == 'fail'
+			? page.summary('warn', _('Slot %s runs, and its last health check failed').format(running), _('The slot was confirmed before and stays; the checks that failed are named below.'))
+			: page.summary('good', _('Slot %s runs, confirmed').format(running), _('The router starts from it until an upgrade or a switch.'));
 	case 'trial':
-		return page.label('warn', _('On trial, boot %d of %d').format(state.boot, state.bootlimit));
+		return page.summary('warn', _('Slot %s is on trial, boot %d of %d').format(running, state.boot, state.bootlimit), _('The health check confirms it; after the last boot without that, the router goes back to slot %s by itself.').format(other));
 	default:
-		return page.label('bad', _('Unknown: the U-Boot environment cannot be read'));
+		return page.summary('bad', _('Slot %s runs; whether it is confirmed is unknown').format(running), _('The U-Boot environment cannot be read, so the slot cannot be switched.'));
 	}
 }
 
+// health(checked): the last health check's result and time.
 function health(checked) {
 	if (!checked)
 		return page.label('busy', _('Pending'));
 
-	return E('span', {}, [
+	return page.line([
 		checked.result == 'pass' ? page.label('good', _('Passed')) : page.label('bad', _('Failed')),
-		' ', page.time(checked.time),
-		checked.failed?.length ? E('div', {}, [ _('Failed checks: %s').format(checked.failed.join(', ')) ]) : ''
+		page.time(checked.time)
 	]);
 }
 
@@ -47,6 +56,27 @@ function handleSwitch(state) {
 		page.rebooting(_('The router is rebooting into slot %s. This page reloads once it is back.').format(slotName(state.other)))));
 }
 
+// slot(name, state): a slot's card: what it is for, and the switch on the one
+// that does not run.
+function slot(name, state) {
+	const title = _('Slot %s').format(slotName(name));
+
+	if (name == state.slot)
+		return {
+			title,
+			label: page.label('good', _('Running')),
+			tone: 'good',
+			contents: E('p', {}, [ _('The system in use. Nothing writes it while it runs.') ])
+		};
+
+	return {
+		title,
+		label: page.label('', _('Standby')),
+		contents: E('p', {}, [ _('The next upgrade writes it. A switch boots what it holds, on trial: for example to go back to the previous version.') ]),
+		buttons: [ page.button('negative', _('Switch to slot %s…').format(slotName(name)), () => handleSwitch(state), state.state == 'unknown') ]
+	};
+}
+
 return view.extend({
 	load() {
 		return call.slots();
@@ -54,52 +84,42 @@ return view.extend({
 
 	render(state) {
 		const m = new form.Map('orbyt-ab', _('Boot slots'),
-			_('The router has two slots for its system, A and B. An upgrade writes the slot that is not running and boots it on trial; the health check confirms it, or the router goes back to the other slot.'));
+			_('The router keeps two systems, in the slots A and B, so that an upgrade never touches the one that runs.'));
 
-		const shown = m.section(page.Panel, _('State'), (state) => state.unreadable != null ? [
-			page.rows([ [ _('State'), page.label('bad', _('The slots cannot be read.')) ] ]),
-			E('pre', {}, [ state.unreadable ])
-		] : [
-			page.rows([
-				[ _('Running slot'), slotName(state.slot) ],
-				[ _('State'), condition(state) ],
-				[ _('Last health check'), health(state.health) ]
-			]),
-			page.messages(state.log)
-		]);
+		const shown = m.section(page.Panel, {
+			draw: (state) => [
+				summary(state),
+				state.unreadable != null ? E('pre', {}, [ state.unreadable ]) : [
+					page.cards([ state.slot, state.other ].sort().map((name) => slot(name, state))),
+					page.facts([
+						[ _('Last health check'), health(state.health) ],
+						[ _('Failed checks'), state.health?.failed?.length ? state.health.failed.join(', ') : null ]
+					])
+				],
+				page.log(state.log)
+			]
+		});
 
-		const operations = m.section(page.Panel, _('Operations'), (state) => [
-			page.action(_('Switch slot'), [
-				page.button('negative', _('Switch to slot %s…').format(slotName(state.other)), () => handleSwitch(state), state.unreadable != null || state.state == 'unknown')
-			], _('Boots the other slot on trial, as orbyt-slot switch does: for example to go back to the previous version.'))
-		]);
+		page.follow(call.slots, [ shown ], state);
 
-		page.follow(call.slots, [ shown, operations ], state);
+		const time = (section, name, title, description, datatype, placeholder) => {
+			const o = section.option(form.Value, name, title, description);
 
-		let s = m.section(form.NamedSection, 'healthcheck', 'healthcheck', _('Health check'),
+			o.datatype = datatype;
+			o.placeholder = placeholder;
+			o.rmempty = false;
+		};
+
+		const check = m.section(form.NamedSection, 'healthcheck', 'healthcheck', _('Health check'),
 			_('How long the health check may take after a boot before it decides, in seconds.'));
 
-		let o = s.option(form.Value, 'total', _('Total time'), _('The time all checks together may take before the boot counts as failed.'));
-		o.datatype = 'range(30,3600)';
-		o.placeholder = '300';
-		o.rmempty = false;
+		time(check, 'total', _('Total time'), _('The time all checks together may take before the boot counts as failed.'), 'range(30,3600)', '300');
+		time(check, 'interval', _('Interval'), _('The time between two rounds of checks.'), 'range(1,300)', '10');
+		time(check, 'timeout', _('Time per check'), _('The time one check may take before it counts as failed.'), 'range(1,300)', '30');
 
-		o = s.option(form.Value, 'interval', _('Interval'), _('The time between two rounds of checks.'));
-		o.datatype = 'range(1,300)';
-		o.placeholder = '10';
-		o.rmempty = false;
+		const trial = m.section(form.NamedSection, 'trial', 'trial', _('Trial boot'));
 
-		o = s.option(form.Value, 'timeout', _('Time per check'), _('The time one check may take before it counts as failed.'));
-		o.datatype = 'range(1,300)';
-		o.placeholder = '30';
-		o.rmempty = false;
-
-		s = m.section(form.NamedSection, 'trial', 'trial', _('Trial boot'));
-
-		o = s.option(form.Value, 'deadline', _('Deadline'), _('Seconds from the kernel\'s start by which the health check must have decided a trial boot; a trial still undecided then reboots, and the reboot counts toward going back.'));
-		o.datatype = 'range(60,7200)';
-		o.placeholder = '900';
-		o.rmempty = false;
+		time(trial, 'deadline', _('Deadline'), _('Seconds from the kernel\'s start by which the health check must have decided a trial boot; a trial still undecided then reboots, and the reboot counts toward going back.'), 'range(60,7200)', '900');
 
 		return m.render();
 	}

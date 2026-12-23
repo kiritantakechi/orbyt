@@ -3,10 +3,9 @@
 'require view';
 'require page';
 
-// System → Release updates (web-pages D5): the running system and the sync,
-// then the releases the local repository on the data disk keeps; a sync now,
-// an upgrade to the current release; the channel and how many releases to
-// keep.
+// System → Release updates (web-pages D5, web-redesign D5): the current release of
+// the local repository on the data disk, with the sync and the upgrade to it; the
+// releases the repository keeps; the channel and how many to keep.
 
 // Where the router answers after an upgrade without its settings: the image's
 // LAN address and its name there (config/system.seed, 90-orbyt-defaults).
@@ -44,13 +43,25 @@ function handleUpgrade(state) {
 	});
 }
 
-// syncState(state): a sync running, or none since the boot; a sync's last
-// messages are under the state.
-function syncState(state) {
-	if (state.syncing)
-		return page.label('busy', _('Syncing'));
+// summary(state): the release an upgrade would install, or why there is none.
+function summary(state) {
+	const buttons = [
+		page.button('action', _('Sync now'), handleSync, !state.mounted || state.syncing),
+		page.button('action important', _('Upgrade…'), () => handleUpgrade(state), !state.current || state.syncing)
+	];
 
-	return state.synced ? null : E('em', {}, [ _('No sync since the last boot.') ]);
+	if (!state.mounted)
+		return page.summary('warn', _('No local repository'), [
+			_('The releases are kept on the data disk, which is not mounted.'), ' ',
+			E('a', { 'href': L.url('admin/services/orbyt-disk') }, [ _('Data disk') ])
+		]);
+
+	if (state.syncing)
+		return page.summary('busy', _('Syncing'), _('The newest release of the channel becomes current once its signature and its files are verified.'), buttons);
+
+	return state.current
+		? page.summary('good', _('%s is the current release').format(state.current), _('An upgrade writes it to the slot that is not running and boots it on trial.'), buttons)
+		: page.summary('warn', _('No release has been synced yet'), _('The router syncs once a day, or now.'), buttons);
 }
 
 return view.extend({
@@ -60,38 +71,31 @@ return view.extend({
 
 	render(state) {
 		const m = new form.Map('orbyt-sync', _('Release updates'),
-			_('The router keeps the newest releases of its channel in a local repository on the data disk, synced daily through the proxy, and upgrades from it. Packages install from it as well.'));
+			_('The router keeps the newest releases of its channel, synced once a day through the proxy, and upgrades and installs packages from them.'));
 
-		const shown = m.section(page.Panel, _('State'), (state) => [
-			page.rows([
-				[ _('Running system'), [ state.system.name, state.system.build ].filter((part) => part).join(' / ') ],
-				[ _('Device'), state.device ],
-				[ _('Release channel'), state.channel == 'candidate' ? _('Candidates and stable releases') : _('Stable releases') ],
-				[ _('Local repository'), state.mounted ? page.label('good', _('On the data disk')) : page.label('warn', _('None: the data disk is not mounted')) ],
-				[ _('Current release'), state.mounted ? (state.current ?? E('em', {}, [ _('None yet') ])) : null ],
-				[ _('Sync'), syncState(state) ]
-			]),
-			page.messages(state.log)
-		]);
+		const shown = m.section(page.Panel, {
+			draw: (state) => [
+				summary(state),
+				page.facts([
+					[ _('Running system'), page.list([ state.system.name, state.system.build ].filter((part) => part)) ],
+					[ _('Device'), state.device ],
+					[ _('Release channel'), state.channel == 'candidate' ? _('Candidates and stable releases') : _('Stable releases') ],
+					[ _('Last sync'), state.synced || state.syncing ? null : _('None since the last boot') ]
+				]),
+				page.log(state.log)
+			]
+		});
 
-		const kept = m.section(page.Panel, _('Local repository'), (state) => [
-			page.table([ _('Release'), _('Build'), _('Current since') ], state.mounted ? state.releases.map((release) => [
-				release.tag == state.current ? E('span', {}, [ E('strong', {}, [ release.tag ]), ' ', page.label('good', _('Current')) ]) : release.tag,
+		const kept = m.section(page.Panel, {
+			title: _('Local repository'),
+			draw: (state) => page.table([ _('Release'), _('Build'), _('Current since') ], state.releases.map((release) => [
+				page.line([ E('strong', {}, [ release.tag ]), release.tag == state.current ? page.label('good', _('Current')) : null ]),
 				E('code', {}, [ release.commit?.substring(0, 12) ?? '-' ]),
 				page.time(release.time) ?? '-'
-			]) : [], state.mounted ? _('No release has been synced yet.') : FAILURES.unmounted)
-		]);
+			]), state.mounted ? _('No release has been synced yet') : FAILURES.unmounted)
+		});
 
-		const operations = m.section(page.Panel, _('Operations'), (state) => [
-			page.action(_('Sync'), [
-				page.button('action', _('Sync now'), handleSync, !state.mounted || state.syncing)
-			], _('Fetches the newest release of the channel and makes it current once its signature and files are verified, as the daily sync does.')),
-			page.action(_('Upgrade'), [
-				page.button('negative', _('Upgrade to the current release…'), () => handleUpgrade(state), !state.current || state.syncing)
-			], _('Writes the current release to the slot that is not running and boots it on trial, as orbyt-update does.'))
-		]);
-
-		page.follow(call.releases, [ shown, kept, operations ], state);
+		page.follow(call.releases, [ shown, kept ], state);
 
 		const s = m.section(form.NamedSection, 'main', 'orbyt-sync', _('Settings'));
 

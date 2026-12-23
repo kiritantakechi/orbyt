@@ -1,0 +1,223 @@
+/*
+ * page.css: how the parts that page.js draws lie on a page (web-redesign D4); each
+ * page's menu entry links it. Every widget in them is LuCI's, drawn by the theme,
+ * and so is every color: this names none but the variables that LuCI's stock theme
+ * sets and its applications' styles use, so that the parts take the theme's look
+ * and turn dark with it.
+ */
+
+/* What a state means, as the summary's dot and a card's edge show it. */
+[data-tone] { --page-tone: var(--border-color-high); }
+[data-tone="good"] { --page-tone: var(--success-color-high); }
+[data-tone="busy"] { --page-tone: var(--primary-color-high); }
+[data-tone="warn"] { --page-tone: var(--warn-color-high); }
+[data-tone="bad"] { --page-tone: var(--error-color-high); }
+
+/* A panel: its parts under one another. LuCI's progress bar keeps the room its
+ * own title takes over it. */
+.page-panel {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+}
+
+/* Where the theme draws a section without a frame, the panels stand apart by this;
+ * a theme that frames them sets a padding of its own, which outweighs it. */
+:where(.page-panel) {
+	padding-block: 8px;
+}
+
+.page-panel > :not(.cbi-progressbar) {
+	margin: 0;
+}
+
+/* A title with what belongs to it, and the operations on it at its end, under it
+ * where the line has no room for both. */
+.page-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px 24px;
+}
+
+.page-head > :first-child {
+	flex: 1 1 340px;
+	min-width: 0;
+}
+
+.page-head :is(h3, p) {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.page-head h3 + * {
+	margin-top: 4px;
+}
+
+.page-summary h3 {
+	font-size: 18px;
+	line-height: 1.35;
+}
+
+/* The summary's dot stands before its title; the text below keeps the title's
+ * edge. */
+.page-summary > :first-child {
+	position: relative;
+	padding-left: 24px;
+}
+
+.page-summary > :first-child::before {
+	content: "";
+	position: absolute;
+	top: 7px;
+	left: 2px;
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	background: var(--page-tone);
+}
+
+.page-summary[data-tone="busy"] > :first-child::before {
+	animation: page-wait 1.6s ease-in-out infinite;
+}
+
+@keyframes page-wait {
+	50% { opacity: .3; }
+}
+
+.page-buttons {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+/* Names and their values, as many side by side as there is room for; a wide one
+ * takes the line. */
+.page-facts {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--page-fact, 240px)), 1fr));
+	gap: 14px 24px;
+	margin: 0;
+}
+
+.page-facts > .wide {
+	grid-column: 1 / -1;
+}
+
+.page-facts dt {
+	color: var(--text-color-medium);
+	font-size: 12px;
+	font-weight: 500;
+}
+
+.page-facts dd {
+	margin: 2px 0 0;
+	word-break: keep-all;
+	overflow-wrap: anywhere;
+}
+
+.page-head + .page-facts {
+	padding-top: 16px;
+	border-top: 1px solid var(--border-color-low);
+}
+
+/* The things a page drives, each with the operations on it at its foot. */
+.page-cards {
+	--page-fact: 120px;
+
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+	gap: 12px;
+}
+
+.page-card {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	min-width: 0;
+	padding: 16px;
+	border: 1px solid var(--border-color-medium);
+	border-radius: 8px;
+	background: var(--background-color-medium);
+}
+
+.page-card[data-tone] {
+	border-color: var(--page-tone);
+}
+
+.page-card > * {
+	margin: 0;
+}
+
+.page-card > .page-title {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	min-height: 26px;
+	font-size: 15px;
+	overflow-wrap: anywhere;
+}
+
+.page-card > .page-buttons {
+	margin-top: auto;
+}
+
+/* What a panel says where it has nothing to show. */
+.page-none {
+	color: var(--text-color-medium);
+}
+
+/* What a value says in several parts, side by side, each whole where a line has room
+ * for it. */
+.page-line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 2px 8px;
+}
+
+.page-line > * {
+	margin: 0;
+}
+
+/* Items under one another. */
+.page-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.page-list > li {
+	color: inherit;
+	line-height: inherit;
+}
+
+.page-list > li + li {
+	margin-top: 4px;
+}
+
+/* Stacked on a phone, a row starts with the cell that names it, on a line of its
+ * own. */
+@media (max-width: 600px) {
+	.page-panel .table .td:first-child {
+		flex-basis: 100%;
+	}
+}
+
+/* A tool's last messages, folded under what they are about. */
+.page-log > summary {
+	width: fit-content;
+	color: var(--text-color-medium);
+	font-size: 13px;
+	cursor: pointer;
+}
+
+.page-log > pre {
+	max-height: 320px;
+	margin: 8px 0 0;
+	overflow: auto;
+}

@@ -3,9 +3,9 @@
 'require view';
 'require page';
 
-// Services → Data disk (web-pages D5): the data disk, its use and its
-// subvolumes, their snapshots, and the USB disks, one set up as the data disk
-// or an existing one taken in; a snapshot now.
+// Services → Data disk (web-pages D5, web-redesign D5): the data disk and how full
+// it is; the USB disks, one set up as the data disk or an existing one taken in;
+// the snapshots, and one now.
 
 const call = page.operations('luci.orbyt', {
 	disk: [],
@@ -51,20 +51,36 @@ function handleAdopt(target) {
 	return call.disk_adopt(target.device).then(() => page.done(_('The disk is being taken in.')));
 }
 
-function diskRows(state) {
-	return state.disks.map((target) => {
-		const own = target.filesystems.map((fs) => '%s: %s%s'.format(fs.device, fs.type, fs.label ? ` (${fs.label})` : ''));
-		const buttons = [];
+// summary(state): whether there is a data disk, and what follows where there is
+// none.
+function summary(state) {
+	if (state.mounted)
+		return page.summary('good', _('The data disk is mounted'), _('%s, at /mnt/data').format(state.device));
 
-		if (target.data)
-			buttons.push(page.label('good', _('The data disk')));
-		else if (!state.mounted && target.adoptable)
-			buttons.push(page.button('action', _('Take in'), () => handleAdopt(target), state.busy));
-		else if (!state.mounted)
-			buttons.push(page.button('negative', _('Set up…'), () => handleInit(target), state.busy));
+	return state.busy
+		? page.summary('busy', _('A disk is being set up'), _('The services that wait for the data disk start once it is mounted.'))
+		: page.summary('warn', _('No data disk is mounted'), _('The router routes as before; the containers, the file shares and the persistent log wait for a disk.'));
+}
 
-		return [ target.device, target.size, target.model || '-', page.list(own.length ? own : [ _('None') ]), page.buttons(buttons) ];
-	});
+// disk(target, state): a USB disk's card: what is on it, and what the page can
+// make of it while there is no data disk.
+function disk(target, state) {
+	const found = target.filesystems.map((fs) => '%s: %s%s'.format(fs.device, fs.type, fs.label ? ` (${fs.label})` : ''));
+	const buttons = target.adoptable
+		? [ page.button('action important', _('Take in'), () => handleAdopt(target), state.busy) ]
+		: [ page.button('negative', _('Set up…'), () => handleInit(target), state.busy) ];
+
+	return {
+		title: target.model || target.device,
+		label: target.data ? page.label('good', _('The data disk')) : null,
+		tone: target.data ? 'good' : null,
+		contents: page.facts([
+			[ _('Device'), target.device ],
+			[ _('Size'), target.size ],
+			[ _('Filesystems'), page.list(found.length ? found : [ _('None') ]), true ]
+		]),
+		buttons: state.mounted ? [] : buttons
+	};
 }
 
 return view.extend({
@@ -74,37 +90,37 @@ return view.extend({
 
 	render(state) {
 		const m = new form.JSONMap({}, _('Data disk'),
-			_('A USB SSD holds what writes a lot: the containers, downloads, the file shares and the persistent log. Without it the router routes as before, and the services that need it wait for it.'));
+			_('A USB SSD for what writes a lot: the containers, downloads, the file shares and the persistent log.'));
 
-		const shown = m.section(page.Panel, _('State'), (state) => [
-			page.rows([
-				[ _('Data disk'), state.mounted ? page.label('good', _('Mounted at /mnt/data')) : page.label('warn', state.busy ? _('Being set up') : _('Not mounted')) ],
-				[ _('Device'), state.device ],
-				[ _('UUID'), state.uuid ? E('code', {}, [ state.uuid ]) : null ],
-				[ _('Size'), page.bytes(state.size) ],
-				[ _('Used'), state.mounted ? _('%s (%d%%)').format(page.bytes(state.size - state.free), Math.round(100 * (state.size - state.free) / state.size)) : null ],
-				[ _('Available'), page.bytes(state.available) ],
-				[ _('Subvolumes'), state.mounted ? state.subvolumes.join(', ') : null ]
-			]),
-			page.messages(state.log)
-		]);
+		const shown = m.section(page.Panel, {
+			draw: (state) => [
+				summary(state),
+				state.mounted ? page.meter(state.size - state.free, state.size) : '',
+				page.facts([
+					[ _('Available'), page.bytes(state.available) ],
+					[ _('Subvolumes'), state.mounted ? state.subvolumes.join(', ') : null ],
+					[ _('UUID'), state.uuid ? E('code', {}, [ state.uuid ]) : null, true ]
+				]),
+				page.log(state.log)
+			]
+		});
 
-		const snapshots = m.section(page.Panel, _('Snapshots'), (state) => [
-			page.table([ _('Subvolume'), _('Snapshots'), _('Newest'), _('Oldest') ], state.mounted ? Object.entries(state.snapshots).map(([ of, taken ]) =>
-				[ of, String(taken.length), snapshotTime(taken.at(0)), snapshotTime(taken.at(-1)) ]) : [],
+		const disks = m.section(page.Panel, {
+			title: _('USB disks'),
+			description: _('A disk set up here is erased and becomes the data disk. A disk that already holds a data disk, from another router or before a reset, is taken in as it is.'),
+			draw: (state) => page.cards(state.disks.map((target) => disk(target, state)), _('No USB disk is plugged in.'))
+		});
+
+		const snapshots = m.section(page.Panel, {
+			title: _('Snapshots'),
+			description: _('Every day at 03:17 the router takes a read-only snapshot of the containers and the shares, and keeps those of the last seven days. A file comes back by copying it out of a snapshot, under /mnt/data/.snapshots.'),
+			buttons: (state) => [ page.button('action', _('Take snapshots now'), handleSnapshot, !state.mounted) ],
+			draw: (state) => page.table([ _('Subvolume'), _('Snapshots'), _('Newest'), _('Oldest') ], Object.entries(state.snapshots).map(([ of, taken ]) =>
+				[ E('strong', {}, [ of ]), String(taken.length), snapshotTime(taken.at(0)), snapshotTime(taken.at(-1)) ]),
 			state.mounted ? _('No snapshot yet.') : _('Snapshots need the data disk.'))
-		], _('Every day at 03:17 the router takes a read-only snapshot of the containers and the shares, and keeps those of the last seven days. A file comes back by copying it out of a snapshot, under /mnt/data/.snapshots.'));
+		});
 
-		const disks = m.section(page.Panel, _('USB disks'), (state) => [
-			page.table([ _('Device'), _('Size'), _('Model'), _('Filesystems'), '' ], diskRows(state), _('No USB disk is plugged in.'))
-		], _('A disk set up here is erased and becomes the data disk. A disk that already holds a data disk, from another router or before a reset, is taken in as it is.'));
-
-		const operations = m.section(page.Panel, _('Operations'), (state) => [
-			page.action(_('Snapshot'), [ page.button('action', _('Take snapshots now'), handleSnapshot, !state.mounted) ],
-				_('A read-only snapshot of the containers and the shares, as orbyt-snap now takes.'))
-		]);
-
-		page.follow(call.disk, [ shown, snapshots, disks, operations ], state);
+		page.follow(call.disk, [ shown, disks, snapshots ], state);
 
 		return m.render();
 	},
