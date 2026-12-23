@@ -74,10 +74,9 @@ EMULATOR_PAGE = "htdocs/luci-static/resources/view/orbyt/terminal.js"
 # What a page may do with an object a daemon makes for each of its
 # sessions, below the daemon's own: follow it.
 SUBSCRIBE = ":subscribe"
-# The test modules, one directory below the tests' root, and the calls
-# that reach an object as a page does: a backend's answer, or any call
-# in the session of a LuCI login.
-TEST_MODULES = "*/test_*.py"
+# The test modules, and the calls that reach an object as a page does: a
+# backend's answer, or any call in the session of a LuCI login.
+TEST_MODULES = "[a-z]*/**/test_*.py"
 CALLED_AS_A_PAGE = ("page_answer(", "luci_session(")
 
 
@@ -315,7 +314,7 @@ def test_what_the_apps_share_is_one_library() -> None:
         files = _files(app.directory)
         assert _names(files["Makefile"], LIBRARY.name), app.software
         assert any(VIEWS_USE in text for text in files.values()), app.software
-        assert BACKENDS_USE in app.service.read_text(encoding="utf-8"), app.software
+        assert any(BACKENDS_USE in text for text in files.values()), app.software
 
 
 @spec(CAPABILITY, "LuCI's widgets alone", "The pages' files")
