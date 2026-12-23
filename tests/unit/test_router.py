@@ -14,12 +14,7 @@ from http import HTTPStatus
 
 import pytest
 
-from orbyt_tests.device.modules import (
-    ASKER,
-    ModuleRequest,
-    marked,
-    module_requests,
-)
+from orbyt_tests.device.modules import ASKER, ModuleRequest, marked, module_requests
 from orbyt_tests.device.paths import ROOT_ALONE
 from orbyt_tests.device.procd import Instance
 from orbyt_tests.device.router import ACCESS_DENIED, NULL_SESSION, Router

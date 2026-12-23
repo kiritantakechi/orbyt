@@ -7,6 +7,8 @@
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+import pytest
+
 from orbyt_tests.device.paths import health_check
 
 if TYPE_CHECKING:
@@ -71,6 +73,14 @@ class Backend:
     ready: Callable[[Router, str], bool]
     # Its web UI's path under its API's address.
     web_ui: str
+
+    @property
+    def alone(self) -> pytest.MarkDecorator:
+        """Return the mark of a test of this backend's own.
+
+        It runs against no other (sing-box-backend D9).
+        """
+        return pytest.mark.proxy_backend(self.name)
 
     @property
     def service(self) -> str:
