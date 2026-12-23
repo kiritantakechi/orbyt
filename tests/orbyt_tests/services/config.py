@@ -37,8 +37,8 @@ PLACEHOLDER = re.compile(r"@(?P<path>[a-z0-9_.]+)@")
 # A push waits a minute or more after each service it pushes, however
 # little the service is: every daemon procd may be restarting must have
 # had the time to stop, twice honk's term_timeout of 30 s
-# (quiet() of config-push.d/push/daemons.uc). The release drill's configuration
-# pushes fourteen, 16 minutes in the cloud's emulator.
+# (quiet() of config-push.d/push/daemons.uc). The release drill's
+# configuration pushes fourteen, 16 minutes in the cloud's emulator.
 PUSH_TIMEOUT = 1800
 # The skeleton's time zone (uci/system.uci.tmpl): its name, and the
 # offset from UTC the router's clock then shows.

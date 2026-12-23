@@ -35,6 +35,7 @@ PROXY_FUNCTIONS = PROXY / "lib" / "functions" / "orbyt-proxy.sh"
 BACKENDS = REPO_DIR / "crates" / "orbyt-proxy" / "src" / "backend.rs"
 PUSH = REPO_DIR / "scripts" / "config-push.d" / "push" / "services" / "proxy.uc"
 SING_BOX_INPUT = FEED_DIR / "net" / "sing-box" / "files" / "fw4-input.nft"
+THEME = FEED_DIR / "luci" / "luci-theme-corona"
 
 
 def _option(name: str) -> int:
@@ -193,3 +194,13 @@ def test_ci_leaves_out_the_kmods_the_kernel_cannot_build() -> None:
     )
     assert unbuildable
     assert excluded == unbuildable
+
+
+def test_the_theme_joins_every_part_of_its_styles() -> None:
+    makefile = (THEME / "Makefile").read_text(encoding="utf-8")
+    listed = re.search(r"^STYLES:=((?:.*\\\n)*.*)$", makefile, re.MULTILINE)
+    assert listed is not None
+    parts = listed[1].replace("\\\n", " ").split()
+    assert sorted(parts) == sorted(
+        path.stem for path in (THEME / "styles").glob("*.css")
+    )

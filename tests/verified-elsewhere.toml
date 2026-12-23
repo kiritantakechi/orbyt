@@ -9,13 +9,13 @@
 capability = "build/ci"
 requirement = "Staged build within job time limits"
 scenario = "Cold-cache build"
-by = "build.yml host-toolchain + firmware on a cold cache: run 37143040755, its host stage 208 min and its firmware jobs 82 and 99 min, from empty caches under new keys"
+by = "build.yml's host and firmware stages on a cold cache: run 37143040755, its host stage 208 min and its firmware jobs 82 and 99 min, from empty caches under new keys"
 
 [[scenario]]
 capability = "build/ci"
 requirement = "Staged build within job time limits"
 scenario = "Toolchain cache hit"
-by = "build.yml host-toolchain restores the toolchain cache; firmware builds on it: run 37181836494, its host stage 4 min, and neither firmware job's report holds a toolchain stage, which scripts/build.sh fails on"
+by = "the host stage restores the toolchain, and firmware builds on it: run 37181836494, its host stage 4 min, and neither firmware job's report holds a toolchain stage, which scripts/build.sh fails on"
 
 [[scenario]]
 capability = "build/ci"
@@ -27,7 +27,7 @@ by = "tests/unit/test_toolchain_key.py: a change to the packages feed outside la
 capability = "build/ci"
 requirement = "Host stage cache keyed on the sources it builds"
 scenario = "Toolchain inputs change"
-by = "tests/unit/test_toolchain_key.py: each of the tree's inputs and the host environment moves the key; build.yml host-toolchain rebuilds on a key miss: cold in run 37143040755, from its own compiler cache in run 37166467868, whose toolchain-build.sh had changed"
+by = "tests/unit/test_toolchain_key.py: each of the tree's inputs and the host environment moves the key; the host stage rebuilds on a key miss: cold in run 37143040755, from its own compiler cache in run 37166467868, whose toolchain-build.sh had changed"
 
 [[scenario]]
 capability = "build/ci"
@@ -57,7 +57,7 @@ by = "scripts/toolchain-key.sh reads no file of the target's image/ directory, w
 capability = "build/ci"
 requirement = "A compiler cache for each stage"
 scenario = "One compiler cache per stage"
-by = "build.yml's caches job: after run 37143040755 the ref held one compiler cache for the host stage and one for each board, each trimmed to what its build used (ORBYT_COMPILER_CACHE_TRIM); later runs keep the newest of each (docs/ci.md, Cache usage)"
+by = "build.yml's caches job: after run 37143040755 the ref held one compiler cache for the host stage and one for each board, each trimmed to what its build used (ORBYT_COMPILER_CACHE_TRIM); later runs keep the newest of each (docs/ci-caches.md, The quota)"
 
 [[scenario]]
 capability = "build/ci"
@@ -107,7 +107,7 @@ by = "local VM: ORBYT_WORKDIR on the SSD volume (docs/dev-setup.md), the compile
 capability = "build/environment"
 requirement = "Configurable build directory outside the repository"
 scenario = "A new source tree"
-by = "every CI job of build.yml: each starts from a fresh checkout, fetch and patch, restores its compiler cache into $ORBYT_WORKDIR/compiler-cache, and reports what each cache served"
+by = "every CI job of build.yml: each that builds starts from a fresh checkout, fetch and patch, restores its compiler cache into $ORBYT_WORKDIR/compiler-cache, and reports what each cache served"
 
 [[scenario]]
 capability = "build/environment"
@@ -137,7 +137,7 @@ by = "local VM, 2026-10-04: dropping -fno-plt from config/toolchain.seed built t
 capability = "build/environment"
 requirement = "Build time report"
 scenario = "Find what holds up a build"
-by = "scripts/build.sh and toolchain-build.sh end every build with the report (docs/ci.md, Build time), locally and in build.yml's host-toolchain and firmware jobs; the record stays in the tree's logs/"
+by = "scripts/build.sh and toolchain-build.sh end every build with the report (docs/ci.md, Build time), locally and in CI's toolchain and firmware jobs; the record stays in the tree's logs/"
 
 # build/upstream-pinning: every fetch and patch run in CI re-proves these.
 
@@ -145,7 +145,7 @@ by = "scripts/build.sh and toolchain-build.sh end every build with the report (d
 capability = "build/upstream-pinning"
 requirement = "Upstream sources pinned to commits"
 scenario = "Same lock yields same sources"
-by = "scripts/fetch.sh dies unless every checkout is at its lock SHA; runs in both build.yml jobs"
+by = "scripts/fetch.sh dies unless every checkout is at its lock SHA; runs in the toolchain job and every firmware job"
 
 [[scenario]]
 capability = "build/upstream-pinning"
@@ -285,7 +285,7 @@ by = "build.yml system-test fails and publishes the JUnit report (task 11.6)"
 capability = "release/signing"
 requirement = "Every signing requires manual approval"
 scenario = "No approval"
-by = "the release-signing environment's required reviewers; scripts/github-audit.sh reads them back (check.yml, weekly)"
+by = "the release-signing environment's required reviewers; scripts/github-audit.sh reads them back (audit.yml, weekly)"
 
 # release/publishing: the repository's rulesets, which GitHub enforces.
 
@@ -293,7 +293,7 @@ by = "the release-signing environment's required reviewers; scripts/github-audit
 capability = "release/publishing"
 requirement = "Main and the release tags do not move"
 scenario = "The repository's rules"
-by = "main's ruleset, the release tags' ruleset and the repository's release immutability; scripts/github-audit.sh reads them back (check.yml, weekly; immutability with the maintainer's token), tests/unit/test_github_audit.py"
+by = "main's ruleset, the release tags' ruleset and the repository's release immutability; scripts/github-audit.sh reads them back (audit.yml, weekly; immutability with the maintainer's token), tests/unit/test_github_audit.py"
 
 # quality/undefined-behavior: the collection of a build's warnings, on logs a unit
 # test writes.
