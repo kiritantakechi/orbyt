@@ -1,0 +1,238 @@
+/* The page itself: its type, headings, links, lists, code and rules. */
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+* {
+	scroll-margin-top: 80px;
+}
+
+html,
+body {
+	height: 100%;
+	margin: 0;
+}
+
+body {
+	background: var(--canvas);
+	color: var(--ink);
+	font: 14px/1.5 var(--font-ui);
+	letter-spacing: -0.006em;
+	/* A face without an italic of its own, as those of Chinese, stays upright:
+	 * the browser slants no stand-in for one. */
+	font-synthesis-style: none;
+	caret-color: var(--accent);
+	-webkit-font-smoothing: antialiased;
+	-webkit-text-size-adjust: 100%;
+	/* A tap shows the theme's own states, without the browser's flash over them. */
+	-webkit-tap-highlight-color: transparent;
+}
+
+h1, h2, h3, h4, h5, h6, legend {
+	margin: 0;
+	color: var(--ink);
+	font-weight: 600;
+	line-height: 1.3;
+	text-wrap: balance;
+}
+
+h1, h2 { font-size: 28px; font-weight: 800; letter-spacing: -0.02em; }
+h3 { font-size: 20px; font-weight: 800; letter-spacing: -0.012em; }
+legend { font-size: 16px; font-weight: 800; letter-spacing: -0.011em; }
+h4 { font-size: 16px; letter-spacing: -0.011em; color: var(--accent); }
+h5, h6 { font-size: 13px; letter-spacing: -0.006em; }
+h6 { color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+
+/* A heading after running content keeps its distance, as in views that build their
+ * own markup (the overview's leases: a table, then the next heading). Headings
+ * elsewhere sit in the theme's flex columns, whose gap spaces them already. */
+:is(table, .table, p, ul, ol, dl, pre) + :is(h1, h2, h3, h4, h5, h6, legend) {
+	margin-top: 1.25em;
+}
+
+h1 small, h2 small, h3 small, h4 small, h5 small, h6 small {
+	color: var(--faint);
+	font-weight: 500;
+}
+
+p {
+	margin: 0 0 .75em;
+}
+
+/* Running text leaves no word alone on its last line where the browser can
+ * help it. */
+p, .cbi-map-descr, .cbi-section-descr, .cbi-value-description {
+	text-wrap: pretty;
+}
+
+small {
+	font-size: 12px;
+	letter-spacing: 0;
+	color: var(--faint);
+}
+
+a {
+	color: var(--accent);
+	text-decoration: none;
+	transition: var(--motion);
+}
+
+a:hover {
+	color: var(--link-hover);
+}
+
+/* A link in running text is underlined; the interface's own links are not. */
+:is(p, .cbi-map-descr, .cbi-section-descr, .cbi-value-description, .alert-message)
+	a:not(.btn, .cbi-button, .label) {
+	text-decoration: underline;
+	text-decoration-thickness: 1px;
+	text-underline-offset: 3px;
+}
+
+::selection {
+	background: var(--selection);
+	color: var(--ink);
+}
+
+/* The focus ring (orbyt-theme D1); the outline is transparent so that forced
+ * colors still show one. */
+:focus-visible {
+	outline: 2px solid transparent;
+	box-shadow: var(--focus-ring);
+}
+
+ul, ol {
+	margin: 0 0 1em 1.5em;
+	padding: 0;
+}
+
+ul ul, ul ol, ol ol, ol ul {
+	margin-bottom: 0;
+}
+
+li {
+	color: inherit;
+}
+
+dl { margin: 0 0 1em; }
+dl dt { font-weight: 600; }
+dl dd { margin: 0 0 0 .75em; }
+
+hr {
+	margin: var(--space-6) 0;
+	border: 0;
+	border-bottom: 1px solid var(--line-brand);
+}
+
+strong { font-weight: 600; }
+em { font-style: italic; }
+
+abbr[title] {
+	border-bottom: 1px dotted;
+	text-decoration: none;
+	cursor: help;
+}
+
+sub, sup {
+	font-size: 75%;
+	line-height: 0;
+	position: relative;
+	vertical-align: baseline;
+}
+
+sup { top: -.5em; }
+sub { bottom: -.25em; }
+
+img { max-width: 100%; }
+
+code, pre, kbd, samp {
+	font-family: var(--font-code);
+	font-size: 13px;
+	letter-spacing: 0;
+	font-variant-numeric: tabular-nums;
+}
+
+:not(pre) > code {
+	padding: .1em .35em;
+	border-radius: var(--r-sm);
+	background: var(--sunken);
+	color: var(--ink);
+}
+
+/* Code and command output in TouhouAsia's code block: the panel's ground and edge. */
+pre {
+	display: block;
+	margin: 0 0 1em;
+	padding: var(--space-4);
+	border: 1px solid var(--line-brand);
+	border-radius: var(--r);
+	background: var(--surface);
+	color: var(--ink);
+	line-height: 1.65;
+	white-space: pre-wrap;
+	word-wrap: break-word;
+	overflow: auto;
+}
+
+/* In a panel or a dialog the code block is a well in it, on the fields' ground
+ * behind a hairline: the panel's own ground and edge would leave a frame alone
+ * to tell it from the panel. It ends where the panel's content ends. */
+.cbi-section pre,
+.modal pre {
+	border-color: var(--line);
+	background: var(--raised);
+}
+
+.cbi-section > pre:last-child,
+.cbi-section > :last-child > pre:last-child {
+	margin-bottom: 0;
+}
+
+/* A code block hangs from the heading over it, nearer than the blocks around
+ * the two: a tool's last messages under a page's state. */
+:is(h4, h5, h6) + pre {
+	margin-top: var(--space-2);
+}
+
+table {
+	border-collapse: collapse;
+	border-spacing: 0;
+}
+
+fieldset {
+	margin: 0 0 .75em;
+	padding: 0;
+	border: 0;
+}
+
+fieldset legend {
+	display: block;
+	padding-top: 1em;
+}
+
+.icon {
+	width: 18px;
+	height: 18px;
+	flex: none;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.7;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.mono {
+	font-family: var(--font-code);
+	font-size: 13px;
+	letter-spacing: 0;
+}
+
+/* The mark (orbyt-theme D4): mark.svg, inline, which holds its own colors. */
+.orbyt-mark {
+	width: 32px;
+	height: 32px;
+	flex: none;
+}

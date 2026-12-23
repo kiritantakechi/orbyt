@@ -10,11 +10,10 @@
 'use strict';
 
 import { open } from 'fs';
-import { answered, detached, guarded, logged, output, parsed, processes, quoted, run } from 'luci.page';
+import { LOG_LINES, answered, detached, guarded, logged, output, parsed, processes, quoted, run } from 'luci.page';
 import { connect } from 'ubus';
 
-// The system log's lines the page shows of Tailscale, and their tag.
-const LOG_LINES = 5;
+// The tag of Tailscale's lines in the system log.
 const TAG = 'tailscale';
 // What tailscale prints when it has no daemon to ask.
 const TAILSCALE_DOWN = /failed to connect to local tailscaled/;

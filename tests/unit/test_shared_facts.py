@@ -29,21 +29,11 @@ IMAGES = (
     / "0004-rockchip-A-B-factory-and-single-slot-upgrade-images.patch"
 )
 TOOLS = FEED_DIR / "utils"
-PAGE = (
-    FEED_DIR
-    / "luci"
-    / "luci-app-orbyt"
-    / "root"
-    / "usr"
-    / "share"
-    / "rpcd"
-    / "ucode"
-    / "luci.orbyt"
-)
+PAGES = FEED_DIR / "luci" / "luci-app-orbyt" / "ucode" / "orbyt"
 PROXY = TOOLS / "orbyt-daemons" / "files" / "orbyt-proxy"
 PROXY_FUNCTIONS = PROXY / "lib" / "functions" / "orbyt-proxy.sh"
 BACKENDS = REPO_DIR / "crates" / "orbyt-proxy" / "src" / "backend.rs"
-PUSH = REPO_DIR / "scripts" / "config-push.d" / "device.uc"
+PUSH = REPO_DIR / "scripts" / "config-push.d" / "push" / "services" / "proxy.uc"
 SING_BOX_INPUT = FEED_DIR / "net" / "sing-box" / "files" / "fw4-input.nft"
 
 
@@ -122,14 +112,18 @@ def test_the_slots_partitions_agree() -> None:
 
 
 @pytest.mark.parametrize(
-    ("constant", "tool"), [("DISK_LOCK", "orbyt-data"), ("SYNC_LOCK", "orbyt-sync")]
+    ("page", "constant", "tool"),
+    [
+        ("disk", "DISK_LOCK", "orbyt-data"),
+        ("releases", "SYNC_LOCK", "orbyt-sync"),
+    ],
 )
-def test_the_page_reads_the_tools_own_locks(constant: str, tool: str) -> None:
+def test_a_page_reads_its_tool_s_own_lock(page: str, constant: str, tool: str) -> None:
     # The page asks a tool's lock whether the tool runs, or has run
     # since the boot: the file the tool itself takes.
     read = re.search(
         rf"^const {constant} = '(\S+)';$",
-        PAGE.read_text(encoding="utf-8"),
+        (PAGES / f"{page}.uc").read_text(encoding="utf-8"),
         re.MULTILINE,
     )
     taken = re.search(

@@ -1,0 +1,83 @@
+/* What moves or waits: progress bars, spinners and transitions. */
+
+.cbi-progressbar {
+	position: relative;
+	min-width: 170px;
+	height: 6px;
+	margin: 1.6em 0 var(--space-1);
+	border-radius: var(--r-pill);
+	background: var(--sunken);
+}
+
+.cbi-progressbar > div {
+	height: 100%;
+	width: 0%;
+	border-radius: var(--r-pill);
+	background: var(--accent);
+}
+
+.cbi-progressbar::before {
+	content: attr(title);
+	position: absolute;
+	top: -1.6em;
+	left: 0;
+	right: 0;
+	color: var(--muted);
+	font-size: 12px;
+	letter-spacing: 0;
+	white-space: pre;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+#view > div.spinning:first-child {
+	display: table;
+	margin: 15vh auto;
+	color: var(--muted);
+}
+
+.spinning {
+	position: relative;
+	padding-left: var(--space-8) !important;
+}
+
+.spinning::before {
+	--spinner-icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' stroke='%23000' stroke-width='3' fill='none'><circle cx='10' cy='10' r='8' stroke-opacity='.25'/><path d='M10 2c4 0 8 4 8 8'><animateTransform attributeName='transform' type='rotate' dur='1s' from='0 10 10' to='360 10 10' repeatCount='indefinite'/></path></svg>");
+
+	content: " ";
+	position: absolute;
+	top: calc(50% - 9px);
+	left: 8px;
+	width: 18px;
+	height: 18px;
+	background: var(--on-color, var(--accent));
+	mask: var(--spinner-icon) center/cover no-repeat;
+}
+
+@keyframes flash {
+	0% { opacity: 1; }
+	50% { opacity: .5; }
+	100% { opacity: 1; }
+}
+
+.flash {
+	animation: flash .35s;
+}
+
+@keyframes fade-in {
+	0% { opacity: 0; }
+	100% { opacity: 1; }
+}
+
+@keyframes fade-out {
+	0% { opacity: 1; }
+	100% { opacity: 0; }
+}
+
+.fade-in {
+	animation: fade-in .4s ease;
+}
+
+.fade-out {
+	animation: fade-out .4s ease;
+}

@@ -1,0 +1,48 @@
+/* The login (sysauth.ut): one card on an otherwise empty page. */
+
+.login {
+	display: grid;
+	place-items: center;
+	min-height: 100%;
+	padding: var(--space-6) var(--space-4);
+}
+
+.login-card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+	width: min(400px, 100%);
+	padding: var(--space-8);
+	border: 1px solid var(--line-brand);
+	border-radius: var(--r);
+	background: var(--surface);
+}
+
+.login-title {
+	margin-top: var(--space-2);
+}
+
+.login-card .cbi-section {
+	padding: 0;
+	border: 0;
+	background: none;
+}
+
+.login-card .cbi-value {
+	grid-template-columns: minmax(0, 1fr);
+	gap: 6px;
+	padding: 6px 0;
+	border: 0;
+}
+
+.login-card .cbi-value-title {
+	padding-top: 0;
+}
+
+.login-card .cbi-value-field > input {
+	max-width: none;
+}
+
+.login-card .cbi-button-apply {
+	width: 100%;
+}

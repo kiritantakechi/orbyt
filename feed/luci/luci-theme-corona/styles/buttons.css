@@ -1,0 +1,204 @@
+/* Buttons: pills by role (orbyt-theme D3). */
+
+button,
+.btn,
+.cbi-button,
+.item::after {
+	font: inherit;
+}
+
+/* A button is the secondary by default, an outline of the text at 26%, and so are
+ * LuCI's edit, add, save, action and neutral buttons; the roles below set the
+ * same six properties: the ink, the line and fill, and the line, fill and ink on
+ * hover. */
+.btn,
+.cbi-button,
+.cbi-button-positive,
+.cbi-button-fieldadd,
+.cbi-button-add,
+.cbi-button-save,
+.cbi-button-neutral,
+.cbi-button-download,
+.cbi-button-up,
+.cbi-button-down,
+.cbi-button-action,
+.cbi-button-reload,
+.cbi-button-edit {
+	--on-color: var(--ink);
+	--btn-line: var(--outline);
+	--btn-fill: transparent;
+	--btn-line-hover: var(--accent);
+	--btn-fill-hover: var(--accent-soft);
+	--btn-on-hover: var(--ink);
+}
+
+.btn,
+.cbi-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	min-height: var(--field-height);
+	padding: 0 var(--space-5);
+	border: 1px solid var(--btn-line);
+	border-radius: var(--r-pill);
+	background: var(--btn-fill);
+	color: var(--on-color);
+	font-weight: 600;
+	letter-spacing: -0.006em;
+	line-height: 1.4;
+	white-space: nowrap;
+	cursor: pointer;
+	transition: var(--motion);
+}
+
+.btn:hover,
+.cbi-button:hover {
+	border-color: var(--btn-line-hover);
+	background: var(--btn-fill-hover);
+	color: var(--btn-on-hover);
+	text-decoration: none;
+}
+
+.btn.active {
+	border-color: var(--accent);
+	background: var(--accent-soft);
+}
+
+/* Primary: the page's apply, and whatever LuCI marks important. */
+.btn.primary,
+.btn.success,
+.btn.important,
+.cbi-button.important,
+.cbi-button-apply {
+	--on-color: var(--accent-ink);
+	--btn-line: var(--accent);
+	--btn-fill: var(--accent);
+	--btn-line-hover: var(--accent-strong);
+	--btn-fill-hover: var(--accent-strong);
+	--btn-on-hover: var(--accent-ink);
+}
+
+/* Ghost: a link-like button. */
+.btn.ghost,
+.cbi-button-link {
+	--on-color: var(--accent);
+	--btn-line: transparent;
+	--btn-fill: transparent;
+	--btn-line-hover: transparent;
+	--btn-fill-hover: var(--accent-soft);
+	--btn-on-hover: var(--accent);
+}
+
+/* Danger: the danger ink, no fill until hovered. */
+.cbi-button-negative,
+.cbi-section-remove .cbi-button,
+.cbi-button-reset,
+.cbi-button-remove,
+.btn.danger,
+.btn.error {
+	--on-color: var(--crit);
+	--btn-line: transparent;
+	--btn-fill: transparent;
+	--btn-line-hover: transparent;
+	--btn-fill-hover: var(--crit-soft);
+	--btn-on-hover: var(--crit);
+}
+
+/* A confirmation that destroys something (the reset's "Erase") fills with the ink. */
+.cbi-button-negative.important {
+	--on-color: var(--crit-ink);
+	--btn-line: var(--crit);
+	--btn-fill: var(--crit);
+	--btn-line-hover: var(--crit);
+	--btn-fill-hover: color-mix(in srgb, var(--crit) 85%, var(--ink));
+	--btn-on-hover: var(--crit-ink);
+}
+
+.btn.info {
+	--on-color: var(--accent-ink);
+	--btn-line: var(--info);
+	--btn-fill: var(--info);
+	--btn-line-hover: var(--info);
+	--btn-fill-hover: color-mix(in srgb, var(--info) 85%, var(--ink));
+	--btn-on-hover: var(--accent-ink);
+}
+
+/* Disabled: the label greys and the frame steps back onto the neutral fill; a
+ * button without a frame (ghost, danger) keeps none. Never faded. */
+:is(.btn, .cbi-button):is(.disabled, [disabled]) {
+	--on-color: var(--faint);
+	--btn-line: transparent;
+	--btn-fill: var(--sunken);
+	--btn-line-hover: transparent;
+	--btn-fill-hover: var(--sunken);
+	--btn-on-hover: var(--faint);
+
+	cursor: not-allowed;
+}
+
+:is(.btn.ghost, .cbi-button-link, .cbi-button-negative:not(.important), .cbi-section-remove .cbi-button,
+	.cbi-button-reset, .cbi-button-remove, .btn.danger, .btn.error):is(.disabled, [disabled]) {
+	--btn-fill: transparent;
+	--btn-fill-hover: transparent;
+}
+
+.btn.large {
+	min-height: 48px;
+	padding: 0 22px;
+	font-size: 15px;
+	letter-spacing: -0.009em;
+}
+
+/* Small buttons, and every button inside a table, are 32 px. */
+.btn.small,
+.table .td .btn,
+.table .td .cbi-button {
+	min-height: var(--button-small);
+	padding: 0 var(--space-4);
+	font-size: 13px;
+}
+
+.close {
+	float: right;
+	color: var(--faint);
+	font-size: 20px;
+	letter-spacing: -0.012em;
+	font-weight: 600;
+	line-height: 1;
+}
+
+.close:hover {
+	color: var(--ink);
+}
+
+.btn .close,
+.alert-message .close {
+	font-family: var(--font-ui);
+}
+
+.actions,
+.cbi-page-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	align-items: center;
+	gap: var(--space-3);
+	padding: var(--space-2) 0 0;
+}
+
+.cbi-page-actions > :not([method="post"]):not(.cbi-button-apply):not(.cbi-button-negative):not(.cbi-button-save):not(.cbi-button-reset) {
+	margin-right: auto;
+}
+
+.cbi-page-actions > form {
+	display: inline-flex;
+	margin: 0;
+}
+
+.button-row {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: var(--space-2);
+}

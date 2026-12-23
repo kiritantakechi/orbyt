@@ -1,0 +1,136 @@
+/* Alerts and labels: the tone's tint, never a colored edge (orbyt-theme D3). */
+
+.alert-message {
+	--tone: var(--info);
+	--tone-soft: var(--info-soft);
+
+	position: relative;
+	padding: var(--space-4) var(--space-5);
+	border: 1px solid color-mix(in srgb, var(--tone) 30%, transparent);
+	border-radius: var(--r);
+	background: var(--tone-soft);
+	color: var(--ink);
+	white-space: unset;
+}
+
+.alert-message h4,
+.alert-message h5,
+.alert-message pre,
+.alert-message ul,
+.alert-message li,
+.alert-message p {
+	margin: .25em 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	line-height: inherit;
+}
+
+.alert-message h4 {
+	font-size: 16px;
+	letter-spacing: -0.011em;
+	font-weight: 600;
+}
+
+.alert-message button {
+	margin: .25em 0;
+}
+
+.alert-message.warning {
+	--tone: var(--warn);
+	--tone-soft: var(--warn-soft);
+}
+
+.alert-message.danger,
+.alert-message.error {
+	--tone: var(--crit);
+	--tone-soft: var(--crit-soft);
+}
+
+.alert-message.success {
+	--tone: var(--success);
+	--tone-soft: var(--accent-soft);
+}
+
+.alert-message.info {
+	--tone: var(--info);
+	--tone-soft: var(--info-soft);
+}
+
+.alert-message.notice {
+	--tone: var(--line-strong);
+	--tone-soft: var(--sunken);
+}
+
+.modal.alert-message {
+	color: var(--ink);
+}
+
+/* Labels are soft pills in the tone's tint. */
+.label {
+	display: inline-flex;
+	align-items: center;
+	height: 22px;
+	margin: .125em 0 .125em .4em;
+	padding: 0 10px;
+	border-radius: var(--r-pill);
+	background: var(--sunken);
+	color: var(--muted);
+	font-size: 12px;
+	font-weight: 500;
+	letter-spacing: 0;
+	white-space: nowrap;
+}
+
+a.label:link,
+a.label:visited {
+	color: var(--muted);
+}
+
+a.label:hover {
+	text-decoration: none;
+}
+
+.label.important {
+	background: var(--crit-soft);
+	color: var(--crit);
+}
+
+.label.warning {
+	background: var(--warn-soft);
+	color: var(--warn);
+}
+
+.label.success {
+	background: var(--accent-soft);
+	color: var(--success);
+}
+
+.label.notice {
+	background: var(--info-soft);
+	color: var(--info);
+}
+
+/* A label that starts a cell starts where the column's text does: a state among
+ * a table's values, alone or before what the page says of it. */
+.td > .label:first-child,
+.td > span:first-child > .label:first-child {
+	margin-left: 0;
+}
+
+body[data-page="admin-status-overview"] .cbi-title .label {
+	cursor: pointer;
+	margin: 0;
+}
+
+/* The overview's switches for its sections: a section hidden shows its switch in
+ * the neutral tone. */
+body[data-page="admin-status-overview"] .cbi-title .label.notice {
+	background: var(--sunken);
+	color: var(--faint);
+}
+
+body[data-page="admin-status-overview"] .cbi-title .label.notice:hover {
+	color: var(--muted);
+}

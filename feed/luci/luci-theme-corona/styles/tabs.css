@@ -1,0 +1,110 @@
+/* Tabs: text, the brand rule under the active one (orbyt-theme D3). */
+
+/* One row on its hairline, as TouhouAsia's tab strip: tabs that outgrow it scroll
+ * sideways, by touch, trackpad or the focus, so that the active tab's rule always
+ * lies on the hairline, where a scrollbar would lie too. The strip would clip an
+ * outer ring, so a tab takes the ring inside its edge. */
+.tabs,
+.cbi-tabmenu {
+	display: flex;
+	gap: 0 var(--space-6);
+	margin: 0;
+	padding: 0;
+	box-shadow: inset 0 -1px var(--line);
+	list-style: none;
+	overflow: auto hidden;
+	scrollbar-width: none;
+}
+
+.tabs > li,
+.cbi-tabmenu > li {
+	display: flex;
+	flex: none;
+	align-items: center;
+	margin: 0;
+}
+
+.tabs > li > a,
+.cbi-tabmenu > li > a {
+	position: relative;
+	display: block;
+	padding: var(--space-3) 0 14px;
+	border-radius: var(--r-sm);
+	color: var(--muted);
+	font-size: 15px;
+	font-weight: 500;
+	letter-spacing: -0.009em;
+	white-space: nowrap;
+}
+
+.tabs > li > a:focus-visible,
+.cbi-tabmenu > li > a:focus-visible {
+	box-shadow: inset 0 0 0 2px var(--focus);
+}
+
+.tabs > li > a:hover,
+.cbi-tabmenu > li > a:hover {
+	color: var(--ink);
+	text-decoration: none;
+}
+
+.tabs > li.active > a,
+.cbi-tabmenu > li:not(.cbi-tab-disabled) > a {
+	color: var(--ink);
+	font-weight: 600;
+}
+
+.tabs > li.active > a::after,
+.cbi-tabmenu > li:not(.cbi-tab-disabled) > a::after {
+	content: "";
+	position: absolute;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	height: 3px;
+	border-radius: var(--r-pill);
+	background: var(--rule);
+}
+
+.cbi-tab-disabled[data-errors]::after {
+	content: attr(data-errors);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 18px;
+	height: 18px;
+	margin-right: var(--space-1);
+	padding: 0 5px;
+	border-radius: var(--r-pill);
+	background: var(--crit);
+	color: var(--crit-ink);
+	font-size: 11.5px;
+	letter-spacing: 0;
+	font-weight: 600;
+}
+
+.cbi-tab-descr {
+	margin: 0;
+	color: var(--faint);
+}
+
+/* CBI tab panes: only the active one shows. */
+[data-tab-title] {
+	height: 0;
+	opacity: 0;
+	overflow: hidden;
+}
+
+[data-tab-active="true"] {
+	height: auto;
+	opacity: 1;
+	overflow: visible;
+}
+
+/* A pane collapsed to no height keeps its box too: a section's panel would leave
+ * its padding and border behind it (the interfaces page's other tabs). */
+[data-tab-title]:not([data-tab-active="true"]) {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}

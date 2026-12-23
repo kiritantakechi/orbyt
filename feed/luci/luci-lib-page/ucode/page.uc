@@ -11,6 +11,9 @@
 import { glob, popen, readfile } from 'fs';
 import { connect } from 'ubus';
 
+// The system log's lines a page shows of a tool, unless it needs more.
+export const LOG_LINES = 5;
+
 // What a script's command line starts with before the script itself.
 const INTERPRETERS = [ '/bin/sh', '/etc/rc.common', '/usr/bin/ucode' ];
 

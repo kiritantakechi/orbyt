@@ -1,0 +1,433 @@
+/* An option and what it holds: labels, inputs, checks and radios. */
+
+.cbi-value {
+	display: grid;
+	grid-template-columns: 200px minmax(0, 1fr);
+	gap: 6px var(--space-6);
+	align-items: start;
+	padding: var(--space-4) 0;
+	border-bottom: 1px solid var(--line);
+}
+
+.cbi-section-node > .cbi-value:last-child,
+.cbi-value:last-child {
+	border-bottom: 0;
+}
+
+.cbi-value.hidden {
+	display: none;
+}
+
+/* A value without a title gets neither label nor field: LuCI appends its widget,
+ * or a whole section (the interface dialog's DHCP server tab), to the row itself,
+ * which then spans the row instead of the label's column. */
+.cbi-value > :not(.cbi-value-title, .cbi-value-field) {
+	grid-column: 1 / -1;
+}
+
+.cbi-value-title,
+.cbi-value label.cbi-value-title {
+	padding-top: 9px;
+	color: var(--ink);
+	font-weight: 500;
+	text-align: left;
+}
+
+.cbi-value-field {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 6px;
+	min-width: 0;
+}
+
+.cbi-value-field > * {
+	max-width: 100%;
+}
+
+/* A button that shows a value, the file browser's path among them, wraps it
+ * within the field rather than run past the window. */
+.cbi-value-field :is(.btn, .cbi-button) {
+	max-width: 100%;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+/* The field's column puts each child on its own line already; LuCI's line breaks
+ * between them (the local time's input and its buttons) would add an empty one. */
+.cbi-value > .cbi-value-field > br {
+	display: none;
+}
+
+.cbi-value-description {
+	position: relative;
+	margin: 0 0 0 1.4em;
+	color: var(--faint);
+	font-size: 13px;
+	letter-spacing: -0.006em;
+}
+
+.cbi-value-description:not(:empty)::before {
+	--help-icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20'><path d='M10 0A10 10 0 000 10a10 10 0 0010 10 10 10 0 0010-10A10 10 0 0010 0zm1 17H9v-2h2v2zm2.1-7.7l-.9.9c-.8.7-1.2 1.3-1.2 2.8H9v-.5c0-1.1.4-2.1 1.2-2.8l1.2-1.3c.4-.3.6-.8.6-1.4a2 2 0 00-2-2 2 2 0 00-2 2H6a4 4 0 014-4 4 4 0 014 4c0 .9-.4 1.7-.9 2.3z'/></svg>");
+
+	content: "\a0";
+	position: absolute;
+	top: .2em;
+	left: -1.4em;
+	width: 1em;
+	height: 1em;
+	background: var(--faint);
+	mask: var(--help-icon) center/cover no-repeat;
+}
+
+.cbi-value-error input,
+.cbi-value-error select,
+.cbi-value-error textarea {
+	border-color: var(--crit);
+}
+
+div.cbi-value var,
+.td.cbi-value-field var {
+	color: var(--accent);
+	font-style: italic;
+}
+
+div.cbi-value var[data-tooltip],
+.td.cbi-value-field var[data-tooltip],
+div.cbi-value var.cbi-tooltip-container,
+.td.cbi-value-field var.cbi-tooltip-container {
+	border-bottom: 1px dotted var(--accent);
+	cursor: help;
+}
+
+div.cbi-value var.cbi-tooltip-container,
+.td.cbi-value-field var.cbi-tooltip-container .cbi-tooltip {
+	color: var(--ink);
+	font-style: normal;
+	white-space: normal;
+}
+
+label[for] {
+	cursor: pointer;
+}
+
+label,
+input,
+button,
+select,
+textarea {
+	font-family: var(--font-ui);
+	font-size: 14px;
+	letter-spacing: -0.006em;
+}
+
+/* What a field holds is set a step larger than its label, as TouhouAsia's fields. */
+input,
+select,
+textarea,
+.cbi-dropdown:not(.btn):not(.cbi-button) {
+	font-size: 15px;
+	letter-spacing: -0.009em;
+}
+
+input,
+textarea,
+select,
+.cbi-input-text,
+.cbi-dropdown:not(.btn):not(.cbi-button) {
+	display: inline-block;
+	width: 100%;
+	max-width: 420px;
+	min-height: var(--field-height);
+	margin: 0;
+	padding: 9px var(--space-3);
+	border: 1px solid var(--line-strong);
+	border-radius: var(--r);
+	background: var(--raised);
+	color: var(--ink);
+	line-height: 20px;
+	transition: var(--motion);
+}
+
+textarea {
+	min-height: 6em;
+	font-family: var(--font-code);
+	font-size: 13px;
+	letter-spacing: 0;
+	vertical-align: top;
+	overflow: auto;
+}
+
+select[multiple] {
+	height: auto;
+}
+
+input:hover,
+textarea:hover,
+select:hover,
+.cbi-dropdown:not(.btn):not(.cbi-button):hover {
+	border-color: var(--muted);
+}
+
+/* A field in use shows the ring however it was focused. */
+input:focus,
+textarea:focus,
+select:focus,
+.cbi-dropdown:focus {
+	border-color: var(--accent);
+	outline: 2px solid transparent;
+	box-shadow: var(--focus-ring);
+}
+
+.cbi-dropdown[open] {
+	border-color: var(--accent);
+}
+
+::placeholder {
+	color: var(--faint);
+}
+
+input[type="file"] {
+	width: auto;
+	min-height: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	box-shadow: none;
+}
+
+input[type="button"],
+input[type="reset"],
+input[type="submit"] {
+	width: auto;
+}
+
+input[type="search"] {
+	appearance: textfield;
+}
+
+/* An invalid field keeps its danger edge while it has focus. */
+.cbi-input-invalid,
+[aria-invalid="true"],
+.cbi-input-invalid.cbi-dropdown:not(.btn):not(.cbi-button),
+:is(.cbi-input-invalid, [aria-invalid="true"]):focus {
+	border-color: var(--crit);
+}
+
+/* Disabled: the field steps back onto the neutral fill, its text in the faint ink;
+ * never faded. */
+input[disabled],
+select[disabled],
+textarea[disabled],
+.cbi-dropdown[disabled]:not(.btn):not(.cbi-button) {
+	border-color: var(--line);
+	background-color: var(--sunken);
+	color: var(--faint);
+	cursor: not-allowed;
+}
+
+.cbi-dropdown[disabled] {
+	pointer-events: none;
+}
+
+input[readonly],
+select[readonly],
+textarea[readonly] {
+	background: var(--sunken);
+	cursor: auto;
+}
+
+select:not([multiple]) {
+	appearance: none;
+	padding-right: 30px;
+	background-image: linear-gradient(45deg, transparent 50%, var(--faint) 50%),
+		linear-gradient(135deg, var(--faint) 50%, transparent 50%);
+	background-position: calc(100% - 16px) 50%, calc(100% - 11px) 50%;
+	background-size: 5px 5px;
+	background-repeat: no-repeat;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+	--bd-color: var(--line-strong);
+
+	appearance: none;
+	position: relative;
+	display: inline-block;
+	width: 20px;
+	height: 20px;
+	min-height: 0;
+	max-width: none;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	vertical-align: middle;
+	cursor: pointer;
+}
+
+input[type="checkbox"]::before,
+input[type="radio"]::before,
+input[type="checkbox"]::after,
+input[type="radio"]::after {
+	content: "";
+	position: absolute;
+}
+
+input[type="checkbox"]::before,
+input[type="radio"]::before {
+	inset: 0;
+	border: 1.5px solid var(--bd-color);
+	border-radius: var(--r-sm);
+	background: var(--raised);
+	transition: var(--motion);
+}
+
+input[type="checkbox"]:hover,
+input[type="radio"]:hover {
+	--bd-color: var(--muted);
+}
+
+input[type="radio"]::before {
+	border-radius: 50%;
+}
+
+/* Checked: the checkbox fills with the accent, its check in the accent's own ink;
+ * the radio takes an accent ring and dot. */
+input[type="checkbox"]:checked::before {
+	border-color: var(--accent);
+	background: var(--accent);
+}
+
+input[type="radio"]:checked::before {
+	border-color: var(--accent);
+}
+
+input[type="checkbox"]::after,
+input[type="radio"]::after {
+	top: 4px;
+	left: 4px;
+	width: 12px;
+	height: 12px;
+}
+
+input[type="checkbox"]:checked::after {
+	--checkmark-icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><path d='M3 10.5l4.5 4.5L17 5.5' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+
+	background: var(--accent-ink);
+	mask: var(--checkmark-icon) center/cover no-repeat;
+}
+
+input[type="radio"]:checked::after {
+	top: 5px;
+	left: 5px;
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	background: var(--accent);
+}
+
+input[type="checkbox"]:focus-visible::before,
+input[type="radio"]:focus-visible::before {
+	box-shadow: var(--focus-ring);
+}
+
+input[type="checkbox"].cbi-input-invalid,
+input[type="radio"].cbi-input-invalid {
+	--bd-color: var(--crit);
+}
+
+/* Disabled: the frame steps back onto the neutral fill; a checked control keeps its
+ * check or dot in the faint ink. */
+input[type="checkbox"][disabled],
+input[type="radio"][disabled] {
+	--bd-color: var(--line);
+
+	cursor: not-allowed;
+}
+
+input[type="checkbox"][disabled]::before,
+input[type="radio"][disabled]::before {
+	background: var(--sunken);
+}
+
+input[type="checkbox"][disabled]:checked::before {
+	border-color: var(--faint);
+	background: var(--faint);
+}
+
+input[type="radio"][disabled]:checked::after {
+	background: var(--faint);
+}
+
+/* A choice sits 10 px from its label. */
+label > input[type="checkbox"],
+label > input[type="radio"] {
+	margin-right: 10px;
+}
+
+.cbi-value-field > .cbi-checkbox,
+.cbi-value-field > div > .cbi-radio {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--field-height);
+	gap: 10px;
+}
+
+.cbi-checkbox {
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+}
+
+.cbi-radio {
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+	margin-right: var(--space-6);
+	cursor: pointer;
+}
+
+.control-group {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	width: 100%;
+	max-width: 420px;
+}
+
+.control-group > input,
+.control-group > select,
+.control-group > .cbi-dropdown {
+	flex: 1;
+	min-width: 0;
+}
+
+.cbi-optionals,
+.cbi-section-create {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	padding: 0;
+}
+
+.cbi-section-create > * {
+	flex: 0 1 auto;
+}
+
+.cbi-section-create > * > input {
+	width: 100%;
+}
+
+.cbi-title-ref {
+	color: var(--accent);
+}
+
+.cbi-title-ref::after {
+	content: " ➙";
+}
+
+#localtime {
+	max-width: 300px;
+}
