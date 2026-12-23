@@ -155,6 +155,22 @@ What every service's tests ask of the router, the router answers once, in `devic
 
 Every text I/O of the tests names its encoding, `encoding="utf-8"`, and a process's takes it in place of `text=True`: the interpreter's default is the locale's once UTF-8 mode is off. The tests' Python warns of a call that names none (`PYTHONWARNDEFAULTENCODING`, which `use_tests_venv` sets), and `tests/pytest.toml` makes that warning an error in the tests' own modules, so the test that makes the call fails.
 
+## What goes in a file
+
+A file has one subject, which its name and its first line give. Its length is no measure: one that has grown is split when it holds several subjects, and stays whole when it holds one (clear-structure). A split goes the same way everywhere:
+
+- **A module that holds several topics becomes a directory of its name**, with a module for each topic, and keeps for itself what joins them: `mdns.rs` with `mdns/`, `push/services.uc` with `push/services/`, a capability's `test_<capability>.py` as `<capability>/test_<topic>.py`.
+- **Parts that do the same work have the same names and the same order**: the proxy's backends (`honk`, `sing_box`) each render a `node`, a `group`, `dns` and a `route`; the discovery protocols (`mdns`, `wsd`) each are the loop that serves them, a `responder` and their format; a format that is read and written has `read` and `write`.
+- **What several parts need goes below them**, in a module they all load, never in one of them for the others to reach into.
+
+| Where | How it is split |
+|---|---|
+| `.github/workflows` | A workflow for each thing that starts by itself, and one for each stage they share, called with its inputs; steps that several jobs repeat are an action (`docs/ci.md`) |
+| `nix/` | A list of tools or a package to a file; `flake.nix` says which shells and packages they make |
+| `scripts/` | A script is its steps, a function each; what two scripts need is a library module; a program for the router is a directory beside its script, `<script>.d` (`config-push.d`: `push.uc` and the modules `push.*`) |
+| `tests/<domain>` | One module for a capability, or a directory of one for each topic, whose `conftest.py` holds the fixtures they share (clear-structure D4); `tests/suites.toml` puts each in a suite |
+| `feed/luci` | A view to a page, and in an app of several pages a backend's module to a page; the theme's styles, a part for each kind of widget (see LuCI apps) |
+
 ## Order and naming in a module
 
 Every script and module of the shell, every harness module and every test module reads top-down, in this order:
@@ -170,7 +186,9 @@ Operations that come in pairs are named and placed alike: `toolchain-pack` and `
 
 ## Rust daemons
 
-Orbyt's own daemons are Rust, in one workspace, `crates/` (rust-daemons D1): a crate for each daemon, named after it, and `orbyt-daemon` for what they share: the flags every daemon takes and its run from the command line to the exit status (`Daemon`), the log, the signals that stop it, how a failure is reported, and the waits and randomness of the loops. They follow the rust-style standard: edition 2024, the workspace's lints, no `unsafe` (`unsafe_code = "forbid"`), no `unwrap`, `expect` or `panic!` outside the tests, a `thiserror` enum for each failure that is told apart, and `lexopt` for the command line. Async code runs on compio, on io_uring where the kernel has it and epoll where not, one thread for each daemon. The workspace's minimum Rust is the quality shell's (`flake.nix`); the image builds with OpenWrt's, which is newer. `feed/utils/orbyt-daemons` builds every daemon into a package of its own, from the workspace with its `Cargo.lock`. `docs/supply-chain/orbyt-daemons.md` reviews every crate, and a change of `Cargo.lock` repeats its checks. `just unit-test` runs the crates' tests on Linux, before the harness's.
+Orbyt's own daemons are Rust, in one workspace, `crates/` (rust-daemons D1): a crate for each daemon, named after it, and `orbyt-daemon` for what they share: the flags every daemon takes and its run from the command line to the exit status (`Daemon`), the log, the signals that stop it, how a failure is reported, and the waits and randomness of the loops. They follow the rust-style standard: edition 2024, the workspace's lints, no `unsafe` (`unsafe_code = "forbid"`), no `unwrap`, `expect` or `panic!` outside the tests, a `thiserror` enum for each failure that is told apart, and `lexopt` for the command line. Async code runs on compio, on io_uring where the kernel has it and epoll where not, one thread for each daemon. The workspace's minimum Rust is the quality shell's (`nix/quality-tools.nix`); the image builds with OpenWrt's, which is newer. `feed/utils/orbyt-daemons` builds every daemon into a package of its own, from the workspace with its `Cargo.lock`. `docs/supply-chain/orbyt-daemons.md` reviews every crate, and a change of `Cargo.lock` repeats its checks. `just unit-test` runs the crates' tests on Linux, before the harness's.
+
+What a daemon decides is apart from what it sends: what a message says and what follows from it are functions of their own modules, with no socket and no clock (`mdns/records.rs`, a format's `read` and `write`), which the tests ask directly.
 
 ## LuCI apps
 
@@ -184,4 +202,5 @@ The image's own pages come as LuCI's own apps do (firmware/web-pages, luci-apps 
 - **An operation fails one way** (shared-parts D2): its answer is `{ ok: true }` or `{ error }`, the failure's name, with `output`, what the command said, where one ran. A view declares its backend's operations with `page.operations()`, which names the failures, and the button or the dialog that ran one shows them; no view reads `error` itself. A state that cannot be read says so in a field of its own.
 - **A daemon of Orbyt's own** may serve a page of `luci-app-orbyt` itself, over a ubus object named after it, `orbyt.<daemon>`, which the app's grant names beside `luci.orbyt` (the terminal's, `orbyt.terminal`, and `:subscribe` to the objects of its terminals).
 - **The catalogue** is LuCI's scanner's (`build/i18n-scan.pl` of the luci feed, run on the app as `applications/luci-app-<software>` and on the library as `libs/luci-lib-page`), merged into the package's `.po` with `msgmerge --no-wrap -N`, its header kept. A string several apps show has the same translation in each.
-- **The theme** follows the same rule under its own name, Corona: `luci-theme-corona`, its files under `luci-static/corona/` and `themes/corona/`, `menu-corona.js`, `view/corona/sysauth.js`, `luci.themes.Corona`, the catalogue `corona`, so that luci.mk names its translations `luci-i18n-corona-*` with no `LUCI_BASENAME` set by hand (luci-apps D5). Orbyt's mark and name in its header are the firmware's, not the theme's.
+- **A backend of several pages** has a module for each, `ucode/<software>/<page>.uc`, installed as `luci.<software>.<page>`, which exports its `methods`; the rpcd plugin only merges them (`luci.orbyt`, clear-structure D6).
+- **The theme** follows the same rule under its own name, Corona: `luci-theme-corona`, its files under `luci-static/corona/` and `themes/corona/`, `menu-corona.js`, `view/corona/sysauth.js`, `luci.themes.Corona`, the catalogue `corona`, so that luci.mk names its translations `luci-i18n-corona-*` with no `LUCI_BASENAME` set by hand (luci-apps D5). Orbyt's mark and name in its header are the firmware's, not the theme's. Its stylesheet is written in parts, `styles/<part>.css`, which the package joins in the order of its `STYLES` into the one file the browser loads: a rule goes in the part of the widget it draws, and one for narrow screens or the reader's settings in `narrow.css` or `preferences.css`, which come last.

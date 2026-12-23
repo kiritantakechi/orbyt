@@ -107,6 +107,35 @@ def test_dangling_marker_fails(demo: tuple[Path, Path]) -> None:
 
 
 @spec(
+    CAPABILITY,
+    "A scenario's test in its capability's place",
+    "A test in another capability's module",
+)
+def test_a_test_in_the_wrong_place_fails(demo: tuple[Path, Path]) -> None:
+    openspec, tests = demo
+    module = tests / "demo" / "test_widget.py"
+    gadget = module.rename(module.with_name("test_gadget.py"))
+    result = _coverage(openspec, tests)
+    assert result.returncode == 1
+    assert (
+        "demo/test_gadget.py::test_covered: "
+        "@spec names demo/widget, module is demo/gadget" in result.stderr
+    )
+    # A directory of its modules will do, but not beside its module.
+    topic = tests / "demo" / "widget" / "test_topic.py"
+    topic.parent.mkdir()
+    gadget.rename(topic)
+    assert "error:" not in _coverage(openspec, tests).stderr
+    module.write_text(COVERED_TEST, encoding="utf-8")
+    result = _coverage(openspec, tests)
+    assert result.returncode == 1
+    assert (
+        "demo/widget: its tests are one module or a directory of them, "
+        "not both" in result.stderr
+    )
+
+
+@spec(
     CAPABILITY, "Fixtures in their layer", "Fixture defined in the root configuration"
 )
 def test_a_fixture_in_the_root_configuration_fails(demo: tuple[Path, Path]) -> None:

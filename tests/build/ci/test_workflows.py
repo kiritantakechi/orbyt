@@ -278,7 +278,7 @@ def test_a_ubsan_run_reports_no_required_check() -> None:
 
 @spec(
     CAPABILITY,
-    "The build workflow's variables named for the project",
+    "The workflows' variables named for the project",
     "The run's profile in a variable of its own",
 )
 def test_the_run_s_variables_are_the_project_s() -> None:
