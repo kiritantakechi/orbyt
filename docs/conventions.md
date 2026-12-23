@@ -34,7 +34,7 @@ The "Check name" column in the table below uses the names that `scripts/check.sh
 
 The repository's own checks, `forbidden-patterns`, `skeleton`, `modules`, `order`, `board-schema` and `ucode`, are one command of the test harness's, `code-check <name>`, with a module for each in `tests/orbyt_tests/model/checks`, whose docstring says what it holds the code to; a new one is a module there and a line in its table.
 
-Files exempt from these rules, listed once, in `repo_files` (`scripts/lib/core.sh`), from which every check takes its files: `patches/` and `docs/upstream/` (upstream patches are kept verbatim), and `.agents/` and `.claude/` (tool-generated: OpenSpec's skills, which `.claude/skills` links to). editorconfig-checker also leaves out the lock files, which their tools write. OpenWrt package `Makefile`s, and the `.mk` files they include, mix tabs and two spaces by upstream convention, so their indent style is not checked.
+Files exempt from these rules, listed once, in `repo_files` (`scripts/lib/quality.sh`), from which every check takes its files: `patches/` and `docs/upstream/` (upstream patches are kept verbatim), and `.agents/` and `.claude/` (tool-generated: OpenSpec's skills, which `.claude/skills` links to). editorconfig-checker also leaves out the lock files, which their tools write. OpenWrt package `Makefile`s, and the `.mk` files they include, mix tabs and two spaces by upstream convention, so their indent style is not checked.
 
 ## Script skeleton
 
@@ -92,7 +92,7 @@ The scripts' shared functions live in `scripts/lib/`, one module per domain. A s
 
 | Module | Domain |
 |---|---|
-| `core` | The repository's place (`REPO_DIR`), messages (`die`, `info`, and `message`, which both print through; `usage`, which fails with the arguments the script's header names), `use` and `loaded_modules`, the host and environment guards (`require_linux`, `require_root`, `ensure_fhs`), the build tree (`workdir_tree`), a script's scratch directory (`scratch_dir`), a checksum of the standard input (`sha256`), the build's job count (`build_jobs`), the repository's files (`repo_files`, `format_files`), the tests' virtual environment, the quality tools' prelude |
+| `core` | The repository's place (`REPO_DIR`), messages (`die`, `info`, and `message`, which both print through; `usage`, which fails with the arguments the script's header names), `use` and `loaded_modules`, the host and environment guards (`require_linux`, `require_root`, `ensure_fhs`), the build tree (`workdir_tree`), a script's scratch directory (`scratch_dir`), a checksum of the standard input (`sha256`), the build's job count (`build_jobs`) |
 | `boards` | The board descriptions (`BOARDS_DIR`, `board_ids`, `board_field`, `require_board`) and the table of them the A/B hooks read |
 | `tree` | The build tree: whether there is one (`require_tree`) with its sources (`require_sources`), links into it, files written only when they change, the one path a pattern names (`sole_path`), a value its makefiles evaluate (`makefile_value`), its configuration, read as its option lines (`config_options`), its outputs and the packages it no longer builds, the logs of its failed builds, and moving its checkout |
 | `seeds` | A configuration composed from a profile's and a board's seeds; the LAN's address and subnet, which the system seed sets |
@@ -103,6 +103,9 @@ The scripts' shared functions live in `scripts/lib/`, one module per domain. A s
 | `upstream` | The sources pinned in `upstream.lock` (`LOCK_FILE`), fetched and patched |
 | `manifest` | A build's manifest: the commit it was built from, its writer, its facts, settings and compiler flags, and the check and checksums of the files it lists; a directory's own checksums (`write_checksums`) |
 | `audit` | An audit's findings, a line for each as it holds or not (`audit_expect`), and its verdict (`audit_end`) |
+| `quality` | The files the code standards read (`repo_files`, `format_files`), the tools a script was asked to run (`chosen`), the tests' virtual environment (`use_tests_venv`), and what goes before the tools run (`quality_prelude`) |
+| `suites` | The system tests' suites (`tests/suites.toml`): their names and a field of one |
+| `registry` | The toolchains the container registry keeps, by their cache keys |
 | `runs` | Which changes run the build workflow, read from the workflow's own path list, and which commits a newer run supersedes |
 | `github` | The GitHub repository the scripts talk to: CI's, or the clone's own |
 

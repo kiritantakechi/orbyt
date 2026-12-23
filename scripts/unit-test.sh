@@ -10,6 +10,7 @@
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
+use quality
 
 # The marks of what 'just test' alone can run (tests/orbyt_tests/model/markers.py).
 DESELECTED='not emulation and not test_environment and not build_tree'

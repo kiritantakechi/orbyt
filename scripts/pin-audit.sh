@@ -49,18 +49,17 @@ done
 scratch_dir orbyt-pins
 git init -q --bare "${scratch}/fetched"
 
-# The feed's GitHub sources, one a line: the package, the repository, the tag
-# or commit it fetches and the variable that pins it.
-for makefile in "${root}"/feed/*/*/Makefile; do
-	[ -f "${makefile}" ] || continue
-	package=$(basename -- "$(dirname -- "${makefile}")")
+# github_sources <makefile>: the package's GitHub sources, one a line: the package,
+# the repository, the tag or commit it fetches and the variable that pins it.
+github_sources() (
+	package=$(basename -- "$(dirname -- "$1")")
 	# shellcheck disable=SC2016 # $( is make's, matched as it is written
-	sed -n 's|.*codeload\.github\.com/\([^/]*/[^/]*\)/tar\.gz/\(refs/tags/\)\{0,1\}\([^$]*\)\$(\([A-Za-z_]*\)).*|\1 \4 \3|p' \
-		"${makefile}" | while read -r repository variable lead; do
-		pinned=$(sed -n "s/^${variable}:=//p" "${makefile}")
-		printf '%s %s %s%s %s\n' "${package}" "${repository}" "${lead}" "${pinned}" "${variable}"
-	done
-done >"${scratch}/sources"
+	sed -n 's|.*codeload\.github\.com/\([^/]*/[^/]*\)/tar\.gz/\(refs/tags/\)\{0,1\}\([^$]*\)\$(\([A-Za-z_]*\)).*|\1 \4 \3|p' "$1" |
+		while read -r repository variable lead; do
+			pinned=$(sed -n "s/^${variable}:=//p" "$1")
+			printf '%s %s %s%s %s\n' "${package}" "${repository}" "${lead}" "${pinned}" "${variable}"
+		done
+)
 
 # source_field <package> <column>: the repository (2) or pin (3) of the
 # package's first source.
@@ -102,30 +101,32 @@ pin_ref() (
 	fi
 )
 
+# at <repository> <pin> <git command...>: run git on the commit a tag or commit of
+# the repository names, fetched as FETCH_HEAD; nothing when it cannot be read.
+at() (
+	repository=$1
+	ref=$(pin_ref "$2")
+	shift 2
+	git -C "${scratch}/fetched" fetch -q --depth 1 "${GITHUB}/${repository}.git" "${ref}" 2>/dev/null || exit 0
+	git -C "${scratch}/fetched" "$@" 2>/dev/null || true
+)
+
 # file_at <repository> <pin> <path>: a file of the repository at the tag or
 # commit; nothing when it cannot be read.
 file_at() (
-	ref=$(pin_ref "$2")
-	git -C "${scratch}/fetched" fetch -q --depth 1 "${GITHUB}/$1.git" "${ref}" 2>/dev/null || exit 0
-	git -C "${scratch}/fetched" show "FETCH_HEAD:$3" 2>/dev/null || true
+	at "$1" "$2" show "FETCH_HEAD:$3"
 )
 
 # submodule_at <repository> <pin> <path>: the commit the submodule at <path>
 # names at the tag or commit; nothing when it cannot be read.
 submodule_at() (
-	ref=$(pin_ref "$2")
-	git -C "${scratch}/fetched" fetch -q --depth 1 "${GITHUB}/$1.git" "${ref}" 2>/dev/null || exit 0
-	git -C "${scratch}/fetched" ls-tree FETCH_HEAD -- "$3" 2>/dev/null | awk '$2 == "commit" { print $3 }'
+	at "$1" "$2" ls-tree FETCH_HEAD -- "$3" | awk '$2 == "commit" { print $3 }'
 )
 
 # dated <repository> <pin>: the date of the commit a tag or commit names.
 dated() (
-	ref=$(pin_ref "$2")
-	if git -C "${scratch}/fetched" fetch -q --depth 1 "${GITHUB}/$1.git" "${ref}" 2>/dev/null; then
-		git -C "${scratch}/fetched" log -1 --format=%cs FETCH_HEAD
-	else
-		echo "an unknown day"
-	fi
+	day=$(at "$1" "$2" log -1 --format=%cs FETCH_HEAD)
+	printf '%s\n' "${day:-an unknown day}"
 )
 
 # head_of <url>: the commit at the head of the repository's default branch;
@@ -181,26 +182,25 @@ followed() (
 	fi
 )
 
-honk=$(source_field honk 2)
-honk_tag=$(source_field honk 3)
-pins_env=
-[ -z "${honk}" ] || pins_env=$(file_at "${honk}" "${honk_tag}" .github/ci/pins.env)
+# leader <pin> <followers>: what the pin follows, by a list of <pin>=<leader>;
+# nothing for a pin that follows none.
+leader() (
+	for following in $2; do
+		[ "${following%%=*}" != "$1" ] || printf '%s\n' "${following#*=}"
+	done
+)
 
-{
-	printf '## Pins outside upstream.lock\n\n'
-	# shellcheck disable=SC2016 # the backquotes are Markdown's
-	printf 'The pins the weekly bump does not move (`just pin-audit`): behind when upstream has a newer tag, or a pinned commit is older than its branch'\''s head; a pin that follows another, when it differs from that one.\n\n'
-	printf '| pin | ours | upstream | |\n|---|---|---|---|\n'
+# source_rows: the rows of the feed's GitHub sources, each against what it
+# follows, or its own repository.
+source_rows() (
+	honk=$(source_field honk 2)
+	honk_tag=$(source_field honk 3)
+	pins_env=
+	[ -z "${honk}" ] || pins_env=$(file_at "${honk}" "${honk_tag}" .github/ci/pins.env)
 	while read -r package repository pin variable; do
 		label="${package} (${repository})"
-		honk_variable=
-		for following in ${FOLLOWING_HONK}; do
-			[ "${following%%=*}" != "${package}" ] || honk_variable=${following#*=}
-		done
-		submodule=
-		for following in ${FOLLOWING_SUBMODULES}; do
-			[ "${following%%=*}" != "${package}:${variable}" ] || submodule=${following#*=}
-		done
+		honk_variable=$(leader "${package}" "${FOLLOWING_HONK}")
+		submodule=$(leader "${package}:${variable}" "${FOLLOWING_SUBMODULES}")
 		if [ -n "${honk_variable}" ]; then
 			ours=$(version "${pin}")
 			theirs=$(printf '%s\n' "${pins_env}" | sed -n "s/^${honk_variable}=//p")
@@ -214,7 +214,10 @@ pins_env=
 			compared "${label}" "${repository}" "${pin}"
 		fi
 	done <"${scratch}/sources"
+)
 
+# pnpm_rows: the rows of each package's pnpm, against its source's own.
+pnpm_rows() (
 	for makefile in "${root}"/feed/*/*/Makefile; do
 		ours=$(sed -n 's/^PNPM_VERSION:=//p' "${makefile}")
 		[ -n "${ours}" ] || continue
@@ -225,12 +228,29 @@ pins_env=
 		theirs=$(printf '%s\n' "${package_json}" | sed -n 's/.*"packageManager": *"pnpm@\([^"+]*\).*/\1/p')
 		followed "pnpm (${package})" "${ours}" "${package} ${source_pin}'s packageManager" "${theirs}"
 	done
+)
 
+# rust_rows: the row of the Rust that a patch of the packages feed moves to.
+rust_rows() (
 	for patch in "${root}"/patches/packages/*-rust-update-to-*.patch; do
 		[ -f "${patch}" ] || continue
 		ours=${patch##*-rust-update-to-}
 		compared "Rust (packages ${patch##*/packages/})" rust-lang/rust "${ours%.patch}"
 	done
+)
+
+for makefile in "${root}"/feed/*/*/Makefile; do
+	[ ! -f "${makefile}" ] || github_sources "${makefile}"
+done >"${scratch}/sources"
+
+{
+	printf '## Pins outside upstream.lock\n\n'
+	# shellcheck disable=SC2016 # the backquotes are Markdown's
+	printf 'The pins the weekly bump does not move (`just pin-audit`): behind when upstream has a newer tag, or a pinned commit is older than its branch'\''s head; a pin that follows another, when it differs from that one.\n\n'
+	printf '| pin | ours | upstream | |\n|---|---|---|---|\n'
+	source_rows
+	pnpm_rows
+	rust_rows
 } >"${scratch}/report"
 
 cat "${scratch}/report"

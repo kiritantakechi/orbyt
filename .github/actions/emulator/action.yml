@@ -7,7 +7,7 @@ name: Emulator
 description: Import the run's emulator, which the host stage cached.
 inputs:
   key:
-    description: The emulator's cache key, the host-toolchain job's output.
+    description: The emulator's cache key, the host stage's output.
     required: true
 runs:
   using: composite
