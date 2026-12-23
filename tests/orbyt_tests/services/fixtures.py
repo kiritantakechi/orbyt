@@ -29,14 +29,15 @@ if TYPE_CHECKING:
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    """Skip each test of a backend of the proxy other than ``BACKEND``.
+    """Skip each test of the proxy that is not for ``BACKEND``.
 
-    Such a test carries ``proxy_backend`` with its backend's name.
+    Such a test carries ``proxy_backend`` with the names of the backends
+    it is for.
     """
     for item in items:
         marker = item.get_closest_marker("proxy_backend")
-        if marker is not None and marker.args[0] != BACKEND.name:
-            reason = f"{marker.args[0]}'s alone; the proxy's backend is {BACKEND.name}"
+        if marker is not None and BACKEND.name not in marker.args:
+            reason = f"for {marker.args[0]}; the proxy's backend is {BACKEND.name}"
             item.add_marker(pytest.mark.skip(reason=reason))
 
 

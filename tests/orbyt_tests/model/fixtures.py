@@ -19,14 +19,10 @@ from pathlib import Path
 import pytest
 
 from orbyt_tests.model import boards
+from orbyt_tests.model.builds import read_manifest
 from orbyt_tests.model.data import read_json
 from orbyt_tests.model.keys import Keys, sign
-from orbyt_tests.model.outputs import (
-    MANIFEST_FILE,
-    SOURCE_FILE,
-    EmulationSource,
-    Manifest,
-)
+from orbyt_tests.model.outputs import SOURCE_FILE, EmulationSource, Manifest
 
 # The signed build's upgrade image, among its files.
 SIGNED_UPGRADE = "targets/*-sysupgrade.tar.gz"
@@ -72,7 +68,7 @@ def build_output(emulation_source: EmulationSource) -> Path:
 @pytest.fixture(scope="session")
 def manifest(build_output: Path) -> Manifest:
     """Return the manifest of the build under test."""
-    return read_json(build_output / MANIFEST_FILE, Manifest)
+    return read_manifest(build_output)
 
 
 @pytest.fixture(scope="session")

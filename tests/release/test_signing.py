@@ -11,20 +11,21 @@ release image trusts the production ones.
 
 import shutil
 import subprocess
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import pytest
-import yaml
 
 from orbyt_tests import spec
 from orbyt_tests.device.paths import scratch
 from orbyt_tests.model import process
 from orbyt_tests.model.boards import load_all
-from orbyt_tests.model.data import JSONObject, read_json, write_json
+from orbyt_tests.model.builds import read_manifest
+from orbyt_tests.model.data import JSONObject, write_json
 from orbyt_tests.model.keys import APK_KEYS, FIRMWARE_KEYS, RELEASE_SIGN, Keys, sign
-from orbyt_tests.model.outputs import MANIFEST_FILE, Manifest, Stamp, sha256
-from orbyt_tests.model.repository import FEED_DIR, REPO_DIR
+from orbyt_tests.model.outputs import MANIFEST_FILE, Stamp, sha256
+from orbyt_tests.model.repository import FEED_DIR
 from orbyt_tests.model.trees import linked_copy, replace
+from orbyt_tests.model.workflows import Workflow, all_jobs
 from orbyt_tests.sandbox.oci import extract_root
 
 if TYPE_CHECKING:
@@ -34,7 +35,6 @@ if TYPE_CHECKING:
     from orbyt_tests.model.outputs import EmulationSource
 
 CAPABILITY = "release/signing"
-WORKFLOWS = REPO_DIR / ".github" / "workflows"
 KEYRING = FEED_DIR / "utils" / "orbyt-keyring" / "files"
 SECRETS = ("RELEASE_APK_KEY", "RELEASE_FW_KEY")
 ENVIRONMENT = "release-signing"
@@ -59,60 +59,58 @@ MAIN_CODE = "${{ github.ref == 'refs/heads/main' && github.sha || 'refs/heads/ma
 CHANNEL = "${{ github.ref == 'refs/heads/main' && 'stable' || 'candidate' }}"
 
 
-def _jobs() -> dict[str, tuple[str, JSONObject]]:
-    """Return every job of every workflow, by workflow/job name."""
-    jobs = {}
-    for workflow in sorted(WORKFLOWS.glob("*.yml")):
-        definition = cast(
-            "JSONObject", yaml.safe_load(workflow.read_text(encoding="utf-8"))
-        )
-        for name, job in definition["jobs"].items():
-            jobs[f"{workflow.stem}/{name}"] = (yaml.safe_dump(job), job)
-    return jobs
-
-
 @spec(CAPABILITY, "Build and signing are isolated", "Check build job permissions")
 def test_only_the_sign_job_sees_the_keys() -> None:
-    jobs = _jobs()
+    jobs = all_jobs()
     holders = {
-        name for name, (text, _) in jobs.items() if any(s in text for s in SECRETS)
+        name
+        for name, job in jobs.items()
+        if any(secret in job.text for secret in SECRETS)
     }
     assert holders == {"build/sign"}
-    environments = {name for name, (_, job) in jobs.items() if job.get("environment")}
+    environments = {
+        name for name, job in jobs.items() if "environment" in job.definition
+    }
     assert environments == {"build/sign"}
-    assert jobs["build/sign"][1]["environment"] == ENVIRONMENT
-    # No job that builds or tests reads a secret at all.
-    for name in ("build/host-toolchain", "build/firmware", "build/system-test"):
-        assert "secrets." not in jobs[name][0], name
+    assert jobs["build/sign"].definition["environment"] == ENVIRONMENT
+    # No job that builds or tests reads a secret at all, nor is it
+    # handed any by the workflow that calls it.
+    for workflow in ("host", "firmware", "system-test"):
+        for name, job in Workflow.load(workflow).jobs.items():
+            assert "secrets." not in job.text, (workflow, name)
+    callers = [job for job in jobs.values() if job.called is not None]
+    assert callers
+    assert all("secrets" not in job.definition for job in callers)
+
+
+def _sign_step() -> JSONObject:
+    """Return the one step of the sign job that runs a command."""
+    steps = Workflow.load("build").jobs["sign"].own_steps
+    (step,) = [step for step in steps if "run" in step]
+    return step
 
 
 @spec(CAPABILITY, "Build and signing are isolated", "Check what the signing job runs")
 def test_the_sign_job_runs_only_the_signing_tools() -> None:
-    steps = _jobs()["build/sign"][1]["steps"]
-    actions = {step["uses"].split("@")[0] for step in steps if "uses" in step}
+    sign = Workflow.load("build").jobs["sign"]
+    actions = {step["uses"].split("@")[0] for step in sign.own_steps if "uses" in step}
     assert actions <= SIGN_ACTIONS
-    commands = [step["run"] for step in steps if "run" in step]
-    assert len(commands) == 1
-    assert "nix run .#sign-tools -- scripts/release-sign.sh" in commands[0]
+    command = _sign_step()["run"]
+    assert "nix run .#sign-tools -- scripts/release-sign.sh" in command
     for builds in ("just", "make", "build.sh", "nix develop", "nix build"):
-        assert builds not in commands[0], builds
+        assert builds not in command, builds
 
 
 @spec(CAPABILITY, "Build and signing are isolated", "A bump branch's signing code")
 def test_signing_runs_main_s_code() -> None:
     # Publishing, whose token writes releases, as well.
-    jobs = _jobs()
-    for name in ("build/sign", "build/publish"):
+    jobs = Workflow.load("build").jobs
+    for name in ("sign", "publish"):
         # Its first step checks main out: every action and script it
         # runs comes from there.
-        checkout, *_ = jobs[name][1]["steps"]
+        checkout, *_ = jobs[name].own_steps
         assert checkout["uses"].startswith("actions/checkout@"), name
         assert checkout["with"]["ref"] == MAIN_CODE, name
-
-
-def _sign_step() -> JSONObject:
-    (step,) = [step for step in _jobs()["build/sign"][1]["steps"] if "run" in step]
-    return cast("JSONObject", step)
 
 
 @spec(CAPABILITY, "Each build signed as a release", "Signed manifest")
@@ -131,8 +129,8 @@ def test_a_signed_manifest_names_its_release(
     )
     # Signed with it: release-sign verified the signature of what it
     # wrote.
-    assert read_json(signed / MANIFEST_FILE, Manifest).release == release
-    assert read_json(build_output / MANIFEST_FILE, Manifest).release is None
+    assert read_manifest(signed).release == release
+    assert read_manifest(build_output).release is None
 
 
 @spec(CAPABILITY, "Each build signed as a release", "No release named")
@@ -156,7 +154,7 @@ def test_nothing_is_signed_as_no_release(
     channel, sequence = asked
     result = process.result(
         *(RELEASE_SIGN, build_output, tmp_path / "signed"),
-        *("--board", read_json(build_output / MANIFEST_FILE, Manifest).board),
+        *("--board", read_manifest(build_output).board),
         *("--channel", channel, "--sequence", sequence),
         *("--apk-key", release_keys.apk, "--fw-key", release_keys.firmware),
         *("--keyring", release_keys.keyring),
@@ -193,11 +191,11 @@ def test_a_build_is_signed_only_as_its_artifact_s_board(
     build_output: Path, release_keys: Keys, tmp_path: Path, board: str, named: str
 ) -> None:
     # The sign job signs each artifact as the board it is named after.
-    (step,) = [step for step in _jobs()["build/sign"][1]["steps"] if "run" in step]
-    assert "board=${build##*/firmware-unsigned-}" in step["run"]
-    assert '--board "$board"' in step["run"]
+    command = _sign_step()["run"]
+    assert "board=${build##*/firmware-unsigned-}" in command
+    assert '--board "$board"' in command
     build = linked_copy(build_output, tmp_path / "build")
-    manifest = read_json(build / MANIFEST_FILE, Manifest)
+    manifest = read_manifest(build)
     write_json(build / MANIFEST_FILE, manifest.model_copy(update={"board": named}))
     with pytest.raises(
         subprocess.CalledProcessError, match=r"no board|names another board"
@@ -224,7 +222,7 @@ def test_a_file_out_of_the_build_is_not_signed(
     shutil.copy(build_output / INDEX, outside)
     before = outside.read_bytes()
     build = linked_copy(build_output, tmp_path / "build")
-    manifest = read_json(build / MANIFEST_FILE, Manifest)
+    manifest = read_manifest(build)
     files = manifest.files | {name: sha256(outside)}
     write_json(build / MANIFEST_FILE, manifest.model_copy(update={"files": files}))
     with pytest.raises(
@@ -247,7 +245,7 @@ def test_only_the_files_the_manifest_lists_are_signed(
     build = linked_copy(build_output, tmp_path / "build")
     (build / "targets" / "unlisted-factory.img.gz").write_bytes(b"unlisted")
     signed = sign(build, tmp_path / "signed", release_keys)
-    listed = read_json(build_output / MANIFEST_FILE, Manifest).files
+    listed = read_manifest(build_output).files
     held = {
         path.relative_to(signed).as_posix()
         for path in signed.rglob("*")

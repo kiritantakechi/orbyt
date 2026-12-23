@@ -27,6 +27,7 @@ import yaml
 
 from orbyt_tests.model import process
 from orbyt_tests.model.boards import Board, load
+from orbyt_tests.model.builds import read_manifest
 from orbyt_tests.model.data import DataError, JSONObject, read_json, write_json
 from orbyt_tests.model.image import gunzip_first_member
 from orbyt_tests.model.outputs import (
@@ -188,7 +189,7 @@ class Build:
         if len(images) != 1:
             msg = f"expected one {FACTORY_IMAGE} in {directory}, found {len(images)}"
             raise SystemExit(msg)
-        manifest = read_json(directory / MANIFEST_FILE, Manifest)
+        manifest = read_manifest(directory)
         build = cls(directory, load(manifest.board), images[0], directory / FIRMWARE)
         for path in (build.image, build.firmware):
             name = path.relative_to(directory).as_posix()

@@ -8,9 +8,10 @@ always fail:
 * a ``@spec`` marker naming a scenario that does not exist;
 * a scenario with more than one test, or with a test and an entry
   elsewhere;
-* a spec test outside ``<domain>/test_<capability>.py``, a module test
-  without exactly one ``@spec`` of that module's capability, or a
-  ``@spec`` in ``unit/``;
+* a spec test outside ``<domain>/test_<capability>.py``, or, where a
+  capability's tests are several modules, one for each topic,
+  ``<domain>/<capability>/test_<topic>.py``; one without exactly one
+  ``@spec`` of that capability; or a ``@spec`` in ``unit/``;
 * a harness module that no other harness module or test imports, that no
   string names (``python -m``) and that the tests' configuration does
   not name as an entry point or a plugin (module-boundaries D5);
@@ -143,6 +144,7 @@ def load_elsewhere(tests_dir: Path = TESTS_DIR) -> dict[ScenarioId, str]:
 def structure_errors(tests: list[TestRef]) -> list[str]:
     """Violations of the directory rule and the one-marker rule."""
     errors: list[str] = []
+    places: dict[str, set[Path]] = defaultdict(set)
     for test in tests:
         if test.module.parts[0] == UNIT_DOMAIN:
             if test.specs:
@@ -150,14 +152,24 @@ def structure_errors(tests: list[TestRef]) -> list[str]:
             continue
         capability = capability_of_module(test.module)
         if capability is None:
-            errors.append(f"{test}: spec tests live in <domain>/test_<capability>.py")
-        elif len(test.specs) != 1:
+            errors.append(
+                f"{test}: spec tests live in <domain>/test_<capability>.py"
+                " or <domain>/<capability>/test_<topic>.py"
+            )
+            continue
+        places[capability].add(test.module.parent)
+        if len(test.specs) != 1:
             errors.append(f"{test}: needs exactly one @spec, has {len(test.specs)}")
         elif test.specs[0].capability != capability:
             errors.append(
                 f"{test}: @spec names {test.specs[0].capability}, "
                 f"module is {capability}"
             )
+    errors += [
+        f"{capability}: its tests are one module or a directory of them, not both"
+        for capability, parents in sorted(places.items())
+        if len(parents) > 1
+    ]
     return errors
 
 
@@ -217,7 +229,8 @@ def unused_modules(tests_dir: Path = TESTS_DIR) -> list[str]:
         f"{path.relative_to(tests_dir).as_posix()}: "
         "no harness module or test imports it"
         for name, path in sorted(modules.items())
-        if name not in used
+        # python -m runs a package's __main__ by the package's name.
+        if name.removesuffix(".__main__") not in used
     ]
 
 

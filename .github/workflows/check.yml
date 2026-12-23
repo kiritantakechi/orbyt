@@ -2,27 +2,20 @@
 # `just check` with the quality devShell, then the unit tests that need no build
 # (`just unit-test`, unit-tests-early D1). No paths filter, so documentation-only
 # changes are checked as well. The whole history is fetched because gitleaks
-# scans it. Weekly, github-audit reads back the settings the release pipeline
-# relies on (r4s-release-pipeline D7), which no push changes.
+# scans it.
 name: check
 
 on:
   push:
     branches: [main]
   pull_request:
-  schedule:
-    - cron: "41 4 * * 1"
   workflow_dispatch:
 
 permissions:
   contents: read
-  # github-audit reads the release-signing environment.
-  actions: read
 
-# One group per event and ref: the weekly audit and a push's check never cancel
-# each other (release-integrity D7).
 concurrency:
-  group: check-${{ github.event_name }}-${{ github.ref }}
+  group: check-${{ github.ref }}
   cancel-in-progress: true
 
 defaults:
@@ -32,8 +25,8 @@ defaults:
 jobs:
   check:
     runs-on: ubuntu-26.04
-    # A new lock builds grpcio and tach from source for 3.15t (16 min on
-    # 2026-11-19); later runs restore them from uv's cache (python-style D1).
+    # A new lock builds tach from source for 3.15t; later runs restore it from
+    # uv's cache (python-style D1).
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -46,14 +39,12 @@ jobs:
       - id: uv-cache
         uses: ./.github/actions/uv-cache
 
+      # spec-coverage among the checks: every scenario of the archived specs has
+      # its one test (or is verified elsewhere), which the system tests run.
       - name: Check
-        # spec-coverage among the checks: every scenario of the archived specs
-        # has its one test (or is verified elsewhere), which build.yml's
-        # system-test runs.
         run: nix develop .#quality -c just check
 
-      # The unit tests that need no build, hours before the build's
-      # system suite runs them all (unit-tests-early D1).
+      # Hours before the build's system suites run them all.
       - name: Unit tests
         run: nix develop .#quality -c just unit-test
 
@@ -61,19 +52,3 @@ jobs:
         uses: ./.github/actions/uv-cache
         with:
           save: true
-
-  github-audit:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-26.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: ./.github/actions/nix
-
-      - name: Audit the repository's settings
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: nix develop .#quality -c just github-audit

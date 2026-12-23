@@ -127,6 +127,13 @@ class Netns(AbstractContextManager["Netns"]):
         )
         return cast("netprobe.Seen", json.loads(output))
 
+    def try_probe(self, *args: str) -> netprobe.Seen | None:
+        """Return what a netprobe client saw, None without an answer."""
+        try:
+            return self.probe(*args)
+        except subprocess.CalledProcessError:
+            return None
+
     def start(self, daemon: Daemon, layout: Layout) -> subprocess.Popen[bytes]:
         """Start ``daemon`` here; return it once it is ready.
 

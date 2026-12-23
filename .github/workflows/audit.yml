@@ -1,0 +1,37 @@
+# Weekly: read back the settings the release pipeline relies on
+# (r4s-release-pipeline D7), which no push changes.
+name: audit
+
+on:
+  schedule:
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # github-audit reads the release-signing environment.
+  actions: read
+
+concurrency:
+  group: audit
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  github-audit:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/nix
+
+      - name: Audit the repository's settings
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: nix develop .#quality -c just github-audit

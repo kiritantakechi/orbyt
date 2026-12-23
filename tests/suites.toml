@@ -1,0 +1,179 @@
+# The system tests' suites: what one job of CI, or one 'just suite', runs
+# against a board's build (clear-structure D3). Each test module is in one suite
+# for each backend of the proxy it is for, as its own mark says
+# (orbyt_tests.services.proxy); tests/build/ci/test_suites.py holds the list to
+# that. A suite takes an hour at the most on a usual runner, as the slowest
+# take 1.8 times as long and a job has 150 minutes.
+#
+# name     what CI's job is called
+# tests    its modules, or directories of them
+# backend  the proxy's backend it runs against; sing-box, the default, unless
+#          it says honk
+# base     "release": it starts from the latest stable release in place of the
+#          build under test
+
+# The A/B slots.
+
+[[suite]]
+name = "ab-upgrade"
+tests = ["firmware/test_ab_upgrade.py", "firmware/test_ab_layout.py"]
+
+[[suite]]
+name = "ab-slots"
+tests = ["firmware/test_ab_slots.py", "firmware/test_health_check.py"]
+
+[[suite]]
+name = "boot-rollback"
+tests = ["firmware/test_boot_rollback.py"]
+
+[[suite]]
+name = "drill"
+tests = ["release/upstream_bump/test_upgrade_drill.py"]
+base = "release"
+
+# The system, and what builds and tests it.
+
+[[suite]]
+name = "system"
+tests = [
+  "build",
+  "firmware/test_base_system.py",
+  "firmware/test_kernel.py",
+  "firmware/test_key_exchange.py",
+  "firmware/test_rootfs.py",
+  "firmware/test_toolchain.py",
+  "quality",
+  "testing",
+  "unit",
+]
+
+[[suite]]
+name = "web"
+tests = ["firmware/test_web_pages.py", "firmware/test_web_theme.py"]
+
+# The network without the proxy, then the proxy under each backend: its
+# datapath, its engine, and the services beside it.
+
+[[suite]]
+name = "network"
+tests = [
+  "network/test_nat.py",
+  "network/test_port_mapping.py",
+  "network/test_qos.py",
+  "network/test_wan.py",
+]
+
+[[suite]]
+name = "sing-box-datapath"
+tests = [
+  "network/test_tc_hook_order.py",
+  "network/transparent_proxy/test_routing.py",
+  "network/transparent_proxy/test_sing_box.py",
+]
+
+[[suite]]
+name = "sing-box-engine"
+tests = [
+  "network/proxy_engine",
+  "network/test_dns.py",
+  "network/transparent_proxy/test_api.py",
+]
+
+[[suite]]
+name = "sing-box-services"
+tests = [
+  "services/containers/test_proxy.py",
+  "services/file_sharing/test_proxy.py",
+  "services/traffic_accounting/test_proxy.py",
+  "services/vpn/test_proxy.py",
+  "storage/data_disk/test_proxy.py",
+]
+
+[[suite]]
+name = "honk-datapath"
+backend = "honk"
+tests = [
+  "network/test_tc_hook_order.py",
+  "network/transparent_proxy/test_honk.py",
+  "network/transparent_proxy/test_routing.py",
+]
+
+[[suite]]
+name = "honk-engine"
+backend = "honk"
+tests = [
+  "network/proxy_engine",
+  "network/test_dns.py",
+  "network/transparent_proxy/test_api.py",
+]
+
+[[suite]]
+name = "honk-services"
+backend = "honk"
+tests = [
+  "services/containers/test_proxy.py",
+  "services/file_sharing/test_proxy.py",
+  "services/traffic_accounting/test_proxy.py",
+  "services/vpn/test_proxy.py",
+  "storage/data_disk/test_proxy.py",
+]
+
+# The services.
+
+[[suite]]
+name = "services"
+tests = [
+  "services/test_certificates.py",
+  "services/test_cloudflare_tunnel.py",
+  "services/test_dynamic_dns.py",
+  "services/test_monitoring.py",
+  "services/test_web_terminal.py",
+  "services/traffic_accounting/test_counts.py",
+  "services/vpn/test_tunnels.py",
+]
+
+[[suite]]
+name = "containers"
+tests = [
+  "services/containers/test_pods.py",
+  "services/file_sharing/test_shares.py",
+]
+
+[[suite]]
+name = "storage"
+tests = [
+  "storage/data_disk/test_disk.py",
+  "storage/data_disk/test_page.py",
+  "storage/data_disk/test_snapshots.py",
+]
+
+# The configuration pushed, and the releases. Each push of a whole configuration
+# waits for some fifteen minutes of its own.
+
+[[suite]]
+name = "config-push"
+tests = ["ops/config_push/test_init.py", "ops/config_push/test_push.py"]
+
+[[suite]]
+name = "config-push-failure"
+tests = ["ops/config_push/test_failure.py"]
+
+[[suite]]
+name = "sync"
+tests = [
+  "release/device_sync/test_choice.py",
+  "release/device_sync/test_sync.py",
+]
+
+[[suite]]
+name = "release"
+tests = [
+  "release/device_sync/test_repository.py",
+  "release/publishing",
+  "release/test_signing.py",
+  "release/upstream_bump/test_bump.py",
+  "release/upstream_bump/test_drill_base.py",
+  "release/upstream_bump/test_patch_conflicts.py",
+  "release/upstream_bump/test_pin_audit.py",
+  "release/upstream_bump/test_runs.py",
+]

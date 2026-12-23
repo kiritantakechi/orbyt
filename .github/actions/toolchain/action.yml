@@ -1,0 +1,33 @@
+# The run's toolchain archive, $ORBYT_WORKDIR/toolchain-cache.tar.zst, by its key:
+# from the actions cache, and from the registry when that lost it. Main's runs
+# publish there each toolchain they build, attested, and an archive counts only
+# with that attestation (toolchain-registry D2).
+name: Toolchain
+description: Take the toolchain's archive from the actions cache, or from the registry.
+inputs:
+  key:
+    description: The toolchain's key (just toolchain-key).
+    required: true
+outputs:
+  cached:
+    description: Whether the actions cache held it.
+    value: ${{ steps.cache.outputs.cache-hit == 'true' }}
+  published:
+    description: Whether it came from the registry.
+    value: ${{ steps.registry.outputs.hit == 'true' }}
+runs:
+  using: composite
+  steps:
+    - id: cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        key: ${{ inputs.key }}
+        path: ${{ env.ORBYT_WORKDIR }}/toolchain-cache.tar.zst
+
+    - id: registry
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        KEY: ${{ inputs.key }}
+      run: nix develop .#quality -c just toolchain-pull "$KEY" "$ORBYT_WORKDIR/toolchain-cache.tar.zst" >> "$GITHUB_OUTPUT"

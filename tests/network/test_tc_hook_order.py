@@ -31,7 +31,7 @@ from orbyt_tests.services.hooks import (
     tc_programs,
     wan_holds,
 )
-from orbyt_tests.services.proxy import BACKEND, proxy_pid, wait_proxy
+from orbyt_tests.services.proxy import BACKEND, EACH_BACKEND, proxy_pid, wait_proxy
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -39,6 +39,8 @@ if TYPE_CHECKING:
 
     from orbyt_tests.device.router import Router
     from orbyt_tests.services.online import Online
+
+pytestmark = EACH_BACKEND
 
 CAPABILITY = "network/tc-hook-order"
 MARKS_CHECK = REPO_DIR / "scripts" / "marks.sh"

@@ -56,6 +56,16 @@ image-audit image:
 test board profile="dev" *args:
     scripts/test.sh "$@"
 
+# Print the names of the system tests' suites (tests/suites.toml), as a JSON list
+[group('test')]
+suites:
+    scripts/suites.sh
+
+# Run one suite of the system tests against a board's build, as CI does
+[group('test')]
+suite board profile name *args:
+    scripts/suite.sh "$@"
+
 # Run the unit tests that need no build (any Linux host)
 [group('test')]
 unit-test *args:
@@ -181,7 +191,7 @@ compiler-cache-key stage:
 cache-room +paths:
     scripts/cache-room.sh "$@"
 
-# Decide the check main's rules require from the system tests', signing's and the drills' results (CI only)
+# Decide the check main's rules require, from a run's results (CI only)
 [group('ci')]
 drill-check *results:
     scripts/drill-check.sh "$@"

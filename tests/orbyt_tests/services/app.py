@@ -9,14 +9,17 @@ address for a port forward. orbyt-containers starts it once the data
 disk is mounted.
 """
 
+import json
 import shlex
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from orbyt_tests.device.storage import MOUNT
 from orbyt_tests.model.poll import until
+from orbyt_tests.sandbox.netprobe import PORT
 
 if TYPE_CHECKING:
     from orbyt_tests.device.router import Router
+    from orbyt_tests.sandbox.netprobe import Seen
 
 POD = "web"
 CONTAINER = f"{POD}-httpd"
@@ -30,6 +33,8 @@ GATEWAY = "10.0.10.1"
 PODS = f"{MOUNT}/containers/pods"
 WWW = f"{MOUNT}/containers/www"
 START_TIMEOUT = 180
+# The service that starts the Pods, as procd's trigger commands name it.
+SERVICE = "/etc/init.d/orbyt-containers"
 
 
 def declaration(image: str, name: str = POD) -> str:
@@ -67,8 +72,17 @@ def declare(router: Router, image: str) -> None:
         f"mkdir -p {PODS} {WWW} && echo {POD} >{WWW}/index.html"
         f" && printf %s {shlex.quote(declaration(image))} >{PODS}/{POD}.yaml"
         f" && echo --ip={ADDRESS} >{PODS}/{POD}.options"
-        " && /etc/init.d/orbyt-containers restart"
+        f" && {SERVICE} restart"
     )
+
+
+def probe(router: Router, host: str, port: int = PORT) -> Seen:
+    """Ask a probe server about a connection from the app container.
+
+    The container's busybox has nc.
+    """
+    output = router.run(f"podman exec {CONTAINER} nc {host} {port} </dev/null")
+    return cast("Seen", json.loads(output))
 
 
 def running(router: Router) -> str | None:

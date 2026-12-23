@@ -5,6 +5,8 @@ They read scenarios from OpenSpec deltas.
 
 from pathlib import Path
 
+import pytest
+
 from orbyt_tests.model.specs import (
     ScenarioId,
     capability_of_module,
@@ -74,16 +76,20 @@ def test_parse_spec_skips_removed_requirements(tmp_path: Path) -> None:
     assert {scenario.change for scenario in scenarios} == {"demo-change"}
 
 
-def test_capability_of_module() -> None:
-    assert (
-        capability_of_module(Path("firmware/test_base_system.py"))
-        == "firmware/base-system"
-    )
-    assert (
-        capability_of_module(Path("testing/test_emulation.py")) == "testing/emulation"
-    )
-    assert capability_of_module(Path("firmware/helpers.py")) is None
-    assert capability_of_module(Path("firmware/deep/test_x.py")) is None
+@pytest.mark.parametrize(
+    ("module", "capability"),
+    [
+        ("firmware/test_base_system.py", "firmware/base-system"),
+        ("storage/data_disk/test_snapshots.py", "storage/data-disk"),
+        ("firmware/helpers.py", None),
+        ("storage/data_disk/conftest.py", None),
+        ("storage/data_disk/deep/test_snapshots.py", None),
+    ],
+)
+def test_a_module_s_place_names_its_capability(
+    module: str, capability: str | None
+) -> None:
+    assert capability_of_module(Path(module)) == capability
 
 
 def test_a_renamed_requirement_keeps_its_scenarios(tmp_path: Path) -> None:

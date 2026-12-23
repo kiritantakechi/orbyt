@@ -1,0 +1,54 @@
+# Every week, main built with the ubsan profile, every target package
+# instrumented with UBSan in trap mode, and put through every system test, where
+# undefined behavior that runs traps (weekly-ubsan D1). It calls build.yml's
+# stages with that profile and nothing after them (clear-structure D2): its
+# builds are no release, so nothing is signed, drilled or published, its
+# instrumented objects enter no cache, and no check of its bears the name main's
+# rules require. The toolchain is ci's, under the same key (config/profiles).
+name: ubsan
+
+on:
+  # Saturday 18:00 UTC, while no one waits for a build.
+  schedule:
+    - cron: "0 18 * * 6"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# As build.yml's: a re-run of an older run waits for the newer one.
+concurrency:
+  group: ubsan-${{ github.ref }}
+  cancel-in-progress: ${{ github.run_attempt == '1' }}
+
+jobs:
+  host:
+    uses: ./.github/workflows/host.yml
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+    with:
+      profile: ubsan
+
+  firmware:
+    needs: host
+    uses: ./.github/workflows/firmware.yml
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+    with:
+      profile: ubsan
+      boards: ${{ needs.host.outputs.boards }}
+      toolchain: ${{ needs.host.outputs.toolchain }}
+      emulator: ${{ needs.host.outputs.emulator }}
+
+  system-test:
+    needs: [host, firmware]
+    uses: ./.github/workflows/system-test.yml
+    with:
+      profile: ubsan
+      boards: ${{ needs.host.outputs.boards }}
+      suites: ${{ needs.host.outputs.suites }}
+      emulator: ${{ needs.host.outputs.emulator }}

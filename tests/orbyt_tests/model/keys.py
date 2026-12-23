@@ -15,8 +15,8 @@ from pathlib import Path
 from typing import Self
 
 from orbyt_tests.model import process
-from orbyt_tests.model.data import read_json
-from orbyt_tests.model.outputs import MANIFEST_FILE, Manifest, Stamp
+from orbyt_tests.model.builds import read_manifest
+from orbyt_tests.model.outputs import Stamp
 from orbyt_tests.model.repository import REPO_DIR
 
 RELEASE_SIGN = REPO_DIR / "scripts" / "release-sign.sh"
@@ -131,7 +131,7 @@ def sign(
     one the build's manifest names, as ``release``.
     """
     if board is None:
-        board = read_json(build / MANIFEST_FILE, Manifest).board
+        board = read_manifest(build).board
     _run(
         *(RELEASE_SIGN, build, signed, "--board", board),
         *("--channel", release.channel, "--sequence", str(release.sequence)),
