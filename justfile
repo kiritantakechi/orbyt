@@ -156,7 +156,7 @@ config-push host *args:
 runner-prepare:
     scripts/runner-prepare.sh
 
-# Print the host-toolchain cache key of a profile's toolchain
+# Print the cache key of a profile's toolchain
 [group('ci')]
 toolchain-key profile="dev":
     scripts/toolchain-key.sh "$@"

@@ -69,7 +69,8 @@ Profiles, in `config/profiles`: `dev` for local builds, `ci` for the release bui
 | [services.md](docs/services.md) | The services and how to use them |
 | [ops.md](docs/ops.md) | The router's private configuration and secrets, and `config-push` |
 | [release-flow.md](docs/release-flow.md) | From an upstream bump to a router's upgrade |
-| [ci.md](docs/ci.md) | The workflows, their caches, and how long each job takes |
+| [ci.md](docs/ci.md) | The workflows, the test suites, and how long each job takes |
+| [ci-caches.md](docs/ci-caches.md) | What CI keeps between runs, and what each key depends on |
 | [upstream-lock.md](docs/upstream-lock.md) | `upstream.lock`'s format |
 | [supply-chain/](docs/supply-chain/) | Reviews of the sources built from outside OpenWrt: honk's forks, rkbin, the Rust daemons' crates |
 

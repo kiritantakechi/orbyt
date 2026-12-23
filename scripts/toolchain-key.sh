@@ -1,5 +1,5 @@
 #!/bin/sh
-# toolchain-key: print the host-toolchain cache key as key=<value>.
+# toolchain-key: print the cache key of a profile's toolchain as key=<value>.
 # Usage: scripts/toolchain-key.sh [profile] >>"$GITHUB_OUTPUT"   (default dev)
 # The key covers exactly the inputs that change the cached host tools and cross
 # toolchain of the profile (r4s-build-foundation D11): among them the configuration

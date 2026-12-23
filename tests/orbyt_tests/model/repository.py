@@ -31,8 +31,8 @@ def repository_files(*pathspecs: str) -> list[str]:
     """Return the repository's files that ``pathspecs`` match, or all.
 
     They are its tracked and new files, not ignored ones, relative to
-    its root, as scripts/lib/quality.sh's repo_files lists them before it
-    leaves some out.
+    its root, as repo_files (scripts/lib/quality.sh) lists them before
+    it leaves some out.
     """
     listed = process.run(
         *("git", "-C", REPO_DIR, "ls-files", "-z"),
