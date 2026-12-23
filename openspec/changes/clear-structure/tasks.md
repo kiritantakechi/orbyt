@@ -28,7 +28,7 @@
 
 - [x] 4.1 `luci-theme-corona/styles`, joined by its package; `test_shared_facts.py` holds `STYLES` to the directory.
 - [x] 4.2 `luci-app-orbyt/ucode/orbyt`, the backend's modules.
-- [ ] 4.3 The pages in a browser again.
+- [x] 4.3 The pages in a browser again.
 
   Verify: the joined stylesheet against the old one; on an emulated router, each page in both themes, light and dark, at a desktop's and a phone's width; the suite `web`.
 
