@@ -48,7 +48,6 @@ from orbyt_tests.services.targets import is_proxied, wait_proxied
 if TYPE_CHECKING:
     from orbyt_tests.services.online import Online
 
-
 CAPABILITY = "network/proxy-engine"
 # The engine's hourly update.
 HOURLY_UPDATE = f"17 * * * * {PROXY_ENGINE} --syslog update"

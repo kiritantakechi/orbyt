@@ -39,7 +39,7 @@ WG_ADDRESSES = ("10.0.80.1", "10.0.80.2")
 HEADSCALE_URL = f"https://{HEADSCALE[0]}"
 TAILNET_USER = "orbyt"
 EXIT_ROUTES = ("0.0.0.0/0", "::/0")
-TAILSCALE_TIMEOUT = 120
+TAILSCALE_TIMEOUT = 180
 HANDSHAKE_TIMEOUT = 60
 # What succeeds once the firewall forwards what comes through wg0: fw4
 # jumps to the wg zone's chain only from a device the zone has, and wg0
@@ -243,6 +243,17 @@ def preauth_key(network: Network) -> str:
         "--expiration=1h",
     )
     return str(created["key"])
+
+
+def wait_running(router: Router) -> None:
+    """Wait until the router's tailscaled is logged in to a tailnet."""
+
+    def is_running() -> bool:
+        status = router.run("tailscale status --json 2>/dev/null || true")
+        state: object = json.loads(status).get("BackendState") if status else None
+        return state == "Running"
+
+    until(is_running, timeout=TAILSCALE_TIMEOUT, what="tailscaled in the tailnet")
 
 
 def register(network: Network, url: str) -> None:

@@ -48,7 +48,6 @@ if TYPE_CHECKING:
     from orbyt_tests.model.data import JSONObject
     from orbyt_tests.services.online import Online
 
-
 CAPABILITY = "network/proxy-engine"
 # The lock a run of the engine that fetches or switches takes, and a
 # fifo whose reader holds it for a test.
