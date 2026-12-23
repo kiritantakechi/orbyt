@@ -4,10 +4,10 @@ Its default, its coverage and its sources.
 
 The coverage, LuCI's icons and the pages are read as the router serves
 them, LuCI's stock theme beside the image's own; the theme's files are
-read from this repository's feed. Every page of the menu is opened in a
-browser, at a desktop's width and at a phone's; how the icons, graphs
-and the switch between light and dark look is verified in a browser
-(verified-elsewhere).
+read from this repository's feed. The menu, the drawer and the switch
+between light and dark are used in a browser, and every page of the menu
+is opened in one, at a desktop's width and at a phone's; how the icons
+and the graphs look is verified by eye (verified-elsewhere).
 """
 
 import json
@@ -19,13 +19,25 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import urlencode
 
+import pytest
+
 from orbyt_tests import spec
-from orbyt_tests.device.browser import WINDOWS, longer_server_calls, session
+from orbyt_tests.device.browser import (
+    DESKTOP,
+    PHONE,
+    WINDOWS,
+    Window,
+    longer_server_calls,
+    session,
+)
 from orbyt_tests.model.repository import FEED_DIR
 
 if TYPE_CHECKING:
-    import pytest
+    from collections.abc import Iterator
 
+    from playwright.sync_api import Page
+
+    from orbyt_tests.device.browser import Session
     from orbyt_tests.device.router import Router
 
 CAPABILITY = "firmware/web-theme"
@@ -52,7 +64,8 @@ SOURCES = (".ut", ".css", ".js", ".svg")
 LUCI_ICONS = "cd /www/luci-static/resources && ls icons/*.svg cbi/*.svg"
 GENERIC_GLYPH = "icons/generic.svg"
 LUCI = "/cgi-bin/luci/"
-PAGE = f"{LUCI}admin/status/overview"
+OVERVIEW = "admin/status/overview"
+SLOTS = "admin/system/orbyt-slots"
 # The mark is an inline <svg class="orbyt-mark">; the pages name the
 # theme's own icon file as their icon.
 MARK = 'class="orbyt-mark"'
@@ -60,6 +73,71 @@ ICON = re.compile(
     rf"<link\b[^>]*\brel=[\"']icon[\"'][^>]*\bhref=[\"']{re.escape(THEME)}/mark\.svg[\"']",
     re.IGNORECASE,
 )
+# The sidebar's parts: the filter, the entries it shows, a group and its
+# title, whose click folds it.
+FILTER = "#menu-filter"
+MENU_ENTRY = "#mainmenu a"
+SHOWN = f"{MENU_ENTRY}:visible"
+GROUP = '#mainmenu details[data-group="{}"]'
+# The modes LuCI's modules and the browser's own widgets read.
+MODES = """() => [
+    document.documentElement.dataset.darkmode,
+    getComputedStyle(document.documentElement).colorScheme,
+]"""
+DARK = ["true", "dark"]
+LIGHT = ["false", "light"]
+# The overview's cards, its sections that show, each as [top, bottom,
+# left, right] in whole pixels, after the page's own box. They are drawn
+# at once, so the storage's meters stand for all.
+STORAGE = '[data-include="storage"]'
+METER = f"{STORAGE} .cbi-progressbar"
+CARDS = """() => [...document.querySelectorAll("#view, #view > .cbi-section")]
+    .map((card) => card.getBoundingClientRect())
+    .filter((box) => box.height)
+    .map((box) => [box.top, box.bottom, box.left, box.right].map(Math.round))
+"""
+DATA_DISK = "/mnt/data"
+# Pages of tables, whose rows every router has, and a window where the
+# menu is a drawer and the tables are not stacked yet.
+TABLES = (
+    "admin/status/processes",
+    "admin/status/routesj",
+    "admin/network/firewall/rules",
+)
+TABLET = Window(800, "light")
+# What a line's end cuts on a page: words in the tables' cells, but in a
+# process's command, which LuCI breaks anywhere itself; and names that
+# LuCI lists with their values (ui.itemlist()) from the value.
+CUT = """() => {
+    const cell = '.th, .td:not(:has([style*="word-break"]))';
+    const range = document.createRange();
+    const cut = [];
+    const cells = document.createTreeWalker(
+        document.querySelector("#view"),
+        NodeFilter.SHOW_TEXT,
+        (text) => text.parentElement.closest(cell)
+            ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
+    );
+    while (cells.nextNode()) {
+        const text = cells.currentNode;
+        for (const { 0: word, index } of text.data.matchAll(/[^\\s/-]+/g)) {
+            range.setStart(text, index);
+            range.setEnd(text, index + word.length);
+            // A word that starts a line has an empty box at the last one's end.
+            const boxes = [...range.getClientRects()].filter((box) => box.width);
+            if (new Set(boxes.map((box) => box.top)).size > 1)
+                cut.push(word);
+        }
+    }
+    for (const name of document.querySelectorAll("#view .nowrap > strong")) {
+        range.selectNodeContents(name.parentElement);
+        range.setStartAfter(name);
+        const [value] = range.getClientRects();
+        if (value?.top >= name.getBoundingClientRect().bottom)
+            cut.push(name.parentElement.textContent);
+    }
+    return cut;
+}"""
 # Where the image's own apps (firmware/web-pages) declare their menu
 # entries, in this repository's feed.
 OWN_MENUS = "*/root/usr/share/luci/menu.d/*.json"
@@ -121,6 +199,17 @@ def _own_pages() -> set[str]:
     }
 
 
+def _open(browser: Session, page: Page, path: str) -> None:
+    """Load the page at ``path`` in ``page``, its menu drawn too."""
+    browser.draw(page, path)
+    page.wait_for_selector(MENU_ENTRY, state="attached")
+
+
+def _entries(page: Page) -> list[str]:
+    """Return the entries the sidebar shows, by their titles."""
+    return page.locator(SHOWN).all_inner_texts()
+
+
 def _login(router: Router) -> str:
     """Log in to LuCI as root and return the session cookie.
 
@@ -141,6 +230,16 @@ def _login(router: Router) -> str:
     return cookie.split(";", 1)[0]
 
 
+@pytest.fixture
+def browser(router: Router) -> Iterator[Session]:
+    """Yield a browser logged in to the router's web interface.
+
+    A session of its own, which keeps nothing of the one before.
+    """
+    with longer_server_calls(router), session(router.address) as opened:
+        yield opened
+
+
 @spec(CAPABILITY, "The image's own theme on a fresh install", "Fresh install")
 def test_a_fresh_install_uses_the_theme(router: Router) -> None:
     assert router.run("uci get luci.main.mediaurlbase") == THEME
@@ -159,6 +258,104 @@ def test_an_administrators_theme_survives_an_upgrade(
     router.run(f"uci set luci.main.mediaurlbase={STOCK} && uci commit luci")
     router.upgrade(upgrade_image)
     assert router.run("uci get luci.main.mediaurlbase") == STOCK
+
+
+@spec(CAPABILITY, "A menu to find a page in", "A page found by its name")
+def test_the_menu_finds_a_page_by_its_name(browser: Session) -> None:
+    with browser.window(DESKTOP) as page:
+        _open(browser, page, OVERVIEW)
+        page.fill(FILTER, "slots")
+        assert _entries(page) == ["Boot slots"]
+        # A group's own name shows its pages, each of them.
+        page.fill(FILTER, "vpn")
+        assert "Tailscale" in _entries(page)
+        page.fill(FILTER, "slots")
+        page.press(FILTER, "Enter")
+        page.wait_for_url(f"**/{SLOTS}")
+
+
+@spec(CAPABILITY, "A menu to find a page in", "A group left open")
+def test_the_menu_keeps_a_group_the_reader_opened(browser: Session) -> None:
+    system, network = (GROUP.format(name) for name in ("system", "network"))
+    with browser.window(DESKTOP) as page:
+        _open(browser, page, SLOTS)
+        # The page's own group is open, the others closed at first.
+        page.wait_for_selector(f"{system}[open]")
+        page.click(f"{network}:not([open]) > summary")
+        page.wait_for_selector(f"{network}[open]")
+        _open(browser, page, OVERVIEW)
+        page.wait_for_selector(f"{network}[open]")
+        page.wait_for_selector(f"{system}:not([open])")
+
+
+@spec(CAPABILITY, "Light and dark", "A browser that prefers dark")
+def test_a_browser_that_prefers_dark_gets_dark_pages(browser: Session) -> None:
+    for window, modes in ((DESKTOP, LIGHT), (PHONE, DARK)):
+        with browser.window(window) as page:
+            _open(browser, page, OVERVIEW)
+            assert page.evaluate(MODES) == modes, window
+
+
+@spec(CAPABILITY, "Light and dark", "Dark pinned in a light browser")
+def test_dark_pinned_in_a_light_browser_stays(browser: Session) -> None:
+    with browser.window(DESKTOP) as page:
+        _open(browser, page, OVERVIEW)
+        page.click("#theme-switch [data-choice=dark]")
+        assert page.evaluate(MODES) == DARK
+    with browser.window(DESKTOP) as page:
+        _open(browser, page, SLOTS)
+        assert page.evaluate(MODES) == DARK
+
+
+@spec(CAPABILITY, "The overview in rows of cards", "Cards side by side")
+def test_the_overview_is_rows_of_cards(browser: Session) -> None:
+    for window in WINDOWS:
+        with browser.window(window) as page:
+            _open(browser, page, OVERVIEW)
+            page.wait_for_selector(METER)
+            (_, _, *edges), *cards = page.evaluate(CARDS)
+        rows = {top: [card for card in cards if card[0] == top] for top, *_ in cards}
+        for row in rows.values():
+            assert len({bottom for _, bottom, *_ in row}) == 1, (str(window), row)
+            assert [row[0][2], row[-1][3]] == edges, (str(window), row)
+        assert max(map(len, rows.values())) == (2 if window == DESKTOP else 1)
+
+
+@spec(CAPABILITY, "The overview in rows of cards", "The disks alone")
+def test_the_overview_lists_the_disks_alone(router: Router, browser: Session) -> None:
+    mounts = [line.split() for line in router.run("cat /proc/mounts").splitlines()]
+    with browser.window(DESKTOP) as page:
+        _open(browser, page, OVERVIEW)
+        page.wait_for_selector(METER)
+        meters = page.locator(f"{STORAGE} .td:first-child").all_inner_texts()
+    assert meters == [
+        "Disk space",
+        "Temp space",
+        *(f"{device} ({path})" for device, path, *_ in mounts if path == DATA_DISK),
+    ]
+
+
+@spec(CAPABILITY, "Words and pairs whole", "Lines broken between words")
+def test_no_line_cuts_a_word_or_a_pair(browser: Session) -> None:
+    for window in (DESKTOP, TABLET):
+        with browser.window(window) as page:
+            for path in (OVERVIEW, *TABLES):
+                _open(browser, page, path)
+                page.wait_for_selector("#view .td")
+                assert page.evaluate(CUT) == [], (path, str(window))
+
+
+@spec(CAPABILITY, "Usable at phone width", "A page at phone width")
+def test_the_menu_is_a_drawer_on_a_phone(browser: Session) -> None:
+    with browser.window(PHONE) as page:
+        _open(browser, page, OVERVIEW)
+        assert _entries(page) == []
+        page.click("#menu-toggle")
+        page.wait_for_selector(FILTER)
+        assert "Overview" in _entries(page)
+        page.keyboard.press("Escape")
+        page.wait_for_selector(FILTER, state="hidden")
+    assert browser.visit(OVERVIEW, PHONE) == []
 
 
 @spec(CAPABILITY, "Every widget styled", "Compare with the stock theme")
@@ -218,7 +415,7 @@ def test_the_theme_files_load_nothing_from_outside() -> None:
 @spec(CAPABILITY, "Orbyt's mark", "The mark on the pages")
 def test_the_login_and_the_pages_carry_the_mark(router: Router) -> None:
     _, login = router.http(LUCI)
-    status, page = router.http(PAGE, headers={"Cookie": _login(router)})
+    status, page = router.http(f"{LUCI}{OVERVIEW}", headers={"Cookie": _login(router)})
     assert status == HTTPStatus.OK, status
     pages = {"the login page": login, "a page after login": page}
     assert [name for name, text in pages.items() if MARK not in text] == []
@@ -232,12 +429,11 @@ def test_the_login_and_the_pages_carry_the_mark(router: Router) -> None:
     "Every page of the menu in a browser",
 )
 def test_every_page_of_the_menu_draws(
-    router: Router, subtests: pytest.Subtests
+    browser: Session, subtests: pytest.Subtests
 ) -> None:
-    with longer_server_calls(router), session(router.address) as browser:
-        pages = browser.pages()
-        assert _own_pages() <= set(pages)
-        for page in pages:
-            for window in WINDOWS:
-                with subtests.test(page=page, window=str(window)):
-                    assert browser.visit(page, window) == []
+    pages = browser.pages()
+    assert _own_pages() <= set(pages)
+    for page in pages:
+        for window in WINDOWS:
+            with subtests.test(page=page, window=str(window)):
+                assert browser.visit(page, window) == []
