@@ -31,5 +31,7 @@
 
 ## 5. Verification
 
-- [ ] 5.1 CI on the branch: every suite passes on both boards, `proxy` and `proxy-services` against honk among them, and the PR drill's upgraded router equals a fresh install.
-- [ ] 5.2 The run recorded here, and the times of the new and changed suites in `docs/ci.md`.
+- [x] 5.1 CI on the branch: every suite passes on both boards, `proxy` and `proxy-services` against honk among them, and the PR drill's upgraded router equals a fresh install.
+- [x] 5.2 The run recorded here, and the times of the new and changed suites in `docs/ci.md`.
+
+  Seen: build 51155855526 on 84b3711 (2026-12-22), every suite and both drills on their first attempt.
