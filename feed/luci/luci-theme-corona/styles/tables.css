@@ -14,9 +14,8 @@
 	display: table-row;
 }
 
-/* A cell's long token, an IPv6 address or a path, breaks where it must: a table of
- * many such columns (Status → Routing) would otherwise grow past its section and
- * the window. */
+/* A cell breaks its lines between words, in Chinese too, where a browser breaks them
+ * between any two characters, and a column is as wide as its longest word. */
 .table .th,
 .table .td,
 table.table th,
@@ -27,32 +26,45 @@ table.table td {
 	text-align: left;
 	vertical-align: middle;
 	line-height: 1.45;
-	overflow-wrap: anywhere;
+	word-break: keep-all;
+	overflow-wrap: break-word;
 }
 
-/* The table's first row, bare or in its first row group, draws no line above it:
- * under a section's header strip that line would double the strip's. */
-.table > .tr:first-child > :is(.th, .td),
-.table > :first-child > .tr:first-child > :is(.th, .td) {
+/* A table of columns wider than what holds it scrolls there: its card, or a box in
+ * one, which keeps room for the focus ring of a button at its edge. */
+:is(.cbi-tblsection, :has(> .table > .table-titles)) {
+	min-width: 0;
+	overflow-x: auto;
+}
+
+:has(> .table > .table-titles):not(.cbi-section) {
+	margin: calc(-1 * var(--space-1));
+	padding: var(--space-1);
+}
+
+/* The table's edges sit flush with what is around it: no padding outside its outer
+ * cells, and no line over its first row. A table's rows stand in it, or in its row
+ * groups. */
+.table :is(.th, .td, th, td):where(.table > :first-child > *, .table > :first-child > :first-child > *) {
+	padding-top: 0;
 	border-top: 0;
 }
 
-/* The table's first and last columns sit flush with the panel's content. */
-.table .tr > :is(.th, .td):first-child,
-table.table tr > :is(th, td):first-child {
+.table :is(.th, .td, th, td):where(.table > :last-child > *, .table > :last-child > :last-child > *) {
+	padding-bottom: 0;
+}
+
+.table :is(.th, .td, th, td):first-child {
 	padding-left: 0;
 }
 
-.table .tr > :is(.th, .td):last-child,
-table.table tr > :is(th, td):last-child {
+.table :is(.th, .td, th, td):last-child {
 	padding-right: 0;
 }
 
 /* A strong line under the header row, hairlines between the rows; the row after
  * the header draws no line of its own. The heads are TouhouAsia's table heads: the
- * eyebrow's monospace capitals, in the faint ink. A head of two words takes two
- * lines where its column is narrower, but never breaks a word: eleven heads of
- * Menlo's width on one line each (Status → Routing's rules) run past the window. */
+ * eyebrow's monospace capitals, in the faint ink. */
 .table .tr:first-child .th,
 table.table th {
 	border-top: 0;
@@ -64,7 +76,6 @@ table.table th {
 	letter-spacing: .04em;
 	text-transform: uppercase;
 	vertical-align: top;
-	overflow-wrap: normal;
 }
 
 .table .tr:has(> .th) + .tr > .td,
@@ -144,13 +155,13 @@ th[data-sort-direction="desc"]::after { content: "\a0\25bc"; }
 .table.cbi-section-table textarea,
 .table.cbi-section-table select {
 	width: 100%;
-	min-width: auto;
+	min-width: 5em;
 	max-width: none;
 }
 
-/* A select keeps room for LuCI's short choices (accept, reject, drop) with its
- * arrow: squeezed to its cell, the firewall's zones showed one character each.
- * A table too wide for its card scrolls in it. */
+/* A field in a cell keeps room for a short value, and a select for LuCI's short
+ * choices (accept, reject, drop) with its arrow: squeezed to their cells, they
+ * showed one character each. */
 .table.cbi-section-table select {
 	min-width: 6.5em;
 }
@@ -164,13 +175,12 @@ th[data-sort-direction="desc"]::after { content: "\a0\25bc"; }
 	width: inherit;
 }
 
-.td.cbi-section-actions {
+:is(.th, .td).cbi-section-actions {
 	width: 15%;
 	text-align: right;
-	vertical-align: middle;
 }
 
-.td.cbi-section-actions > * {
+.td.cbi-section-actions > :not(button) {
 	display: flex;
 	gap: var(--space-1);
 	justify-content: flex-end;
@@ -215,7 +225,6 @@ table table td,
 
 #syslog {
 	width: 100%;
-	max-width: none;
 	min-height: 60vh;
 	color: var(--ink);
 	font-family: var(--font-code);

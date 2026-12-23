@@ -1,10 +1,27 @@
-/* Below 1024 pixels, TouhouAsia's medium width: the sidebar as a drawer. The aside
- * takes 256 px; narrower, it would leave the page less room than a phone's
- * (orbyt-theme D2). */
+/* Below 1200 pixels: the sidebar as a drawer. Beside the page it would leave it less
+ * room than the overview's tables take. */
 
-@media (max-width: 1023px) {
+@media (max-width: 1199px) {
 	.shell {
 		grid-template-columns: minmax(0, 1fr);
+	}
+
+	/* The lockup follows the menu's button, as its mark alone. */
+	.topbar {
+		gap: var(--space-2);
+		padding: 0 var(--gutter);
+	}
+
+	.topbar .lockup {
+		width: auto;
+		margin-right: var(--space-3);
+		padding: 0;
+		border: 0;
+		background: none;
+	}
+
+	.topbar .lockup-text {
+		display: none;
 	}
 
 	.sidebar {
@@ -15,14 +32,13 @@
 		height: 100dvh;
 		width: min(300px, 85vw);
 		transform: translateX(-100%);
-		/* Closed, the drawer's links take no focus; it hides once it has slid out
-		 * (orbyt-theme D2: the drawer is as it was). */
+		/* Closed, the drawer's links take no focus; it hides once it has slid
+		 * out. */
 		visibility: hidden;
 		transition: transform var(--slide) var(--ease), visibility 0s var(--slide);
 	}
 
 	body.drawer-open .sidebar {
-		border-right-color: var(--line-brand);
 		transform: none;
 		visibility: visible;
 		transition: transform var(--slide) var(--ease);
@@ -38,60 +54,37 @@
 
 	.menu-toggle {
 		display: inline-grid;
+		margin-left: calc(-1 * var(--space-2));
 	}
 }
 
 /* Below 800 pixels: the phone's spacing, labels over their fields. */
 
 @media (max-width: 800px) {
-	.topbar {
-		gap: var(--space-2);
-		padding: 0 var(--space-4);
-	}
-
-	/* The header keeps the menu's button, the lockup and the indicators; logout and
-	 * the light/dark switch move into the drawer's foot. */
-	.menu-logout {
-		display: block;
-	}
-
-	.sidebar-foot .segmented {
-		display: inline-flex;
-	}
-
-	.topbar .logout,
-	.topbar .segmented,
-	.topbar .lockup small {
-		display: none;
-	}
-
-	/* The indicators take the room the other buttons leave and clip in it. */
-	#indicators {
-		flex: 1 1 0;
-		overflow: hidden;
-	}
-
-	.crumbs {
-		padding: var(--space-5) var(--space-5) 0;
+	/* A finger's room for every control. */
+	:root {
+		--gutter: var(--space-4);
+		--field-height: 40px;
+		--button-small: 34px;
 	}
 
 	.container,
 	#maincontent {
-		padding: var(--space-4) var(--space-5) var(--space-10);
-	}
-
-	.footer {
-		padding: var(--space-4) var(--space-5) var(--space-6);
-	}
-
-	.cbi-map > h2,
-	#view > h2,
-	#maincontent > h2 {
-		font-size: 24px;
+		padding-top: var(--space-5);
 	}
 
 	.cbi-section {
-		padding: var(--space-5);
+		padding: var(--space-4);
+	}
+
+	/* The header's warnings: their button under them again. */
+	#maincontent > .alert-message:has(> .right) {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	#maincontent > .alert-message > .right {
+		grid-area: auto;
+		text-align: left !important;
 	}
 
 	.cbi-value {
@@ -110,7 +103,12 @@
 	.cbi-dynlist,
 	.control-group,
 	.cbi-dropdown:not(.btn):not(.cbi-button) {
-		max-width: none;
+		max-width: 100%;
+	}
+
+	/* Each of the logs' filters ends its line, and the next one's label starts one. */
+	#content_syslog > div > :is(select, input:not([type="checkbox"])) {
+		flex-basis: 100%;
 	}
 }
 
@@ -150,6 +148,7 @@
 	}
 
 	.tr:last-child {
+		padding-bottom: 0;
 		border-bottom: 0;
 	}
 
@@ -159,11 +158,22 @@
 		display: inline-block;
 		flex: 1 1 50%;
 		align-self: flex-start;
-		padding: 3px 6px;
+		padding: 3px var(--space-3) 3px 0;
 		border-top: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		word-wrap: break-word;
+	}
+
+	/* A name stands over its value, as the labels do over their fields. */
+	.table .td[width="33%"] {
+		flex-basis: 100%;
+		padding-bottom: 0;
+	}
+
+	/* Under its label a cell has no column to line up in. */
+	.table .td:is(.center, .right) {
+		text-align: left !important;
 	}
 
 	.table .td.cbi-dropdown-open {
@@ -257,14 +267,14 @@
 		width: auto !important;
 		min-width: 0 !important;
 		max-width: 100%;
-		padding: 3px 6px;
+		padding: 3px 0;
 		overflow: initial;
 		text-align: left;
 	}
 
 	/* A row's buttons wrap onto a second line where the cell is narrower than
 	 * they are (Status → Processes, System → Startup). */
-	.td.cbi-section-actions > * {
+	.td.cbi-section-actions > :not(button) {
 		flex-wrap: wrap;
 		justify-content: flex-start;
 	}
@@ -318,7 +328,7 @@
 	}
 
 	#wifi_assoclist_table .td,
-	[data-page="admin-status-processes"] .td {
+	[data-page="admin-status-processes"] .td:not(.cbi-section-actions) {
 		flex-basis: 50% !important;
 	}
 
@@ -355,14 +365,6 @@
 
 	[data-page="admin-network-network"] .td[data-name="_ifacestat"] {
 		flex-basis: 60%;
-	}
-}
-
-/* Below 480 pixels the header's lockup is the mark alone, and the header keeps its
- * room for the indicators and the switch; the login's keeps its name. */
-@media (max-width: 480px) {
-	.topbar .lockup-text {
-		display: none;
 	}
 }
 
@@ -415,7 +417,7 @@
 	}
 
 	.td .ifacebox .ifacebox-head > *,
-	.ifacebox .ifacebox-body > * {
+	.td .ifacebox .ifacebox-body > * {
 		margin: .125em;
 	}
 }

@@ -1,4 +1,37 @@
-/* Pages of LuCI that draw for a theme of their own. */
+/* Pages of LuCI that take more than their widgets' own rules. */
+
+/* What waits, on the pages of luci-lib-page, takes the info tone, as its label
+ * does: the accent is the tone of what is well. */
+:root [data-tone="busy"] {
+	--page-tone: var(--info);
+}
+
+/* The logs' filters: a line's labels and fields on one axis, the fields sharing its
+ * room, and the lines as far apart as a section's other parts. */
+#content_syslog > div {
+	margin: 0 !important;
+	padding: 0 !important;
+}
+
+#content_syslog > div:has(> label) {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+}
+
+#content_syslog > div > :is(select, input:not([type="checkbox"])) {
+	flex: 1 1 140px;
+	width: auto;
+	min-width: 0;
+	max-width: none;
+	margin: 0 !important;
+}
+
+/* A process's owner stays whole beside a long command. */
+[data-page="admin-status-processes"] :is(.th, .td):nth-child(2) {
+	white-space: nowrap;
+}
 
 [data-darkmode="true"] [data-page="admin-statistics-graphs"] [data-plugin] img {
 	filter: invert(100%) hue-rotate(150deg);

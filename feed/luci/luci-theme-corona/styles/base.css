@@ -39,10 +39,9 @@ h1, h2, h3, h4, h5, h6, legend {
 	text-wrap: balance;
 }
 
-h1, h2 { font-size: 28px; font-weight: 800; letter-spacing: -0.02em; }
-h3 { font-size: 20px; font-weight: 800; letter-spacing: -0.012em; }
-legend { font-size: 16px; font-weight: 800; letter-spacing: -0.011em; }
-h4 { font-size: 16px; letter-spacing: -0.011em; color: var(--accent); }
+h1, h2 { font-size: 24px; font-weight: 700; letter-spacing: -0.018em; }
+h3 { font-size: 16px; letter-spacing: -0.011em; }
+legend, h4 { font-size: 14px; letter-spacing: -0.006em; }
 h5, h6 { font-size: 13px; letter-spacing: -0.006em; }
 h6 { color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 
@@ -124,7 +123,7 @@ dl dd { margin: 0 0 0 .75em; }
 hr {
 	margin: var(--space-6) 0;
 	border: 0;
-	border-bottom: 1px solid var(--line-brand);
+	border-bottom: 1px solid var(--line);
 }
 
 strong { font-weight: 600; }
@@ -162,14 +161,14 @@ code, pre, kbd, samp {
 	color: var(--ink);
 }
 
-/* Code and command output in TouhouAsia's code block: the panel's ground and edge. */
+/* Code and command output: a well, in a card as on the page. */
 pre {
 	display: block;
 	margin: 0 0 1em;
 	padding: var(--space-4);
-	border: 1px solid var(--line-brand);
+	border: 1px solid var(--line);
 	border-radius: var(--r);
-	background: var(--surface);
+	background: var(--well);
 	color: var(--ink);
 	line-height: 1.65;
 	white-space: pre-wrap;
@@ -177,15 +176,7 @@ pre {
 	overflow: auto;
 }
 
-/* In a panel or a dialog the code block is a well in it, on the fields' ground
- * behind a hairline: the panel's own ground and edge would leave a frame alone
- * to tell it from the panel. It ends where the panel's content ends. */
-.cbi-section pre,
-.modal pre {
-	border-color: var(--line);
-	background: var(--raised);
-}
-
+/* It ends where its section's content ends. */
 .cbi-section > pre:last-child,
 .cbi-section > :last-child > pre:last-child {
 	margin-bottom: 0;

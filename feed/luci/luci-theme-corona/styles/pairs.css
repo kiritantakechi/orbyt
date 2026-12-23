@@ -1,0 +1,21 @@
+/* The items of a value, as LuCI lists them (ui.itemlist()): names with their values,
+ * and a state before them; and those of a set in the firewall's rules. An item goes to
+ * the next line whole. One that has no room on a line breaks near its middle, not
+ * before its last few letters. */
+
+span.nowrap,
+.nft-set-item {
+	display: inline-block;
+	max-width: 100%;
+	text-wrap: balance;
+}
+
+/* Side by side, the names mark where an item starts. */
+span.nowrap:has(+ .nowrap > strong) {
+	margin-right: var(--space-3);
+}
+
+span.nowrap > strong {
+	color: var(--muted);
+	font-weight: 500;
+}

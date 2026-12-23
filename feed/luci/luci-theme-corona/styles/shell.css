@@ -1,10 +1,29 @@
-/* The shell (orbyt-theme D2): the header, the sidebar and the page's place. */
+/* The shell (web-redesign D2): the lockup over the sidebar, the page's place and
+ * LuCI's indicators over the page. */
 
 .shell {
 	display: grid;
 	grid-template-columns: var(--sidebar) minmax(0, 1fr);
 	grid-template-rows: var(--header) minmax(0, 1fr);
 	min-height: 100%;
+}
+
+/* The reader who comes by keyboard passes the menu; the link shows once it has
+ * the focus. */
+.skip {
+	position: fixed;
+	z-index: 400;
+	top: var(--space-2);
+	left: var(--space-2);
+	padding: var(--space-2) var(--space-4);
+	border-radius: var(--r);
+	background: var(--accent);
+	color: var(--accent-ink);
+	font-weight: 600;
+}
+
+.skip:not(:focus) {
+	clip-path: inset(50%);
 }
 
 .topbar {
@@ -16,7 +35,7 @@
 	align-items: center;
 	gap: var(--space-4);
 	height: var(--header);
-	padding: 0 var(--space-8);
+	padding-right: var(--gutter);
 	border-bottom: 1px solid var(--line);
 	background: var(--canvas);
 }
@@ -27,15 +46,14 @@
 	gap: 10px;
 	min-width: 0;
 	color: var(--ink);
-	font-size: 20px;
-	font-weight: 800;
+	font-size: 17px;
+	font-weight: 700;
 	letter-spacing: -0.012em;
-	line-height: 1.2;
+	line-height: 1.25;
 }
 
 .lockup:hover {
 	color: var(--ink);
-	text-decoration: none;
 }
 
 .lockup-text {
@@ -46,240 +64,38 @@
 
 .lockup small {
 	overflow: hidden;
-	color: var(--faint);
-	font-size: 12px;
 	font-weight: 500;
-	letter-spacing: 0;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
-.spacer {
-	flex: 1;
-}
-
-#indicators {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	min-width: 0;
-	justify-content: flex-end;
-}
-
-/* LuCI's indicators (the pending changes) are tags: neutral, and in the warning
- * tone while active. */
-#indicators [data-indicator] {
-	display: inline-flex;
-	align-items: center;
-	height: 22px;
-	padding: 0 10px;
-	border-radius: var(--r-pill);
-	background: var(--sunken);
-	color: var(--muted);
-	font-size: 12px;
-	font-weight: 500;
-	letter-spacing: 0;
-	white-space: nowrap;
-}
-
-#indicators [data-indicator][data-clickable] {
-	cursor: pointer;
-}
-
-#indicators [data-indicator][data-style="active"] {
-	background: var(--warn-soft);
-	color: var(--warn);
-}
-
-.segmented {
-	display: inline-flex;
-	gap: 2px;
-	padding: 2px;
-	border: 1px solid var(--line);
-	border-radius: var(--r-pill);
-}
-
-.segmented button {
-	display: inline-flex;
-	align-items: center;
-	height: 28px;
-	padding: 0 var(--space-3);
-	border: 0;
-	border-radius: var(--r-pill);
-	background: none;
-	color: var(--muted);
-	font: inherit;
-	letter-spacing: -0.006em;
-	font-size: 13px;
-	font-weight: 500;
-	cursor: pointer;
-	transition: var(--motion);
-}
-
-.segmented button:hover {
-	color: var(--accent);
-}
-
-.segmented button[aria-pressed="true"] {
-	background: var(--accent-soft);
-	color: var(--accent);
-}
-
-.icon-btn {
-	display: inline-grid;
-	place-items: center;
-	width: 40px;
-	height: 40px;
-	padding: 0;
-	border: 0;
-	border-radius: var(--r-pill);
-	background: none;
-	color: var(--ink);
-	cursor: pointer;
-	transition: var(--motion);
-}
-
-.icon-btn:hover {
-	background: var(--accent-soft);
-	color: var(--accent);
-}
-
-/* The drawer's button, after .icon-btn so that this display wins; below 1024 pixels it shows. */
-.menu-toggle {
-	display: none;
-	margin-left: -8px;
-}
-
-/* The sidebar: TouhouAsia's aside, on the page's own ground, holding the menu as its
- * table of contents: each of the menu's first level an eyebrow over its entries,
- * which hang from a hairline; the current entry in the text color, its brand rule
- * on the hairline. */
-.sidebar {
-	position: sticky;
-	top: var(--header);
-	align-self: start;
-	height: calc(100dvh - var(--header));
-	overflow-y: auto;
-	/* Scrolled to its end, the menu does not go on to scroll the page behind it. */
-	overscroll-behavior: contain;
-	display: flex;
-	flex-direction: column;
-	gap: 28px;
-	padding: var(--space-8) var(--space-6) var(--space-6) var(--space-8);
+/* In the header the lockup is the sidebar's head: its width, its ground and its
+ * edge, so that the two are one column. */
+.topbar .lockup {
+	flex: none;
+	width: var(--sidebar);
+	height: 100%;
+	margin-right: calc(var(--gutter) - var(--space-4));
+	padding: 0 var(--space-4) 0 var(--space-5);
 	border-right: 1px solid var(--line);
-	background: var(--canvas);
+	background: var(--raised);
 }
 
-.mainmenu {
-	display: flex;
-	flex-direction: column;
-	gap: 28px;
+.topbar .orbyt-mark {
+	width: 28px;
+	height: 28px;
 }
 
-/* The eyebrow: TouhouAsia's label above a table of contents. */
-.mainmenu h2 {
-	margin: 0 0 var(--space-3);
-	color: var(--accent);
-	font-family: var(--font-code);
-	font-size: 12px;
-	font-weight: 600;
-	letter-spacing: .04em;
-	line-height: 1.4;
-	text-transform: uppercase;
-}
-
-.menu-list {
-	display: flex;
-	flex-direction: column;
-	border-left: 1px solid var(--line);
-}
-
-.menu-list a {
-	position: relative;
-	display: block;
-	padding: 6px 0 6px var(--space-4);
-	color: var(--muted);
-	font-size: 14px;
-	letter-spacing: -0.006em;
-	line-height: 1.4;
-}
-
-.menu-list a:hover {
-	color: var(--ink);
-}
-
-.menu-list a[aria-current] {
-	color: var(--ink);
-	font-weight: 600;
-}
-
-.menu-list a[aria-current]::before {
-	content: "";
-	position: absolute;
-	top: 6px;
-	bottom: 6px;
-	left: -2px;
-	width: 3px;
-	border-radius: var(--r-pill);
-	background: var(--rule);
-}
-
-.sidebar-foot {
-	display: grid;
-	justify-items: start;
-	gap: var(--space-4);
-	margin-top: auto;
-	color: var(--faint);
-	font-size: 12px;
-	letter-spacing: 0;
-}
-
-.sidebar-foot .modes {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--space-2);
-}
-
-.sidebar-foot .modes a.active {
-	color: var(--ink);
-	font-weight: 600;
-}
-
-/* Logout and the light/dark switch are the header's from 800 pixels up, the
- * drawer's foot's on phones. */
-.menu-logout,
-.sidebar-foot .segmented {
-	display: none;
-}
-
-.menu-logout {
-	font-size: 14px;
-	letter-spacing: -0.006em;
-	font-weight: 600;
-}
-
-.main {
-	display: flex;
-	flex-direction: column;
-	min-width: 0;
-}
-
-/* The page's place, TouhouAsia's breadcrumb: the levels above as links, " / "
- * between them, the page itself in the text color. Each part truncates on its own,
- * the separator at the start of the parts after the first, so that an ellipsis
- * clips a name and never a "/"; the levels give way, the page's own name only once
- * it fills the line. */
+/* The page's place: the levels above as links, a slash between them, the page
+ * itself in the text color. Each part truncates on its own, the separator at the
+ * start of the parts after the first, so that an ellipsis clips a name and never
+ * the separator; the levels give way, the page's own name only once it fills the
+ * line. */
 .crumbs {
 	display: flex;
+	flex: 1;
 	align-items: baseline;
-	width: 100%;
-	max-width: 1200px;
 	min-width: 0;
-	margin: 0 auto;
-	padding: var(--space-8) var(--space-12) 0;
-	color: var(--muted);
-	font-size: 14px;
-	letter-spacing: -0.006em;
 	white-space: nowrap;
 }
 
@@ -291,58 +107,384 @@
 
 .crumbs > * + *::before {
 	content: "/";
-	margin: 0 10px;
-	color: var(--faint);
+	margin: 0 var(--space-2);
+	color: var(--off);
+	font-weight: 400;
 }
 
 .crumbs a {
-	color: var(--muted);
+	color: var(--faint);
 }
 
 .crumbs a:hover {
 	color: var(--link-hover);
-	text-decoration: underline;
 }
 
 .crumbs [aria-current] {
 	flex-shrink: 0;
 	max-width: 100%;
-	color: var(--ink);
+	font-weight: 600;
+}
+
+#indicators {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--space-2);
+	min-width: 0;
+}
+
+/* LuCI's indicators are tags in the warning tone, as the pending changes are. */
+#indicators [data-indicator] {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 24px;
+	padding: 0 10px;
+	border-radius: var(--r-pill);
+	background: var(--warn-soft);
+	color: var(--warn);
+	font-size: 12px;
 	font-weight: 500;
+	letter-spacing: 0;
+	white-space: nowrap;
+}
+
+#indicators [data-indicator][data-clickable] {
+	cursor: pointer;
+}
+
+/* A page that refreshes itself is as it should be: a quiet word and a dot that
+ * beats, and the word alone once it is paused. */
+#indicators [data-indicator="poll-status"] {
+	background: none;
+	color: var(--faint);
+}
+
+#indicators [data-indicator="poll-status"]:hover {
+	background: var(--sunken);
+	color: var(--ink);
+}
+
+#indicators [data-indicator="poll-status"]::before {
+	content: "";
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--off);
+}
+
+#indicators [data-indicator="poll-status"][data-style="active"]::before {
+	background: var(--rule);
+	animation: beat 2.5s ease-in-out infinite;
+}
+
+@keyframes beat {
+	50% { opacity: .35; }
+}
+
+/* The sidebar: the filter, the menu, which alone scrolls, and the foot. */
+.sidebar {
+	position: sticky;
+	top: var(--header);
+	align-self: start;
+	display: flex;
+	flex-direction: column;
+	height: calc(100dvh - var(--header));
+	border-right: 1px solid var(--line);
+	background: var(--raised);
+}
+
+.menu-filter {
+	flex: none;
+	width: auto;
+	max-width: none;
+	margin: var(--space-3);
+	padding-left: 34px;
+	border-color: var(--line);
+	background: var(--well);
+	font-size: 14px;
+	letter-spacing: -0.006em;
+}
+
+.sidebar::before {
+	content: "";
+	position: absolute;
+	top: calc(var(--space-3) + (var(--field-height) - 16px) / 2);
+	left: 22px;
+	width: 16px;
+	height: 16px;
+	background: var(--faint);
+	mask: url(icons/search.svg) center / contain no-repeat;
+	pointer-events: none;
+}
+
+.mainmenu {
+	flex: 1;
+	min-height: 0;
+	padding: var(--space-1) var(--space-3) var(--space-4);
+	overflow-y: auto;
+	/* Scrolled to its end, the menu does not go on to scroll the page behind it. */
+	overscroll-behavior: contain;
+	scrollbar-width: thin;
+	scrollbar-color: var(--line) transparent;
+}
+
+.menu-group + .menu-group {
+	margin-top: 2px;
+}
+
+/* A group's title, and a first level that is a page itself: its glyph, its name
+ * and, where it folds, a chevron that turns as it opens. */
+.menu-group > :is(summary, a) {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: var(--field-height);
+	padding: 0 10px;
+	border-radius: var(--r);
+	color: var(--muted);
+	font-weight: 500;
+	list-style: none;
+	cursor: pointer;
+	transition: var(--motion);
+}
+
+.menu-group > summary::-webkit-details-marker {
+	display: none;
+}
+
+.menu-group > :is(summary, a):hover {
+	background: var(--sunken);
+	color: var(--ink);
+}
+
+.menu-group > :is(summary, a)::before {
+	content: "";
+	flex: none;
+	width: 18px;
+	height: 18px;
+	background: currentColor;
+	mask: var(--glyph, url(icons/generic.svg)) center / contain no-repeat;
+}
+
+.menu-group > summary::after {
+	content: "";
+	flex: none;
+	width: 14px;
+	height: 14px;
+	margin-left: auto;
+	background: var(--off);
+	mask: url(icons/chevron.svg) center / contain no-repeat;
+	transition: transform 140ms var(--ease);
+}
+
+.menu-group[open] > summary::after {
+	transform: rotate(90deg);
+}
+
+.menu-group:has([aria-current]) > summary {
+	color: var(--ink);
+	font-weight: 600;
+}
+
+.menu-group:has([aria-current]) > summary::before {
+	background: var(--accent);
+}
+
+.menu-group[data-group="status"] { --glyph: url(icons/menu-status.svg); }
+.menu-group[data-group="statistics"] { --glyph: url(icons/menu-statistics.svg); }
+.menu-group[data-group="system"] { --glyph: url(icons/menu-system.svg); }
+.menu-group[data-group="services"] { --glyph: url(icons/menu-services.svg); }
+.menu-group[data-group="network"] { --glyph: url(icons/menu-network.svg); }
+.menu-group[data-group="vpn"] { --glyph: url(icons/menu-vpn.svg); }
+
+/* A group's pages hang from a hairline under its glyph; the current one has the
+ * brand rule on it. */
+.menu-list {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	margin: 2px 0 var(--space-3) 18px;
+	padding-left: var(--space-2);
+	border-left: 1px solid var(--line);
+}
+
+.menu-list a {
+	position: relative;
+	padding: 6px 10px;
+	border-radius: var(--r);
+	color: var(--muted);
+	line-height: 1.4;
+}
+
+.menu-list a:hover {
+	background: var(--sunken);
+	color: var(--ink);
+}
+
+.menu-list a[aria-current] {
+	background: var(--accent-soft);
+	color: var(--accent);
+	font-weight: 600;
+}
+
+.menu-list a[aria-current]::before {
+	content: "";
+	position: absolute;
+	top: 6px;
+	bottom: 6px;
+	left: calc(-1 * var(--space-2) - 2px);
+	width: 3px;
+	border-radius: var(--r-pill);
+	background: var(--rule);
+}
+
+.mainmenu [hidden] {
+	display: none;
+}
+
+.sidebar-foot {
+	display: flex;
+	flex: none;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-2);
+	padding: var(--space-3) var(--space-4);
+	border-top: 1px solid var(--line);
+}
+
+.modes {
+	display: flex;
+	flex: 1 0 100%;
+	flex-wrap: wrap;
+	gap: var(--space-3);
+	font-size: 13px;
+}
+
+.modes a:not([aria-current]) {
+	color: var(--faint);
+}
+
+.segmented {
+	display: inline-flex;
+	gap: 2px;
+	padding: 2px;
+	border-radius: var(--r-pill);
+	background: var(--sunken);
+}
+
+.segmented button {
+	display: inline-grid;
+	place-items: center;
+	width: 34px;
+	height: 28px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--r-pill);
+	background: none;
+	color: var(--faint);
+	cursor: pointer;
+	transition: var(--motion);
+}
+
+.segmented .icon {
+	width: 16px;
+	height: 16px;
+}
+
+.segmented button:hover {
+	color: var(--ink);
+}
+
+.segmented button[aria-pressed="true"] {
+	background: var(--surface);
+	color: var(--accent);
+}
+
+.icon-btn {
+	display: inline-grid;
+	flex: none;
+	place-items: center;
+	width: 36px;
+	height: 36px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--r-pill);
+	background: none;
+	color: var(--muted);
+	cursor: pointer;
+	transition: var(--motion);
+}
+
+.icon-btn:hover {
+	background: var(--sunken);
+	color: var(--ink);
+}
+
+.logout:hover {
+	background: var(--crit-soft);
+	color: var(--crit);
+}
+
+/* The drawer's button, after .icon-btn so that this display wins; below 1200 pixels
+ * it shows. */
+.menu-toggle {
+	display: none;
+}
+
+.main {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
 }
 
 .container,
 #maincontent {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-6);
+	gap: var(--space-5);
 	width: 100%;
-	max-width: 1200px;
+	max-width: calc(var(--page) + 2 * var(--gutter));
 	margin: 0 auto;
-	padding: var(--space-5) var(--space-12) var(--space-16);
+	padding: var(--space-6) var(--gutter) var(--space-12);
 }
 
 #maincontent > #view {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-6);
+	gap: var(--space-5);
+}
+
+#view > hr {
+	width: 100%;
+	margin: 0;
+}
+
+#view > :is(.btn, .cbi-button) {
+	align-self: flex-start;
 }
 
 .footer {
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--space-2);
-	margin-top: auto;
-	padding: var(--space-5) var(--space-12) 28px;
-	border-top: 1px solid var(--line);
-	background: var(--surface);
+	width: 100%;
+	max-width: calc(var(--page) + 2 * var(--gutter));
+	margin: auto auto 0;
+	padding: 0 var(--gutter) var(--space-6);
 	color: var(--faint);
 	font-size: 12px;
 	letter-spacing: 0;
 }
 
 .footer a {
-	color: var(--muted);
+	color: var(--faint);
+}
+
+.footer a:hover {
+	color: var(--link-hover);
 }
 
 .scrim {

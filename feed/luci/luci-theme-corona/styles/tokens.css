@@ -1,10 +1,10 @@
 /*
- * luci-theme-corona (orbyt-theme D1 to D5): a header with the lockup, LuCI's
- * indicators and the light/dark switch, a sidebar of LuCI's menu, and the page's
- * sections as flat panels: white with a mint second ground in light, night navy in
- * dark, emerald as the one action color. Dark mode is LuCI's own
- * :root[data-darkmode="true"]. System fonts only: nothing loads from outside the
- * router.
+ * luci-theme-corona (orbyt-theme D1 to D5, web-redesign D1 to D3): a sidebar of
+ * LuCI's menu under the lockup, a header with the page's place and LuCI's
+ * indicators, and the page's sections as flat cards, a step lighter than the
+ * ground they lie on, in light as in dark; emerald as the one action color. Dark
+ * mode is LuCI's own :root[data-darkmode="true"]. System fonts only: nothing
+ * loads from outside the router.
  *
  * The rules that make LuCI's widgets work (dropdowns, tooltips, the modal, tab
  * panes, the file browser, tables stacked on phones) follow LuCI's bootstrap
@@ -15,25 +15,26 @@
  */
 
 /* The values are TouhouAsia's semantic layer (orbyt-theme D1): the ground, the
- * second ground of panels and the sidebar, the raised ground of fields and tiles,
- * a neutral tint, three inks, the accent, hairlines and the three tones. */
+ * cards' (web-redesign D1), the ground of the sidebar, of fields and of tiles in a
+ * card, a neutral tint, three inks, the accent, hairlines and the three tones. */
 :root {
-	--canvas: #ffffff;
-	--surface: #f0fdf4;
+	--canvas: #f5f8f7;
+	--surface: #ffffff;
 	--raised: #ffffff;
 	--sunken: #f1f5f9;
+	/* What a card holds apart: code, a tile, a chart. */
+	--well: #f8fafc;
 	--ink: #0f172a;
 	--muted: #334155;
 	--faint: #64748b;
 	/* A device that is down, a port without link, a signal gone. */
 	--off: #94a3b8;
 	--line: #e2e8f0;
-	--line-brand: #a7f3d0;
 	--line-strong: #64748b;
 	--outline: rgb(15 23 42 / .26);
 	--rule: #059669;
 	--focus: #047857;
-	--focus-gap: #ffffff;
+	--focus-gap: var(--surface);
 	/* The focus ring: a gap in the ground's color, then the focus color. */
 	--focus-ring: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--focus);
 	--selection: #a7f3d0;
@@ -73,14 +74,20 @@
 	--space-10: 40px;
 	--space-12: 48px;
 	--space-16: 64px;
-	/* Rectangles take 8 px; inline code 4 px; buttons, tags and rules are pills. */
+	/* Rectangles take 8 px, the cards that hold them 12; inline code 4 px; buttons,
+	 * tags and rules are pills. */
 	--r-sm: 4px;
 	--r: 8px;
+	--r-card: 12px;
 	--r-pill: 999px;
-	--header: 64px;
-	--sidebar: 256px;
-	--field-height: 40px;
-	--button-small: 32px;
+	--header: 56px;
+	--sidebar: 248px;
+	--page: 1200px;
+	--gutter: var(--space-8);
+	/* A field and a button; the small ones of a table. A finger gets 40 px
+	 * (narrow.css). */
+	--field-height: 36px;
+	--button-small: 30px;
 	/* Motion is color, background, border and ring only (orbyt-theme D1). */
 	--ease: cubic-bezier(.22, .61, .36, 1);
 	--slide: 220ms;
@@ -88,8 +95,8 @@
 		border-color 140ms var(--ease), box-shadow 140ms var(--ease);
 
 	/* bootstrap's names, which LuCI applications' own styles use. */
-	--background-color-high: var(--raised);
-	--background-color-medium: var(--surface);
+	--background-color-high: var(--surface);
+	--background-color-medium: var(--well);
 	--background-color-low: var(--sunken);
 	--text-color-highest: var(--ink);
 	--text-color-high: var(--ink);
@@ -129,16 +136,15 @@
 	--surface: #0b1d33;
 	--raised: #07182b;
 	--sunken: rgb(241 245 249 / .10);
+	--well: #07182b;
 	--ink: #f1f5f9;
 	--muted: #cbd5e1;
 	--faint: #94a3b8;
 	--off: #64748b;
 	--line: rgb(241 245 249 / .12);
-	--line-brand: rgb(100 255 218 / .16);
 	--outline: rgb(241 245 249 / .26);
 	--rule: #10b981;
 	--focus: #64ffda;
-	--focus-gap: #040d1a;
 	--selection: rgb(100 255 218 / .24);
 	--link-hover: #64ffda;
 	--accent: #10b981;

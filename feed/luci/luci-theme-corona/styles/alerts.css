@@ -37,6 +37,25 @@
 	margin: .25em 0;
 }
 
+/* The header's warnings (no password, recovery mode) stand on every page: a line
+ * of text with its button beside it, not a block over the page's own title. */
+#maincontent > .alert-message:has(> .right) {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	column-gap: var(--space-6);
+	padding: var(--space-2) var(--space-4);
+}
+
+#maincontent > .alert-message > .right {
+	grid-area: 1 / 2 / span 2;
+}
+
+#maincontent > .alert-message > h4 {
+	font-size: 14px;
+	letter-spacing: -0.006em;
+}
+
 .alert-message.warning {
 	--tone: var(--warn);
 	--tone-soft: var(--warn-soft);
@@ -112,25 +131,9 @@ a.label:hover {
 	color: var(--info);
 }
 
-/* A label that starts a cell starts where the column's text does: a state among
- * a table's values, alone or before what the page says of it. */
-.td > .label:first-child,
-.td > span:first-child > .label:first-child {
+/* A label that starts a cell or a value starts where its text would: a state,
+ * alone or before what the page says of it. */
+:is(.td, dd) > .label:first-child,
+:is(.td, dd) > span:first-child > .label:first-child {
 	margin-left: 0;
-}
-
-body[data-page="admin-status-overview"] .cbi-title .label {
-	cursor: pointer;
-	margin: 0;
-}
-
-/* The overview's switches for its sections: a section hidden shows its switch in
- * the neutral tone. */
-body[data-page="admin-status-overview"] .cbi-title .label.notice {
-	background: var(--sunken);
-	color: var(--faint);
-}
-
-body[data-page="admin-status-overview"] .cbi-title .label.notice:hover {
-	color: var(--muted);
 }

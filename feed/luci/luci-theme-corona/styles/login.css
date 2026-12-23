@@ -13,8 +13,8 @@
 	gap: var(--space-4);
 	width: min(400px, 100%);
 	padding: var(--space-8);
-	border: 1px solid var(--line-brand);
-	border-radius: var(--r);
+	border: 1px solid var(--line);
+	border-radius: var(--r-card);
 	background: var(--surface);
 }
 

@@ -6,17 +6,22 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: themes/luci-theme-corona/ucode/template/themes/corona/header.ut
+#: themes/luci-theme-corona/ucode/template/themes/corona/header.ut:86
 msgctxt "corona"
 msgid "Appearance"
 msgstr "外观"
 
-#: themes/luci-theme-corona/ucode/template/themes/corona/header.ut
+#: themes/luci-theme-corona/ucode/template/themes/corona/header.ut:75
+msgctxt "corona"
+msgid "Breadcrumb"
+msgstr "当前位置"
+
+#: themes/luci-theme-corona/ucode/template/themes/corona/header.ut:93
 msgctxt "corona"
 msgid "Dark"
 msgstr "深色"
 
-#: themes/luci-theme-corona/ucode/template/themes/corona/header.ut
+#: themes/luci-theme-corona/ucode/template/themes/corona/header.ut:90
 msgctxt "corona"
 msgid "Light"
 msgstr "浅色"
