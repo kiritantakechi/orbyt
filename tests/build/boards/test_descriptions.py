@@ -34,6 +34,7 @@ SEARCHED = (
     "config",
     "feed",
     "files",
+    "nix",
     "patches",
     "tests",
     "uboot",

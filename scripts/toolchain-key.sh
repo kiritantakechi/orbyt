@@ -44,9 +44,9 @@ subtarget=$(sed -n "s/^CONFIG_TARGET_${target}_\\([a-z0-9]*\\)=y\$/\\1/p" "${con
 definition=$(git -C "${tree}" rev-parse \
 	"HEAD:target/linux/${target}/Makefile" "HEAD:target/linux/${target}/${subtarget}/target.mk") ||
 	die "the configuration selects no target and subtarget of ${tree}: '${target}' '${subtarget}'"
-# Build environment fingerprint (flake.nix: buildInputsId): the store paths of the
-# host packages plus the build profile. Test and quality tooling are not part of
-# it, so adding them keeps the cached toolchain.
+# Build environment fingerprint (nix/build-tools.nix: inputsId): the store paths
+# of the host packages plus the build profile. Test and quality tooling are not
+# part of it, so adding them keeps the cached toolchain.
 environment=$(toolchain_environment)
 # The scripts that build and pack the archive decide what it holds, and so do the
 # library modules they load (module-boundaries D8).

@@ -11,7 +11,7 @@ use boards tree
 TOOLCHAIN_RECORD=orbyt-toolchain.json
 
 # toolchain_environment: the host environment the host side is built in, by its
-# fingerprint (flake.nix: buildInputsId), which CI's key and the toolchain's
+# fingerprint (nix/build-tools.nix: inputsId), which CI's key and the toolchain's
 # record name (nixpkgs-2605 D4).
 toolchain_environment() (
 	[ -n "${ORBYT_BUILD_INPUTS:-}" ] || die "ORBYT_BUILD_INPUTS is not set; run it through 'nix develop'"

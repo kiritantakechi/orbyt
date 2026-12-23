@@ -2,8 +2,8 @@
 
 Every patch the project carries or prepares is a file in the repository:
 - `patches/openwrt`, `patches/packages` and `patches/luci`: the series applied to the sources (`just patch`);
-- `patches/qemu`: QEMU's, built into the emulator (`flake.nix`);
-- `patches/pebble`: Pebble's, built into the tests' ACME server (`flake.nix`);
+- `patches/qemu`: QEMU's, built into the emulator (`nix/qemu.nix`);
+- `patches/pebble`: Pebble's, built into the tests' ACME server (`nix/pebble.nix`);
 - `feed/*/*/patches`: the feed packages' own, applied by OpenWrt as it builds them;
 - `docs/upstream`: prepared for upstream, not carried.
 
@@ -836,7 +836,7 @@ Patch: `patches/packages/0012-rust-install-rustc-s-LLVM-for-host-tools-that-link
 
 Problem: rust/host builds LLVM for rustc and keeps it to itself. A host tool that works on rustc's LLVM bitcode needs an LLVM that reads it: the same version, or a newer one.
 
-Why it matters here: bpf-linker links honk's eBPF programs, which rustc emits as bitcode. The host's other LLVM (`flake.nix`, for C BPF objects) is 21, older than Rust 1.100's 23, and a second LLVM of the right version would be a second toolchain to build and trust.
+Why it matters here: bpf-linker links honk's eBPF programs, which rustc emits as bitcode. The host's other LLVM (`nix/build-tools.nix`, for C BPF objects) follows nixpkgs, not Rust, and one older than rustc's cannot read rustc's bitcode.
 
 What the patch does: rust/host's dist adds Rust's `rust-dev` component, its LLVM with `llvm-config`, libraries and headers, and installs it under a prefix of its own, `RUST_LLVM_PREFIX` (`rust-values.mk`, `$(STAGING_DIR_HOSTPKG)/lib/llvm-rust`), so that `llvm-config` stays off other packages' PATH, where configure scripts would find it and link LLVM.
 
@@ -1310,7 +1310,7 @@ Problem: `sdhci-pci` takes the migration description of the sysbus SDHCI variant
 
 Why it matters here: since r4s-ab-rollback, the emulator boots the factory image from its boot disk, an SD card or an eMMC on `sdhci-pci`, and the tests return the machine to a `savevm` snapshot between every two tests.
 
-What the patch does: it gives `sdhci-pci` a description of its own: the PCI device state first, then the shared controller state. Its migration section is then named `sdhci-pci` rather than `sdhci`, so a stream from an earlier QEMU no longer loads into `sdhci-pci`; such a stream holds no PCI state, and its guest lost the card anyway. `flake.nix` builds the emulator's QEMU (aarch64 guests only) with it, and with every other patch in `patches/qemu/`.
+What the patch does: it gives `sdhci-pci` a description of its own: the PCI device state first, then the shared controller state. Its migration section is then named `sdhci-pci` rather than `sdhci`, so a stream from an earlier QEMU no longer loads into `sdhci-pci`; such a stream holds no PCI state, and its guest lost the card anyway. `nix/qemu.nix` builds the emulator's QEMU (aarch64 guests only) with it, and with every other patch in `patches/qemu/`.
 
 Verification log: 2026-09-29, QEMU 11.1.1 builds with the patch, and the emulation tests, which restore a snapshot between every two tests, pass with the SD card. 2026-10-26, QEMU 11.1.2 builds with it; its `sdhci-pci.c` still migrates no PCI state.
 
@@ -1324,7 +1324,7 @@ Problem: when an order names an identifier for which the account holds a valid a
 
 Why it matters here: the network sandbox runs Pebble with `PEBBLE_AUTHZREUSE=0`, so that every issuance is validated anew (`tests/orbyt_tests/sandbox/net.py`), and the certificate tests and the configuration push's secrets test wait for the DNS-01 challenge's record at the Cloudflare stand-in, with the ACME account kept between issuances. On 2026-12-01 two R6S runs each lost one test to an order that went without its challenge: run 46564410126 (`test_the_token_is_in_no_process_s_arguments`) and run 46600686051 (`test_secrets_on_the_device_are_root_s`); in both, Pebble's log shows the order finalized with no challenge answered.
 
-What the patch does: it compares with `>=`, so a new authorization is made in all but `PEBBLE_AUTHZREUSE` of 100 orders: none is reused at 0, and every one at 100, as before. `flake.nix` builds the tests' Pebble with it, and with every other patch in `patches/pebble/`.
+What the patch does: it compares with `>=`, so a new authorization is made in all but `PEBBLE_AUTHZREUSE` of 100 orders: none is reused at 0, and every one at 100, as before. `nix/pebble.nix` builds the tests' Pebble with it, and with every other patch in `patches/pebble/`.
 
 Verification log: 2026-12-01, Pebble 2.6.0 (nixos-26.05) builds with the patch, its own tests passing. With lego issuing one name 500 times on one account against Pebble (`PEBBLE_VA_ALWAYS_VALID=1`, `PEBBLE_AUTHZREUSE=0`), the stock Pebble reused an authorization 6 times and the patched one never; at 100 the patched one reused it for every order after the first (19 of 20), and at 50 for 48 of 100. Pebble's main branch still compares with `>`. 2026-12-12, Pebble 2.10.1 (nixos-26.11): the patch applies 20 lines lower and Pebble's own tests pass; its main branch (e06fce8, 2026-12-02) still compares with `>`.
 
