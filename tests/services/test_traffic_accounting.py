@@ -124,7 +124,7 @@ def _most_elsewhere(router: Router, address: str, before: dict[str, Count]) -> i
     return max((max(count.received, count.sent) for count in gained), default=0)
 
 
-@pytest.mark.proxy_backend(SING_BOX.name)
+@SING_BOX.alone
 @spec(
     CAPABILITY,
     "What the proxy takes counted for no other device",
@@ -140,7 +140,7 @@ def test_a_download_through_sing_box_is_its_device_s(counted: Online) -> None:
     assert _most_elsewhere(router, address, before) < size * ELSE
 
 
-@pytest.mark.proxy_backend(HONK.name)
+@HONK.alone
 @spec(
     CAPABILITY,
     "What the proxy takes counted for no other device",

@@ -31,7 +31,14 @@ if TYPE_CHECKING:
     from orbyt_tests.device.router import Router
     from orbyt_tests.services.backend import Backend
 
+# How long the backend may take to set up its datapath, and to follow a
+# device of the LAN side or a new WAN.
 PROXY_TIMEOUT = 120
+BIND_TIMEOUT = 60
+# The LAN side the proxy takes: honk binds the ports of a bridge with
+# it, sing-box takes the LAN side's devices by name, and its own traffic
+# by lo.
+LAN_SIDE = ("br-lan", "podman0", "tailscale0", "wg0")
 # The users of their own that lifelines (backend.LIFELINES) run as.
 LIFELINE_USERS = frozendict(
     {"ntpd": "ntp", "dnsmasq": "dnsmasq", "cloudflared": "cloudflared"}
@@ -46,6 +53,11 @@ LIFELINE_USERS = frozendict(
 # internet's HTTP server through the node rather than a public URL it
 # does not serve.
 PROXIED = (*PROXIED_TARGET, RELEASES[1])
+# A domain the rules send through the proxy: it keeps every new direct
+# UDP flow's route open until honk has seen the flow's first packet,
+# which waits in honk's queue meanwhile, as with any configuration that
+# routes by domain.
+PROXIED_DOMAIN = "example.org"
 # The proxy's model on the router (proxy-engine D2), the file the tests
 # write it to, its engine, and the backend the engine renders for
 # (/etc/config/orbyt-proxy, sing-box-backend D2).
@@ -77,6 +89,8 @@ def backend_under_test(environ: Mapping[str, str] = os.environ) -> Backend:
 
 
 BACKEND = backend_under_test()
+# The one a switch goes to, and back from.
+OTHER = next(backend for backend in BACKENDS.values() if backend is not BACKEND)
 
 
 def proxy_model(
@@ -308,3 +322,13 @@ def proxy_stop(router: Router) -> None:
     """Stop and disable the backend; return once it is gone."""
     router.run(f"{BACKEND.service} stop && {BACKEND.service} disable")
     wait_proxy_gone(router)
+
+
+def proxy_update(router: Router) -> str:
+    """Run the engine's hourly update now; return what it said."""
+    return router.run(f"{PROXY_ENGINE} update 2>&1")
+
+
+def proxy_use(router: Router, name: str) -> str:
+    """Switch the proxy to the backend ``name``; return what it said."""
+    return router.run(f"{PROXY_ENGINE} use {name} 2>&1")

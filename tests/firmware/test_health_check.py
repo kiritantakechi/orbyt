@@ -10,12 +10,7 @@ from typing import TYPE_CHECKING, cast
 from orbyt_tests import spec
 from orbyt_tests.device.ab import getenv, setenv, slot
 from orbyt_tests.device.modules import marked, module_requests
-from orbyt_tests.device.paths import (
-    HEALTH_CHECKS,
-    HEALTH_RESULT,
-    health_check,
-    scratch,
-)
+from orbyt_tests.device.paths import HEALTH_CHECKS, HEALTH_RESULT, health_check, scratch
 from orbyt_tests.device.router import BOOT_ID
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox.topology import WAN_DEVICE
