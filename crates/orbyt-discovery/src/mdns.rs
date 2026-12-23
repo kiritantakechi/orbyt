@@ -5,12 +5,12 @@
 //! records, answers queries, and says goodbye when it stops.
 
 mod dns;
+mod records;
+mod responder;
 
 use std::{
     io,
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
-    ops::Range,
-    time::{Duration, Instant},
 };
 
 use compio::{
@@ -21,13 +21,11 @@ use futures_channel::{mpsc, oneshot};
 use futures_util::{FutureExt, StreamExt, select_biased};
 use orbyt_daemon::OptionFutureExt as _;
 
-use self::dns::{Data, Message, Name, Question, Record, kind};
+use self::responder::Responder;
 use crate::{
     host::Host,
-    link::{self, Datagram, Link, Outgoing},
+    link::{self, Datagram, Link},
     net::{self, Interface},
-    random,
-    schedule::Schedule,
 };
 
 /// mDNS's port.
@@ -38,30 +36,6 @@ const GROUP_V4: Ipv4Addr = Ipv4Addr::new(224, 0, 0, 251);
 const GROUP_V6: Ipv6Addr = Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0, 0xfb);
 /// The hop limit of every mDNS message (RFC 6762 §11).
 const TTL: u32 = 255;
-/// The port the share listens on.
-const SMB_PORT: u16 = 445;
-
-/// How long records of the host's name are kept (RFC 6762 §10): A, AAAA
-/// and SRV.
-const HOST_TTL: u32 = 120;
-/// How long the other records are kept.
-const OTHER_TTL: u32 = 4500;
-/// The most a legacy unicast answer may give (RFC 6762 §6.7).
-const LEGACY_TTL: u32 = 10;
-
-/// How many probes go out, how far apart, before the names are taken.
-const PROBES: u32 = 3;
-const PROBE_INTERVAL: Duration = Duration::from_millis(250);
-/// How many announcements go out, how far apart.
-const ANNOUNCEMENTS: u32 = 2;
-const ANNOUNCEMENT_INTERVAL: Duration = Duration::from_secs(1);
-/// How long an answer of shared records waits, at random, so others'
-/// answers can suppress it (RFC 6762 §6).
-const SHARED_DELAY: Range<Duration> = Duration::from_millis(20)..Duration::from_millis(120);
-/// How soon a record is multicast again at the most (RFC 6762 §6).
-const REPEAT_LIMIT: Duration = Duration::from_secs(1);
-/// How many other names are tried before the responder gives up.
-const MAX_RENAMES: u32 = 32;
 /// How many datagrams wait for the loop.
 const QUEUE_CAPACITY: usize = 16;
 
@@ -103,26 +77,19 @@ pub(crate) async fn serve(
     drop(datagram_sender);
     let mut responder = Responder::new(host, &links);
     loop {
-        let due = [responder.next_step, responder.schedule.next_due()]
-            .into_iter()
-            .flatten()
-            .min();
         let event = select_biased! {
             _ = stop => Event::Stop,
             datagram = datagrams.next() => Event::Datagram(datagram),
-            () = due.map(sleep_until).or_pending().fuse() => Event::Timer,
+            () = responder.next_due().map(sleep_until).or_pending().fuse() => Event::Timer,
         };
         match event {
             Event::Stop => {
-                responder.goodbye().await;
+                responder.say_goodbye().await;
                 return Ok(());
             }
             Event::Datagram(Some(datagram)) => responder.receive(&datagram?),
             Event::Datagram(None) => return Err(io::Error::other("a socket's reader stopped")),
-            Event::Timer => {
-                responder.send_due().await;
-                responder.step().await?;
-            }
+            Event::Timer => responder.catch_up().await?,
         }
     }
 }
@@ -138,467 +105,4 @@ fn open_links(host: &Host, interface: &Interface) -> io::Result<Vec<Link>> {
         .flatten()
         .map(|group| Link::join(interface, SocketAddr::new(group, PORT), TTL))
         .collect()
-}
-
-/// Where the responder is with its names.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Phase {
-    /// Asking whether anyone has the names; this many probes went out.
-    Probing(u32),
-    /// The names are the responder's; this many announcements went out.
-    Announcing(u32),
-    /// Answering.
-    Running,
-}
-
-/// One of the responder's records.
-#[derive(Debug, Clone)]
-struct Owned {
-    record: Record,
-    /// When it was last multicast.
-    multicast: Option<Instant>,
-}
-
-/// The names the responder takes, and the records under them.
-#[derive(Debug)]
-struct Responder<'a> {
-    host: &'a Host,
-    links: &'a [Link],
-    /// How many times the host's name, and the service's, were renamed.
-    host_renames: u32,
-    service_renames: u32,
-    host_name: Name,
-    instance_name: Name,
-    records: Vec<Owned>,
-    phase: Phase,
-    next_step: Option<Instant>,
-    schedule: Schedule<Outgoing>,
-}
-
-impl<'a> Responder<'a> {
-    fn new(host: &'a Host, links: &'a [Link]) -> Self {
-        let mut responder = Self {
-            host,
-            links,
-            host_renames: 0,
-            service_renames: 0,
-            host_name: Name::new([]),
-            instance_name: Name::new([]),
-            records: Vec::new(),
-            phase: Phase::Probing(0),
-            next_step: None,
-            schedule: Schedule::default(),
-        };
-        responder.name();
-        responder
-    }
-
-    /// Takes the names the renames so far give, and starts probing them
-    /// after a random delay of up to one interval (RFC 6762 §8.1).
-    fn name(&mut self) {
-        let local = Name::new(["local"]);
-        let smb = Name::new(["_smb", "_tcp", "local"]);
-        let name = self.host.name.as_str();
-        self.host_name = local.child(&host_label(name, self.host_renames));
-        self.instance_name = smb.child(&instance_label(name, self.service_renames));
-        let unique = |name: &Name, ttl, data| Owned {
-            record: Record {
-                name: name.clone(),
-                flush: true,
-                ttl,
-                data,
-            },
-            multicast: None,
-        };
-        let shared = |name: Name, data| Owned {
-            record: Record {
-                name,
-                flush: false,
-                ttl: OTHER_TTL,
-                data,
-            },
-            multicast: None,
-        };
-        self.records = self
-            .host
-            .addresses
-            .iter()
-            .map(|address| {
-                let data = match address {
-                    IpAddr::V4(address) => Data::A(*address),
-                    IpAddr::V6(address) => Data::Aaaa(*address),
-                };
-                unique(&self.host_name, HOST_TTL, data)
-            })
-            .chain([
-                unique(
-                    &self.instance_name,
-                    HOST_TTL,
-                    Data::Srv {
-                        target: self.host_name.clone(),
-                        port: SMB_PORT,
-                    },
-                ),
-                // Nothing to say about the share: one empty string, the
-                // least a TXT record holds (RFC 6763 §6.1).
-                unique(&self.instance_name, OTHER_TTL, Data::Txt(vec![Vec::new()])),
-                shared(smb.clone(), Data::Ptr(self.instance_name.clone())),
-                shared(
-                    Name::new(["_services", "_dns-sd", "_udp", "local"]),
-                    Data::Ptr(smb),
-                ),
-            ])
-            .collect();
-        self.phase = Phase::Probing(0);
-        self.next_step = Some(Instant::now() + random::delay(Duration::ZERO..PROBE_INTERVAL));
-    }
-
-    /// Sends the answers that are due.
-    async fn send_due(&mut self) {
-        let now = Instant::now();
-        while let Some(outgoing) = self.schedule.pop_due(now) {
-            if let Some(link) = self.links.get(outgoing.link) {
-                link.send(outgoing.to, &outgoing.message).await;
-            }
-        }
-    }
-
-    /// Takes the names' next step when it is due: the next probe, or the
-    /// next announcement.
-    async fn step(&mut self) -> io::Result<()> {
-        let now = Instant::now();
-        if self.next_step.is_none_or(|step| step > now) {
-            return Ok(());
-        }
-        match self.phase {
-            Phase::Probing(sent) if sent < PROBES => {
-                self.multicast(&self.probe()).await;
-                self.phase = Phase::Probing(sent + 1);
-                self.next_step = Some(now + PROBE_INTERVAL);
-            }
-            Phase::Probing(_) => self.announce(now, 0).await,
-            Phase::Announcing(sent) => self.announce(now, sent).await,
-            Phase::Running => self.next_step = None,
-        }
-        if self.host_renames + self.service_renames > MAX_RENAMES {
-            return Err(io::Error::other("every name tried is taken on the LAN"));
-        }
-        Ok(())
-    }
-
-    /// Multicasts every record, after `sent` announcements of them, and
-    /// says when the next is due.
-    async fn announce(&mut self, now: Instant, sent: u32) {
-        if sent == 0 {
-            log::info!(
-                "announcing {} and {} to Apple devices",
-                self.host_name,
-                self.instance_name
-            );
-        }
-        self.records
-            .iter_mut()
-            .for_each(|owned| owned.multicast = Some(now));
-        let all: Vec<usize> = (0..self.records.len()).collect();
-        self.multicast(&self.response(&all, &[], None)).await;
-        let sent = sent + 1;
-        (self.phase, self.next_step) = if sent < ANNOUNCEMENTS {
-            (Phase::Announcing(sent), Some(now + ANNOUNCEMENT_INTERVAL))
-        } else {
-            (Phase::Running, None)
-        };
-    }
-
-    fn receive(&mut self, datagram: &Datagram) {
-        let Ok(message) = Message::read(&datagram.bytes) else {
-            return;
-        };
-        if message.is_response() {
-            self.check_conflicts(&message);
-        } else if !matches!(self.phase, Phase::Probing(_)) {
-            self.answer(&message, datagram);
-        }
-    }
-
-    /// Takes the next name when another host's response holds a record of
-    /// one of the responder's unique names and types that the responder
-    /// does not have (RFC 6762 §8.1 and §9).
-    fn check_conflicts(&mut self, message: &Message) {
-        let conflicts = |name: &Name| {
-            message
-                .answers
-                .iter()
-                .chain(&message.additionals)
-                .any(|theirs| {
-                    theirs.name == *name
-                        && self.records.iter().any(|ours| {
-                            ours.record.name == *name
-                                && ours.record.data.kind() == theirs.data.kind()
-                        })
-                        && !self.records.iter().any(|ours| {
-                            ours.record.name == *name && ours.record.data == theirs.data
-                        })
-                })
-        };
-        let host = conflicts(&self.host_name);
-        let instance = conflicts(&self.instance_name);
-        if host {
-            log::warn!("another host on the LAN is {}", self.host_name);
-            self.host_renames += 1;
-        }
-        if instance {
-            log::warn!("another service on the LAN is {}", self.instance_name);
-            self.service_renames += 1;
-        }
-        if host || instance {
-            self.name();
-        }
-    }
-
-    /// Answers `query`: unicast to a legacy resolver or a question that asks
-    /// for it, multicast otherwise, leaving out what the asker knows.
-    fn answer(&mut self, query: &Message, datagram: &Datagram) {
-        let legacy = datagram.from.port() != PORT;
-        let mut unicast = Vec::new();
-        let mut multicast = Vec::new();
-        for question in &query.questions {
-            for (index, owned) in self.records.iter().enumerate() {
-                if answers(question, &owned.record) && !known(query, &owned.record) {
-                    let answers = if legacy || question.unicast {
-                        &mut unicast
-                    } else {
-                        &mut multicast
-                    };
-                    if !answers.contains(&index) {
-                        answers.push(index);
-                    }
-                }
-            }
-        }
-        let now = Instant::now();
-        if !unicast.is_empty() {
-            let additionals = self.additionals(&unicast);
-            let message = self.response(&unicast, &additionals, legacy.then_some(query));
-            self.schedule_send(now, datagram.link, datagram.from, message);
-        }
-        multicast.retain(|&index| {
-            self.records
-                .get(index)
-                .and_then(|owned| owned.multicast)
-                .is_none_or(|last| now.duration_since(last) >= REPEAT_LIMIT)
-        });
-        if multicast.is_empty() {
-            return;
-        }
-        let shared = self.records_at(&multicast).any(|owned| !owned.record.flush);
-        let at = if shared {
-            now + random::delay(SHARED_DELAY)
-        } else {
-            now
-        };
-        for &index in &multicast {
-            if let Some(owned) = self.records.get_mut(index) {
-                owned.multicast = Some(at);
-            }
-        }
-        let additionals = self.additionals(&multicast);
-        let message = self.response(&multicast, &additionals, None);
-        if let Some(link) = self.links.get(datagram.link) {
-            self.schedule_send(at, datagram.link, link.group, message);
-        }
-    }
-
-    /// The records at `indices`.
-    fn records_at(&self, indices: &[usize]) -> impl Iterator<Item = &Owned> {
-        indices.iter().filter_map(|&index| self.records.get(index))
-    }
-
-    /// The records that go with `answers` (RFC 6763 §12): a service's SRV,
-    /// TXT and addresses with its PTR, the addresses with an SRV.
-    fn additionals(&self, answers: &[usize]) -> Vec<usize> {
-        let answered = |kind| {
-            self.records_at(answers)
-                .any(|owned| owned.record.data.kind() == kind)
-        };
-        let points_to_instance = self.records_at(answers).any(|owned| {
-            matches!(&owned.record.data, Data::Ptr(target) if *target == self.instance_name)
-        });
-        let wants_service = points_to_instance;
-        let wants_addresses = points_to_instance || answered(kind::SRV);
-        self.records
-            .iter()
-            .enumerate()
-            .filter(|(index, owned)| {
-                !answers.contains(index)
-                    && ((wants_service && owned.record.name == self.instance_name)
-                        || (wants_addresses && owned.record.name == self.host_name))
-            })
-            .map(|(index, _)| index)
-            .collect()
-    }
-
-    /// A response of `answers` and `additionals`; to a legacy resolver's
-    /// `query`, with its id and question and short lifetimes.
-    fn response(
-        &self,
-        answers: &[usize],
-        additionals: &[usize],
-        query: Option<&Message>,
-    ) -> Vec<u8> {
-        let records = |indices: &[usize]| {
-            self.records_at(indices)
-                .map(|owned| match query {
-                    Some(_) => Record {
-                        flush: false,
-                        ttl: owned.record.ttl.min(LEGACY_TTL),
-                        ..owned.record.clone()
-                    },
-                    None => owned.record.clone(),
-                })
-                .collect()
-        };
-        Message {
-            id: query.map_or(0, |query| query.id),
-            flags: dns::RESPONSE,
-            questions: query.map_or_else(Vec::new, |query| query.questions.clone()),
-            answers: records(answers),
-            authorities: Vec::new(),
-            additionals: records(additionals),
-        }
-        .write()
-    }
-
-    /// A probe of the unique names, its proposed records in the authority
-    /// section (RFC 6762 §8.1).
-    fn probe(&self) -> Vec<u8> {
-        let question = |name: &Name| Question {
-            name: name.clone(),
-            kind: kind::ANY,
-            unicast: true,
-        };
-        Message {
-            questions: vec![question(&self.host_name), question(&self.instance_name)],
-            authorities: self
-                .records
-                .iter()
-                .filter(|owned| owned.record.flush)
-                .map(|owned| owned.record.clone())
-                .collect(),
-            ..Message::default()
-        }
-        .write()
-    }
-
-    fn schedule_send(&mut self, at: Instant, link: usize, to: SocketAddr, message: Vec<u8>) {
-        let outgoing = Outgoing {
-            link,
-            to,
-            message: message.into(),
-        };
-        if !self.schedule.add(at, outgoing) {
-            log::debug!("too much to send: dropped an answer to {to}");
-        }
-    }
-
-    async fn multicast(&self, message: &[u8]) {
-        for link in self.links {
-            link.send(link.group, message).await;
-        }
-    }
-
-    /// Multicasts every record with a lifetime of 0, so caches drop them.
-    async fn goodbye(&mut self) {
-        if matches!(self.phase, Phase::Probing(_)) {
-            return;
-        }
-        self.records
-            .iter_mut()
-            .for_each(|owned| owned.record.ttl = 0);
-        let all: Vec<usize> = (0..self.records.len()).collect();
-        self.multicast(&self.response(&all, &[], None)).await;
-        log::info!("said goodbye to Apple devices");
-    }
-}
-
-/// Whether `record` answers `question`.
-fn answers(question: &Question, record: &Record) -> bool {
-    question.name == record.name
-        && (question.kind == kind::ANY || question.kind == record.data.kind())
-}
-
-/// Whether the asker of `query` knows `record` for at least half its life
-/// (RFC 6762 §7.1).
-fn known(query: &Message, record: &Record) -> bool {
-    query.answers.iter().any(|known| {
-        known.name == record.name && known.data == record.data && known.ttl >= record.ttl / 2
-    })
-}
-
-/// The host's label after `renames` renames: `name`, `name-2`, `name-3`…
-fn host_label(name: &str, renames: u32) -> String {
-    if renames == 0 {
-        return name.to_owned();
-    }
-    let suffix = format!("-{}", renames + 1);
-    let base = name.get(..63 - suffix.len()).unwrap_or(name);
-    format!("{base}{suffix}")
-}
-
-/// The service's label after `renames` renames: `Name`, `Name (2)`…
-fn instance_label(name: &str, renames: u32) -> String {
-    if renames == 0 {
-        name.to_owned()
-    } else {
-        format!("{name} ({})", renames + 1)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn renamed_labels_count_from_two() {
-        assert_eq!(host_label("orbyt", 0), "orbyt");
-        assert_eq!(host_label("orbyt", 1), "orbyt-2");
-        assert_eq!(host_label(&"a".repeat(63), 1).len(), 63);
-        assert_eq!(instance_label("Orbyt", 2), "Orbyt (3)");
-    }
-
-    #[test]
-    fn question_of_any_type_is_answered() {
-        let record = Record {
-            name: Name::new(["orbyt", "local"]),
-            flush: true,
-            ttl: HOST_TTL,
-            data: Data::A(Ipv4Addr::new(10, 0, 0, 1)),
-        };
-        let question = |kind| Question {
-            name: Name::new(["ORBYT", "local"]),
-            kind,
-            unicast: false,
-        };
-        assert!(answers(&question(kind::ANY), &record));
-        assert!(answers(&question(kind::A), &record));
-        assert!(!answers(&question(kind::AAAA), &record));
-    }
-
-    #[test]
-    fn answer_known_for_half_its_life_is_left_out() {
-        let record = Record {
-            name: Name::new(["_smb", "_tcp", "local"]),
-            flush: false,
-            ttl: OTHER_TTL,
-            data: Data::Ptr(Name::new(["Orbyt", "_smb", "_tcp", "local"])),
-        };
-        let query = |ttl| Message {
-            answers: vec![Record {
-                ttl,
-                ..record.clone()
-            }],
-            ..Message::default()
-        };
-        assert!(known(&query(OTHER_TTL / 2), &record));
-        assert!(!known(&query(OTHER_TTL / 2 - 1), &record));
-    }
 }

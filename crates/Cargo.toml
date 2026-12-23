@@ -1,7 +1,7 @@
 # Orbyt's own Rust daemons (rust-daemons D1). Built for the image by
 # feed/utils/orbyt-daemons with OpenWrt's Rust, and checked by `just check` and
-# `just unit-test` with the quality shell's (flake.nix): the older of the two is
-# the MSRV. docs/conventions.md has the rules.
+# `just unit-test` with the quality shell's (nix/quality-tools.nix): the older of
+# the two is the MSRV. docs/conventions.md has the rules.
 
 [workspace]
 resolver = "3"
