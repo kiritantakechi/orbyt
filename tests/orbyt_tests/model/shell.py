@@ -21,6 +21,17 @@ CORE = LIBRARY / "core.sh"
 SCRIPT = REPO_DIR / "scripts" / "test"
 
 
+def clean_environment(**env: str) -> dict[str, str]:
+    """Return this process's environment, without a work directory.
+
+    ``env`` is added to it.
+    """
+    environment = {
+        name: value for name, value in os.environ.items() if name != "ORBYT_WORKDIR"
+    }
+    return {**environment, **env}
+
+
 def library(
     modules: str,
     command: str,

@@ -1,0 +1,71 @@
+# A stage's build caches: the sources it downloads, one cache for every stage
+# (release-integrity D6), and what its compilers built, a cache of its own
+# (build-acceleration D6). A job restores both before it builds, and saves them
+# after, also when the build failed: off the default branch only within the
+# quota's room, so that main's caches stay (build-integrity D5), asked once for
+# what it saves together.
+name: Build caches
+description: Restore a stage's download and compiler caches, or save them.
+inputs:
+  stage:
+    description: The stage whose compiler cache it is, host or a board.
+    required: true
+  save:
+    description: Save the caches instead of restoring them.
+    default: "false"
+  downloads:
+    description: Save the download cache too, which holds every source of a board's build.
+    default: "false"
+  savers:
+    description: How many jobs save caches like these at the same time.
+    default: "1"
+runs:
+  using: composite
+  steps:
+    - id: downloads
+      shell: bash
+      run: nix develop .#build -c just download-key >> "$GITHUB_OUTPUT"
+
+    - id: compiler
+      shell: bash
+      env:
+        STAGE: ${{ inputs.stage }}
+      run: nix develop .#build -c just compiler-cache-key "$STAGE" >> "$GITHUB_OUTPUT"
+
+    - if: inputs.save != 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        key: ${{ steps.downloads.outputs.key }}
+        restore-keys: ${{ steps.downloads.outputs.prefix }}
+        path: ${{ env.ORBYT_WORKDIR }}/dl
+
+    - if: inputs.save != 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        key: ${{ steps.compiler.outputs.key }}
+        restore-keys: ${{ steps.compiler.outputs.prefix }}
+        path: ${{ env.ORBYT_WORKDIR }}/compiler-cache
+
+    - id: room
+      if: inputs.save == 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        ORBYT_CACHE_SAVERS: ${{ inputs.savers }}
+        DOWNLOADS: ${{ inputs.downloads == 'true' && format('{0}/dl', env.ORBYT_WORKDIR) || '' }}
+      run: >-
+        nix develop .#build -c just cache-room ${DOWNLOADS:+"$DOWNLOADS"}
+        "$ORBYT_WORKDIR/compiler-cache" >> "$GITHUB_OUTPUT"
+
+    - if: steps.room.outputs.save == 'true' && inputs.downloads == 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        key: ${{ steps.downloads.outputs.key }}
+        path: ${{ env.ORBYT_WORKDIR }}/dl
+
+    - if: steps.room.outputs.save == 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        key: ${{ steps.compiler.outputs.key }}
+        path: ${{ env.ORBYT_WORKDIR }}/compiler-cache

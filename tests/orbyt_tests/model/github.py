@@ -18,6 +18,7 @@ from orbyt_tests.model.repository import REPO_DIR
 
 if TYPE_CHECKING:
     import subprocess
+    from collections.abc import Mapping, Sequence
     from pathlib import Path
 
 SCRIPTS = REPO_DIR / "scripts"
@@ -66,14 +67,14 @@ class Repository:
         )
 
     def compared(
-        self, base: str, head: str, status: str, files: list[dict[str, str]]
+        self, base: str, head: str, status: str, files: Sequence[Mapping[str, str]]
     ) -> None:
         """Have the compare API find ``head`` ``status`` of ``base``.
 
         ``files`` are the files between them.
         """
         path = f"repos/{REPOSITORY}/compare/{base}...{head}"
-        self.changes[path] = {"status": status, "files": files}
+        self.changes[path] = {"status": status, "files": list(files)}
 
 
 def install(directory: Path, repository: Repository) -> Path:

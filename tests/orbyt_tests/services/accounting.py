@@ -43,6 +43,8 @@ SIZE = 8 * 1024 * 1024
 # IPv6 and TCP headers on a segment of some 1 400, and iperf3's control
 # connection. Twice the payload, or the other direction's, is far off.
 HEADERS = 0.08
+# The largest share of a transfer's size that other traffic may come to.
+ELSE = 0.5
 
 
 @dataclass(frozen=True, slots=True)

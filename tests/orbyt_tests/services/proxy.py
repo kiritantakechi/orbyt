@@ -10,6 +10,8 @@ import os
 import shlex
 from typing import TYPE_CHECKING
 
+import pytest
+
 from orbyt_tests.device.paths import scratch
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox.internet import RELEASES
@@ -68,8 +70,7 @@ PROXY_SELECTION = "orbyt-proxy.proxy.backend"
 # The model's own node: the socks5 exit.
 PROXY_EXIT = f"socks5://{PROXY[0]}:{PROXY_PORT}#exit"
 BACKENDS = frozendict({backend.name: backend for backend in (SING_BOX, HONK)})
-# The variable that names the backend under test: CI's proxy suite runs
-# the proxy's tests against honk, every other suite against sing-box.
+# The variable that names the backend under test (a suite's backend).
 BACKEND_ENV = "ORBYT_PROXY_BACKEND"
 
 
@@ -89,6 +90,9 @@ def backend_under_test(environ: Mapping[str, str] = os.environ) -> Backend:
 
 
 BACKEND = backend_under_test()
+# Marks a test, or a module, that runs against each backend in turn: in
+# every suite, whichever its backend is (tests/suites.toml).
+EACH_BACKEND = pytest.mark.proxy_backend(*BACKENDS)
 # The one a switch goes to, and back from.
 OTHER = next(backend for backend in BACKENDS.values() if backend is not BACKEND)
 
@@ -278,6 +282,13 @@ def proxy_start(router: Router, model: str = PROXY_MODEL) -> None:
         f" && {PROXY_ENGINE} render"
         f" && {BACKEND.service} enable && {BACKEND.service} restart"
     )
+    wait_proxy(router, replacing=running)
+
+
+def proxy_restart(router: Router) -> None:
+    """Restart the backend; return once its new process serves."""
+    running = proxy_pid(router)
+    router.run(f"{BACKEND.service} restart")
     wait_proxy(router, replacing=running)
 
 

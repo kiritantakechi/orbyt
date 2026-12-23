@@ -26,6 +26,9 @@ MOUNT = "/mnt/data"
 # upper layer.
 BOOT_DISK = f"/overlay/upper{MOUNT}"
 SUBVOLUMES = ("containers", "downloads", "shares", "logs")
+# The subvolumes whose snapshots orbyt-snap keeps, and where.
+SNAPSHOTTED = ("containers", "shares")
+SNAPSHOTS = f"{MOUNT}/.snapshots"
 # Sparse: only what the router writes takes space on the runner.
 SIZE = 8 << 30
 PLUG_TIMEOUT = 60

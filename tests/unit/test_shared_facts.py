@@ -5,15 +5,18 @@ again where it is read; each copy is bound to its source here
 (firmware-hygiene D5, D7).
 """
 
-import os
 import re
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from orbyt_tests.device.ab import BOOT_LIMIT
+from orbyt_tests.model.builds import openwrt_tree
 from orbyt_tests.model.image import SLOT_PARTITIONS
 from orbyt_tests.model.repository import FEED_DIR, REPO_DIR
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 AB = FEED_DIR / "utils" / "orbyt-ab" / "files"
 AB_CONFIG = AB / "etc" / "config" / "orbyt-ab"
@@ -170,7 +173,7 @@ def test_ci_leaves_out_the_kmods_the_kernel_cannot_build() -> None:
     # A kmod whose symbol config/kernel.config leaves out has no module
     # to package: ci.seed excludes exactly those from "every kmod"
     # (firmware-hygiene D7).
-    tree = Path(os.environ["ORBYT_WORKDIR"]) / "openwrt"
+    tree = openwrt_tree()
     left_out = set(
         re.findall(
             r"^# (CONFIG_\w+) is not set$",

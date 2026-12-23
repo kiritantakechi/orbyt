@@ -1,0 +1,250 @@
+"""network/proxy-engine: the proxy's model, its subscriptions and nodes.
+
+The engine, orbyt-proxy, reads the test model, in one file or two, and
+refuses one it cannot take. It fetches a subscription
+(``services.subscription``) and renders the backend's configuration
+(proxy.BACKEND) from the model with the subscription's nodes.
+``orbyt-proxy use`` switches the proxy from the backend under test to
+the other and back.
+"""
+
+import json
+import re
+import shlex
+from typing import TYPE_CHECKING
+
+from orbyt_tests import spec
+from orbyt_tests.model.poll import until
+from orbyt_tests.sandbox import subscriptions
+from orbyt_tests.sandbox.internet import RELEASES
+from orbyt_tests.sandbox.topology import PROXIED_TARGET, PROXY
+from orbyt_tests.services.honk import HONK
+from orbyt_tests.services.proxy import (
+    BACKEND,
+    EACH_BACKEND,
+    OTHER,
+    PROXIED,
+    PROXY_ENGINE,
+    PROXY_EXIT,
+    PROXY_MODEL,
+    PROXY_MODEL_FILE,
+    PROXY_SELECTION,
+    PROXY_TIMEOUT,
+    proxy_model,
+    proxy_pid,
+    proxy_rendered,
+    proxy_update,
+    proxy_use,
+    wait_proxy,
+)
+from orbyt_tests.services.proxy_api import PROXY_API
+from orbyt_tests.services.subscription import (
+    NODE,
+    SUBSCRIPTION,
+    SUBSCRIPTION_CACHE,
+    UNDIALABLE,
+)
+from orbyt_tests.services.targets import is_proxied, wait_proxied
+
+if TYPE_CHECKING:
+    from orbyt_tests.services.online import Online
+
+pytestmark = EACH_BACKEND
+
+CAPABILITY = "network/proxy-engine"
+# The engine's hourly update.
+HOURLY_UPDATE = f"17 * * * * {PROXY_ENGINE} --syslog update"
+# A key the model does not know, in its table of general settings; a
+# model that routes to a group it does not declare.
+UNKNOWN_KEY = "lan_interface"
+UNKNOWN_KEY_MODEL = PROXY_MODEL.replace(
+    "[general]\n", f'[general]\n{UNKNOWN_KEY} = "br-lan"\n', 1
+)
+MISSING_GROUP = "no-such-group"
+REFUSED_MODEL = PROXY_MODEL.replace('to = "proxy"', f'to = "{MISSING_GROUP}"', 1)
+# The outbounds of sing-box's that dial no node: its groups, direct and
+# block.
+SING_BOX_NOT_NODES = frozenset({"selector", "urltest", "direct", "block"})
+
+
+def _dialed(online: Online) -> set[str]:
+    """Return the nodes the backend's configuration dials, by name."""
+    rendered = online.router.run(f"cat {BACKEND.rendered}")
+    if BACKEND is HONK:
+        return set(re.findall(r"^\s*'([^']+)': '[a-z0-9]+://", rendered, re.MULTILINE))
+    return {
+        outbound["tag"]
+        for outbound in json.loads(rendered)["outbounds"]
+        if outbound["type"] not in SING_BOX_NOT_NODES
+    }
+
+
+@spec(CAPABILITY, "Subscriptions fetched direct", "A subscription at a proxied address")
+def test_a_subscription_is_fetched_direct(subscribed: Online) -> None:
+    online = subscribed
+    root = online.network.layout.releases
+    assert RELEASES[1] in PROXIED
+    said = proxy_update(online.router)
+    # From the router's WAN address, not the proxy node's, though the
+    # rules send the stand-in's address through the proxy.
+    assert subscriptions.fetched_from(root, SUBSCRIPTION) == [online.wan_address], said
+    assert NODE in _dialed(online), said
+    wait_proxied(online)
+
+
+@spec(CAPABILITY, "Subscriptions fetched when due", "An update within the interval")
+def test_a_subscription_is_fetched_once_an_interval(subscribed: Online) -> None:
+    online = subscribed
+    root = online.network.layout.releases
+    proxy_update(online.router)
+    proxy_update(online.router)
+    assert len(subscriptions.fetched_from(root, SUBSCRIPTION)) == 1
+    # The update runs every hour, from root's crontab.
+    assert HOURLY_UPDATE in online.router.run("cat /etc/crontabs/root").splitlines()
+
+
+@spec(CAPABILITY, "A failed fetch keeps the last good copy", "A subscription gone")
+def test_a_failed_fetch_keeps_the_nodes(subscribed: Online) -> None:
+    online = subscribed
+    router = online.router
+    proxy_update(online.router)
+    wait_proxied(online)
+    rendered = router.run(f"sha256sum {BACKEND.rendered}")
+    subscriptions.withdraw(online.network.layout.releases, SUBSCRIPTION)
+    said = router.run(f"{PROXY_ENGINE} fetch --all 2>&1; echo status=$?")
+    assert said.endswith("status=1"), said
+    assert "HTTP status 404" in said, said
+    assert "its last good copy stays" in said, said
+    # The copy holds the provider's credentials for its nodes: root's
+    # alone, in a directory of root's alone.
+    copy = f"{SUBSCRIPTION_CACHE}/{SUBSCRIPTION}.links"
+    assert router.listed(copy) == ("-rw-------", "0", "0")
+    assert router.run(f"ls -ldn {SUBSCRIPTION_CACHE}").split()[:1] == ["drwx------"]
+    proxy_update(online.router)
+    assert router.run(f"sha256sum {BACKEND.rendered}") == rendered
+    assert is_proxied(online)
+
+
+@spec(
+    CAPABILITY,
+    "Nodes the backend cannot dial left out, named",
+    "A subscription with a node the backend does not dial",
+)
+def test_a_node_the_backend_does_not_dial_is_named(subscribed: Online) -> None:
+    online = subscribed
+    said = proxy_update(online.router)
+    assert "left out" in said, said
+    assert UNDIALABLE in said, said
+    assert UNDIALABLE not in online.router.run(f"cat {BACKEND.rendered}")
+    assert _dialed(online) == {NODE}
+
+
+@spec(CAPABILITY, "One model for the proxy", "A model in two files")
+def test_a_model_in_two_files_is_one(proxy: Online) -> None:
+    # The rules in one file, the node and the API's token in another.
+    rules = proxy_model(nodes=())
+    secrets = f"[[node]]\nlink = {json.dumps(PROXY_EXIT)}\n{PROXY_API}"
+    files = {"10-rules.toml": rules, "20-secrets.toml": secrets}
+    whole = proxy_rendered(proxy.router, PROXY_MODEL + PROXY_API)
+    assert proxy_rendered(proxy.router, files) == whole
+    # A value set in both is refused, naming the second.
+    twice = {**files, "30-again.toml": '[general]\nlog_level = "info"\n'}
+    said = proxy.router.run(
+        "dir=$(mktemp -d) && umask 077"
+        + "".join(
+            f' && printf %s {shlex.quote(text)} >"$dir/{name}"'
+            for name, text in twice.items()
+        )
+        + f' && {PROXY_ENGINE} --model "$dir" check 2>&1; echo status=$?; rm -rf "$dir"'
+    )
+    assert said.endswith("status=1"), said
+    assert "general.log_level is set again in" in said, said
+    assert "30-again.toml" in said, said
+
+
+@spec(CAPABILITY, "One model for the proxy", "A key the model does not know")
+def test_an_unknown_key_is_refused(proxy_restored: Online) -> None:
+    router = proxy_restored.router
+    rendered = router.run(f"sha256sum {BACKEND.rendered}")
+    said = router.run(
+        f"umask 077 && printf %s {shlex.quote(UNKNOWN_KEY_MODEL)} >{PROXY_MODEL_FILE}"
+        f" && {PROXY_ENGINE} render 2>&1; echo status=$?"
+    )
+    assert said.endswith("status=1"), said
+    assert f"{PROXY_MODEL_FILE} is no part of a model" in said, said
+    assert f"unknown field `{UNKNOWN_KEY}`" in said, said
+    assert router.run(f"sha256sum {BACKEND.rendered}") == rendered
+
+
+@spec(
+    CAPABILITY,
+    "The backend's configuration rendered from the model",
+    "A model that does not render",
+)
+def test_a_model_that_does_not_render_leaves_the_last(proxy_restored: Online) -> None:
+    online = proxy_restored
+    router = online.router
+    rendered = router.run(f"sha256sum {BACKEND.rendered}")
+    running = proxy_pid(router)
+    router.run(
+        f"umask 077 && printf %s {shlex.quote(REFUSED_MODEL)} >{PROXY_MODEL_FILE}"
+        f" && {BACKEND.service} restart"
+    )
+    wait_proxy(router, replacing=running)
+    assert router.run(f"sha256sum {BACKEND.rendered}") == rendered
+    assert router.has_logged("the proxy's model does not render", by=BACKEND.name)
+    assert router.has_logged(f'"{MISSING_GROUP}" is no group', by="orbyt-proxy")
+    assert online.client().probe("tcp", PROXIED_TARGET[0])["address"] == PROXY[0]
+
+
+@spec(CAPABILITY, "One backend at a time", "Switch the backend")
+def test_switching_the_backend_moves_the_proxy(proxy_restored: Online) -> None:
+    online = proxy_restored
+    router = online.router
+    running = proxy_pid(router)
+    said = proxy_use(online.router, OTHER.name)
+    try:
+        assert router.run(f"uci get {PROXY_SELECTION}") == OTHER.name, said
+        # The backend that ran is stopped and disabled, its datapath
+        # gone, and the other runs from the same model.
+        assert router.returncode(f"{BACKEND.service} enabled") != 0, said
+        assert router.returncode(BACKEND.left) != 0, said
+        assert router.returncode(f"{OTHER.service} enabled") == 0, said
+        until(
+            lambda: router.returncode(f"{OTHER.service} holds") == 0,
+            timeout=PROXY_TIMEOUT,
+            what=f"{OTHER.name} holding the proxy's traffic",
+        )
+        wait_proxied(online)
+        # A backend not selected refuses to start, saying why.
+        router.run(f"{BACKEND.service} start")
+        assert router.has_logged(
+            f"the proxy's backend is {OTHER.name}: {BACKEND.name} does not start",
+            by=BACKEND.name,
+        )
+        assert not proxy_pid(router)
+    finally:
+        said = proxy_use(online.router, BACKEND.name)
+    wait_proxy(router, replacing=running)
+    assert router.run(f"uci get {PROXY_SELECTION}") == BACKEND.name, said
+    assert router.returncode(f"{OTHER.service} enabled") != 0, said
+    assert router.returncode(OTHER.left) != 0, said
+
+
+@spec(
+    CAPABILITY,
+    "One backend at a time",
+    "Switch to a backend the model does not render for",
+)
+def test_a_switch_the_model_refuses_changes_nothing(proxy_restored: Online) -> None:
+    router = proxy_restored.router
+    running = proxy_pid(router)
+    router.run(
+        f"umask 077 && printf %s {shlex.quote(REFUSED_MODEL)} >{PROXY_MODEL_FILE}"
+    )
+    said = router.run(f"{PROXY_ENGINE} use {OTHER.name} 2>&1; echo status=$?")
+    assert said.endswith("status=1"), said
+    assert f'"{MISSING_GROUP}" is no group' in said, said
+    assert router.run(f"uci get {PROXY_SELECTION}") == BACKEND.name
+    assert proxy_pid(router) == running
+    assert router.returncode(f"{OTHER.service} enabled") != 0

@@ -1,0 +1,193 @@
+# The host stage of a run, what every board's jobs after it share
+# (clear-structure D1): the boards and the test suites it runs over, the tests'
+# emulator, and the tools and every toolchain, board-neutral: the cross
+# toolchain, and Go's and Rust's on it (build-acceleration D2). build.yml and
+# ubsan.yml call it.
+name: host
+
+on:
+  workflow_call:
+    inputs:
+      profile:
+        description: The profile the run builds; its toolchain is ci's for every one CI builds (config/profiles).
+        type: string
+        required: true
+    outputs:
+      boards:
+        description: The boards, a JSON list of ids (boards/).
+        value: ${{ jobs.plan.outputs.boards }}
+      suites:
+        description: The system test suites, a JSON list of names (tests/suites.toml).
+        value: ${{ jobs.plan.outputs.suites }}
+      emulator:
+        description: The cache key of the tests' emulator.
+        value: ${{ jobs.emulator.outputs.key }}
+      toolchain:
+        description: The cache key of the toolchain's archive.
+        value: ${{ jobs.toolchain.outputs.key }}
+      publish:
+        description: Whether the artifact `toolchain` holds an archive the registry lacks.
+        value: ${{ jobs.toolchain.outputs.publish }}
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    name: plan
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    outputs:
+      boards: ${{ steps.plan.outputs.boards }}
+      suites: ${{ steps.plan.outputs.suites }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/nix
+
+      - name: Boards and suites
+        id: plan
+        run: |
+          boards=$(nix develop .#quality -c just boards)
+          suites=$(nix develop .#quality -c just suites)
+          printf '%s\n' "boards=$boards" "suites=$suites" >> "$GITHUB_OUTPUT"
+
+  # The patched QEMU and Pebble, which no binary cache holds: built here when
+  # their inputs changed, and taken by every job that emulates, which then
+  # builds neither (tooling-hygiene D3).
+  emulator:
+    name: emulator
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/nix
+
+      - name: Emulator key
+        id: key
+        run: nix develop .#quality -c just emulator-key >> "$GITHUB_OUTPUT"
+
+      - name: Emulator built before
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: ${{ steps.key.outputs.key }}
+          path: ${{ runner.temp }}/emulator
+          lookup-only: true
+
+      - name: Build emulator
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: nix develop .#quality -c just emulator-pack "$RUNNER_TEMP/emulator"
+
+      - name: Save emulator
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: ${{ steps.key.outputs.key }}
+          path: ${{ runner.temp }}/emulator
+
+  # Cached by the inputs that affect it, and kept in the registry by main's
+  # runs (toolchain-registry D1): built only when neither holds it.
+  toolchain:
+    name: toolchain
+    runs-on: ubuntu-26.04
+    timeout-minutes: 330
+    permissions:
+      contents: read
+      # cache-room reads the repository's cache usage.
+      actions: read
+      # toolchain-pull reads the attestation of the registry's archive.
+      attestations: read
+    env:
+      ORBYT_PROFILE: ${{ inputs.profile }}
+      ORBYT_WORKDIR: /mnt/orbyt
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+      publish: ${{ steps.publish.outcome == 'success' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/nix
+        with:
+          prepare-runner: true
+
+      - name: Fetch and patch sources
+        run: nix develop .#build -c just fetch patch
+
+      - name: Toolchain key
+        id: key
+        run: nix develop .#build -c just toolchain-key "$ORBYT_PROFILE" >> "$GITHUB_OUTPUT"
+
+      - name: Toolchain built before
+        id: toolchain
+        uses: ./.github/actions/toolchain
+        with:
+          key: ${{ steps.key.outputs.key }}
+
+      - name: Restore build caches
+        id: caches
+        if: steps.toolchain.outputs.cached != 'true' && steps.toolchain.outputs.published != 'true'
+        uses: ./.github/actions/build-caches
+        with:
+          stage: host
+
+      - name: Build tools and toolchains
+        if: steps.caches.outcome == 'success'
+        env:
+          # The stage's own cache: it keeps what this build used.
+          ORBYT_COMPILER_CACHE_TRIM: 1
+        run: |
+          nix develop .#build -c just toolchain-build "$ORBYT_PROFILE"
+          nix develop .#build -c just toolchain-pack "$ORBYT_WORKDIR/toolchain-cache.tar.zst"
+
+      # Built or from the registry, for this run's firmware jobs, which
+      # restore it or fail: saved whatever room the quota leaves.
+      - name: Save toolchain
+        if: steps.toolchain.outputs.cached != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: ${{ steps.key.outputs.key }}
+          path: ${{ env.ORBYT_WORKDIR }}/toolchain-cache.tar.zst
+
+      # On main, a toolchain the registry lacks, built here or restored from
+      # the cache, goes to the job that publishes it (toolchain-registry D1).
+      - name: Registry holds the toolchain
+        id: held
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.toolchain.outputs.published != 'true'
+        env:
+          KEY: ${{ steps.key.outputs.key }}
+        run: nix develop .#quality -c just toolchain-held "$KEY" >> "$GITHUB_OUTPUT"
+
+      - name: Toolchain to publish
+        id: publish
+        if: steps.held.outputs.held == 'false'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: toolchain
+          path: ${{ env.ORBYT_WORKDIR }}/toolchain-cache.tar.zst
+          if-no-files-found: error
+          # zstd's already; kept for the publishing job alone.
+          compression-level: 0
+          retention-days: 1
+
+      # The compiler cache alone: a board's jobs save the downloads, which here
+      # lack the target's sources.
+      - name: Save compiler cache
+        if: always() && steps.caches.outcome == 'success'
+        uses: ./.github/actions/build-caches
+        with:
+          stage: host
+          save: true

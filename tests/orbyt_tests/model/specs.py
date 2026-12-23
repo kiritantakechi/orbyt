@@ -147,15 +147,19 @@ def load_scenarios(openspec_dir: Path) -> list[Scenario]:
 
 
 def capability_of_module(module: Path) -> str | None:
-    """Map ``<domain>/test_<name>.py`` to ``<domain>/<name>``.
+    """Return the capability a test module is of, by its place.
 
-    Underscores in the name become hyphens.
+    That is ``<domain>/<name>`` for ``<domain>/test_<name>.py``, and for
+    each ``<domain>/<name>/test_<topic>.py``. Underscores in the name
+    become hyphens.
     """
-    match module.parts:
-        case (domain, filename) if filename.startswith("test_") and filename.endswith(
-            ".py"
-        ):
-            name = filename.removeprefix("test_").removesuffix(".py")
-            return f"{domain}/{name.replace('_', '-')}"
+    if not module.match("test_*.py"):
+        return None
+    match module.with_suffix("").parts:
+        case (domain, test):
+            name = test.removeprefix("test_")
+        case (domain, name, _):
+            pass
         case _:
             return None
+    return f"{domain}/{name.replace('_', '-')}"

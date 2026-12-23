@@ -36,6 +36,7 @@ from orbyt_tests.services.honk import HONK, HONK_LAN_L2
 from orbyt_tests.services.hooks import hooks
 from orbyt_tests.services.proxy import (
     BACKEND,
+    EACH_BACKEND,
     PROXY_MODEL,
     PROXY_TIMEOUT,
     proxy_pid,
@@ -80,7 +81,7 @@ def _resolve(online: Online, name: str, **options: str) -> dict[str, object]:
     )
 
 
-pytestmark = pytest.mark.usefixtures("internet_zone")
+pytestmark = [EACH_BACKEND, pytest.mark.usefixtures("internet_zone")]
 
 
 @pytest.fixture(scope="module", autouse=True)
