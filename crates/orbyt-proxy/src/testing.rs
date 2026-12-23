@@ -58,3 +58,20 @@ pub(crate) fn parse(texts: &[&str]) -> Result<Model, ModelError> {
 pub(crate) fn model(text: &str) -> Model {
     parse(&[text]).unwrap()
 }
+
+/// What is wrong with the model of `text` and a DNS server.
+pub(crate) fn refused(text: &str) -> String {
+    match parse(&[text, DNS]) {
+        Ok(model) => panic!("{text:?} was taken: {model:?}"),
+        Err(error) => error.to_string(),
+    }
+}
+
+/// Fails unless the model of each text and a DNS server is refused with
+/// what goes with it.
+pub(crate) fn assert_refused(cases: &[(&str, &str)]) {
+    for (text, said) in cases {
+        let error = refused(text);
+        assert!(error.contains(said), "{text:?}: {error}");
+    }
+}

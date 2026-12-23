@@ -5,6 +5,9 @@
 //! session's id as `ubus_rpc_session`; a terminal answers only the session
 //! that opened it.
 
+mod methods;
+mod terminals;
+
 use std::{collections::HashMap, ffi::OsString, io, path::PathBuf, pin::pin, time::Duration};
 
 use compio::time::timeout;
@@ -12,10 +15,14 @@ use futures_channel::mpsc;
 use futures_util::{FutureExt, SinkExt, StreamExt, future, select_biased};
 use orbyt_daemon::{Random, Stop};
 
+use self::{
+    methods::{METHODS, command, owner, size},
+    terminals::{Terminal, Terminals},
+};
 use crate::{
     pty::Size,
-    session::{self, Command, Ended, Handle},
-    ubus::{self, ArgType, Bus, BusError, Incoming, Invocation, Method, Status, Table, Value},
+    session::{self, Command, Ended},
+    ubus::{self, Bus, BusError, Incoming, Invocation, Status, Table, Value},
 };
 
 /// The object callers call, and the prefix of each terminal's object.
@@ -24,45 +31,11 @@ pub(crate) const OBJECT: &str = "orbyt.terminal";
 /// How many terminals run at once.
 const MAX_TERMINALS: usize = 8;
 
-/// The most bytes one call of `input` carries.
-const MAX_INPUT: usize = 64 * 1024;
-
 /// How long the terminals have to end once the daemon is asked to stop.
 const STOP_LIMIT: Duration = Duration::from_secs(5);
 
 /// How many ended sessions wait to be forgotten.
 const ENDED_CAPACITY: usize = MAX_TERMINALS;
-
-/// The argument uhttpd adds to every call: the caller's LuCI session.
-const SESSION_ARG: &str = "ubus_rpc_session";
-
-/// The methods of [`OBJECT`].
-const METHODS: &[Method] = &[
-    Method {
-        name: "open",
-        args: &[("rows", ArgType::Int32), ("cols", ArgType::Int32)],
-    },
-    Method {
-        name: "input",
-        args: &[("id", ArgType::String), ("data", ArgType::String)],
-    },
-    Method {
-        name: "resize",
-        args: &[
-            ("id", ArgType::String),
-            ("rows", ArgType::Int32),
-            ("cols", ArgType::Int32),
-        ],
-    },
-    Method {
-        name: "ack",
-        args: &[("id", ArgType::String), ("end", ArgType::Int64)],
-    },
-    Method {
-        name: "close",
-        args: &[("id", ArgType::String)],
-    },
-];
 
 /// What the daemon serves.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -109,62 +82,6 @@ pub(crate) async fn serve(config: &Config) -> Result<(), ServeError> {
     let outcome = server.run(stop).await;
     server.stop().await;
     outcome
-}
-
-/// A terminal, as the server knows it.
-#[derive(Debug)]
-struct Terminal {
-    /// The LuCI session that opened it.
-    owner: Option<String>,
-    handle: Handle,
-}
-
-/// The open terminals, by id and by object, the two kept in step.
-#[derive(Debug, Default)]
-struct Terminals {
-    by_id: HashMap<String, Terminal>,
-    /// The id of each terminal's object.
-    ids: HashMap<u32, String>,
-}
-
-impl Terminals {
-    fn len(&self) -> usize {
-        self.by_id.len()
-    }
-
-    fn is_empty(&self) -> bool {
-        self.by_id.is_empty()
-    }
-
-    fn insert(&mut self, id: String, object: u32, terminal: Terminal) {
-        self.ids.insert(object, id.clone());
-        self.by_id.insert(id, terminal);
-    }
-
-    fn by_id_mut(&mut self, id: &str) -> Option<&mut Terminal> {
-        self.by_id.get_mut(id)
-    }
-
-    fn by_object_mut(&mut self, object: u32) -> Option<&mut Terminal> {
-        self.ids.get(&object).and_then(|id| self.by_id.get_mut(id))
-    }
-
-    fn values_mut(&mut self) -> impl Iterator<Item = &mut Terminal> {
-        self.by_id.values_mut()
-    }
-
-    /// Removes the terminal of `object`, once its session has ended, and
-    /// waits for the session's task to finish.
-    async fn forget(&mut self, object: u32) {
-        if let Some(terminal) = self
-            .ids
-            .remove(&object)
-            .and_then(|id| self.by_id.remove(&id))
-        {
-            // Telling the server was the session's last act.
-            _ = terminal.handle.task.await;
-        }
-    }
 }
 
 /// A terminal whose object ubusd is adding.
@@ -398,44 +315,6 @@ impl Server<'_> {
         if timeout(STOP_LIMIT, all_ended).await.is_err() {
             log::warn!("{} terminals did not end in time", self.terminals.len());
         }
-    }
-}
-
-/// The LuCI session a call came from, as uhttpd added it.
-fn owner(args: &Table) -> Option<&str> {
-    args.get(SESSION_ARG).and_then(Value::as_str)
-}
-
-/// The size a call asks for.
-fn size(args: &Table) -> Option<Size> {
-    let count = |name| args.get(name).and_then(Value::as_integer);
-    Size::new(count("rows")?, count("cols")?)
-}
-
-/// The command a call of a terminal's method asks for, with the call when
-/// the server answers it; or the call back with the status it gets.
-fn command(call: Invocation) -> Result<(Command, Option<Invocation>), (Invocation, Status)> {
-    let command = match call.method.as_str() {
-        "input" => match call.args.get("data").and_then(Value::as_str) {
-            Some(data) if data.len() <= MAX_INPUT => {
-                let data = data.as_bytes().to_vec();
-                return Ok((Command::Input { data, call }, None));
-            }
-            Some(_) | None => None,
-        },
-        "resize" => size(&call.args).map(Command::Resize),
-        "ack" => call
-            .args
-            .get("end")
-            .and_then(Value::as_integer)
-            .and_then(|end| u64::try_from(end).ok())
-            .map(Command::Ack),
-        "close" => Some(Command::Close),
-        _ => return Err((call, Status::MethodNotFound)),
-    };
-    match command {
-        Some(command) => Ok((command, Some(call))),
-        None => Err((call, Status::InvalidArgument)),
     }
 }
 

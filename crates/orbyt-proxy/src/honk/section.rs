@@ -57,6 +57,12 @@ impl Section {
     pub(super) const fn is_empty(&self) -> bool {
         self.lines.is_empty()
     }
+
+    /// What is in the section, line by line, without the indents.
+    #[cfg(test)]
+    pub(super) fn unindented(&self) -> Vec<&str> {
+        self.lines.iter().map(|line| line.trim_start()).collect()
+    }
 }
 
 impl fmt::Display for Section {

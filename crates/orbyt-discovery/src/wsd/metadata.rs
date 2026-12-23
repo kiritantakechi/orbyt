@@ -11,7 +11,7 @@ use compio::{
     time::timeout,
 };
 
-use super::soap::{self, Endpoint, Kind};
+use super::soap::{Endpoint, Kind, Request};
 use crate::random;
 
 /// The most a request may hold, headers and body; Windows's is under 1 KiB.
@@ -49,7 +49,7 @@ fn respond(endpoint: &Endpoint, path: &str, body: &[u8]) -> Vec<u8> {
     if path.trim_start_matches('/') != endpoint.uuid {
         return status(404, "Not Found");
     }
-    let request = std::str::from_utf8(body).ok().and_then(soap::read);
+    let request = std::str::from_utf8(body).ok().and_then(Request::read);
     let Some(request) = request.filter(|request| request.kind == Kind::Get) else {
         return status(400, "Bad Request");
     };
@@ -57,7 +57,7 @@ fn respond(endpoint: &Endpoint, path: &str, body: &[u8]) -> Vec<u8> {
         return status(500, "Internal Server Error");
     };
     log::debug!("answered a metadata request");
-    let xml = soap::get_response(endpoint, &request, &message_id);
+    let xml = endpoint.get_response(&request, &message_id);
     let mut response = format!(
         "HTTP/1.1 200 OK\r\nContent-Type: application/soap+xml\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         xml.len()
