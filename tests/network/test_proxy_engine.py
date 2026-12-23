@@ -354,6 +354,25 @@ def _shown(router: Router) -> JSONObject:
     return page_answer(router, LUCI_ORBYT_PROXY, "status")
 
 
+def _shown_holding(router: Router) -> JSONObject:
+    """Return what the proxy's page shows once the backend holds.
+
+    A reload, as after an update, has sing-box build its datapath anew,
+    and the page shows it starting for the seconds that takes.
+    """
+
+    def holding() -> JSONObject | None:
+        shown = _shown(router)
+        return shown if shown["holds"] else None
+
+    return until(
+        holding,
+        timeout=PROXY_TIMEOUT,
+        what=f"the page showing {BACKEND.name} holding the proxy's traffic",
+        notes=lambda: [json.dumps(_shown(router), indent=2)],
+    )
+
+
 def _service(router: Router, backend: str) -> JSONObject:
     """Return what the proxy's page shows of ``backend``'s service."""
     return next(
@@ -382,14 +401,13 @@ def test_the_page_shows_the_proxy(subscribed: Online) -> None:
     router = online.router
     proxy_start(router, MODEL + NATIVE_API)
     _update(online)
-    shown = _shown(router)
+    shown = _shown_holding(router)
     assert shown["engine"] is True, shown
     assert shown["backend"] == BACKEND.name, shown
     assert {
         service["name"]: (service["installed"], service["enabled"], service["running"])
         for service in shown["backends"]
     } == {BACKEND.name: (True, True, True), OTHER.name: (True, False, False)}
-    assert shown["holds"] is True, shown
     assert shown["busy"] is False, shown
     # The subscription as the update left it, and the node each backend
     # leaves out.
@@ -503,11 +521,7 @@ def test_the_page_runs_the_proxy_s_service(proxy_restored: Online) -> None:
     assert _shown(router)["holds"] is False
     assert _acted(router, "start") == {"ok": True}
     wait_proxy(router)
-    until(
-        lambda: _shown(router)["holds"],
-        timeout=PROXY_TIMEOUT,
-        what=f"the page showing {BACKEND.name} holding the proxy's traffic",
-    )
+    _shown_holding(router)
     # Start at boot, off and on again.
     assert page_answer(router, LUCI_ORBYT_PROXY, "disable") == {"ok": True}
     assert router.returncode(f"{BACKEND.service} enabled") != 0
