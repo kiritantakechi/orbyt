@@ -1,8 +1,9 @@
 {#
-	luci-theme-corona: the page's shell (orbyt-theme D2): the
-	header with the lockup, LuCI's indicators and the light/dark switch, the sidebar,
-	filled by menu-corona.js, the page's place, and #maincontent. A blank page (the
-	login) gets none of it. Licensed under the Apache License 2.0, as LuCI.
+	luci-theme-corona: the page's shell (web-redesign D2): the lockup over the
+	sidebar, which holds the menu's filter, the menu, filled by menu-corona.js, and
+	at its foot the light/dark switch and logout; beside it the page's place and
+	LuCI's indicators over #maincontent. A blank page (the login) gets none of it.
+	Licensed under the Apache License 2.0, as LuCI.
 -#}
 
 {%
@@ -64,33 +65,40 @@
 
 	<body class="lang_{{ dispatcher.lang }}" data-page="{{ entityencode(join('-', length(ctx.request_path) ? ctx.request_path : ctx.path), true) }}">
 		{% if (!blank_page): %}
+		<a class="skip" href="#maincontent">{{ _('Skip to content') }}</a>
 		<div class="shell">
 			<header class="topbar">
 				<button class="icon-btn menu-toggle" id="menu-toggle" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="{{ _('Menu') }}">
-					<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+					<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
 				</button>
 				{% include('themes/corona/lockup', { link: true }) %}
-				<div class="spacer"></div>
+				<nav class="crumbs" id="crumbs" aria-label="{{ _('Breadcrumb', 'corona') }}"></nav>
 				<div id="indicators"></div>
-				{# Bare strings are luci-base's, in all its languages. luci-base has no
-					plain Light, Dark or Appearance, so these come from the theme's own
-					catalog (po/), under the context corona. #}
-				<div class="segmented" id="theme-switch" role="group" aria-label="{{ _('Appearance', 'corona') }}">
-					<button type="button" data-choice="auto">{{ _('Automatic') }}</button>
-					<button type="button" data-choice="light">{{ _('Light', 'corona') }}</button>
-					<button type="button" data-choice="dark">{{ _('Dark', 'corona') }}</button>
-				</div>
 			</header>
 
 			<aside class="sidebar" id="sidebar" aria-label="{{ _('Menu') }}">
-				<nav id="mainmenu" class="mainmenu"></nav>
-				<div class="sidebar-foot"></div>
+				<input class="menu-filter" id="menu-filter" type="search" placeholder="{{ _('Search') }}" aria-label="{{ _('Search') }}" aria-controls="mainmenu" autocomplete="off" spellcheck="false">
+				<nav class="mainmenu" id="mainmenu"></nav>
+				<div class="sidebar-foot" id="sidebar-foot">
+					{# Bare strings are luci-base's, in all its languages. luci-base has no
+						plain Light, Dark or Appearance, so these come from the theme's own
+						catalog (po/), under the context corona. #}
+					<div class="segmented" id="theme-switch" role="group" aria-label="{{ _('Appearance', 'corona') }}">
+						<button type="button" data-choice="auto" title="{{ _('Automatic') }}" aria-label="{{ _('Automatic') }}">
+							<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20h7"/></svg>
+						</button>
+						<button type="button" data-choice="light" title="{{ _('Light', 'corona') }}" aria-label="{{ _('Light', 'corona') }}">
+							<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21M5.6 5.6l1.1 1.1M17.3 17.3l1.1 1.1M18.4 5.6l-1.1 1.1M6.7 17.3l-1.1 1.1"/></svg>
+						</button>
+						<button type="button" data-choice="dark" title="{{ _('Dark', 'corona') }}" aria-label="{{ _('Dark', 'corona') }}">
+							<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.2A8.2 8.2 0 1 1 9.8 4a6.6 6.6 0 0 0 10.2 10.2z"/></svg>
+						</button>
+					</div>
+				</div>
 			</aside>
 			<div class="scrim" id="scrim"></div>
 
 			<div class="main">
-				<nav class="crumbs" id="crumbs" aria-label="{{ _('Navigation') }}"></nav>
-
 				<div id="maincontent" class="container">
 					{% if (getuid() == 0 && getspnam('root')?.pwdp === ''): %}
 						<div class="alert-message warning">

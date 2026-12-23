@@ -17,7 +17,7 @@ reason = "bootstrap's top-bar submenus, which the sidebar's groups replace"
 
 [[class]]
 class = "dropdown-toggle"
-reason = "bootstrap's top-bar submenu arrows; the sidebar's groups are always open"
+reason = "bootstrap's top-bar submenu arrows; the sidebar's groups fold as <details>"
 
 [[class]]
 class = "menu-dropdown"

@@ -75,60 +75,102 @@
 	font-weight: 600;
 }
 
-.ifacebadge > *,
-.ifacebadge.large > * {
+.ifacebadge > * {
 	margin: 0 .125em;
 }
 
-.ifacebadge.large,
-.network-status-table .ifacebox-body .ifacebadge {
-	display: flex;
+.ifacebadge.large {
 	flex: 1;
 	min-width: 220px;
 	margin: .125em;
 	padding: .35em .5em;
 }
 
-.ifacebadge.large {
-	display: inline-flex;
-}
-
+/* The overview's upstreams and radios: tiles side by side, each its name with a dot
+ * for its state, its facts in two columns, and its devices under a line at the
+ * foot, which the tiles of a row share. */
 .network-status-table {
-	display: flex;
-	flex-wrap: wrap;
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
 	gap: var(--space-3);
 }
 
 .network-status-table .ifacebox {
-	flex-grow: 1;
+	gap: var(--space-3);
 	margin: 0;
+	padding: var(--space-4);
+	text-align: left;
+	white-space: normal;
+	overflow: visible;
+}
+
+.network-status-table .ifacebox .ifacebox-head {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--ink);
+}
+
+.network-status-table .ifacebox-head::before {
+	content: "";
+	flex: none;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--outline);
+}
+
+.network-status-table .ifacebox-head.active::before {
+	background: var(--accent);
 }
 
 .network-status-table .ifacebox-body {
 	display: flex;
+	flex: 1;
 	flex-direction: column;
-	height: 100%;
-	text-align: left;
-}
-
-.network-status-table .ifacebox-body > * {
-	margin: .25em;
+	gap: var(--space-3);
+	padding: 0;
 }
 
 .network-status-table .ifacebox-body > span {
-	flex: 10 10 auto;
-	height: 100%;
+	display: grid;
+	flex: 1;
+	grid-template-columns: max-content minmax(0, 1fr);
+	align-content: start;
+	gap: var(--space-1) var(--space-4);
+	overflow-wrap: anywhere;
+}
+
+.network-status-table .ifacebox-body > span > .nowrap {
+	display: contents;
+	white-space: normal;
+}
+
+.network-status-table .ifacebox-body > span > br {
+	display: none;
 }
 
 .network-status-table .ifacebox-body > div {
 	display: flex;
 	flex-wrap: wrap;
-	margin: -.125em;
+	gap: var(--space-2) var(--space-4);
+	padding-top: var(--space-3);
+	border-top: 1px solid var(--line);
 }
 
-.network-status-table .ifacebox-body .ifacebadge > span {
-	overflow: hidden;
-	text-overflow: ellipsis;
+.network-status-table .ifacebox-body .ifacebadge {
+	gap: var(--space-2);
+	padding: 0;
+	border: 0;
+	background: none;
+}
+
+.network-status-table .ifacebadge img {
+	width: 20px;
+	height: 20px;
 }
 
 #dsl_status_table .ifacebox-body span > strong {

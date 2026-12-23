@@ -39,7 +39,7 @@ button,
 	justify-content: center;
 	gap: 6px;
 	min-height: var(--field-height);
-	padding: 0 var(--space-5);
+	padding: 0 var(--space-4);
 	border: 1px solid var(--btn-line);
 	border-radius: var(--r-pill);
 	background: var(--btn-fill);
@@ -65,12 +65,13 @@ button,
 	background: var(--accent-soft);
 }
 
-/* Primary: the page's apply, and whatever LuCI marks important. */
+/* Primary: the page's apply, and whatever LuCI marks important. In a table's rows
+ * LuCI marks so what each row offers, and there it stays a secondary button. */
 .btn.primary,
 .btn.success,
 .btn.important,
 .cbi-button.important,
-.cbi-button-apply {
+.cbi-button-apply:not(.td *) {
 	--on-color: var(--accent-ink);
 	--btn-line: var(--accent);
 	--btn-fill: var(--accent);
@@ -90,7 +91,7 @@ button,
 	--btn-on-hover: var(--accent);
 }
 
-/* Danger: the danger ink, no fill until hovered. */
+/* Danger: the secondary's outline around the danger ink. */
 .cbi-button-negative,
 .cbi-section-remove .cbi-button,
 .cbi-button-reset,
@@ -98,9 +99,9 @@ button,
 .btn.danger,
 .btn.error {
 	--on-color: var(--crit);
-	--btn-line: transparent;
+	--btn-line: var(--outline);
 	--btn-fill: transparent;
-	--btn-line-hover: transparent;
+	--btn-line-hover: var(--crit);
 	--btn-fill-hover: var(--crit-soft);
 	--btn-on-hover: var(--crit);
 }
@@ -125,7 +126,7 @@ button,
 }
 
 /* Disabled: the label greys and the frame steps back onto the neutral fill; a
- * button without a frame (ghost, danger) keeps none. Never faded. */
+ * button without a frame (ghost) keeps none. Never faded. */
 :is(.btn, .cbi-button):is(.disabled, [disabled]) {
 	--on-color: var(--faint);
 	--btn-line: transparent;
@@ -137,8 +138,7 @@ button,
 	cursor: not-allowed;
 }
 
-:is(.btn.ghost, .cbi-button-link, .cbi-button-negative:not(.important), .cbi-section-remove .cbi-button,
-	.cbi-button-reset, .cbi-button-remove, .btn.danger, .btn.error):is(.disabled, [disabled]) {
+:is(.btn.ghost, .cbi-button-link):is(.disabled, [disabled]) {
 	--btn-fill: transparent;
 	--btn-fill-hover: transparent;
 }
@@ -150,12 +150,12 @@ button,
 	letter-spacing: -0.009em;
 }
 
-/* Small buttons, and every button inside a table, are 32 px. */
+/* Small buttons, and every button inside a table. */
 .btn.small,
 .table .td .btn,
 .table .td .cbi-button {
 	min-height: var(--button-small);
-	padding: 0 var(--space-4);
+	padding: 0 var(--space-3);
 	font-size: 13px;
 }
 

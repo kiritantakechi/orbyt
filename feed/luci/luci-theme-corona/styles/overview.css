@@ -1,0 +1,111 @@
+/* The overview (web-redesign D3): LuCI's sections, each named by the include that
+ * fills it, as rows of cards. The cards of a row are of one height, and one alone
+ * in its row fills it, so the edges meet whichever sections a router has. */
+[data-page="admin-status-overview"] {
+	#maincontent > #view {
+		flex-flow: row wrap;
+	}
+
+	.cbi-section {
+		flex: 1 1 100%;
+	}
+
+	/* Two to a row where each has the room of a phone's page. */
+	:is([data-include="memory"], [data-include="storage"], [data-include="ports"], [data-include="qosify"]) {
+		--fact: 180px;
+
+		flex-basis: 40%;
+		min-width: min(100%, 320px);
+	}
+
+	/* The connections, a meter as wide as the tiles above it. */
+	[data-include="network"] {
+		--fact: 100%;
+	}
+
+	/* What the router is and holds, how it is connected, then the tables. */
+	:is([data-include="ports"], [data-include="qosify"]) { order: 1; }
+	.cbi-section:has(.table-titles) { order: 2; }
+
+	/* The switch that hides a section: a quiet word at the end of the title's line. */
+	.cbi-title h3 {
+		flex: 1;
+	}
+
+	.cbi-title .label {
+		margin: 0 -10px 0 0;
+		background: none;
+		color: var(--faint);
+		cursor: pointer;
+	}
+
+	.cbi-title .label:hover {
+		background: var(--sunken);
+		color: var(--ink);
+	}
+
+	/* A section's parts under one another, each heading with what it is over. */
+	.cbi-title + div > :not(style) + * {
+		margin-top: var(--space-4);
+	}
+
+	.cbi-title + div > h3 {
+		font-size: 14px;
+	}
+
+	.cbi-title + div > * + h3 {
+		margin-top: var(--space-6);
+	}
+
+	/* The leases' tables end in the same two columns, and those line up. */
+	.cbi-section-actions {
+		width: 110px;
+		white-space: nowrap;
+	}
+
+	:is(.leases, .leases6) :is(.th, .td):nth-last-child(2) {
+		width: 120px;
+		white-space: nowrap;
+	}
+
+	/* Names over their values, as many side by side as fit, as the facts of
+	 * luci-lib-page's pages. */
+	.table:not(:has(.table-titles)) {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--fact, 280px)), 1fr));
+		gap: 14px var(--space-6);
+
+		.tr,
+		.td {
+			display: block;
+			width: auto;
+			padding: 0;
+			border: 0;
+		}
+
+		.td:first-child {
+			color: var(--muted);
+			font-size: 12px;
+		}
+	}
+
+	/* A fact of several pairs takes the line. */
+	.tr:has(.nowrap > strong) {
+		grid-column: 1 / -1;
+	}
+
+	/* The ports share the card's width evenly, whatever size LuCI gives each. */
+	[data-include="ports"] div:has(> .ifacebox) {
+		gap: var(--space-3);
+		margin: 0 !important;
+	}
+
+	[data-include="ports"] .ifacebox {
+		max-width: none !important;
+		margin: 0 !important;
+	}
+
+	[data-include="ports"] .ifacebox-body > .cbi-tooltip-container {
+		text-align: center !important;
+	}
+}
