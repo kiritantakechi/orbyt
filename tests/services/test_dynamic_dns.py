@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
     from orbyt_tests.device.router import Router
-    from orbyt_tests.services.datapath import Online
+    from orbyt_tests.services.online import Online
 
 CAPABILITY = "services/dynamic-dns"
 SERVICES = "uci -q show ddns | sed -n 's/^ddns\\.\\([^.=]*\\)=service$/\\1/p'"

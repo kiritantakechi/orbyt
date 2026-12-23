@@ -33,17 +33,16 @@ from orbyt_tests.sandbox import cloudflare, cloudflare_edge
 from orbyt_tests.sandbox.isp import LOGIN
 from orbyt_tests.services import certs, ddns, tunnel
 from orbyt_tests.services.config import TIME_ZONE, ConfigRepository
-from orbyt_tests.services.datapath import (
+from orbyt_tests.services.proxy import (
     BACKEND,
     BACKENDS,
-    NATIVE_API,
-    NATIVE_API_TOKEN,
     PROXY_MODEL,
     PROXY_MODEL_DIR,
     PROXY_MODEL_FILE,
     proxy_pid,
     wait_proxy,
 )
+from orbyt_tests.services.proxy_api import PROXY_API, PROXY_API_TOKEN
 from orbyt_tests.services.vpn import HEADSCALE_URL, clear, key_pair, preauth_key
 
 if TYPE_CHECKING:
@@ -51,7 +50,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from orbyt_tests.device.router import Router
-    from orbyt_tests.services.datapath import Online
+    from orbyt_tests.services.online import Online
 
 CAPABILITY = "ops/config-push"
 SHARE_USER = frozendict({"name": "pushed", "password": "pushed-secret-1"})
@@ -750,7 +749,7 @@ def _refused_key(pushed: Pushed, section: str, line: str) -> None:
     Assert that the push refuses it, naming the key the model does not
     know and its file.
     """
-    model = PROXY_MODEL + NATIVE_API
+    model = PROXY_MODEL + PROXY_API
     header = f"[{section}]\n"
     assert header in model, section
     result = _refused(pushed, model.replace(header, f"{header}{line}\n", 1))
@@ -793,8 +792,8 @@ def test_the_native_api_writes_no_configuration(pushed: Pushed) -> None:
     "Native API with a blank token",
 )
 def test_the_native_api_takes_no_blank_token(pushed: Pushed) -> None:
-    model = (PROXY_MODEL + NATIVE_API).replace(
-        f'secret = "{NATIVE_API_TOKEN}"', 'secret = " "'
+    model = (PROXY_MODEL + PROXY_API).replace(
+        f'secret = "{PROXY_API_TOKEN}"', 'secret = " "'
     )
     result = _refused(pushed, model)
     assert "api.secret" in result.stderr, result.stderr

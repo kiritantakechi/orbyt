@@ -2,7 +2,7 @@
 
 The emulator tests run with the proxy on, so every component holds its
 hooks: on pppoe-wan einat first on tcx, then qosify and the WAN programs
-of the proxy's backend (datapath.BACKEND), if it has any, in the order
+of the proxy's backend (proxy.BACKEND), if it has any, in the order
 they attached; on br-lan the backend's programs, if any, alone. honk has
 programs on both, sing-box on neither.
 """
@@ -18,28 +18,27 @@ import pytest
 from orbyt_tests import spec
 from orbyt_tests.model.poll import until
 from orbyt_tests.model.repository import REPO_DIR
-from orbyt_tests.sandbox.net import DIRECT_TARGET, WAN_DEVICE
-from orbyt_tests.sandbox.netprobe import BIG, HTTP_PORT
+from orbyt_tests.sandbox.netprobe import HTTP_PORT
+from orbyt_tests.sandbox.netprobe.server import BIG
+from orbyt_tests.sandbox.topology import DIRECT_TARGET, WAN_DEVICE
 from orbyt_tests.services import qos
-from orbyt_tests.services.datapath import (
-    BACKEND,
+from orbyt_tests.services.hooks import (
     EINAT,
     QOSIFY,
     QOSIFY_CLSACT,
     WAN,
     hooks,
-    proxy_pid,
     tc_programs,
-    wait_proxy,
     wan_holds,
 )
+from orbyt_tests.services.proxy import BACKEND, proxy_pid, wait_proxy
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
     from orbyt_tests.device.router import Router
-    from orbyt_tests.services.datapath import Online
+    from orbyt_tests.services.online import Online
 
 CAPABILITY = "network/tc-hook-order"
 MARKS_CHECK = REPO_DIR / "scripts" / "marks.sh"

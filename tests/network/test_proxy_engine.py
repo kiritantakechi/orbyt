@@ -4,7 +4,7 @@ The engine, orbyt-proxy, reads the test model, in one file or two, and
 refuses one it cannot take. It fetches a subscription that the emulated
 internet's HTTPS stand-in serves (orbyt_tests.sandbox.subscriptions)
 from an address the test model sends through the proxy, and renders the
-backend's configuration (datapath.BACKEND) from the model with the
+backend's configuration (proxy.BACKEND) from the model with the
 subscription's nodes: the socks5 exit, under the provider's name for it,
 and a node neither backend dials. ``orbyt-proxy use`` switches the
 proxy from the backend under test to the other and back. The proxy's
@@ -27,16 +27,12 @@ from orbyt_tests.device.paths import scratch
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox import subscriptions
 from orbyt_tests.sandbox.internet import RELEASES
-from orbyt_tests.sandbox.net import PROXIED_TARGET, PROXY, PROXY_PORT
-from orbyt_tests.services.datapath import (
+from orbyt_tests.sandbox.topology import PROXIED_TARGET, PROXY, PROXY_PORT
+from orbyt_tests.services.honk import HONK
+from orbyt_tests.services.proxy import (
     BACKEND,
     BACKENDS,
-    HONK,
-    NATIVE_API,
-    NATIVE_API_PORT,
-    NATIVE_API_TOKEN,
     PROXIED,
-    PROXIED_HOST,
     PROXY_ENGINE,
     PROXY_EXIT,
     PROXY_MODEL,
@@ -50,13 +46,19 @@ from orbyt_tests.services.datapath import (
     wait_proxy,
     wait_proxy_gone,
 )
+from orbyt_tests.services.proxy_api import (
+    PROXIED_HOST,
+    PROXY_API,
+    PROXY_API_PORT,
+    PROXY_API_TOKEN,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
 
     from orbyt_tests.device.router import Router
     from orbyt_tests.model.data import JSONObject
-    from orbyt_tests.services.datapath import Online
+    from orbyt_tests.services.online import Online
 
 CAPABILITY = "network/proxy-engine"
 SUBSCRIPTION = "provider"
@@ -233,9 +235,9 @@ def test_a_node_the_backend_does_not_dial_is_named(subscribed: Online) -> None:
 def test_a_model_in_two_files_is_one(proxy: Online) -> None:
     # The rules in one file, the node and the API's token in another.
     rules = proxy_model(nodes=())
-    secrets = f"[[node]]\nlink = {json.dumps(PROXY_EXIT)}\n{NATIVE_API}"
+    secrets = f"[[node]]\nlink = {json.dumps(PROXY_EXIT)}\n{PROXY_API}"
     files = {"10-rules.toml": rules, "20-secrets.toml": secrets}
-    whole = proxy_rendered(proxy.router, PROXY_MODEL + NATIVE_API)
+    whole = proxy_rendered(proxy.router, PROXY_MODEL + PROXY_API)
     assert proxy_rendered(proxy.router, files) == whole
     # A value set in both is refused, naming the second.
     twice = {**files, "30-again.toml": '[general]\nlog_level = "info"\n'}
@@ -399,7 +401,7 @@ def _acted(
 def test_the_page_shows_the_proxy(subscribed: Online) -> None:
     online = subscribed
     router = online.router
-    proxy_start(router, MODEL + NATIVE_API)
+    proxy_start(router, MODEL + PROXY_API)
     _update(online)
     shown = _shown_holding(router)
     assert shown["engine"] is True, shown
@@ -426,7 +428,7 @@ def test_the_page_shows_the_proxy(subscribed: Online) -> None:
     } == {backend: [UNDIALABLE] for backend in BACKENDS}
     # Where the API listens, and the backend's own web UI under it.
     assert shown["api"] == {
-        "listen": f"0.0.0.0:{NATIVE_API_PORT}",
+        "listen": f"0.0.0.0:{PROXY_API_PORT}",
         "hosts": [PROXIED_HOST],
         "web_ui": BACKEND.web_ui,
     }
@@ -435,7 +437,7 @@ def test_the_page_shows_the_proxy(subscribed: Online) -> None:
     engine = json.dumps({"model": model, "api": shown["api"]})
     assert [
         secret
-        for secret in (SUBSCRIPTION_URL, *LINKS, NATIVE_API_TOKEN)
+        for secret in (SUBSCRIPTION_URL, *LINKS, PROXY_API_TOKEN)
         if secret in engine
     ] == []
 

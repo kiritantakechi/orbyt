@@ -12,10 +12,10 @@ from typing import TYPE_CHECKING
 import pytest
 
 from orbyt_tests import spec
-from orbyt_tests.sandbox.net import ROUTER_ADDRESS
+from orbyt_tests.sandbox.topology import ROUTER_ADDRESS
 
 if TYPE_CHECKING:
-    from orbyt_tests.services.datapath import Online
+    from orbyt_tests.services.online import Online
 
 CAPABILITY = "services/monitoring"
 PORT = 9101

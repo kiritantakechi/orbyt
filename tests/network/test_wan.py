@@ -18,8 +18,8 @@ import pytest
 from orbyt_tests import spec
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox.isp import DELEGATED_PREFIX, POOL_SIZE, POOL_START
-from orbyt_tests.sandbox.net import DIRECT_TARGET, IPERF_PORTS, WAN_DEVICE
 from orbyt_tests.sandbox.netprobe import PORT
+from orbyt_tests.sandbox.topology import DIRECT_TARGET, IPERF_PORTS, WAN_DEVICE
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from orbyt_tests.device.router import Router
     from orbyt_tests.model.boards import Board
     from orbyt_tests.sandbox.net import Netns
-    from orbyt_tests.services.datapath import Online
+    from orbyt_tests.services.online import Online
 
 CAPABILITY = "network/wan"
 # PPPoE takes 8 of Ethernet's 1500 bytes; a TCP segment's headers take

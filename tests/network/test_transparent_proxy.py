@@ -1,9 +1,9 @@
 """network/transparent-proxy: the proxy on the LAN side and the WAN.
 
-The proxy's backend, sing-box or honk (datapath.BACKEND), splits traffic
+The proxy's backend, sing-box or honk (proxy.BACKEND), splits traffic
 by rule into direct and proxied, the LAN's and the router's own. It runs
 with the configuration the engine renders from the test model
-(orbyt_tests.services.datapath.PROXY_MODEL): the socks5 exit on the
+(orbyt_tests.services.proxy.PROXY_MODEL): the socks5 exit on the
 emulated internet is its only node, PROXIED_TARGET goes through it,
 everything else goes direct. The router's lifelines go direct under a
 configuration that proxies everything. A test of one backend's own
@@ -28,16 +28,17 @@ import pytest
 from orbyt_tests import spec
 from orbyt_tests.device.pages import LUCI_ORBYT_PROXY, page_answer
 from orbyt_tests.device.privileges import daemon, privileges, user_id
-from orbyt_tests.device.router import SSH_PORT
+from orbyt_tests.device.shell import SSH_PORT
 from orbyt_tests.model.poll import until
-from orbyt_tests.sandbox.net import DIRECT_TARGET, PROXIED_TARGET, PROXY, WAN_DEVICE
 from orbyt_tests.sandbox.netprobe import HTTP_PORT, PORT
+from orbyt_tests.sandbox.topology import (
+    DIRECT_TARGET,
+    PROXIED_TARGET,
+    PROXY,
+    WAN_DEVICE,
+)
 from orbyt_tests.services import app
-from orbyt_tests.services.datapath import (
-    BACKEND,
-    EINAT,
-    GRPC_OK,
-    GRPC_UNAUTHENTICATED,
+from orbyt_tests.services.honk import (
     HONK,
     HONK_HOLDS_WAN,
     HONK_LAN_L2,
@@ -45,33 +46,40 @@ from orbyt_tests.services.datapath import (
     HONK_PROGRAMS_LEFT,
     HONK_QUEUE,
     HONK_WAN,
-    NATIVE_API,
-    NATIVE_API_PORT,
-    NO_ANSWER,
+)
+from orbyt_tests.services.hooks import EINAT, QOSIFY, hooks, wan_holds
+from orbyt_tests.services.proxy import (
+    BACKEND,
     PROXIED,
-    PROXIED_HOST,
-    PROXIED_ORIGIN,
     PROXY_ENGINE,
     PROXY_MODEL,
     PROXY_MODEL_FILE,
     PROXY_TIMEOUT,
-    QOSIFY,
-    SING_BOX,
-    SING_BOX_API,
-    SING_BOX_LEFT,
-    SING_BOX_TABLE,
-    SING_BOX_TUN,
     as_lifeline,
     honk_start_raw,
-    hooks,
-    native_api,
     proxy_model,
     proxy_pid,
     proxy_rendered,
     proxy_start,
-    sing_box_api,
     wait_proxy,
-    wan_holds,
+)
+from orbyt_tests.services.proxy_api import (
+    GRPC_OK,
+    GRPC_UNAUTHENTICATED,
+    NO_ANSWER,
+    PROXIED_HOST,
+    PROXIED_ORIGIN,
+    PROXY_API,
+    PROXY_API_PORT,
+    SING_BOX_API,
+    proxy_api,
+    sing_box_api,
+)
+from orbyt_tests.services.sing_box import (
+    SING_BOX,
+    SING_BOX_LEFT,
+    SING_BOX_TABLE,
+    SING_BOX_TUN,
 )
 from orbyt_tests.services.vpn import WG_PORT, WireGuard
 
@@ -80,7 +88,7 @@ if TYPE_CHECKING:
 
     from orbyt_tests.device.router import Router
     from orbyt_tests.model.boards import Board
-    from orbyt_tests.services.datapath import Online
+    from orbyt_tests.services.online import Online
 
 CAPABILITY = "network/transparent-proxy"
 # The tests of one backend's own datapath (sing-box-backend D9).
@@ -1023,9 +1031,9 @@ def test_every_restart_keeps_honk_pinned(proxy_restored: Online, board: Board) -
 
 
 @pytest.fixture
-def native_api_on(proxy_restored: Online) -> Online:
+def proxy_api_on(proxy_restored: Online) -> Online:
     """Run the backend with its API in token mode, as config-push."""
-    proxy_start(proxy_restored.router, PROXY_MODEL + NATIVE_API)
+    proxy_start(proxy_restored.router, PROXY_MODEL + PROXY_API)
     return proxy_restored
 
 
@@ -1035,15 +1043,13 @@ def native_api_on(proxy_restored: Online) -> Online:
     "Web UI through the native API in token mode",
     "Native API enabled with a token",
 )
-def test_the_native_api_answers_the_lan_with_its_token(native_api_on: Online) -> None:
-    lan = (native_api_on.client(), native_api_on.router.address)
-    status, page = native_api(*lan, HONK.web_ui)
+def test_the_native_api_answers_the_lan_with_its_token(proxy_api_on: Online) -> None:
+    lan = (proxy_api_on.client(), proxy_api_on.router.address)
+    status, page = proxy_api(*lan, HONK.web_ui)
     assert status == HTTPStatus.OK, page
     assert page.lower().startswith("<!doctype html>"), page[:200]
-    assert native_api(*lan, NATIVE_API_REQUEST)[0] == HTTPStatus.OK
-    assert (
-        native_api(*lan, NATIVE_API_REQUEST, token=None)[0] == HTTPStatus.UNAUTHORIZED
-    )
+    assert proxy_api(*lan, NATIVE_API_REQUEST)[0] == HTTPStatus.OK
+    assert proxy_api(*lan, NATIVE_API_REQUEST, token=None)[0] == HTTPStatus.UNAUTHORIZED
 
 
 @HONK_ALONE
@@ -1061,7 +1067,7 @@ def test_the_firmware_keeps_the_native_api_in_token_mode(
     # model has no key for. honk refuses password login beside a token,
     # and anonymous loopback beside password login: it runs, with the
     # token alone, because the firmware's settings turn all three off.
-    config = proxy_rendered(router, PROXY_MODEL + NATIVE_API).replace(
+    config = proxy_rendered(router, PROXY_MODEL + PROXY_API).replace(
         "        enabled: true\n",
         "        enabled: true\n"
         "        password_auth: true\n"
@@ -1072,11 +1078,9 @@ def test_the_firmware_keeps_the_native_api_in_token_mode(
     assert "password_auth" in config, config
     honk_start_raw(router, config)
     lan = (proxy_restored.client(), router.address)
-    assert native_api(*lan, NATIVE_API_REQUEST)[0] == HTTPStatus.OK
-    assert (
-        native_api(*lan, NATIVE_API_REQUEST, token=None)[0] == HTTPStatus.UNAUTHORIZED
-    )
-    status, body = native_api(*lan, "/api/v1/capabilities")
+    assert proxy_api(*lan, NATIVE_API_REQUEST)[0] == HTTPStatus.OK
+    assert proxy_api(*lan, NATIVE_API_REQUEST, token=None)[0] == HTTPStatus.UNAUTHORIZED
+    status, body = proxy_api(*lan, "/api/v1/capabilities")
     assert status == HTTPStatus.OK, body
     assert json.loads(body)["resources"]["config"]["writable"] is False
 
@@ -1092,9 +1096,9 @@ def _called_from_a_page(
 
     The proxy serves the API under the model's allowed host, which it
     keeps as the Host; the page is at ``origin``. ``options`` are
-    curl's. Return what ``native_api`` does.
+    curl's. Return what ``proxy_api`` does.
     """
-    return native_api(
+    return proxy_api(
         online.client(),
         online.router.address,
         path,
@@ -1109,11 +1113,11 @@ def _called_from_a_page(
     "A page under an allowed host",
 )
 def test_the_native_api_takes_calls_from_a_page_under_an_allowed_host(
-    native_api_on: Online,
+    proxy_api_on: Online,
 ) -> None:
-    allowed = _called_from_a_page(native_api_on, NATIVE_API_REQUEST, PROXIED_ORIGIN)
+    allowed = _called_from_a_page(proxy_api_on, NATIVE_API_REQUEST, PROXIED_ORIGIN)
     assert allowed[0] == HTTPStatus.OK, allowed
-    other = _called_from_a_page(native_api_on, NATIVE_API_REQUEST, OTHER_ORIGIN)
+    other = _called_from_a_page(proxy_api_on, NATIVE_API_REQUEST, OTHER_ORIGIN)
     assert other[0] == HTTPStatus.FORBIDDEN, other
 
 
@@ -1123,11 +1127,11 @@ def _api_answers_the_lan_alone(online: Online, path: str) -> None:
     The WAN and the container bridge get no answer.
     """
     # The LAN gets an answer: the API listens.
-    assert native_api(online.client(), online.router.address, path)[0] == HTTPStatus.OK
+    assert proxy_api(online.client(), online.router.address, path)[0] == HTTPStatus.OK
     # The internet reaches the router's WAN address, but not the API
     # there.
     online.network["inet"].run("ping", "-c", "1", "-W", "5", online.wan_address)
-    assert native_api(online.network["inet"], online.wan_address, path)[0] == NO_ANSWER
+    assert proxy_api(online.network["inet"], online.wan_address, path)[0] == NO_ANSWER
     # The container reaches the internet through its gateway (the probe
     # server answers as it connects), but not the API on it. The
     # firmware's busybox, the container's, has an nc without -w: the
@@ -1139,7 +1143,7 @@ def _api_answers_the_lan_alone(online: Online, path: str) -> None:
     )
     assert (
         online.router.returncode(
-            f"{container} {app.GATEWAY} {NATIVE_API_PORT} </dev/null"
+            f"{container} {app.GATEWAY} {PROXY_API_PORT} </dev/null"
         )
         != 0
     )
@@ -1152,16 +1156,16 @@ def _api_answers_the_lan_alone(online: Online, path: str) -> None:
     "Native API from outside the LAN",
 )
 def test_the_native_api_answers_nothing_outside_the_lan(
-    native_api_on: Online, app_pod: Online
+    proxy_api_on: Online, app_pod: Online
 ) -> None:
     del app_pod  # a container on the container bridge
-    _api_answers_the_lan_alone(native_api_on, "/api")
+    _api_answers_the_lan_alone(proxy_api_on, "/api")
 
 
 @SING_BOX_ALONE
 @spec(CAPABILITY, "sing-box's API in token mode", "API enabled with a token")
-def test_sing_box_s_api_answers_the_lan_with_its_token(native_api_on: Online) -> None:
-    lan = (native_api_on.client(), native_api_on.router.address)
+def test_sing_box_s_api_answers_the_lan_with_its_token(proxy_api_on: Online) -> None:
+    lan = (proxy_api_on.client(), proxy_api_on.router.address)
     status, version = sing_box_api(*lan, "GetVersion")
     assert status == GRPC_OK, version
     assert SING_BOX.release.encode() in version, version
@@ -1176,11 +1180,11 @@ DASHBOARD_AS_IT_IS = f"dashboard: serving user-provided files at {DASHBOARD}"
 
 @SING_BOX_ALONE
 @spec(CAPABILITY, "sing-box's API in token mode", "The dashboard from the firmware")
-def test_sing_box_serves_the_firmware_s_dashboard(native_api_on: Online) -> None:
-    router = native_api_on.router
-    lan = (native_api_on.client(), router.address)
+def test_sing_box_serves_the_firmware_s_dashboard(proxy_api_on: Online) -> None:
+    router = proxy_api_on.router
+    lan = (proxy_api_on.client(), router.address)
     # The page needs no token; the API it calls does.
-    status, page = native_api(*lan, SING_BOX.web_ui, token=None)
+    status, page = proxy_api(*lan, SING_BOX.web_ui, token=None)
     assert status == HTTPStatus.OK, page
     assert page.strip() == router.run(f"cat {DASHBOARD}/index.html").strip()
     log = router.run("logread")
@@ -1200,19 +1204,19 @@ PREFLIGHT = (
 @SING_BOX_ALONE
 @spec(CAPABILITY, "sing-box's API in token mode", "A page under an allowed host")
 def test_sing_box_s_api_takes_calls_from_a_page_under_an_allowed_host(
-    native_api_on: Online,
+    proxy_api_on: Online,
 ) -> None:
     path = f"/{SING_BOX_API}/GetVersion"
-    allowed = _called_from_a_page(native_api_on, path, PROXIED_ORIGIN, *PREFLIGHT)[1]
+    allowed = _called_from_a_page(proxy_api_on, path, PROXIED_ORIGIN, *PREFLIGHT)[1]
     assert f"access-control-allow-origin: {PROXIED_ORIGIN}" in allowed.lower(), allowed
-    other = _called_from_a_page(native_api_on, path, OTHER_ORIGIN, *PREFLIGHT)[1]
+    other = _called_from_a_page(proxy_api_on, path, OTHER_ORIGIN, *PREFLIGHT)[1]
     assert "access-control-allow-origin" not in other.lower(), other
 
 
 @SING_BOX_ALONE
 @spec(CAPABILITY, "sing-box's API in token mode", "API from outside the LAN")
 def test_sing_box_s_api_answers_nothing_outside_the_lan(
-    native_api_on: Online, app_pod: Online
+    proxy_api_on: Online, app_pod: Online
 ) -> None:
     del app_pod  # a container on the container bridge
-    _api_answers_the_lan_alone(native_api_on, SING_BOX.web_ui)
+    _api_answers_the_lan_alone(proxy_api_on, SING_BOX.web_ui)

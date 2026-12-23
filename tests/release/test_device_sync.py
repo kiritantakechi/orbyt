@@ -44,13 +44,8 @@ from orbyt_tests.model.repository import REPO_DIR
 from orbyt_tests.model.trees import linked_copy, replace
 from orbyt_tests.sandbox import releases
 from orbyt_tests.sandbox.internet import RELEASES
-from orbyt_tests.sandbox.net import DIRECT_TARGET, PROXIED_TARGET, PROXY
-from orbyt_tests.services.datapath import (
-    BACKEND,
-    as_lifeline,
-    proxy_on,
-    wait_proxy_gone,
-)
+from orbyt_tests.sandbox.topology import DIRECT_TARGET, PROXIED_TARGET, PROXY
+from orbyt_tests.services.proxy import BACKEND, as_lifeline, proxy_on, wait_proxy_gone
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -61,7 +56,7 @@ if TYPE_CHECKING:
     from orbyt_tests.model.boards import Board
     from orbyt_tests.model.keys import Keys
     from orbyt_tests.sandbox.isp import ISP
-    from orbyt_tests.services.datapath import Online
+    from orbyt_tests.services.online import Online
 
 CAPABILITY = "release/device-sync"
 ASSEMBLE = REPO_DIR / "scripts" / "release-assemble.sh"

@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from orbyt_tests.sandbox.net import DIRECT_TARGET, LAN_PREFIX, PROXIED_TARGET
+from orbyt_tests.sandbox.topology import DIRECT_TARGET, LAN_PREFIX, PROXIED_TARGET
 from orbyt_tests.services import app
 from orbyt_tests.services.vpn import Tailnet, WireGuard
 
@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
     from orbyt_tests.sandbox.net import Netns, Network
-    from orbyt_tests.services.datapath import Online
+    from orbyt_tests.services.online import Online
 
 
 @pytest.fixture(scope="module")

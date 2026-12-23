@@ -3,7 +3,7 @@
 They cover what runs on it too.
 
 A module dials in at the emulated ISP once; the transparent proxy (the
-backend under test, datapath.BACKEND), the emulated internet's names and
+backend under test, proxy.BACKEND), the emulated internet's names and
 CA, and the test app's Pod build on that session.
 """
 
@@ -16,7 +16,8 @@ import pytest
 
 from orbyt_tests.device.trust import trust_ca
 from orbyt_tests.services import app
-from orbyt_tests.services.datapath import BACKEND, Online, proxy_start, proxy_stop
+from orbyt_tests.services.online import Online
+from orbyt_tests.services.proxy import BACKEND, proxy_start, proxy_stop
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

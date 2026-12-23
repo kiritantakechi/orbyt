@@ -30,29 +30,27 @@ import pytest
 from orbyt_tests import spec
 from orbyt_tests.model.image import DEFAULT_DOMAIN, DEFAULT_HOSTNAME
 from orbyt_tests.model.poll import until
-from orbyt_tests.sandbox.net import DIRECT_TARGET, ROUTER_ADDRESS
+from orbyt_tests.sandbox.topology import DIRECT_TARGET, ROUTER_ADDRESS
 from orbyt_tests.services import app
-from orbyt_tests.services.datapath import (
+from orbyt_tests.services.honk import HONK, HONK_LAN_L2
+from orbyt_tests.services.hooks import hooks
+from orbyt_tests.services.proxy import (
     BACKEND,
-    HONK,
-    HONK_LAN_L2,
-    NATIVE_API,
     PROXY_MODEL,
     PROXY_TIMEOUT,
-    hooks,
-    native_api,
     proxy_pid,
     proxy_start,
 )
+from orbyt_tests.services.proxy_api import PROXY_API, proxy_api
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from orbyt_tests.services.datapath import Online
+    from orbyt_tests.services.online import Online
 
 CAPABILITY = "network/dns"
 PROXY_DNS_PORT = 5353
-DNS_MODEL = PROXY_MODEL + NATIVE_API
+DNS_MODEL = PROXY_MODEL + PROXY_API
 # What a DNS server answers for a name that does not exist (RFC 1035).
 NAME_ERROR = 3
 
@@ -70,7 +68,7 @@ def _is_resolved(online: Online, name: str) -> bool:
         logged = f"logread -e {BACKEND.name} | grep -qF -- {shlex.quote(f' {name}.')}"
         return online.router.returncode(logged) == 0
     path = f"/api/v1/dns/cache?name={quote(name)}"
-    status, body = native_api(online.client(), online.router.address, path)
+    status, body = proxy_api(online.client(), online.router.address, path)
     assert status == HTTPStatus.OK, (status, body)
     return int(json.loads(body)["total"]) > 0
 

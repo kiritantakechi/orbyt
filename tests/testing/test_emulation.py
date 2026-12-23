@@ -23,7 +23,7 @@ from orbyt_tests.device.storage import PLUG_TIMEOUT, Disk, device
 from orbyt_tests.model.image import boot_files, extract_fit_image, read_fit
 from orbyt_tests.model.outputs import sha256
 from orbyt_tests.model.poll import until
-from orbyt_tests.sandbox.net import LAN_PREFIX
+from orbyt_tests.sandbox.topology import LAN_PREFIX
 
 if TYPE_CHECKING:
     from orbyt_tests.device.router import Router

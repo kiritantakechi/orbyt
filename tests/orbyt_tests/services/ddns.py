@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from orbyt_tests.device.router import Router
     from orbyt_tests.model.data import JSONObject
     from orbyt_tests.sandbox.cloudflare import RecordType
-    from orbyt_tests.services.datapath import Online
+    from orbyt_tests.services.online import Online
 
 # Tokens in the form Cloudflare's have, forty characters that URL
 # encoding leaves as they are; the stand-in accepts whichever its

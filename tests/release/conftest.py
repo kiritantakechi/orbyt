@@ -17,10 +17,10 @@ from typing import TYPE_CHECKING
 import pytest
 
 from orbyt_tests.sandbox.isp import LOGIN
-from orbyt_tests.sandbox.net import PROXY
+from orbyt_tests.sandbox.topology import PROXY
 from orbyt_tests.services.config import TIME_ZONE, ConfigRepository
-from orbyt_tests.services.datapath import BACKEND, PROXY_MODEL
 from orbyt_tests.services.drill import Drill
+from orbyt_tests.services.proxy import BACKEND, PROXY_MODEL
 from orbyt_tests.services.vpn import key_pair
 
 if TYPE_CHECKING:
@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 
     from orbyt_tests.device.storage import Disk
     from orbyt_tests.model.keys import Keys
-    from orbyt_tests.services.datapath import Online
+    from orbyt_tests.services.online import Online
 
 SHARE_USER = frozendict({"name": "drill", "password": "drill-secret-1"})
 # uci templates beyond the skeleton's, as the maintainer's configuration

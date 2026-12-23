@@ -37,8 +37,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from orbyt_tests.model.boards import Board
-    from orbyt_tests.services.datapath import Online
     from orbyt_tests.services.drill import Drill
+    from orbyt_tests.services.online import Online
 
 CAPABILITY = "release/upstream-bump"
 # Every repository of the lock, in its order.

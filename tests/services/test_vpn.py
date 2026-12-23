@@ -28,15 +28,16 @@ from orbyt_tests.device.privileges import daemon, privileges
 from orbyt_tests.model.image import DEFAULT_DOMAIN
 from orbyt_tests.model.poll import until
 from orbyt_tests.model.repository import REPO_DIR
-from orbyt_tests.sandbox.net import (
+from orbyt_tests.sandbox.netprobe import PORT
+from orbyt_tests.sandbox.topology import (
     DIRECT_TARGET,
     LAN_PREFIX,
     PROXIED_TARGET,
     PROXY,
     ROUTER_ADDRESS,
 )
-from orbyt_tests.sandbox.netprobe import PORT
-from orbyt_tests.services.datapath import BACKEND, hooks
+from orbyt_tests.services.hooks import hooks
+from orbyt_tests.services.proxy import BACKEND
 from orbyt_tests.services.vpn import (
     HEADSCALE_URL,
     WG_ADDRESSES,
@@ -51,7 +52,7 @@ if TYPE_CHECKING:
     from orbyt_tests.device.router import Router
     from orbyt_tests.model.data import JSONObject
     from orbyt_tests.sandbox.net import Netns
-    from orbyt_tests.services.datapath import Online
+    from orbyt_tests.services.online import Online
     from orbyt_tests.services.vpn import Tailnet, WireGuard
 
 CAPABILITY = "services/vpn"

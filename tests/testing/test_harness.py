@@ -26,7 +26,7 @@ import yaml
 from orbyt_tests import spec
 from orbyt_tests.device.fixtures import claim
 from orbyt_tests.device.paths import scratch
-from orbyt_tests.device.router import SSH_PORT
+from orbyt_tests.device.shell import SSH_PORT
 from orbyt_tests.model import process
 from orbyt_tests.model.boards import BOARDS_DIR, Description
 from orbyt_tests.model.coverage import VerifiedElsewhere
@@ -41,7 +41,8 @@ from orbyt_tests.model.poll import until
 from orbyt_tests.model.repository import REPO_DIR, TESTS_DIR
 from orbyt_tests.model.undefined_behavior import Diagnostic, Review
 from orbyt_tests.sandbox.layout import Layout
-from orbyt_tests.sandbox.net import LAN_PREFIX, Daemon, Namespace, Netns, Port, ip
+from orbyt_tests.sandbox.net import Netns, ip
+from orbyt_tests.sandbox.topology import LAN_PREFIX, Daemon, Namespace, Port
 from orbyt_tests.services.fixtures import pytest_runtest_makereport
 from orbyt_tests.services.vpn import WireGuard
 
@@ -53,7 +54,7 @@ if TYPE_CHECKING:
     from orbyt_tests.device.emu import Emulator
     from orbyt_tests.device.router import Router
     from orbyt_tests.sandbox.net import Network
-    from orbyt_tests.services.datapath import Online
+    from orbyt_tests.services.online import Online
 
 CAPABILITY = "testing/harness"
 # How long the kernel may take to destroy a namespace after its last

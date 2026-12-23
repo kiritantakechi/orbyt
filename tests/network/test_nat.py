@@ -19,23 +19,16 @@ from orbyt_tests.device.pages import LUCI_EINAT, page_answer
 from orbyt_tests.device.paths import health_check
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox.isp import RESOLVER
-from orbyt_tests.sandbox.net import (
+from orbyt_tests.sandbox.netprobe import HTTP_PORT
+from orbyt_tests.sandbox.topology import (
     DIRECT_TARGET,
     LAN_PREFIX,
     PROXIED_TARGET,
     WAN_DEVICE,
 )
-from orbyt_tests.sandbox.netprobe import HTTP_PORT
 from orbyt_tests.services import mapping
-from orbyt_tests.services.datapath import (
-    EINAT,
-    EINAT_PORTS,
-    NAT_RELEASE,
-    QOSIFY,
-    WAN,
-    hooks,
-    tc_programs,
-)
+from orbyt_tests.services.hooks import EINAT, QOSIFY, WAN, hooks, tc_programs
+from orbyt_tests.services.nat import EINAT_PORTS, NAT_RELEASE
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterator
@@ -43,7 +36,7 @@ if TYPE_CHECKING:
     from orbyt_tests.device.router import Router
     from orbyt_tests.model.boards import Board
     from orbyt_tests.sandbox.net import Netns
-    from orbyt_tests.services.datapath import Online
+    from orbyt_tests.services.online import Online
 
 CAPABILITY = "network/nat"
 # The kernel's local ephemeral ports.

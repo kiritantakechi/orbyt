@@ -14,7 +14,7 @@ from itertools import pairwise
 from typing import TYPE_CHECKING, cast
 
 from orbyt_tests.model.poll import until
-from orbyt_tests.sandbox.net import IPERF_PORTS
+from orbyt_tests.sandbox.topology import IPERF_PORTS
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

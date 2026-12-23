@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
     from orbyt_tests.device.router import Router
-    from orbyt_tests.services.datapath import Online
+    from orbyt_tests.services.online import Online
 
 CAPABILITY = "firmware/key-exchange"
 # TLS's hybrid of X25519 and ML-KEM-768, and SSH's two post-quantum

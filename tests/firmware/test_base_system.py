@@ -23,9 +23,9 @@ from orbyt_tests.device.state import (
 )
 from orbyt_tests.model.image import DEFAULT_HOSTNAME
 from orbyt_tests.model.poll import until
-from orbyt_tests.sandbox.net import ROUTER_ADDRESS
 from orbyt_tests.sandbox.oci import extract_root
-from orbyt_tests.services.datapath import BACKEND
+from orbyt_tests.sandbox.topology import ROUTER_ADDRESS
+from orbyt_tests.services.proxy import BACKEND
 
 if TYPE_CHECKING:
     from collections.abc import Collection
@@ -33,8 +33,9 @@ if TYPE_CHECKING:
 
     import pytest
 
-    from orbyt_tests.device.router import Instance, Router
-    from orbyt_tests.services.datapath import Online
+    from orbyt_tests.device.procd import Instance
+    from orbyt_tests.device.router import Router
+    from orbyt_tests.services.online import Online
 
 CAPABILITY = "firmware/base-system"
 EXCLUDED_PACKAGES = (

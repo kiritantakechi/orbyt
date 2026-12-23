@@ -18,7 +18,7 @@ from orbyt_tests.sandbox.internet import (
     CLOUDFLARE_EDGE_SERVICE,
 )
 from orbyt_tests.sandbox.isp import RESOLVER
-from orbyt_tests.sandbox.net import PROXY
+from orbyt_tests.sandbox.topology import PROXY
 
 if TYPE_CHECKING:
     from orbyt_tests.sandbox.net import Network

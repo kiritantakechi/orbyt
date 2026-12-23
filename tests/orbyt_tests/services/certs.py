@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
     from orbyt_tests.device.router import Router
     from orbyt_tests.sandbox.netprobe import Seen
-    from orbyt_tests.services.datapath import Online
+    from orbyt_tests.services.online import Online
 
 NAME = f"router.{ZONE}"
 ADDRESS = f"admin@{ZONE}"
