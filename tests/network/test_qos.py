@@ -44,6 +44,11 @@ VOICE_PORT = 3478  # STUN, a voice rule of /etc/qosify/50-orbyt.conf
 # The datagrams a test sends to the voice port, as one flow.
 VOICE_SENT = 20
 RECOVERY = 60
+# How long rpcd's list of the services may take. It runs each of some 50
+# init scripts twice, one after the other, 21 s in all on an emulator
+# with nothing else to do; ubus waits 30 s by itself, which the R6S's
+# passed on a slow runner (run 51227339648).
+SERVICES_LIMIT = 120
 # Ingress shaping: the interface's ifb, the rate, and how long the
 # download runs.
 IFB = f"ifb-{WAN_DEVICE}"
@@ -291,7 +296,11 @@ def test_a_status_query_leaves_the_daemon_alone(online: Online) -> None:
         )
         # rpcd's list runs every init script's running action: by its
         # end, what the first query set off has come.
-        router.run("/etc/init.d/qosify running && ubus call rc list >/dev/null")
+        router.run("/etc/init.d/qosify running")
+        router.run(
+            f"ubus -t {SERVICES_LIMIT} call rc list >/dev/null",
+            timeout=SERVICES_LIMIT + RECOVERY,
+        )
         router.run("ubus call qosify get_stats >/dev/null")
 
         def recorded() -> str | None:
