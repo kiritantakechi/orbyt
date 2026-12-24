@@ -1,17 +1,26 @@
 #!/bin/sh
 # orbyt-update: upgrade to the current release of the local repository
 # (r4s-release-pipeline D4).
-# Usage: orbyt-update [sysupgrade option...]
+# Usage: orbyt-update [-n | -T]
 # sysupgrade writes the release's upgrade image to the inactive slot and boots it
-# on trial (r4s-ab-rollback); it refuses the image unless a trusted firmware key
-# signed it, and orbyt-update never forces it. The image is the one the release's
-# signed manifest names, whatever else its directory holds (device-integrity D3).
+# on trial (r4s-ab-rollback), with -n without the settings; it refuses the image
+# unless a trusted firmware key signed it, and orbyt-update never forces it. -T
+# only checks the image, as sysupgrade does before it writes. The image is the one
+# the release's signed manifest names, whatever else its directory holds
+# (device-integrity D3). An upgrade ends with the router going down: orbyt-update
+# ends by itself only where there is none, and no other runs meanwhile.
 set -eu
 # shellcheck source=feed/utils/orbyt-data/files/lib/functions/orbyt-data.sh
 . /lib/functions/orbyt-data.sh
 # shellcheck source=feed/utils/orbyt-sync/files/lib/functions/orbyt-sync.sh
 . /lib/functions/orbyt-sync.sh
 
+LOCK=/var/lock/orbyt-update.lock
+# sysupgrade's copy of the image in RAM, from which the upgrade writes the slot;
+# sysupgrade leaves it there when it refuses the image.
+COPY=/tmp/sysupgrade.img
+# How long the router has to go down once procd was asked for the upgrade.
+DOWN_SECONDS=300
 current="${ORBYT_DATA}/repo/current"
 
 die() {
@@ -19,8 +28,38 @@ die() {
 	exit 1
 }
 
+case "$*" in
+	'' | -n | -T) ;;
+	*) die "usage: orbyt-update [-n | -T]" ;;
+esac
+
+# The web interface takes the lock for a moment to see whether an upgrade runs, so
+# the wait is a few seconds.
+exec 9>"${LOCK}"
+timeout 5 flock 9 || die "another upgrade runs"
 device=$(orbyt_sync_device)
 image=$(/usr/libexec/orbyt-sync/manifest image "${current}/manifest.json" "${device}" 2>/dev/null) ||
 	die "no local release; run orbyt-sync"
-echo "orbyt-update: ${current}/targets/${image}"
-exec sysupgrade "$@" "${current}/targets/${image}"
+image="${current}/targets/${image}"
+echo "orbyt-update: ${image}"
+
+# Checked where it lies, without a copy.
+if [ "$*" = -T ]; then
+	VERBOSE=1 /usr/libexec/validate_firmware_image "${image}" |
+		ucode -e "import { stdin } from 'fs'; exit(json(stdin).valid ? 0 : 1);" ||
+		die "Image check failed."
+	exit 0
+fi
+
+# sysupgrade ends with 1 where it refuses the image or cannot do its part, and
+# says why. With any other status it has asked procd, which checks the image too
+# and gives its place to the upgrade without an answer: the request ends when it
+# has waited 30 seconds, or with the rest of the system, and the upgrade goes on.
+asked=0
+sysupgrade "$@" "${image}" || asked=$?
+if [ "${asked}" -ne 1 ]; then
+	sleep "${DOWN_SECONDS}" 9>&-
+	echo "orbyt-update: the router did not go down for the upgrade" >&2
+fi
+rm -f "${COPY}"
+exit 1

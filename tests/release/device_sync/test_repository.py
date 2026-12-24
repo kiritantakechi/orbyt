@@ -4,6 +4,7 @@ apk installs from it and an upgrade takes its image, with the WAN down
 or up; LuCI's page shows it, syncs it and upgrades from it.
 """
 
+import shlex
 from typing import TYPE_CHECKING
 
 from orbyt_tests import spec
@@ -16,7 +17,7 @@ from orbyt_tests.device.ab import (
     wait_confirmed,
 )
 from orbyt_tests.device.pages import LUCI_ORBYT, longer_server_calls, page_answer
-from orbyt_tests.device.paths import CRONTAB
+from orbyt_tests.device.paths import CRONTAB, scratch
 from orbyt_tests.device.storage import wait_mounted
 from orbyt_tests.model.poll import until
 from orbyt_tests.services import sync
@@ -39,9 +40,16 @@ TAMPERED = 1 << 20
 # slot runs it, and the line at a time of the administrator's.
 SYNC_DEFAULTS = "/rom/etc/uci-defaults/82-orbyt-sync"
 MOVED = "7 3 * * * /usr/sbin/orbyt-sync 2>&1 | logger -t orbyt-sync"
+# sysupgrade's copy of the image in the router's memory.
+COPY = "/tmp/sysupgrade.img"  # noqa: S108 # a path on the router
 # How long an upgrade from the page may take to write the slot and boot
 # it.
 UPGRADE_TIMEOUT = 900
+# A sysupgrade whose request to procd ends as ubus's do that waited too
+# long, the copy of the image made; and how long orbyt-update may take
+# to get there.
+UNANSWERED = f"#!/bin/sh\n: >{COPY}\nexit 7\n"
+UNANSWERED_SECONDS = 30
 
 
 @spec(CAPABILITY, "apk uses the local repository", "Install a kmod with WAN down")
@@ -87,6 +95,7 @@ def test_a_tampered_image_is_refused(repository: Releases, build_output: Path) -
         router.put(unsigned, image)
         refused = router.run("orbyt-update 2>&1 || true", timeout=VALIDATION_LIMIT)
         assert "Image check failed" in refused, refused
+        assert router.returncode(f"test -e {COPY}") != 0
     finally:
         router.run(f"mv {image}.whole {image}")
     slots = {which: slot_sha256(router, which) for which in ("a", "b")}
@@ -107,6 +116,30 @@ def test_the_upgrade_takes_the_manifest_s_image(repository: Releases) -> None:
     finally:
         router.run(f"rm -f {beside}")
     assert f"orbyt-update: {image}" in said.splitlines(), said
+    # A check alone reads the image where it lies.
+    assert router.returncode(f"test -e {COPY}") != 0
+
+
+@spec(CAPABILITY, "Upgrade from local files", "A request that nobody answers")
+def test_an_upgrade_without_an_answer_keeps_its_image(repository: Releases) -> None:
+    router = repository.router
+    repository.synced()
+    directory = scratch("unanswered")
+    router.run(
+        f"mkdir {directory} && printf {shlex.quote(UNANSWERED)}"
+        f" >{directory}/sysupgrade && chmod +x {directory}/sysupgrade"
+    )
+    try:
+        # orbyt-update waits for the router to go down until its time
+        # here is up.
+        router.run(
+            f"PATH={directory}:$PATH timeout {UNANSWERED_SECONDS} orbyt-update"
+            " >/dev/null 2>&1 || true",
+            timeout=2 * UNANSWERED_SECONDS,
+        )
+        assert router.returncode(f"test -e {COPY}") == 0
+    finally:
+        router.run(f"rm -rf {directory} {COPY}")
 
 
 def _settled(router: Router) -> JSONObject | None:
