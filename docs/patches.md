@@ -785,6 +785,18 @@ What the patch does: `procd_set_triggers` sends the triggers alone, which procd 
 
 Verification log: 2026-12-24, with procd and ubusd built for the host and the init scripts under busybox: a disk mounted while the log service or ksmbd's looks at its mount points is picked up by the trigger's command; without the call neither service noticed it.
 
+### uhttpd: a certificate that came meanwhile is kept
+
+Patch: `patches/openwrt/0079-uhttpd-keep-a-certificate-that-came-while-it-made-it.patch`, for openwrt/openwrt.
+
+Problem: the init script makes a self-signed pair when it finds none where `cert` and `key` point, which takes up to seconds, then moves it there, whatever has come to stand there meanwhile. An ACME client that links the certificate it was just issued loses the links, and the server presents the self-signed pair until the next renewal, some two months later.
+
+Why it matters here: a first configuration push names the certificate for LuCI and asks for its issuance at once (services/certificates).
+
+What the patch does: once the pair is made, the script looks again, and drops it if there is one. `PKG_RELEASE` goes to 4.
+
+Verification log: 2026-12-24, `generate_keys` under busybox with a generator that takes a second and the links made meanwhile: without the patch both links were replaced by the self-signed pair; with it they stay.
+
 ### kernel: conntrack's counts zeroed only once they are in the message
 
 Patch: `patches/openwrt/0082-kernel-lose-no-conntrack-counts-in-a-zeroing-dump.patch` (adds the kernel patch `target/linux/generic/pending-6.18/709-netfilter-ctnetlink-lose-no-counters-in-a-zeroing-dump.patch`), for netfilter's nf.git, carried by openwrt/openwrt until then.
