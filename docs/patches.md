@@ -1529,6 +1529,30 @@ What the patch does: serde_json moves to 1.0.157 in honk's lockfile, by version 
 
 Verification log: 2026-12-24, in the cloud (x86_64 Linux, Rust 1.99.1), honk-config's own `Node::from_share_link` on a thread with a tokio worker's stack, 2 MiB: with 1.0.154 a link of 51 KB ends the process (`fatal runtime error: stack overflow, aborting`), with 1.0.157 it is refused, as is one of 2.2 MB. The new unit test passes with the patch.
 
+### sing-box: a failed DNS exchange answered
+
+Patch: `feed/net/sing-box/patches/001-dns-Answer-a-failed-exchange-with-SERVFAIL.patch`, for SagerNet/sing-box.
+
+Problem: a query that a client sends sing-box gets no answer when its exchange fails, though sing-box knows within milliseconds that no server can be reached: over UDP it sends nothing, over TCP it closes the connection. The client waits for its timeout, and so does a forwarder in front of sing-box.
+
+Why it matters here: dnsmasq asks the backend's resolver first and the WAN's resolvers next. Without the WAN, or with no node that answers, dnsmasq learned nothing from sing-box, and the LAN's names waited for their clients' second query (network/dns).
+
+What the patch does: the client gets SERVFAIL, as from any resolver, and dnsmasq goes on to its next server. A query that a rule drops still gets no answer. Unit tests cover both.
+
+Verification log: 2026-12-24, sing-box 1.14.11 (Go 1.27.5, x86_64 Linux): the package's tests and `go vet` pass. A query to a sing-box without a route to its DNS server is answered with SERVFAIL within a millisecond; without the patch, dig times out.
+
+### sing-box: a failed rule-set update retried within a minute
+
+Patch: `feed/net/sing-box/patches/002-rule-set-Retry-a-failed-update-within-a-minute.patch`, for SagerNet/sing-box.
+
+Problem: a remote rule-set whose update fails is updated again only after a whole update interval, a day by default. One that started from its `initial_path`, or from an old cache, before the network was up keeps that content for a day. The wait before the first update also counts from the time of the cached copy, by a clock that may be behind it: a device without a battery for its clock waits as much longer.
+
+Why it matters here: orbyt-proxy gives every remote rule-set the empty one of the package as its `initial_path`, so that sing-box starts without the WAN (network/transparent-proxy). The rules must match soon after the WAN is there.
+
+What the patch does: an update that failed is tried again after a minute, or after the update interval where that is shorter, and the first update waits for one interval at most. Unit tests cover both on a simulated clock.
+
+Verification log: 2026-12-24, sing-box 1.14.11 (Go 1.27.5, x86_64 Linux): the package's tests and `go vet` pass. A sing-box whose configuration has the empty rule-set as `initial_path` and an address without a route starts within 0.1 s and asks for the rule-set again every 60 s; without `initial_path` it does not start.
+
 ## Prepared for upstream, not carried
 
 ### EROFS compression algorithm
