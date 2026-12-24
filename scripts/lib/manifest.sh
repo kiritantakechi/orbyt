@@ -120,6 +120,16 @@ manifest_verify() (
 		die "the files in $2 are not those $1 lists"
 )
 
+# manifest_image <manifest.json> <kind>: the path of the one image of <kind>,
+# factory or sysupgrade, that the manifest lists; fails when it lists none, or
+# more than one.
+manifest_image() (
+	jq -er --arg kind "$2" '
+		[.files | keys[] | select(test("\\Atargets/[^/]+-\($kind)\\.(img|tar)\\.gz\\z"))]
+		| select(length == 1) | .[0]
+	' "$1" || die "$1 does not list one $2 image"
+)
+
 # list_files <dir>: the files in <dir>, by their paths in it, one a line in one
 # order.
 list_files() (

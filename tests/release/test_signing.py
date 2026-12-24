@@ -39,6 +39,8 @@ KEYRING = FEED_DIR / "utils" / "orbyt-keyring" / "files"
 SECRETS = ("RELEASE_APK_KEY", "RELEASE_FW_KEY")
 ENVIRONMENT = "release-signing"
 INDEX = "targets/packages/packages.adb"
+FACTORY = "-factory.img.gz"
+UPGRADE = "-sysupgrade.tar.gz"
 ON_ROUTER = scratch("packages.adb")
 # The only actions the sign job may use: the checkout, the pinned Nix
 # and the artifacts.
@@ -177,6 +179,44 @@ def test_a_changed_artifact_is_not_signed(
     with pytest.raises(subprocess.CalledProcessError, match="are not those"):
         sign(changed, tmp_path / "signed", release_keys)
     assert not (tmp_path / "signed").exists()
+
+
+def _image(build: Path, kind: str) -> str:
+    """Return the path of the one image of ``kind`` a build lists."""
+    (image,) = (name for name in read_manifest(build).files if name.endswith(kind))
+    return image
+
+
+@spec(
+    CAPABILITY,
+    "Indexes and images signed once verified",
+    "An upgrade image without metadata",
+)
+def test_an_upgrade_image_without_metadata_stops_the_signing(
+    build_output: Path, release_keys: Keys, tmp_path: Path
+) -> None:
+    build = linked_copy(build_output, tmp_path / "build")
+    upgrade = _image(build, UPGRADE)
+    replace(build / upgrade, b"an archive fwtool reads nothing in")
+    manifest = read_manifest(build)
+    files = manifest.files | {upgrade: sha256(build / upgrade)}
+    write_json(build / MANIFEST_FILE, manifest.model_copy(update={"files": files}))
+    with pytest.raises(subprocess.CalledProcessError, match="has no metadata"):
+        sign(build, tmp_path / "signed", release_keys)
+    assert not (tmp_path / "signed").exists()
+
+
+@spec(CAPABILITY, "Indexes and images signed once verified", "The factory image")
+def test_the_signed_manifest_vouches_for_the_factory_image(
+    build_output: Path, signed_repo: Path
+) -> None:
+    # As it was built, where the upgrade image has gained its signature.
+    built, signed = (
+        read_manifest(build).files for build in (build_output, signed_repo)
+    )
+    factory, upgrade = (_image(build_output, kind) for kind in (FACTORY, UPGRADE))
+    assert signed[factory] == built[factory] == sha256(signed_repo / factory)
+    assert signed[upgrade] != built[upgrade]
 
 
 @spec(CAPABILITY, "Only its board's listed files signed", "A build of another board")
