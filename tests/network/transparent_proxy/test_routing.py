@@ -284,12 +284,14 @@ def test_a_changed_model_hot_reloads(proxy_restored: Online) -> None:
 def _datapath(router: Router) -> str:
     """Return what the backend's datapath is made of, by its handles.
 
-    A TUN, a table or a program made anew gets other ones. The table's
+    A TUN, a table or a program made anew gets other ones. The tables'
     counters, which count on, are left out.
     """
+    tables = [f"nft --stateless -a list table {table}" for table in BACKEND.tables]
     return router.run(
-        f"nft --stateless -a list table {BACKEND.table}"
-        " && ip -o link show type tun && bpftool net show dev br-lan"
+        " && ".join(
+            [*tables, "ip -o link show type tun", "bpftool net show dev br-lan"]
+        )
     )
 
 

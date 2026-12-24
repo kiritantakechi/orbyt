@@ -3,9 +3,14 @@
 # keep a sing_box_ prefix.
 # shellcheck shell=sh disable=SC2034 # for the scripts that source this
 
+# shellcheck source=feed/utils/orbyt-daemons/files/orbyt-proxy/lib/functions/orbyt-proxy.sh
+. /lib/functions/orbyt-proxy.sh
+
 # The TUN, and the nftables table auto_redirect keeps its chains in.
 SING_BOX_TUN=sing-box0
 SING_BOX_TABLE=sing-box
+# The wrapper's table, before sing-box's (sing_box_plain_tcp).
+SING_BOX_TCP_TABLE=sing-box-tcp
 # The wrapper's routing rule for the router's own traffic (sing_box_local_rule),
 # behind main and default and before sing-box's fallback.
 SING_BOX_LOCAL_RULE=32768
@@ -38,11 +43,34 @@ sing_box_local_rule() {
 	done
 }
 
+# sing_box_plain_tcp: the MPTCP option taken off the connections the LAN side
+# opens, which makes them plain TCP from the start, as with a server that knows
+# no MPTCP. auto_redirect cannot take an MPTCP connection and drops its SYNs,
+# until the client tries without the option, 3 s later on Linux.
+sing_box_plain_tcp() {
+	sing_box_lan=$(printf '%s' "${ORBYT_PROXY_LAN}" | sed 's/ /, /g')
+	nft -f - <<-EOT
+		table inet ${SING_BOX_TCP_TABLE} {
+			chain prerouting {
+				type filter hook prerouting priority raw; policy accept;
+				iifname { ${sing_box_lan} } tcp flags syn / syn,ack tcp option mptcp exists reset tcp option mptcp
+			}
+		}
+	EOT
+}
+
+# sing_box_setup: what the wrapper sets up before sing-box starts.
+sing_box_setup() {
+	sing_box_local_rule && sing_box_plain_tcp
+}
+
 # sing_box_clean: whatever a sing-box that is gone left in the kernel removed: a
 # sing-box that is killed leaves its table, which sends TCP to a port nothing
 # listens on, and the routing rules, one of sing-box's to a table of its own.
 sing_box_clean() {
-	nft delete table inet "${SING_BOX_TABLE}" 2>/dev/null
+	for sing_box_table in "${SING_BOX_TABLE}" "${SING_BOX_TCP_TABLE}"; do
+		nft delete table inet "${sing_box_table}" 2>/dev/null
+	done
 	for sing_box_family in -4 -6; do
 		for sing_box_table in $(ip "${sing_box_family}" rule show pref 1 2>/dev/null |
 			awk '{ for (i = 1; i < NF; i++) if ($i == "lookup") print $(i + 1) }'); do

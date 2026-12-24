@@ -14,6 +14,7 @@ from orbyt_tests.sandbox.netprobe.client import (
     flows,
     greeting,
     listen,
+    mptcp,
     send,
     tcp,
     tls,
@@ -54,6 +55,7 @@ WAIT: Argument = ("--timeout", {"type": float, "default": TIMEOUT})
 COMMANDS = (
     Command("serve", lambda a: asyncio.run(serve(a.port)), (OWN_PORT,)),
     Command("tcp", lambda a: tcp(a.host, a.port), (HOST, OWN_PORT)),
+    Command("mptcp", lambda a: mptcp(a.host, a.port), (HOST, OWN_PORT)),
     Command(
         "download",
         lambda a: download(a.host, a.bytes, bind=a.bind),

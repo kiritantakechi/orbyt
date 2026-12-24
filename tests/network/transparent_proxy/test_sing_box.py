@@ -7,7 +7,7 @@ leaves of it.
 """
 
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from orbyt_tests import spec
 from orbyt_tests.device.privileges import daemon, privileges, user_id
@@ -29,6 +29,10 @@ if TYPE_CHECKING:
 pytestmark = SING_BOX.alone
 
 CAPABILITY = "network/transparent-proxy"
+# How long a connection may take that is made with its first packet: a
+# client whose requests for Multipath TCP are dropped tries without it
+# after 3 s, Linux's net.mptcp.syn_retrans_before_tcp_fallback of 2.
+FIRST_PACKET = 2
 SING_BOX_DATAPATH = "sing-box's TUN takes the LAN side and the router's own traffic"
 # What sing-box's datapath takes, and all it and its wrapper hold, as
 # its own user (sing-box-backend D1): the network's administration (its
@@ -89,6 +93,17 @@ def test_sing_box_dials_out_of_the_new_wan(proxy: Online) -> None:
         what="the router's traffic through the node after the redial",
     )
     assert proxy.client().probe("tcp", PROXIED_TARGET[0])["address"] == PROXY[0]
+
+
+@spec(
+    CAPABILITY,
+    "Multipath TCP clients do not wait for sing-box",
+    "A Multipath TCP connection to a proxied target",
+)
+def test_a_multipath_tcp_client_is_proxied_at_once(proxy: Online) -> None:
+    seen = proxy.client().probe("mptcp", PROXIED_TARGET[0])
+    assert seen["address"] == PROXY[0]
+    assert cast("float", seen["seconds"]) < FIRST_PACKET, seen
 
 
 @spec(CAPABILITY, "Fall back to direct when stopped", "sing-box killed")

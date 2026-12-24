@@ -13,5 +13,5 @@
 # On OpenWrt, sing-box writes rules of its own into /etc/nftables.d and reloads
 # fw4 at every start and stop, if it finds fw4 on its PATH: the firmware ships
 # those rules, and sing-box runs with no /sbin on its PATH.
-orbyt_run sing_box_local_rule sing_box_clean 25 \
+orbyt_run sing_box_setup sing_box_clean 25 \
 	env PATH=/usr/bin:/bin /usr/bin/sing-box "$@"

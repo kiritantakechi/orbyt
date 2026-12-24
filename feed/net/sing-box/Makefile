@@ -41,7 +41,7 @@ define Package/sing-box
   TITLE:=Transparent proxy through a TUN, for the LAN and the router
   URL:=https://sing-box.sagernet.org
   USERID:=sing-box=5566:sing-box=5566
-  DEPENDS:=$(GO_ARCH_DEPENDS) +ca-bundle +orbyt-proxy +orbyt-run +ip \
+  DEPENDS:=$(GO_ARCH_DEPENDS) +ca-bundle +firewall4 +orbyt-proxy +orbyt-run +ip \
     +sing-box-dashboard +kmod-tun +kmod-inet-diag +kmod-nft-queue +kmod-nfnetlink-queue
 endef
 

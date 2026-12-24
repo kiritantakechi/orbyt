@@ -64,8 +64,8 @@ class Backend:
     lan_bridge: Mapping[str, list[str]]
     lan_tunnel: Mapping[str, list[str]]
     wan: Mapping[str, list[str]]
-    # Its own nftables table.
-    table: str
+    # Its own nftables tables.
+    tables: tuple[str, ...]
     # The lifelines it tells by their processes or their users: sing-box
     # tells the DHCP clients by their ports alone (sing-box-backend D3).
     lifelines: tuple[str, ...]

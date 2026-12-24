@@ -114,7 +114,7 @@ def test_ruleset_is_fw4_only(pod: Online, lan_host: Netns) -> None:
     assert tables == {
         "table inet fw4",
         f"table {EINAT_TABLE}",
-        f"table {BACKEND.table}",
+        *(f"table {table}" for table in BACKEND.tables),
     }
     ruleset = router.run("nft list ruleset")
     assert "netavark" not in ruleset
