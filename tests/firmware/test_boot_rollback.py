@@ -415,6 +415,16 @@ def test_panic_reboots_and_counts(router: Router) -> None:
 
 @spec(
     CAPABILITY,
+    "An oops restarts the device",
+    "Kernel parameters of a running system",
+)
+def test_an_oops_is_a_panic_that_reboots(router: Router) -> None:
+    assert router.run("sysctl -n kernel.panic_on_oops") == "1"
+    assert 0 < int(router.run("sysctl -n kernel.panic")) <= PANIC_REBOOT
+
+
+@spec(
+    CAPABILITY,
     "Hangs and panics reset the device",
     "Userspace stops feeding the watchdog",
 )
