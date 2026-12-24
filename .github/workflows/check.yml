@@ -36,8 +36,7 @@ jobs:
 
       - uses: ./.github/actions/nix
 
-      - id: uv-cache
-        uses: ./.github/actions/uv-cache
+      - uses: ./.github/actions/uv-cache
 
       # spec-coverage among the checks: every scenario of the archived specs has
       # its one test (or is verified elsewhere), which the system tests run.
@@ -47,8 +46,3 @@ jobs:
       # Hours before the build's system suites run them all.
       - name: Unit tests
         run: nix develop .#quality -c just unit-test
-
-      - if: always() && steps.uv-cache.outputs.cache-hit != 'true'
-        uses: ./.github/actions/uv-cache
-        with:
-          save: true

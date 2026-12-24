@@ -253,6 +253,23 @@ def test_the_download_cache_s_key_covers_what_names_a_source(tmp_path: Path) -> 
     assert len(keys) == 1 + len(NAMING_SOURCES)
 
 
+@spec(
+    CAPABILITY,
+    "The tests' environment cached whole",
+    "An environment that does not build",
+)
+def test_the_tests_environment_is_saved_once_it_is_built() -> None:
+    restore, build, save = action_steps("uv-cache")
+    # A step without always() runs only when those before it passed.
+    for step in (build, save):
+        assert step["if"] == f"steps.{restore['id']}.outputs.cache-hit != 'true'"
+    assert "uv sync --locked --project tests && " in build["run"]
+    assert save["with"]["path"] == restore["with"]["path"]
+    assert save["with"]["key"] == (
+        f"${{{{ steps.{restore['id']}.outputs.cache-primary-key }}}}"
+    )
+
+
 # A toolchain's key, as scripts/toolchain-key.sh prints it.
 TOOLCHAIN_KEY = "toolchain-" + "0" * 64
 # Where the registry keeps it.

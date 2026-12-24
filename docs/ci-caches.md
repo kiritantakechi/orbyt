@@ -8,7 +8,7 @@ What a run builds once is kept for the runs after it: the toolchain, the sources
 | The sources (`dl/`) | `just download-key` | a firmware job whose build passed, and with it fetched every source |
 | A stage's compiler cache | `just compiler-cache-key` | `host` when it built, and each board's firmware job |
 | The emulator's QEMU and Pebble | `just emulator-key` | `host`, when their inputs changed |
-| The tests' Python environment | the lock and the Python version | any job whose restore missed |
+| The tests' Python environment | the lock and the Python version | any job whose restore missed, once it has built the environment |
 
 ## The toolchain
 
