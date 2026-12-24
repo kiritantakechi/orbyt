@@ -9,9 +9,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from orbyt_tests.model.poll import until
-from orbyt_tests.services import sync
-from orbyt_tests.services.proxy import proxy_on
 from orbyt_tests.services.sync import Releases
 
 if TYPE_CHECKING:
@@ -41,21 +38,9 @@ def without_repository(
 
 @pytest.fixture(scope="module")
 def repository(without_repository: Releases, data_disk: Disk) -> Releases:
-    """Give the router its data disk, and the local repository with it.
-
-    The mount restarts the proxy onto the disk and starts a sync of its
-    own, through procd's triggers, which may run after the mount shows:
-    a test's sync during the restart loses its datapath halfway (run
-    48290797563), and one after the mount's own waits for its lock.
-    """
+    """Give the router its data disk, and with it the repository."""
     del data_disk  # the local repository's place
-    router = without_repository.router
-    proxy_on(router, "data disk")
-    until(
-        lambda: not router.trigger_commands() and not router.pids("orbyt-sync"),
-        timeout=sync.TIMEOUT,
-        what="the mount's sync done",
-    )
+    without_repository.settled()
     return without_repository
 
 

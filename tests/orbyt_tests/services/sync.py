@@ -17,11 +17,12 @@ import pytest
 from orbyt_tests.device.storage import MOUNT
 from orbyt_tests.model.data import read_json, write_json
 from orbyt_tests.model.outputs import RELEASE_FILE, Manifest, Release, Stamp
+from orbyt_tests.model.poll import until
 from orbyt_tests.model.repository import REPO_DIR
 from orbyt_tests.model.trees import linked_copy
 from orbyt_tests.sandbox import releases
 from orbyt_tests.sandbox.internet import RELEASES
-from orbyt_tests.services.proxy import BACKEND
+from orbyt_tests.services.proxy import BACKEND, proxy_on
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Iterator
@@ -133,6 +134,25 @@ class Releases:
         if not ok:
             said += f"\n--- the router's log ---\n{self.router.run(LOG)}"
         return ok, said
+
+    def settled(self) -> None:
+        """Wait for what the data disk's mount set off to end.
+
+        The mount restarts the proxy onto the disk and starts a sync of
+        its own, through procd's triggers, which may run after the mount
+        shows: another sync during the restart loses its datapath
+        halfway (run 48290797563), and one after the mount's own waits
+        for its lock.
+        """
+        proxy_on(self.router, "data disk")
+        until(
+            lambda: (
+                not self.router.trigger_commands()
+                and not self.router.pids("orbyt-sync")
+            ),
+            timeout=TIMEOUT,
+            what="the mount's sync done",
+        )
 
     def current(self) -> str | None:
         """Return the tag of the current release, or None."""

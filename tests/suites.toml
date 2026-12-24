@@ -129,6 +129,7 @@ tests = [
   "services/test_monitoring.py",
   "services/test_web_terminal.py",
   "services/traffic_accounting/test_counts.py",
+  "services/vpn/test_login.py",
   "services/vpn/test_tunnels.py",
 ]
 
@@ -163,11 +164,13 @@ name = "sync"
 tests = [
   "release/device_sync/test_choice.py",
   "release/device_sync/test_sync.py",
+  "release/device_sync/test_without_disk.py",
 ]
 
 [[suite]]
 name = "release"
 tests = [
+  "release/device_sync/test_page_upgrade.py",
   "release/device_sync/test_repository.py",
   "release/publishing",
   "release/test_signing.py",

@@ -2,8 +2,6 @@
 
 Through the proxy, once it holds the router's traffic; a release whole
 and as its signed manifest lists it, of this board, or nothing of it.
-The test without a data disk comes first: the disk comes with the first
-test that asks for the ``repository`` and stays for the module.
 """
 
 import io
@@ -16,7 +14,7 @@ import pytest
 from orbyt_tests import spec
 from orbyt_tests.device.ab import VALIDATION_LIMIT
 from orbyt_tests.device.paths import scratch
-from orbyt_tests.device.storage import MOUNT, wait_mounted
+from orbyt_tests.device.storage import wait_mounted
 from orbyt_tests.model.boards import load_all
 from orbyt_tests.model.data import read_json, write_json
 from orbyt_tests.model.outputs import RELEASE_FILE, Manifest, Release
@@ -24,7 +22,6 @@ from orbyt_tests.model.poll import holds, until
 from orbyt_tests.model.trees import linked_copy, replace
 from orbyt_tests.sandbox import releases
 from orbyt_tests.sandbox.internet import RELEASES
-from orbyt_tests.sandbox.topology import DIRECT_TARGET, PROXIED_TARGET, PROXY
 from orbyt_tests.services import sync
 from orbyt_tests.services.proxy import BACKEND, as_lifeline
 from orbyt_tests.services.sync import LOCAL, REPOSITORY, UPGRADE
@@ -70,27 +67,6 @@ NOT_PACKAGES = (
 )
 # Where the links point.
 OUTSIDE = "/etc/shadow"
-
-
-@spec(
-    CAPABILITY, "Missing data disk does not affect operation", "No data disk attached"
-)
-def test_without_the_data_disk(without_repository: Releases) -> None:
-    router = without_repository.router
-    assert router.returncode(f"grep -q ' {MOUNT} ' /proc/mounts") != 0, (
-        "a data disk is there"
-    )
-    installed = router.run(f"apk add {KMOD} 2>&1 || true")
-    assert f"{LOCAL}/current/" in installed, installed
-    assert router.returncode(f"apk info -e {KMOD}") != 0
-    ok, said = without_repository.sync()
-    assert not ok
-    assert "there is no local repository" in said
-    # The router routes as ever, the proxy included.
-    online = without_repository.online
-    client = online.client()
-    assert client.probe("tcp", DIRECT_TARGET[0])["address"] == online.wan_address
-    assert client.probe("tcp", PROXIED_TARGET[0])["address"] == PROXY[0]
 
 
 @spec(CAPABILITY, "Sync through the proxy", "Router cannot reach GitHub directly")
@@ -320,8 +296,10 @@ def test_another_board_s_build_is_refused(
     "Power cut right after a sync",
 )
 def test_a_release_survives_a_power_cut(repository: Releases, board: Board) -> None:
-    """The module's last test: the router recovers from a power cut."""
     router = repository.router
+    # What the module set up reaches the flash here; the release is
+    # orbyt-sync's to write out.
+    router.run("sync")
     tag = repository.take()
     router.disconnect()
     router.emulator.power_cut()
@@ -329,6 +307,7 @@ def test_a_release_survives_a_power_cut(repository: Releases, board: Board) -> N
     router.wait_ready()
     repository.online.reconnected()
     wait_mounted(router)
+    repository.settled()
     assert repository.current() == tag
     # The sums in a file first: a helper that failed must not leave
     # sha256sum nothing to check, and so nothing to fail.
