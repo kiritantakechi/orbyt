@@ -1,55 +1,17 @@
 #!/bin/sh
-# sing-box-start: sing-box's instance (sing-box-backend D5): sing-box as its
-# child, with the signals procd sends it, and once it has exited, by any means,
-# what it and this wrapper set up in the kernel removed, so that no rule sends
-# traffic to a sing-box that is gone: the traffic goes direct until procd starts
-# it again.
+# sing-box-start: sing-box's instance (sing-box-backend D5): sing-box between
+# what its wrapper sets up in the kernel for it and the removal of what the two
+# left there, so that once sing-box has exited, by any means, the traffic goes
+# direct until procd starts it again.
 # Usage: sing-box-start <sing-box's arguments>   (procd's command for sing-box)
-# A sing-box that a SIGTERM has not stopped within KILL_AFTER seconds is killed
-# here, within procd's term_timeout for the instance, which would kill this
-# wrapper alone.
 
+# shellcheck source=feed/utils/orbyt-run/files/orbyt-run.sh
+. /lib/functions/orbyt-run.sh
 # shellcheck source=feed/net/sing-box/files/sing-box.sh
 . /lib/functions/sing-box.sh
-
-KILL_AFTER=25
-
-# What a wrapper killed before this one could not remove, removed; then the
-# routing rule that keeps the router's own traffic off sing-box's fallback.
-sing_box_clean
-sing_box_local_rule || exit 1
 
 # On OpenWrt, sing-box writes rules of its own into /etc/nftables.d and reloads
 # fw4 at every start and stop, if it finds fw4 on its PATH: the firmware ships
 # those rules, and sing-box runs with no /sbin on its PATH.
-PATH=/usr/bin:/bin /usr/bin/sing-box "$@" &
-child=$!
-timer=
-
-# stop <signal>: the signal passed to sing-box, and, the first time, a kill
-# after KILL_AFTER seconds, which is called off once sing-box has exited.
-# shellcheck disable=SC2329 # the traps below call it
-stop() {
-	kill "-$1" "${child}" 2>/dev/null
-	[ -z "${timer}" ] || return 0
-	(
-		sleep "${KILL_AFTER}"
-		kill -KILL "${child}" 2>/dev/null
-	) &
-	timer=$!
-}
-
-# sing-box reloads on SIGHUP: building its box anew, it keeps running.
-trap 'kill -HUP "${child}" 2>/dev/null' HUP
-trap 'stop TERM' TERM
-trap 'stop INT' INT
-
-# A trapped signal ends a wait early: wait until sing-box itself has exited.
-while :; do
-	wait "${child}"
-	status=$?
-	kill -0 "${child}" 2>/dev/null || break
-done
-[ -z "${timer}" ] || kill "${timer}" 2>/dev/null
-sing_box_clean
-exit "${status}"
+orbyt_run sing_box_local_rule sing_box_clean 25 \
+	env PATH=/usr/bin:/bin /usr/bin/sing-box "$@"
