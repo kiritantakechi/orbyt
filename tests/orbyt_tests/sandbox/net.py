@@ -110,15 +110,16 @@ class Netns(AbstractContextManager["Netns"]):
             raise
 
     def spawn(
-        self, *command: str, stdout: int | None = None
+        self,
+        *command: str,
+        stdin: int = subprocess.DEVNULL,
+        stdout: int | None = None,
     ) -> subprocess.Popen[bytes]:
         """Start a long-running command inside the namespace.
 
-        ``stdout`` may be, e.g., PIPE.
+        ``stdin`` and ``stdout`` may be, e.g., PIPE.
         """
-        return subprocess.Popen(
-            self.argv(*command), stdin=subprocess.DEVNULL, stdout=stdout
-        )
+        return subprocess.Popen(self.argv(*command), stdin=stdin, stdout=stdout)
 
     def probe(self, *args: str, timeout: float = 30) -> netprobe.Seen:
         """Run a netprobe client in the namespace; return its output."""

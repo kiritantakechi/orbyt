@@ -819,7 +819,7 @@ Problem: ksmbd's init script shares every configured path whether or not the dis
 
 Why it matters here: the shares are on the data disk, a USB disk that may be late or absent, and services/file-sharing requires that no share be offered from underneath it (device-robustness D1).
 
-What the patch does: `smb_add_share` leaves a share out unless every fstab mount point its path lies on is mounted (`procd_mountpoints_ready`, patch 0035). `service_triggers` adds a reload trigger per share path for the mount, and one for the unmount (procd's unmount helpers, patch 0035), so the mount brings the share and the unmount takes it away: `mount.remove` follows the unmount (patch 0036), and `/proc/mounts` tells the reload what went. A reload starts the service anew, as every start resets the server hard; a restart would drop the service, and its triggers with it, until it had started again, so a disk back within that time went unnoticed. A start with every share waiting stops a running server, after that hard reset, and starts nothing. Shares on no fstab mount point are unaffected. `PKG_RELEASE` goes to 4.
+What the patch does: `smb_add_share` leaves a share out unless every fstab mount point its path lies on is mounted (`procd_mountpoints_ready`, patch 0035). `service_triggers` adds a reload trigger per share path for the mount, and one for the unmount (procd's unmount helpers, patch 0035), so the mount brings the share and the unmount takes it away: `mount.remove` follows the unmount (patch 0036), and `/proc/mounts` tells the reload what went. The triggers are set before the service looks at the mount points (`procd_set_triggers`, patch 0078), so a disk mounted in between is not missed; `service_triggers` reads the interfaces itself for that. A start with every share waiting stops a running server and starts nothing. Shares on no fstab mount point are unaffected. `PKG_RELEASE` goes to 4.
 
 How this project uses it: the share `shares` lies on the data disk, whose fstab entry exists from the first boot (r4s-services D2).
 
@@ -1067,7 +1067,7 @@ Problem: the init script asks procd for no respawn. A `ksmbd.mountd` that ends, 
 
 Why it matters here: the shares on the data disk are services/file-sharing's; firmware/base-system requires every running service started again when it ends.
 
-What the patch does: the instance is respawned, with procd's defaults. `ksmbd.mountd` does not end by design while the service runs, and `stop` ends it on purpose, which procd does not answer with a respawn. A server started again registers with the kernel's, which takes it in place of the one it lost. `PKG_RELEASE` goes to 7.
+What the patch does: the instance is respawned, with procd's defaults. `ksmbd.mountd` does not end by design while the service runs. A server started again registers with the kernel's, which takes it in place of the one it lost. `PKG_RELEASE` goes to 7.
 
 Verification log: 2026-12-14, on the R4S image of the 2026-12-11 release in QEMU with a data disk and a share user: `ksmbd.mountd` killed, port 445 still listened and smbclient's login failed (`NT_STATUS_LOGON_FAILURE`); with the init script as the patch has it, procd started a new server within seconds, the kernel logged "Reconnect to a new user space daemon", and the same login listed the share. The test that kills every running instance is the patch's check (general-tests D4).
 
@@ -1202,6 +1202,18 @@ Why it matters here: the storage is on the data disk, and podman commands run at
 What the patch does: the driver gets a lock of its own, `home.lock` in the `overlay` directory of the run root. It is held while the driver binds the home, while `Cleanup()` unmounts it, and while a probe that runs after the initialization mounts under the home. It keeps two operations on one mount apart, as the graph lock does for the probes of the initialization, and a probe runs once per run root, so once per boot. Taking the graph lock in `Status()` instead would leave the creations' probes unlocked: they run under the layer store's lock, after which the graph lock cannot be taken. The lock file's name stands in a group of its own, the paths within the run home, beside the storage's group of the paths within the home. `PKG_RELEASE` goes to 4.
 
 Verification log: the services/containers test "Runtime commands at the same time" runs ten rounds of eight podman commands at once, three in a row each, with the probes' records removed as they appear, so that every command probes. Without the patch, 7 and 8 of the 10 rounds left the probes' mounts behind in two runs; with it, none of 30 rounds in three runs did, and every command succeeded (2026-10-15, R4S).
+
+### ksmbd-tools: the server reset only for a new configuration
+
+Patch: `patches/packages/0061-ksmbd-tools-reset-the-server-only-for-a-new-configur.patch`, for openwrt/packages.
+
+Problem: every reload of the service reset the kernel's server, whatever had changed. A commit of the system or dhcp configuration, a new address of the LAN's interface or its link going down and up each ended every session, with the copies under way. The init script also killed `ksmbd.mountd` itself, which procd counts as a crash: the server was away for the 5 seconds of a respawn, and after six reloads for good. While no interface was up, the server was given an empty list of them, which it takes for every device.
+
+Why it matters here: the configuration push commits the system configuration while the LAN copies files, the router has a single LAN port on the R4S, whose link follows the switch behind it, and services/file-sharing offers the shares to the LAN alone.
+
+What the patch does: the kernel's server takes `[global]` only from the first `ksmbd.mountd` after a reset, so a new configuration needs the reset, and nothing else does. The init script keeps a copy of the configuration served and resets the server when the new one differs; procd restarts `ksmbd.mountd`, whose file changed, and stops it when the service stops. The devices of the interfaces are named whether they are up or not, since the server listens on a device of its list while that is up; without any device it is not started. The reload on an interface's events stays: it finds the configuration as it was, and starts orbyt-discovery's instance (patch 0057) anew for a new address or device. `dhcp`, which holds nothing the server uses, reloads it no more. `PKG_RELEASE` goes to 9.
+
+Verification log: 2026-12-24, with procd and ubusd built for the host, the init script under busybox and stand-ins for the module and `ksmbd.mountd`: before the patch a commit of `system` or `dhcp`, an interface's event and each reload reset the server, and every second of eight reloads left `ksmbd.mountd` down, `respawn_count` rising to 4; with it the same process went on through all of them, and a change of a share's options reset the server once and restarted `ksmbd.mountd`, `respawn_count` 0. The test of a session that goes on through a reload is "A copy through a change of the router's configuration" (services/file-sharing).
 
 ### miniupnpd: only the lease of the port itself removed
 

@@ -1,0 +1,142 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Thu, 24 Dec 2026 12:00:00 +0800
+Subject: [PATCH] ksmbd-tools: reset the server only for a new configuration
+
+A reload reset the server hard, whatever had changed: any commit of the
+system or dhcp configuration, an address of the LAN interface or its
+link going down and up ended every session, and with it the copies
+under way. It also killed ksmbd.mountd itself, which procd takes for a
+crash: a few reloads in a row, and it gave the server up.
+
+The kernel's server has its [global] section from the first
+ksmbd.mountd after a reset, so a new configuration does need the reset,
+and only that does. Keep a copy of the configuration served, and reset
+the server when the new one differs. procd restarts ksmbd.mountd for
+it, as its file changed, and stops it when the service stops.
+
+An interface that is down no longer changes the configuration: the
+kernel's server listens on the devices it was given while they are up,
+so name the device of an interface whether it is up or not. With no
+device at all, start nothing: an empty list means every device. Nothing
+the server uses is in the dhcp configuration, so no change of that
+reloads it.
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ net/ksmbd-tools/Makefile         |  2 +-
+ net/ksmbd-tools/files/ksmbd.init | 37 +++++++++++++++++++++-----------
+ 2 files changed, 25 insertions(+), 14 deletions(-)
+
+diff --git a/net/ksmbd-tools/Makefile b/net/ksmbd-tools/Makefile
+index 5965aac..f660a9e 100644
+--- a/net/ksmbd-tools/Makefile
++++ b/net/ksmbd-tools/Makefile
+@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=ksmbd-tools
+ PKG_VERSION:=3.5.7
+-PKG_RELEASE:=8
++PKG_RELEASE:=9
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+ PKG_SOURCE_URL:=https://github.com/cifsd-team/ksmbd-tools/releases/download/$(PKG_VERSION)
+diff --git a/net/ksmbd-tools/files/ksmbd.init b/net/ksmbd-tools/files/ksmbd.init
+index 6e82124..de2fefd 100644
+--- a/net/ksmbd-tools/files/ksmbd.init
++++ b/net/ksmbd-tools/files/ksmbd.init
+@@ -5,6 +5,8 @@ STOP=05
+ USE_PROCD=1
+ 
+ SMBD_IFACE=""
++# The configuration the kernel's server runs with.
++SERVED_CONF="/var/etc/ksmbd/ksmbd.conf.served"
+ 
+ config_get_sane()
+ {
+@@ -38,14 +40,15 @@ smb_header()
+ {
+ 	config_get_sane SMBD_IFACE "$1" interface "lan"
+ 
+-	# resolve interfaces
++	# resolve interfaces, whether they are up or not: the kernel's server
++	# listens on a device of the list while that is up
+ 	interfaces=$(
+ 		. /lib/functions/network.sh
+ 
+ 		for net in $SMBD_IFACE; do
+-			network_is_up "$net" || continue
+-			network_get_device device "$net"
+-			printf "%s " "${device:-$net}"
++			network_get_device device "$net" ||
++				network_get_physdev device "$net" || continue
++			printf "%s " "$device"
+ 		done
+ 	)
+ 
+@@ -183,7 +186,7 @@ service_triggers()
+ {
+ 	# PROCD_RELOAD_DELAY=1000
+ 
+-	procd_add_reload_trigger "dhcp" "system" "ksmbd"
++	procd_add_reload_trigger "system" "ksmbd"
+ 
+ 	config_load ksmbd
+ 	config_foreach smb_add_share_trigger share
+@@ -210,22 +213,33 @@ start_service()
+ 		exit 1
+ 	fi
+ 	
+-	# NOTE: We don't do a soft-reload via signal, since [global] ksmbd.conf setting changes will be ignored, so always reset hard.
+-	[ -e /sys/module/ksmbd ] && stop_service
+-
+ 	# Every share waits for its mount: nothing to serve.
+ 	if [ "$SHARES" -eq 0 ] && [ "$SHARES_WAITING" -gt 0 ]; then
+ 		logger -p daemon.notice -t 'ksmbd' "No share is mounted, not starting."
++		stop_service
++		return 0
++	fi
++
++	# With an empty list, the kernel's server would listen on every device.
++	if [ -z "$interfaces" ]; then
++		logger -p daemon.notice -t 'ksmbd' "No interface has a device, not starting."
++		stop_service
+ 		return 0
+ 	fi
+ 	
+-	[ ! -e /sys/module/ksmbd ] && modprobe ksmbd 2> /dev/null
++	if [ ! -e /sys/module/ksmbd ]; then
++		logger -p daemon.notice -t 'ksmbd' "Starting Ksmbd userspace service."
++		modprobe ksmbd 2> /dev/null
++	elif ! cmp -s /etc/ksmbd/ksmbd.conf "$SERVED_CONF"; then
++		# NOTE: We don't do a soft-reload via signal, since [global] ksmbd.conf setting changes will be ignored, so always reset hard.
++		kill_server
++	fi
+ 	if [ ! -e /sys/module/ksmbd ]; then
+ 		logger -p daemon.error -t 'ksmbd' "modprobe of ksmbd module failed, can\'t start ksmbd!"
+ 		exit 1
+ 	fi
++	cp /etc/ksmbd/ksmbd.conf "$SERVED_CONF"
+ 
+-	logger -p daemon.notice -t 'ksmbd' "Starting Ksmbd userspace service."
+ 	procd_open_instance
+ 	procd_set_param command /usr/sbin/ksmbd.mountd --n
+ 	procd_set_param file /etc/ksmbd/ksmbd.conf
+@@ -246,8 +260,6 @@ start_service()
+ stop_service()
+ {
+ 	logger -p daemon.notice -t 'ksmbd' "Stopping Ksmbd userspace service."
+-	killall ksmbd.mountd > /dev/null 2>&1
+-	
+ 	[ -e /sys/module/ksmbd ] && rmmod ksmbd > /dev/null 2>&1
+ 	# kill server if we cant rmmod
+ 	[ -e /sys/module/ksmbd ] && kill_server
+@@ -257,7 +269,6 @@ stop_service()
+ 	if [ -e /sys/module/ksmbd ]; then
+ 		logger -p daemon.error -t 'ksmbd' "module still loaded after kill_server?"
+ 	fi
+-	[ -f /tmp/ksmbd.lock ] && rm /tmp/ksmbd.lock
+ }
+ 
+ # reload_service() {

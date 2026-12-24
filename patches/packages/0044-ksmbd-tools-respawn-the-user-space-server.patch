@@ -9,10 +9,9 @@ share's disk comes and goes, or the system restarts. The kernel's
 server keeps port 445 open meanwhile, but every session it needs the
 user-space server for, a login above all, fails, and nothing says so.
 
-ksmbd.mountd does not end by design while the service runs: stop
-kills it on purpose, and procd respawns no instance it stops itself.
-Respawn it, with procd's defaults. A server started again registers
-with the kernel's, which takes it in place of the one it lost.
+ksmbd.mountd does not end by design while the service runs. Respawn
+it, with procd's defaults. A server started again registers with the
+kernel's, which takes it in place of the one it lost.
 
 Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
@@ -35,10 +34,10 @@ index 4adae00..ba9881e 100644
  PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
  PKG_SOURCE_URL:=https://github.com/cifsd-team/ksmbd-tools/releases/download/$(PKG_VERSION)
 diff --git a/net/ksmbd-tools/files/ksmbd.init b/net/ksmbd-tools/files/ksmbd.init
-index a2ee6e0..30a4294 100644
+index a8bf1b5..4eb44c7 100644
 --- a/net/ksmbd-tools/files/ksmbd.init
 +++ b/net/ksmbd-tools/files/ksmbd.init
-@@ -226,6 +226,7 @@ start_service()
+@@ -231,6 +231,7 @@ start_service()
  	procd_set_param command /usr/sbin/ksmbd.mountd --n
  	procd_set_param file /etc/ksmbd/ksmbd.conf
  	procd_set_param limits nofile=16384
