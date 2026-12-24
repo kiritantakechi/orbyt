@@ -11,17 +11,16 @@ https://github.com/podman-container-tools/podman/releases/tag/v6.2.1
 restarting other units), CVE-2026-111361 (images that bypass digest and
 signature validation) and CVE-2026-123876 (a bypass of the default
 seccomp profile's socket rule). It needs Go 1.26, which the feed's 1.27
-satisfies. The database path and overlay lock patches apply as they
-are.
+satisfies.
 
 Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
- utils/podman/Makefile | 6 +++---
- 1 file changed, 3 insertions(+), 3 deletions(-)
+ utils/podman/Makefile | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
 
 diff --git a/utils/podman/Makefile b/utils/podman/Makefile
-index 32525aa..15f0524 100644
+index cc75f88..15f0524 100644
 --- a/utils/podman/Makefile
 +++ b/utils/podman/Makefile
 @@ -1,12 +1,12 @@
@@ -29,9 +28,8 @@ index 32525aa..15f0524 100644
  
  PKG_NAME:=podman
 -PKG_VERSION:=6.1.2
--PKG_RELEASE:=3
 +PKG_VERSION:=6.2.1
-+PKG_RELEASE:=1
+ PKG_RELEASE:=1
  
  PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
  PKG_SOURCE_URL:=https://github.com/podman-container-tools/podman/archive/v$(PKG_VERSION)

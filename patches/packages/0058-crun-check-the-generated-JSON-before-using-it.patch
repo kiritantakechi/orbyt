@@ -1,6 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Takechi Kiritan <kiritantakechi@gmail.com>
-Date: Mon, 5 Oct 2026 08:46:27 +0800
+Date: Thu, 24 Dec 2026 12:00:00 +0800
 Subject: [PATCH] crun: check the generated JSON before using it
 
 Add a package patch for crun's update: libcrun_container_update_from_values
@@ -21,13 +21,13 @@ Upstream-Status: Pending
  create mode 100644 utils/crun/patches/100-update-check-the-generated-JSON-before-using-it.patch
 
 diff --git a/utils/crun/Makefile b/utils/crun/Makefile
-index 8ff34ec..62d41fa 100644
+index abd5d60..1e6eb70 100644
 --- a/utils/crun/Makefile
 +++ b/utils/crun/Makefile
 @@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
  
  PKG_NAME:=crun
- PKG_VERSION:=1.28
+ PKG_VERSION:=1.31
 -PKG_RELEASE:=1
 +PKG_RELEASE:=2
  
@@ -35,7 +35,7 @@ index 8ff34ec..62d41fa 100644
  PKG_SOURCE_URL:=https://codeload.github.com/containers/crun/tar.gz/$(PKG_VERSION)?
 diff --git a/utils/crun/patches/100-update-check-the-generated-JSON-before-using-it.patch b/utils/crun/patches/100-update-check-the-generated-JSON-before-using-it.patch
 new file mode 100644
-index 0000000..2a68d6c
+index 0000000..80d4757
 --- /dev/null
 +++ b/utils/crun/patches/100-update-check-the-generated-JSON-before-using-it.patch
 @@ -0,0 +1,27 @@
@@ -53,7 +53,7 @@ index 0000000..2a68d6c
 +---
 +--- a/src/libcrun/container.c
 ++++ b/src/libcrun/container.c
-+@@ -4297,7 +4297,11 @@ libcrun_container_update_from_values (li
++@@ -4795,7 +4795,11 @@ libcrun_container_update_from_values (li
 + 
 +   json_gen_map_close (gen);
 + 

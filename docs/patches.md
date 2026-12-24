@@ -40,7 +40,7 @@ Every patch file states its upstream status in an `Upstream-Status` trailer, in 
 
 In a patch made by `git format-patch`, the trailer ends the message, before the `---` line, where `git interpret-trailers --parse` reads it. A plain diff carries it in its header, before the first `diff`. The status lives in the patch, so a patch that moves or goes takes its status along, and no list elsewhere can drift from the files.
 
-A patch's number is its identity. A dropped patch leaves its number unused, no patch is renumbered, and a new patch takes the next free number, so that a number in a message, a document or a test always means the same patch.
+A patch's number is its identity. A dropped patch leaves its number unused, no patch is renumbered, and a new patch takes the next free number, so that a number in a message, a document or a test always means the same patch. The series apply in the order of their numbers, so a patch of a package that the series updates is written against the updated version and comes after the update, under a new number if it was there before.
 
 Every `Pending` and `Submitted` patch has a write-up below, which names its file; every write-up names a patch that exists. `tests/build/test_upstream_pinning.py` checks the trailers and holds the two in step.
 
@@ -142,7 +142,7 @@ Verification log: 2026-10-05, on the VM. With Go's source made newer than its ho
 
 Patch: `patches/openwrt/0014-ppp-pppoe-check-a-service-name-s-length-before-trunc.patch` (adds the package patch `209-pppoe-check-a-service-name-s-length-before-truncating-it.patch`), for github.com/ppp-project/ppp.
 
-Problem: pppd's PPPoE plugin truncates the service name's length to the 16 bits of its tag before `sendPADI` and `sendPADR` check the room the tag takes in the packet. A name of 65532 bytes or more makes the tag's length wrap and passes the check, and the name overflows the 1528-byte packet on the stack: `sendPADI` copies all of it, `sendPADR` up to 65535 bytes. The name comes from the `rp_pppoe_service` option (UCI's `service`), which takes a string of any length. ppp's master and 2.5.4 have the same code.
+Problem: pppd's PPPoE plugin truncates the service name's length to the 16 bits of its tag before `sendPADI` and `sendPADR` check the room the tag takes in the packet. A name of 65532 bytes or more makes the tag's length wrap and passes the check, and the name overflows the 1528-byte packet on the stack: `sendPADI` copies all of it, `sendPADR` up to 65535 bytes. The name comes from the `rp_pppoe_service` option (UCI's `service`), which takes a string of any length. ppp's master and 2.5.5 have the same code.
 
 Why it matters here: `pppoe.so` dials the WAN of every image. Only root sets the name, but an overflow of a stack buffer is undefined behavior that `-O3` is free to exploit, and the review of the build's warnings (docs/undefined-behavior.md) found it next to the lines GCC flagged.
 
@@ -825,18 +825,6 @@ How this project uses it: the share `shares` lies on the data disk, whose fstab 
 
 Verification log: 2026-09-29, in the emulator ksmbd stays down without the data disk and starts when it is plugged in (`tests/storage/test_data_disk.py`, `tests/services/test_file_sharing.py`). With patches 0035 and 0036, the data disk removed while the service runs stops it, port 445 included, and its return brings the shares back (the file-sharing test "Data disk removed while sharing", both boards). The file-sharing tests "Data disk removed while an unmount script runs" and "Share within a disk within another" check a reload asked for while the unmount waits and the nested mount points (device-integrity D7).
 
-### crun: an update's JSON checked before it is used
-
-Patch: `patches/packages/0003-crun-check-the-generated-JSON-before-using-it.patch` (adds the package patch `100-update-check-the-generated-JSON-before-using-it.patch`), for github.com/containers/crun.
-
-Problem: `libcrun_container_update_from_values`, which `crun update` runs, ignores the status of `json_gen_get_buf`. When json-c cannot allocate the document or its text, the buffer stays unset, and the indeterminate pointer is parsed as the update's JSON. crun's other callers of `json_gen_get_buf` check the status; crun's main has the same code (2026-10-05).
-
-Why it matters here: `podman update` runs `crun update` for the containers of orbyt-containers, and a router runs out of memory more readily than a server. The review of the build's warnings found it (`'buf' may be used uninitialized`).
-
-What the patch does: the update fails with an error, after freeing the generator, as the other callers do.
-
-Verification log: 2026-10-05, found by the review of the R4S's UB-indicative warnings at `-O3` (toolchain-o3 task 3.3) and patched; the patched crun builds in both boards' images since. No test runs json-c out of memory.
-
 ### bash: six places of undefined behavior
 
 Patch: `patches/packages/0004-bash-fix-the-undefined-behavior-of-six-places.patch` (adds the package patches `100` to `105`), for bash (bug-bash@gnu.org, git.savannah.gnu.org/git/bash.git).
@@ -854,30 +842,6 @@ Why it matters here: bash is in every image, and `-O3` is free to exploit any of
 What the patches do: one patch per fault, each the smallest change that removes it. `array_value_internal` looks the array up again after each expansion of its subscript and expands to nothing when its type changed; `pushd` checks the offset before it subtracts. The others store what they left unset, or keep what they read twice.
 
 Verification log: 2026-10-05, on the VM, with the R6S's `-O3` build run through the image's musl loader. The array whose subscript unsets it and makes it indexed expands to nothing, in a function and at global scope, where the unpatched shell printed another element or crashed; arrays, groups, subshells, functions, posix mode through a redirection word, and `pushd` with `--9223372036854775808` and `--1` behave as before or fail with bash's own errors. The interactive cases (`PS2`, completion) were not run.
-
-### podman: equal database paths matched without resolving them
-
-Patch: `patches/packages/0006-podman-match-equal-database-paths-without-resolving-.patch` (adds the podman patch `utils/podman/patches/020-libpod-match-equal-database-paths-without-resolving-them.patch`), for podman, carried by openwrt/packages until then.
-
-Problem: `ValidateDBConfig` compares the paths the database recorded with the runtime's own, resolving the symlinks of each in turn; a path is resolved only if it exists. Without `--runroot`, the runtime's run root is the database's, the same string. The storage creates the run root after the validation, so a second podman process that creates it between the first one's two resolutions makes the same path compare unequal: `database run root "/run/containers/storage" does not match our run root "/tmp/run/containers/storage": database configuration mismatch`. Since podman 6, only the SQLite state validates its configuration: the BoltDB state is left for the migration to SQLite. Upstream fixed the same race for the volume path by creating it first (containers/podman#23515).
-
-Why it matters here: the image's run root goes through `/run` → `/var/run` → `/tmp/run`, and podman commands start at the same time after a boot or a mount of the data disk: `orbyt-containers apply` and LuCI's Pods page, which lists the Pods with `podman pod ps`. CI run 37324813891 lost a device sync to it (`device-robustness` D4), when the sync still fetched in a container (until honk-router-traffic).
-
-What the patch does: the SQLite state resolves the paths only when they differ as strings; equal paths match. `PKG_RELEASE` goes to 2.
-
-Verification log: the services/containers test "Runtime commands at the same time" runs ten rounds of eight `podman info` at once, each on a scratch storage whose run root does not exist yet. Concurrency alone reproduced nothing in ten rounds without the patch, even with the run root behind 32 symlinks: the window is two path resolutions wide. A symlink on the run root's path that keeps changing its target between two names of one directory (a bind mount), as a concurrent creation changes how the path resolves, made all ten rounds fail without the patch (2026-10-12, R6S).
-
-### podman: the storage's feature probes leave no mounts behind
-
-Patch: `patches/packages/0007-podman-lock-overlay-s-home-mount-for-lazy-feature-pr.patch` (adds the podman patch `utils/podman/patches/021-overlay-lock-home-s-mount-for-the-lazy-feature-probes.patch`, to its vendored copy of go.podman.io/storage), for go.podman.io/storage, carried by openwrt/packages until then.
-
-Problem: the storage's overlay driver probes three kernel features when it is first asked about them, after its initialization: idmapped lower layers, in `Status()`, which `podman info` calls, and in the creation of a layer or a container; volatile mounts, in `Status()` and when it mounts a layer; and data-only lower layers. Each probe mounts in a new directory under the driver's home, then unmounts by path. The store holds its graph lock while the driver initializes, which binds the home onto itself unless it is a mount point already (`mount.MakePrivate`), and while `Cleanup()` unmounts the home at a command's end. It does not hold it for `Status()` or the creations. When another process binds the home while a probe has its mounts under the home's previous mount, the bind hides them. podman warns `Unmount ".../overlay/compat1721885628/lower-mapped": invalid argument`, the probe's directory cannot be removed, and the mounts stay until a reboot.
-
-Why it matters here: the storage is on the data disk, and podman commands run at the same time after a boot or a mount of the data disk (`orbyt-containers apply`, LuCI's Pods page), on a run root in RAM that has no record of the probes yet. Mounts left under the storage keep the data disk's mount busy until a reboot. CI run 38556156281 lost the services/containers test "Runtime commands at the same time" to it in both attempts: its cleanup could not remove the scratch storage (`Resource busy`).
-
-What the patch does: the driver gets a lock of its own, `home.lock` in the `overlay` directory of the run root. It is held while the driver binds the home, while `Cleanup()` unmounts it, and while a probe that runs after the initialization mounts under the home. It keeps two operations on one mount apart, as the graph lock does for the probes of the initialization, and a probe runs once per run root, so once per boot. Taking the graph lock in `Status()` instead would leave the creations' probes unlocked: they run under the layer store's lock, after which the graph lock cannot be taken. The lock file's name stands in a group of its own, the paths within the run home, beside the storage's group of the paths within the home. `PKG_RELEASE` goes to 3.
-
-Verification log: the services/containers test "Runtime commands at the same time" runs ten rounds of eight podman commands at once, three in a row each, with the probes' records removed as they appear, so that every command probes. Without the patch, 7 and 8 of the 10 rounds left the probes' mounts behind in two runs; with it, none of 30 rounds in three runs did, and every command succeeded (2026-10-15, R4S).
 
 ### netavark: aardvark-dns in a cgroup of its own without systemd
 
@@ -1115,9 +1079,9 @@ Problem: openwrt/packages, at its pin of 2026-12-07, builds crun 1.28; the curre
 
 Why it matters here: crun runs the containers of orbyt-containers (services/containers).
 
-What the patch does: `PKG_VERSION` and `PKG_HASH` of crun 1.31, and libocispec at the commit 1.31 names as its submodule. crun now hashes with BLAKE3 and embeds it when no libblake3 is found, as here. The update's JSON patch (0003) is refreshed on the moved function. `PKG_RELEASE` goes to 1.
+What the patch does: `PKG_VERSION` and `PKG_HASH` of crun 1.31, and libocispec at the commit 1.31 names as its submodule. crun now hashes with BLAKE3 and embeds it when no libblake3 is found, as here. `PKG_RELEASE` stays 1.
 
-Verification log: 2026-12-14, the series applies; the package's patch applies to 1.31 without fuzz or offset. GitHub's tarball of the tag is `git archive` through `gzip -n`, which gives 1.28's and podman 6.1.2's hashes of the feed, so the hash was computed that way. libocispec's mirror hash is that of OpenWrt's download run as a regular user, as CI runs it: as root, tar keeps `git archive`'s group-writable modes and the hash differs.
+Verification log: 2026-12-14, the series applies; the package's patch (0058) applies to 1.31 without fuzz or offset. GitHub's tarball of the tag is `git archive` through `gzip -n`, which gives 1.28's and podman 6.1.2's hashes of the feed, so the hash was computed that way. libocispec's mirror hash is that of OpenWrt's download run as a regular user, as CI runs it: as root, tar keeps `git archive`'s group-writable modes and the hash differs.
 
 ### podman: 6.2.1
 
@@ -1127,9 +1091,9 @@ Problem: openwrt/packages, at its pin of 2026-12-07, builds podman 6.1.2; the cu
 
 Why it matters here: podman manages the containers of orbyt-containers (services/containers).
 
-What the patch does: `PKG_VERSION` and `PKG_HASH` of podman 6.2.1, which needs Go 1.26; the feed's is 1.27. The database path and overlay lock patches (0006, 0007) apply to it as they are. `PKG_RELEASE` goes to 1.
+What the patch does: `PKG_VERSION` and `PKG_HASH` of podman 6.2.1, which needs Go 1.26; the feed's is 1.27. `PKG_RELEASE` stays 1.
 
-Verification log: 2026-12-14, the series applies; both package patches apply to 6.2.1 without fuzz or offset, and the paths the package installs from (the storage's `storage.conf`, the seccomp profile) are where they were.
+Verification log: 2026-12-14, the series applies; both package patches (0059, 0060) apply to 6.2.1 without fuzz or offset, and the paths the package installs from (the storage's `storage.conf`, the seccomp profile) are where they were.
 
 ### db: every sanitizer option through its libtool
 
@@ -1202,6 +1166,42 @@ Why it matters here: podman runs the router's containers (services/containers), 
 What the patch does: the package passes `-buildmode=pie` through podman's `BUILDFLAGS` where golang-package.mk builds PIEs. `PKG_RELEASE` goes to 2.
 
 Verification log: 2026-12-14, in the R4S's ci build: without the patch podman, quadlet and rootlessport are PIEs with `TEXTREL`, and podman dies of `SIGSEGV` in qemu-user right after the loader's last `mprotect`, at the first byte of its read-only Go function table; a small cgo program built with podman's Go environment does the same, and gets `-no-pie` and links at a fixed address once `CC` is the compiler alone. With the patch the three are PIEs without text relocations, their Go tables in RELRO, and run in qemu-user (`podman --version`, `quadlet -version`), podman at another address on each run. No other file of the image has text relocations.
+
+### crun: an update's JSON checked before it is used
+
+Patch: `patches/packages/0058-crun-check-the-generated-JSON-before-using-it.patch` (adds the package patch `100-update-check-the-generated-JSON-before-using-it.patch`), for github.com/containers/crun.
+
+Problem: `libcrun_container_update_from_values`, which `crun update` runs, ignores the status of `json_gen_get_buf`. When json-c cannot allocate the document or its text, the buffer stays unset, and the indeterminate pointer is parsed as the update's JSON. crun's other callers of `json_gen_get_buf` check the status; crun's main has the same code (2026-10-05).
+
+Why it matters here: `podman update` runs `crun update` for the containers of orbyt-containers, and a router runs out of memory more readily than a server. The review of the build's warnings found it (`'buf' may be used uninitialized`).
+
+What the patch does: the update fails with an error, after freeing the generator, as the other callers do.
+
+Verification log: 2026-10-05, found by the review of the R4S's UB-indicative warnings at `-O3` (toolchain-o3 task 3.3) and patched; the patched crun builds in both boards' images since. No test runs json-c out of memory.
+
+### podman: equal database paths matched without resolving them
+
+Patch: `patches/packages/0059-podman-match-equal-database-paths-without-resolving-.patch` (adds the podman patch `utils/podman/patches/020-libpod-match-equal-database-paths-without-resolving-them.patch`), for podman, carried by openwrt/packages until then.
+
+Problem: `ValidateDBConfig` compares the paths the database recorded with the runtime's own, resolving the symlinks of each in turn; a path is resolved only if it exists. Without `--runroot`, the runtime's run root is the database's, the same string. The storage creates the run root after the validation, so a second podman process that creates it between the first one's two resolutions makes the same path compare unequal: `database run root "/run/containers/storage" does not match our run root "/tmp/run/containers/storage": database configuration mismatch`. Since podman 6, only the SQLite state validates its configuration: the BoltDB state is left for the migration to SQLite. Upstream fixed the same race for the volume path by creating it first (containers/podman#23515).
+
+Why it matters here: the image's run root goes through `/run` → `/var/run` → `/tmp/run`, and podman commands start at the same time after a boot or a mount of the data disk: `orbyt-containers apply` and LuCI's Pods page, which lists the Pods with `podman pod ps`. CI run 37324813891 lost a device sync to it (`device-robustness` D4), when the sync still fetched in a container (until honk-router-traffic).
+
+What the patch does: the SQLite state resolves the paths only when they differ as strings; equal paths match. `PKG_RELEASE` goes to 3.
+
+Verification log: the services/containers test "Runtime commands at the same time" runs ten rounds of eight `podman info` at once, each on a scratch storage whose run root does not exist yet. Concurrency alone reproduced nothing in ten rounds without the patch, even with the run root behind 32 symlinks: the window is two path resolutions wide. A symlink on the run root's path that keeps changing its target between two names of one directory (a bind mount), as a concurrent creation changes how the path resolves, made all ten rounds fail without the patch (2026-10-12, R6S).
+
+### podman: the storage's feature probes leave no mounts behind
+
+Patch: `patches/packages/0060-podman-lock-overlay-s-home-mount-for-lazy-feature-pr.patch` (adds the podman patch `utils/podman/patches/021-overlay-lock-home-s-mount-for-the-lazy-feature-probes.patch`, to its vendored copy of go.podman.io/storage), for go.podman.io/storage, carried by openwrt/packages until then.
+
+Problem: the storage's overlay driver probes three kernel features when it is first asked about them, after its initialization: idmapped lower layers, in `Status()`, which `podman info` calls, and in the creation of a layer or a container; volatile mounts, in `Status()` and when it mounts a layer; and data-only lower layers. Each probe mounts in a new directory under the driver's home, then unmounts by path. The store holds its graph lock while the driver initializes, which binds the home onto itself unless it is a mount point already (`mount.MakePrivate`), and while `Cleanup()` unmounts the home at a command's end. It does not hold it for `Status()` or the creations. When another process binds the home while a probe has its mounts under the home's previous mount, the bind hides them. podman warns `Unmount ".../overlay/compat1721885628/lower-mapped": invalid argument`, the probe's directory cannot be removed, and the mounts stay until a reboot.
+
+Why it matters here: the storage is on the data disk, and podman commands run at the same time after a boot or a mount of the data disk (`orbyt-containers apply`, LuCI's Pods page), on a run root in RAM that has no record of the probes yet. Mounts left under the storage keep the data disk's mount busy until a reboot. CI run 38556156281 lost the services/containers test "Runtime commands at the same time" to it in both attempts: its cleanup could not remove the scratch storage (`Resource busy`).
+
+What the patch does: the driver gets a lock of its own, `home.lock` in the `overlay` directory of the run root. It is held while the driver binds the home, while `Cleanup()` unmounts it, and while a probe that runs after the initialization mounts under the home. It keeps two operations on one mount apart, as the graph lock does for the probes of the initialization, and a probe runs once per run root, so once per boot. Taking the graph lock in `Status()` instead would leave the creations' probes unlocked: they run under the layer store's lock, after which the graph lock cannot be taken. The lock file's name stands in a group of its own, the paths within the run home, beside the storage's group of the paths within the home. `PKG_RELEASE` goes to 4.
+
+Verification log: the services/containers test "Runtime commands at the same time" runs ten rounds of eight podman commands at once, three in a row each, with the probes' records removed as they appear, so that every command probes. Without the patch, 7 and 8 of the 10 rounds left the probes' mounts behind in two runs; with it, none of 30 rounds in three runs did, and every command succeeded (2026-10-15, R4S).
 
 ### miniupnpd: only the lease of the port itself removed
 

@@ -1,6 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Takechi Kiritan <kiritantakechi@gmail.com>
-Date: Wed, 14 Oct 2026 23:24:14 +0800
+Date: Thu, 24 Dec 2026 12:00:00 +0800
 Subject: [PATCH] podman: lock overlay's home mount for lazy feature probes
 
 podman's storage probes some kernel features only when it is first
@@ -23,15 +23,15 @@ Upstream-Status: Pending
  create mode 100644 utils/podman/patches/021-overlay-lock-home-s-mount-for-the-lazy-feature-probes.patch
 
 diff --git a/utils/podman/Makefile b/utils/podman/Makefile
-index 0f5cc83..32525aa 100644
+index aaeb045..ed3111c 100644
 --- a/utils/podman/Makefile
 +++ b/utils/podman/Makefile
 @@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
  
  PKG_NAME:=podman
- PKG_VERSION:=6.1.2
--PKG_RELEASE:=2
-+PKG_RELEASE:=3
+ PKG_VERSION:=6.2.1
+-PKG_RELEASE:=3
++PKG_RELEASE:=4
  
  PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
  PKG_SOURCE_URL:=https://github.com/podman-container-tools/podman/archive/v$(PKG_VERSION)
