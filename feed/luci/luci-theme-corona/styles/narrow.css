@@ -374,14 +374,14 @@
 	}
 
 	.cbi-page-actions .cbi-button {
-		flex: 1;
+		flex: 1 auto;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
 
 	.cbi-page-actions .cbi-button-negative,
 	.cbi-page-actions .cbi-button-apply {
-		flex: 3;
+		flex: 3 auto;
 	}
 
 	.cbi-section-actions .cbi-button {

@@ -42,6 +42,34 @@ DRAWN = """() => {
 }"""
 # How wide the page is drawn, and the window.
 WIDTHS = "() => [document.documentElement.scrollWidth, window.innerWidth]"
+# The buttons drawn outside their card, but those that it, or a part of
+# it, scrolls to, and those of a page's last line whose label is cut, by
+# their text.
+CUT_BUTTONS = """() => {
+    const cards = '.alert-message, .cbi-section, .modal, .page-card';
+    const shown = (button) => button.offsetParent && button.clientWidth;
+    const scrolls = (element) => getComputedStyle(element).overflowX !== 'visible';
+    const reached = (button, card) => {
+        for (let at = button.parentElement; card.contains(at); at = at.parentElement)
+            if (scrolls(at))
+                return true;
+        return false;
+    };
+    const outside = (button) => {
+        const card = button.closest(cards);
+        if (!card || reached(button, card))
+            return false;
+        const inner = button.getBoundingClientRect();
+        const outer = card.getBoundingClientRect();
+        return inner.left < outer.left - 1 || inner.right > outer.right + 1;
+    };
+    const cut = (button) => button.scrollWidth > button.clientWidth;
+    const all = (selector) => [...document.querySelectorAll(selector)].filter(shown);
+    return [
+        ...all('button, .btn, .cbi-button').filter(outside),
+        ...all('.cbi-page-actions :is(.cbi-button, li)').filter(cut),
+    ].map((button) => button.innerText);
+}"""
 WINDOW_HEIGHT = 800
 # How long a page may take to draw, in seconds.
 DRAW_TIMEOUT = 90
@@ -149,7 +177,8 @@ class Session:
         """Open the page at ``path`` in ``window``; say what went wrong.
 
         That is an uncaught error, an error logged, a page that crashed
-        or was not drawn in time, or a page drawn wider than the window.
+        or was not drawn in time, a page drawn wider than the window, or
+        a button drawn outside its card or without its whole label.
         A failed request is no error of the page's own: the status pages
         probe for tools that may be missing.
         """
@@ -176,6 +205,9 @@ class Session:
                 drawn, inner = cast("list[int]", page.evaluate(WIDTHS))
                 if drawn > inner:
                     problems.append(f"drawn {drawn} px wide in a window of {inner}")
+                problems.extend(
+                    f"button cut: {label}" for label in page.evaluate(CUT_BUTTONS)
+                )
             except Error as error:
                 problems.append(f"not drawn: {error.message.splitlines()[0]}")
         return problems

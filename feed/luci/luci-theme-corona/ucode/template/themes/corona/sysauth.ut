@@ -10,7 +10,7 @@
 
 <main class="login">
 	<form method="post" class="login-card cbi-map" id="login">
-		{% include('themes/corona/lockup', { link: false }) %}
+		{% include('themes/corona/lockup', { link: false, board: ubus.call('system', 'board') ?? {} }) %}
 		<h1 class="login-title">{{ _('Log in') }}</h1>
 
 		{% if (auth_message): %}

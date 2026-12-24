@@ -13,6 +13,13 @@
 	white-space: unset;
 }
 
+/* A notification is a row, its text beside its button: the text gives way, and a
+ * long word breaks. */
+.alert-message > :first-child {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
 .alert-message h4,
 .alert-message h5,
 .alert-message pre,
