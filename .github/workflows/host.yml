@@ -1,7 +1,7 @@
 # The host stage of a run, what every board's jobs after it share
 # (clear-structure D1): the boards and the test suites it runs over, the tests'
 # emulator, and the tools and every toolchain, board-neutral: the cross
-# toolchain, and Go's and Rust's on it (build-acceleration D2). build.yml and
+# toolchain, Rust's and Go's (build-acceleration D2). build.yml and
 # ubsan.yml call it.
 name: host
 

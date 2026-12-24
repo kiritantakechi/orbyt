@@ -11,7 +11,7 @@ Re-checked: 2026-12-16, for thin-cell 0.2.2, the release with the fix this revie
 | The workspace's crates | crates.io, `crates/Cargo.lock` | 90 crates, a sha256 each |
 | @xterm/xterm 6.0.0, @xterm/addon-fit 0.11.0 | registry.npmjs.org tarballs | `HASH` in `feed/utils/orbyt-daemons/Makefile` |
 
-- **Every crates.io package carries a checksum.** Cargo.lock (version 4) lists 93 packages: 90 from crates.io, each with a sha256 `checksum`, and the 3 workspace crates; no git source. OpenWrt's `rust-package.mk` builds each daemon with `cargo install --locked` (`RUST_PKG_LOCKED` defaults to 1), so Cargo refuses a lockfile change and checks every crate it downloads against its checksum.
+- **Every crates.io package carries a checksum.** Cargo.lock (version 4) lists 93 packages: 90 from crates.io, each with a sha256 `checksum`, and the 3 workspace crates; no git source. The recipe builds each daemon with `cargo install --locked` (`feed/devel/cargo.mk`), so Cargo refuses a lockfile change and checks every crate it downloads against its checksum.
 - **What the build compiles.** `cargo tree --locked -e normal,build` gives the same 64 crates for `aarch64-unknown-linux-musl` and `x86_64-unknown-linux-musl`. 55 are linked into the daemons; 9 run only on the build host, as procedural macros or build-script helpers: syn, quote, proc-macro2, unicode-ident, thiserror-impl, futures-macro, pastey, cfg_aliases and version_check. The lockfile's other 27 entries are for other systems (Windows, Hermit, errno where rustix goes through libc) and the test-only dependencies of compio's crates (loom and its tree), never built for the router.
 - **compio's `macros` feature is off.** The daemons start their runtime with `Runtime::new()` and `block_on`, not `#[compio::main]`; the feature took 13 more build-host crates (compio-macros, darling and its two parts, ident_case, strsim, proc-macro-crate, toml_edit, toml_parser, toml_datetime, winnow, indexmap, hashbrown, equivalent).
 
@@ -76,7 +76,7 @@ From each crate's `license` field, checked by cargo-deny against the allow-list 
 **Accepted, with conditions.** Every crate is pinned by checksum and built `--locked`, and each is the newest release its dependents allow; RustSec, cargo-deny and npm's database report nothing; the licences are permissive; no build script downloads anything and no prebuilt code is linked. 45 of the 63 crates come from the Rust project, from publishers the main audit sets trust, or from established projects; lexopt, flume and slotmap have one maintainer each and wide use. compio's 15 crates have no outside audit, and the one fault their tests found under Miri is fixed in thin-cell 0.2.2.
 
 Conditions:
-1. **Build only from the lockfile:** keep `--locked` (never `RUST_PKG_LOCKED:=0`), and change `Cargo.lock` only in a pull request that repeats the checks below.
+1. **Build only from the lockfile:** keep `--locked` (`feed/devel/cargo.mk`), and change `Cargo.lock` only in a pull request that repeats the checks below.
 2. **Re-review on every lockfile change** (below).
 
 ## Re-check on upgrade

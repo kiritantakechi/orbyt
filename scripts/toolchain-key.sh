@@ -22,11 +22,12 @@ arch=$(uname -m)
 # from them. Every kernel version's count, a superset of what the toolchain's own
 # record covers, so that the key moves whenever that record would (build-integrity D4).
 trees=$(git -C "${tree}" rev-parse HEAD:tools HEAD:toolchain HEAD:target/linux/generic)
-langs=$(git -C "${tree}/feeds/packages" rev-parse HEAD:lang/golang HEAD:lang/rust)
+golang=$(git -C "${tree}/feeds/packages" rev-parse HEAD:lang/golang)
 # OpenWrt's build files and build scripts, whole: the host tools' and the
 # toolchain's makefiles include them, some through variables only make resolves,
-# and run the scripts; and they name the stamps of the Go and Rust host builds,
-# which the archive carries (build-acceleration D2, release-freshness D5).
+# and run the scripts; they pin Rust, which tools/ installs; and they name the
+# stamps of the host builds, which the archive carries (build-acceleration D2,
+# release-freshness D5).
 build_files=$(git -C "${tree}" rev-parse HEAD:rules.mk HEAD:include HEAD:scripts)
 # The board-neutral configuration of the profile, as toolchain-build.sh composes
 # it: every seed of the profile and every board's device (board-model D2). Its
@@ -55,5 +56,5 @@ modules=$(loaded_modules "$@")
 # shellcheck disable=SC2086 # modules is a newline-separated list of plain paths
 recipe=$(cat "$@" ${modules} | sha256)
 
-digest=$(printf '%s\n' "${arch}" "${trees}" "${langs}" "${build_files}" "${seed}" "${definition}" "${environment}" "${recipe}" | sha256)
+digest=$(printf '%s\n' "${arch}" "${trees}" "${golang}" "${build_files}" "${seed}" "${definition}" "${environment}" "${recipe}" | sha256)
 printf 'key=toolchain-%s\n' "${digest}"

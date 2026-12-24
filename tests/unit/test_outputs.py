@@ -74,7 +74,7 @@ def test_an_emulation_source_reads_as_one() -> None:
 def test_a_toolchain_record_reads_as_one() -> None:
     record = read_json(FIXTURES / "orbyt-toolchain.json", ToolchainRecord)
     assert "-mcpu=generic" in record.cflags
-    assert record.rust_std is not None
+    assert record.environment.endswith("-orbyt-build-inputs")
 
 
 def test_a_release_reads_as_one() -> None:

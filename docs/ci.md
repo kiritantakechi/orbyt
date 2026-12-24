@@ -27,7 +27,7 @@ A pull request's run ends at `system-test` and reports `upgrade-drill`; what com
 
 | Job | What it does |
 |---|---|
-| `host` (`host.yml`) | What every board's jobs share, in three jobs. `plan` lists the boards (`just boards`) and the suites (`just suites`). `emulator` builds the patched QEMU and Pebble when no cache holds them. `toolchain` builds the host tools and every board-neutral toolchain, the cross toolchain and Go's and Rust's on it (`just toolchain-build`), when neither the cache nor the registry holds them ([ci-caches.md](ci-caches.md)) |
+| `host` (`host.yml`) | What every board's jobs share, in three jobs. `plan` lists the boards (`just boards`) and the suites (`just suites`). `emulator` builds the patched QEMU and Pebble when no cache holds them. `toolchain` builds the host tools and every board-neutral toolchain, the cross toolchain, Rust's and Go's (`just toolchain-build`), when neither the cache nor the registry holds them ([ci-caches.md](ci-caches.md)) |
 | `toolchain-publish` | On main, attests a toolchain the registry lacks and publishes it. The one job that may write to the registry; it builds nothing |
 | `firmware` (`firmware.yml`) | Per board: downloads every source, then builds the board's target code on the host stage's toolchain, failing if it compiled any part of one; audits the image's packages against what the datapath and the services leave in and out (`just image-audit`); runs the tests that read the build tree, which only this job has. It hands on the board's unsigned artifacts and the `manifest.json` that lists them; a failed build ends with the last 50 lines of each failed package's log and uploads every log |
 | `caches` | After the firmware jobs, prunes the ref's caches, and on main those of merged or deleted branches (`just cache-prune`) |
@@ -97,13 +97,13 @@ The report is in every build's log, CI's included.
 
 ## Durations
 
-The host stage builds every toolchain once for all boards, and each firmware job builds the board's target code alone, on a compiler cache of its own (build-acceleration D2, D6). What the jobs of the runs that passed from 2026-12-18 to 2026-12-22 took, on both boards (runs 50393021793, 50451387333, 50632912912, 50746676862, 51057206632 and 51155855526); the runners' CPUs differ, and one takes up to 1.8 times as long as another:
+The host stage builds every toolchain once for all boards, and each firmware job builds the board's target code alone, on a compiler cache of its own (build-acceleration D2, D6). What the jobs of the runs that passed from 2026-12-18 to 2026-12-22 took, on both boards (runs 50393021793, 50451387333, 50632912912, 50746676862, 51057206632 and 51155855526), and the two `host` that built their toolchain on 2026-12-24 (runs 51522127581 and 51530929183); the runners' CPUs differ, and one takes up to 1.8 times as long as another:
 
 | Job | Minutes |
 |---|---|
 | `host`, its toolchain restored | 3 to 4 |
-| `host`, its toolchain built, as every change to the key's inputs asks | 143 to 212 |
+| `host`, its toolchain built, as every change to the key's inputs asks | 53 to 66 |
 | `firmware`, the longer on a new toolchain (a new compiler to ccache) or kernel configuration | 56 to 178 |
 | `system-test`, `drill` | 63 to 94 |
 
-A build job may take 330 minutes and a system test 150. From its start to its last test, a run takes about 3.5 hours with the toolchains restored, and 6 to 8.5 hours when it builds them.
+A build job may take 330 minutes and a system test 150. From its start to its last test, a run takes about 3.5 hours with the toolchains restored, and 4.5 to 6 hours when it builds them.

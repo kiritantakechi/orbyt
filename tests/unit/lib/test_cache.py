@@ -116,11 +116,14 @@ def test_a_selected_compiler_cache_that_is_missing_fails(
     assert "the configuration selects" in result.stderr
 
 
-def test_a_first_build_starts_without_its_ccache(tmp_path: Path) -> None:
-    # ccache is one of the tree's tools, which its first build builds.
+def test_a_first_build_starts_without_its_compiler_caches(tmp_path: Path) -> None:
+    # ccache and sccache are tools of the tree, which its first build
+    # builds.
     tree = tmp_path / "openwrt"
     tree.mkdir()
-    (tree / ".config").write_text("CONFIG_CCACHE=y\n", encoding="utf-8")
+    (tree / ".config").write_text(
+        "CONFIG_CCACHE=y\nCONFIG_RUST_SCCACHE=y\n", encoding="utf-8"
+    )
     result = library("cache", 'compiler_cache_start "$1"', str(tree))
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip().isdigit()

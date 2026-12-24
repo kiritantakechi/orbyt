@@ -121,18 +121,14 @@ class EmulationSource(_Record):
 class ToolchainRecord(_Record):
     """What a toolchain was built with.
 
-    That is the flags, its C library, and Rust's standard library.
-
-    ``environment`` names the host environment the host side was built
-    in, by the fingerprint ``ORBYT_BUILD_INPUTS`` ends with
-    (nixpkgs-2605 D4). ``rust_std`` is absent until the toolchain has
-    built Rust's.
+    That is the flags and its C library; ``environment`` names the host
+    environment the host side was built in, by the fingerprint
+    ``ORBYT_BUILD_INPUTS`` ends with (nixpkgs-2605 D4).
     """
 
     cflags: Flags
     libc: SHA256
     environment: Annotated[str, Field(pattern=r"^[0-9a-z]{32}-orbyt-build-inputs$")]
-    rust_std: SHA256 | None = None
 
 
 class Release(_Record):

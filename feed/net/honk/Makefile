@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=honk
 # apk spells the beta prerelease with _beta; HONK_TAG is the upstream tag.
 PKG_VERSION:=0.1.0_beta7
-PKG_RELEASE:=16
+PKG_RELEASE:=17
 HONK_TAG:=v0.1.0-beta.7
 
 PKG_SOURCE:=$(PKG_NAME)-$(patsubst v%,%,$(HONK_TAG)).tar.gz
@@ -21,18 +21,19 @@ PKG_MAINTAINER:=Takechi Kiritan <kiritantakechi@gmail.com>
 PKG_LICENSE:=GPL-3.0-only
 PKG_LICENSE_FILES:=LICENSE
 
-PKG_BUILD_DEPENDS:=rust/host bpf-linker/host doona/host
+PKG_BUILD_DEPENDS:=bpf-linker/host doona/host
 PKG_BUILD_PARALLEL:=1
 # honk-core embeds what they build, the eBPF object bpf-linker links and doona:
 # honk is built again when their packages change.
-PKG_FILE_DEPENDS:=$(CURDIR)/../../devel/bpf-linker $(CURDIR)/../doona
+PKG_FILE_DEPENDS:=$(CURDIR)/../../devel/cargo.mk $(CURDIR)/../../devel/bpf-linker $(CURDIR)/../doona
 
 # The Clash API is left out (D8); jemalloc and REALITY (rprx) are honk's own
 # defaults.
 RUST_PKG_FEATURES:=ebpf,native-ui,jemalloc,rprx
 
 include $(INCLUDE_DIR)/package.mk
-include $(TOPDIR)/feeds/packages/lang/rust/rust-package.mk
+include $(INCLUDE_DIR)/rust-package.mk
+include ../../devel/cargo.mk
 
 define Package/honk
   SECTION:=net
@@ -40,7 +41,7 @@ define Package/honk
   SUBMENU:=Web Servers/Proxies
   TITLE:=Transparent proxy in eBPF, for the LAN and the router
   URL:=https://github.com/daeuniverse/honk
-  DEPENDS:=@(aarch64||x86_64) $(RUST_ARCH_DEPENDS) +libstdcpp +orbyt-proxy +bpftool \
+  DEPENDS:=@(aarch64||x86_64) $(RUST_PKG_DEPENDS) +libstdcpp +orbyt-proxy +bpftool \
     +kmod-veth +kmod-sched-core +kmod-sched-bpf \
     +kmod-nft-core +kmod-nft-queue +kmod-nfnetlink-queue +kmod-nf-conntrack \
     +@KERNEL_DEBUG_INFO_BTF +@KERNEL_CGROUP_BPF
@@ -74,7 +75,7 @@ define Build/Compile/Ebpf
 		$(CARGO_HOST_CONFIG_VARS) \
 		CARGO_TARGET_DIR=$(PKG_BUILD_DIR)/target-ebpf \
 		RUSTC_BOOTSTRAP=1 \
-		cargo build -v --locked --release \
+		$(CARGO) build -v $(CARGO_HOST_ARGS) --release \
 			-Zbuild-std=core --target bpfel-unknown-none
 endef
 

@@ -3,7 +3,6 @@
 import hashlib
 import os
 from dataclasses import dataclass
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -18,6 +17,7 @@ from orbyt_tests.model.repository import REPO_DIR
 
 if TYPE_CHECKING:
     import subprocess
+    from pathlib import Path
 
 CAPABILITY = "build/boards"
 # The board-neutral flags a toolchain records (config/toolchain.seed).
@@ -27,10 +27,6 @@ NEUTRAL_CFLAGS = (
     " -fno-caller-saves -fno-plt -O3 -fhonour-copts"
 )
 LIBC = b"the toolchain's C library"
-# The stand-in Rust standard library for the target, in
-# staging_dir/hostpkg/lib/rustlib.
-RUST_STD = Path("aarch64-unknown-linux-musl/lib/libstd.rlib")
-RUST_STD_CONTENT = b"Rust's standard library"
 
 
 @spec(CAPABILITY, "One toolchain shared by the boards", "Toolchain free of board flags")
@@ -55,9 +51,6 @@ def _tree_with_toolchain(
     toolchain = tree / "staging_dir" / "toolchain"
     (toolchain / "lib").mkdir(parents=True)
     (toolchain / "lib" / "libc.so").write_bytes(LIBC)
-    rust_std = tree / "staging_dir" / "hostpkg" / "lib" / "rustlib" / RUST_STD
-    rust_std.parent.mkdir(parents=True)
-    rust_std.write_bytes(RUST_STD_CONTENT)
     if record is not None:
         write_json(toolchain / TOOLCHAIN_FILE, record)
     (tree / ".config").write_text(
@@ -83,15 +76,6 @@ def _tree_with_toolchain(
     return tree
 
 
-def _rust_std_hash() -> str:
-    """Return the hash toolchain_rust_std makes of the stand-in std.
-
-    toolchain_rust_std is in scripts/lib/toolchain.sh.
-    """
-    listing = f"{hashlib.sha256(RUST_STD_CONTENT).hexdigest()}  ./{RUST_STD}\n"
-    return hashlib.sha256(listing.encode()).hexdigest()
-
-
 # The fingerprints of the host environment the tests' scripts run in,
 # whatever the tests themselves run in, and of another one.
 ENVIRONMENT = "0000000000000000000000000000000b-orbyt-build-inputs"
@@ -112,13 +96,12 @@ def _script_env(workdir: Path, **extra: str) -> dict[str, str]:
 
 
 def _neutral_record() -> ToolchainRecord:
-    """Return a board-neutral toolchain's record, with stand-in libs."""
+    """Return a board-neutral toolchain's record, of the stand-in."""
     return ToolchainRecord.model_validate(
         {
             "cflags": NEUTRAL_CFLAGS,
             "libc": hashlib.sha256(LIBC).hexdigest(),
             "environment": ENVIRONMENT,
-            "rust_std": _rust_std_hash(),
         }
     )
 
@@ -144,11 +127,6 @@ def _board_toolchains() -> list[tuple[str, ToolchainRecord | None, str | None]]:
             "C library is not the one its record names",
         ),
         (
-            "other-rust-std",
-            neutral.model_copy(update={"rust_std": "0" * 64}),
-            "Rust's standard library is not the one the toolchain's record names",
-        ),
-        (
             "other-environment",
             neutral.model_copy(update={"environment": OTHER_ENVIRONMENT}),
             "built in another host environment",
@@ -165,10 +143,8 @@ class Found:
 
     libc: bytes | None = LIBC
     cflags: str = NEUTRAL_CFLAGS
-    rust_std: bytes = RUST_STD_CONTENT
     environment: str | None = None
     rebuilt: bool = False
-    rust_rebuilt: bool = False
 
 
 def _tree_to_build_toolchain(
@@ -177,31 +153,25 @@ def _tree_to_build_toolchain(
     """Write a stand-in tree whose toolchain is ``found``'s.
 
     The toolchain holds ``found.libc``, and when ``recorded`` a record
-    of LIBC's, which names ``found.cflags``, ``found.environment`` (the
-    tests' own unless given) and the stand-in Rust library, which the
-    tree holds as ``found.rust_std``. The tree's Makefile answers
-    toolchain-build.sh's val.* queries, installs a stand-in ccache with
-    the tools, builds a toolchain with LIBC for its C library only where
-    there is none, and installs the Rust library only where there is
-    none, as make does; it marks the tree when it builds either.
-    RUST_FAILS (from the environment) fails Rust's build.
+    of LIBC's, which names ``found.cflags`` and ``found.environment``
+    (the tests' own unless given). The tree's Makefile answers
+    toolchain-build.sh's val.* queries, installs a stand-in ccache and
+    sccache with the tools, and builds a toolchain with LIBC for its C
+    library only where there is none, as make does; it marks the tree
+    when it builds one. GO_FAILS (from the environment) fails Go's
+    build.
     """
     tree = workdir / "openwrt"
     toolchain = tree / "staging_dir" / "toolchain"
-    rustlib = tree / "staging_dir" / "hostpkg" / "lib" / "rustlib"
     tree.mkdir()
     (tree / "feeds.conf").touch()
     neutral = workdir / "neutral-libc.so"
     neutral.write_bytes(LIBC)
-    neutral_std = workdir / "neutral-libstd.rlib"
-    neutral_std.write_bytes(RUST_STD_CONTENT)
-    ccache = workdir / "ccache"
-    ccache.write_text("#!/bin/sh\n", encoding="utf-8")
+    cache = workdir / "cache"
+    cache.write_text("#!/bin/sh\n", encoding="utf-8")
     if found.libc is not None:
         (toolchain / "lib").mkdir(parents=True)
         (toolchain / "lib" / "libc.so").write_bytes(found.libc)
-    (rustlib / RUST_STD).parent.mkdir(parents=True)
-    (rustlib / RUST_STD).write_bytes(found.rust_std)
     if recorded:
         toolchain.mkdir(parents=True, exist_ok=True)
         digest = hashlib.sha256(LIBC).hexdigest()
@@ -212,28 +182,22 @@ def _tree_to_build_toolchain(
                     "cflags": found.cflags,
                     "libc": digest,
                     "environment": found.environment or ENVIRONMENT,
-                    "rust_std": _rust_std_hash(),
                 }
             ),
         )
     (tree / "Makefile").write_text(
         f"TOOLCHAIN_DIR := {toolchain}\n"
-        f"RUSTLIB := {rustlib}\n"
         f"TARGET_CFLAGS := {NEUTRAL_CFLAGS}\n"
         "val.%:\n\t@echo '$($*)'\n"
-        "defconfig package/feeds/packages/golang/host/compile:\n\t@:\n"
+        "defconfig:\n\t@:\n"
         "tools/install:\n"
-        f"\t@install -D -m 755 {ccache} $(CURDIR)/staging_dir/host/bin/ccache\n"
+        f"\t@install -D -m 755 {cache} $(CURDIR)/staging_dir/host/bin/ccache\n"
+        f"\t@install -D -m 755 {cache} $(CURDIR)/staging_dir/host/bin/sccache\n"
         "toolchain/install:\n"
         "\t@[ -f $(TOOLCHAIN_DIR)/lib/libc.so ] || { mkdir -p $(TOOLCHAIN_DIR)/lib"
         f" && cp {neutral} $(TOOLCHAIN_DIR)/lib/libc.so && touch $(CURDIR)/built; }}\n"
-        "package/feeds/packages/rust/host/clean:\n\t@rm -rf $(RUSTLIB)\n"
-        "package/feeds/packages/rust/host/compile:\n"
-        "\t@[ -z '$(RUST_FAILS)' ]\n"
-        f"\t@[ -f $(RUSTLIB)/{RUST_STD} ] ||"
-        f" {{ mkdir -p $(RUSTLIB)/{RUST_STD.parent}"
-        f" && cp {neutral_std} $(RUSTLIB)/{RUST_STD}"
-        " && touch $(CURDIR)/rust-built; }\n"
+        "package/feeds/packages/golang/host/compile:\n"
+        "\t@[ -z '$(GO_FAILS)' ]\n"
         "$(TOOLCHAIN_DIR)/stamp/.toolchain_compile:\n\t@mkdir -p $(@D) && touch $@\n",
         encoding="utf-8",
     )
@@ -248,7 +212,7 @@ def _toolchain_build(tree: Path, **env: str) -> subprocess.CompletedProcess[str]
 
 @spec(
     CAPABILITY,
-    "A toolchain built anew when it is not the configuration's",
+    "A toolchain built anew when it is not the one configured",
     "Rebuild a changed toolchain",
 )
 @pytest.mark.parametrize(
@@ -256,27 +220,15 @@ def _toolchain_build(tree: Path, **env: str) -> subprocess.CompletedProcess[str]
     [
         pytest.param(Found(), id="as recorded"),
         pytest.param(
-            Found(
-                libc=b"a C library built with a board's -mcpu",
-                rebuilt=True,
-                rust_rebuilt=True,
-            ),
+            Found(libc=b"a C library built with a board's -mcpu", rebuilt=True),
             id="changed",
         ),
-        pytest.param(Found(libc=None, rebuilt=True, rust_rebuilt=True), id="none"),
+        pytest.param(Found(libc=None, rebuilt=True), id="none"),
         pytest.param(
-            Found(cflags=f"{NEUTRAL_CFLAGS} -O2", rebuilt=True, rust_rebuilt=True),
-            id="other flags",
+            Found(cflags=f"{NEUTRAL_CFLAGS} -O2", rebuilt=True), id="other flags"
         ),
         pytest.param(
-            Found(
-                rust_std=b"a Rust library built with a board's -mcpu", rust_rebuilt=True
-            ),
-            id="other Rust library",
-        ),
-        pytest.param(
-            Found(environment=OTHER_ENVIRONMENT, rebuilt=True, rust_rebuilt=True),
-            id="other environment",
+            Found(environment=OTHER_ENVIRONMENT, rebuilt=True), id="other environment"
         ),
     ],
 )
@@ -289,7 +241,6 @@ def test_a_changed_toolchain_is_built_anew(found: Found, tmp_path: Path) -> None
     result = _toolchain_build(tree)
     assert result.returncode == 0, result.stderr
     assert (tree / "built").exists() == found.rebuilt, result.stderr
-    assert (tree / "rust-built").exists() == found.rust_rebuilt, result.stderr
     assert tool.exists() == (found.environment is None), result.stderr
     toolchain = tree / "staging_dir" / "toolchain"
     assert (toolchain / "lib" / "libc.so").read_bytes() == LIBC
@@ -298,30 +249,26 @@ def test_a_changed_toolchain_is_built_anew(found: Found, tmp_path: Path) -> None
 
 @spec(
     CAPABILITY,
-    "A toolchain built anew when it is not the configuration's",
-    "Keep the cross toolchain when Go or Rust fails",
+    "A toolchain built anew when it is not the one configured",
+    "Keep the cross toolchain when Go fails",
 )
-def test_a_failed_rust_build_keeps_the_cross_toolchain(tmp_path: Path) -> None:
+def test_a_failed_go_build_keeps_the_cross_toolchain(tmp_path: Path) -> None:
     tree = _tree_to_build_toolchain(tmp_path, Found(libc=None), recorded=False)
     record = tree / "staging_dir" / "toolchain" / TOOLCHAIN_FILE
-    cross = _neutral_record().model_copy(update={"rust_std": None})
-    failed = _toolchain_build(tree, RUST_FAILS="1")
+    failed = _toolchain_build(tree, GO_FAILS="1")
     assert failed.returncode != 0
     assert (tree / "built").exists(), failed.stderr
-    # The cross toolchain is recorded as soon as it is built, Rust's
-    # library not yet.
-    assert read_json(record, ToolchainRecord) == cross
+    assert read_json(record, ToolchainRecord) == _neutral_record()
     (tree / "built").unlink()
     result = _toolchain_build(tree)
     assert result.returncode == 0, result.stderr
     assert not (tree / "built").exists(), result.stderr
-    assert (tree / "rust-built").exists(), result.stderr
     assert read_json(record, ToolchainRecord) == _neutral_record()
 
 
 @spec(
     CAPABILITY,
-    "A toolchain built anew when it is not the configuration's",
+    "A toolchain built anew when it is not the one configured",
     "A toolchain built for a board",
 )
 @pytest.mark.parametrize(
@@ -355,9 +302,9 @@ def test_a_board_build_that_compiles_the_toolchain_fails(tmp_path: Path) -> None
     result = process.result(
         REPO_DIR / "scripts" / "build.sh",
         board.id,
-        env=_script_env(tmp_path, COMPILED="package/feeds/packages/rust"),
+        env=_script_env(tmp_path, COMPILED="package/feeds/packages/golang1.27"),
     )
     assert (tree / "built").exists()
     assert result.returncode != 0
     assert "compiled part of the toolchain" in result.stderr
-    assert "package/feeds/packages/rust [host-compile]" in result.stderr
+    assert "package/feeds/packages/golang1.27 [host-compile]" in result.stderr

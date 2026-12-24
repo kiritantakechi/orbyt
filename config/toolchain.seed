@@ -45,6 +45,19 @@ CONFIG_BPF_TOOLCHAIN_HOST=y
 # arm64 hosts.
 CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT="/usr/share/go"
 # CONFIG_GOLANG_BUILD_BOOTSTRAP is not set
+# Rust: rust-lang.org's rustc and cargo, OpenWrt's default, and the standard
+# library built for each board (upstream-rust D1). A panic unwinds, as Rust
+# programs expect (openwrt patch 0075): honk catches one at a connection's edge.
+# Each program links the parts of the library it uses, without the unstable LTO
+# of a shared one (upstream-rust D2). Nothing here needs bindgen, cbindgen or
+# corrosion, which OpenWrt builds by default.
+CONFIG_RUST_TOOLCHAINOPTS=y
+# CONFIG_RUST_PANIC_IMMEDIATE_ABORT is not set
+CONFIG_RUST_PANIC_UNWIND=y
+# CONFIG_RUST_PREFER_DYNAMIC is not set
+# CONFIG_BUILD_BINDGEN is not set
+# CONFIG_USE_CBINDGEN is not set
+# CONFIG_USE_CORROSION is not set
 # Rust packages compile through sccache, the Rust counterpart of ccache, whose
 # cache lives beside the tree with ccache's and Go's (build-acceleration D6).
 CONFIG_RUST_SCCACHE=y

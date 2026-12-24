@@ -5,7 +5,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=einat
 PKG_VERSION:=0.2.0
-PKG_RELEASE:=5
+PKG_RELEASE:=6
 
 PKG_SOURCE:=einat-ebpf-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/EHfive/einat-ebpf/tar.gz/refs/tags/v$(PKG_VERSION)?
@@ -17,14 +17,16 @@ PKG_LICENSE:=GPL-2.0-or-later GPL-2.0-only
 PKG_LICENSE_FILES:=LICENSE
 
 # libbpf only for the BPF helper headers of the BPF object: the loader is Aya.
-PKG_BUILD_DEPENDS:=rust/host libbpf bpf-headers
+PKG_BUILD_DEPENDS:=libbpf bpf-headers
 PKG_BUILD_PARALLEL:=1
+PKG_FILE_DEPENDS:=$(CURDIR)/../../devel/cargo.mk
 
 RUST_PKG_FEATURES:=aya
 
 include $(INCLUDE_DIR)/bpf.mk
 include $(INCLUDE_DIR)/package.mk
-include $(TOPDIR)/feeds/packages/lang/rust/rust-package.mk
+include $(INCLUDE_DIR)/rust-package.mk
+include ../../devel/cargo.mk
 
 # build.rs compiles the BPF object with the clang in PATH (the host one, from
 # flake.nix) and strips it with llvm-strip.
@@ -37,7 +39,7 @@ define Package/einat
   SUBMENU:=Routing and Redirection
   TITLE:=Endpoint-independent NAT44 in eBPF (full cone)
   URL:=https://github.com/EHfive/einat-ebpf
-  DEPENDS:=@(aarch64||x86_64) $(BPF_DEPENDS) +bpftool +kmod-sched-core +kmod-sched-bpf \
+  DEPENDS:=@(aarch64||x86_64) $(RUST_PKG_DEPENDS) $(BPF_DEPENDS) +bpftool +kmod-sched-core +kmod-sched-bpf \
     +@KERNEL_DEBUG_FS +@KERNEL_DEBUG_INFO_BTF
 endef
 

@@ -45,8 +45,8 @@ link_tree() (
 	mkdir -p "$1/env" "$1/tmp" "${workdir}/out"
 	symlink "${REPO_DIR}/config/kernel.config" "$1/env/kernel-config"
 	# The compiler caches live beside the tree, one per language, linked where
-	# rules.mk, the feed's Go values and its Rust values look for them
-	# (build-acceleration D6).
+	# rules.mk, the packages feed's Go values and OpenWrt's Rust values look for
+	# them (build-acceleration D6).
 	cache="${workdir}/compiler-cache"
 	[ -L "$1/tmp/go-build" ] || [ ! -e "$1/tmp/go-build" ] ||
 		die "$1/tmp/go-build is a directory; move it to ${cache}/go-build"
