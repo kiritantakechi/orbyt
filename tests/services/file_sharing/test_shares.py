@@ -9,6 +9,7 @@ by WS-Discovery, and as Apple devices do, by mDNS.
 """
 
 import json
+import subprocess
 import urllib.parse
 from typing import TYPE_CHECKING, cast
 
@@ -47,6 +48,11 @@ STOP_TIMEOUT = 30
 SLOW_SCRIPT = "/etc/hotplug.d/mount/00-slow"
 SLOW_SECONDS = 3
 RELOAD_EVENT = json.dumps({"type": "config.change", "data": {"package": "ksmbd"}})
+# A file copied into the share, larger than one of SMB's writes, and an
+# option of the router's configuration that changes nothing it does.
+COPIED = "copied"
+CONTENT = b"orbyt" * (2 << 20)
+NOTES = "system.@system[0].notes"
 # Mount points within one another, in fstab but mounted by the test
 # alone (tmpfs).
 OUTER = scratch("outer")
@@ -245,6 +251,44 @@ def test_shares_go_with_the_data_disk_whatever_runs_on_its_unmount(
         timeout=smb.TIMEOUT,
         what="the shares back",
     )
+
+
+@spec(
+    CAPABILITY,
+    "Sessions that outlast a reload",
+    "A copy through a change of the router's configuration",
+)
+def test_a_copy_goes_on_through_a_change_of_the_configuration(
+    sharing: Online, smb_user: tuple[str, str]
+) -> None:
+    router = sharing.router
+    copied = f"{smb.DIRECTORY}/{COPIED}"
+    # "-" is smbclient's standard input: the copy waits for the test.
+    copy = sharing.client().spawn(
+        "smbclient",
+        "--configfile=/dev/null",
+        f"//{ROUTER_ADDRESS}/{SHARE}",
+        f"--user={smb_user[0]}%{smb_user[1]}",
+        f"--command=put - {COPIED}",
+        stdin=subprocess.PIPE,
+    )
+    try:
+        smb.wait(
+            router,
+            lambda: router.returncode(f"[ -e {copied} ]") == 0,
+            what="the copy begun",
+        )
+        router.run(f"uci set {NOTES}=changed && uci commit system && reload_config")
+        smb.wait_queue_empty(router)
+        copy.communicate(CONTENT, timeout=smb.TIMEOUT)
+        assert copy.returncode == 0
+        assert router.run(f"wc -c <{copied}").strip() == str(len(CONTENT))
+    finally:
+        copy.kill()
+        copy.wait()
+        router.run(
+            f"rm -f {copied}; uci -q delete {NOTES}; uci commit system && reload_config"
+        )
 
 
 def _is_offered(router: Router, share: str) -> bool:

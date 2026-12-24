@@ -158,7 +158,7 @@ chown alice:alice /mnt/data/shares
 /etc/init.d/ksmbd restart
 ```
 
-More shares go under `/mnt/data/shares` in `/etc/config/ksmbd` (or LuCI's Network Shares).
+More shares go under `/mnt/data/shares` in `/etc/config/ksmbd` (or LuCI's Network Shares). A change there resets the server, which ends the clients' sessions; a copy under way goes on through any other change of the router's configuration and through a LAN link lost for a moment (a patch to the package, `docs/patches.md`).
 
 While the shares are served, the router announces them on the LAN, so that Windows lists it under Network (WS-Discovery) and Finder under Locations (mDNS and DNS-SD, `_smb._tcp`), by its host name and ksmbd's workgroup. The announcer, `orbyt-discovery`, is an instance of ksmbd's service on each interface it serves, started and stopped with it (packages 0057), and runs as a user of its own without any privilege (below). A host that does not find the router connects all the same: `\\10.0.0.1\shares` on Windows, `smb://10.0.0.1/shares` on a Mac.
 

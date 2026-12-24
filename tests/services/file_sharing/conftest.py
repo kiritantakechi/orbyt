@@ -20,16 +20,13 @@ if TYPE_CHECKING:
     from orbyt_tests.services.online import Online
 
 SMB_USER = ("smbuser", "smb-secret-1")
-# What the disk's return sets off, for procd to run one at a time: the
-# restarts of the services on it among them.
-QUEUE_TIMEOUT = 180
 
 
 @pytest.fixture(scope="module")
 def smb_user(data_disk: Disk, module_router: Router) -> tuple[str, str]:
     """Add a share user, a system account without a login.
 
-    Return its name and its SMB password.
+    The share is its own. Return its name and its SMB password.
     """
     del data_disk  # the share is on it
     user, password = SMB_USER
@@ -37,6 +34,7 @@ def smb_user(data_disk: Disk, module_router: Router) -> tuple[str, str]:
         f"echo '{user}:x:1000:1000::/var:/bin/false' >>/etc/passwd"
         f" && echo '{user}:x:1000:' >>/etc/group"
         f" && ksmbd.adduser -a -p {shlex.quote(password)} {user}"
+        f" && chown {user}:{user} {smb.DIRECTORY}"
         " && /etc/init.d/ksmbd restart"
     )
     # The daemon comes before the kernel server listens: wait for both.
@@ -51,15 +49,6 @@ def smb_user(data_disk: Disk, module_router: Router) -> tuple[str, str]:
     return SMB_USER
 
 
-def _wait_queue_empty(router: Router) -> None:
-    """Wait until procd has run every trigger command it was given."""
-    until(
-        lambda: not router.trigger_commands(),
-        timeout=QUEUE_TIMEOUT,
-        what="procd's trigger commands run",
-    )
-
-
 @pytest.fixture(scope="module")
 def sharing(online: Online, smb_user: tuple[str, str]) -> Online:
     """Return the router online, sharing the data disk with the user.
@@ -67,7 +56,7 @@ def sharing(online: Online, smb_user: tuple[str, str]) -> Online:
     procd has run what the setup set off.
     """
     del smb_user  # added for the module
-    _wait_queue_empty(online.router)
+    smb.wait_queue_empty(online.router)
     return online
 
 
@@ -79,4 +68,4 @@ def settled(sharing: Online) -> Iterator[None]:
     which can then act on what comes next (test-hygiene D4).
     """
     yield
-    _wait_queue_empty(sharing.router)
+    smb.wait_queue_empty(sharing.router)

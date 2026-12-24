@@ -17,6 +17,11 @@ if TYPE_CHECKING:
 
 SERVICE = "ksmbd"
 TIMEOUT = 60
+# What the disk's return sets off, for procd to run one at a time: the
+# restarts of the services on it among them.
+QUEUE_TIMEOUT = 180
+# The directory of the image's share.
+DIRECTORY = "/mnt/data/shares"
 # What Apple devices look for.
 APPLE_SERVICE = "_smb._tcp.local"
 # The LAN client's port, where it looks for the router.
@@ -49,6 +54,15 @@ def wait(
 ) -> None:
     """Wait for ``probe``; if it times out, show the service's state."""
     until(probe, timeout=timeout, what=what, notes=lambda: [state(router)])
+
+
+def wait_queue_empty(router: Router) -> None:
+    """Wait until procd has run every trigger command it was given."""
+    until(
+        lambda: not router.trigger_commands(),
+        timeout=QUEUE_TIMEOUT,
+        what="procd's trigger commands run",
+    )
 
 
 def windows_finds(client: Netns) -> list[dict[str, object]]:
