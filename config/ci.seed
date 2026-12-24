@@ -1,6 +1,7 @@
-# CI builds: every kmod goes into the package repository of the same build, but
-# for the USB controllers on PCI that config/kernel.config leaves out of the
-# kernel: the boards have none, and the emulator's qemu-xhci needs none of them.
+# CI builds: every kmod the kernel can have goes into the package repository of
+# the same build (scripts/build.sh leaves out those it has nothing of), but for
+# the USB controllers on PCI, which config/kernel.config turns off and their kmods
+# would turn on: the boards have none, and the emulator's qemu-xhci needs none.
 CONFIG_ALL_KMODS=y
 # CONFIG_PACKAGE_kmod-usb-ohci-pci is not set
 # CONFIG_PACKAGE_kmod-usb-uhci is not set

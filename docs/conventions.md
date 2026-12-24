@@ -95,6 +95,7 @@ The scripts' shared functions live in `scripts/lib/`, one module per domain. A s
 | `core` | The repository's place (`REPO_DIR`), messages (`die`, `info`, and `message`, which both print through; `usage`, which fails with the arguments the script's header names), `use` and `loaded_modules`, the host and environment guards (`require_linux`, `require_root`, `ensure_fhs`), the build tree (`workdir_tree`), a script's scratch directory (`scratch_dir`), a checksum of the standard input (`sha256`), the build's job count (`build_jobs`) |
 | `boards` | The board descriptions (`BOARDS_DIR`, `board_ids`, `board_field`, `require_board`) and the table of them the A/B hooks read |
 | `tree` | The build tree: whether there is one (`require_tree`) with its sources (`require_sources`), links into it, files written only when they change, the one path a pattern names (`sole_path`), a value its makefiles evaluate (`makefile_value`), its configuration, read as its option lines (`config_options`), its outputs and the packages it no longer builds, the logs of its failed builds, and moving its checkout |
+| `kmods` | The kernel modules a configuration selects and the built kernel has nothing of, whose packages are empty |
 | `seeds` | A configuration composed from a profile's and a board's seeds; the LAN's address and subnet, which the system seed sets |
 | `cache` | The compiler caches the tree links to: running them, their statistics and their trimming |
 | `toolchain` | A tree's toolchain: the record of what it was built with, which part of it the record no longer names, whether it is the one every board shares (`require_toolchain`), and the stages of a build that built any of it |
@@ -111,7 +112,7 @@ The scripts' shared functions live in `scripts/lib/`, one module per domain. A s
 
 - **The tree is an argument.** `workdir_tree` checks `ORBYT_WORKDIR` and prints the tree's path; a script keeps it in its own variable, `tree=$(workdir_tree)`, and every function that works on a tree takes it first and checks it. The only globals are core's and each module's constants, derived from the repository's place.
 - **A module starts from core**, and says so: `: "${REPO_DIR:?load scripts/lib/core.sh first}"` after its header, before its `use` line.
-- **An awk program of more than ten lines** is a file beside its module (`ub-warnings.awk`, `image-logs.awk`, `merge-seeds.awk`, `stale-packages.awk`), which the function runs with `awk -f` and the unit tests run directly; a shorter one stays inline.
+- **An awk program of more than ten lines** is a file beside its module (`ub-warnings.awk`, `image-logs.awk`, `merge-seeds.awk`, `stale-packages.awk`, `empty-kmods.awk`), which the function runs with `awk -f` and the unit tests run directly; a shorter one stays inline.
 - **`modules`** fails on a call of a library function that the modules a file loads do not provide, and on a function that no script, module, test, workflow or recipe calls. The toolchain's cache key hashes the modules its scripts load.
 
 ## First-boot defaults

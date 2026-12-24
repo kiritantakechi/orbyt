@@ -11,7 +11,7 @@
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
-use boards cache manifest seeds timing toolchain tree upstream warnings
+use boards cache kmods manifest seeds timing toolchain tree upstream warnings
 
 # A non-Linux host first, its usage included (build/environment).
 require_linux
@@ -115,6 +115,27 @@ check_kernel() {
 	info "kernel configuration overlay applied"
 }
 
+# check_kmods: OpenWrt packs a kernel module of which the kernel has nothing, as
+# after its symbol was renamed, as an empty package (failure-paths D20). The image
+# would silently lack such a module. The repository, for which the ci profile
+# selects every module, other architectures' among them, goes without: it holds
+# the packages of the configuration without them, under an index of its own.
+check_kmods() {
+	empty=$(empty_kmods "${tree}/.config" "${tree}/tmp/.packageinfo" "${kernel}/.config")
+	[ -n "${empty}" ] || return 0
+	names=$(printf '%s\n' "${empty}" | sed -n 's/^CONFIG_PACKAGE_\(.*\)=y$/\1/p')
+	[ -z "${names}" ] || die "the kernel has nothing of these kernel modules of the image:" "${names}"
+	scratch_dir orbyt-build
+	printf '%s\n' "${empty}" | grep -Fvx -f - "${tree}/.config" >"${scratch}/config"
+	stale_packages "${output_dir}" "${scratch}/config" "${tree}/tmp/.packageinfo" >"${scratch}/empty"
+	while IFS= read -r apk; do
+		rm -- "${apk}"
+	done <"${scratch}/empty"
+	make -C "${tree}" package/index checksum
+	names=$(sed 's|.*/||' "${scratch}/empty")
+	info "left out of the repository, as the kernel has nothing of them:" "${names}"
+}
+
 # collect: the images and the package repository; the UB-indicative warnings of
 # the image's packages (warnings.json), for the system tests' register check
 # (quality/undefined-behavior); the configurations of what only the board's SoC
@@ -205,6 +226,7 @@ check_sanitizer
 kernel=$(sole_path "kernel build directory (clean the old one)" \
 	"${build_dir}"/linux-rockchip_armv8/linux-[0-9]*)
 check_kernel
+check_kmods
 collect
 record
 info "outputs in ${out}"

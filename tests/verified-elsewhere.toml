@@ -69,7 +69,13 @@ by = "VM, 2026-10-04: the R4S built again from an empty build directory, every c
 capability = "build/ci"
 requirement = "Build all kmods"
 scenario = "Repository contains all kmods"
-by = "build.yml firmware: ci profile with CONFIG_ALL_KMODS; artifact firmware-unsigned"
+by = "build.yml's firmware job: the ci profile selects every kmod (CONFIG_ALL_KMODS), and a package that does not build fails the job; what scripts/build.sh leaves out, for the kernel has nothing of it, its log names"
+
+[[scenario]]
+capability = "build/ci"
+requirement = "Build all kmods"
+scenario = "A module the kernel lacks"
+by = "tests/unit/lib/test_kmods.py: which modules of a configuration the kernel has nothing of; scripts/build.sh fails on one of the image and takes the others' packages out before it makes the index again"
 
 [[scenario]]
 capability = "build/ci"
