@@ -24,12 +24,15 @@ from labgrid import Environment
 from labgrid.util.ssh import sshmanager
 
 from orbyt_tests.device.emu import Emulator
+from orbyt_tests.device.paths import HEALTH_RESULT
 from orbyt_tests.device.prepare import DISK_FILE, TARGET_FILE
 from orbyt_tests.device.router import Router
+from orbyt_tests.device.shell import BOOT_TIMEOUT
 from orbyt_tests.device.storage import Disk, initialize, wait_mounted
 from orbyt_tests.device.trust import trust_keys
 from orbyt_tests.device.ubsan import PROFILE as UBSAN
 from orbyt_tests.device.ubsan import Functions, Traps, report
+from orbyt_tests.model.poll import until
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -115,6 +118,10 @@ def booted_router(
 ) -> Router:
     """Wait for the router to finish booting, then snapshot it.
 
+    The boot ends with its health check, which finds the services up. A
+    test's own runs of the health check would otherwise share the
+    registered checks and the result's file with it.
+
     The router trusts the session's keys.
 
     The harness's key is authorized as well, for when root has a
@@ -122,6 +129,11 @@ def booted_router(
     """
     router = Router(target, emulator, harness_key)
     router.wait_ready()
+    until(
+        lambda: router.returncode(f"[ -e {HEALTH_RESULT} ]") == 0,
+        timeout=BOOT_TIMEOUT,
+        what="the boot's health check over",
+    )
     router.authorize()
     if release_keys is not None:
         trust_keys(router, release_keys)
