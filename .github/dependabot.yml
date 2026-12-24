@@ -52,3 +52,17 @@ updates:
           - "*"
     commit-message:
       prefix: tests
+  # The crates of Orbyt's own daemons (failure-paths D20).
+  - package-ecosystem: cargo
+    directory: /crates
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      crates:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: crates

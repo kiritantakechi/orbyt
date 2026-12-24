@@ -251,13 +251,20 @@ requirement = "Emulator run on every build"
 scenario = "Test failure"
 by = "build.yml system-test fails and publishes the JUnit report (task 11.6)"
 
-# release/signing: GitHub's environment protection holds the sign job.
+# release/signing: GitHub's environment protection holds the sign job, and the
+# firmware job, which has the tree, compares the tools with it.
 
 [[scenario]]
 capability = "release/signing"
 requirement = "Every signing requires manual approval"
 scenario = "No approval"
 by = "the release-signing environment's required reviewers; scripts/github-audit.sh reads them back (audit.yml, weekly)"
+
+[[scenario]]
+capability = "release/signing"
+requirement = "Signed by the tools the tree packages"
+scenario = "The tools' pins against the tree"
+by = "tests/unit/test_shared_facts.py: nix/openwrt-tools.json against the makefiles and patches of the tree the firmware job has just built"
 
 # release/publishing: the repository's rulesets, which GitHub enforces.
 

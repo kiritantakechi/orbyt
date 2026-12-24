@@ -8,20 +8,29 @@
 let
   inherit (pkgs) lib stdenv;
 
-  openwrtProject =
-    name: rev: hash:
+  # What OpenWrt's own packages of these tools pin: tests/unit/test_shared_facts.py
+  # holds the file to the tree's makefiles, and pin-audit names what a newer
+  # OpenWrt moved (failure-paths D20).
+  pins = lib.importJSON ./openwrt-tools.json;
+
+  # project <name>: the source of one of OpenWrt's own projects, at its pin.
+  project =
+    name:
     pkgs.fetchgit {
       url = "https://git.openwrt.org/project/${name}.git";
-      inherit rev hash;
+      rev = pins.${name}.revision;
+      inherit (pins.${name}) hash;
     };
 
-  # The revisions of package/system/{usign,ucert,fwtool,apk} in the OpenWrt tree.
+  # The OpenWrt commit the build is pinned to, whose patches apk takes.
+  openwrt = lib.head (
+    builtins.match ".*\nopenwrt +[^ ]+ +([0-9a-f]{40}) .*" (lib.readFile ../upstream.lock)
+  );
+
   usign = stdenv.mkDerivation {
     pname = "usign";
-    version = "2025-10-03";
-    src =
-      openwrtProject "usign" "c4c72b1b07945ee192361dc751291a7c98d6adcd"
-        "sha256-MXvv1vFwGyRZ+gxNVyUvW+gsinaCPiZSqOukCKxyV4A=";
+    inherit (pins.usign) version;
+    src = project "usign";
     nativeBuildInputs = [
       pkgs.cmake
       pkgs.pkg-config
@@ -32,10 +41,8 @@ let
 
   ucert = stdenv.mkDerivation {
     pname = "ucert";
-    version = "2025-10-03";
-    src =
-      openwrtProject "ucert" "57270b247c91f003db6e3ba1a71d6d1fa5710fef"
-        "sha256-94BibQXyYxO0MDldZFLLzY4w1leentrLVgOdoVpVk00=";
+    inherit (pins.ucert) version;
+    src = project "ucert";
     nativeBuildInputs = [
       pkgs.cmake
       pkgs.pkg-config
@@ -53,23 +60,30 @@ let
 
   fwtool = stdenv.mkDerivation {
     pname = "fwtool";
-    version = "2025-10-03";
-    src =
-      openwrtProject "fwtool" "04cd252e4e9394ffacd51f56f1f124abc534f715"
-        "sha256-pKMOpgeVDqJY0sMmcMzeG4zgV0JZkm3A5PYUXRY0cX4=";
+    inherit (pins.fwtool) version;
+    src = project "fwtool";
     nativeBuildInputs = [ pkgs.cmake ];
   };
 
-  # Revision b5a31c0 of Alpine's apk-tools, as OpenWrt's source mirror packs it
-  # for package/system/apk: the tree's PKG_MIRROR_HASH is this tarball's hash.
-  # Alpine's own git refuses automated clients such as CI runners.
+  # Alpine's apk-tools, as the archive OpenWrt's source mirror packs of its
+  # revision, whose hash is the tree's PKG_MIRROR_HASH (Alpine's own git refuses
+  # automated clients such as CI runners), and with the tree's patches, so that
+  # what signs an index is what writes it.
   apk = stdenv.mkDerivation {
     pname = "apk-tools";
-    version = "3.0.5";
+    inherit (pins.apk) version;
     src = pkgs.fetchurl {
-      url = "https://sources.openwrt.org/apk-3.0.5.tar.zst";
-      hash = "sha256-vbcFcTAtS66v1FWFIqSc5Mg0wqy1G5VKGaPup/ILAbc=";
+      url = "https://sources.openwrt.org/apk-${pins.apk.version}.tar.zst";
+      inherit (pins.apk) hash;
     };
+    patches = lib.mapAttrsToList (
+      name: hash:
+      pkgs.fetchurl {
+        url = "https://raw.githubusercontent.com/openwrt/openwrt/${openwrt}/${pins.apk.directory}/patches/${name}";
+        inherit hash;
+      }
+    ) pins.apk.patches;
+    env.VERSION = pins.apk.version;
     nativeBuildInputs = [
       pkgs.meson
       pkgs.ninja

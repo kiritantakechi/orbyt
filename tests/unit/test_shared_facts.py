@@ -5,7 +5,9 @@ again where it is read; each copy is bound to its source here
 (firmware-hygiene D5, D7).
 """
 
+import base64
 import hashlib
+import json
 import re
 from typing import TYPE_CHECKING
 
@@ -23,6 +25,7 @@ AB = FEED_DIR / "utils" / "orbyt-ab" / "files"
 AB_CONFIG = AB / "etc" / "config" / "orbyt-ab"
 UBOOT = REPO_DIR / "uboot"
 CONFIG = REPO_DIR / "config"
+NIX = REPO_DIR / "nix"
 IMAGES = (
     REPO_DIR
     / "patches"
@@ -37,6 +40,11 @@ BACKENDS = REPO_DIR / "crates" / "orbyt-proxy" / "src" / "backend.rs"
 PUSH = REPO_DIR / "scripts" / "config-push.d" / "push" / "services" / "proxy.uc"
 SING_BOX_INPUT = FEED_DIR / "net" / "sing-box" / "files" / "fw4-input.nft"
 THEME = FEED_DIR / "luci" / "luci-theme-corona"
+
+
+def _sri(digest: bytes) -> str:
+    """Return a SHA-256 as Nix writes it."""
+    return f"sha256-{base64.b64encode(digest).decode()}"
 
 
 def _option(name: str) -> int:
@@ -208,6 +216,32 @@ def test_ci_leaves_out_the_kmods_the_kernel_cannot_build() -> None:
     )
     assert unbuildable
     assert excluded == unbuildable
+
+
+@pytest.mark.build_tree
+def test_the_host_takes_openwrt_s_tools_as_the_tree_packages_them() -> None:
+    # What signs an index reads it as what wrote it did, and the ucode
+    # check compiles what the image runs (failure-paths D20).
+    tools = json.loads((NIX / "openwrt-tools.json").read_text(encoding="utf-8"))
+    for name, tool in tools.items():
+        package = openwrt_tree() / tool["directory"]
+        stated = dict(
+            re.findall(
+                r"^(PKG_\w+):=(.*)$",
+                (package / "Makefile").read_text(encoding="utf-8"),
+                re.MULTILINE,
+            )
+        )
+        version = stated.get("PKG_VERSION", stated.get("PKG_SOURCE_DATE"))
+        assert tool["version"] == version, name
+        assert tool["revision"] == stated["PKG_SOURCE_VERSION"], name
+        if "patches" in tool:
+            archive = bytes.fromhex(stated["PKG_MIRROR_HASH"])
+            assert tool["hash"] == _sri(archive), name
+            assert tool["patches"] == {
+                path.name: _sri(hashlib.sha256(path.read_bytes()).digest())
+                for path in (package / "patches").iterdir()
+            }, name
 
 
 def test_the_theme_joins_every_part_of_its_styles() -> None:
