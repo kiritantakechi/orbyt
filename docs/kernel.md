@@ -35,7 +35,7 @@ The kernel takes the hardening options of the Kernel Self Protection Project's r
 | `SHADOW_CALL_STACK` | Return addresses also on a shadow stack, which only the function's entry and exit reach, through x18 |
 | `INIT_STACK_ALL_ZERO`, `ZERO_CALL_USED_REGS` | Stack variables start zeroed; a function clears the registers it used before it returns |
 | `RANDOM_KMALLOC_CACHES` | Sixteen copies of each kmalloc cache, chosen by call site, against heap spraying |
-| `BUG_ON_DATA_CORRUPTION` | A corrupted list stops the task instead of a warning |
+| `BUG_ON_DATA_CORRUPTION` | A corrupted list is an oops instead of a warning |
 | `DEBUG_WX` | The boot checks that no kernel mapping is writable and executable |
 | `BPF_JIT_ALWAYS_ON` | BPF programs run JIT-compiled only: no interpreter to aim at |
 | `SECURITY_DMESG_RESTRICT`, `LDISC_AUTOLOAD` off, `PROC_MEM_NO_FORCE` | The kernel log for root only; no line discipline loaded on a user's ioctl; no write through `/proc/<pid>/mem` past a page's protection |
@@ -47,7 +47,9 @@ The kernel takes the hardening options of the Kernel Self Protection Project's r
 
 **Shadow call stack, not pointer authentication.** The rockchip configuration builds the kernel with pointer authentication of return addresses (`ARM64_PTR_AUTH_KERNEL`), but neither board's cores implement it: it is ARMv8.3, the RK3399's A72 and A53 are v8.0 and the RK3588S's A76 and A55 v8.2, where its instructions are NOPs. GCC builds the shadow call stack on arm64 since GCC 12.
 
-**Left out.** `INIT_ON_ALLOC_DEFAULT_ON` and `INIT_ON_FREE_DEFAULT_ON` zero every page and object, the network drivers' receive pages too, which upstream puts at up to 7 % on some workloads. `KSTACK_ERASE` needs GCC plugins, which OpenWrt's toolchain does not build. `UBSAN_BOUNDS` with traps would stop the kernel on an old-style flexible array of a driver. `PANIC_ON_OOPS` stays as rockchip has it, off. `MODULE_SIG`: OpenWrt signs the packages a module comes in, not the modules. Branch target identification, E0PD, MTE and EPAN are ARMv8.5 and later, which neither board has. The options' costs are upstream's estimates (`ZERO_CALL_USED_REGS`: under 1 % on most workloads, and an arm64 kernel about 5 % larger); none was measured on the boards.
+**An oops restarts the router.** An oops ends the task it happens in with the locks that task holds, and the router would go on half dead, its watchdog still fed. `files/etc/sysctl.d/13-panic-on-oops.conf` sets `kernel.panic_on_oops`, which makes it a panic (failure-paths D19). A panic reboots after `kernel.panic` seconds: 5 from the kernel command line (`uboot/orbyt-ab.env`), then the 3 that base-files' `/etc/sysctl.d/10-default.conf` sets with the other sysctls at boot. `PANIC_ON_OOPS` in the kernel itself stays off, as rockchip has it: a driver's oops as it probes, which the board survives, would keep it from booting at all.
+
+**Left out.** `INIT_ON_ALLOC_DEFAULT_ON` and `INIT_ON_FREE_DEFAULT_ON` zero every page and object, the network drivers' receive pages too, which upstream puts at up to 7 % on some workloads. `KSTACK_ERASE` needs GCC plugins, which OpenWrt's toolchain does not build. `UBSAN_BOUNDS` with traps would stop the kernel on an old-style flexible array of a driver. `MODULE_SIG`: OpenWrt signs the packages a module comes in, not the modules. Branch target identification, E0PD, MTE and EPAN are ARMv8.5 and later, which neither board has. The options' costs are upstream's estimates (`ZERO_CALL_USED_REGS`: under 1 % on most workloads, and an arm64 kernel about 5 % larger); none was measured on the boards.
 
 ## Adding symbols to the kernel config overlay
 
