@@ -5,8 +5,8 @@
 # its default branch and, when any moved, rewrites the lock (SHA and commit time
 # of each) and writes the pull request to <description>: the title, a blank line,
 # then the old and new SHAs and the newest 50 commits of each repository, with a
-# link to all of them on GitHub. When none moved, the lock stays as it is and
-# <description> is not written.
+# link to all of them on GitHub. When none moved, or one cannot be read, the lock
+# stays as it is and <description> is not written.
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
@@ -28,6 +28,7 @@ done
 [ -f "${LOCK_FILE}" ] || die "no lock file ${LOCK_FILE}"
 
 scratch_dir orbyt-bump
+cp "${LOCK_FILE}" "${scratch}/lock"
 moved=
 
 for name in $(lock_names); do
@@ -45,8 +46,8 @@ for name in $(lock_names); do
 	awk -v name="${name}" -v sha="${head}" -v epoch="${new_epoch}" '
 		$1 == name && !/^[[:space:]]*#/ { sub($3 " " $4, sha " " epoch) }
 		{ print }
-	' "${LOCK_FILE}" >"${scratch}/lock"
-	cat "${scratch}/lock" >"${LOCK_FILE}"
+	' "${scratch}/lock" >"${scratch}/lock.moved"
+	mv "${scratch}/lock.moved" "${scratch}/lock"
 	count=$(git -C "${scratch}/${name}" rev-list --count "${old}..${head}" 2>/dev/null) || count=unknown
 	heading="${name}: ${count} commits"
 	case "${count}" in
@@ -82,4 +83,5 @@ today=$(date -u +%Y-%m-%d)
 		cat "${scratch}/${name}.log"
 	done
 } >"${description}"
+cat "${scratch}/lock" >"${LOCK_FILE}"
 info "upstream moved:${moved}"

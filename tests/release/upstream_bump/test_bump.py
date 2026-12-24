@@ -86,6 +86,20 @@ def test_no_updates_make_nothing(tmp_path: Path) -> None:
     assert lock.read_text(encoding="utf-8") == before
 
 
+@spec(CAPABILITY, "A weekly PR that moves the lock", "A source that cannot be read")
+def test_a_source_that_cannot_be_read_moves_nothing(tmp_path: Path) -> None:
+    lock, _ = upstreams.make(tmp_path, commits=2)
+    before = lock.read_text(encoding="utf-8")
+    last = tmp_path / upstreams.NAMES[-1]
+    last.rename(tmp_path / "gone")
+    description = tmp_path / "pull-request.md"
+    result = _bump(lock, description)
+    assert result.returncode != 0
+    assert f"cannot read the head of {last}" in result.stderr
+    assert lock.read_text(encoding="utf-8") == before
+    assert not description.exists()
+
+
 def _github(tmp_path: Path, *, branch_commits: int = 0) -> tuple[Path, Path]:
     """Make a GitHub stand-in repository and a clone of it.
 
