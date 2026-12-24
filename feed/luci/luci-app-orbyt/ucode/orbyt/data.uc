@@ -1,8 +1,9 @@
 // luci.orbyt.data: what the pages of the data disk share: where the disk is, the
-// names it holds, and an operation refused without it.
+// names it holds, whether one of its tools runs, and an operation refused without
+// the disk.
 'use strict';
 
-import { readfile } from 'fs';
+import { open, readfile } from 'fs';
 import { guarded } from 'luci.page';
 
 export const DATA = '/mnt/data';
@@ -20,6 +21,17 @@ export function mounted() {
 			return split(line, ' ')[0];
 
 	return null;
+}
+
+// held(lock): whether a run of a tool holds its lock, which a shared lock here
+// would wait for. The lock is taken for no longer than the question.
+export function held(lock) {
+	let file = open(lock, 'r');
+	let free = file?.lock('sn');
+
+	file?.close();
+
+	return file != null && !free;
 }
 
 // on_disk(operation): the operation, refused while the data disk is not

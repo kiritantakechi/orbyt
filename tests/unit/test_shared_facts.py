@@ -116,6 +116,7 @@ def test_the_slots_partitions_agree() -> None:
     ("page", "constant", "tool"),
     [
         ("disk", "DISK_LOCK", "orbyt-data"),
+        ("pods", "PODS_LOCK", "orbyt-containers"),
         ("releases", "SYNC_LOCK", "orbyt-sync"),
     ],
 )

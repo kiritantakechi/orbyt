@@ -5,10 +5,12 @@
 'use strict';
 
 import { access, glob, readfile } from 'fs';
-import { DATA, NAME, mounted, on_disk } from 'luci.orbyt.data';
-import { LOG_LINES, detached, logged, output, parsed, processes, quoted, run } from 'luci.page';
+import { DATA, NAME, held, mounted, on_disk } from 'luci.orbyt.data';
+import { LOG_LINES, detached, logged, output, parsed, quoted, run } from 'luci.page';
 
 const PODS = `${DATA}/containers/pods`;
+// orbyt-containers' lock, held while it plays the declarations.
+const PODS_LOCK = '/var/lock/orbyt-containers.lock';
 const POD_LOG_LINES = 200;
 const POD_LOG_BYTES = 65536;
 
@@ -19,7 +21,7 @@ function declared() {
 
 // applying(): whether the declarations are being played.
 function applying() {
-	return length(processes('orbyt-containers', 'apply')) > 0;
+	return held(PODS_LOCK);
 }
 
 // podman_pods(): the Pods podman knows, as it lists them.

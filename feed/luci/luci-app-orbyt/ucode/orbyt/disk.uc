@@ -2,8 +2,8 @@
 // disks; a snapshot, a disk set up or taken in.
 'use strict';
 
-import { glob, lsdir, open, stat, statvfs } from 'fs';
-import { DATA, NAME, mounted, on_disk } from 'luci.orbyt.data';
+import { glob, lsdir, stat, statvfs } from 'fs';
+import { DATA, NAME, held, mounted, on_disk } from 'luci.orbyt.data';
 import { LOG_LINES, answered, detached, guarded, logged, quoted, run } from 'luci.page';
 import { cursor } from 'uci';
 
@@ -60,16 +60,9 @@ function disks(data) {
 	});
 }
 
-// disk_busy(): whether a disk is being set up or taken in: whether a run holds
-// orbyt-data's lock, which a shared lock here would wait for. The lock is
-// taken for no longer than the question.
+// disk_busy(): whether a disk is being set up or taken in.
 function disk_busy() {
-	let file = open(DISK_LOCK, 'r');
-	let free = file?.lock('sn');
-
-	file?.close();
-
-	return file != null && !free;
+	return held(DISK_LOCK);
 }
 
 // off_disk(operation): an operation that sets up or takes in the disk its
