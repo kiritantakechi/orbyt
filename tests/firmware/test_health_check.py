@@ -1,10 +1,12 @@
 """firmware/health-check: what makes a boot healthy.
 
-LAN, SSH, the web UI and every registered check make a healthy boot.
+Settings kept on a disk, the LAN with its firewall, DNS, SSH and the web
+interface, and every registered check make a healthy boot.
 """
 
 import json
 import re
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, cast
 
 from orbyt_tests import spec
@@ -12,13 +14,14 @@ from orbyt_tests.device.ab import getenv, other, setenv, slot, status
 from orbyt_tests.device.modules import marked, module_requests
 from orbyt_tests.device.pages import LUCI_ORBYT, page_answer
 from orbyt_tests.device.paths import HEALTH_CHECKS, HEALTH_RESULT, health_check, scratch
+from orbyt_tests.device.procd import triggers_held
 from orbyt_tests.device.router import BOOT_ID
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox.topology import WAN_DEVICE
-from orbyt_tests.services.proxy import BACKENDS
+from orbyt_tests.services.proxy import BACKENDS, LISTED_MODEL, proxy_start
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Generator, Mapping
 
     from orbyt_tests.device.router import Router
 
@@ -63,6 +66,15 @@ EVERY_DATAPATH = "; ".join(
 )
 # What the kernel's request for a device's module names: netdev-<name>.
 DEVICE_MODULE = "netdev-"
+# How long a server that was told to stop may still listen.
+CLOSED_TIMEOUT = 30
+# The overlay in memory that mount_root gives a router whose disk takes
+# none, at the place of the root in use.
+OVERLAY_IN_MEMORY = (
+    "mkdir -p /tmp/root/upper /tmp/root/work && mount -t overlay"
+    " -o lowerdir=/,upperdir=/tmp/root/upper,workdir=/tmp/root/work"
+    " overlayfs:/tmp/root /"
+)
 WAN_GONE_TIMEOUT = 30
 # The marks the module test gives its commands: the daemons that the WAN
 # going down restarts ask for its device too (run 49570341576, R6S).
@@ -95,6 +107,31 @@ def _check(router: Router, broken: str | None = None) -> dict[str, object]:
     return cast("dict[str, object]", json.loads(router.run(f"cat {HEALTH_RESULT}")))
 
 
+def _wait_closed(router: Router, *ports: int) -> None:
+    """Wait until nothing listens on the TCP ``ports`` any more."""
+    listed = " or ".join(f"sport = :{port}" for port in ports)
+    until(
+        lambda: router.run(f"ss -Hltn '( {listed} )'") == "",
+        what=f"ports {ports} closed",
+        timeout=CLOSED_TIMEOUT,
+    )
+
+
+@contextmanager
+def _stopped(router: Router, service: str, *ports: int) -> Generator[None]:
+    """Keep ``service`` stopped inside the block.
+
+    Its TCP ``ports`` are closed there. With a stopped service procd
+    forgets its triggers, but not the commands they queued: a reload
+    that an interface asked for before the stop would start the service
+    again.
+    """
+    with triggers_held(router):
+        router.run(f"/etc/init.d/{service} stop")
+        _wait_closed(router, *ports)
+        yield
+
+
 def _register(router: Router, name: str, body: str) -> None:
     """Install a registered check."""
     router.run(
@@ -111,10 +148,18 @@ def test_wan_is_not_a_criterion(router: Router) -> None:
     assert (result["result"], result["failed"]) == ("pass", [])
 
 
+@spec(CAPABILITY, "Built-in checks", "The proxy on without a WAN")
+def test_a_proxy_without_the_wan_passes(router: Router) -> None:
+    router.run("ifdown wan")
+    proxy_start(router, LISTED_MODEL)
+    result = _check(router)
+    assert (result["result"], result["failed"]) == ("pass", [])
+
+
 @spec(CAPABILITY, "Built-in checks", "Web server not up")
 def test_web_server_down_fails(router: Router) -> None:
-    router.run("/etc/init.d/uhttpd stop")
-    result = _check(router)
+    with _stopped(router, "uhttpd", 80, 443):
+        result = _check(router)
     assert (result["result"], result["failed"]) == ("fail", ["web"])
 
 
@@ -129,12 +174,41 @@ def test_web_server_on_moved_ports_passes(router: Router) -> None:
     router.run(f"{moves} && uci commit uhttpd && /etc/init.d/uhttpd restart")
     # Nothing listens on port 80 any more: the web server serves the LAN
     # on the ports its configuration names.
-    until(
-        lambda: router.run("ss -Hltn 'sport = :80'") == "",
-        what="port 80 closed",
-        timeout=30,
-    )
+    _wait_closed(router, 80)
     result = _check(router)
+    assert (result["result"], result["failed"]) == ("pass", [])
+
+
+@spec(CAPABILITY, "Built-in checks", "DNS server not up")
+def test_dns_server_down_fails(router: Router) -> None:
+    with _stopped(router, "dnsmasq", 53):
+        result = _check(router)
+    assert (result["result"], result["failed"]) == ("fail", ["dns"])
+
+
+@spec(CAPABILITY, "Built-in checks", "Firewall not loaded")
+def test_a_firewall_not_loaded_fails(router: Router) -> None:
+    router.run("nft delete table inet fw4")
+    result = _check(router)
+    assert (result["result"], result["failed"]) == ("fail", ["firewall"])
+
+
+@spec(CAPABILITY, "Built-in checks", "Settings kept in memory")
+def test_settings_kept_in_memory_fail(router: Router) -> None:
+    # The disk's filesystem stays at /overlay all the same.
+    router.run(OVERLAY_IN_MEMORY)
+    result = _check(router)
+    assert (result["result"], result["failed"]) == ("fail", ["overlay"])
+
+
+@spec(CAPABILITY, "Built-in checks", "Services turned off")
+def test_services_turned_off_pass(router: Router) -> None:
+    router.run("/etc/init.d/dnsmasq disable")
+    router.uci("set uhttpd.main.enabled=0", "uhttpd")
+    with _stopped(router, "dnsmasq", 53):
+        router.run("/etc/init.d/uhttpd restart")
+        _wait_closed(router, 80)
+        result = _check(router)
     assert (result["result"], result["failed"]) == ("pass", [])
 
 

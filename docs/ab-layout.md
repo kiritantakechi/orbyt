@@ -44,7 +44,14 @@ Within one power cycle U-Boot also falls back to the other slot when a slot's ke
 
 An upgrade first makes the running slot the confirmed boot slot, whichever the environment named, and writes nothing when it cannot. Only once the other slot is whole, its overlay cleared and the configuration's backup on its boot partition, does it point `boot_slot` there, as a trial. A power cut before that leaves an environment that names a slot that boots. The backup stays on the boot partition until the new slot's first boot has its copy on the disk.
 
-The health check passes once the LAN is up with an address, SSH and the web server listen on it, and every check in `/etc/healthcheck.d` passes; the WAN is never a criterion. It looks for each server on the ports its configuration names, each enabled dropbear instance's `Port` and `uhttpd.main`'s `listen_http` and `listen_https`, so a configuration that moves the web interface, to 20080 and 20443 say, keeps its upgrades.
+The health check passes once all of this holds, and every check in `/etc/healthcheck.d` passes; the WAN is never a criterion:
+
+- the settings are kept on a disk: `/overlay` is mounted from one, not left to the overlay in RAM that the system falls back to;
+- the LAN is up with an address;
+- the firewall's ruleset is loaded;
+- dnsmasq, SSH and the web server listen on the LAN's address, on the ports their configuration names: the `port` of dnsmasq's instances, the `Port` of dropbear's, and `uhttpd.main`'s `listen_http` and `listen_https`. A configuration that moves the web interface, to 20080 and 20443 say, so keeps its upgrades.
+
+What an administrator turned off, a service disabled at boot or an instance in its configuration, is not asked for.
 
 A trial boot has a deadline, `orbyt-ab.trial.deadline` seconds from the kernel's start on the monotonic clock (900 by default). `orbyt-trial`, the first boot script, waits for it on a trial boot of the running slot, and reboots when the health check has recorded no result by then and the environment still names the running slot on trial: a boot script that never returns, which keeps the health check (the last boot script) from ever starting, so costs one counted boot, and three of them roll back, instead of holding the slot on trial for ever. The reboot cancels the hung script: procd's shutdown stops the boot scripts still running before it runs its own (patch 0048, `docs/patches.md`). It writes to the kernel log, which the console shows on a boot that never got as far as SSH.
 
