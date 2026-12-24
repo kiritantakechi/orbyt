@@ -87,7 +87,7 @@
 - [x] 7.9 The check `gitleaks` fails when it could not scan every file or the whole history.
 - [x] 7.10 `upstream-bump` moves the lock once every source is read, or not at all.
 - [x] 7.11 No test holds only at its place: those of `release/device-sync` and `services/vpn` that did are in modules of their own, and elsewhere a fixture records what the module began with, clears what the test before left, or takes back what the test changed.
-- [x] 7.12 `--reversed` runs each module's tests last to first, as the weekly run does; the register of scenarios verified elsewhere says what verifies them now.
+- [x] 7.12 `--reversed` runs each module's tests last to first, as the weekly run does; those that keep the router run after a module's others in every run; the register of scenarios verified elsewhere says what verifies them now.
 - [x] 7.13 `just check paths`: every file that a document, a spec or that register names is there; the stale names in `docs/patches.md`.
 - [x] 7.14 The shared flags' tests read a package's own flags too, and a repeated push is held to every service the first one pushed.
 - [x] 7.15 What fails or is cut short in the harness leaves nothing behind: an emulator's preparation, a session of the ISP's that ends as it is listed, the uploads' rate.

@@ -27,6 +27,10 @@ on:
         description: Test the builds the sign job signed, with their own trust anchors.
         type: boolean
         default: false
+      reversed:
+        description: Run each module's tests last first.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -89,7 +93,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ORBYT_SIGNED: ${{ inputs.signed && format('{0}/signed/{1}', env.ORBYT_WORKDIR, matrix.board) || '' }}
-        run: nix develop -c just suite "$ORBYT_BOARD" "$ORBYT_PROFILE" "$ORBYT_SUITE"
+        run: >-
+          nix develop -c just suite "$ORBYT_BOARD" "$ORBYT_PROFILE" "$ORBYT_SUITE"
+          ${{ inputs.reversed && '--reversed' || '' }}
 
       - name: Test report
         if: always()

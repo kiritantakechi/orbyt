@@ -109,7 +109,6 @@ def test_ssh_takes_ml_kem_and_sntrup(router: Router) -> None:
         assert router.is_reachable(TIMEOUT, key_exchange=exchange), exchange
 
 
-# Last: it dials in, and the module then keeps the router.
 @spec(
     CAPABILITY,
     "Hybrid post-quantum key exchange over TLS",
