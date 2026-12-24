@@ -36,12 +36,14 @@ just upstream-bump /tmp/pull-request.md
 
 ## The other pins
 
-The lock holds the three upstream repositories alone. Dependabot proposes the flake's inputs, the tests' Python packages and the actions (`.github/dependabot.yml`). The rest are pinned by hand:
+The lock holds the three upstream repositories alone. Dependabot proposes the flake's inputs, the tests' Python packages, the crates of Orbyt's daemons (`crates/Cargo.lock`) and the actions (`.github/dependabot.yml`). The rest are pinned by hand:
 
 - the sources the feed's packages fetch by tag (honk, einat, bpf-linker, doona, sing-box, the zsh plugins) or by commit (the sing-box dashboard and its colour schemes);
-- pnpm (doona's and the sing-box dashboard's Makefiles).
+- the terminal's xterm.js and its fit addon, from npm (`orbyt-daemons`' Makefile);
+- pnpm (doona's and the sing-box dashboard's Makefiles);
+- OpenWrt's own tools that the host takes from Nix (`nix/openwrt-tools.json`): usign, ucert, fwtool and apk, which sign a release, and the ucode whose compiler checks the device's code.
 
-`just pin-audit` reports them against upstream. It prints a Markdown table with ours, upstream's newest tag of the same form (a pre-release only for a pin that is one) and the newer tag's date; a pin to a commit, the dashboard's, is compared with the head of its default branch and that commit's date. A pin that follows another is compared with that one, not with its newest release: doona and bpf-linker with what honk's pinned tag names in `.github/ci/pins.env` (they follow honk, `docs/supply-chain/honk.md`), the dashboard's colour schemes with the commit its submodule names at the dashboard's pin, and each package's pnpm with the `packageManager` of its source's `package.json`. The weekly bump runs it after the bump, with `--into` naming the pull request's text: the report is in the run's summary, and below that text when upstream moved. Moving a pin is a pull request of its own, with the review its supply-chain document asks for.
+`just pin-audit` reports them against upstream. It prints a Markdown table with ours, upstream's newest tag of the same form (a pre-release only for a pin that is one) and the newer tag's date; a pin to a commit, the dashboard's, is compared with the head of its default branch and that commit's date, and one from npm with the version its registry calls the latest. A pin that follows another is compared with that one, not with its newest release: doona and bpf-linker with what honk's pinned tag names in `.github/ci/pins.env` (they follow honk, `docs/supply-chain/honk.md`), the dashboard's colour schemes with the commit its submodule names at the dashboard's pin, each package's pnpm with the `packageManager` of its source's `package.json`, and each of OpenWrt's tools with the package of it at the lock's commit. The weekly bump runs it after the bump, with `--into` naming the pull request's text: the report is in the run's summary, and below that text when upstream moved. Moving a pin is a pull request of its own, with the review its supply-chain document asks for. OpenWrt's tools move with the lock instead, in the bump's own pull request: a stable release is signed by the apk that wrote its indexes (a candidate by main's, as all of signing is main's code), so the build fails while `nix/openwrt-tools.json` names another revision, archive or patch than the tree does (`tests/unit/test_shared_facts.py`).
 
 ```sh
 just pin-audit

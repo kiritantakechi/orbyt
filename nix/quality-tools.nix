@@ -7,6 +7,8 @@ with pkgs;
   jq
   # the build workflow's path list, which scripts/lib/runs.sh reads
   yq-go
+  # npm's registry, which the pin audit reads
+  curl
   shellcheck
   shfmt
   nixfmt

@@ -246,9 +246,10 @@ def test_every_action_is_pinned_to_a_commit() -> None:
 
 @spec(CAPABILITY, "The locks proposed weekly", "Dependabot's updates of the locks")
 def test_the_locks_are_proposed_weekly() -> None:
-    # The flake's inputs and the tests' packages move as the actions do:
-    # once a week, in one pull request each, what has been out a week.
-    for ecosystem, directory in (("nix", "/"), ("uv", "/tests")):
+    # The flake's inputs, the tests' packages and the daemons' crates
+    # move as the actions do: once a week, in one pull request each,
+    # what has been out a week.
+    for ecosystem, directory in (("nix", "/"), ("uv", "/tests"), ("cargo", "/crates")):
         (update,) = _dependabot(ecosystem)
         assert update["directory"] == directory, ecosystem
         assert update["schedule"]["interval"] == "weekly", ecosystem

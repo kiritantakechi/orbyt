@@ -1,0 +1,40 @@
+{
+  "usign": {
+    "directory": "package/system/usign",
+    "version": "2025-10-03",
+    "revision": "c4c72b1b07945ee192361dc751291a7c98d6adcd",
+    "hash": "sha256-MXvv1vFwGyRZ+gxNVyUvW+gsinaCPiZSqOukCKxyV4A="
+  },
+  "ucert": {
+    "directory": "package/system/ucert",
+    "version": "2025-10-03",
+    "revision": "57270b247c91f003db6e3ba1a71d6d1fa5710fef",
+    "hash": "sha256-94BibQXyYxO0MDldZFLLzY4w1leentrLVgOdoVpVk00="
+  },
+  "fwtool": {
+    "directory": "package/system/fwtool",
+    "version": "2025-10-03",
+    "revision": "04cd252e4e9394ffacd51f56f1f124abc534f715",
+    "hash": "sha256-pKMOpgeVDqJY0sMmcMzeG4zgV0JZkm3A5PYUXRY0cX4="
+  },
+  "apk": {
+    "directory": "package/system/apk",
+    "version": "3.0.10_git20261208",
+    "revision": "ad83904cb7ce27acf3e132846026e6d148f32727",
+    "hash": "sha256-LIfYpSFu1rHD+Ja1HByVptiJPgRV1NzFPguOK2ephV0=",
+    "patches": {
+      "0001-openwrt-move-layer-db-to-temp-folder.patch": "sha256-J7R5+oDHpH1aRgaWk7+VZi6A/cSAN0MUwpkMUq0F4qc=",
+      "0002-openwrt-wiki-help-link.patch": "sha256-twLonEP+U+2QxqegFFKNPd2EeuffteclxqOuAT0WPc8=",
+      "0010-app_list-add-full-print.patch": "sha256-cx3KAdkS0zDE+kLY7s+7dKLuPLcKhPUxTyVUO6j9koQ=",
+      "0012-crypto_openssl-use-deterministic-ECDSA-signatures.patch": "sha256-DfDQHVE/0Zf+H2fvfxldE9hKDalfoqfnsqmYHPG/S+Q=",
+      "0100-add-add-force-reinstall-option.patch": "sha256-ae56QM0i3YV9Gp7w6ApTasDCuz/JLs4b27mBXXHwL1w=",
+      "0101-io-add-support-for-libuclient-io_url.patch": "sha256-STZuWDErh5DQXQ9+yhlL+rAwfeH0z8YuKMLANhCmglU="
+    }
+  },
+  "ucode": {
+    "directory": "package/utils/ucode",
+    "version": "2026-12-13",
+    "revision": "fda347dd78e9e5be0bc52ec64ee8b99103ee4cbe",
+    "hash": "sha256-8cHwhVO5I0QOkOYFXcAJZTCr+Bpzwg8Vhsr423vaI/g="
+  }
+}

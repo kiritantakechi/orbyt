@@ -7,13 +7,17 @@
 #    tag, against the repository's newest tag of the same form, a pre-release
 #    only for a pin that is one; by a commit, against the head of its default
 #    branch;
+#  - each package of npm's registry a feed package fetches, against the version
+#    npm installs unless told another (failure-paths D20);
 #  - the pins that follow another's: doona and bpf-linker, against what honk's
 #    .github/ci/pins.env names at honk's pinned tag (docs/supply-chain/honk.md);
 #    a source that is a submodule of its package's first, against the commit
-#    that source names; and each package's pnpm, against the packageManager of
-#    the package.json of its first source.
+#    that source names; each package's pnpm, against the packageManager of the
+#    package.json of its first source; and each of OpenWrt's own tools the host
+#    takes (nix/openwrt-tools.json), against the revision OpenWrt's package of it
+#    fetches at the lock's commit.
 # A pin is behind when upstream has a newer one; a follower differs when it is
-# not its leader's. GitHub is read over git alone, without a token. A repository
+# not its leader's. GitHub is read over git alone, without a token. An upstream
 # that cannot be read is reported as such and fails nothing: the report is read
 # by the maintainer, and each pin moves by a pull request of its own. <root> is
 # the repository whose pins are read, this one unless named. With --into, the
@@ -22,8 +26,10 @@
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
+use upstream
 
 GITHUB=https://github.com
+NPM=https://registry.npmjs.org
 # The pins that follow honk's, each with the variable of honk's pins.env that
 # names its version.
 FOLLOWING_HONK="doona=DOONA_VERSION bpf-linker=BPF_LINKER_VERSION"
@@ -43,6 +49,8 @@ while [ "$#" -gt 0 ]; do
 	shift 2
 done
 [ -d "${root}/feed" ] || die "no feed in ${root}"
+# shellcheck disable=SC2034 # lock_field reads it
+LOCK_FILE="${root}/upstream.lock"
 
 scratch_dir orbyt-pins
 git init -q --bare "${scratch}/fetched"
@@ -56,6 +64,18 @@ github_sources() (
 		while read -r repository variable lead; do
 			pinned=$(sed -n "s/^${variable}:=//p" "$1")
 			printf '%s %s %s%s %s\n' "${package}" "${repository}" "${lead}" "${pinned}" "${variable}"
+		done
+)
+
+# npm_sources <makefile>: the package's sources from npm's registry, one a line:
+# the npm package and the version the makefile fetches. pnpm's, whose name takes
+# the host's, is not one: it follows the package it builds (pnpm_rows).
+npm_sources() (
+	sed -n "s|^ *URL:=${NPM}/\([^$]*\)/-/\$|\1|p" "$1" |
+		while read -r name; do
+			variable=$(sed -n "s|^[A-Z_]*:=${name##*/}-\$(\([A-Z_]*\))\.tgz\$|\1|p" "$1")
+			pinned=$(sed -n "s/^${variable}:=//p" "$1")
+			printf '%s %s\n' "${name}" "${pinned}"
 		done
 )
 
@@ -228,6 +248,39 @@ pnpm_rows() (
 	done
 )
 
+# npm_rows: the rows of the feed's sources from npm, each against the version
+# its "latest" tag names.
+npm_rows() (
+	for makefile in "${root}"/feed/*/*/Makefile; do
+		package=$(basename -- "$(dirname -- "${makefile}")")
+		npm_sources "${makefile}" | while read -r name ours; do
+			label="${package} (npm ${name})"
+			latest=$(curl -fs "${NPM}/${name}/latest" | jq -r .version) || latest=
+			if [ -z "${latest}" ]; then
+				row "${label}" "${ours}" - "not read: ${NPM}/${name}"
+			elif [ "${latest}" = "${ours}" ]; then
+				row "${label}" "${ours}" "${latest}" current
+			else
+				row "${label}" "${ours}" "${latest}" "**behind**"
+			fi
+		done
+	done
+)
+
+# tool_rows: the rows of OpenWrt's tools on the host, each against the package
+# of it in the OpenWrt the lock pins.
+tool_rows() (
+	url=$(lock_field openwrt url)
+	commit=$(lock_field openwrt sha)
+	repository=${url#"${GITHUB}/"}
+	at "${repository%.git}" "${commit}" grep '^PKG_SOURCE_VERSION:=' FETCH_HEAD -- package >"${scratch}/revisions"
+	jq -r 'to_entries[] | "\(.key) \(.value.directory) \(.value.revision)"' "${root}/nix/openwrt-tools.json" |
+		while read -r tool directory ours; do
+			theirs=$(sed -n "s|^FETCH_HEAD:${directory}/Makefile:PKG_SOURCE_VERSION:=||p" "${scratch}/revisions")
+			followed "${tool} (the host's)" "${ours}" "OpenWrt's ${directory}" "${theirs}"
+		done
+)
+
 for makefile in "${root}"/feed/*/*/Makefile; do
 	[ ! -f "${makefile}" ] || github_sources "${makefile}"
 done >"${scratch}/sources"
@@ -235,10 +288,12 @@ done >"${scratch}/sources"
 {
 	printf '## Pins outside upstream.lock\n\n'
 	# shellcheck disable=SC2016 # the backquotes are Markdown's
-	printf 'The pins the weekly bump does not move (`just pin-audit`): behind when upstream has a newer tag, or a pinned commit is older than its branch'\''s head; a pin that follows another, when it differs from that one.\n\n'
+	printf 'The pins the weekly bump does not move (`just pin-audit`): behind when upstream has a newer release, or a pinned commit is older than its branch'\''s head; a pin that follows another, when it differs from that one.\n\n'
 	printf '| pin | ours | upstream | |\n|---|---|---|---|\n'
 	source_rows
+	npm_rows
 	pnpm_rows
+	tool_rows
 } >"${scratch}/report"
 
 cat "${scratch}/report"

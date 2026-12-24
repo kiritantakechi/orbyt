@@ -4,6 +4,7 @@ The audit compares them with upstreams a stand-in answers for, and its
 report goes below the bump's pull request text.
 """
 
+import json
 import os
 import subprocess
 from typing import TYPE_CHECKING
@@ -42,6 +43,10 @@ PIN_FEED = frozendict(
         ),
     }
 )
+# The lock's first entry, whose tools the host takes too.
+OPENWRT = "openwrt/openwrt"
+# npm's registry: the files below a directory, by their paths in it.
+CURL = '#!/bin/sh\nfor url; do :; done\nexec cat "{npm}/${{url#https://*/}}"\n'
 # The report's columns.
 PIN_COLUMNS = ("pin", "ours", "upstream", "state")
 # What honk's pinned tag pins of doona, and doona's of pnpm.
@@ -72,14 +77,25 @@ def _pin_audit(
     tags: dict[str, dict[str, dict[str, str]]],
     *args: str | Path,
     feed: Mapping[str, str] = PIN_FEED,
+    tools: Mapping[str, Mapping[str, str]] = frozendict(),
+    openwrt: str = "0" * 40,
 ) -> str:
-    """Run pin-audit.sh on a repository of ``feed``'s pins; its report.
+    """Run pin-audit.sh on a repository of these pins; its report.
 
-    GitHub is a directory of stand-ins, one for each repository ``tags``
-    names, with those tags, beside those already in ``tmp_path/github``.
-    ``args`` follow ``--root``.
+    They are ``feed``'s, and those of the host's ``tools`` against
+    OpenWrt at the commit ``openwrt``. GitHub is a directory of
+    stand-ins, one for each repository ``tags`` names, with those tags,
+    beside those already in ``tmp_path/github``, and npm's registry the
+    files in ``tmp_path/npm``. ``args`` follow ``--root``.
     """
     root = tmp_path / "root"
+    (root / "nix").mkdir(parents=True)
+    (root / "nix" / "openwrt-tools.json").write_text(
+        json.dumps(tools), encoding="utf-8"
+    )
+    (root / "upstream.lock").write_text(
+        f"openwrt https://github.com/{OPENWRT}.git {openwrt} 0\n", encoding="utf-8"
+    )
     for package, makefile in feed.items():
         (root / "feed" / "net" / package).mkdir(parents=True)
         (root / "feed" / "net" / package / "Makefile").write_text(
@@ -88,6 +104,10 @@ def _pin_audit(
     github = tmp_path / "github"
     for name, tagged in tags.items():
         _tagged(github, name, tagged)
+    curl = tmp_path / "tools" / "curl"
+    curl.parent.mkdir()
+    curl.write_text(CURL.format(npm=tmp_path / "npm"), encoding="utf-8")
+    curl.chmod(0o755)
     return process.run(
         REPO_DIR / "scripts" / "pin-audit.sh",
         "--root",
@@ -96,6 +116,7 @@ def _pin_audit(
         env={
             **os.environ,
             **git.IDENTITY,
+            "PATH": f"{curl.parent}{os.pathsep}{os.environ['PATH']}",
             "GIT_CONFIG_COUNT": "1",
             "GIT_CONFIG_KEY_0": f"url.{github.as_uri()}/.insteadOf",
             "GIT_CONFIG_VALUE_0": "https://github.com/",
@@ -169,6 +190,63 @@ def test_a_pin_that_follows_honk_s_is_audited_against_it(tmp_path: Path) -> None
     ]
     # A repository that cannot be read fails nothing.
     assert rows["einat (EHfive/einat-ebpf)"][2].startswith("not read: ")
+
+
+@spec(CAPABILITY, "A weekly report of the other pins", "A package of npm's")
+def test_a_package_of_npm_s_is_audited_against_its_registry(tmp_path: Path) -> None:
+    makefile = "".join(
+        f"{variable}_VERSION:={version}\n"
+        f"{variable}_FILE:={name}-$({variable}_VERSION).tgz\n"
+        f"  URL:=https://registry.npmjs.org/@xterm/{name}/-/\n"
+        for variable, name, version in (
+            ("XTERM", "xterm", "6.0.0"),
+            ("XTERM_FIT", "addon-fit", "0.11.0"),
+            ("XTERM_WEB_LINKS", "addon-web-links", "0.12.0"),
+        )
+    )
+    for name, version in (("xterm", "6.1.0"), ("addon-fit", "0.11.0")):
+        package = tmp_path / "npm" / "@xterm" / name
+        package.mkdir(parents=True)
+        (package / "latest").write_text(
+            json.dumps({"version": version}), encoding="utf-8"
+        )
+    rows = _rows(_pin_audit(tmp_path, {}, feed={"terminal": makefile}))
+    assert rows["terminal (npm @xterm/xterm)"] == ["`6.0.0`", "`6.1.0`", "**behind**"]
+    assert rows["terminal (npm @xterm/addon-fit)"][2] == "current"
+    # A package that cannot be read fails nothing.
+    assert rows["terminal (npm @xterm/addon-web-links)"][2].startswith("not read: ")
+
+
+@spec(CAPABILITY, "A weekly report of the other pins", "A tool of OpenWrt's")
+def test_a_tool_of_openwrt_s_is_audited_against_its_package(tmp_path: Path) -> None:
+    fetched, other = "a" * 40, "b" * 40
+    names = ("usign", "apk")
+    _tagged(
+        tmp_path / "github",
+        OPENWRT,
+        {
+            "pinned": {
+                f"package/system/{name}/Makefile": f"PKG_SOURCE_VERSION:={fetched}\n"
+                for name in names
+            }
+        },
+    )
+    tools = {
+        name: {"directory": f"package/system/{name}", "revision": revision}
+        for name, revision in zip(names, (fetched, other), strict=True)
+    }
+    pinned = git.run(tmp_path / "github" / f"{OPENWRT}.git", "rev-parse", "HEAD")
+    rows = _rows(_pin_audit(tmp_path, {}, tools=tools, openwrt=pinned))
+    assert rows["usign (the host's)"] == [
+        f"`{fetched}`",
+        f"`{fetched}`",
+        "current, as OpenWrt's package/system/usign",
+    ]
+    assert rows["apk (the host's)"] == [
+        f"`{other}`",
+        f"`{fetched}`",
+        "**differs** from OpenWrt's package/system/apk",
+    ]
 
 
 # sing-box-dashboard's pins: a commit of its main branch, the commit of
