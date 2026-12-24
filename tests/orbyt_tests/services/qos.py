@@ -1,4 +1,4 @@
-"""qosify on the router: a test's rules, what it learns, cake's tins.
+"""qosify on the router: a test's rules, what it learns, what it shapes.
 
 A test adds its rules in a file beside the image's (``RULES``), and
 takes them away again with the addresses qosify learnt from them by
@@ -11,6 +11,7 @@ import uuid
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, cast
 
+from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox.topology import WAN_DEVICE
 
 if TYPE_CHECKING:
@@ -32,6 +33,10 @@ VOICE_NAMES = "*.voice.any.example.net"
 # A port no rule of the image's names: a flow there is voice by name
 # alone.
 NAMED_PORT = 4000
+# The ifb that shapes the WAN's ingress, and how long qosify may take
+# to shape on it.
+IFB = f"ifb-{WAN_DEVICE}"
+SHAPED = 60
 
 
 def voice_packets(router: Router, device: str = WAN_DEVICE) -> int:
@@ -81,6 +86,40 @@ def rules(router: Router, *lines: str) -> Generator[None]:
     finally:
         router.run(f"rm -f {RULES} && /etc/init.d/qosify reload")
         forget_learnt(router)
+
+
+def _set_wan(router: Router, options: dict[str, str]) -> None:
+    """Set (or, given "", delete) qosify's wan options; reload it."""
+    commands = [
+        f"uci set qosify.wan.{name}={value}"
+        if value
+        else f"uci -q delete qosify.wan.{name}"
+        for name, value in options.items()
+    ]
+    router.run(
+        " ; ".join([*commands, "uci commit qosify", "/etc/init.d/qosify reload"])
+    )
+
+
+@contextmanager
+def ingress_shaped(router: Router, rate: int) -> Generator[None]:
+    """Shape the WAN's ingress at ``rate`` bit/s inside the block."""
+    options = ("ingress", "bandwidth_down")
+    previous = {
+        name: router.run(f"uci -q get qosify.wan.{name} || true").strip()
+        for name in options
+    }
+    _set_wan(router, {"ingress": "1", "bandwidth_down": f"{rate // 1_000_000}mbit"})
+    try:
+        shown = f"bandwidth {rate // 1_000_000}Mbit"
+        until(
+            lambda: shown in (router.try_run(f"tc qdisc show dev {IFB} root") or ""),
+            timeout=SHAPED,
+            what=f"cake on {IFB}",
+        )
+        yield
+    finally:
+        _set_wan(router, previous)
 
 
 def send_by_name(online: Online, packets: int, kind: str = "A") -> str:

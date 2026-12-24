@@ -12,11 +12,12 @@ which has no link-layer header, it learnt nothing.
 
 Carry two qosify patches. The first learns DNS names from a packet
 socket on each device, without ifb-dns and its filters. The second
-attaches the classifiers as tcx links after the programs there, has the
-ingress classifier redirect to the ifb itself, and keeps cls_bpf under
-clsact for kernels without tcx, or for the new defaults option tcx set
-to 0, which the init script passes on. Both are meant for qosify
-upstream.
+attaches the classifiers as tcx links after the programs there and has
+the ingress classifier redirect to the ifb itself. It keeps cls_bpf
+under clsact, which runs after every tcx program, for the classifier
+that redirects, for kernels without tcx, and for the new defaults
+option tcx set to 0, which the init script passes on. Both are meant
+for qosify upstream.
 
 Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
@@ -24,13 +25,13 @@ Upstream-Status: Pending
  package/network/config/qosify/Makefile        |   2 +-
  .../network/config/qosify/files/qosify.init   |   1 +
  ...-from-a-packet-socket-on-each-device.patch | 435 ++++++++++++++++
- ...-attach-the-classifiers-as-tcx-links.patch | 477 ++++++++++++++++++
- 4 files changed, 914 insertions(+), 1 deletion(-)
+ ...-attach-the-classifiers-as-tcx-links.patch | 483 ++++++++++++++++++
+ 4 files changed, 920 insertions(+), 1 deletion(-)
  create mode 100644 package/network/config/qosify/patches/102-dns-learn-from-a-packet-socket-on-each-device.patch
  create mode 100644 package/network/config/qosify/patches/103-interface-attach-the-classifiers-as-tcx-links.patch
 
 diff --git a/package/network/config/qosify/Makefile b/package/network/config/qosify/Makefile
-index 7e0a9fa..84cf6b0 100644
+index 7e0a9fa..8ac1a6b 100644
 --- a/package/network/config/qosify/Makefile
 +++ b/package/network/config/qosify/Makefile
 @@ -14,7 +14,7 @@ PKG_SOURCE_PROTO:=git
@@ -38,7 +39,7 @@ index 7e0a9fa..84cf6b0 100644
  PKG_SOURCE_VERSION:=143d71d2479176ad5fdb0f9ce191affa2dc9640d
  PKG_MIRROR_HASH:=23f337614c2a1b806b4e34c20c8f742b41bd47e7da3d7085584216d4a65f15d9
 -PKG_RELEASE:=4
-+PKG_RELEASE:=5
++PKG_RELEASE:=6
  
  PKG_LICENSE:=GPL-2.0
  PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
@@ -497,10 +498,10 @@ index 0000000..a8b7809
 + uint32_t qosify_map_get_ebpf_entry_count(void);
 diff --git a/package/network/config/qosify/patches/103-interface-attach-the-classifiers-as-tcx-links.patch b/package/network/config/qosify/patches/103-interface-attach-the-classifiers-as-tcx-links.patch
 new file mode 100644
-index 0000000..ec6b5a3
+index 0000000..14ea44f
 --- /dev/null
 +++ b/package/network/config/qosify/patches/103-interface-attach-the-classifiers-as-tcx-links.patch
-@@ -0,0 +1,477 @@
+@@ -0,0 +1,483 @@
 +From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Sun, 11 Oct 2026 09:47:46 +0800
 +Subject: [PATCH] interface: attach the classifiers as tcx links
@@ -524,17 +525,22 @@ index 0000000..ec6b5a3
 +The ingress classifier hands the packets to the ifb itself, with
 +bpf_redirect(), once the ifb's index is in the new ingress_ifb map,
 +which qosify writes once the ifb exists; without it, the packets go on
-+unshaped. An ifb takes link-layer frames: a packet of a device without
-+a link-layer header, such as pppoe-wan, first gets an Ethernet header,
++unshaped. The redirect ends the chain: as a tcx link, the classifier
++would hide the packets from every program attached after it. So while
++the ingress is shaped it stays a cls_bpf filter under clsact, which
++runs after all of them.
++
++An ifb takes link-layer frames: a packet of a device without a
++link-layer header, such as pppoe-wan, first gets an Ethernet header,
 +which the ifb strips again as it returns the packet. At ingress,
 +bpf_skb_change_head() has no MTU limit. The ifb's cake of such a device
 +gets overhead 0, so that it counts from the network header, as before,
 +not that header too; the options may set another overhead.
 +
 +A kernel without tcx refuses the link (EINVAL or EOPNOTSUPP), and
-+qosify then attaches as before, as a cls_bpf filter under clsact, which
-+it adds only for that. The config option tcx, true by default, set to
-+false makes it do so on any kernel.
++qosify then attaches both classifiers under clsact, which it adds only
++for such a filter. The config option tcx, true by default, set to false
++makes it do so on any kernel.
 +
 +Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 +---
@@ -581,14 +587,15 @@ index 0000000..ec6b5a3
 + 	APPEND(buf, ofs, " %s %s",
 + 	       cfg->common_opts ? cfg->common_opts : "",
 + 	       dir_opts ? dir_opts : "");
-+@@ -345,6 +352,59 @@ cmd_add_qdisc(struct qosify_iface *iface
++@@ -345,6 +352,60 @@ cmd_add_qdisc(struct qosify_iface *iface
 + 	return qosify_run_cmd(buf, false);
 + }
 + 
 ++/*
-++ * Attach the classifier of one direction to iface's device: as a tcx link,
-++ * after every program attached there, or, when tcx is off or the kernel has
-++ * none, as a cls_bpf filter under clsact, which runs after all tcx programs.
+++ * Attach the classifier of one direction to iface's device: as a tcx link, or
+++ * as a cls_bpf filter under clsact, which runs after all tcx programs, when tcx
+++ * is off, the kernel has none or the classifier redirects to the ifb: that ends
+++ * the chain, and a program attached after it would see no packet.
 ++ * The links belong to the process: they go when it does, however it ends.
 ++ */
 ++static int
@@ -599,7 +606,7 @@ index 0000000..ec6b5a3
 ++	int prog_fd;
 ++	int fd;
 ++
-++	if (tcx_enabled) {
+++	if (tcx_enabled && (egress || !iface->config.ingress)) {
 ++		if (!qosify_get_program(!egress * QOSIFY_INGRESS + !eth * QOSIFY_IP_ONLY, &prog_fd))
 ++			return -1;
 ++
@@ -641,7 +648,7 @@ index 0000000..ec6b5a3
 + static int
 + cmd_add_ifb(const char *ifname, int queues)
 + {
-+@@ -378,16 +438,19 @@ cmd_add_ifb(const char *ifname, int queu
++@@ -378,16 +439,19 @@ cmd_add_ifb(const char *ifname, int queu
 + 	return ret;
 + }
 + 
@@ -664,7 +671,7 @@ index 0000000..ec6b5a3
 + 
 + 	if (!iface->config.ingress)
 + 		return 0;
-+@@ -406,10 +469,12 @@ cmd_add_ingress(struct qosify_iface *ifa
++@@ -406,10 +470,12 @@ cmd_add_ingress(struct qosify_iface *ifa
 + 	snprintf(buf, sizeof(buf), "ip link set dev '%s' up", ifbdev);
 + 	qosify_run_cmd(buf, false);
 + 
@@ -681,7 +688,7 @@ index 0000000..ec6b5a3
 + }
 + 
 + static int cmd_add_egress(struct qosify_iface *iface, bool eth)
-+@@ -419,26 +484,26 @@ static int cmd_add_egress(struct qosify_
++@@ -419,26 +485,26 @@ static int cmd_add_egress(struct qosify_
 + 
 + 	cmd_add_qdisc(iface, iface->ifname, true, eth);
 + 
@@ -714,7 +721,7 @@ index 0000000..ec6b5a3
 + 	snprintf(buf, sizeof(buf), "ip link del '%s'", interface_ifb_name(iface));
 + 	qosify_run_cmd(buf, true);
 + }
-+@@ -483,10 +548,21 @@ interface_stop(struct qosify_iface *ifac
++@@ -483,10 +549,21 @@ interface_stop(struct qosify_iface *ifac
 + 	iface->active = false;
 + 
 + 	qosify_dns_close(&iface->dns);
@@ -736,7 +743,7 @@ index 0000000..ec6b5a3
 + interface_set_config(struct qosify_iface *iface, struct blob_attr *config)
 + {
 + 	iface->config_data = blob_memdup(config);
-+@@ -547,10 +623,30 @@ interface_create(struct blob_attr *attr,
++@@ -547,10 +624,30 @@ interface_create(struct blob_attr *attr,
 + 	strcpy(name_buf, blobmsg_name(attr));
 + 	iface->config_data = attr;
 + 	iface->device = device;
