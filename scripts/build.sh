@@ -59,7 +59,10 @@ compile() {
 		END { print (model != "" ? model : vendor) }')
 	info "make -j${jobs} (${board}, ${profile}) on ${cpu}"
 	status=0
-	BUILD_TIME_LOG="${log}" make -C "${tree}" -j"${jobs}" || status=$?
+	# LuCI names the branch it was built from in its version, and patch.sh leaves
+	# its feed on a commit of no branch: the one that commit is pinned from.
+	BUILD_TIME_LOG="${log}" PKG_GITBRANCH="LuCI Master" \
+		make -C "${tree}" -j"${jobs}" || status=$?
 	# Also after a failure: the next build's time log names only what it compiles.
 	warnings_harvest "${tree}/logs" "${warnings}" "${log}"
 	compiler_cache_report "${tree}" "${start}"
