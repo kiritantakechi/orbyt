@@ -3,6 +3,8 @@
 
 use std::net::{Ipv4Addr, Ipv6Addr};
 
+use orbyt_daemon::Base64;
+
 /// Names the backends keep for themselves, and the model's own `own` and
 /// `bootstrap` (sing-box's DNS server of `general.bootstrap_resolver`): no
 /// group, subscription or DNS server takes one, in any case.
@@ -102,6 +104,39 @@ pub(crate) fn is_authority(text: &str) -> bool {
     is_host && port.is_none_or(|port| parse_port(port).is_some())
 }
 
+/// Whether every `%` of `text` starts an escape, `%XX`, without which a
+/// backend takes `text` for no URL's path.
+pub(crate) fn has_whole_escapes(text: &str) -> bool {
+    text.split('%').skip(1).all(|after| {
+        after
+            .as_bytes()
+            .get(..2)
+            .is_some_and(|digits| digits.iter().all(u8::is_ascii_hexdigit))
+    })
+}
+
+/// Whether `text` is a UUID: 32 hexadecimal digits, in one piece or in the
+/// five that hyphens divide them into.
+pub(crate) fn is_uuid(text: &str) -> bool {
+    let pieces: Vec<usize> = text.split('-').map(str::len).collect();
+    matches!(*pieces, [32] | [8, 4, 4, 4, 12])
+        && text
+            .bytes()
+            .all(|byte| byte == b'-' || byte.is_ascii_hexdigit())
+}
+
+/// `text` as a key of `length` bytes, in base64.
+pub(crate) fn parse_key(text: &str, length: usize) -> Option<Vec<u8>> {
+    Base64::decode(text).filter(|key| key.len() == length)
+}
+
+/// `bytes` in base64 as a link has them: in the URL-safe alphabet, without
+/// padding.
+pub(crate) fn url_safe(bytes: &[u8]) -> String {
+    let encoded = Base64::encode(bytes).replace('+', "-").replace('/', "_");
+    encoded.trim_end_matches('=').to_owned()
+}
+
 /// `text` as a port: digits alone, and not 0.
 pub(crate) fn parse_port(text: &str) -> Option<u16> {
     text.bytes()
@@ -124,6 +159,45 @@ mod tests {
         for name in ["", "1a", "a b", "é", "direct", "Final", "bootstrap", &long] {
             assert!(!is_name(name), "{name}");
         }
+    }
+
+    #[test]
+    fn escapes_are_two_digits() {
+        for path in ["/", "/a%20b", "%E9%A6%99"] {
+            assert!(has_whole_escapes(path), "{path}");
+        }
+        for path in ["%", "/%2", "/%zz", "/%+5", "/%é"] {
+            assert!(!has_whole_escapes(path), "{path}");
+        }
+    }
+
+    #[test]
+    fn uuids_are_32_digits() {
+        for uuid in [
+            "00000000-0000-4000-8000-00000000000A",
+            "0000000000004000800000000000000a",
+        ] {
+            assert!(is_uuid(uuid), "{uuid}");
+        }
+        for text in [
+            "",
+            "id",
+            "00000000-0000-4000-8000-00000000000g",
+            "0000000-00000-4000-8000-000000000001",
+            "000000000000-4000-8000-0000000000001",
+        ] {
+            assert!(!is_uuid(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn keys_are_read_in_any_base64_and_written_url_safe() {
+        for text in ["+/8=", "-_8", "-_8="] {
+            let key = parse_key(text, 2).unwrap();
+            assert_eq!(url_safe(&key), "-_8", "{text}");
+        }
+        assert_eq!(parse_key("-_8", 3), None);
+        assert_eq!(parse_key("key!", 3), None);
     }
 
     #[test]

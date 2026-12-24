@@ -347,9 +347,39 @@ by = "crates/orbyt-proxy/src/nodes.rs filters_select_by_source_and_name: of two 
 
 [[scenario]]
 capability = "network/proxy-engine"
+requirement = "Groups select their nodes by name"
+scenario = "A group left with no node"
+by = "crates/orbyt-proxy/src/honk/group.rs and sing_box/group.rs, groups_name_their_nodes_one_by_one and groups_name_their_nodes_and_stand_for_their_fallback: honk is told that the group takes nothing, with its fallback, and sing-box's group holds the fallback alone"
+
+[[scenario]]
+capability = "network/proxy-engine"
+requirement = "One model for the proxy"
+scenario = "A value that one backend refuses"
+by = "crates/orbyt-proxy/src/model/check: matcher.rs values_are_checked and expressions_are_what_both_backends_read, group.rs settings_are_checked: each value is refused by its key"
+
+[[scenario]]
+capability = "network/proxy-engine"
+requirement = "A failed fetch keeps the last good copy"
+scenario = "An answer that is no list"
+by = "crates/orbyt-proxy/src/subscription.rs other_formats_list_nothing: the sentence and the address of the page that renews a plan list no share link"
+
+[[scenario]]
+capability = "network/proxy-engine"
 requirement = "A failed fetch keeps the last good copy"
 scenario = "An answer that ends early"
 by = "crates/orbyt-proxy/src/http/response.rs bodies_end_by_each_framing and cut_stream_ends_no_body_but_one_of_known_length: an answer short of its length or its last chunk, and one that ends with a stream that was cut, are errors"
+
+[[scenario]]
+capability = "network/proxy-engine"
+requirement = "Nodes the backend cannot dial left out, named"
+scenario = "Each part of a link"
+by = "crates/orbyt-proxy/src/backend.rs a_node_is_dialed_or_left_out_with_the_reason: the links of testing/links.toml, for both backends"
+
+[[scenario]]
+capability = "network/proxy-engine"
+requirement = "Nodes the backend cannot dial left out, named"
+scenario = "A server under two names"
+by = "crates/orbyt-proxy/src/honk/dialed.rs nodes_of_one_link_are_one_by_the_last_name: a note on the traffic left and the node after it, of one link, are the node, in the group of all and in the node's own"
 
 [[scenario]]
 capability = "network/proxy-engine"

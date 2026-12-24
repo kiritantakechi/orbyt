@@ -1,9 +1,12 @@
-//! Shadowsocks links, SIP002's and the legacy form.
+//! Shadowsocks, and the plugins sing-box has for it.
 
-use super::{Unsupported, one_of, server};
+use super::to;
 use crate::{
+    nodes::{Unsupported, lacking, one_of},
+    shadowsocks::Shadowsocks,
     sing_box::object::Object,
-    uri::{self, Uri},
+    text,
+    uri::Uri,
 };
 
 /// The Shadowsocks ciphers sing-box has.
@@ -28,25 +31,15 @@ const CIPHERS: [&str; 18] = [
     "xchacha20",
 ];
 
-/// Shadowsocks: SIP002, its user information in base64 or not, or the legacy
-/// form, `method:password@host:port` in base64 as a whole.
+/// Shadowsocks, with the plugin a link names.
 pub(super) fn outbound(uri: &Uri<'_>) -> Result<Object, Unsupported> {
-    let (user, outbound) = if uri.user().is_some() {
-        (uri.user_pair(), server("shadowsocks", uri)?)
-    } else {
-        let body = uri
-            .encoded_body()
-            .ok_or(Unsupported::Malformed("no SIP002 or legacy form"))?;
-        let (user, address) = body
-            .rsplit_once('@')
-            .ok_or(Unsupported::Malformed("no server"))?;
-        let address = format!("ss://{address}");
-        let address = Uri::parse(&address).ok_or(Unsupported::Malformed("no server"))?;
-        (uri::pair(user), server("shadowsocks", &address)?)
-    };
-    let (method, password) = user.ok_or(Unsupported::Malformed("no method:password"))?;
-    let method = method.to_ascii_lowercase();
-    let method = one_of("Shadowsocks cipher", &CIPHERS, Some(&method))?;
+    let Shadowsocks {
+        method,
+        password,
+        host,
+        port,
+    } = Shadowsocks::of(uri)?;
+    one_of("Shadowsocks cipher", &CIPHERS, Some(&method))?;
     let (plugin, options) = uri
         .query("plugin")
         .map(|plugin| plugin.split_once(';').unwrap_or((plugin, "")))
@@ -59,18 +52,61 @@ pub(super) fn outbound(uri: &Uri<'_>) -> Result<Object, Unsupported> {
             plugin,
         )?,
     };
-    Ok(outbound
+    let options = plugin
+        .zip(options)
+        .map(|(plugin, options)| plugin_options(plugin, options))
+        .transpose()?;
+    Ok(to("shadowsocks", &host)?
+        .with("server_port", port)
         .with("method", method)
         .with("password", password)
         .with("plugin", plugin)
         .with("plugin_opts", options.filter(|options| !options.is_empty())))
 }
 
+/// The options that `text` gives `plugin`, `name=value` or a name alone, all
+/// of them ones sing-box can read.
+fn plugin_options(plugin: &str, text: &str) -> Result<String, Unsupported> {
+    let malformed = Unsupported::Malformed("plugin options that cannot be read");
+    let options: Vec<(&str, &str)> = text
+        .split(';')
+        .filter(|option| !option.is_empty())
+        .map(|option| option.split_once('=').unwrap_or((option, "1")))
+        .collect();
+    let modes: &[&str] = if options.iter().any(|(name, _)| *name == "tls") {
+        &["websocket", "quic"]
+    } else {
+        &["websocket"]
+    };
+    for &(name, value) in &options {
+        match (plugin, name) {
+            ("obfs-local", "obfs") => {
+                one_of("obfs", &["http", "tls"], Some(value))?;
+            }
+            ("v2ray-plugin", "mode") => {
+                one_of("v2ray-plugin mode", modes, Some(value))?;
+            }
+            ("v2ray-plugin", "mux") if value.parse::<u16>().is_err() => return Err(malformed),
+            ("v2ray-plugin", "path") if !text::has_whole_escapes(value) => return Err(malformed),
+            ("v2ray-plugin", "cert" | "certRaw") => return lacking("v2ray-plugin certificate"),
+            _ if name.is_empty() || name.contains('\\') || value.contains('\\') => {
+                return Err(malformed);
+            }
+            _ => {}
+        }
+    }
+    Ok(options
+        .iter()
+        .map(|(name, value)| format!("{name}={value}"))
+        .collect::<Vec<_>>()
+        .join(";"))
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
 
-    use super::super::tests::{refused, rendered};
+    use super::super::tests::rendered;
 
     #[test]
     fn shadowsocks_takes_every_form() {
@@ -87,10 +123,10 @@ mod tests {
         );
         // SIP002 with a 2022 cipher, percent-encoded.
         assert_eq!(
-            rendered("ss://2022-blake3-aes-128-gcm:a%2Bb%3D@[2001:db8::1]:1")
+            rendered("ss://2022-blake3-aes-128-gcm:AAAAAAAAAAAAAAAAAAAA%2Bw%3D%3D@[2001:db8::1]:1")
                 .get("password")
                 .unwrap(),
-            "a+b="
+            "AAAAAAAAAAAAAAAAAAAA+w=="
         );
         // Legacy: base64(aes-128-gcm:pw@ss.example:8388).
         assert_eq!(
@@ -99,14 +135,6 @@ mod tests {
                 "type": "shadowsocks", "tag": "n", "server": "ss.example", "server_port": 8388,
                 "method": "aes-128-gcm", "password": "pw",
             })
-        );
-        assert_eq!(
-            refused("ss://YWVzOnB3@s.example:1"),
-            "sing-box has no Shadowsocks cipher aes"
-        );
-        assert_eq!(
-            refused("ss://YWVzLTI1Ni1nY206cHc@s.example:1?plugin=kcptun"),
-            "sing-box has no Shadowsocks plugin kcptun"
         );
     }
 }

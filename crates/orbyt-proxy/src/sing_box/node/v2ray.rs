@@ -1,33 +1,44 @@
 //! The links of the V2Ray family: VMess, VLESS and Trojan, and AnyTLS, whose TLS
 //! is written as theirs is.
 
-use super::{Unsupported, credential, lacking, one_of, server, stream::Stream, to};
-use crate::{sing_box::object::Object, uri::Uri, vmess::Payload};
+use super::{credential, server, to};
+use crate::{
+    nodes::{Unsupported, lacking, one_of},
+    sing_box::object::Object,
+    stream::Stream,
+    uri::Uri,
+    vmess::Payload,
+};
+
+/// The VMess ciphers sing-box has.
+const CIPHERS: [&str; 6] = [
+    "auto",
+    "none",
+    "zero",
+    "aes-128-gcm",
+    "chacha20-poly1305",
+    "aes-128-cfb",
+];
 
 /// VMess: v2rayN's payload, or a URI as VLESS's.
 pub(super) fn vmess(uri: &Uri<'_>) -> Result<Object, Unsupported> {
     let Some(payload) = Payload::of(uri) else {
         let outbound = server("vmess", uri)?
             .with("uuid", credential(uri)?)
-            .with("security", uri.query("encryption").unwrap_or("auto"));
+            .with("security", cipher(uri.query("encryption"))?);
         return Stream::of(uri).apply(outbound, "none");
     };
     let field = |key: &str| payload.field(key);
-    let port = field("port")
-        .and_then(|port| port.parse::<u16>().ok())
-        .ok_or(Unsupported::Malformed("no port"))?;
+    let port = payload.port().ok_or(Unsupported::Malformed("no port"))?;
     let uuid = field("id").ok_or(Unsupported::Malformed("no credential"))?;
     let alter_id = field("aid")
         .map(|aid| aid.parse::<u16>())
         .transpose()
-        .map_err(|_| Unsupported::Malformed("an alterId that is no number"))?;
+        .map_err(|_| Unsupported::Malformed("an alterId that cannot be read"))?;
     let outbound = to("vmess", &field("add").unwrap_or_default())?
         .with("server_port", port)
         .with("uuid", uuid)
-        .with(
-            "security",
-            field("scy").unwrap_or_else(|| "auto".to_owned()),
-        )
+        .with("security", cipher(field("scy").as_deref())?)
         .with("alter_id", alter_id.filter(|&alter_id| alter_id != 0));
     Stream::from(&payload).apply(outbound, "none")
 }
@@ -38,11 +49,37 @@ pub(super) fn vless(uri: &Uri<'_>) -> Result<Object, Unsupported> {
     if uri.query("encryption").is_some_and(|name| name != "none") {
         return lacking("VLESS encryption");
     }
-    let flow = one_of("VLESS flow", &["xtls-rprx-vision"], uri.query("flow"))?;
+    // `-udp443` is a client's own: it leaves UDP to port 443 to the proxy,
+    // as sing-box does.
+    let flow = uri
+        .query("flow")
+        .map(|flow| flow.strip_suffix("-udp443").unwrap_or(flow));
+    let flow = one_of("VLESS flow", &["xtls-rprx-vision"], flow)?;
+    let stream = Stream::of(uri);
+    let is_over_tls = matches!(stream.security.as_deref(), Some("tls" | "reality"));
+    if flow.is_some() && !(stream.is_bare() && is_over_tls) {
+        return lacking("VLESS flow but over TLS alone");
+    }
     let outbound = server("vless", uri)?
         .with("uuid", credential(uri)?)
-        .with("flow", flow);
-    Stream::of(uri).apply(outbound, "none")
+        .with("flow", flow)
+        .with("packet_encoding", packet_encoding(uri)?);
+    stream.apply(outbound, "none")
+}
+
+/// How a VLESS link has UDP packets carried: XUDP, which is sing-box's own
+/// choice, unless it names another.
+fn packet_encoding<'a>(uri: &'a Uri<'_>) -> Result<Option<&'a str>, Unsupported> {
+    let name = one_of(
+        "VLESS packet encoding",
+        &["auto", "none", "packetaddr", "xudp"],
+        uri.query("packetEncoding"),
+    )?;
+    Ok(match name {
+        Some("auto" | "xudp") => None,
+        Some("none") => Some(""),
+        other => other,
+    })
 }
 
 /// Trojan, over TLS unless the link says otherwise.
@@ -51,10 +88,20 @@ pub(super) fn trojan(uri: &Uri<'_>) -> Result<Object, Unsupported> {
     Stream::of(uri).apply(outbound, "tls")
 }
 
-/// AnyTLS, over TLS alone: it has no transport and no REALITY.
+/// AnyTLS, over TLS alone, without a transport.
 pub(super) fn anytls(uri: &Uri<'_>) -> Result<Object, Unsupported> {
+    if uri.query("security") == Some("none") {
+        return lacking("anytls:// without TLS");
+    }
     let outbound = server("anytls", uri)?.with("password", credential(uri)?);
-    Stream::tls_of(uri).apply(outbound, "tls")
+    Stream::bare_of(uri).apply(outbound, "tls")
+}
+
+/// The cipher called `name`, `auto` unless the link names one.
+fn cipher(name: Option<&str>) -> Result<String, Unsupported> {
+    let name = name.unwrap_or("auto").to_ascii_lowercase();
+    one_of("VMess cipher", &CIPHERS, Some(&name))?;
+    Ok(name)
 }
 
 #[cfg(test)]
@@ -62,13 +109,13 @@ mod tests {
     use orbyt_daemon::Base64;
     use serde_json::json;
 
-    use super::super::tests::{refused, rendered};
+    use super::super::tests::rendered;
 
     #[test]
     fn vless_carries_reality_and_vision() {
         assert_eq!(
             rendered(
-                "vless://id@hk.example:443?encryption=none&flow=xtls-rprx-vision&security=reality&sni=www.example.com&fp=firefox&pbk=KEY&sid=ab&type=tcp&headerType=none#n"
+                "vless://id@hk.example:443?encryption=none&flow=xtls-rprx-vision&security=reality&sni=www.example.com&fp=firefox&pbk=jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0&sid=ab&type=tcp&headerType=none#n"
             ),
             json!({
                 "type": "vless", "tag": "n", "server": "hk.example", "server_port": 443,
@@ -76,41 +123,18 @@ mod tests {
                 "tls": {
                     "enabled": true, "server_name": "www.example.com",
                     "utls": { "enabled": true, "fingerprint": "firefox" },
-                    "reality": { "enabled": true, "public_key": "KEY", "short_id": "ab" },
+                    "reality": { "enabled": true, "public_key": "jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0", "short_id": "ab" },
                 },
             })
         );
-        let tls = rendered("vless://id@h.example:443?security=reality&pbk=K");
+        let tls = rendered(
+            "vless://id@h.example:443?security=reality&pbk=jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0",
+        );
         assert_eq!(
             tls.pointer("/tls/utls/fingerprint").unwrap(),
             "chrome",
             "REALITY needs uTLS"
         );
-    }
-
-    #[test]
-    fn vless_left_out_where_sing_box_lacks() {
-        assert_eq!(
-            refused("vless://id@h.example:443?encryption=mlkem768x25519plus.native.0rtt.x"),
-            "sing-box has no VLESS encryption"
-        );
-        assert_eq!(
-            refused("vless://id@h.example:443?type=xhttp&security=tls"),
-            "sing-box has no XHTTP transport"
-        );
-        assert_eq!(
-            refused("vless://id@h.example:443?type=kcp"),
-            "sing-box has no mKCP transport"
-        );
-        assert_eq!(
-            refused("vless://id@h.example:443?security=tls&fp=unsafe"),
-            "sing-box has no uTLS fingerprint unsafe"
-        );
-        assert_eq!(
-            refused("vless://id@h.example:443?security=reality"),
-            "the link has REALITY without its public key"
-        );
-        assert_eq!(refused("vless://id@h.example"), "the link has no port");
     }
 
     #[test]

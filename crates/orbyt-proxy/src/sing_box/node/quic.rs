@@ -2,14 +2,21 @@
 
 use serde_json::json;
 
-use super::{Unsupported, lacking, list, one_of, server, to};
-use crate::{model::Ports, sing_box::object::Object, uri::Uri};
+use super::{list, server, to};
+use crate::{
+    model::Ports,
+    nodes::{Unsupported, lacking, one_of},
+    sing_box::object::Object,
+    text,
+    uri::Uri,
+};
 
 /// Hysteria 2, with its hopping ports and its obfuscation.
 pub(super) fn hysteria2(uri: &Uri<'_>) -> Result<Object, Unsupported> {
-    // Hopping ports are in the authority, `443,20000-30000`, or in `mport`.
-    let ports = uri.port_text().ok_or(Unsupported::Malformed("no port"))?;
-    let port = uri.port();
+    // The port is 443 unless the link names one. Hopping ports are in the
+    // authority, `443,20000-30000`, or in `mport`.
+    let ports = uri.port_text().unwrap_or("443");
+    let port = text::parse_port(ports);
     let hopping = uri.query("mport").or(port.is_none().then_some(ports));
     let obfs = one_of("Hysteria 2 obfs", &["salamander"], uri.query("obfs"))?
         .map(|kind| {
@@ -32,6 +39,7 @@ pub(super) fn hysteria(uri: &Uri<'_>) -> Result<Object, Unsupported> {
     let mbps = |name: &str| {
         uri.query(name)
             .and_then(|mbps| mbps.parse::<u32>().ok())
+            .filter(|&mbps| mbps > 0)
             .ok_or(Unsupported::Malformed("no upmbps and downmbps"))
     };
     let is_obfuscated = uri.query("obfs").is_none_or(|obfs| obfs == "xplus");
@@ -47,6 +55,7 @@ pub(super) fn hysteria(uri: &Uri<'_>) -> Result<Object, Unsupported> {
 pub(super) fn tuic(uri: &Uri<'_>) -> Result<Object, Unsupported> {
     let (uuid, password) = uri
         .user_pair()
+        .filter(|(uuid, _)| text::is_uuid(uuid))
         .ok_or(Unsupported::Malformed("no uuid:password"))?;
     let congestion_control = one_of(
         "TUIC congestion control",
@@ -68,14 +77,12 @@ pub(super) fn tuic(uri: &Uri<'_>) -> Result<Object, Unsupported> {
 
 /// Hysteria's hopping ports, `443,20000-30000`, as sing-box's ranges.
 fn hops(ports: &str) -> Result<Vec<String>, Unsupported> {
-    list(ports)
+    let ranges = Ports::parse_list(ports)
+        .ok_or(Unsupported::Malformed("a port range that cannot be read"))?;
+    Ok(ranges
         .iter()
-        .map(|range| {
-            Ports::parse(range)
-                .map(|ports| format!("{}:{}", ports.first, ports.last))
-                .ok_or(Unsupported::Malformed("a port range that cannot be read"))
-        })
-        .collect()
+        .map(|ports| format!("{}:{}", ports.first, ports.last))
+        .collect())
 }
 
 /// TLS as the QUIC protocols' links give it, always on; the server's name is
@@ -84,14 +91,11 @@ fn tls(uri: &Uri<'_>, sni_names: &[&str]) -> Result<Object, Unsupported> {
     if uri.query("pinSHA256").is_some() {
         return lacking("certificate pinning by the certificate's hash");
     }
-    let is_insecure = ["insecure", "allowInsecure", "allow_insecure"]
-        .iter()
-        .any(|name| uri.flag(name));
     let server_name = sni_names.iter().find_map(|name| uri.query(name));
     Ok(Object::default()
         .with("enabled", true)
         .with("server_name", server_name)
-        .with("insecure", is_insecure.then_some(true))
+        .with("insecure", uri.is_insecure().then_some(true))
         .with("disable_sni", uri.flag("disable_sni").then_some(true))
         .with("alpn", uri.query("alpn").map(list)))
 }
@@ -100,7 +104,7 @@ fn tls(uri: &Uri<'_>, sni_names: &[&str]) -> Result<Object, Unsupported> {
 mod tests {
     use serde_json::json;
 
-    use super::super::tests::{refused, rendered};
+    use super::super::tests::{ID, rendered};
 
     #[test]
     fn quic_protocols_are_tls_always() {
@@ -125,16 +129,12 @@ mod tests {
         assert_eq!(mport.get("server_port").unwrap(), 443);
         assert_eq!(mport.get("server_ports").unwrap(), &json!(["1000:2000"]));
         assert_eq!(
-            refused("hy2://pw@h.example:443?pinSHA256=AB"),
-            "sing-box has no certificate pinning by the certificate's hash"
-        );
-        assert_eq!(
-            rendered(
-                "tuic://u:p@t.example:443?congestion_control=bbr&udp_relay_mode=native&alpn=h3&sni=s.example&allow_insecure=1"
-            ),
+            rendered(&format!(
+                "tuic://{ID}:p@t.example:443?congestion_control=bbr&udp_relay_mode=native&alpn=h3&sni=s.example&allow_insecure=1"
+            )),
             json!({
                 "type": "tuic", "tag": "n", "server": "t.example", "server_port": 443,
-                "uuid": "u", "password": "p", "congestion_control": "bbr",
+                "uuid": ID, "password": "p", "congestion_control": "bbr",
                 "udp_relay_mode": "native",
                 "tls": { "enabled": true, "server_name": "s.example", "insecure": true, "alpn": ["h3"] },
             })
@@ -148,10 +148,6 @@ mod tests {
                 "up_mbps": 50, "down_mbps": 100, "auth_str": "a", "obfs": "o",
                 "tls": { "enabled": true, "server_name": "s.example" },
             })
-        );
-        assert_eq!(
-            refused("hysteria://h.example:443?protocol=faketcp&upmbps=1&downmbps=1"),
-            "sing-box has no Hysteria over faketcp"
         );
     }
 }

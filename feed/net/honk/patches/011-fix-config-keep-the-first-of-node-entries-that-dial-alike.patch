@@ -1,0 +1,164 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Thu, 24 Dec 2026 22:00:00 +0800
+Subject: [PATCH] fix(config): keep the first of node entries that dial alike
+
+A node's identity is what it dials, so two entries that name one
+server, by two names or with another order of the same settings, have
+one ID, and the validation refuses the whole configuration for them:
+error[duplicate-node-id]. Providers do list a server twice, and put
+notes, such as the traffic left, in the names of copies of a node's
+link, so one line of such a list costs every node of it.
+
+The parser now drops the later entry with a warning,
+duplicate-node-entry, as it drops a malformed link, and keeps the
+first. Duplicates it cannot settle, two chains of the same hops among
+them, are still refused. Unit tests cover both, and the nodes reference
+says it, in English and both Chinese pages.
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ crates/honk-config/src/parser/entries.rs | 12 +++++++++-
+ crates/honk-core/src/lib.rs              | 30 ++++++++++++++++++++++--
+ doc/en/reference/nodes.md                |  3 ++-
+ doc/zh-TW/reference/nodes.md             |  3 ++-
+ doc/zh/reference/nodes.md                |  3 ++-
+ 5 files changed, 45 insertions(+), 6 deletions(-)
+
+diff --git a/crates/honk-config/src/parser/entries.rs b/crates/honk-config/src/parser/entries.rs
+index 0cd54ad..11f6f16 100644
+--- a/crates/honk-config/src/parser/entries.rs
++++ b/crates/honk-config/src/parser/entries.rs
+@@ -130,7 +130,17 @@ fn parse_node_entry(
+                 node.name = tag.raw().to_owned();
+             }
+             on_entry(&node, text.source.span(text.span.start, end));
+-            nodes.push(node);
++            // A node is what it dials: another name makes no other node.
++            if nodes.iter().any(|earlier| earlier.id == node.id) {
++                text.notice(
++                    diagnostics,
++                    Severity::Warning,
++                    "duplicate-node-entry",
++                    "node entry dials what an earlier one does; ignored",
++                );
++            } else {
++                nodes.push(node);
++            }
+         }
+         Err(error) if error.category == crate::error::ErrorCategory::UnknownProtocol => {
+             return Err(super::ParseFailure::Detailed(error));
+diff --git a/crates/honk-core/src/lib.rs b/crates/honk-core/src/lib.rs
+index 5cff975..8ed5491 100644
+--- a/crates/honk-core/src/lib.rs
++++ b/crates/honk-core/src/lib.rs
+@@ -2221,10 +2221,10 @@ mod startup_lifecycle_tests {
+ 
+     #[test]
+     fn startup_load_reports_duplicate_node_identity() {
+-        let file = tempfile::Builder::new().suffix(".dae").tempfile().unwrap();
++        let file = tempfile::Builder::new().suffix(".toml").tempfile().unwrap();
+         std::fs::write(
+             file.path(),
+-            "node {\n a: 'socks5://127.0.0.1:1080'\n b: 'socks5://127.0.0.1:1080'\n}\n",
++            "[[nodes]]\nname = 'a'\nprotocol = 'socks5'\naddress = '127.0.0.1'\nport = 1080\n[[nodes]]\nname = 'b'\nprotocol = 'socks5'\naddress = '127.0.0.1'\nport = 1080\n",
+         )
+         .unwrap();
+ 
+@@ -2239,6 +2239,32 @@ mod startup_lifecycle_tests {
+         assert!(!rendered.contains("configuration validation failed"));
+     }
+ 
++    #[test]
++    fn startup_load_keeps_the_first_of_entries_that_dial_alike() {
++        let file = tempfile::Builder::new().suffix(".dae").tempfile().unwrap();
++        std::fs::write(
++            file.path(),
++            "node {\n a: 'trojan://pw@a.example:443'\n b: 'trojan://pw@a.example:443?allowInsecure=1#b'\n c: 'trojan://pw@c.example:443'\n}\n",
++        )
++        .unwrap();
++
++        let mut diagnostics = Vec::new();
++        let config = load_operator_config(file.path().to_str().unwrap(), &mut diagnostics).unwrap();
++        let names: Vec<_> = config
++            .nodes
++            .iter()
++            .map(|node| node.name.as_str())
++            .filter(|name| !matches!(*name, "direct" | "block"))
++            .collect();
++        assert_eq!(names, ["a", "c"]);
++        let dropped: Vec<_> = diagnostics
++            .iter()
++            .filter(|diagnostic| diagnostic.code == "duplicate-node-entry")
++            .map(|diagnostic| diagnostic.setting.to_string())
++            .collect();
++        assert_eq!(dropped, ["nodes[2]"]);
++    }
++
+     #[tokio::test]
+     async fn delay_without_a_url_refuses_a_chain() {
+         let front = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+diff --git a/doc/en/reference/nodes.md b/doc/en/reference/nodes.md
+index 269148f..04cf0f8 100644
+--- a/doc/en/reference/nodes.md
++++ b/doc/en/reference/nodes.md
+@@ -268,6 +268,7 @@ The parser handles invalid entries as follows:
+ | Input | Result |
+ | --- | --- |
+ | Malformed link with a recognized scheme | Drop the entry with a warning. Known invalid fields retain a specific safe reason and schema path; unknown parse failures use `invalid-node-entry`. |
++| Link with the [node identity](#node-identity) of an earlier entry's | Drop the entry with the warning `duplicate-node-entry`; the earlier one stays. |
+ | Unknown scheme or removed VLESS `vless_mode` | Reject the configuration. |
+ | Standalone `mux:` or `mux=` line | Reject the configuration. Use the link's exact `packetEncoding=`, `mux=`, and `udp=` query parameters for VLESS packet and carrier choices. |
+ 
+@@ -326,7 +327,7 @@ Migrating IDs does not require deleting the cache. When persistence is enabled a
+ 
+ Ready streams already retire with their generation. The `name`/`subtag` filter semantics are unchanged.
+ 
+-Identity is stable across rename, reload, and subscription refresh when the dialable endpoint and dial shape are unchanged. Configuration/runtime assembly rejects duplicate derived IDs. `Node::default()` has a nil ID; construction paths derive it, and the outbound runtime registry rejects any nil ID that reaches it.
++Identity is stable across rename, reload, and subscription refresh when the dialable endpoint and dial shape are unchanged. A `node` entry with the ID of an earlier one is dropped; configuration/runtime assembly rejects any other duplicate of a derived ID. `Node::default()` has a nil ID; construction paths derive it, and the outbound runtime registry rejects any nil ID that reaches it.
+ 
+ ## Protocols
+ 
+diff --git a/doc/zh-TW/reference/nodes.md b/doc/zh-TW/reference/nodes.md
+index 348a052..1aa8560 100644
+--- a/doc/zh-TW/reference/nodes.md
++++ b/doc/zh-TW/reference/nodes.md
+@@ -268,6 +268,7 @@ VMess JSON 的 `ps` 備註缺失或為空時，節點先以 `vmess-{host}` 通
+ | 輸入 | 處理結果 |
+ | --- | --- |
+ | 協定已識別但格式錯誤的連結 | 丟棄條目並產生 warning。已知無效欄位保留具體的安全原因和模式路徑；未知解析失敗使用 `invalid-node-entry`。 |
++| 與前面條目[節點身分](#節點身分)相同的連結 | 丟棄條目並產生 warning `duplicate-node-entry`，保留前面的條目。 |
+ | 未知協定或已刪除的 VLESS `vless_mode` | 拒絕設定。 |
+ | 獨立的 `mux:` 或 `mux=` 行 | 拒絕設定。VLESS 封包與 carrier 選項須使用連結中的精確查詢參數 `packetEncoding=`、`mux=` 和 `udp=`。 |
+ 
+@@ -326,7 +327,7 @@ Auto、native、XUDP、Mux.Cool 與關閉 UDP 的節點 ID 不變。直接選擇
+ 
+ 就緒流原本就隨所屬 generation 退役。`name`/`subtag` 篩選語義不變。
+ 
+-只要可撥號 endpoint 和撥號形態不變，身分在改名、reload 和訂閱重新整理後都保持穩定。設定與執行時組裝會拒絕重複的派生 ID。`Node::default()` 的 ID 為 nil；構造路徑會派生 ID，出站執行時 registry 會拒絕任何傳入的 nil ID。
++只要可撥號 endpoint 和撥號形態不變，身分在改名、reload 和訂閱重新整理後都保持穩定。`node` 條目的 ID 與前面條目相同時會被丟棄；設定與執行時組裝會拒絕其他重複的派生 ID。`Node::default()` 的 ID 為 nil；構造路徑會派生 ID，出站執行時 registry 會拒絕任何傳入的 nil ID。
+ 
+ ## 協定
+ 
+diff --git a/doc/zh/reference/nodes.md b/doc/zh/reference/nodes.md
+index 361f3d8..75e4c0a 100644
+--- a/doc/zh/reference/nodes.md
++++ b/doc/zh/reference/nodes.md
+@@ -268,6 +268,7 @@ VMess JSON 的 `ps` 备注缺失或为空时，节点先以 `vmess-{host}` 通
+ | 输入 | 处理结果 |
+ | --- | --- |
+ | 协议已识别但格式错误的链接 | 丢弃条目并产生 warning。已知无效字段保留具体的安全原因和模式路径；未知解析失败使用 `invalid-node-entry`。 |
++| 与前面条目[节点身份](#节点身份)相同的链接 | 丢弃条目并产生 warning `duplicate-node-entry`，保留前面的条目。 |
+ | 未知协议或已删除的 VLESS `vless_mode` | 拒绝配置。 |
+ | 独立的 `mux:` 或 `mux=` 行 | 拒绝配置。VLESS 数据包与 carrier 选项须使用链接中的精确查询参数 `packetEncoding=`、`mux=` 和 `udp=`。 |
+ 
+@@ -326,7 +327,7 @@ Auto、native、XUDP、Mux.Cool 与关闭 UDP 的节点 ID 不变。直接选择
+ 
+ 就绪流原本就随所属 generation 退役。`name`/`subtag` 筛选语义不变。
+ 
+-只要可拨号 endpoint 和拨号形态不变，身份在改名、reload 和订阅刷新后都保持稳定。配置与运行时组装会拒绝重复的派生 ID。`Node::default()` 的 ID 为 nil；构造路径会派生 ID，出站运行时注册表会拒绝任何传入的 nil ID。
++只要可拨号 endpoint 和拨号形态不变，身份在改名、reload 和订阅刷新后都保持稳定。`node` 条目的 ID 与前面条目相同时会被丢弃；配置与运行时组装会拒绝其他重复的派生 ID。`Node::default()` 的 ID 为 nil；构造路径会派生 ID，出站运行时注册表会拒绝任何传入的 nil ID。
+ 
+ ## 协议
+ 

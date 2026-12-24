@@ -1,9 +1,10 @@
 //! A VMess link's payload: v2rayN's JSON object, in base64, which holds the
 //! whole node.
 
+use orbyt_daemon::Base64;
 use serde_json::{Map, Value};
 
-use crate::uri::Uri;
+use crate::{text, uri::Uri};
 
 /// The payload of a VMess link.
 #[derive(Debug)]
@@ -18,6 +19,21 @@ impl Payload {
             .flatten()
             .and_then(|json| serde_json::from_str(&json).ok())
             .map(Self)
+    }
+
+    /// The server's port.
+    pub(crate) fn port(&self) -> Option<u16> {
+        self.field("port").as_deref().and_then(text::parse_port)
+    }
+
+    /// The payload as a link has it, over the transport called `network` and
+    /// without the node's name.
+    pub(crate) fn nameless(&self, network: &str) -> String {
+        let Self(fields) = self;
+        let mut fields = fields.clone();
+        fields.remove("ps");
+        fields.insert("net".to_owned(), network.into());
+        Base64::encode(Value::Object(fields).to_string().as_bytes())
     }
 
     /// The value of `key`, trimmed: a string, or a number or a boolean as

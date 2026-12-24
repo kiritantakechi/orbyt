@@ -58,7 +58,7 @@ pub(super) struct RawGroup {
     pub(super) members: Vec<String>,
     pub(super) default: Option<String>,
     pub(super) fallback: Option<String>,
-    pub(super) tolerance: Option<u32>,
+    pub(super) tolerance: Option<u16>,
 }
 
 #[derive(Debug, Deserialize)]

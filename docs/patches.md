@@ -1565,6 +1565,18 @@ What the patch does: serde_json moves to 1.0.157 in honk's lockfile, by version 
 
 Verification log: 2026-12-24, in the cloud (x86_64 Linux, Rust 1.99.1), honk-config's own `Node::from_share_link` on a thread with a tokio worker's stack, 2 MiB: with 1.0.154 a link of 51 KB ends the process (`fatal runtime error: stack overflow, aborting`), with 1.0.157 it is refused, as is one of 2.2 MB. The new unit test passes with the patch.
 
+### honk: the first of node entries that dial alike
+
+Patch: `feed/net/honk/patches/011-fix-config-keep-the-first-of-node-entries-that-dial-alike.patch`, for daeuniverse/honk.
+
+Problem: honk knows a node by what it dials, whatever its name and the order of its link's settings. It refuses a whole configuration in which two entries are one node to it (`duplicate-node-id`).
+
+Why it matters here: orbyt-proxy writes the nodes of the subscriptions into honk's configuration, and providers list one server twice. The engine gives honk one node for links that differ in their names alone. What else honk leaves out of a node's identity, such as `fp` or `allowInsecure`, only honk knows.
+
+What the patch does: the parser drops the later entry with the warning `duplicate-node-entry`, as it drops a malformed link, and keeps the first. Duplicates that it cannot settle, two chains of the same hops among them, are still refused. Unit tests cover both.
+
+Verification log: 2026-12-24, honk 0.1.0-beta.8 (x86_64 Linux, Rust 1.99.1): honk-config's tests pass, and honk-core's of its startup, its reloads, its subscriptions and its native API, but for those that need IPv6, which the machine lacks. Without the patch, `honk-core check` refuses two links that differ in `allowInsecure` alone, and a configuration with every node of orbyt-proxy's corpus of links; with it, honk would start with both, and names each entry it drops.
+
 ### sing-box: a failed DNS exchange answered
 
 Patch: `feed/net/sing-box/patches/001-dns-Answer-a-failed-exchange-with-SERVFAIL.patch`, for SagerNet/sing-box.

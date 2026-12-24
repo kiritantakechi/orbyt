@@ -1,6 +1,7 @@
 //! A node's outbound for sing-box, built from its share link (sing-box-backend
 //! D6). A link that asks for something sing-box cannot do is left out, with
-//! the reason, rather than dialed differently.
+//! the reason, rather than dialed differently, and so is one with a part that
+//! sing-box would refuse the whole configuration for.
 
 mod quic;
 mod shadowsocks;
@@ -10,21 +11,10 @@ mod v2ray;
 use serde_json::Value;
 
 use super::object::Object;
-use crate::uri::Uri;
-
-/// Why sing-box cannot dial a link.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub(super) enum Unsupported {
-    /// The scheme is none sing-box dials.
-    #[error("sing-box does not dial {0}://")]
-    Scheme(String),
-    /// The link needs something sing-box does not have.
-    #[error("sing-box has no {0}")]
-    Feature(String),
-    /// The link lacks a part, or has one that cannot be read.
-    #[error("the link has {0}")]
-    Malformed(&'static str),
-}
+use crate::{
+    nodes::{Unsupported, lacking},
+    uri::Uri,
+};
 
 /// sing-box's outbound `tag` for the node of `link`.
 ///
@@ -43,27 +33,9 @@ pub(super) fn outbound(tag: &str, link: &str) -> Result<Value, Unsupported> {
         "tuic" => quic::tuic(&uri)?,
         "anytls" => v2ray::anytls(&uri)?,
         "socks" | "socks5" | "socks4" | "socks4a" => socks(&uri)?,
-        other => return Err(Unsupported::Scheme(other.to_owned())),
+        other => return lacking(format!("{other}:// links")),
     };
     Ok(outbound.with("tag", tag).into())
-}
-
-/// Something sing-box does not have.
-fn lacking<T>(feature: impl Into<String>) -> Result<T, Unsupported> {
-    Err(Unsupported::Feature(feature.into()))
-}
-
-/// `value`, when there is one: one of `known`, or else a `feature` sing-box
-/// does not have.
-fn one_of<'a>(
-    feature: &str,
-    known: &[&str],
-    value: Option<&'a str>,
-) -> Result<Option<&'a str>, Unsupported> {
-    match value {
-        Some(value) if !known.contains(&value) => lacking(format!("{feature} {value}")),
-        value => Ok(value),
-    }
 }
 
 /// An outbound of `kind`, to `host`.
@@ -117,14 +89,12 @@ mod tests {
 
     use super::*;
 
+    /// The ID of the tests' users.
+    pub(super) const ID: &str = "00000000-0000-4000-8000-000000000001";
+
     /// The outbound `n` of `link`.
     pub(super) fn rendered(link: &str) -> Value {
         outbound("n", link).unwrap()
-    }
-
-    /// Why sing-box does not dial `link`.
-    pub(super) fn refused(link: &str) -> String {
-        outbound("n", link).unwrap_err().to_string()
     }
 
     #[test]
@@ -155,14 +125,5 @@ mod tests {
             rendered("socks4a://s.example:1080").get("version").unwrap(),
             "4a"
         );
-    }
-
-    #[test]
-    fn other_schemes_are_left_out() {
-        assert_eq!(
-            refused("juicity://u:p@j.example:443"),
-            "sing-box does not dial juicity://"
-        );
-        assert_eq!(refused("ssr://x"), "sing-box does not dial ssr://");
     }
 }

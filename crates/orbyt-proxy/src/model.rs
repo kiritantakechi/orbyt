@@ -21,7 +21,7 @@ pub(crate) use self::{
     dns_address::{DnsAddress, DnsScheme},
     load::{ModelError, load},
 };
-use crate::{http::Url, word::Word};
+use crate::{http::Url, text, word::Word};
 
 /// The model, checked.
 #[derive(Debug)]
@@ -90,7 +90,7 @@ pub(crate) struct Group {
     /// What the group stands for when it has no member to choose.
     pub(crate) fallback: Option<Target>,
     /// How much faster another member must be before urltest moves to it.
-    pub(crate) tolerance: Option<u32>,
+    pub(crate) tolerance: Option<u16>,
 }
 
 /// How a group chooses. Closed: the policies both backends have.
@@ -124,7 +124,7 @@ pub(crate) enum Source {
 
 /// Where traffic goes: a group, or one of the two outbounds every backend
 /// has.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum Target {
     Direct,
     Block,
@@ -283,11 +283,15 @@ impl Ports {
     /// `text` as a port, or as a range, `first-last`.
     pub(crate) fn parse(text: &str) -> Option<Self> {
         let (first, last) = text.split_once('-').unwrap_or((text, text));
-        let port = |text: &str| text.trim().parse::<u16>().ok();
-        port(first)
-            .zip(port(last))
+        text::parse_port(first.trim())
+            .zip(text::parse_port(last.trim()))
             .map(|(first, last)| Self { first, last })
             .filter(|ports| ports.first <= ports.last)
+    }
+
+    /// `text` as one or more of them, comma-separated.
+    pub(crate) fn parse_list(text: &str) -> Option<Vec<Self>> {
+        text.split(',').map(Self::parse).collect()
     }
 }
 

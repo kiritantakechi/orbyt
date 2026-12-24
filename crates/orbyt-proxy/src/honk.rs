@@ -6,13 +6,17 @@
 //! file: the lifelines' rules before it, the interfaces, data directory, DNS
 //! listener and the API's token mode after it (honk-router-traffic D2).
 
+mod dialed;
 mod dns;
 mod group;
 mod node;
 mod route;
 mod section;
 
-use self::section::{Section, quoted};
+use self::{
+    dialed::Dialed,
+    section::{Section, quoted},
+};
 use crate::{
     backend::Rendering,
     model::{Api, General, Geodata, Model},
@@ -29,6 +33,7 @@ const HEADER: &str = "\
 /// honk's configuration of `model`, with `nodes`.
 pub(crate) fn render(model: &Model, nodes: &[Node]) -> Rendering {
     let (dialed, left_out) = nodes::dialed(nodes, |node| node::dialable(&node.link));
+    let dialed = Dialed::new(&dialed);
     let sections = [
         global(&model.general),
         node::section(&dialed),

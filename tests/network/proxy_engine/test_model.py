@@ -13,11 +13,15 @@ import re
 import shlex
 from typing import TYPE_CHECKING
 
+from pydantic import BaseModel, ConfigDict, Field
+
 from orbyt_tests import spec
+from orbyt_tests.model.data import read_toml
 from orbyt_tests.model.poll import until
+from orbyt_tests.model.repository import REPO_DIR
 from orbyt_tests.sandbox import subscriptions
 from orbyt_tests.sandbox.internet import RELEASES
-from orbyt_tests.sandbox.topology import PROXIED_TARGET, PROXY
+from orbyt_tests.sandbox.topology import DIRECT_TARGET, PROXIED_TARGET, PROXY
 from orbyt_tests.services.honk import HONK
 from orbyt_tests.services.proxy import (
     BACKEND,
@@ -33,6 +37,7 @@ from orbyt_tests.services.proxy import (
     proxy_model,
     proxy_pid,
     proxy_rendered,
+    proxy_start,
     proxy_update,
     proxy_use,
     wait_proxy,
@@ -62,14 +67,54 @@ UNKNOWN_KEY_MODEL = PROXY_MODEL.replace(
 )
 MISSING_GROUP = "no-such-group"
 REFUSED_MODEL = PROXY_MODEL.replace('to = "proxy"', f'to = "{MISSING_GROUP}"', 1)
+# Settings the backends must each be told in a way of their own: tests
+# further apart than sing-box keeps a group tested, a DNS server whose
+# host has to be resolved, and a group that no node is left for, to
+# which the rules send a target that would go through the proxy
+# otherwise.
+EDGE_MODEL = (
+    proxy_model(fallback="proxy").replace('"10m"', '"1h"', 1)
+    + f"""
+[[dns.server]]
+name = "named"
+address = "tls://{RELEASES[0]}"
+
+[[group]]
+name = "empty"
+policy = "urltest"
+nodes = [{{ name = "^no-such-node$" }}]
+fallback = "direct"
+
+[[route.rule]]
+ip = ["{DIRECT_TARGET[0]}"]
+to = "empty"
+"""
+)
 # The outbounds of sing-box's that dial no node: its groups, direct and
 # block.
 SING_BOX_NOT_NODES = frozenset({"selector", "urltest", "direct", "block"})
+# The links the engine's unit tests render, and why a backend leaves the
+# node of one out.
+LINKS_FILE = REPO_DIR / "crates/orbyt-proxy/src/testing/links.toml"
 
 
-def _dialed(online: Online) -> set[str]:
-    """Return the nodes the backend's configuration dials, by name."""
-    rendered = online.router.run(f"cat {BACKEND.rendered}")
+class _Link(BaseModel):
+    """A share link, and each backend's reason to leave its node out."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    link: str
+    honk: str | None = None
+    sing_box: str | None = Field(default=None, alias="sing-box")
+
+    @property
+    def is_dialed(self) -> bool:
+        """Return whether the backend under test dials the node."""
+        return (self.honk if BACKEND is HONK else self.sing_box) is None
+
+
+def _dialed(rendered: str) -> set[str]:
+    """Return the nodes the backend dials as ``rendered``, by name."""
     if BACKEND is HONK:
         return set(re.findall(r"^\s*'([^']+)': '[a-z0-9]+://", rendered, re.MULTILINE))
     return {
@@ -88,7 +133,7 @@ def test_a_subscription_is_fetched_direct(subscribed: Online) -> None:
     # From the router's WAN address, not the proxy node's, though the
     # rules send the stand-in's address through the proxy.
     assert subscriptions.fetched_from(root, SUBSCRIPTION) == [online.wan_address], said
-    assert NODE in _dialed(online), said
+    assert NODE in _dialed(online.router.run(f"cat {BACKEND.rendered}")), said
     wait_proxied(online)
 
 
@@ -135,8 +180,25 @@ def test_a_node_the_backend_does_not_dial_is_named(subscribed: Online) -> None:
     said = proxy_update(online.router)
     assert "left out" in said, said
     assert UNDIALABLE in said, said
-    assert UNDIALABLE not in online.router.run(f"cat {BACKEND.rendered}")
-    assert _dialed(online) == {NODE}
+    rendered = online.router.run(f"cat {BACKEND.rendered}")
+    assert UNDIALABLE not in rendered
+    assert _dialed(rendered) == {NODE}
+
+
+@spec(
+    CAPABILITY,
+    "Nodes the backend cannot dial left out, named",
+    "Every node of a list at once",
+)
+def test_every_node_the_engine_dials_passes_the_check(proxy: Online) -> None:
+    links = [
+        entry.link for entry in read_toml(LINKS_FILE, "link", _Link) if entry.is_dialed
+    ]
+    rendered = proxy_rendered(proxy.router, proxy_model(nodes=links))
+    # honk has one node for links that differ in their names alone.
+    dialed = _dialed(rendered)
+    assert dialed
+    assert dialed <= {link.rpartition("#")[2] for link in links}
 
 
 @spec(CAPABILITY, "One model for the proxy", "A model in two files")
@@ -174,6 +236,15 @@ def test_an_unknown_key_is_refused(proxy_restored: Online) -> None:
     assert f"{PROXY_MODEL_FILE} is no part of a model" in said, said
     assert f"unknown field `{UNKNOWN_KEY}`" in said, said
     assert router.run(f"sha256sum {BACKEND.rendered}") == rendered
+
+
+@spec(CAPABILITY, "One model for the proxy", "A model at the edges of what it may say")
+def test_a_model_at_the_edges_starts(proxy_restored: Online) -> None:
+    online = proxy_restored
+    proxy_start(online.router, EDGE_MODEL)
+    wait_proxied(online)
+    direct = online.client().probe("tcp", DIRECT_TARGET[0])
+    assert direct["address"] == online.wan_address
 
 
 @spec(

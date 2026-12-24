@@ -1,0 +1,461 @@
+# Share links, one for each way a renderer reads or refuses a part of one, and
+# the reason a backend leaves the node out with; without one it dials the node.
+# The renderers' unit test reads them, and the integration tests give those that
+# are dialed to the backends' own checks.
+
+[[link]]
+link = "ss://YWVzLTI1Ni1nY206cHc@s.example:8388#ss"
+
+[[link]]
+link = "ss://YWVzLTI1Ni1nY206cHdAcy5leGFtcGxlOjgzODg=#ss legacy"
+
+[[link]]
+link = "ss://chacha20-poly1305:pw@s.example:8388#ss chacha20-poly1305"
+
+[[link]]
+link = "ss://plain:pw@s.example:8388#ss plain"
+honk = "no Shadowsocks cipher none"
+
+[[link]]
+link = "ss://none:@s.example:8388#ss none"
+honk = "no Shadowsocks cipher none"
+
+[[link]]
+link = "ss://aes-256-gcm:@s.example:8388#ss no password"
+honk = "the link has no password"
+sing-box = "the link has no password"
+
+[[link]]
+link = "ss://bf-cfb:pw@s.example:8388#ss bf-cfb"
+honk = "no Shadowsocks cipher bf-cfb"
+sing-box = "no Shadowsocks cipher bf-cfb"
+
+[[link]]
+link = "ss://2022-blake3-aes-128-gcm:MDEyMzQ1Njc4OWFiY2RlZg%3D%3D@s.example:8388#ss 2022"
+
+[[link]]
+link = "ss://2022-blake3-aes-128-gcm:MDEyMzQ1Njc4OWFiY2RlZg@s.example:8388#ss 2022 unpadded"
+
+[[link]]
+link = "ss://2022-blake3-aes-128-gcm:MDEyMzQ1Njc4OWFiY2RlZg%3D%3D:MDEyMzQ1Njc4OWFiY2RlZg%3D%3D@s.example:8388#ss 2022 two keys"
+
+[[link]]
+link = "ss://2022-blake3-aes-128-gcm:YWJj@s.example:8388#ss 2022 short key"
+honk = "the link has a key of another length than its cipher's"
+sing-box = "the link has a key of another length than its cipher's"
+
+[[link]]
+link = "ss://2022-blake3-chacha20-poly1305:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY%3D:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY%3D@s.example:8388#ss 2022 chacha20 two keys"
+honk = "no chain of keys for 2022-blake3-chacha20-poly1305"
+sing-box = "no chain of keys for 2022-blake3-chacha20-poly1305"
+
+[[link]]
+link = "ss://aes-256-gcm:pw@s.example:8388?plugin=obfs-local%3Bobfs%3Dtls%3Bobfs-host%3Da.example#ss obfs"
+honk = "no Shadowsocks plugins"
+
+[[link]]
+link = "ss://aes-256-gcm:pw@s.example:8388?plugin=simple-obfs%3Bobfs%3Dhttp#ss simple-obfs"
+honk = "no Shadowsocks plugins"
+
+[[link]]
+link = "ss://aes-256-gcm:pw@s.example:8388?plugin=obfs-local%3Bobfs%3Dbogus#ss obfs unknown"
+honk = "no Shadowsocks plugins"
+sing-box = "no obfs bogus"
+
+[[link]]
+link = "ss://aes-256-gcm:pw@s.example:8388?plugin=v2ray-plugin%3Btls%3Bhost%3Da.example#ss v2ray-plugin"
+honk = "no Shadowsocks plugins"
+
+[[link]]
+link = "ss://aes-256-gcm:pw@s.example:8388?plugin=v2ray-plugin%3Bmode%3Dquic#ss v2ray-plugin quic without tls"
+honk = "no Shadowsocks plugins"
+sing-box = "no v2ray-plugin mode quic"
+
+[[link]]
+link = "ss://aes-256-gcm:pw@s.example:8388?plugin=v2ray-plugin%3Bmux%3Dx#ss v2ray-plugin mux"
+honk = "no Shadowsocks plugins"
+sing-box = "the link has plugin options that cannot be read"
+
+[[link]]
+link = "ss://aes-256-gcm:pw@s.example:8388?plugin=v2ray-plugin%3Bpath%3D%25zz#ss v2ray-plugin path"
+honk = "no Shadowsocks plugins"
+sing-box = "the link has plugin options that cannot be read"
+
+[[link]]
+link = "ss://aes-256-gcm:pw@s.example:8388?plugin=kcptun#ss kcptun"
+honk = "no Shadowsocks plugins"
+sing-box = "no Shadowsocks plugin kcptun"
+
+[[link]]
+link = "vmess://eyJ2IjoiMiIsImFkZCI6InYuZXhhbXBsZSIsInBvcnQiOiI0NDMiLCJpZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImFpZCI6IjAiLCJzY3kiOiJhdXRvIiwibmV0Ijoid3MiLCJob3N0IjoiYS5leGFtcGxlIiwicGF0aCI6Ii94IiwidGxzIjoidGxzIn0=#vmess"
+
+[[link]]
+link = "vmess://eyJhZGQiOiJ2LmV4YW1wbGUiLCJwb3J0Ijo0NDMsImlkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYWlkIjo2NCwibmV0IjoidGNwIiwidHlwZSI6Im5vbmUifQ==#vmess old"
+
+[[link]]
+link = "vmess://eyJhZGQiOiJ2LmV4YW1wbGUiLCJwb3J0Ijo0NDMsImlkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwic2N5IjoiYm9ndXMifQ==#vmess cipher"
+honk = "no VMess cipher bogus"
+sing-box = "no VMess cipher bogus"
+
+[[link]]
+link = "vmess://eyJhZGQiOiJ2LmV4YW1wbGUiLCJwb3J0Ijo0NDMsImlkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwic2N5IjoiY2hhY2hhMjAtcG9seTEzMDUifQ==#vmess chacha20"
+honk = "no VMess cipher chacha20-poly1305"
+
+[[link]]
+link = "vmess://eyJhZGQiOiJ2LmV4YW1wbGUiLCJwb3J0Ijo0NDMsImlkIjoiaWQifQ==#vmess no UUID"
+honk = "the link has an ID that is no UUID"
+
+[[link]]
+link = "vmess://eyJhZGQiOiJ2LmV4YW1wbGUiLCJwb3J0IjoiIiwiaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEifQ==#vmess no port"
+honk = "the link has no port"
+sing-box = "the link has no port"
+
+[[link]]
+link = "vmess://eyJhZGQiOiIiLCJwb3J0Ijo0NDMsImlkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIn0=#vmess no server"
+honk = "the link has no server"
+sing-box = "the link has no server"
+
+[[link]]
+link = "vmess://eyJhZGQiOiJ2LmV4YW1wbGUiLCJwb3J0Ijo0NDMsImlkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwibmV0Ijoia2NwIn0=#vmess kcp"
+honk = "no kcp transport"
+sing-box = "no kcp transport"
+
+[[link]]
+link = "vmess://eyJhZGQiOiJ2LmV4YW1wbGUiLCJwb3J0Ijo0NDMsImlkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwibmV0IjoicmF3IiwidHlwZSI6Im5vbmUifQ==#vmess raw"
+
+[[link]]
+link = "vmess://eyJhZGQiOiJ2LmV4YW1wbGUiLCJwb3J0Ijo0NDMsImlkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwibmV0IjoidGNwIiwidHlwZSI6Imh0dHAifQ==#vmess tcp header"
+honk = "no TCP header http"
+sing-box = "no TCP header http"
+
+[[link]]
+link = "vmess://eyJhZGQiOiJ2LmV4YW1wbGUiLCJwb3J0Ijo0NDMsImlkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwibmV0IjoidGNwIiwidGxzIjoidGxzIiwiaW5zZWN1cmUiOiIxIn0=#vmess insecure"
+honk = "no VMess with its certificate unchecked"
+
+[[link]]
+link = "vmess://00000000-0000-4000-8000-000000000001@v.example:443?encryption=auto&security=tls#vmess as a URI"
+honk = "no VMess links of VLESS's form"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?security=tls&sni=a.example&fp=chrome&alpn=h2,http/1.1#vless"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?encryption=none&flow=&security=tls&sni=&fp=&pbk=&sid=&type=&packetEncoding=#vless empty settings"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:80#vless without TLS"
+
+[[link]]
+link = "vless://id@l.example:443?security=tls#vless no UUID"
+honk = "the link has an ID that is no UUID"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example?security=tls#vless no port"
+sing-box = "the link has no port"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@:443?security=tls#vless no server"
+honk = "the link has no server"
+sing-box = "the link has no server"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?security=tls&encryption=mlkem768x25519plus.native.0rtt.jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0#vless encryption"
+sing-box = "no VLESS encryption"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?security=tls&encryption=aes-128-gcm#vless encryption unknown"
+honk = "no VLESS encryption but ML-KEM's"
+sing-box = "no VLESS encryption"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?vless_mode=x#vless mode"
+honk = "no vless_mode"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?security=tls&packetEncoding=xudp#vless xudp"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?security=tls&packetEncoding=packetaddr#vless packetaddr"
+honk = "no VLESS packet encoding packetaddr"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?security=xtls#vless xtls"
+sing-box = "no security xtls"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?security=tls&allowInsecure=1&insecure=0#vless insecure by one name of two"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?security=tls&fp=none#vless fp none"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?security=tls&fp=bogus#vless fp"
+sing-box = "no uTLS fingerprint bogus"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?security=tls&flow=xtls-rprx-vision-udp443#vless vision"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?security=tls&flow=xtls-rprx-direct#vless direct"
+honk = "no VLESS flow xtls-rprx-direct"
+sing-box = "no VLESS flow xtls-rprx-direct"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?security=tls&flow=xtls-rprx-vision&type=ws#vless vision over ws"
+honk = "no VLESS flow but over TLS alone"
+sing-box = "no VLESS flow but over TLS alone"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:80?security=none&flow=xtls-rprx-vision#vless vision without TLS"
+honk = "no VLESS flow but over TLS alone"
+sing-box = "no VLESS flow but over TLS alone"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?security=reality&pbk=jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0&sid=0123456789abcdef&sni=a.example&spx=%2F#reality"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?security=reality&pbk=jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI%2BT4E7RoLJS0%3D&sid=&sni=a.example#reality standard base64"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?security=reality&pbk=KEY&sni=a.example#reality key"
+honk = "the link has REALITY without its public key"
+sing-box = "the link has REALITY without its public key"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?security=reality&sni=a.example#reality no key"
+honk = "the link has REALITY without its public key"
+sing-box = "the link has REALITY without its public key"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?security=reality&pbk=jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0&sid=abc&sni=a.example#reality short ID"
+honk = "the link has a REALITY short ID that cannot be read"
+sing-box = "the link has a REALITY short ID that cannot be read"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?security=tls&pbk=jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0&sni=a.example#reality over tls"
+honk = "the link has REALITY's settings and another security"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?security=tls&type=ws&host=a.example&path=%2Fx%3Fed%3D2048#ws"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?security=tls&type=ws&path=x%20y#ws path without a slash"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?security=tls&type=ws&path=%2Fx%3Ftoken%3D1#ws query"
+sing-box = "no path with a query"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?security=tls&type=ws&path=%2F%25zz#ws escape"
+sing-box = "the link has a path that cannot be read"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?security=tls&type=ws&path=%2Fx%3Fed%3Dmany#ws early data"
+sing-box = "the link has an early data size that cannot be read"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?security=tls&type=httpupgrade&host=a.example&path=%2Fx#httpupgrade"
+honk = "no httpupgrade transport"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?security=tls&type=httpupgrade&path=%2F%25zz#httpupgrade escape"
+honk = "no httpupgrade transport"
+sing-box = "the link has a path that cannot be read"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?security=tls&type=http&host=a.example&path=%2Fx#http"
+honk = "no http transport"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?security=tls&type=grpc&serviceName=x&mode=multi#grpc"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?security=tls&type=xhttp&path=%2Fx&alpn=h2#xhttp"
+sing-box = "no xhttp transport"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?security=tls&type=xhttp&alpn=h3#xhttp h3"
+honk = "no xhttp with ALPN h3"
+sing-box = "no xhttp transport"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?type=tcp&headerType=http#tcp header"
+honk = "no TCP header http"
+sing-box = "no TCP header http"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?security=tls&type=raw&headerType=none#raw"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?type=kcp#kcp"
+honk = "no kcp transport"
+sing-box = "no kcp transport"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?type=quic#quic"
+honk = "no quic transport"
+sing-box = "no quic transport"
+
+[[link]]
+link = "trojan://pw@t.example:443?sni=a.example&allowInsecure=1#trojan"
+
+[[link]]
+link = "trojan://pw@t.example:443?type=ws&path=%2Fx&alpn=http/1.1#trojan ws"
+
+[[link]]
+link = "trojan://pw@t.example:443?packetEncoding=xudp#trojan packet encoding"
+
+[[link]]
+link = "trojan://pw@[2001:db8::1]:443#trojan IPv6"
+
+[[link]]
+link = "trojan://pw@t.example:443?ech=ADz-DQA4AQAgACABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fIAAEAAEAAQAJYS5leGFtcGxlAAA=#trojan ECH"
+sing-box = "no ECH from a share link"
+
+[[link]]
+link = "trojan://pw@t.example:443?ech=ech.example%2Bhttps%3A%2F%2Fdns.example%2Fdns-query#trojan ECH by DNS"
+honk = "no ECH but with its configurations"
+sing-box = "no ECH from a share link"
+
+[[link]]
+link = "trojan://p->w@t.example:443#trojan arrow"
+honk = "the link has a ->, past which honk reads nothing"
+
+[[link]]
+link = "trojan://pw@t.example:80?security=none#trojan without TLS"
+honk = "no trojan:// without TLS"
+
+[[link]]
+link = "trojan://@t.example:443#trojan no password"
+sing-box = "the link has no credential"
+
+[[link]]
+link = "trojan-go://pw@t.example:443?type=ws#trojan-go"
+honk = "no trojan-go:// links"
+sing-box = "no trojan-go:// links"
+
+[[link]]
+link = "anytls://pw@a.example:443?sni=a.example&insecure=1#anytls"
+
+[[link]]
+link = "anytls://pw@a.example:443?security=reality&pbk=jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0&sni=a.example#anytls reality"
+honk = "no REALITY for anytls://"
+
+[[link]]
+link = "anytls://pw@a.example:80?security=none#anytls without TLS"
+honk = "no anytls:// without TLS"
+sing-box = "no anytls:// without TLS"
+
+[[link]]
+link = "hysteria2://pw@h.example:443?obfs=salamander&obfs-password=o&insecure=1&sni=a.example#hysteria2"
+
+[[link]]
+link = "hy2://pw@h.example#hysteria2 no port"
+
+[[link]]
+link = "hy2://pw@h.example:443,20000-30000#hysteria2 hops"
+
+[[link]]
+link = "hy2://pw@h.example:443?mport=20000-30000#hysteria2 mport"
+
+[[link]]
+link = "hy2://pw@h.example:443?mport=30000-20000#hysteria2 mport backwards"
+honk = "the link has a port range that cannot be read"
+sing-box = "the link has a port range that cannot be read"
+
+[[link]]
+link = "hy2://pw@h.example:443?obfs=salamander#hysteria2 obfs without password"
+sing-box = "the link has salamander without its password"
+
+[[link]]
+link = "hy2://pw@h.example:443?obfs=gecko&obfs-password=o#hysteria2 obfs"
+honk = "no Hysteria 2 obfs gecko"
+sing-box = "no Hysteria 2 obfs gecko"
+
+[[link]]
+link = "hy2://pw@h.example:443?pinSHA256=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef#hysteria2 pin"
+sing-box = "no certificate pinning by the certificate's hash"
+
+[[link]]
+link = "hy2://pw@h.example:443?pinSHA256=ab%3Acd#hysteria2 pin cut short"
+honk = "the link has a certificate's hash that cannot be read"
+sing-box = "no certificate pinning by the certificate's hash"
+
+[[link]]
+link = "hysteria://h.example:443?auth=a&upmbps=50&downmbps=100&obfs=xplus&obfsParam=o&peer=a.example&alpn=hysteria#hysteria"
+honk = "no hysteria:// links"
+
+[[link]]
+link = "hysteria://h.example:443?auth=a&upmbps=0&downmbps=0#hysteria no speed"
+honk = "no hysteria:// links"
+sing-box = "the link has no upmbps and downmbps"
+
+[[link]]
+link = "hysteria://h.example:443?protocol=faketcp&auth=a&upmbps=50&downmbps=100#hysteria faketcp"
+honk = "no hysteria:// links"
+sing-box = "no Hysteria over faketcp"
+
+[[link]]
+link = "tuic://00000000-0000-4000-8000-000000000001:pw@u.example:443?congestion_control=bbr&udp_relay_mode=native&alpn=h3&sni=a.example#tuic"
+
+[[link]]
+link = "tuic://00000000-0000-4000-8000-000000000001%3Ap%3Aw@[2001:db8::1]:443#tuic user in one piece"
+
+[[link]]
+link = "tuic://MDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxOnB3@u.example:443#tuic user in base64"
+
+[[link]]
+link = "tuic://00000000-0000-4000-8000-000000000001:pw@u.example:443?udp_relay_mode=quic#tuic quic relay"
+honk = "no TUIC UDP relay quic"
+
+[[link]]
+link = "tuic://00000000-0000-4000-8000-000000000001:pw@u.example:443?congestion_control=bogus#tuic congestion control"
+sing-box = "no TUIC congestion control bogus"
+
+[[link]]
+link = "tuic://id:pw@u.example:443#tuic no UUID"
+honk = "the link has an ID that is no UUID"
+sing-box = "the link has no uuid:password"
+
+[[link]]
+link = "juicity://00000000-0000-4000-8000-000000000001:pw@j.example:443?congestion_control=bbr&sni=a.example#juicity"
+sing-box = "no juicity:// links"
+
+[[link]]
+link = "juicity://00000000-0000-4000-8000-000000000001%3Apw@j.example:443#juicity user in one piece"
+sing-box = "no juicity:// links"
+
+[[link]]
+link = "socks5://user:pw@s.example:1080#socks5"
+
+[[link]]
+link = "socks5://s.example#socks5 no port"
+sing-box = "the link has no port"
+
+[[link]]
+link = "socks://dXNlcjpwdw@s.example:1080#socks"
+honk = "no socks:// links"
+
+[[link]]
+link = "socks4a://user@s.example:1080#socks4a"
+honk = "no socks4a:// links"
+
+[[link]]
+link = "ssr://c3MuZXhhbXBsZTo4Mzg4OmF1dGhfc2hhMV92NDphZXMtMTI4LWNmYjp0bHMxLjJfdGlja2V0X2F1dGg6Y0hj#ssr"
+honk = "no ssr:// links"
+sing-box = "no ssr:// links"
+
+[[link]]
+link = "wireguard://key@w.example:51820#wireguard"
+honk = "no wireguard:// links"
+sing-box = "no wireguard:// links"
+
+[[link]]
+link = "snell://psk@n.example:443?version=4#snell"
+honk = "no snell:// links"
+sing-box = "no snell:// links"
+
+[[link]]
+link = "naive+https://user:pw@n.example:443#naive"
+honk = "no naive+https:// links"
+sing-box = "no naive+https:// links"

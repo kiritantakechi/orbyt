@@ -66,7 +66,11 @@ fn is_network(text: &str) -> bool {
         .map_or((text, None), |(address, length)| (address, Some(length)));
     address.parse::<IpAddr>().is_ok_and(|address| {
         let most = if address.is_ipv4() { 32 } else { 128 };
-        length.is_none_or(|length| length.parse::<u8>().is_ok_and(|length| length <= most))
+        length.is_none_or(|text| {
+            // As a number is written: `/08` and `/+8` are none to sing-box.
+            text.parse::<u8>()
+                .is_ok_and(|length| length <= most && length.to_string() == text)
+        })
     })
 }
 
@@ -99,10 +103,41 @@ pub(super) fn check_names(place: &str, raw: Names) -> Result<Names, ModelError> 
             let what = "expression without quotes, backslashes and control characters; [.] is a \
                         literal dot";
             read_expression(&place, &pattern)?;
-            read(&place, what, &pattern, kept(text::is_quotable))
+            let pattern = read(&place, what, &pattern, kept(text::is_quotable))?;
+            let what = "expression the backends read alike: it has a flag x, u or R, a class \
+                        within a class, or && -- or ~~ in one";
+            read(&place, what, &pattern, kept(is_shared_expression))
         })?,
         geosite: read_codes(&at("geosite"), geosite)?,
     })
+}
+
+/// Whether `pattern`, an expression without backslashes, is one to sing-box as
+/// it is to honk. honk's are those of Rust's regex, sing-box's those of RE2,
+/// without the flags `x`, `u` and `R`, a class within a class, and what
+/// intersects or subtracts classes.
+fn is_shared_expression(pattern: &str) -> bool {
+    let has_own_flag = pattern.split("(?").skip(1).any(|group| {
+        group
+            .chars()
+            .take_while(|character| character.is_ascii_alphabetic() || *character == '-')
+            .any(|flag| "xuR".contains(flag))
+    });
+    let mut rest = pattern;
+    while let Some((_, class)) = rest.split_once('[') {
+        // A `]` first in a class is one of its characters.
+        let class = class.strip_prefix('^').unwrap_or(class);
+        let class = class.strip_prefix(']').unwrap_or(class);
+        let (class, after) = class.split_once(']').unwrap_or((class, ""));
+        if ["[", "&&", "--", "~~"]
+            .iter()
+            .any(|own| class.contains(own))
+        {
+            return false;
+        }
+        rest = after;
+    }
+    !has_own_flag
 }
 
 /// Codes of geosite and geoip lists, such as `cn`, `google@cn` or
@@ -115,7 +150,29 @@ fn read_codes(place: &str, texts: Vec<String>) -> Result<Vec<String>, ModelError
 
 #[cfg(test)]
 mod tests {
+    use super::is_shared_expression;
     use crate::testing::assert_refused;
+
+    #[test]
+    fn expressions_are_what_both_backends_read() {
+        for pattern in [
+            "^ad[0-9]+[.]example$",
+            "(?i)^a&&b$",
+            "(?P<u>x)(?:R)",
+            "[]a-z][^]&]",
+        ] {
+            assert!(is_shared_expression(pattern), "{pattern}");
+        }
+        for pattern in [
+            "(?x) a b",
+            "(?i-u:a)",
+            "[a-z&&[^b]]",
+            "[a-z--b]",
+            "x[a[bc]]",
+        ] {
+            assert!(!is_shared_expression(pattern), "{pattern}");
+        }
+    }
 
     #[test]
     fn values_are_checked() {
@@ -133,7 +190,15 @@ mod tests {
                 "without quotes",
             ),
             (
+                "[[route.rule]]\ndomain_regex = [\"(?x) a\"]\nto = \"direct\"\n",
+                "read alike",
+            ),
+            (
                 "[[route.rule]]\nip = [\"10.0.0.0/33\"]\nto = \"direct\"\n",
+                "no address or network",
+            ),
+            (
+                "[[route.rule]]\nip = [\"10.0.0.0/08\"]\nto = \"direct\"\n",
                 "no address or network",
             ),
             (

@@ -48,6 +48,8 @@ pub(crate) enum DnsAddressError {
     Port(String),
     #[error("a path goes with https and h3")]
     Path,
+    #[error("the path has a % that starts no escape, %XX")]
+    Escape,
     #[error("tls_server_name goes with tls, https, h3 and quic")]
     NoTls,
     #[error("tls_server_name {0:?} is no name")]
@@ -87,6 +89,9 @@ impl DnsAddress {
         let path = Some(uri.path()).filter(|path| !path.is_empty());
         if path.is_some() && !scheme.is_http() {
             return Err(DnsAddressError::Path);
+        }
+        if !text::has_whole_escapes(uri.path()) {
+            return Err(DnsAddressError::Escape);
         }
         if let Some((other, _)) = uri.pairs().find(|(name, _)| *name != "tls_server_name") {
             return Err(DnsAddressError::Setting(other.to_owned()));
@@ -201,6 +206,7 @@ mod tests {
             ),
             ("tls://8.8.8.8:0", DnsAddressError::Port("0".to_owned())),
             ("tls://8.8.8.8/dns-query", DnsAddressError::Path),
+            ("https://8.8.8.8/%zz", DnsAddressError::Escape),
             (
                 "udp://8.8.8.8?tls_server_name=dns.google",
                 DnsAddressError::NoTls,

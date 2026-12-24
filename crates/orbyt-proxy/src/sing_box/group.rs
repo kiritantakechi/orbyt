@@ -1,6 +1,8 @@
 //! The groups, each an outbound that chooses among the nodes the engine
 //! selected for it and its other members.
 
+use std::time::Duration;
+
 use serde_json::{Value, json};
 
 use super::object::Object;
@@ -9,6 +11,11 @@ use crate::{
     nodes::{self, Node},
     word::Word,
 };
+
+/// How long a group goes unused before sing-box stops testing its nodes, unless
+/// it is told otherwise. It refuses to start when that is less than the time
+/// between two tests.
+const IDLE_TIMEOUT: Duration = Duration::from_mins(30);
 
 /// The outbounds of `groups`, whose nodes are among the `dialed` ones, then
 /// sing-box's `block` if a group chooses it.
@@ -57,14 +64,17 @@ fn choices<'a>(group: &Group, nodes: impl Iterator<Item = &'a Node>) -> Vec<Stri
 /// The outbound of `group`, which chooses among `choices`.
 fn one(group: &Group, choices: Vec<String>, general: &General) -> Object {
     let outbound = Object::of(group.policy.as_str()).with("tag", group.name.as_str());
+    let interval = general.check_interval;
+    let seconds = |time: Duration| format!("{}s", time.as_secs());
     let outbound = match group.policy {
         Policy::UrlTest => outbound
             .with("url", general.check_url.as_deref())
+            .with("interval", interval.map(seconds))
             .with(
-                "interval",
-                general
-                    .check_interval
-                    .map(|interval| format!("{}s", interval.as_secs())),
+                "idle_timeout",
+                interval
+                    .filter(|&interval| interval > IDLE_TIMEOUT)
+                    .map(seconds),
             )
             .with("tolerance", group.tolerance),
         // A default that names no member now, a node of a subscription that
@@ -144,5 +154,26 @@ mod tests {
                 { "type": "block", "tag": "block" },
             ])
         );
+    }
+
+    #[test]
+    fn long_intervals_keep_a_group_tested() {
+        let timeout = |interval: &str| {
+            let model = format!(
+                r#"
+                [general]
+                check_interval = "{interval}"
+
+                [[group]]
+                name = "g"
+                policy = "urltest"
+                {DNS}"#
+            );
+            let model = testing::model(&model);
+            let outbound = outbounds(&model.groups, &model.general, &[]).remove(0);
+            outbound.get("idle_timeout").cloned()
+        };
+        assert_eq!(timeout("30m"), None);
+        assert_eq!(timeout("1h"), Some(json!("3600s")));
     }
 }
