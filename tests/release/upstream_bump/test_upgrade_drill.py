@@ -194,7 +194,7 @@ def test_the_drill_passes(drill: Drill) -> None:
 )
 def test_a_failing_candidate_fails_the_drill(drill: Drill, online: Online) -> None:
     del online  # the router the drill runs on
-    drill.register_failing_check()
-    outcome = drill.run()
+    with drill.failing_check():
+        outcome = drill.run()
     assert not outcome.confirmed
     assert outcome.slot == outcome.base_slot  # rolled back

@@ -145,6 +145,8 @@ class Tunnel:
     online: Online
     root: Path
     preset: Preset
+    # The edge's contacts once the tunnel was configured.
+    dialed: tuple[Contact, ...]
 
     @property
     def router(self) -> Router:

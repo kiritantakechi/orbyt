@@ -25,11 +25,15 @@ SERVICE = "miniupnpd"
 CONFIG = "upnpd"
 # The daemon's HTTP port, where its description and control are.
 HTTP_PORT = 5000
+# What starts the daemon anew: its own configuration, and a firewall
+# reload, which empties its chains.
+RESTARTING = ("/etc/init.d/firewall", f"/etc/init.d/{SERVICE}")
 # UPnP's error for a request the daemon's rules do not allow.
 NOT_AUTHORIZED = 606
 # PCP's result for the same (RFC 6887, section 7.4).
 PCP_NOT_AUTHORIZED = 2
-STARTED_TIMEOUT = 60
+# procd runs what its triggers queued one after another.
+STARTED_TIMEOUT = 120
 CARRIED_TIMEOUT = 90
 # The mappings' rules, one a line.
 RULES = "nft list chain inet fw4 upnp_prerouting | grep -c dnat || true"
@@ -65,13 +69,20 @@ def rules(router: Router) -> int:
 
 
 def enable(router: Router) -> None:
-    """Turn port mapping on and wait for the daemon."""
+    """Turn port mapping on and wait for the daemon that stays.
+
+    One that starts while procd has yet to reload the firewall, as after
+    einat's restart, answers nobody while it starts again.
+    """
     router.run(ENABLE)
     until(
-        lambda: daemon(router) is not None,
+        lambda: (
+            not any(router.triggered(script) for script in RESTARTING)
+            and daemon(router) is not None
+        ),
         timeout=STARTED_TIMEOUT,
-        what="the mapping daemon running",
-        notes=lambda: [router.log(SERVICE)],
+        what="the mapping daemon running, and nothing to start it anew",
+        notes=lambda: [str(router.trigger_commands()), router.log(SERVICE)],
     )
 
 

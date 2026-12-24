@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from orbyt_tests.device.router import Router
+    from orbyt_tests.sandbox.cloudflare import Request
     from orbyt_tests.sandbox.netprobe import Seen
     from orbyt_tests.services.online import Online
 
@@ -141,6 +142,8 @@ class Certs:
     # certificate issued yet: the status of a GET over HTTP, and the TLS
     # probe's answer.
     before: tuple[int, Seen]
+    # What the first issuance asked of Cloudflare.
+    asked: tuple[Request, ...]
 
     @property
     def router(self) -> Router:

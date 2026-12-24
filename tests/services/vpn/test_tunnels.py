@@ -27,7 +27,7 @@ from orbyt_tests.model.poll import until
 from orbyt_tests.model.repository import REPO_DIR, SCRIPTS_DIR
 from orbyt_tests.sandbox.netprobe import PORT
 from orbyt_tests.sandbox.topology import LAN_PREFIX, ROUTER_ADDRESS
-from orbyt_tests.services.vpn import WG_ADDRESSES
+from orbyt_tests.services.vpn import WG_ADDRESSES, tailscale_tables
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -210,18 +210,10 @@ def test_tailscale_marks_are_registered(remote: Online, tailnet: Tailnet) -> Non
     (mask,) = (int(row[0], 16) for row in rows if row[1] == "tailscale")
     subprocess.run([SCRIPTS_DIR / "marks.sh"], check=True, capture_output=True)
     # The marks tailscaled's own nftables rules set and match lie within
-    # its mask. Its tables are the ones holding its chains, named ts-*;
-    # fw4's and the proxy's tables hold their own marks.
-    ruleset = remote.router.run("nft list ruleset")
-    tables = re.split(r"^table ", ruleset, flags=re.MULTILINE)
-    theirs = [
-        table
-        for table in tables
-        if re.search(r"^\tchain ts-", table, flags=re.MULTILINE)
-    ]
+    # its mask; fw4's and the proxy's tables hold their own marks.
     marks = {
         int(value, 16)
-        for table in theirs
+        for table in tailscale_tables(remote.router.run("nft list ruleset")).values()
         for line in table.splitlines()
         if "mark" in line
         for value in re.findall(r"(?:==|\|) (0x[0-9a-f]+)", line)

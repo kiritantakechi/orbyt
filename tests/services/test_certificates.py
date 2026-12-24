@@ -7,6 +7,7 @@ Cloudflare, with the web server configured for it beforehand. Each test
 leaves the certificate issued and served.
 """
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -56,14 +57,13 @@ def certificate(trusted_ca: Online) -> Iterator[Certs]:
     record = certs.lan_record(router.address)
     router.uci("\n".join((*certs.WEB_SERVER, *record)), "uhttpd", "dhcp")
     router.run("reload_config")
-    unissued = Certs(trusted_ca, root, acme.root(network), preset, (0, {}))
-    before = (unissued.wait_answering(), unissued.served())
+    held = Certs(trusted_ca, root, acme.root(network), preset, (0, {}), ())
+    before = (held.wait_answering(), held.served())
     router.uci(certs.batch(ddns.TOKEN), certs.SERVICE)
     router.run("reload_config")
-    held = Certs(trusted_ca, root, unissued.authority, preset, before)
     held.wait_issued()
     held.wait_served()
-    yield held
+    yield replace(held, before=before, asked=tuple(cloudflare.requests(root)))
     cloudflare.forget(root)
 
 
@@ -105,7 +105,7 @@ def test_the_certificate_is_issued_for_the_name(certificate: Certs) -> None:
         )
         assert answer == {"connection": "refused"}, port
     # The challenge's record came and went.
-    methods = [request.method for request in cloudflare.requests(root)]
+    methods = [request.method for request in certificate.asked]
     assert "POST" in methods
     assert "DELETE" in methods
     assert cloudflare.records(cloudflare.account(root), certs.CHALLENGE, "TXT") == ()
