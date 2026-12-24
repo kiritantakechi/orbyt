@@ -773,6 +773,18 @@ What the patch does: ujail reads the word with `xread_byte()`, which tries again
 
 Verification log: 2026-12-24, ujail built for the cloud's x86-64. With the child's first mount held back and a SIGHUP sent meanwhile, both processes hang without the patch, in `wait4()` and `recvmsg()`, and a SIGTERM hangs them too; with it the program runs after the SIGHUP, and the jail ends after the SIGTERM. A SIGHUP at a random moment of the first 7 ms hung 5 of 250 jails without the patch and none of 250 with it. The failure it explains: build 51619270320, R6S `containers`, where no LAN client got a lease for the 180 s the test waits after a reboot. `tests/firmware/test_base_system.py` signals dnsmasq as it starts, on both boards.
 
+### fstools: the RAM overlay when the disk's cannot be mounted
+
+Patch: `patches/openwrt/0077-fstools-use-the-RAM-overlay-when-the-mount-fails.patch` (adds the fstools patch `package/system/fstools/patches/102-libfstools-use-the-RAM-overlay-when-the-mount-fails.patch`), for git.openwrt.org/project/fstools, carried by openwrt/openwrt until then.
+
+Problem: `mount_overlay()` falls back to an overlay in RAM when it cannot switch to the overlay on the disk, but returns when it cannot mount that at all. The root then stays the read-only image: no init script can write its configuration, and the system comes up without a network, where only a console tells why.
+
+Why it matters here: the overlay is F2FS on an SD card or eMMC, which a worn or failing card can leave beyond a mount. The router then still has its LAN with the image's defaults, and a trial that ends so is refused by the health check, which asks for an overlay on the disk (failure-paths D2, D3).
+
+What the patch does: a failed mount ends in the RAM overlay as a failed switch does, with a message of its own. `PKG_RELEASE` goes to 4.
+
+Verification log: 2026-12-24, `mount_overlay()` built for the host and run as the root of a small read-only system in a mount namespace, on a device that says it holds F2FS and does not: without the patch the root stayed read-only; with it the root is `overlayfs:/tmp/root` and takes files.
+
 ### kernel: conntrack's counts zeroed only once they are in the message
 
 Patch: `patches/openwrt/0082-kernel-lose-no-conntrack-counts-in-a-zeroing-dump.patch` (adds the kernel patch `target/linux/generic/pending-6.18/709-netfilter-ctnetlink-lose-no-counters-in-a-zeroing-dump.patch`), for netfilter's nf.git, carried by openwrt/openwrt until then.

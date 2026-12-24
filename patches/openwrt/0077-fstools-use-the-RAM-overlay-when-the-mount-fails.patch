@@ -1,0 +1,81 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Thu, 24 Dec 2026 12:00:00 +0800
+Subject: [PATCH] fstools: use the RAM overlay when the mount fails
+
+mount_root falls back to an overlay in RAM when it cannot switch to the
+one on the disk, but not when it cannot mount it: with a filesystem
+that is damaged beyond a mount, the root stays the read-only image,
+base-files' config generation and every init script that writes its
+configuration fail, and the system comes up without a network to reach
+it by.
+
+Carry the fstools patch that falls back in both cases. It is meant for
+fstools upstream.
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ package/system/fstools/Makefile               |  2 +-
+ ...the-RAM-overlay-when-the-mount-fails.patch | 39 +++++++++++++++++++
+ 2 files changed, 40 insertions(+), 1 deletion(-)
+ create mode 100644 package/system/fstools/patches/102-libfstools-use-the-RAM-overlay-when-the-mount-fails.patch
+
+diff --git a/package/system/fstools/Makefile b/package/system/fstools/Makefile
+index 29d7338..c0d9704 100644
+--- a/package/system/fstools/Makefile
++++ b/package/system/fstools/Makefile
+@@ -8,7 +8,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=fstools
+-PKG_RELEASE:=3
++PKG_RELEASE:=4
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/fstools.git
+diff --git a/package/system/fstools/patches/102-libfstools-use-the-RAM-overlay-when-the-mount-fails.patch b/package/system/fstools/patches/102-libfstools-use-the-RAM-overlay-when-the-mount-fails.patch
+new file mode 100644
+index 0000000..5906a47
+--- /dev/null
++++ b/package/system/fstools/patches/102-libfstools-use-the-RAM-overlay-when-the-mount-fails.patch
+@@ -0,0 +1,39 @@
++From: Takechi Kiritan <kiritantakechi@gmail.com>
++Date: Thu, 24 Dec 2026 12:00:00 +0800
++Subject: [PATCH] libfstools: use the RAM overlay when the mount fails
++
++mount_overlay() falls back to the RAM overlay when it cannot switch to
++the overlay on the disk, but returned when it could not even mount that:
++the root stayed the read-only image, on which no init script can write
++its configuration, so the system came up without its network, and
++nothing but a console could tell why.
++
++Fall back in both cases. The RAM overlay gives a system with the image's
++defaults, which can be reached and repaired.
++
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
++---
++--- a/libfstools/overlay.c
+++++ b/libfstools/overlay.c
++@@ -441,7 +441,6 @@ int mount_overlay(struct volume *v)
++ {
++ 	const char *overlay_mp = "/tmp/overlay";
++ 	char *mp, *fs_name;
++-	int err;
++ 
++ 	if (!v)
++ 		return -1;
++@@ -452,9 +451,10 @@ int mount_overlay(struct volume *v)
++ 		return -1;
++ 	}
++ 
++-	err = overlay_mount_fs(v, overlay_mp);
++-	if (err)
++-		return err;
+++	if (overlay_mount_fs(v, overlay_mp)) {
+++		ULOG_ERR("mounting %s failed - fallback to ramoverlay\n", v->blk);
+++		return ramoverlay();
+++	}
++ 
++ 	/*
++ 	 * Check for extroot config in overlay (rootfs_data) and if present then

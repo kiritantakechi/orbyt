@@ -17,7 +17,7 @@ Upstream-Status: Pending
  2 files changed, 3 insertions(+), 4 deletions(-)
 
 diff --git a/package/system/procd/Makefile b/package/system/procd/Makefile
-index b194e3b..207fccd 100644
+index d218e66..9542592 100644
 --- a/package/system/procd/Makefile
 +++ b/package/system/procd/Makefile
 @@ -8,7 +8,7 @@
@@ -30,7 +30,7 @@ index b194e3b..207fccd 100644
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/procd.git
 diff --git a/package/system/procd/files/procd.sh b/package/system/procd/files/procd.sh
-index 4559496..e1dcdc0 100644
+index 098a89a..b97fae6 100644
 --- a/package/system/procd/files/procd.sh
 +++ b/package/system/procd/files/procd.sh
 @@ -370,6 +370,7 @@ _procd_add_mount_trigger() {
@@ -38,7 +38,7 @@ index 4559496..e1dcdc0 100644
  	local action="$2"
  	local multi=0
 +	local script=$(readlink "$initscript")
- 	shift 2
+ 	shift ; shift
  
  	json_add_array
 @@ -391,7 +392,7 @@ _procd_add_mount_trigger() {
