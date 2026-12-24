@@ -50,7 +50,8 @@ def test_a_candidate_is_never_a_stable_release(
         repository.signed_as(candidate, signer, tmp_path / "release")
     )
     assert "candidate release, which the stable channel does not take" in said, said
-    assert f"{tag} is not taken on the stable channel" in said
+    refused = f"{tag} is not taken on the stable channel; the current release stays"
+    assert refused in said
     # A router that asks for candidates takes it.
     with repository.candidates():
         ok, said = repository.sync()
