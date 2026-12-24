@@ -3,5 +3,4 @@
 crontab=/etc/crontabs/root
 grep -qs orbyt-snap "${crontab}" ||
 	echo '17 3 * * * orbyt-snap now >/dev/null && orbyt-snap prune' >>"${crontab}"
-/etc/init.d/cron enable
 exit 0
