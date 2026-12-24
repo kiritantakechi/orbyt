@@ -55,6 +55,10 @@ define Package/sing-box/description
   lifelines.
 endef
 
+# empty.srs, what a remote rule-set starts from until it is fetched
+# (failure-paths D4), is a rule-set without a rule: what sing-box's rule-set
+# compile makes of {"version": 1, "rules": []}.
+#
 # What an upgrade keeps of sing-box (firmware-hygiene D7): whether it starts at
 # boot, which the config push decides: its rc.d links. Its configuration is
 # rendered anew at every start, from the proxy's model, which orbyt-proxy's
@@ -70,6 +74,7 @@ define Package/sing-box/install
 	$(INSTALL_BIN) ./files/sing-box-start $(1)/usr/libexec/sing-box-start
 	$(INSTALL_BIN) ./files/firmware.uc $(1)/usr/libexec/sing-box-firmware
 	$(INSTALL_DATA) ./files/private.json $(1)/usr/share/sing-box/
+	printf 'SRS\001x\332b\000\014\000\000\001\000\001' >$(1)/usr/share/sing-box/empty.srs
 	$(INSTALL_BIN) ./files/init $(1)/etc/init.d/sing-box
 	$(INSTALL_DATA) ./files/capabilities.json $(1)/etc/capabilities/sing-box.json
 	$(INSTALL_BIN) ./files/healthcheck $(1)/etc/healthcheck.d/50-sing-box

@@ -1,0 +1,120 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Fri, 25 Dec 2026 06:00:00 +0800
+Subject: [PATCH] dns: Answer a failed exchange with SERVFAIL
+
+A query from a client, hijacked by a route rule or sent to a DNS
+outbound, got no answer when its exchange failed: over UDP nothing was
+sent and the packet connection was closed, over TCP the connection was
+closed. sing-box knows within milliseconds that no server can be
+reached, but the client waits for its timeout, and so does a forwarder
+in front of sing-box, such as dnsmasq, which would ask its next server
+as soon as it is told.
+
+Answer such a query with SERVFAIL, as a resolver does. A query that a
+rule drops still gets no answer.
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ dns/router.go               |  8 ++++-
+ dns/router_exchange_test.go | 68 +++++++++++++++++++++++++++++++++++++
+ 2 files changed, 75 insertions(+), 1 deletion(-)
+ create mode 100644 dns/router_exchange_test.go
+
+diff --git a/dns/router.go b/dns/router.go
+index 94855fd..8b91b97 100644
+--- a/dns/router.go
++++ b/dns/router.go
+@@ -1260,10 +1260,16 @@ func (r *Router) ExchangeAsync(ctx context.Context, message *mDNS.Msg, options a
+ 	}
+ }
+ 
++// A query dropped by a rule is left without a response. One that failed is
++// answered with SERVFAIL, so that a client with another server asks it now
++// instead of waiting for this one to time out.
+ func (r *Router) finishExchangeAsync(message *mDNS.Msg, options adapter.DNSQueryOptions, transport adapter.DNSTransport, response *mDNS.Msg, err error, callback func(response *mDNS.Msg, err error)) {
+-	if err != nil {
++	if errors.Is(err, R.ErrDrop) {
+ 		callback(nil, err)
+ 		return
++	} else if err != nil {
++		callback(FixedResponseStatus(message, mDNS.RcodeServerFailure), nil)
++		return
+ 	}
+ 	if !options.DisableReverseMapping {
+ 		r.recordReverseMapping(message, response, transport)
+diff --git a/dns/router_exchange_test.go b/dns/router_exchange_test.go
+new file mode 100644
+index 0000000..3d8f083
+--- /dev/null
++++ b/dns/router_exchange_test.go
+@@ -0,0 +1,68 @@
++package dns
++
++import (
++	"context"
++	"testing"
++
++	"github.com/sagernet/sing-box/adapter"
++	C "github.com/sagernet/sing-box/constant"
++	"github.com/sagernet/sing-box/option"
++	R "github.com/sagernet/sing-box/route/rule"
++	E "github.com/sagernet/sing/common/exceptions"
++
++	mDNS "github.com/miekg/dns"
++	"github.com/stretchr/testify/require"
++)
++
++func exchangeAsync(router *Router) (response *mDNS.Msg, err error) {
++	message := &mDNS.Msg{
++		MsgHdr: mDNS.MsgHdr{
++			Id:               1,
++			RecursionDesired: true,
++		},
++		Question: []mDNS.Question{{
++			Name:   "async.example.org.",
++			Qtype:  mDNS.TypeA,
++			Qclass: mDNS.ClassINET,
++		}},
++	}
++	done := make(chan struct{})
++	router.ExchangeAsync(context.Background(), message, adapter.DNSQueryOptions{}, func(callbackResponse *mDNS.Msg, callbackErr error) {
++		response, err = callbackResponse, callbackErr
++		close(done)
++	})
++	<-done
++	return
++}
++
++// A client is answered when its query fails, whatever the failure: a timeout
++// and a connection the server closed are failures too.
++func TestDNSExchangeAsyncAnswersFailure(t *testing.T) {
++	t.Parallel()
++	for _, exchangeErr := range []error{E.New("no route to internet"), context.DeadlineExceeded, context.Canceled} {
++		router := raceTestRouter(t, &fakeDNSTransport{tag: "final", exchangeErr: exchangeErr})
++		response, err := exchangeAsync(router)
++		require.NoError(t, err)
++		require.Equal(t, uint16(1), response.Id)
++		require.True(t, response.Response)
++		require.Equal(t, mDNS.RcodeServerFailure, response.Rcode)
++		require.Equal(t, "async.example.org.", response.Question[0].Name)
++	}
++}
++
++// A query that a rule drops is not answered.
++func TestDNSExchangeAsyncDropsRejected(t *testing.T) {
++	t.Parallel()
++	router := raceTestRouter(t)
++	router.rules = raceTestRules(t, []option.DNSRule{{
++		DefaultOptions: option.DefaultDNSRule{
++			DNSRuleAction: option.DNSRuleAction{
++				Action:        C.RuleActionTypeReject,
++				RejectOptions: option.RejectActionOptions{Method: C.RuleActionRejectMethodDrop},
++			},
++		},
++	}})
++	response, err := exchangeAsync(router)
++	require.Nil(t, response)
++	require.ErrorIs(t, err, R.ErrDrop)
++}

@@ -1,0 +1,160 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Fri, 25 Dec 2026 06:00:00 +0800
+Subject: [PATCH] rule-set: Retry a failed update within a minute
+
+The updater took an update that failed for one that was done, and
+waited a whole update interval, a day by default, before the next. A
+remote rule-set that started from its initial_path, or from a cache
+that was out of date, before the network was up kept that content for
+a day.
+
+Update a rule-set again a minute after an update that failed.
+
+The time of a cached rule-set's last update was also compared with a
+system clock that may not be set yet: on a device without a battery
+for its clock, the first update came as much later as the clock was
+behind. Wait for one update interval at most.
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ route/rule/rule_set_remote.go       |  7 +--
+ route/rule/rule_set_updater.go      | 14 ++++--
+ route/rule/rule_set_updater_test.go | 66 +++++++++++++++++++++++++++++
+ 3 files changed, 81 insertions(+), 6 deletions(-)
+ create mode 100644 route/rule/rule_set_updater_test.go
+
+diff --git a/route/rule/rule_set_remote.go b/route/rule/rule_set_remote.go
+index a3d8bca..be77699 100644
+--- a/route/rule/rule_set_remote.go
++++ b/route/rule/rule_set_remote.go
+@@ -219,13 +219,14 @@ func (s *RemoteRuleSet) loadBytes(content []byte) error {
+ 	return nil
+ }
+ 
+-func (s *RemoteRuleSet) updateOnce() {
++func (s *RemoteRuleSet) updateOnce() bool {
+ 	err := s.fetch(s.ctx, false)
+ 	if err != nil {
+ 		s.logger.Error("fetch rule-set ", s.tag, ": ", err)
+-	} else {
+-		s.Cleanup()
++		return false
+ 	}
++	s.Cleanup()
++	return true
+ }
+ 
+ func (s *RemoteRuleSet) fetch(ctx context.Context, isStart bool) error {
+diff --git a/route/rule/rule_set_updater.go b/route/rule/rule_set_updater.go
+index 26c87fb..7d89cac 100644
+--- a/route/rule/rule_set_updater.go
++++ b/route/rule/rule_set_updater.go
+@@ -14,6 +14,9 @@ import (
+ 	"github.com/sagernet/sing/common/logger"
+ )
+ 
++// How soon a remote rule-set whose update failed is updated again.
++const ruleSetRetryInterval = time.Minute
++
+ type RuleSetUpdater struct {
+ 	ctx           context.Context
+ 	cancel        context.CancelFunc
+@@ -98,7 +101,9 @@ func (u *RuleSetUpdater) Close() error {
+ func (u *RuleSetUpdater) loopUpdate() {
+ 	nextUpdates := make([]time.Time, len(u.ruleSets))
+ 	for i, ruleSet := range u.ruleSets {
+-		nextUpdates[i] = ruleSet.lastUpdated.Add(ruleSet.updateInterval)
++		// The system clock may still be behind the time of the last update.
++		remaining := time.Until(ruleSet.lastUpdated.Add(ruleSet.updateInterval))
++		nextUpdates[i] = time.Now().Add(min(remaining, ruleSet.updateInterval))
+ 	}
+ 	timer := time.NewTimer(0)
+ 	defer timer.Stop()
+@@ -114,8 +119,11 @@ func (u *RuleSetUpdater) loopUpdate() {
+ 			if now.Before(nextUpdates[i]) {
+ 				continue
+ 			}
+-			ruleSet.updateOnce()
+-			nextUpdates[i] = now.Add(ruleSet.updateInterval)
++			interval := ruleSet.updateInterval
++			if !ruleSet.updateOnce() {
++				interval = min(interval, ruleSetRetryInterval)
++			}
++			nextUpdates[i] = time.Now().Add(interval)
+ 			updated = true
+ 		}
+ 		if updated {
+diff --git a/route/rule/rule_set_updater_test.go b/route/rule/rule_set_updater_test.go
+new file mode 100644
+index 0000000..3a2424b
+--- /dev/null
++++ b/route/rule/rule_set_updater_test.go
+@@ -0,0 +1,66 @@
++package rule
++
++import (
++	"context"
++	"net/http"
++	"testing"
++	"testing/synctest"
++	"time"
++
++	"github.com/sagernet/sing-box/adapter"
++	E "github.com/sagernet/sing/common/exceptions"
++	"github.com/sagernet/sing/common/logger"
++
++	"github.com/stretchr/testify/require"
++)
++
++type roundTripperFunc func(request *http.Request) (*http.Response, error)
++
++func (f roundTripperFunc) RoundTrip(request *http.Request) (*http.Response, error) {
++	return f(request)
++}
++
++// updateTimes runs the updater of a rule-set last updated at lastUpdated for
++// duration, with its first failures fetches failing, and returns when it
++// fetched, counted from the start.
++func updateTimes(lastUpdated time.Time, failures int, duration time.Duration) []time.Duration {
++	var fetches []time.Duration
++	start := time.Now()
++	ruleSet := &RemoteRuleSet{
++		ctx:            context.Background(),
++		logger:         logger.NOP(),
++		updateInterval: 24 * time.Hour,
++		lastUpdated:    lastUpdated,
++		httpClient: &http.Client{Transport: roundTripperFunc(func(request *http.Request) (*http.Response, error) {
++			fetches = append(fetches, time.Since(start))
++			if len(fetches) <= failures {
++				return nil, E.New("no route to internet")
++			}
++			return &http.Response{StatusCode: http.StatusNotModified, Body: http.NoBody}, nil
++		})},
++	}
++	updater := NewRuleSetUpdater(context.Background(), logger.NOP(), []adapter.RuleSet{ruleSet})
++	updater.Start()
++	time.Sleep(duration)
++	updater.Close()
++	synctest.Wait()
++	return fetches
++}
++
++func TestRuleSetUpdaterRetriesFailedUpdate(t *testing.T) {
++	t.Parallel()
++	synctest.Test(t, func(t *testing.T) {
++		fetches := updateTimes(time.Time{}, 2, 25*time.Hour)
++		require.Equal(t, []time.Duration{0, time.Minute, 2 * time.Minute, 24*time.Hour + 2*time.Minute}, fetches)
++	})
++}
++
++// A rule-set restored from the cache at a boot with a clock that is months
++// behind waits for one update interval, not for the months.
++func TestRuleSetUpdaterClockBehind(t *testing.T) {
++	t.Parallel()
++	synctest.Test(t, func(t *testing.T) {
++		fetches := updateTimes(time.Now().AddDate(0, 3, 0), 0, 25*time.Hour)
++		require.Equal(t, []time.Duration{24 * time.Hour}, fetches)
++	})
++}

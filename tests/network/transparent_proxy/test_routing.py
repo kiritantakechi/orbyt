@@ -339,6 +339,20 @@ def test_a_reload_reaches_a_backend_between_two_runs(proxy_restored: Online) -> 
     assert online.client().probe("tcp", DIRECT_TARGET[0])["address"] == PROXY[0]
 
 
+@spec(
+    CAPABILITY,
+    "A start that needs nothing from the internet",
+    "A list that cannot be fetched",
+)
+def test_a_list_that_cannot_be_fetched_holds_no_start_up(
+    proxy_restored: Online,
+) -> None:
+    # The emulated internet has no host the lists are fetched from.
+    proxy_start(proxy_restored.router, LISTED_MODEL)
+    seen = proxy_restored.client().probe("tcp", PROXIED_TARGET[0])
+    assert seen["address"] == PROXY[0]
+
+
 @spec(CAPABILITY, CONFIGURATION, "Inspect the image")
 def test_image_carries_only_a_template(proxy: Online) -> None:
     router = proxy.router
