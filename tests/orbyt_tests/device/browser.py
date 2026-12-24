@@ -15,14 +15,11 @@ from typing import TYPE_CHECKING, Literal, cast, override
 
 from playwright.sync_api import Error, sync_playwright
 
-from orbyt_tests.model.poll import until
-
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
 
     from playwright.sync_api import BrowserContext, ConsoleMessage, Page
 
-    from orbyt_tests.device.router import Router
     from orbyt_tests.model.data import JSONObject
 
 CHROMIUM = "chromium"
@@ -46,7 +43,8 @@ DRAWN = """() => {
 # How wide the page is drawn, and the window.
 WIDTHS = "() => [document.documentElement.scrollWidth, window.innerWidth]"
 WINDOW_HEIGHT = 800
-DRAW_TIMEOUT_MS = 90_000
+# How long a page may take to draw, in seconds.
+DRAW_TIMEOUT = 90
 # LuCI gives each call a page makes to the router 20 s (rpc.js), the
 # board's measure. The emulated router answers an order slower: the
 # startup page's list of the init scripts outlasted it on the R4S. Here
@@ -58,51 +56,11 @@ LONGER_CALLS = f"""(() => {{
         configurable: true,
         get: () => luci,
         set: (value) => {{
-            value.env.rpctimeout = {DRAW_TIMEOUT_MS // 1000};
+            value.env.rpctimeout = {DRAW_TIMEOUT};
             luci = value;
         }},
     }});
 }})();"""
-# uhttpd gives a call 60 s, and a call in a batch of calls, as a page
-# sends those it makes at once, what is left of 30 s after the batch's
-# answer before: it closes the connection then, which the page takes for
-# a request its browser aborted (general-tests D5). The emulated router
-# outlasted both with the startup page's list of the init scripts. Here
-# both are as long as the page's draw, for the router's web server.
-SERVER_LIMITS = ("script_timeout", "network_timeout")
-RESTART_SERVER = "/etc/init.d/uhttpd restart"
-# How long the restarted web server has to answer again.
-SERVER_TIMEOUT = 30.0
-
-
-def _restart_server(router: Router, settings: str) -> None:
-    """Apply ``settings`` to the web server, restart it, await it."""
-
-    def answers() -> bool:
-        try:
-            router.http("/", timeout=5)
-        except OSError:
-            return False
-        return True
-
-    router.run(f"{settings} && {RESTART_SERVER}")
-    until(answers, timeout=SERVER_TIMEOUT, what="the restarted web server")
-
-
-@contextmanager
-def longer_server_calls(router: Router) -> Generator[None]:
-    """Give the router's web server the page's draw limit for a call.
-
-    Inside the block, as ``SERVER_LIMITS`` says. The settings are never
-    committed, and are reverted on leaving.
-    """
-    limit = DRAW_TIMEOUT_MS // 1000
-    settings = [f"uci set uhttpd.main.{name}={limit}" for name in SERVER_LIMITS]
-    _restart_server(router, " && ".join(settings))
-    try:
-        yield
-    finally:
-        _restart_server(router, "uci revert uhttpd")
 
 
 @dataclass(frozen=True, slots=True)
@@ -175,7 +133,7 @@ class Session:
         page = self.context.new_page()
         page.set_viewport_size({"width": window.width, "height": WINDOW_HEIGHT})
         page.emulate_media(color_scheme=window.scheme)
-        page.set_default_timeout(DRAW_TIMEOUT_MS)
+        page.set_default_timeout(DRAW_TIMEOUT * 1000)
         try:
             yield page
         finally:
