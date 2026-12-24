@@ -9,11 +9,8 @@ by WS-Discovery, and as Apple devices do, by mDNS.
 """
 
 import json
-import shlex
 import urllib.parse
 from typing import TYPE_CHECKING, cast
-
-import pytest
 
 from orbyt_tests import spec
 from orbyt_tests.device.paths import scratch
@@ -30,8 +27,6 @@ from orbyt_tests.sandbox.topology import ROUTER_ADDRESS
 from orbyt_tests.services import smb
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
-
     from orbyt_tests.device.router import Router
     from orbyt_tests.device.storage import Disk
     from orbyt_tests.sandbox.net import Netns
@@ -40,14 +35,10 @@ if TYPE_CHECKING:
 
 CAPABILITY = "services/file-sharing"
 SHARE = "shares"
-SMB_USER = ("smbuser", "smb-secret-1")
 # From the disk's removal to a stopped service, with nothing else for
 # procd to run: its unmount trigger comes a second after blockd's event,
 # then the reload.
 STOP_TIMEOUT = 30
-# What the disk's return sets off, for procd to run one at a time: the
-# restarts of the services on it among them.
-QUEUE_TIMEOUT = 180
 # A mount hotplug script that asks for a reload and holds the unmount up
 # for as long as it can: blockd waits for the scripts before it answers
 # block, which unmounts then, after 3 s at the most. The reload starts a
@@ -68,63 +59,6 @@ ANNOUNCER = "orbyt-discovery"
 ANNOUNCER_INSTANCE = "discovery_lan"
 # The port Apple devices find the shares at.
 SMB_PORT = 445
-
-
-@pytest.fixture(scope="module")
-def smb_user(data_disk: Disk, module_router: Router) -> tuple[str, str]:
-    """Add a share user, a system account without a login.
-
-    Return its name and its SMB password.
-    """
-    del data_disk  # the share is on it
-    user, password = SMB_USER
-    module_router.run(
-        f"echo '{user}:x:1000:1000::/var:/bin/false' >>/etc/passwd"
-        f" && echo '{user}:x:1000:' >>/etc/group"
-        f" && ksmbd.adduser -a -p {shlex.quote(password)} {user}"
-        " && /etc/init.d/ksmbd restart"
-    )
-    # The daemon comes before the kernel server listens: wait for both.
-    until(
-        lambda: (
-            module_router.returncode("pidof ksmbd.mountd >/dev/null") == 0
-            and module_router.run("ss -Htln 'sport = :445'") != ""
-        ),
-        timeout=smb.TIMEOUT,
-        what="ksmbd listening",
-    )
-    return SMB_USER
-
-
-def _wait_queue_empty(router: Router) -> None:
-    """Wait until procd has run every trigger command it was given."""
-    until(
-        lambda: not router.trigger_commands(),
-        timeout=QUEUE_TIMEOUT,
-        what="procd's trigger commands run",
-    )
-
-
-@pytest.fixture(scope="module")
-def sharing(online: Online, smb_user: tuple[str, str]) -> Online:
-    """Return the router online, sharing the data disk with the user.
-
-    procd has run what the setup set off.
-    """
-    del smb_user  # added for the module
-    _wait_queue_empty(online.router)
-    return online
-
-
-@pytest.fixture(autouse=True)
-def settled(sharing: Online) -> Iterator[None]:
-    """Leave procd with nothing to run after each test.
-
-    What a test set off, procd has run before the next test starts,
-    which can then act on what comes next (test-hygiene D4).
-    """
-    yield
-    _wait_queue_empty(sharing.router)
 
 
 def _smbclient(client: Netns, *args: str) -> tuple[int, str]:
