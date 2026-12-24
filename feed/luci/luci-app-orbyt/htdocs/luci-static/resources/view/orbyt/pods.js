@@ -122,11 +122,7 @@ function pod(found) {
 }
 
 return view.extend({
-	load() {
-		return call.pods();
-	},
-
-	render(state) {
+	render() {
 		const m = new form.JSONMap({}, _('Containers'),
 			_('Apps run as Pods of containers. The configuration push writes their declarations; this page starts and stops them.'));
 
@@ -138,7 +134,7 @@ return view.extend({
 			]
 		});
 
-		page.follow(call.pods, [ shown ], state);
+		page.follow(call.pods, [ shown ]);
 
 		return m.render();
 	},

@@ -29,8 +29,7 @@ ORBYT_TERMINAL = "orbyt.terminal"
 # sends those it makes at once, what is left of 30 s after the batch's
 # answer before: it closes the connection then, which the page takes for
 # a request its browser aborted (general-tests D5). The emulated router
-# outlasted both with the startup page's list of the init scripts, and
-# the first with the check of an upgrade image.
+# outlasted both with the startup page's list of the init scripts.
 SERVER_LIMITS = ("script_timeout", "network_timeout")
 RESTART_SERVER = "/etc/init.d/uhttpd restart"
 # How long the restarted web server has to answer again.
@@ -77,8 +76,8 @@ def page_answer(
     """Return what an app's ``backend`` answers a page's ``operation``.
 
     The call is made as a logged-in administrator's page makes it, and
-    ubus must take it within ``timeout``; one that may take a minute
-    needs ``longer_server_calls`` as well.
+    ubus must take it within ``timeout``, by default what rpcd gives a
+    call.
     """
     session = router.luci_session()
     status, answer = router.ubus(

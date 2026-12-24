@@ -5,9 +5,8 @@
 // command they run (slot_switch runs orbyt-slot switch). An operation reads what
 // its tool reads, or runs the tool as its command line would, with arguments
 // checked here against what exists: none takes a command, a path or a file's
-// contents. A call runs inside rpcd, which serves no other call meanwhile, so
-// what takes longer than a moment (a sync, an upgrade, a disk set up or taken in,
-// a Pod started or stopped) runs detached, its output in the system log under the
+// contents. What outlasts a call (a sync, an upgrade, a disk set up or taken in, a
+// Pod started or stopped) runs detached, its output in the system log under the
 // tool's name, and the page follows it through the state it reads.
 'use strict';
 
@@ -15,5 +14,6 @@ import { methods as disk } from 'luci.orbyt.disk';
 import { methods as pods } from 'luci.orbyt.pods';
 import { methods as releases } from 'luci.orbyt.releases';
 import { methods as slots } from 'luci.orbyt.slots';
+import { served } from 'luci.page';
 
-return { 'luci.orbyt': { ...slots, ...releases, ...disk, ...pods } };
+return { 'luci.orbyt': served({ ...slots, ...releases, ...disk, ...pods }) };

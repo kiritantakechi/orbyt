@@ -6,17 +6,17 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:209
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:202
 msgid "Accept routes"
 msgstr "接受路由"
 
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:142
 #: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:154
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:166
 msgid "Addresses"
 msgstr "地址"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:156
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:199
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:144
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:193
 msgid "Advertised routes"
 msgstr "通告的路由"
 
@@ -60,7 +60,7 @@ msgstr "断开连接"
 msgid "Disconnected"
 msgstr "已断开"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:155
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:143
 msgid "Does not expire"
 msgstr "不过期"
 
@@ -68,9 +68,9 @@ msgstr "不过期"
 msgid "Empty for Tailscale's; another, such as Headscale, by its address."
 msgstr "留空则使用 Tailscale 官方的；其他控制服务器（如 Headscale）请填写其地址。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:157
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:168
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:207
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:145
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:156
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:200
 msgid "Exit node"
 msgstr "出口节点"
 
@@ -78,15 +78,15 @@ msgstr "出口节点"
 msgid "Grant access to Tailscale"
 msgstr "授予访问 Tailscale 的权限"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:155
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:143
 msgid "Key expiry"
 msgstr "密钥到期"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:204
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:197
 msgid "LAN (%s)"
 msgstr "LAN（%s）"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:197
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:191
 msgid "Letters, digits and hyphens, at most 63"
 msgstr "字母、数字和连字符，最多 63 个"
 
@@ -114,15 +114,15 @@ msgstr "要登出 tailnet 吗？"
 msgid "Log out…"
 msgstr "登出…"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:195
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:189
 msgid "Name"
 msgstr "名称"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:175
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:163
 msgid "No peer."
 msgstr "没有对端。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:153
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:141
 msgid "Node"
 msgstr "节点"
 
@@ -142,7 +142,7 @@ msgstr "未提供"
 msgid "Offered"
 msgstr "已提供"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:207
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:200
 msgid "Offers the router to the tailnet as an exit node, for its peers' internet traffic. The tailnet's administrator approves it."
 msgstr "把路由器作为出口节点提供给 tailnet，承载对端的互联网流量。需由 tailnet 管理员批准。"
 
@@ -158,36 +158,36 @@ msgstr "在线"
 msgid "Optional. Written to a file only root reads while the login runs, then removed."
 msgstr "可选。登录期间写入仅 root 可读的文件，登录结束后删除。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:166
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:154
 msgid "Peer"
 msgstr "对端"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:165
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:153
 msgid "Peers"
 msgstr "对端"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:166
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:154
 msgid "Reached"
 msgstr "连接方式"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:166
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:154
 msgid "Seen"
 msgstr "最后在线"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:192
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:186
 msgid "Settings"
 msgstr "设置"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:166
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:154
 msgid "System"
 msgstr "系统"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:146
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:134
 #: applications/luci-app-tailscale/root/usr/share/luci/menu.d/luci-app-tailscale.json:3
 msgid "Tailscale"
 msgstr "Tailscale"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:147
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:135
 msgid "Tailscale connects the router to a tailnet, a private network of your devices; the router can be their way into the LAN and out to the internet."
 msgstr "Tailscale 把路由器接入 tailnet，也就是由你的设备组成的私有网络；这些设备可以经由路由器进入局域网，也可以由此访问互联网。"
 
@@ -199,7 +199,7 @@ msgstr "Tailscale 拒绝了这些设置。"
 msgid "The control server or the auth key is not valid."
 msgstr "控制服务器或认证密钥无效。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:205
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:198
 msgid "The exit node's setting advertises the default routes"
 msgstr "默认路由由出口节点设置通告"
 
@@ -207,13 +207,9 @@ msgstr "默认路由由出口节点设置通告"
 msgid "The login link appears on this page in a moment."
 msgstr "登录链接稍后会显示在本页面上。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:200
-msgid "The networks the tailnet reaches through the router, such as the LAN, %s. The tailnet's administrator approves each."
-msgstr "tailnet 经由路由器访问的网络，例如 LAN（%s）。每条路由需由 tailnet 管理员批准。"
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:201
-msgid "The networks the tailnet reaches through the router. The tailnet's administrator approves each."
-msgstr "tailnet 经由路由器访问的网络。每条路由需由 tailnet 管理员批准。"
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:194
+msgid "The networks the tailnet reaches through the router, such as the LAN. The tailnet's administrator approves each."
+msgstr "tailnet 经由路由器访问的网络，例如 LAN。每条路由需由 tailnet 管理员批准。"
 
 #: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:28
 msgid "The node did not connect."
@@ -244,7 +240,7 @@ msgstr "节点正在登录。"
 msgid "The node is logging out."
 msgstr "节点正在登出。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:175
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:163
 msgid "The node is not in a tailnet."
 msgstr "节点不在任何 tailnet 中。"
 
@@ -260,7 +256,7 @@ msgstr "节点将离开 tailnet：对端无法再访问路由器及其通告的�
 msgid "The node stays logged in, and out of the tailnet until it connects again, after a reboot too."
 msgstr "节点保持登录，但不在 tailnet 中，直到重新连接为止，重启后也一样。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:193
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:187
 msgid "The node's settings in Tailscale, applied at once. A login keeps them; the configuration push's login sets them anew."
 msgstr "节点在 Tailscale 中的设置，保存后立即生效。从本页登录会保留这些设置；配置推送的登录会重新设置它们。"
 
@@ -268,15 +264,15 @@ msgstr "节点在 Tailscale 中的设置，保存后立即生效。从本页登�
 msgid "The peers reach the router, and through it the routes it advertises."
 msgstr "对端可以访问路由器，并经由它访问通告的路由。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:209
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:202
 msgid "The router takes the routes other nodes advertise, and reaches their networks through the tailnet."
 msgstr "路由器接受其他节点通告的路由，经由 tailnet 访问它们的网络。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:195
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:189
 msgid "The router's name in the tailnet; empty for its hostname."
 msgstr "路由器在 tailnet 中的名称；留空则使用主机名。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:225
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:206
 msgid "The settings are applied."
 msgstr "设置已生效。"
 
@@ -301,7 +297,7 @@ msgstr "等待批准"
 msgid "Waiting for the login"
 msgstr "等待登录"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:158
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:146
 msgid "Warnings"
 msgstr "警告"
 

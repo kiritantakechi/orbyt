@@ -10,7 +10,8 @@
 // D4). A page is a form map: panels, then the sections of its settings. Its first
 // panel is a summary: its state in a sentence, with the operations on it beside;
 // the panels after it show what the page drives, each thing with the operations
-// on it. A panel is drawn again with every state that differs from the one drawn.
+// on it. A page is drawn before its state is known, and follows it: a panel is
+// drawn again with every state that differs from the one drawn.
 // An operation that fails rejects, however it failed, and the button or the dialog
 // that ran it says so. The parts are LuCI's own widgets, which the theme draws,
 // laid out by page.css, which the page's menu entry links.
@@ -18,9 +19,8 @@
 // Seconds between two readings of a page's state.
 const INTERVAL = 5;
 
-// Seconds a router may take to go down for a reboot it was asked for: an
-// upgrade checks its image and saves the settings first.
-const DOWN_TIMEOUT = 180;
+// Seconds a router may take to reboot once it was asked to.
+const REBOOT_TIMEOUT = 180;
 
 // The theme's labels, by what a state means; page.css has the same tones.
 const TONES = {
@@ -30,9 +30,19 @@ const TONES = {
 	bad: 'important'
 };
 
-// The titles of the logs the reader opened, which stay open as their panels are
-// drawn again.
+// The title of the log of the tools a page runs.
+const RECENT = _('Recent messages');
+
+// The titles of the logs that are open, which stay so as their panels are drawn
+// again.
 const opened = new Set();
+
+// within(seconds): a test that holds for that long from now on.
+function within(seconds) {
+	const end = Date.now() + seconds * 1000;
+
+	return () => Date.now() < end;
+}
 
 // none(text): what a panel says where it has nothing to show.
 function none(text) {
@@ -48,16 +58,28 @@ function head(classes, tone, text, buttons) {
 	]);
 }
 
+// summary(tone, title, text, buttons): a page's state in a sentence, in the tone
+// of what it means, none for a state neither good nor bad; what follows from it;
+// the operations on it.
+function summary(tone, title, text, buttons) {
+	return head('page-head page-summary', tone ?? '', [
+		E('h3', {}, [ title ]),
+		text ? E('p', {}, [ text ].flat()) : ''
+	], buttons);
+}
+
 // A section of a form map that shows a state, and shows it again with each state
 // that differs from the last: map.section(page.Panel, { draw, title, description,
 // buttons }), where draw(state) is what it shows, under its title and its
 // description, and buttons(state) the operations at the end of the title's line.
+// Until the first state it shows that it waits, or why the state cannot be read.
 const Panel = form.AbstractSection.extend({
 	__init__(map, parts) {
 		this.super('__init__', [ map, 'panel', parts.title, parts.description ]);
 		this.parts = parts;
 		this.state = null;
 		this.drawn = null;
+		this.waiting = E('p', { 'class': 'spinning' }, [ _('Reading the state…') ]);
 		this.node = null;
 	},
 
@@ -72,9 +94,15 @@ const Panel = form.AbstractSection.extend({
 			title ? head('page-head', null, [
 				E('h3', {}, [ title ]),
 				description ? E('div', { 'class': 'cbi-section-descr' }, [ description ]) : ''
-			], buttons?.(this.state)) : '',
-			...[ draw(this.state) ].flat(Infinity)
+			], this.state && buttons?.(this.state)) : '',
+			...[ this.state ? draw(this.state) : this.waiting ].flat(Infinity)
 		];
+	},
+
+	// The panel as it is now, once it is on the page.
+	redraw() {
+		if (this.node)
+			dom.content(this.node, this.contents());
 	},
 
 	update(state) {
@@ -87,9 +115,20 @@ const Panel = form.AbstractSection.extend({
 
 		this.drawn = read;
 		this.state = state;
+		this.redraw();
+	},
 
-		if (this.node)
-			dom.content(this.node, this.contents());
+	// A state read before stays: only a page that has none yet says that it
+	// cannot be read.
+	unread(error) {
+		if (this.state)
+			return;
+
+		this.waiting = [
+			summary('bad', _('The state cannot be read'), _('This page keeps trying.')),
+			E('pre', {}, [ error.message ])
+		];
+		this.redraw();
 	},
 
 	render() {
@@ -126,14 +165,13 @@ return baseclass.extend({
 		}));
 	},
 
-	// follow(read, panels, state): draw the state in each of the panels, then
-	// read it again every few seconds and draw it anew. A reading that fails
-	// leaves the panels as they are, for the next one to draw.
-	follow(read, panels, state) {
-		const draw = (state) => panels.forEach((panel) => panel.update(state));
-
-		draw(state);
-		poll.add(() => read().then(draw, () => {}), INTERVAL);
+	// follow(read, panels): read the state, now and every few seconds, and draw
+	// it in each of the panels. A reading that fails leaves what is drawn; the
+	// first panel says so while nothing is.
+	follow(read, panels) {
+		poll.add(() => read().then(
+			(state) => panels.forEach((panel) => panel.update(state)),
+			(error) => panels[0].unread(error)), INTERVAL);
 	},
 
 	// label(tone, text): a state in the theme's tone for what it means: good,
@@ -142,15 +180,7 @@ return baseclass.extend({
 		return E('span', { 'class': `label ${TONES[tone] ?? ''}` }, [ text ]);
 	},
 
-	// summary(tone, title, text, buttons): a page's state in a sentence, in the
-	// tone of what it means, none for a state neither good nor bad; what follows
-	// from it; the operations on it.
-	summary(tone, title, text, buttons) {
-		return head('page-head page-summary', tone ?? '', [
-			E('h3', {}, [ title ]),
-			text ? E('p', {}, [ text ].flat()) : ''
-		], buttons);
-	},
+	summary,
 
 	// facts(facts): names and their values, [ name, value, wide ], side by side;
 	// a wide one takes the line, and one whose value is null is left out.
@@ -215,7 +245,7 @@ return baseclass.extend({
 
 	// log(lines, title): a tool's last lines in the system log, folded until the
 	// reader opens them; nothing when there are none.
-	log(lines, title = _('Recent messages')) {
+	log(lines, title = RECENT) {
 		if (!lines?.length)
 			return '';
 
@@ -311,7 +341,7 @@ return baseclass.extend({
 			}
 		}, [ confirm ]);
 
-		ui.showModal(title, [
+		ui.showModal([ title ], [
 			...body,
 			E('div', { 'class': 'right' }, [
 				E('button', { 'class': 'cbi-button', 'click': ui.hideModal }, [ _('Cancel') ]), ' ', go
@@ -332,50 +362,78 @@ return baseclass.extend({
 
 	// show(title, body): a modal that only shows, closed by its button.
 	show(title, body) {
-		ui.showModal(title, [
+		ui.showModal([ title ], [
 			...body,
 			E('div', { 'class': 'right' }, [ E('button', { 'class': 'cbi-button', 'click': ui.hideModal }, [ _('Close') ]) ])
 		]);
 	},
 
-	// save(map, set): the settings of a page whose JSON map's section settings
-	// goes to its tool at once, not to UCI: set(get), where get(option) is an
-	// option's value, once the form holds them. An invalid field is said by the
+	// settings(build, set): the settings of a page whose state holds them, not
+	// UCI, a panel for follow() with its node for the page. The first state
+	// that has any makes their form: build(state) is a JSON map whose section
+	// settings holds them, or null. Under it stands Save & Apply alone, as
+	// nothing is saved apart, reset or applied unchecked: it runs set(get),
+	// where get(option) is an option's value. An invalid field is said by the
 	// form's own dialog, a failure of set() as a button's.
-	save(map, set) {
-		return map.save().then(() => set((option) => map.data.get('json', 'settings', option)).catch(this.failed), () => false);
+	settings(build, set) {
+		const node = E('div');
+		let map = null;
+
+		const save = () => map.save().then(
+			() => set((option) => map.data.get('json', 'settings', option)).catch(this.failed), () => {});
+
+		return {
+			node,
+			update: (state) => {
+				if (map)
+					return;
+
+				map = build(state);
+				map?.render().then((form) => dom.content(node, [
+					form,
+					E('div', { 'class': 'cbi-page-actions' }, [
+						E('button', {
+							'class': 'btn cbi-button cbi-button-apply important',
+							'click': ui.createHandlerFn(this, save)
+						}, [ _('Save & Apply') ])
+					])
+				]));
+			}
+		};
 	},
 
-	// footer(view): such a page's footer: Save & Apply alone, which runs the
-	// view's handleSaveApply(), as nothing is saved apart, reset or applied
-	// unchecked. It stands where LuCI's footer puts it.
-	footer(view) {
-		return E('div', { 'class': 'cbi-page-actions' }, [
-			E('button', {
-				'class': 'btn cbi-button cbi-button-apply important',
-				'click': ui.createHandlerFn(view, 'handleSaveApply')
-			}, [ _('Save & Apply') ])
-		]);
-	},
+	// rebooting(text, read, { running, hosts }): wait for the router to reboot,
+	// as an operation has asked it to, and load the page again. The router that
+	// answers has rebooted once it no longer knows this page's session, which
+	// lives in its memory; an answer that fails or is late says nothing. One of
+	// the hosts that answers while this address does not is where the router
+	// came back. running(state), of the state read() reads, is whether the
+	// operation still goes on, REBOOT_TIMEOUT long unless given: one that ended
+	// without a reboot failed, and the page shows again, its log open, which
+	// holds what its tool said.
+	rebooting(text, read, { running = within(REBOOT_TIMEOUT), hosts = [] } = {}) {
+		const { protocol, host: here, pathname } = window.location;
+		const ping = (host) => ui.pingDevice(protocol.slice(0, -1), host);
+		const again = () => new Promise((resolve) => window.setTimeout(resolve, 1000)).then(ask);
 
-	// rebooting(text, hosts): wait for the router to go down, then for it to
-	// come back at its address or one of the hosts, as LuCI's own reboot does.
-	// A router still up after DOWN_TIMEOUT did not reboot: the page shows again,
-	// its log open, which holds what its tool said.
-	rebooting(text, hosts) {
-		const deadline = Date.now() + DOWN_TIMEOUT * 1000;
-		const protocol = window.location.protocol.replace(/:$/, '');
-		const wait = () => ui.pingDevice(protocol, window.location.host).then(() => {
-			if (Date.now() < deadline)
-				return new Promise((resolve) => window.setTimeout(resolve, 1000)).then(wait);
+		const moved = () => Promise.any(hosts.filter((host) => host != here).map((host) => ping(host).then(() => host)))
+			.then((host) => { window.location = `${protocol}//${host}${pathname}`; }, again);
 
+		const stayed = () => {
+			opened.add(RECENT);
+			document.querySelectorAll('.page-log').forEach((log) => { log.open = true; });
 			ui.hideModal();
 			ui.addNotification(null, E('p', {}, [ _('The router did not reboot. Its recent messages say why.') ]), 'danger');
-			document.querySelectorAll('.page-log').forEach((log) => { log.open = true; });
-		}, () => ui.awaitReconnect(window.location.host, ...(hosts ?? [])));
+			poll.start();
+		};
 
-		ui.showModal(_('Rebooting…'), [ E('p', { 'class': 'spinning' }, [ text ]) ]);
+		const ask = () => read().then(
+			(state) => running(state) ? again() : stayed(),
+			(error) => error.name == 'SessionError' ? window.location.reload() : ping(here).then(again, moved));
 
-		return wait();
+		poll.stop();
+		ui.showModal([ _('Rebooting…') ], [ E('p', { 'class': 'spinning' }, [ text ]) ]);
+
+		return again();
 	}
 });

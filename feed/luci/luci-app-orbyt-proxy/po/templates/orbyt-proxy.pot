@@ -21,11 +21,11 @@ msgstr ""
 msgid "At the next update"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:211
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:205
 msgid "Backends"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:212
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:206
 msgid ""
 "Either runs the same model. The proxy runs on the one in use, after a reboot "
 "too."
@@ -80,7 +80,7 @@ msgstr ""
 msgid "Own nodes"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:198
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:192
 #: applications/luci-app-orbyt-proxy/root/usr/share/luci/menu.d/luci-app-orbyt-proxy.json:3
 msgid "Proxy"
 msgstr ""
@@ -94,7 +94,7 @@ msgstr ""
 msgid "Proxying through %s"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:206
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:200
 msgid "Recent messages of %s"
 msgstr ""
 
@@ -102,7 +102,7 @@ msgstr ""
 msgid "Restart"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:225
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:220
 msgid "Settings"
 msgstr ""
 
@@ -114,7 +114,7 @@ msgstr ""
 msgid "Start"
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:227
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:222
 msgid "Start at boot"
 msgstr ""
 
@@ -127,7 +127,7 @@ msgid "Subscription"
 msgstr ""
 
 #: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:49
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:217
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:211
 msgid "Subscriptions"
 msgstr ""
 
@@ -175,7 +175,7 @@ msgstr ""
 msgid "The backend is stopping; the traffic goes direct."
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:227
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:222
 msgid ""
 "The backend starts with the router, and the proxy runs. Off, the router "
 "boots with the traffic direct."
@@ -217,21 +217,21 @@ msgstr ""
 msgid "The proxy is switching to %s."
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:242
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:227
 msgid "The proxy no longer starts at boot."
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:199
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:193
 msgid ""
 "The proxy sends the router's traffic by the rules of its model, which the "
 "configuration push writes; the router's lifelines go direct."
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:241
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:226
 msgid "The proxy starts at boot."
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:218
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:212
 msgid ""
 "The router fetches each when it is due, and keeps the last good copy of one "
 "that fails."
@@ -249,7 +249,7 @@ msgstr ""
 msgid "This router does not have that backend."
 msgstr ""
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:219
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:213
 msgid "Update now"
 msgstr ""
 

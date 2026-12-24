@@ -13,15 +13,14 @@ const DEFAULT_HOSTS = [ '10.0.0.1', 'orbyt.internal' ];
 
 const FAILURES = {
 	unmounted: _('The data disk is not mounted: there is no local repository.'),
-	running: _('A sync is running already.'),
-	none: _('The local repository has no current release.'),
-	check: _('The upgrade image did not pass its check; nothing was written.')
+	syncing: _('A sync is running already.'),
+	upgrading: _('An upgrade is running already.'),
+	none: _('The local repository has no current release.')
 };
 
 const call = page.operations('luci.orbyt', {
 	releases: [],
 	release_sync: [],
-	release_check: [],
 	release_upgrade: [ 'keep' ]
 }, FAILURES);
 
@@ -30,24 +29,23 @@ function handleSync() {
 }
 
 function handleUpgrade(state) {
-	return call.release_check().then(() => {
-		const keep = E('input', { 'type': 'checkbox', 'checked': '' });
+	const keep = E('input', { 'type': 'checkbox', 'checked': '' });
 
-		page.ask(_('Upgrade to %s?').format(state.current), [
-			E('p', {}, [ _('The router writes release %s to the slot that is not running, then reboots into it on trial. The health check confirms it; if three boots in a row go unconfirmed, the router goes back to the running system.').format(state.current) ]),
-			E('p', {}, [ E('label', {}, [ keep, ' ', _('Keep the settings') ]) ]),
-			E('p', {}, [ _('Without them, the router comes back with the image\'s defaults, at %s.').format(DEFAULT_HOSTS[0]) ])
-		], _('Upgrade and reboot'), () => call.release_upgrade(keep.checked).then(() =>
-			page.rebooting(_('The router is writing the upgrade and will reboot. Do not power it off. This page reloads once it is back.'),
-				keep.checked ? [] : DEFAULT_HOSTS)));
-	});
+	page.ask(_('Upgrade to %s?').format(state.current), [
+		E('p', {}, [ _('The router checks release %s, writes it to the slot that is not running, then reboots into it on trial. The health check confirms it; if three boots in a row go unconfirmed, the router goes back to the running system.').format(state.current) ]),
+		E('p', {}, [ E('label', {}, [ keep, ' ', _('Keep the settings') ]) ]),
+		E('p', {}, [ _('Without them, the router comes back with the image\'s defaults, at %s.').format(DEFAULT_HOSTS[0]) ])
+	], _('Upgrade and reboot'), () => call.release_upgrade(keep.checked).then(() =>
+		page.rebooting(_('The router is writing the upgrade and will reboot. Do not power it off. This page reloads once it is back.'),
+			call.releases, { running: (state) => state.upgrading, hosts: keep.checked ? [] : DEFAULT_HOSTS })));
 }
 
 // summary(state): the release an upgrade would install, or why there is none.
 function summary(state) {
+	const busy = state.syncing || state.upgrading;
 	const buttons = [
-		page.button('action', _('Sync now'), handleSync, !state.mounted || state.syncing),
-		page.button('action important', _('Upgrade…'), () => handleUpgrade(state), !state.current || state.syncing)
+		page.button('action', _('Sync now'), handleSync, !state.mounted || busy),
+		page.button('action important', _('Upgrade…'), () => handleUpgrade(state), !state.current || busy)
 	];
 
 	if (!state.mounted)
@@ -59,17 +57,16 @@ function summary(state) {
 	if (state.syncing)
 		return page.summary('busy', _('Syncing'), _('The newest release of the channel becomes current once its signature and its files are verified.'), buttons);
 
+	if (state.upgrading)
+		return page.summary('busy', _('Upgrading'), _('The router writes the release to the slot that is not running, then reboots into it. Do not power it off.'), buttons);
+
 	return state.current
 		? page.summary('good', _('%s is the current release').format(state.current), _('An upgrade writes it to the slot that is not running and boots it on trial.'), buttons)
 		: page.summary('warn', _('No release has been synced yet'), _('The router syncs once a day, or now.'), buttons);
 }
 
 return view.extend({
-	load() {
-		return call.releases();
-	},
-
-	render(state) {
+	render() {
 		const m = new form.Map('orbyt-sync', _('Release updates'),
 			_('The router keeps the newest releases of its channel, synced once a day through the proxy, and upgrades and installs packages from them.'));
 
@@ -95,7 +92,7 @@ return view.extend({
 			]), state.mounted ? _('No release has been synced yet') : FAILURES.unmounted)
 		});
 
-		page.follow(call.releases, [ shown, kept ], state);
+		page.follow(call.releases, [ shown, kept ]);
 
 		const s = m.section(form.NamedSection, 'main', 'orbyt-sync', _('Settings'));
 

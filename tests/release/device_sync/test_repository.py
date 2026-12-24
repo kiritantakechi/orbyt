@@ -16,7 +16,7 @@ from orbyt_tests.device.ab import (
     slot_sha256,
     wait_confirmed,
 )
-from orbyt_tests.device.pages import LUCI_ORBYT, longer_server_calls, page_answer
+from orbyt_tests.device.pages import LUCI_ORBYT, page_answer
 from orbyt_tests.device.paths import CRONTAB, scratch
 from orbyt_tests.device.storage import wait_mounted
 from orbyt_tests.model.poll import until
@@ -42,6 +42,11 @@ SYNC_DEFAULTS = "/rom/etc/uci-defaults/82-orbyt-sync"
 MOVED = "7 3 * * * /usr/sbin/orbyt-sync 2>&1 | logger -t orbyt-sync"
 # sysupgrade's copy of the image in the router's memory.
 COPY = "/tmp/sysupgrade.img"  # noqa: S108 # a path on the router
+# An upgrade as the page and the command see one: its lock held, until
+# the test writes to a FIFO.
+UPGRADE_HELD = scratch("upgrade-held")
+UPGRADES = f"flock /var/lock/orbyt-update.lock sh -c 'read -r _ <{UPGRADE_HELD}'"
+LOCK_TIMEOUT = 30
 # How long an upgrade from the page may take to write the slot and boot
 # it.
 UPGRADE_TIMEOUT = 900
@@ -186,6 +191,29 @@ def test_a_sync_from_the_page(repository: Releases) -> None:
     assert any(f"{tag} is current" in line for line in shown["log"]), shown["log"]
 
 
+@spec(CAPABILITY, "The local repository in the web interface", "An upgrade that runs")
+def test_an_upgrade_runs_alone(repository: Releases) -> None:
+    router = repository.router
+    repository.synced()
+    router.run(f"mkfifo {UPGRADE_HELD}")
+    router.detach(UPGRADES)
+    try:
+        until(
+            lambda: page_answer(router, LUCI_ORBYT, "releases")["upgrading"],
+            timeout=LOCK_TIMEOUT,
+            what="an upgrade on the page",
+        )
+        for operation in ("release_sync", "release_upgrade"):
+            answer = page_answer(router, LUCI_ORBYT, operation)
+            assert answer == {"error": "upgrading"}, (operation, answer)
+        # The command refuses it as well, whoever asks.
+        said = router.run("orbyt-update 2>&1; echo status=$?")
+        assert "another upgrade runs" in said, said
+        assert said.endswith("status=1"), said
+    finally:
+        router.run(f"timeout 10 sh -c 'echo >{UPGRADE_HELD}'; rm {UPGRADE_HELD}")
+
+
 @spec(CAPABILITY, "A sync every day", "The sync's time across an upgrade")
 def test_the_daily_sync_keeps_its_time(repository: Releases) -> None:
     router = repository.router
@@ -209,11 +237,6 @@ def test_an_upgrade_from_the_page(repository: Releases) -> None:
     router = repository.router
     repository.synced()
     running = slot(router)
-    with longer_server_calls(router, VALIDATION_LIMIT):
-        checked = page_answer(
-            router, LUCI_ORBYT, "release_check", timeout=VALIDATION_LIMIT
-        )
-    assert checked["ok"] is True, checked
     previous_boot = router.boot_id()
     assert page_answer(router, LUCI_ORBYT, "release_upgrade", {"keep": True}) == {
         "ok": True

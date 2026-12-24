@@ -188,14 +188,8 @@ function backend({ name, installed }, state) {
 }
 
 return view.extend({
-	load() {
-		return call.status();
-	},
-
-	render(state) {
-		const m = new form.JSONMap({
-			settings: { enabled: selected(state).enabled ? '1' : '0' }
-		}, _('Proxy'),
+	render() {
+		const m = new form.JSONMap({}, _('Proxy'),
 			_('The proxy sends the router\'s traffic by the rules of its model, which the configuration push writes; the router\'s lifelines go direct.'));
 
 		const shown = m.section(page.Panel, {
@@ -220,25 +214,24 @@ return view.extend({
 			draw: subscriptions
 		});
 
-		page.follow(call.status, [ shown, backends, listed ], state);
+		// The start at boot, through the backend's service.
+		const settings = page.settings((state) => {
+			const m = new form.JSONMap({ settings: { enabled: selected(state).enabled ? '1' : '0' } });
+			const s = m.section(form.NamedSection, 'settings', 'settings', _('Settings'));
 
-		const s = m.section(form.NamedSection, 'settings', 'settings', _('Settings'));
+			s.option(form.Flag, 'enabled', _('Start at boot'), _('The backend starts with the router, and the proxy runs. Off, the router boots with the traffic direct.'));
 
-		s.option(form.Flag, 'enabled', _('Start at boot'), _('The backend starts with the router, and the proxy runs. Off, the router boots with the traffic direct.'));
-
-		this.map = m;
-
-		return m.render();
-	},
-
-	addFooter() {
-		return page.footer(this);
-	},
-
-	// The start at boot through the backend's service.
-	handleSaveApply() {
-		return page.save(this.map, (get) => get('enabled') == '1'
+			return m;
+		}, (get) => get('enabled') == '1'
 			? call.enable().then(() => page.done(_('The proxy starts at boot.')))
 			: call.disable().then(() => page.done(_('The proxy no longer starts at boot.'))));
-	}
+
+		page.follow(call.status, [ shown, backends, listed, settings ]);
+
+		return Promise.all([ m.render(), settings.node ]);
+	},
+
+	handleSaveApply: null,
+	handleSave: null,
+	handleReset: null
 });

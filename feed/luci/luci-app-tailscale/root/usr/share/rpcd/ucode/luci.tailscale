@@ -3,14 +3,14 @@
 // operations named after the tailscale command they run: login (tailscale up
 // with a login), logout, up, down and set. Each runs Tailscale's own CLI as an
 // administrator would over SSH, with arguments checked here against their
-// form: none takes a command, a path or a file's contents. A call runs inside
-// rpcd, which serves no other call meanwhile, so a login and a logout, which
-// wait on the control server, run detached, their output in the system log
-// under tailscale, and the page follows them through the state it reads.
+// form: none takes a command, a path or a file's contents. A login and a
+// logout, which wait on the control server, run detached, their output in the
+// system log under tailscale, and the page follows them through the state it
+// reads.
 'use strict';
 
 import { open } from 'fs';
-import { LOG_LINES, answered, detached, guarded, logged, output, parsed, processes, quoted, run } from 'luci.page';
+import { LOG_LINES, answered, detached, guarded, logged, output, parsed, processes, quoted, run, served } from 'luci.page';
 import { connect } from 'ubus';
 
 // The tag of Tailscale's lines in the system log.
@@ -252,4 +252,4 @@ const methods = {
 	}
 };
 
-return { 'luci.tailscale': methods };
+return { 'luci.tailscale': served(methods) };

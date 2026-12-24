@@ -227,12 +227,6 @@ requirement = "A failed operation says so"
 scenario = "An operation that fails"
 by = "2026-12-23: Take snapshots now without orbyt-snap on the router showed 'The snapshots could not be taken.' with 'sh: line 0: orbyt-snap: not found'; with rpcd stopped, 'The operation failed.' with the call's 'Object not found'"
 
-[[scenario]]
-capability = "firmware/web-pages"
-requirement = "A reboot followed"
-scenario = "A reboot that does not come"
-by = "2026-12-23, an upgrade confirmed in its dialog, answered as started and never run: the page waited in its dialog, then 181 s after the confirmation closed it under the notification that the router did not reboot, and opened its recent messages, which held the upgrade's last line; the router's uptime unbroken"
-
 # network/nat: looked at in the same way, on the image of 2026-12-02 and with the
 # app of 2026-12-05.
 

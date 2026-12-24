@@ -55,7 +55,7 @@ function handleSwitch(state) {
 	page.ask(_('Switch to slot %s?').format(slotName(state.other)), [
 		E('p', {}, [ _('The router reboots into slot %s, on trial. The health check confirms it; if three boots in a row go unconfirmed, the router goes back to slot %s by itself.').format(slotName(state.other), slotName(state.slot)) ])
 	], _('Switch and reboot'), () => call.slot_switch().then(() =>
-		page.rebooting(_('The router is rebooting into slot %s. This page reloads once it is back.').format(slotName(state.other)))));
+		page.rebooting(_('The router is rebooting into slot %s. This page reloads once it is back.').format(slotName(state.other)), call.slots)));
 }
 
 // slot(name, state): a slot's card: what it is for, and the switch on the one
@@ -80,11 +80,7 @@ function slot(name, state) {
 }
 
 return view.extend({
-	load() {
-		return call.slots();
-	},
-
-	render(state) {
+	render() {
 		const m = new form.Map('orbyt-ab', _('Boot slots'),
 			_('The router keeps two systems, in the slots A and B, so that an upgrade never touches the one that runs.'));
 
@@ -102,7 +98,7 @@ return view.extend({
 			]
 		});
 
-		page.follow(call.slots, [ shown ], state);
+		page.follow(call.slots, [ shown ]);
 
 		const time = (section, name, title, description, datatype, placeholder) => {
 			const o = section.option(form.Value, name, title, description);

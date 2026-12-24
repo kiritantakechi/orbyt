@@ -16,7 +16,7 @@
       "ubus": {
         "luci.orbyt": [
           "slot_switch",
-          "release_sync", "release_check", "release_upgrade",
+          "release_sync", "release_upgrade",
           "disk_snapshot", "disk_init", "disk_adopt",
           "pod_start", "pod_stop", "pod_restart", "pods_apply"
         ],

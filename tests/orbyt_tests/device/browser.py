@@ -8,6 +8,7 @@ window of its own, or visits one, which says what went wrong in it.
 """
 
 import os
+import re
 import shutil
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
@@ -16,9 +17,9 @@ from typing import TYPE_CHECKING, Literal, cast, override
 from playwright.sync_api import Error, sync_playwright
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator
+    from collections.abc import Callable, Generator, Mapping
 
-    from playwright.sync_api import BrowserContext, ConsoleMessage, Page
+    from playwright.sync_api import BrowserContext, ConsoleMessage, Page, Route
 
     from orbyt_tests.model.data import JSONObject
 
@@ -28,6 +29,12 @@ DEBUG = "DEBUG"
 BROWSER_OUTPUT = "pw:browser"
 LUCI = "/cgi-bin/luci/"
 MENU = f"{LUCI}admin/menu"
+# Where the pages call ubus: one call, or several in a list.
+UBUS = re.compile(r"/ubus/")
+# What ubus answers a call that rpcd gave up on after its 30 s, and one
+# of a session it does not know, as every session is after a reboot.
+TIMED_OUT = {"result": [7]}
+NO_SESSION = {"error": {"code": -32002, "message": "Access denied"}}
 # The actions of a menu entry that draw a page: a view, a template, a
 # form.
 DRAWING = frozenset({"view", "template", "cbi", "form"})
@@ -129,6 +136,37 @@ def menu_pages(menu: JSONObject, path: tuple[str, ...] = ()) -> list[str]:
     return [
         page for name, child in ordered for page in menu_pages(child, (*path, name))
     ]
+
+
+def answered(data: JSONObject) -> JSONObject:
+    """Return the answer to a call that succeeded with ``data``."""
+    return {"result": [0, data]}
+
+
+@contextmanager
+def stand_in(page: Page, answers: Mapping[str, JSONObject]) -> Generator[None]:
+    """Answer calls of ``page`` with ``answers`` in the router's place.
+
+    They are by the object and the operation, ``luci.orbyt slots``, as
+    they stand at each call; every other call goes to the router. A call
+    still on its way on leaving goes unanswered.
+    """
+
+    def answer(route: Route) -> None:
+        sent = cast("JSONObject | list[JSONObject]", route.request.post_data_json)
+        replies = [
+            route.fetch(post_data=call).json()
+            if (said := answers.get(" ".join(call.get("params", ())[1:3]))) is None
+            else {"jsonrpc": "2.0", "id": call["id"], **said}
+            for call in (sent if isinstance(sent, list) else [sent])
+        ]
+        route.fulfill(json=replies if isinstance(sent, list) else replies[0])
+
+    page.route(UBUS, answer)
+    try:
+        yield
+    finally:
+        page.unroute_all(behavior="ignoreErrors")
 
 
 @dataclass(slots=True)
