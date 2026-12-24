@@ -72,9 +72,9 @@ esac
 exec 9>"${LOCK}"
 flock 9
 # What a sync downloads and checks serves it alone (fetch downloads afresh every
-# time): none of it outlasts the sync, whether its release became current or not.
-tagged=$(mktemp)
-trap 'rm -rf "${REPO:?}/.incoming"/* "${REPO:?}/.verified" "${tagged}"' EXIT
+# time): it goes as the sync ends, whether its release became current or not, and
+# so does what a sync that was killed left.
+trap 'rm -rf "${REPO:?}/.incoming"/* "${REPO:?}/.verified"' EXIT
 
 mkdir -p "${REPO}/.incoming" "${REPO}/releases"
 # No request leaves before the datapath that routes it: while the proxy is on,
@@ -98,10 +98,9 @@ if [ -e /lib/functions/orbyt-proxy.sh ]; then
 		done
 	fi
 fi
-"${FETCH}" "${api}" "${repository}" "${channel}" "${device}" "${REPO}/releases" \
-	"${REPO}/.incoming" >"${tagged}" ||
+tag=$("${FETCH}" "${api}" "${repository}" "${channel}" "${device}" "${REPO}/releases" \
+	"${REPO}/.incoming") ||
 	die "fetching the ${channel} release failed; the current release stays"
-tag=$(cat "${tagged}")
 # The tag fetch printed names a directory: a plain file name, never . or ..
 case "${tag}" in
 	'' | [!A-Za-z0-9]* | *[!A-Za-z0-9._-]*) die "the release name '${tag}' is no plain file name" ;;
@@ -177,10 +176,11 @@ sync
 ln -sfn "releases/${tag}" "${REPO}/.current"
 mv -T "${REPO}/.current" "${REPO}/current"
 sync
-# The newest releases stay, by when they became current.
+# The current release stays, whatever the clock says, and of the others those that
+# became current last.
 touch "${release}"
-# shellcheck disable=SC2012 # tags hold no whitespace
-ls -1t "${REPO}/releases" | tail -n +$((keep + 1)) | while read -r old; do
+# shellcheck disable=SC2010,SC2012 # tags hold no whitespace
+ls -1t "${REPO}/releases" | grep -vxF "${tag}" | tail -n +"${keep}" | while read -r old; do
 	rm -rf "${REPO:?}/releases/${old}"
 done
 echo "orbyt-sync: ${tag} is current"
