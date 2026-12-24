@@ -5,6 +5,7 @@ again where it is read; each copy is bound to its source here
 (firmware-hygiene D5, D7).
 """
 
+import hashlib
 import re
 from typing import TYPE_CHECKING
 
@@ -216,4 +217,18 @@ def test_the_theme_joins_every_part_of_its_styles() -> None:
     parts = listed[1].replace("\\\n", " ").split()
     assert sorted(parts) == sorted(
         path.stem for path in (THEME / "styles").glob("*.css")
+    )
+
+
+def test_the_crates_are_the_reviewed_ones() -> None:
+    lock = (REPO_DIR / "crates" / "Cargo.lock").read_bytes()
+    review = REPO_DIR / "docs" / "supply-chain" / "orbyt-daemons.md"
+    reviewed = re.search(
+        r"^Reviewed lockfile: .*sha256 `([0-9a-f]{64})`",
+        review.read_text(encoding="utf-8"),
+        re.MULTILINE,
+    )
+    assert reviewed is not None
+    assert reviewed[1] == hashlib.sha256(lock).hexdigest(), (
+        f"crates/Cargo.lock changed: repeat the checks of {review.name}"
     )

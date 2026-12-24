@@ -42,6 +42,7 @@ on:
       - "!**/*.md"
       - docs/patches.md
       - docs/services.md
+      - docs/supply-chain/orbyt-daemons.md
   pull_request:
     paths: *build-paths
   workflow_dispatch:
