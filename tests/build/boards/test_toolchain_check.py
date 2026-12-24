@@ -69,7 +69,8 @@ def _tree_to_check_toolchain(workdir: Path) -> Path:
     The make variable BOARD names the board whose build directories the
     check is for (none: the board-neutral configuration's), and
     TOOLCHAIN_DIR_NAME the toolchain's directory. The tree's toolchain
-    inputs hash to the content of its file ``inputs``, INPUTS at first.
+    inputs hash to the content of its file ``inputs``, INPUTS at first,
+    and ``locked`` runs a recipe under a lock, as rules.mk's does.
     """
     tree = workdir / "openwrt"
     tree.mkdir()
@@ -83,7 +84,9 @@ def _tree_to_check_toolchain(workdir: Path) -> Path:
         "TOOLCHAIN_DIR := $(TOPDIR)/staging_dir/$(TOOLCHAIN_DIR_NAME)\n"
         "BUILD_DIR_TOOLCHAIN := $(TOPDIR)/build_dir/$(TOOLCHAIN_DIR_NAME)\n"
         "toolchain_hash = $(shell cat $(TOPDIR)/inputs)\n"
-        "toolchain_record = $(toolchain_hash)\n" + _toolchain_check(),
+        "toolchain_record = $(toolchain_hash)\n"
+        "locked = flock $(TMP_DIR)/.$(strip $(2)).flock"
+        " -c '$(subst ','\\'',$(1))'\n" + _toolchain_check(),
         encoding="utf-8",
     )
     return tree

@@ -1,0 +1,87 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Thu, 24 Dec 2026 14:10:00 +0800
+Subject: [PATCH] rust: add an option to unwind on panic
+
+Without CONFIG_DEBUG, every Rust package and libstd-rust abort on a
+panic, at once (CONFIG_RUST_PANIC_IMMEDIATE_ABORT) or after its message.
+A program written for Rust's default, unwinding, loses what it does with
+a panic: a server that catches one in a connection's handler, or lets it
+end that connection's task, goes down whole with all its connections.
+
+Add CONFIG_RUST_PANIC_UNWIND, which builds the packages and the standard
+library to unwind, with their unwind tables. It is off by default, but
+with CONFIG_DEBUG, which unwinds as before.
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ include/rust-values.mk | 10 +++++-----
+ toolchain/Config.in    | 12 ++++++++++++
+ 2 files changed, 17 insertions(+), 5 deletions(-)
+
+diff --git a/include/rust-values.mk b/include/rust-values.mk
+index 97e451d..93d1c26 100644
+--- a/include/rust-values.mk
++++ b/include/rust-values.mk
+@@ -85,7 +85,7 @@ ifeq ($(CONFIG_USE_MUSL),y)
+ endif
+ 
+ CARGO_RUSTFLAGS+=-Ctarget-feature=-crt-static $(RUSTC_LDFLAGS) \
+-	$(if $(CONFIG_DEBUG),,-Cpanic=abort -Cforce-unwind-tables=no)
++	$(if $(CONFIG_RUST_PANIC_UNWIND),,-Cpanic=abort -Cforce-unwind-tables=no)
+ 
+ ifeq ($(HOST_OS),Darwin)
+   ifeq ($(HOST_ARCH),arm64)
+@@ -353,8 +353,8 @@ RUST_LIBSTD_FLAGS= \
+ 	-Ccodegen-units=1 \
+ 	-Cembed-bitcode=yes \
+ 	$(RUSTC_TARGET_FLAGS) \
+-	$(if $(CONFIG_DEBUG),,-Cpanic=abort -Cforce-unwind-tables=no \
+-		-Copt-level=$(RUSTC_TARGET_OPT_LEVEL) -Cstrip=debuginfo \
++	$(if $(CONFIG_RUST_PANIC_UNWIND),,-Cpanic=abort -Cforce-unwind-tables=no) \
++	$(if $(CONFIG_DEBUG),,-Copt-level=$(RUSTC_TARGET_OPT_LEVEL) -Cstrip=debuginfo \
+ 		$(if $(RUST_OPT_SIZE),-Zlocation-detail=none -Zfmt-debug=shallow) \
+ 		$(if $(RUST_IMMEDIATE_ABORT),-Zunstable-options -Cpanic=immediate-abort))
+ 
+@@ -363,7 +363,7 @@ RUST_LIBSTD_CONFIG:= \
+ 	CONFIG_EXTRA_OPTIMIZATION CONFIG_GCC_VERSION CONFIG_BINUTILS_VERSION \
+ 	CONFIG_SOFT_FLOAT CONFIG_USE_LTO CONFIG_USE_MOLD CONFIG_USE_MIPS16 \
+ 	CONFIG_USE_GC_SECTIONS CONFIG_REPRODUCIBLE_DEBUG_INFO \
+-	CONFIG_RUST_PANIC_IMMEDIATE_ABORT \
++	CONFIG_RUST_PANIC_IMMEDIATE_ABORT CONFIG_RUST_PANIC_UNWIND \
+ 	$(sort $(filter CONFIG_PKG_%,$(.VARIABLES)))
+ 
+ # Build paths in panic locations, file!() and debug information, mapped as
+@@ -438,7 +438,7 @@ CARGO_PKG_CONFIG_VARS= \
+ 	$(RUST_TARGET_WRAPPER_VARS) \
+ 	CARGO_PROFILE_RELEASE_OPT_LEVEL=$(if $(CONFIG_DEBUG),0,$(RUSTC_TARGET_OPT_LEVEL)) \
+ 	CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true \
+-	CARGO_PROFILE_RELEASE_PANIC=$(if $(CONFIG_DEBUG),unwind,abort) \
++	CARGO_PROFILE_RELEASE_PANIC=$(if $(CONFIG_RUST_PANIC_UNWIND),unwind,abort) \
+ 	CARGO_PROFILE_RELEASE_RPATH=false \
+ 	$(RUSTC_TARGET_LINKER_VARS) \
+ 	$(RUSTC_TARGET_CC_VARS) \
+diff --git a/toolchain/Config.in b/toolchain/Config.in
+index 8d7b295..5e5f72b 100644
+--- a/toolchain/Config.in
++++ b/toolchain/Config.in
+@@ -417,6 +417,18 @@ config RUST_PANIC_IMMEDIATE_ABORT
+ 	  all crates of a program, the standard library included, so this
+ 	  applies to the whole build.
+ 
++config RUST_PANIC_UNWIND
++	bool
++	prompt "Unwind the stack on panic" if RUST_TOOLCHAINOPTS
++	depends on USE_RUST_TOOLCHAIN && !RUST_PANIC_IMMEDIATE_ABORT
++	default y if DEBUG
++	help
++	  Build libstd-rust and all Rust packages to unwind the stack on a
++	  panic, as Rust does by default, rather than to abort the program.
++	  A panic then ends the thread it happens in, or the part of the
++	  program that catches it, such as one connection of a server, and
++	  the rest goes on. The unwind tables make every binary larger.
++
+ config KERNEL_RUST
+ 	bool
+ 	prompt "Enable Rust in the kernel" if RUST_TOOLCHAINOPTS

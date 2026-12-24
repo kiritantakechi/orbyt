@@ -310,6 +310,33 @@ Source-Makefile: package/feeds/packages/nghttp2/Makefile
 Package: libnghttp2
 ABI-Version: 14
 @@
+
+Source-Makefile: package/utils/f2fs-tools/Makefile
+
+Package: mkf2fs
+@@
+
+Package: f2fsck-selinux
+Build-Variant: selinux
+@@
+
+Package: f2fsck
+Build-Variant: default
+Default-Variant: default
+@@
+
+Source-Makefile: package/feeds/packages/nsd/Makefile
+
+Package: nsd-control
+@@
+
+Package: nsd
+Build-Variant: ssl
+@@
+
+Package: nsd-nossl
+Build-Variant: nossl
+@@
 """
 
 
@@ -317,11 +344,12 @@ def test_image_packages_map_to_their_build_logs(tmp_path: Path) -> None:
     # A library is installed under its ABI version, after a dash where
     # its name ends in a digit; a package of no build variant is built
     # in the variant builds of the image's other packages from its
-    # source; the kernel is the target's.
+    # source, or in its source's default variant where they have none:
+    # the one marked so, else the first; the kernel is the target's.
     (tmp_path / "manifest").write_text(
         "curl - 8.16.0-r1\nkernel - 6.18.52~96aa-r1\nlibbpf1 - 1.6.2-r1\n"
-        "libcurl4 - 8.16.0-r1\nlibnghttp2-14 - 1.70.0-r1\n"
-        "ppp - 2.5.3-r2\nppp-mod-pppoe - 2.5.3-r2\n",
+        "libcurl4 - 8.16.0-r1\nlibnghttp2-14 - 1.70.0-r1\nmkf2fs - 1.17.0-r2\n"
+        "nsd-control - 4.6.1-r1\nppp - 2.5.3-r2\nppp-mod-pppoe - 2.5.3-r2\n",
         encoding="utf-8",
     )
     (tmp_path / "packageinfo").write_text(PACKAGEINFO, encoding="utf-8")
@@ -329,8 +357,10 @@ def test_image_packages_map_to_their_build_logs(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines() == [
         "curl\tpackage/feeds/packages/curl",
+        "f2fs-tools\tpackage/utils/f2fs-tools/default",
         "libbpf\tpackage/libs/libbpf",
         "nghttp2\tpackage/feeds/packages/nghttp2",
+        "nsd\tpackage/feeds/packages/nsd/ssl",
         "ppp\tpackage/network/services/ppp/default",
     ]
 

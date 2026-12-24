@@ -108,7 +108,7 @@ Patch: `patches/openwrt/0011-build-name-prepared-stamps-after-content-and-target
 
 Problem: the prepared stamps of packages and of the kernel are named after a hash of their files, which covers the files' modification times unless `CONFIG_AUTOREMOVE` is set. Another checkout of the same sources gives every file a new time, and with it every stamp a new name: a host package built in one checkout is prepared and built again in the other. And no stamp names the flags the packages are compiled with: changing `CONFIG_TARGET_OPTIMIZATION` or `CONFIG_EXTRA_OPTIMIZATION` rebuilds nothing, and every package keeps its objects of the old flags.
 
-Why it matters here: CI's host job packs Go's and Rust's host builds with their stamps, and each firmware job unpacks them into a fresh checkout (build-acceleration D4); with times in the stamps' names, every firmware job would build Rust again, for hours. And toolchain-o3 changes the target's flags, which the packages of a tree's earlier builds would otherwise keep.
+Why it matters here: CI's host job packs Go's host build with its stamps, and each firmware job unpacks it into a fresh checkout (build-acceleration D4); with times in the stamps' names, every firmware job would build Go again. And toolchain-o3 changes the target's flags, which the packages of a tree's earlier builds would otherwise keep.
 
 What the patch does: the prepared stamps of packages (`PKG_FILES_MD5`) and of the kernel always hash content, as `CONFIG_AUTOREMOVE` builds already do. A host build's `rdep` looks only for files newer than its stamp, so an edit, or a touch to force a rebuild, still rebuilds, and a checkout of the same content does not. A target package and the kernel still prepare again when a file's time changes, as their `rdep` under `CONFIG_AUTOREBUILD` also compares a list of the files' times (`.dep_files`); the patch leaves that as it is, and a build with nothing changed keeps their times instead (`scripts/patch.sh` moves the tree in one checkout). Each target package's prepared stamp also hashes the symbols of the optimization flags `TARGET_CFLAGS` starts with (`TARGET_FLAGS_DEPENDS` in `rules.mk`: `CONFIG_TARGET_OPTIMIZATION`, `CONFIG_DEBUG`, `CONFIG_EXTRA_OPTIMIZATION`), so a package prepared with other flags is prepared, and so built, anew. A configured stamp would not do: configuring again keeps the build directory, and with it most of a package's objects. The kernel needs no such stamp, as Kbuild compares every object's command line.
 
@@ -132,7 +132,7 @@ Patch: `patches/openwrt/0013-download-depend-on-a-package-s-source-only-being-th
 
 Problem: a package's prepared stamp depends on every file the package downloads (`DOWNLOAD_RDEP` in `include/download.mk`), by modification time. A download that lands after the stamp, in a fresh download directory or in a tree whose build directories a cache restored, makes make prepare the package again, although the file is the one the package's hash names.
 
-Why it matters here: CI's firmware jobs restore the toolchain, whose stamps include the host builds of Go and Rust, before `make download` runs. On 2026-10-04 main's first run after its download cache was gone (run 37220393208) downloaded Go's and Rust's sources after the restore, built both host toolchains again in each board's job, and failed the check that a board's build compiles no part of the toolchain.
+Why it matters here: CI's firmware jobs restore the toolchain, whose stamps include Go's host build, before `make download` runs. On 2026-10-04 main's first run after its download cache was gone (run 37220393208) downloaded Go's and Rust's sources after the restore, built both host toolchains again in each board's job, and failed the check that a board's build compiles no part of the toolchain.
 
 What the patch does: the download becomes an order-only prerequisite of the stamps. The stamp's name covers the package's files, its Makefile among them, which names each download and its hash, so another source still gets another stamp; and a missing download is still fetched before the package is prepared.
 
@@ -394,22 +394,21 @@ Verification log: the network/qos test "Ingress shaping on a device with a long 
 
 ### toolchain: rebuilt with its targets when its inputs change
 
-Patch: `patches/openwrt/0038-toolchain-rebuild-it-and-its-targets-when-its-inputs.patch`, for openwrt/openwrt (patch 0009, folded into it on 2026-11-21, fixed its check's race: patch-hygiene D2).
+Patch: `patches/openwrt/0038-toolchain-rebuild-it-and-its-targets-when-its-inputs.patch`, for openwrt/openwrt.
 
-Problem: the toolchain components name their prepared stamps without their content, so a component is built again only once its build directory is gone. Only buildbot mode cleans up: it removes the toolchain when `toolchain_hash`, the hash of the files under `toolchain/`, changes, and `check-toolchain-clean.sh` runs `make targetclean` when the GCC version or `toolchain/build_version` does. Outside buildbot mode, a changed toolchain patch leaves the old toolchain in place. No mode covers the generic kernel patches, from which the toolchain's kernel headers come. The cleanup also reaches only the configuration at hand: other target directories built with the same toolchain keep objects of the old one. And buildbot mode's check races: every make that reads the top-level Makefile runs it while `tmp/.build` is newer than the stamp, which each make touches, and under `-j` world starts several at once (those for `package/cleanup` and `target/compile`); each wrote the hash to the same file, `tmp/.ver_check`, before comparing that file with the stamp, so one that read the file another had just truncated saw a different hash, deleted the toolchain with the build and staging directories, and the build failed for want of a compiler ("Could not find compiler").
+Problem: the toolchain components name their prepared stamps without their content, so a component is built again only once its build directory is gone. Only buildbot mode cleans up: it removes the toolchain when `toolchain_hash`, the hash of the files under `toolchain/`, changes, and `check-toolchain-clean.sh` runs `make targetclean` when the GCC version or `toolchain/build_version` does. Outside buildbot mode, a changed toolchain patch leaves the old toolchain in place. No mode covers the generic kernel patches, from which the toolchain's kernel headers come. The cleanup also reaches only the configuration at hand: other target directories built with the same toolchain keep objects of the old one.
 
-Why it matters here: patch 0020 added a GCC patch, and `just toolchain-build dev` in an existing tree did not rebuild GCC. Every board builds in directories of its own on the one board-neutral toolchain (board-model D2), so cleaning the configuration at hand would leave the other board's packages compiled by the old toolchain (`build-integrity` D1, D2). The release profile builds in buildbot mode on a toolchain unpacked from the cache, whose stamp is older than `tmp/.build` from the first make on: the race lost a CI run's R4S firmware job (run 36736937629), while the R6S's, on the same toolchain, got through.
+Why it matters here: patch 0020 added a GCC patch, and `just toolchain-build dev` in an existing tree did not rebuild GCC. Every board builds in directories of its own on the one board-neutral toolchain (board-model D2), so cleaning the configuration at hand would leave the other board's packages compiled by the old toolchain (`build-integrity` D1, D2).
 
 What the patch does:
 - `.ver_check` holds upstream's `toolchain_hash`, the one GCC's version string carries, and a hash of the generic kernel files of the configured kernel version, taken by the same function (`toolchain_files_hash`, upstream's hash made one of paths): the kernel version file, the backport, pending and hack directories, and the files directories, as `include/target.mk` picks them. GCC's version string keeps upstream's hash of `toolchain/` alone. A toolchain built from other files is removed with its build directory, to be built anew as a whole: its three GCC passes share one source tree, so rebuilding a component alone would leave the toolchain partly old. A hash of `toolchain/` that cannot be taken, as without `mkhash`, stops the build, instead of comparing unequal and removing the toolchain.
 - Each target build directory records the toolchain it was built with, by directory name and content (`$(BUILD_DIR)/.toolchain`). When that is not the toolchain at hand, the build and staging directories are removed, so a change of the GCC version or the C library, which builds a toolchain in another directory, cleans the target too.
-- Each make compares the hash it holds with the stamp itself, writing no file first, so concurrent checks share none.
-- Both checks run where buildbot mode's ran: every make that reads the top-level Makefile remakes the `info.mk` it includes before building anything, so the first make of a build decides, before world starts any other. They run in every mode.
+- Both checks run where buildbot mode's ran, and under its lock: every make that reads the top-level Makefile remakes the `info.mk` it includes before building anything, so the first make of a build decides, before world starts any other. They run in every mode.
 - `toolchain/build_version` is a file of `toolchain/`, so bumping it still rebuilds. `check-toolchain-clean.sh`, `toolchain_rebuild_check` and `.toolchain_build_ver` go.
 
 The first make after the patch rebuilds the toolchain and each target once, as none has the new records yet; so did the first after upstream's hash replaced the content hash the patch had taken itself (`find_md5_reproducible`), on 2026-10-26.
 
-Verification log: 2026-10-01, for the race: eight makes started a millisecond apart deleted the toolchain in 38 of 40 rounds with the upstream check and in none with the fixed one. `tests/build/test_boards.py` runs the patched check on a stand-in tree: "Keep each board's build with its toolchain" for the target records, "Keep the toolchain in buildbot mode" and "Check the version from parallel makes" for the toolchain's.
+Verification log: `tests/build/boards` runs the patched check on a stand-in tree: "Keep each board's build with its toolchain" for the target records, "Keep the toolchain in buildbot mode" and "Check the version from parallel makes" for the toolchain's.
 
 2026-10-12, on the VM with the dev profile: the first `just build r4s dev` after the patch found a toolchain whose record named a git commit, built it anew as a whole, Rust's host toolchain with it, and built the R4S anew. A second `just build r4s dev` compiled nothing: its time report held only the kernel's two forced passes (41 s), and ccache saw no cacheable call. `just build r6s dev` then kept the toolchain and built the R6S anew, as its build directory had no record yet.
 
@@ -612,7 +611,7 @@ Problem: dropbear's sessions are its children, in its instance's cgroup, and pro
 
 Why it matters here: the configuration push turns password logins off over SSH (ops/config-push, the skeleton's `dropbear.uci.tmpl`), and the reload it brings ended the push's own session before the push could check dropbear and go on to the next service.
 
-What the patch does: the init script sets `keep_descendants` on dropbear's instance (patch 0058). `PKG_RELEASE` goes to 2.
+What the patch does: the init script sets `keep_descendants` on dropbear's instance (patch 0058). `PKG_RELEASE` goes to 3.
 
 Verification log: 2026-12-10, the series applies; the configuration push's suite, which turns password logins off over the push's own SSH session, is the patch's check (run 48290797563 failed there without it).
 
@@ -628,29 +627,29 @@ What the patch does: `CONFIG_USE_NO_SEMANTIC_INTERPOSITION`, off by default, bes
 
 Verification log: 2026-12-12, the R4S's dev profile built with it (on 2a2ab84): every package was prepared anew, a configured package's `CFLAGS` (libnftnl's `config.log`) and the manifest's `package_cflags` end with LTO's flags and `-fno-semantic-interposition`, and the toolchain's record and the kernel's flags have none. libucode came out 6.1 % smaller, libubox 2.3 %. GCC now inlines libmd's `SHA1Update` into `SHA1Pad`, so ucode's digest module, which links libmd's archive, warns twice in `src/sha1.c`; iproute2's `mdb_modify` and ncurses' `_nc_wgetch` no longer warn. The register has the new reviews and lost the two stale ones (quality/undefined-behavior).
 
-### ustream-ssl: the server's name checked when init ends the handshake
+### uclient: the peer named before the TLS handshake
 
-Patch: `patches/openwrt/0062-ustream-ssl-check-server_name-when-no-peer-name-is-s.patch` (adds the ustream-ssl patch `package/libs/ustream-ssl/patches/100-ustream-openssl-check-server_name-when-no-peer-name-is-set.patch`), for ustream-ssl and openwrt/openwrt.
+Patch: `patches/openwrt/0062-uclient-name-the-peer-before-the-TLS-handshake.patch` (adds the uclient patch `package/libs/uclient/patches/100-uclient-http-name-the-peer-before-the-handshake.patch`), for uclient and openwrt/openwrt.
 
-Problem: a ustream-ssl client names the server before `ustream_ssl_init` (`server_name`, its SNI) and the peer whose certificate it checks only after it (`set_peer_cn`), which needs the session that init creates; init already runs the handshake's first step. When the server's whole answer is in before the client reads it, that step completes the handshake, and the OpenSSL backend checks the certificate against no name: `valid_cn` stays false, and uclient, which reads it as the handshake ends, fails the request before sending it ("Failed to send request"). The mbedTLS backend checks `server_name` during the handshake and has no such window.
+Problem: uclient names the server for its SNI before `init_fd`, but the peer whose certificate ustream-ssl checks (`set_peer_cn`) only after it, and `init_fd` already runs the handshake's first step. When the server's whole answer is in before the client reads it, that step completes the handshake, and the OpenSSL backend checks the certificate against no name: `valid_cn` stays false, and uclient, which reads it as the handshake ends, fails the request before sending it ("Failed to send request"). Until ustream-ssl caa2501 a client could not name the peer any earlier, as the name was set on the session that init creates; since then the name waits for the session.
 
 Why it matters here: uclient-fetch and the release sync's fetch, through uclient, speak TLS with ustream-ssl's OpenSSL backend since key-exchange D1. A router held up between its hello and its read, as under load, lost a request that way, and the emulated router, slower than the emulated internet's servers, lost every one whose answer came in time (firmware/key-exchange, "A server that takes ML-KEM alone").
 
-What the patch does: the OpenSSL backend checks the certificate against `server_name` while no peer name is set, as the mbedTLS backend does. A name set with `set_peer_cn` still wins, and a client that names neither still gets `valid_cn` false. `PKG_RELEASE` goes to 2.
+What the patch does: uclient calls `set_peer_cn` before `init_fd`. `PKG_RELEASE` goes to 3.
 
-Verification log: 2026-12-13, uclient (bdfafcd), ustream-ssl (99f1c0d) and libubox at OpenWrt's pins, built against OpenSSL 3.5.9 on the host, fetching from `openssl s_server -groups X25519MLKEM768` with a client that sleeps after each write to its socket (an `LD_PRELOAD` stand-in for the emulated router): without the patch "Failed to send request" every time, as on the R6S in run 49119737738; with it the handshake completes and the page arrives, and a host name the certificate does not name is still refused, slowed or not.
+Verification log: 2026-12-24, uclient (33d346a), ustream-ssl (56be6cb) and libubox at OpenWrt's pins, built against OpenSSL 3.5.9 on the host, fetching from `openssl s_server -groups X25519MLKEM768` with a client that sleeps after each write to its socket (an `LD_PRELOAD` stand-in for the emulated router): without the patch "Failed to send request" every time, as on the R6S in run 49119737738; with it the page arrives, and a host name the certificate does not name is refused, slowed or not.
 
 ### ustream-ssl: an EOF without close_notify ends the stream
 
-Patch: `patches/openwrt/0063-ustream-ssl-an-EOF-without-close_notify-ends-the-str.patch` (adds the ustream-ssl patch `package/libs/ustream-ssl/patches/101-ustream-openssl-an-EOF-without-close_notify-ends-the-stream.patch`), for ustream-ssl and openwrt/openwrt.
+Patch: `patches/openwrt/0063-ustream-ssl-an-EOF-without-close_notify-ends-the-str.patch` (adds the ustream-ssl patch `package/libs/ustream-ssl/patches/100-ustream-openssl-an-EOF-without-close_notify-ends-the-stream.patch`), for ustream-ssl and openwrt/openwrt.
 
 Problem: since OpenSSL 3.0, a peer that closes the connection without a `close_notify` alert makes `SSL_read` fail, where OpenSSL 1.1 returned 0; the mbedTLS backend ends the stream there. With the OpenSSL backend, uclient reports a connection error after a whole body, as from a server that closes right after a response with a `Content-Length`: the error comes before uclient reports the body's end, and takes its place.
 
 Why it matters here: the release sync fetches through uclient (`orbyt-sync`'s `fetch`), with ustream-ssl's OpenSSL backend since key-exchange D1, and the downloads from a server that closes so, as the emulated internet's Releases stand-in does, failed whenever the close came in with the body's end (release/device-sync, run 49119737738: "downloading ... failed").
 
-What the patch does: the OpenSSL backend sets `SSL_OP_IGNORE_UNEXPECTED_EOF` where OpenSSL has it, so that such an EOF ends the stream. A cut body is still told by its framing: uclient fails a body shorter than its `Content-Length` or its chunks. `PKG_RELEASE` goes to 3.
+What the patch does: the OpenSSL backend sets `SSL_OP_IGNORE_UNEXPECTED_EOF` where OpenSSL has it, so that such an EOF ends the stream. A cut body is still told by its framing: uclient fails a body shorter than its `Content-Length` or its chunks. `PKG_RELEASE` goes to 2.
 
-Verification log: 2026-12-13, with the same host build as patch 0062's and the tests' HTTPS server (`orbyt_tests.sandbox.pki.serve_https`), which closes without `close_notify`: without the patch uclient-fetch printed the whole body, then "Connection error: Connection failed" and exited 4; with it "Download completed" and 0, slowed or not, and a body cut short of its `Content-Length` still ends in "Connection reset prematurely" and 4.
+Verification log: 2026-12-24, with the same host build as patch 0062's, from a server that closes without `close_notify`: without the patch uclient-fetch prints the whole body, then "Connection error: Connection failed", and exits 4; with it "Download completed" and 0, slowed or not, and a body cut short of its `Content-Length` still ends in "Connection reset prematurely" and 4.
 
 ### ubox: the log's readers respawned
 
@@ -724,17 +723,43 @@ What the patch does: the byte is shifted as an `unsigned` and the result convert
 
 Verification log: 2026-12-14, ncurses at OpenWrt's pin (snapshot 20260801) built natively by GCC 15.3 with `-fsanitize=undefined -fsanitize-trap=undefined`, wide and with extended colors, as OpenWrt configures it: without the patch tic died installing the terminal database, and `tput -T xterm-256color colors` died; with it tic installed the database, tput printed 256 colors and 65536 pairs, and `infocmp -x -1` of xterm-256color, xterm, linux, screen-256color, tmux-256color and vt100 printed what an uninstrumented build prints. The `ubsan` run 49257900639 named the function, `convert_32bits+0xac`.
 
-### dnsmasq: a reload that restarts an instance succeeds
+### rust: target links with the sanitizers their C is compiled with
 
-Patch: `patches/openwrt/0072-dnsmasq-a-reload-that-restarts-an-instance-succeeds.patch` (`PKG_RELEASE` goes to 22), for openwrt/openwrt. Upstream has the same change under review as openwrt/openwrt#27478, not this project's; the patch goes when either lands.
+Patch: `patches/openwrt/0073-rust-link-target-artifacts-with-their-C-s-sanitizers.patch`, for openwrt/openwrt.
 
-Problem: since openwrt 73fb6cc (2026-12-04), `reload_service()` in dnsmasq's init script ends with a loop that sends SIGHUP only to the instances whose configuration the reload left as it was, as `[ same ] && procd_send_signal ...`. For an instance whose configuration changed, which procd restarts instead, the test is false, and when that instance is the last one the loop sees, its false test is the status of the loop, of the function and of the init script: `/etc/init.d/dnsmasq reload` exits 1, with nothing on stderr, after any change to the configuration of a single instance, although the reload did what it should.
+Problem: a crate that builds C, as libsqlite3-sys and aws-lc-sys do with cc-rs, compiles it with `TARGET_CFLAGS`, and the C links into the target artifact through the target's compiler. OpenWrt's package build gives a link the sanitizer options of `TARGET_CFLAGS` (`TARGET_LDFLAGS`, patch 0017), but a Rust package's link takes only the `-z` options of `TARGET_LDFLAGS`.
 
-Why it matters here: the router has one instance, so every reload after a change reports a failure. The tests let the emulated internet past dnsmasq's rebind protection that way, and the first tested build of the bump of 2026-12-14 failed there the upgrade drills of both boards ("Drill passes", release/upstream-bump), and tests of every other suite but boot and upgrade at their setup; any script that checks the reload's status, an operator's as well, takes the reload for failed.
+Why it matters here: in the `ubsan` profile, honk-core, which links SQLite and aws-lc under LTO, failed to link: the link expanded their checks without `-fsanitize-trap`, as calls into libubsan, which the musl toolchain does not have.
 
-What the patch does: the loop tests with `if`, so that an instance left alone is no failure. The signals sent are the same.
+What the patch does: `rust-values.mk` passes the sanitizer options of `TARGET_LDFLAGS` to the target's link as well. A build without sanitizers is unchanged.
 
-Verification log: 2026-12-16, the loop of `reload_service()` alone, in BusyBox 1.37's ash with stand-ins for `instance_sum` and `procd_send_signal`: for one instance whose configuration changed, the loop as it was exits 1 and the patched one 0; for one whose configuration stayed, both send the signal and exit 0; for none, both exit 0.
+Verification log: 2026-11-22, on the VM, on the packages feed's Rust of the time: the R4S's whole `ubsan` build stopped at honk-core's link, with undefined `__ubsan_handle_*` referenced thousands of times from SQLite and aws-lc; on 2026-11-23, with the same options passed, it passed, with no call into a runtime in the root filesystem (the build's own check).
+
+2026-12-24, on OpenWrt's `rust-values.mk`: with the `ubsan` profile's options, honk's link gets `-fsanitize=undefined -fsanitize-trap=undefined`; without them, neither.
+
+### rust: target crates compiled as the target's C, for its level and CPU
+
+Patch: `patches/openwrt/0074-rust-compile-target-crates-at-the-C-s-level-and-CPU.patch`, for openwrt/openwrt.
+
+Problem: OpenWrt compiles every target crate, and the standard library, at `opt-level=z`, whatever the configuration's optimization flags say, and its environment variable overrides the crate's own release profile; it names no CPU, so rustc compiles for the architecture's baseline. It also drops the places a panic names and most of what `{:?}` prints, for size. A build that compiles its C at `-O3` for its board's cores (`-mcpu=cortex-a72.cortex-a53+crypto`) gets Rust binaries optimized for size, for any core.
+
+Why it matters here: honk carries every proxied connection, and would be built for size against its own profile's `s`; einat, netavark and aardvark-dns the same (firmware/toolchain, "Rust packages compiled as the C packages"). honk's log is also where a panic of its is read.
+
+What the patch does: the opt-level is the last `-O` of `CONFIG_TARGET_OPTIMIZATION` and `CONFIG_EXTRA_OPTIMIZATION`, by rustc's name: 0 to 3 as they are, 3 for `-Ofast`, 1 for `-Og` and `-O`, z for `-Os`, `-Oz` and no level at all, so that the default configuration builds as before. On aarch64, `-Ctarget-cpu` is the last `-mcpu`'s core, the LITTLE one of a big.LITTLE pair, which LLVM does not name, which GCC schedules for too and whose instructions the big core runs; GCC's feature modifiers become target features of their names, crypto being aes and sha2, and `generic` adds nothing. The options that give up what a program prints go with z alone.
+
+Verification log: 2026-12-24, the derivation evaluated for nine sets of flags: `-Os ... -O3 -mcpu=cortex-a72.cortex-a53+crypto` gives level 3, `-Ctarget-cpu=cortex-a53` and the features aes and sha2; upstream's default gives z and no CPU. With the R4S's configuration, honk's build and the standard library's hand cargo the same; with the R6S's, `cortex-a55`.
+
+### rust: an option to unwind on a panic
+
+Patch: `patches/openwrt/0075-rust-add-an-option-to-unwind-on-panic.patch`, for openwrt/openwrt.
+
+Problem: OpenWrt builds its Rust packages and the standard library to abort on a panic unless `CONFIG_DEBUG` is set, which adds debug information and changes the C packages' flags with it. A program written for Rust's default, unwinding, loses what it does with a panic: one that catches it at a connection's edge goes down whole.
+
+Why it matters here: honk catches a panic at a connection's edge (`catch_unwind`), so that a fault in one connection ends that one; aborting would end the proxy with every connection it carries.
+
+What the patch does: `CONFIG_RUST_PANIC_UNWIND`, which builds the packages and the standard library to unwind, with their unwind tables. It is off by default, but with `CONFIG_DEBUG`, which unwinds as before.
+
+Verification log: 2026-12-24, with `config/toolchain.seed`, honk's build and the standard library's hand cargo `panic=unwind`, and without the option `abort`, as upstream.
 
 ## The packages series
 
@@ -814,69 +839,9 @@ Problem: netavark starts aardvark-dns, the DNS server of a network with DNS enab
 
 Why it matters here: podman's default network, which orbyt-containers' Pods join, has DNS enabled. `orbyt-containers apply` runs as a procd instance that ends once its Pods run. On the R4S, aardvark-dns ran in `/services/orbyt-sync/instance1`, when the release sync still fetched in a container (until honk-router-traffic), and was gone once orbyt-sync had ended; stopping the app Pod then failed (2026-10-26). The Pods' own service leaves it behind the same way.
 
-What the patch does: on the cgroup v2 hierarchy, a rootful netavark without systemd has aardvark-dns join a cgroup of its own, `/sys/fs/cgroup/aardvark-dns`, made when it is missing, between fork and exec, so that the daemon it forks runs there too. podman moves conmon and the containers into `libpod_parent` the same way. A rootless netavark has no say over the hierarchy and leaves aardvark-dns where it is. `PKG_RELEASE` goes to 2.
+What the patch does: on the cgroup v2 hierarchy, a rootful netavark without systemd has aardvark-dns join a cgroup of its own, `/sys/fs/cgroup/aardvark-dns`, made when it is missing, between fork and exec, so that the daemon it forks runs there too. podman moves conmon and the containers into `libpod_parent` the same way. A rootless netavark has no say over the hierarchy and leaves aardvark-dns where it is. `PKG_RELEASE` goes to 3.
 
 Verification log: without the patch, on the R4S, aardvark-dns ran in `/services/orbyt-sync/instance1`, was gone with orbyt-sync, and stopping the app Pod failed as above. With it, the services/containers tests passed on the R4S, "A service's container ended" among them (device-integrity): after orbyt-sync ended, the app Pod stopped and started again, and aardvark-dns answered its name (2026-10-26). Since honk-router-traffic the release sync runs no container, and the test's service is the Pods' own ("The Pods' service ended").
-
-### rust: 1.100.1
-
-Patch: `patches/packages/0011-rust-update-to-1.100.1.patch`, for openwrt/packages.
-
-Problem: openwrt/packages, at its pin of 2026-12-02, builds Rust 1.96.1; the stable release is 1.100.1, released on 2026-11-25.
-
-Why it matters here: honk (honk-datapath) depends on Aya 0.16, whose crates require rustc 1.98.0; with 1.96.1, cargo refuses to build them. honk v0.1.0-beta.7 is built upstream with Rust 1.100 (its `rust-toolchain.toml`).
-
-What the patch does: `PKG_VERSION` and `PKG_HASH` of rustc 1.100.1's source, which bundles LLVM 23.1.5. Rust's bootstrap manifest moved, so the xz2 patch (`0001-Update-xz2-and-use-it-static.patch`) is refreshed on it; the AtomicExpand patch applies as it is.
-
-Verification log: 2026-11-13, at 1.99.1: the R4S tree builds rust/host and with it honk-core (Aya 0.16) and its eBPF object, and the network and services suites pass on the image (58 and 42 tests).
-
-### rust: the LLVM rustc links, installed for host tools
-
-Patch: `patches/packages/0012-rust-install-rustc-s-LLVM-for-host-tools-that-link-i.patch`, for openwrt/packages.
-
-Problem: rust/host builds LLVM for rustc and keeps it to itself. A host tool that works on rustc's LLVM bitcode needs an LLVM that reads it: the same version, or a newer one.
-
-Why it matters here: bpf-linker links honk's eBPF programs, which rustc emits as bitcode. The host's other LLVM (`nix/build-tools.nix`, for C BPF objects) follows nixpkgs, not Rust, and one older than rustc's cannot read rustc's bitcode.
-
-What the patch does: rust/host's dist adds Rust's `rust-dev` component, its LLVM with `llvm-config`, libraries and headers, and installs it under a prefix of its own, `RUST_LLVM_PREFIX` (`rust-values.mk`, `$(STAGING_DIR_HOSTPKG)/lib/llvm-rust`), so that `llvm-config` stays off other packages' PATH, where configure scripts would find it and link LLVM.
-
-Verification log: 2026-11-13, in the R4S tree bpf-linker/host builds against `lib/llvm-rust` and links honk's eBPF object, whose programs the image's honk attaches (the transparent-proxy tests).
-
-### rust: host artifacts linked with the host compiler
-
-Patch: `patches/packages/0013-rust-link-host-artifacts-with-the-host-compiler.patch`, for openwrt/packages.
-
-Problem: `rust-values.mk` names the linker of the target triple (`CARGO_TARGET_<TRIPLE>_LINKER`) but none for the host's, so host artifacts (host packages, build scripts and procedural macros) link with rustc's default `cc`, or with whatever a crate's own `.cargo/config.toml` names for its development.
-
-Why it matters here: bpf-linker's `.cargo/config.toml` asks for `clang` on Linux; the build environment's clang does not know the host GCC, finds neither `crtbeginS.o` nor `libgcc`, and bpf-linker/host fails to link its first build script.
-
-What the patch does: `CARGO_HOST_LINKER`, the host triple's linker set to `HOSTCC_NOCACHE`, in the variables of host builds (`CARGO_HOST_CONFIG_VARS`) and of target builds (`CARGO_PKG_CONFIG_VARS`), before the target's own. A setting named for the triple takes precedence over one a crate sets for a `cfg()`.
-
-Verification log: 2026-11-13, bpf-linker/host's build scripts link with the host compiler in the R4S tree, and the image builds.
-
-### rust: LLVM built through ccache
-
-Patch: `patches/packages/0016-rust-build-LLVM-through-ccache-when-the-build-uses-i.patch`, for openwrt/packages.
-
-Problem: with `CONFIG_CCACHE`, the build's C and C++ go through ccache, but rust/host's LLVM, most of the host toolchain's build time, did not: a host toolchain built again, as after a change of its flags, compiled all of LLVM again.
-
-Why it matters here: CI's host stage builds the Rust host toolchain whenever its key changes, and a local tree builds it anew after a new host environment (nixpkgs-2605 D4).
-
-What the patch does: with `CONFIG_CCACHE`, rustbuild gets the build's ccache (`build.ccache`) for LLVM's C++.
-
-Verification log: 2026-10-03, in the patch it was part of (packages/0002 until 2026-11-21, patch-hygiene D2): the host stage's compiler cache report counts LLVM's objects. 2026-11-21: the split series gives the tree the one patch did.
-
-### rust: target links with the sanitizers their C is compiled with
-
-Patch: `patches/packages/0018-rust-link-target-artifacts-with-their-C-s-sanitizers.patch`, for openwrt/packages.
-
-Problem: a crate that builds C, as libsqlite3-sys and aws-lc-sys do with cc-rs, compiles it with `TARGET_CFLAGS`, and the C links into the target artifact through the target's compiler. OpenWrt's package build gives a link the sanitizer options of `TARGET_CFLAGS` (`TARGET_LDFLAGS`, patch 0017 of the openwrt series), but a Rust package's link takes only `RUSTFLAGS`.
-
-Why it matters here: in the `ubsan` profile, honk-core, which links SQLite and aws-lc under LTO, failed to link: the link expanded their checks without `-fsanitize-trap`, as calls into libubsan, which the musl toolchain does not have. The profile had not been built since honk joined the image.
-
-What the patch does: `rust-values.mk` passes the sanitizer options of `TARGET_CFLAGS` to the target's link as link arguments. A build without sanitizers is unchanged.
-
-Verification log: 2026-11-22, on the VM: the R4S's whole `ubsan` build stopped at honk-core's link, with undefined `__ubsan_handle_*` referenced thousands of times from SQLite and aws-lc. 2026-11-23, at f8c6710, with the patch: the whole build passed, honk-core among it, with no call into a runtime in the root filesystem (the build's own check); the dev profile's Rust packages are the ones before the patch.
 
 ### ddns-scripts: the password off awk's and sed's command lines
 
@@ -886,7 +851,7 @@ Problem: the updater's functions put a service's password among a process's argu
 
 Why it matters here: the Cloudflare API token that updates the WAN's records may edit the zone's DNS, and services/dynamic-dns requires that it appear in no process's arguments (dynamic-dns D4).
 
-What the patch does: `urlencode` gives awk the string in its environment (`ENVIRON`), which only root can read, and the same awk masks the password in a log line, replacing it as it is written. A password with a backslash is thereby encoded as it is, where `-v` interpreted escapes, and one with a character special to `sed` is masked. `PKG_RELEASE` goes to 6.
+What the patch does: `urlencode` gives awk the string in its environment (`ENVIRON`), which only root can read, and the same awk masks the password in a log line, replacing it as it is written. A password with a backslash is thereby encoded as it is, where `-v` interpreted escapes, and one with a character special to `sed` is masked. `PKG_RELEASE` goes to 7.
 
 Verification log: 2026-11-28, on the emulated R4S, awk and sed recording their arguments through an update (`tests/services/test_dynamic_dns.py`, "No process's arguments"): before the patch awk's arguments held the token, as `-v str=<token>`.
 
@@ -898,7 +863,7 @@ Problem: the Cloudflare provider puts the API token, or the account's e-mail add
 
 Why it matters here: as for patch 0019: the token must be in no process's arguments (dynamic-dns D5).
 
-What the patch does: before each request the provider writes the headers to `<run directory>/<section>.hdr`, readable by root alone, cURL reads them from it (`--header @file`, cURL 7.55), and the provider removes the file after the request. The command line it logs names the file. An updater killed during a request leaves the file, root's alone on the run directory's tmpfs, until its next request writes it anew. `PKG_RELEASE` goes to 7.
+What the patch does: before each request the provider writes the headers to `<run directory>/<section>.hdr`, readable by root alone, cURL reads them from it (`--header @file`, cURL 7.55), and the provider removes the file after the request. The command line it logs names the file. An updater killed during a request leaves the file, root's alone on the run directory's tmpfs, until its next request writes it anew. `PKG_RELEASE` goes to 8.
 
 Verification log: 2026-11-28, on the emulated R4S, the stand-in for Cloudflare's API holding its answer (the same test): before the patch cURL's command line held the token while the request waited.
 
@@ -1030,7 +995,7 @@ Problem: an updater checks its record as it starts and then sleeps for its check
 
 Why it matters here: a redial takes a few seconds from the WAN's going down to its coming up, and the IPv6 interface, an alias on the WAN's device, goes down first: the WAN's `ifdown` waits behind the scripts of that event, the firewall's reload, the accounting's and the port mapper's among them. On a slow or busy router they take longer than the redial. The release verification of 2026-11-30 (build 46311665624) failed on the R4S that way: a minute after a redial the A record held the old address (dynamic-dns-ifup).
 
-What the patch does: on `ifup` the script stops the service's updater, sleeps a second and starts it, the sequence it already had for an `ifupdate` with new addresses, which now takes the same path; the pause is for the updater that ends, whose exit handler removes the section's data files. Where no updater runs, the stop does nothing. `PKG_RELEASE` goes to 8. The cost is a second in netifd's hotplug queue for each service at its interface's `ifup`.
+What the patch does: on `ifup` the script stops the service's updater, sleeps a second and starts it, the sequence it already had for an `ifupdate` with new addresses, which now takes the same path; the pause is for the updater that ends, whose exit handler removes the section's data files. Where no updater runs, the stop does nothing. `PKG_RELEASE` goes to 9. The cost is a second in netifd's hotplug queue for each service at its interface's `ifup`.
 
 Verification log: 2026-11-30, on the emulated R4S, before the patch. On four loaded cores, as a slow CI runner has them, the WAN came up at 03:10:50 after a redial; 72 s later the A service's log ended at the wait it began before the redial, with no stop and no start, while the AAAA service's log held its stop at 03:10:56 and its start at 03:11:38. Unloaded, with the script run for `ifup` of `wan` alone and the A record on another address (`tests/services/test_dynamic_dns.py`, `test_an_ifup_alone_has_the_record_checked`), the record was not written and the A service's log showed no stop and no start. With the patch, the same day: the services suite and the reviewed-warnings register's tests passed on the R4S (86 passed, 2 skipped), the dynamic DNS module and the register's on the R6S (16 passed, 2 skipped), 49 warnings of the register's kinds in each build, as before. On the four loaded cores the module passed twice (11 passed); in the run whose logs were read from the router, the WAN came up at 05:51:30, the A service's updater was stopped at 05:51:54 and started at 05:52:01, and the record held the new address at 05:52:44, 74 s after the WAN came up.
 
@@ -1045,18 +1010,6 @@ Why it matters here: network/port-mapping keeps a host off the ports below 1024 
 What the patch does: a pinhole to an internal port below 1024, a wildcard 0 among them, is refused with `NOT_AUTHORIZED`, before an existing one is looked up, as `AddPinhole` refuses it. Ports from 1024 up are opened as before; IPv4 mappings are unchanged. `PKG_RELEASE` goes to 4.
 
 Verification log: 2026-12-09, in the cloud, whose kernel has no IPv6, so no daemon ran there: miniupnpd 2.3.11's source (the release tarball, `PKG_HASH` matched), configured with the package's options, defines `ENABLE_PCP`, `ENABLE_IPV6` and so `ENABLE_UPNPPINHOLE`, and the patched `pcpserver.c` compiles with `-Wall -Wextra` and no warning. On the image: "A low port by PCP", which CI run 48465544116 passed on both boards.
-
-### rust: target crates compiled as the target's C, for its level and CPU
-
-Patch: `patches/packages/0040-rust-compile-target-crates-at-the-C-s-level-and-CPU.patch`, for openwrt/packages.
-
-Problem: `rust-values.mk` compiles every target crate at `opt-level=z`, whatever the configuration's optimization flags say, and its environment variable overrides the crate's own release profile; it names no CPU, so rustc compiles for the architecture's baseline. A build that compiles its C at `-O3` for its board's cores (`-mcpu=cortex-a72.cortex-a53+crypto`) gets Rust binaries optimized for size, for any core.
-
-Why it matters here: honk carries every proxied connection, and was built for size against its own profile's `s`; einat, netavark and aardvark-dns the same (firmware/toolchain, "Rust packages compiled as the C packages").
-
-What the patch does: the release profile's opt-level is the last `-O` of `TARGET_CFLAGS`, as the package sees them, by rustc's name: 0 to 3, s and z as they are, 3 for `-Ofast`, 1 for `-Og` and `-O`; flags without one keep z. `-Ctarget-cpu` is the last `-mcpu`'s core, the LITTLE one of a big.LITTLE pair, which LLVM does not name, which GCC schedules for too and whose instructions the big core runs; GCC's feature modifiers become target features of their names, crypto being aes and sha2, and `generic` adds nothing.
-
-Verification log: 2026-12-12, the series applies; the variables, evaluated with each board's `TARGET_CFLAGS`, give opt-level 3 and `-Ctarget-cpu=cortex-a53` (R4S) or `cortex-a55` (R6S) with `-Ctarget-feature=+aes,+sha2`; `-mcpu=cortex-a72+nocrypto+lse` gives `-aes,-sha2,+lse`; upstream's default `-Os` gives s. The build's rustc 1.100.1 gives `cortex-a72` the target features of `cortex-a53`, and `cortex-a76` those of `cortex-a55` and ssbs. The R4S's dev profile built with it the same day (on 2a2ab84): netavark's crates compile with `-C opt-level=3`, `-Ctarget-cpu=cortex-a53` and `-Ctarget-feature=+aes,+sha2`, the manifest records them, and every dynamic object of the image but libstdc++ packs its relative relocations (with 0039). honk-core grows from 30.2 to 42.9 MB, einat from 2.2 to 3.0, netavark from 5.2 to 7.0 (`docs/optimization.md`, Image sizes).
 
 ### golang: GOARM64 from the cores TARGET_CFLAGS compiles for
 
@@ -1153,30 +1106,6 @@ Why it matters here: podman runs the router's containers (services/containers), 
 What the patch does: catatonit's configure checks whether the compiler links a static PIE (`-static-pie`) and links catatonit so where it can, as a static program otherwise. OpenWrt's GCC links libgcc_s unless `-static` or `-static-libgcc` is given (its patch 850), and `-static-pie` is neither, so the package adds `-static-libgcc` to `TARGET_LDFLAGS`. `PKG_RELEASE` goes to 2.
 
 Verification log: 2026-12-14, in the R4S's ci build: the package patch applies without fuzz, configure finds the static PIE, and the packaged catatonit is `ET_DYN`, static-pie linked, with RELRO and `BIND_NOW`; it runs in qemu-user (`--version`), where a static PIE built the same way loads at another address on each run. Without `-static-libgcc` configure finds none, and catatonit links as before.
-
-### libseccomp: 2.6.2
-
-Patch: `patches/packages/0049-libseccomp-update-to-2.6.2.patch`, for openwrt/packages.
-
-Problem: openwrt/packages, at its pin of 2026-12-07, builds libseccomp 2.5.5, of 2023-12; upstream's release is 2.6.2. 2.6.1 and 2.6.2 fix seven security advisories, three of them filters that act otherwise than their rules say: a merged 64-bit comparison (GHSA-4q85-33p6-j5g6), wrong reloads of the accumulator (GHSA-35x7-vh54-jvqf) and a system call number compared before it is loaded (GHSA-q75f-27j4-2h7j). 2.5.5's system call table ends at Linux 6.7.
-
-Why it matters here: crun compiles each container's seccomp profile into a filter with it (services/containers), so a filter that allows what its profile denies is a gap in the containers' confinement, and the system calls the image's kernel (6.18) added since 6.7 have no number a profile's rule could name.
-
-What the patch does: `PKG_VERSION` and `PKG_HASH` of 2.6.2. The library's ABI is unchanged (`libseccomp.so.2`), and the coverage patch applies as it is.
-
-Verification log: 2026-12-14, the series applies; the tarball's hash is nixpkgs'. The R4S tree compiles it, and the library's soname is `libseccomp.so.2`.
-
-### btrfs-progs: 7.3
-
-Patch: `patches/packages/0050-btrfs-progs-update-to-7.3.patch`, for openwrt/packages. Upstream took the same update after this tree's pin (openwrt/packages 3a33dba): the patch goes at the next bump.
-
-Problem: openwrt/packages, at its pin of 2026-12-07, builds btrfs-progs 6.11, of 2024-09; upstream's release is 7.3. Since 6.11 the checker finds and repairs missing orphan items of deleted subvolumes and inode references from directory items, scrub's estimate no longer wraps, and balance's usage filter applies to ranges as documented (6.19.1).
-
-Why it matters here: the data disk (`docs/services.md`): `orbyt-data init` makes its filesystem and subvolumes with btrfs-progs, `orbyt-snap` takes and deletes the daily snapshots, and `btrfs check` is what repairs it.
-
-What the patch does: `PKG_VERSION` and `PKG_HASH` of 7.3; `PKG_RELEASE` goes to 1. The configure options the package passes are unchanged. mkfs makes the block group tree by default since 6.19, which the kernel mounts since 6.1 and which shortens a large filesystem's mount; a data disk made before keeps its features.
-
-Verification log: 2026-12-14, the series applies; the tarball's hash is nixpkgs'. The R4S tree compiles it with the package's options unchanged, against the pinned kernel's btrfs module.
 
 ### acme-common: ECDSA P-384 keys by default
 

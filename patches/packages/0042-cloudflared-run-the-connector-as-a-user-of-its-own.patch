@@ -29,13 +29,13 @@ Upstream-Status: Pending
  create mode 100644 net/cloudflared/files/cloudflared.capabilities
 
 diff --git a/net/cloudflared/Makefile b/net/cloudflared/Makefile
-index 5c3bffb..625b175 100644
+index 07f9f92..9f21f37 100644
 --- a/net/cloudflared/Makefile
 +++ b/net/cloudflared/Makefile
 @@ -6,7 +6,7 @@ include $(TOPDIR)/rules.mk
  
  PKG_NAME:=cloudflared
- PKG_VERSION:=2026.12.0
+ PKG_VERSION:=2026.12.2
 -PKG_RELEASE:=4
 +PKG_RELEASE:=5
  

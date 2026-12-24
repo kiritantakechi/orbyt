@@ -28,13 +28,13 @@ Upstream-Status: Pending
  create mode 100644 net/tailscale/files/tailscaled.capabilities
 
 diff --git a/net/tailscale/Makefile b/net/tailscale/Makefile
-index 64e241f..e122f97 100644
+index 28c5b41..8ab136f 100644
 --- a/net/tailscale/Makefile
 +++ b/net/tailscale/Makefile
 @@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
  
  PKG_NAME:=tailscale
- PKG_VERSION:=1.106.4
+ PKG_VERSION:=1.106.5
 -PKG_RELEASE:=1
 +PKG_RELEASE:=2
  

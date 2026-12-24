@@ -1,0 +1,121 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Sat, 12 Dec 2026 23:20:00 +0800
+Subject: [PATCH] rust: compile target crates at the C's level and CPU
+
+A target's C packages compile with TARGET_CFLAGS: its optimization
+level (-Os by default, CONFIG_TARGET_OPTIMIZATION and
+CONFIG_EXTRA_OPTIMIZATION may change it) and the CPU its -mcpu names,
+which a big.LITTLE board gives as a pair (cortex-a72.cortex-a53). Its
+Rust packages and libstd-rust compile at opt-level z whatever the
+configuration says, which also overrides a crate's own release profile,
+and for the architecture's baseline CPU: a build that optimizes its C
+for speed and for its cores gets Rust binaries optimized for size, for
+any core.
+
+Derive both from the two options, as GCC reads them: the opt-level from
+the last -O (0 to 3 as they are, 3 for -Ofast, 1 for -O and -Og, z for
+-Os, -Oz and no level at all) and, on aarch64, -Ctarget-cpu from the
+last -mcpu. Of a big.LITTLE pair, which LLVM does not name, it is the
+LITTLE core, which GCC schedules for too and whose instructions the big
+core runs. GCC's feature modifiers become target features of the same
+name, crypto being aes and sha2; generic adds no flag.
+
+The unstable options that give up panic locations and Debug output for
+size, and the standard library's optimize_for_size, go with opt-level
+z alone: a program built for speed keeps what it prints. The default,
+-Os, builds as before.
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ include/rust-values.mk | 49 ++++++++++++++++++++++++++++++++++--------
+ 1 file changed, 40 insertions(+), 9 deletions(-)
+
+diff --git a/include/rust-values.mk b/include/rust-values.mk
+index cfd094a..97e451d 100644
+--- a/include/rust-values.mk
++++ b/include/rust-values.mk
+@@ -254,8 +254,36 @@ else
+ 	CARGO_TARGET_$(subst -,_,$(call toupper,$(RUSTC_TARGET_ARCH)))_LINKER=$(TARGET_CC_NOCACHE)
+ endif
+ 
++# The target's crates and libstd are compiled as the configuration has its C
++# compiled, by GCC's level and, on aarch64, its CPU: the last -O and the last
++# -mcpu, as for GCC.
++RUSTC_TARGET_GCC_FLAGS:=$(TARGET_OPTIMIZATION) $(call qstrip,$(CONFIG_EXTRA_OPTIMIZATION))
++
++# 0 to 3 as they are, 3 for -Ofast, 1 for -O and -Og; -Os, -Oz and flags without
++# a level are a build for size, at z and with the size options below.
++RUSTC_TARGET_OPT_LEVEL:=$(patsubst -O%,%,$(lastword -Oz $(filter -O%,$(RUSTC_TARGET_GCC_FLAGS))))
++RUSTC_TARGET_OPT_LEVEL:=$(or \
++	$(filter 0 1 2 3,$(RUSTC_TARGET_OPT_LEVEL)), \
++	$(if $(filter s z,$(RUSTC_TARGET_OPT_LEVEL)),z), \
++	$(if $(filter fast,$(RUSTC_TARGET_OPT_LEVEL)),3,1))
++RUST_OPT_SIZE:=$(if $(CONFIG_DEBUG),,$(filter z,$(RUSTC_TARGET_OPT_LEVEL)))
++
+ ifeq ($(ARCH),aarch64)
+     RUSTC_CFLAGS:=-mno-outline-atomics
++
++    # GCC names a core (cortex-a72) or a big.LITTLE pair (cortex-a72.cortex-a53),
++    # which LLVM does not name, then feature modifiers (+crypto, +nolse). Of a
++    # pair the CPU is the LITTLE core, which GCC schedules for too, and whose
++    # instructions the big core runs. A modifier is rustc's target feature of
++    # the same name, crypto being aes and sha2.
++    RUSTC_TARGET_GCC_MCPU:=$(lastword $(filter -mcpu=%,$(RUSTC_TARGET_GCC_FLAGS)))
++    RUSTC_TARGET_GCC_MCPU:=$(subst +, +,$(patsubst -mcpu=%,%,$(RUSTC_TARGET_GCC_MCPU)))
++    RUSTC_TARGET_CPU:=$(lastword $(subst ., ,$(filter-out +%,$(RUSTC_TARGET_GCC_MCPU))))
++    RUSTC_TARGET_FEATURES:=$(patsubst +crypto,+aes +sha2,$(patsubst +nocrypto,-aes -sha2, \
++	$(filter +%,$(RUSTC_TARGET_GCC_MCPU))))
++    RUSTC_TARGET_FLAGS+= \
++	$(addprefix -Ctarget-cpu=,$(filter-out generic,$(RUSTC_TARGET_CPU))) \
++	$(addprefix -Ctarget-feature=,$(patsubst +no%,-%,$(RUSTC_TARGET_FEATURES)))
+ endif
+ 
+ ifneq ($(filter mips mipsel mips64 mips64el,$(ARCH)),)
+@@ -306,25 +334,28 @@ RUST_LIBSTD_DYNAMIC = $(or $(RUST_PREFER_DYNAMIC),$(if $(CONFIG_RUST_PREFER_DYNA
+ RUST_IMMEDIATE_ABORT:=$(if $(CONFIG_DEBUG),,$(CONFIG_RUST_PANIC_IMMEDIATE_ABORT))
+ 
+ # Size options of unstable rustc, for libstd-rust and, through
+-# scripts/rust-target-wrapper.sh, for the crates of packages. A package keeps
+-# panic locations with RUST_PKG_LOCATION_DETAIL:=1, and selects the Debug
+-# output with RUST_PKG_FMT_DEBUG:=full or none. immediate-abort applies to all
++# scripts/rust-target-wrapper.sh, for the crates of packages. A build for size
++# drops panic locations, which a package keeps with RUST_PKG_LOCATION_DETAIL:=1,
++# and shortens the Debug output, which a package selects with
++# RUST_PKG_FMT_DEBUG:=full, shallow or none. immediate-abort applies to all
+ # crates or none, std included.
+ RUST_UNSTABLE_FLAGS = $(if $(CONFIG_DEBUG),, \
+-	$(if $(filter 1,$(RUST_PKG_LOCATION_DETAIL)),,-Zlocation-detail=none) \
+-	-Zfmt-debug=$(or $(RUST_PKG_FMT_DEBUG),shallow) \
++	$(if $(RUST_OPT_SIZE), \
++		$(if $(filter 1,$(RUST_PKG_LOCATION_DETAIL)),,-Zlocation-detail=none)) \
++	$(addprefix -Zfmt-debug=,$(or $(RUST_PKG_FMT_DEBUG),$(if $(RUST_OPT_SIZE),shallow))) \
+ 	$(if $(RUST_IMMEDIATE_ABORT),-Zunstable-options -Cpanic=immediate-abort))
+ 
+ RUST_LIBSTD_FEATURES:=$(if $(RUST_IMMEDIATE_ABORT),,panic-unwind) \
+-	$(if $(CONFIG_DEBUG),,optimize_for_size)
++	$(if $(RUST_OPT_SIZE),optimize_for_size)
+ RUST_LIBSTD_FLAGS= \
+ 	-Zforce-unstable-if-unmarked \
+ 	-Ctarget-feature=-crt-static \
+ 	-Ccodegen-units=1 \
+ 	-Cembed-bitcode=yes \
+ 	$(RUSTC_TARGET_FLAGS) \
+-	$(if $(CONFIG_DEBUG),,-Cpanic=abort -Cforce-unwind-tables=no -Copt-level=z -Cstrip=debuginfo \
+-		-Zlocation-detail=none -Zfmt-debug=shallow \
++	$(if $(CONFIG_DEBUG),,-Cpanic=abort -Cforce-unwind-tables=no \
++		-Copt-level=$(RUSTC_TARGET_OPT_LEVEL) -Cstrip=debuginfo \
++		$(if $(RUST_OPT_SIZE),-Zlocation-detail=none -Zfmt-debug=shallow) \
+ 		$(if $(RUST_IMMEDIATE_ABORT),-Zunstable-options -Cpanic=immediate-abort))
+ 
+ RUST_LIBSTD_CONFIG:= \
+@@ -405,7 +436,7 @@ CARGO_PKG_CONFIG_VARS= \
+ 	CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=$(if $(CONFIG_DEBUG),true,false) \
+ 	CARGO_PROFILE_RELEASE_LTO=$(if $(CONFIG_DEBUG),false,true) \
+ 	$(RUST_TARGET_WRAPPER_VARS) \
+-	CARGO_PROFILE_RELEASE_OPT_LEVEL=$(if $(CONFIG_DEBUG),0,z) \
++	CARGO_PROFILE_RELEASE_OPT_LEVEL=$(if $(CONFIG_DEBUG),0,$(RUSTC_TARGET_OPT_LEVEL)) \
+ 	CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true \
+ 	CARGO_PROFILE_RELEASE_PANIC=$(if $(CONFIG_DEBUG),unwind,abort) \
+ 	CARGO_PROFILE_RELEASE_RPATH=false \

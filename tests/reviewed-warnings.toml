@@ -258,24 +258,6 @@ function = "check_one_cipher_ctr_reset"
 reason = "ivlen is at most 16, the largest block size of libgcrypt's ciphers, so iv[ivlen-(i+1)] stays in iv[16]; tests/basic is a build-time test, not in the image."
 reviewed = 2026-10-05
 
-# pcre2 10.49
-[[warning]]
-package = "pcre2"
-option = "-Wstringop-overflow"
-file = "src/pcre2_jit_compile.c"
-function = "fast_forward_first_n_chars"
-reason = "cvalue is the Unicode other case of a code point of a UTF-validated pattern, so it is at most 0x10FFFF and ord2utf writes at most 4 bytes, which othercase[4] holds."
-reviewed = 2026-10-05
-
-# f2fs-tools 1.16.0
-[[warning]]
-package = "f2fs-tools"
-option = "-Wmaybe-uninitialized"
-file = "segment.c"
-function = "f2fs_build_file"
-reason = "update_largest_extent keeps ext.len > 0 implying fofs and blk are set: cur_ext's fields are set together when len goes from 0 to 1, largest_ext is only a copy of such a cur_ext, and every read of fofs or blk is under len > 0."
-reviewed = 2026-10-05
-
 # podman 6.2.1, its vendored SQLite 3.53.4
 [[warning]]
 package = "podman"
@@ -285,14 +267,14 @@ function = "sqlite3ColumnSetColl"
 reason = "COLFLAG_HASTYPE is set only together with a non-NULL zCnName that holds \"name\\0type\\0\", so the second sqlite3Strlen30 never sees a NULL name; a NULL name arises only after an allocation failure, where the parser stops."
 reviewed = 2026-10-05
 
-# zsh 5.9.2
+# zsh 5.9.3
 [[warning]]
 package = "zsh"
 option = "-Wfree-nonheap-object"
 file = "hashtable.c"
 function = "emptyhisttable"
 reason = "freehistnode is never given &curline: curline's flags stay 0 and it is never hashed into histtab, the only place HIST_DUP is set."
-reviewed = 2026-10-05
+reviewed = 2026-12-24
 
 [[warning]]
 package = "zsh"
@@ -300,7 +282,7 @@ option = "-Wfree-nonheap-object"
 file = "hist.c"
 function = "histremovedups"
 reason = "histremovedups frees only ring entries flagged HIST_DUP; curline's flags are never written (static zero) and it is never hashed into histtab, the only place HIST_DUP is set."
-reviewed = 2026-10-05
+reviewed = 2026-12-24
 
 # wget 1.25.0, its gnulib
 [[warning]]
@@ -328,14 +310,14 @@ function = "libcrun_container_update"
 reason = "complete_cpu_max reads has_period and period only after parse_cpu_max returned 0, which sets has_period on every such return and period whenever has_period is true; its other returns are crun_make_error's -status - 1, negative, on which complete_cpu_max returns first."
 reviewed = 2026-12-14
 
-# procd 2026-11-03
+# procd 2026-12-14
 [[warning]]
 package = "procd"
 option = "-Warray-bounds"
 file = "uxc.c"
 function = "list_cb"
 reason = "runtime_alloc copies the container's name, blobmsg_name(cur): the flexible array member name of struct blobmsg_hdr, which GCC takes for empty once blob_data() is cast to the header, though the name lies within the attribute; the copy goes to strlen(name) + 1 bytes of calloc_a."
-reviewed = 2026-12-14
+reviewed = 2026-12-24
 
 # qosify 2026-10-15
 [[warning]]

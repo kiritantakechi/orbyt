@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Sun, 22 Nov 2026 07:40:00 +0800
+Subject: [PATCH] rust: link target artifacts with their C's sanitizers
+
+A crate that builds C, as libsqlite3-sys and aws-lc-sys do with cc-rs,
+compiles it with TARGET_CFLAGS, and the C links into the target
+artifact through the target's compiler. OpenWrt's package build gives
+a link the sanitizer options of TARGET_CFLAGS (TARGET_LDFLAGS), but a
+Rust package's link takes only RUSTFLAGS. With CONFIG_TARGET_OPTIMIZATION
+holding -fsanitize=undefined -fsanitize-trap=undefined under LTO, the
+link expanded the C's checks without -fsanitize-trap, as calls into
+libubsan, which the musl toolchain does not have, and failed: thousands
+of undefined __ubsan_handle_* in a binary linking SQLite and aws-lc.
+
+Pass the sanitizer options of TARGET_LDFLAGS to the target's link, as
+its -z options are. A build without sanitizers is unchanged.
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ include/rust-values.mk | 7 ++++---
+ 1 file changed, 4 insertions(+), 3 deletions(-)
+
+diff --git a/include/rust-values.mk b/include/rust-values.mk
+index c4b48ef..cfd094a 100644
+--- a/include/rust-values.mk
++++ b/include/rust-values.mk
+@@ -418,11 +418,12 @@ CARGO_PKG_CONFIG_VARS= \
+ 
+ CARGO_PKG_PROFILE:=release
+ 
+-# rustc drives the linker itself, without TARGET_LDFLAGS: pass the linker, and
+-# the -z options hardening.mk and package.mk set for the package.
++# rustc drives the linker itself, without TARGET_LDFLAGS: pass the linker, the
++# -z options hardening.mk and package.mk set for the package, and the sanitizers
++# of the C that a crate's build script compiles with TARGET_CFLAGS.
+ RUSTC_TARGET_LINK_ARGS = \
+ 	-Clink-arg=-fuse-ld=$(TARGET_LINKER) \
+-	$(addprefix -Clink-arg=,$(filter -z%,$(TARGET_LDFLAGS)))
++	$(addprefix -Clink-arg=,$(filter -z% -fsanitize%,$(TARGET_LDFLAGS)))
+ 
+ CARGO_RUSTFLAGS+=$(RUSTC_TARGET_LINK_ARGS)
+ 

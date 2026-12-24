@@ -21,26 +21,26 @@ Upstream-Status: Pending
  package/libs/ustream-ssl/Makefile             |  2 +-
  ...without-close_notify-ends-the-stream.patch | 35 +++++++++++++++++++
  2 files changed, 36 insertions(+), 1 deletion(-)
- create mode 100644 package/libs/ustream-ssl/patches/101-ustream-openssl-an-EOF-without-close_notify-ends-the-stream.patch
+ create mode 100644 package/libs/ustream-ssl/patches/100-ustream-openssl-an-EOF-without-close_notify-ends-the-stream.patch
 
 diff --git a/package/libs/ustream-ssl/Makefile b/package/libs/ustream-ssl/Makefile
-index 34e1c0f..a2ffb72 100644
+index 30392f7..12e5121 100644
 --- a/package/libs/ustream-ssl/Makefile
 +++ b/package/libs/ustream-ssl/Makefile
 @@ -1,7 +1,7 @@
  include $(TOPDIR)/rules.mk
  
  PKG_NAME:=ustream-ssl
--PKG_RELEASE:=2
-+PKG_RELEASE:=3
+-PKG_RELEASE:=1
++PKG_RELEASE:=2
  
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/ustream-ssl.git
-diff --git a/package/libs/ustream-ssl/patches/101-ustream-openssl-an-EOF-without-close_notify-ends-the-stream.patch b/package/libs/ustream-ssl/patches/101-ustream-openssl-an-EOF-without-close_notify-ends-the-stream.patch
+diff --git a/package/libs/ustream-ssl/patches/100-ustream-openssl-an-EOF-without-close_notify-ends-the-stream.patch b/package/libs/ustream-ssl/patches/100-ustream-openssl-an-EOF-without-close_notify-ends-the-stream.patch
 new file mode 100644
-index 0000000..6c9917f
+index 0000000..6b87955
 --- /dev/null
-+++ b/package/libs/ustream-ssl/patches/101-ustream-openssl-an-EOF-without-close_notify-ends-the-stream.patch
++++ b/package/libs/ustream-ssl/patches/100-ustream-openssl-an-EOF-without-close_notify-ends-the-stream.patch
 @@ -0,0 +1,35 @@
 +From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Mon, 14 Dec 2026 07:15:00 +0800
@@ -62,7 +62,7 @@ index 0000000..6c9917f
 +---
 +--- a/ustream-openssl.c
 ++++ b/ustream-openssl.c
-+@@ -149,6 +149,14 @@ __ustream_ssl_context_new(bool server)
++@@ -155,6 +155,14 @@ __ustream_ssl_context_new(bool server)
 + 
 + 	SSL_CTX_set_options(c, SSL_OP_NO_COMPRESSION | SSL_OP_SINGLE_ECDH_USE |
 + 			       SSL_OP_CIPHER_SERVER_PREFERENCE);
@@ -74,6 +74,6 @@ index 0000000..6c9917f
 ++	 */
 ++	SSL_CTX_set_options(c, SSL_OP_IGNORE_UNEXPECTED_EOF);
 ++#endif
-+ #if defined(SSL_CTX_set_ecdh_auto) && OPENSSL_VERSION_NUMBER < 0x10100000L
-+ 	SSL_CTX_set_ecdh_auto(c, 1);
-+ #elif OPENSSL_VERSION_NUMBER >= 0x10101000L
++ 
++ 	/* Blocked writes are buffered by the ustream core and retried from the
++ 	 * buffers instead of the original caller address. Limit the write

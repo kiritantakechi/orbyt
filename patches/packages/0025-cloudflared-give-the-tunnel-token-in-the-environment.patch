@@ -22,13 +22,13 @@ Upstream-Status: Pending
  2 files changed, 5 insertions(+), 3 deletions(-)
 
 diff --git a/net/cloudflared/Makefile b/net/cloudflared/Makefile
-index 8cc8632..85194b6 100644
+index 1b7587d..358015a 100644
 --- a/net/cloudflared/Makefile
 +++ b/net/cloudflared/Makefile
 @@ -6,7 +6,7 @@ include $(TOPDIR)/rules.mk
  
  PKG_NAME:=cloudflared
- PKG_VERSION:=2026.12.0
+ PKG_VERSION:=2026.12.2
 -PKG_RELEASE:=1
 +PKG_RELEASE:=2
  
