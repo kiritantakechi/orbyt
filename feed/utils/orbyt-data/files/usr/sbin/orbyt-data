@@ -97,6 +97,22 @@ name() {
 	echo "orbyt-data: ${device} (UUID ${uuid}) is the data disk, at ${ORBYT_DATA}"
 }
 
+# lay_out <device>: make the data disk's subvolumes on its filesystem, whose top
+# is mounted at a directory of its own meanwhile; however this ends, neither the
+# mount nor the directory stays.
+lay_out() (
+	top=$(mktemp -d)
+	trap 'rmdir "${top}"' EXIT
+	trap 'exit 129' HUP
+	trap 'exit 130' INT
+	trap 'exit 143' TERM
+	mount -t btrfs "$1" "${top}"
+	trap 'umount "${top}" && rmdir "${top}"' EXIT
+	for subvolume in ${ORBYT_DATA_SUBVOLUMES} .snapshots; do
+		btrfs -q subvolume create "${top}/${subvolume}"
+	done
+)
+
 # init <device>: erase a USB disk, once its full name is typed again, into the
 # data disk's filesystem and subvolumes, and name it as the data disk, unless
 # one is mounted already.
@@ -112,14 +128,7 @@ init() {
 
 	grep "^${device}" /proc/mounts | while read -r mounted _; do umount "${mounted}"; done
 	mkfs.btrfs -q -f -L "${ORBYT_DATA_LABEL}" "${device}"
-
-	top=$(mktemp -d)
-	mount -t btrfs "${device}" "${top}"
-	for subvolume in ${ORBYT_DATA_SUBVOLUMES} .snapshots; do
-		btrfs -q subvolume create "${top}/${subvolume}"
-	done
-	umount "${top}"
-	rmdir "${top}"
+	lay_out "${device}"
 	name "${device}"
 }
 
