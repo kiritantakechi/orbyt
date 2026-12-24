@@ -7,10 +7,10 @@ import { LOG_LINES, detached, logged, output, parsed, run } from 'luci.page';
 export const methods = {
 	slots: {
 		call: function() {
-			let found = run('orbyt-slot status --json');
-			let state = found.status == 0 ? parsed(found.output) : null;
+			let state = parsed(output('orbyt-slot status --json'));
 
-			return state ? { ...state, log: logged(LOG_LINES, 'orbyt-slot') } : { unreadable: found.output };
+			return state ? { ...state, log: logged(LOG_LINES, 'orbyt-slot') }
+				: { unreadable: run('orbyt-slot status').output };
 		}
 	},
 

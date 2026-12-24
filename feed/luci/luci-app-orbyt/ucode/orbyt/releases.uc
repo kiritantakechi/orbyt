@@ -1,17 +1,18 @@
 // luci.orbyt.releases: System → Release updates: the running system, the local
-// repository, the sync's and the upgrade's last messages; a sync, the upgrade
-// image's check, the upgrade.
+// repository, the sync's and the upgrade's last messages; a sync, the upgrade.
 'use strict';
 
 import { access, lsdir, readfile, readlink, stat } from 'fs';
-import { DATA, NAME, mounted, on_disk } from 'luci.orbyt.data';
-import { LOG_LINES, answered, detached, logged, parsed, processes, run } from 'luci.page';
+import { DATA, NAME, held, mounted, on_disk } from 'luci.orbyt.data';
+import { LOG_LINES, detached, guarded, logged, parsed } from 'luci.page';
 import { cursor } from 'uci';
 
 const REPO = `${DATA}/repo`;
-// The lock orbyt-sync takes for a sync, in memory: there from the first sync
-// of this boot on, whatever the log still holds of it.
+// The locks orbyt-sync and orbyt-update hold while they run, in memory: a sync's
+// is there from the first sync of this boot on, whatever the log still holds of
+// it.
 const SYNC_LOCK = '/var/lock/orbyt-sync.lock';
+const UPGRADE_LOCK = '/var/lock/orbyt-update.lock';
 
 // device(): the router's OpenWrt device, after which a release names its
 // asset set (orbyt_sync_device).
@@ -54,7 +55,23 @@ function current() {
 
 // syncing(): whether a sync runs.
 function syncing() {
-	return length(processes('orbyt-sync')) > 0;
+	return held(SYNC_LOCK);
+}
+
+// upgrading(): whether an upgrade runs: orbyt-update ends only where it failed.
+function upgrading() {
+	return held(UPGRADE_LOCK);
+}
+
+// on_repository(operation): the operation on the local repository, refused
+// without the data disk, and while a sync or an upgrade runs.
+function on_repository(operation) {
+	return on_disk(guarded(() => {
+		if (syncing())
+			return { error: 'syncing' };
+
+		return upgrading() ? { error: 'upgrading' } : null;
+	}, operation));
 }
 
 export const methods = {
@@ -67,6 +84,7 @@ export const methods = {
 				channel: cursor().get('orbyt-sync', 'main', 'channel'),
 				mounted: mounted() != null,
 				syncing: syncing(),
+				upgrading: upgrading(),
 				synced: access(SYNC_LOCK),
 				log: logged(LOG_LINES, 'orbyt-sync', 'orbyt-update'),
 				current: null,
@@ -84,25 +102,16 @@ export const methods = {
 		}
 	},
 
-	release_sync: on_disk({
-		call: () => syncing() ? { error: 'running' } : detached('orbyt-sync', 'orbyt-sync')
+	release_sync: on_repository({
+		call: () => detached('orbyt-sync', 'orbyt-sync')
 	}),
 
-	// orbyt-update passes its options to sysupgrade: with -T, it checks the
-	// image the upgrade would write, as the upgrade checks it.
-	release_check: on_disk({
-		call: () => current() ? answered(run('orbyt-update -T'), 'check') : { error: 'none' }
-	}),
-
-	release_upgrade: on_disk({
+	// orbyt-update checks the image before it writes it; -n starts the new slot
+	// without the settings.
+	release_upgrade: on_repository({
 		args: { keep: true },
-		call: function(request) {
-			if (!current())
-				return { error: 'none' };
-
-			// orbyt-update writes the image its signed manifest names, and
-			// never forces it; -n starts the new slot without the settings.
-			return detached(`sleep 1; orbyt-update${request.args.keep === false ? ' -n' : ''}`, 'orbyt-update');
-		}
+		call: (request) => current()
+			? detached(`orbyt-update${request.args.keep === false ? ' -n' : ''}`, 'orbyt-update')
+			: { error: 'none' }
 	})
 };

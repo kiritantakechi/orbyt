@@ -84,11 +84,7 @@ function disk(target, state) {
 }
 
 return view.extend({
-	load() {
-		return call.disk();
-	},
-
-	render(state) {
+	render() {
 		const m = new form.JSONMap({}, _('Data disk'),
 			_('A USB SSD for what writes a lot: the containers, downloads, the file shares and the persistent log.'));
 
@@ -120,7 +116,7 @@ return view.extend({
 			state.mounted ? _('No snapshot yet.') : _('Snapshots need the data disk.'))
 		});
 
-		page.follow(call.disk, [ shown, disks, snapshots ], state);
+		page.follow(call.disk, [ shown, disks, snapshots ]);
 
 		return m.render();
 	},

@@ -42,11 +42,7 @@ function summary(state) {
 }
 
 return view.extend({
-	load() {
-		return call.status();
-	},
-
-	render(state) {
+	render() {
 		const m = new form.Map('einat', _('Full-cone NAT'),
 			_('einat translates the LAN\'s IPv4 TCP, UDP and ICMP on the WAN; other protocols go through the firewall\'s masquerade.'));
 
@@ -62,7 +58,7 @@ return view.extend({
 			]
 		});
 
-		page.follow(call.status, [ shown ], state);
+		page.follow(call.status, [ shown ]);
 
 		const s = m.section(form.NamedSection, 'config', 'einat', _('Settings'));
 

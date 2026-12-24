@@ -19,23 +19,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import urlencode
 
-import pytest
-
 from orbyt_tests import spec
-from orbyt_tests.device.browser import (
-    DESKTOP,
-    DRAW_TIMEOUT,
-    PHONE,
-    WINDOWS,
-    Window,
-    session,
-)
-from orbyt_tests.device.pages import longer_server_calls
+from orbyt_tests.device.browser import DESKTOP, PHONE, WINDOWS, Window
 from orbyt_tests.model.repository import FEED_DIR
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
-
+    import pytest
     from playwright.sync_api import Page
 
     from orbyt_tests.device.browser import Session
@@ -229,16 +218,6 @@ def _login(router: Router) -> str:
         connection.close()
     assert cookie is not None, "the login set no session cookie"
     return cookie.split(";", 1)[0]
-
-
-@pytest.fixture
-def browser(router: Router) -> Iterator[Session]:
-    """Yield a browser logged in to the router's web interface.
-
-    A session of its own, which keeps nothing of the one before.
-    """
-    with longer_server_calls(router, DRAW_TIMEOUT), session(router.address) as opened:
-        yield opened
 
 
 @spec(CAPABILITY, "The image's own theme on a fresh install", "Fresh install")

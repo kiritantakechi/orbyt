@@ -7,14 +7,13 @@
 // command they run: start, stop, restart, enable and disable run the selected
 // backend's service, update runs orbyt-proxy update --all, and use runs
 // orbyt-proxy use with a backend checked against the firmware's two. None
-// takes a command, a path or a file's contents. A call runs inside rpcd,
-// which serves no other call meanwhile, so an operation that waits on the
-// network or on a service runs detached, its output in the system log, and
-// the page follows it through the state it reads.
+// takes a command, a path or a file's contents. An operation that waits on
+// the network or on a service runs detached, its output in the system log,
+// and the page follows it through the state it reads.
 'use strict';
 
 import { access } from 'fs';
-import { answered, detached, logged, output, parsed, processes, quoted, run, running } from 'luci.page';
+import { answered, detached, logged, output, parsed, processes, quoted, run, running, served } from 'luci.page';
 import { cursor } from 'uci';
 
 const ENGINE = 'orbyt-proxy';
@@ -27,7 +26,7 @@ const LOG_LINES = 10;
 // a service's actions that take a while: one of them running, the page's
 // operations wait.
 const ENGINE_RUNS = [ 'fetch', 'update', 'use' ];
-const SERVICE_RUNS = [ 'start', 'stop', 'restart', 'reload' ];
+const SERVICE_RUNS = [ 'boot', 'start', 'stop', 'restart', 'reload' ];
 
 // service(backend): the backend's init script.
 function service(backend) {
@@ -135,4 +134,4 @@ const methods = {
 	}
 };
 
-return { 'luci.orbyt-proxy': methods };
+return { 'luci.orbyt-proxy': served(methods) };

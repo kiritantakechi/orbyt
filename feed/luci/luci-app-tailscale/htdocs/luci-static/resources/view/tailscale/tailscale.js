@@ -130,20 +130,8 @@ function summary(state) {
 }
 
 return view.extend({
-	load() {
-		return call.status();
-	},
-
-	render(state) {
-		const settings = state.settings ?? {};
-		const m = new form.JSONMap({
-			settings: {
-				hostname: settings.hostname,
-				routes: settings.routes,
-				exit_node: settings.exit_node ? '1' : '0',
-				accept_routes: settings.accept_routes ? '1' : '0'
-			}
-		}, _('Tailscale'),
+	render() {
+		const m = new form.JSONMap({}, _('Tailscale'),
 			_('Tailscale connects the router to a tailnet, a private network of your devices; the router can be their way into the LAN and out to the internet.'));
 
 		const shown = m.section(page.Panel, {
@@ -178,50 +166,51 @@ return view.extend({
 		// A login or a logout changes the settings the form shows: the page
 		// loads again to show them.
 		const reload = {
-			update(now) {
-				if (now.running != state.running || now.logged_in != state.logged_in)
+			update(state) {
+				this.first ??= state;
+
+				if (state.running != this.first.running || state.logged_in != this.first.logged_in)
 					window.location.reload();
 			}
 		};
 
-		page.follow(call.status, [ shown, peers, reload ], state);
+		// The settings, through tailscale set, while tailscaled runs.
+		const settings = page.settings((state) => {
+			if (!state.running)
+				return null;
 
-		if (!state.running)
-			return m.render();
+			const { hostname, routes, exit_node, accept_routes } = state.settings;
+			const m = new form.JSONMap({
+				settings: { hostname, routes, exit_node: exit_node ? '1' : '0', accept_routes: accept_routes ? '1' : '0' }
+			});
+			const s = m.section(form.NamedSection, 'settings', 'settings', _('Settings'),
+				_('The node\'s settings in Tailscale, applied at once. A login keeps them; the configuration push\'s login sets them anew.'));
 
-		const s = m.section(form.NamedSection, 'settings', 'settings', _('Settings'),
-			_('The node\'s settings in Tailscale, applied at once. A login keeps them; the configuration push\'s login sets them anew.'));
+			let o = s.option(form.Value, 'hostname', _('Name'), _('The router\'s name in the tailnet; empty for its hostname.'));
+			o.placeholder = state.self?.name ?? '';
+			o.validate = (section_id, value) => HOSTNAME.test(value) || _('Letters, digits and hyphens, at most 63');
 
-		let o = s.option(form.Value, 'hostname', _('Name'), _('The router\'s name in the tailnet; empty for its hostname.'));
-		o.placeholder = state.self?.name ?? '';
-		o.validate = (section_id, value) => HOSTNAME.test(value) || _('Letters, digits and hyphens, at most 63');
+			o = s.option(form.DynamicList, 'routes', _('Advertised routes'),
+				_('The networks the tailnet reaches through the router, such as the LAN. The tailnet\'s administrator approves each.'));
+			o.datatype = 'cidr';
+			if (state.lan)
+				o.value(state.lan, _('LAN (%s)').format(state.lan));
+			o.validate = (section_id, value) => !EXIT_ROUTES.includes(value) || _('The exit node\'s setting advertises the default routes');
 
-		o = s.option(form.DynamicList, 'routes', _('Advertised routes'),
-			state.lan ? _('The networks the tailnet reaches through the router, such as the LAN, %s. The tailnet\'s administrator approves each.').format(state.lan)
-				: _('The networks the tailnet reaches through the router. The tailnet\'s administrator approves each.'));
-		o.datatype = 'cidr';
-		if (state.lan)
-			o.value(state.lan, _('LAN (%s)').format(state.lan));
-		o.validate = (section_id, value) => !EXIT_ROUTES.includes(value) || _('The exit node\'s setting advertises the default routes');
+			s.option(form.Flag, 'exit_node', _('Exit node'), _('Offers the router to the tailnet as an exit node, for its peers\' internet traffic. The tailnet\'s administrator approves it.'));
 
-		s.option(form.Flag, 'exit_node', _('Exit node'), _('Offers the router to the tailnet as an exit node, for its peers\' internet traffic. The tailnet\'s administrator approves it.'));
+			s.option(form.Flag, 'accept_routes', _('Accept routes'), _('The router takes the routes other nodes advertise, and reaches their networks through the tailnet.'));
 
-		s.option(form.Flag, 'accept_routes', _('Accept routes'), _('The router takes the routes other nodes advertise, and reaches their networks through the tailnet.'));
+			return m;
+		}, (get) => call.set(get('hostname') ?? '', L.toArray(get('routes')), get('exit_node') == '1', get('accept_routes') == '1')
+			.then(() => page.done(_('The settings are applied.'))));
 
-		this.map = m;
+		page.follow(call.status, [ shown, peers, reload, settings ]);
 
-		return m.render();
+		return Promise.all([ m.render(), settings.node ]);
 	},
 
-	// Save & Apply while tailscaled runs and the page shows the settings.
-	addFooter() {
-		return this.map ? page.footer(this) : E([]);
-	},
-
-	// The settings through tailscale set.
-	handleSaveApply() {
-		return page.save(this.map, (get) =>
-			call.set(get('hostname') ?? '', L.toArray(get('routes')), get('exit_node') == '1', get('accept_routes') == '1')
-				.then(() => page.done(_('The settings are applied.'))));
-	}
+	handleSaveApply: null,
+	handleSave: null,
+	handleReset: null
 });

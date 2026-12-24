@@ -12,7 +12,7 @@ PKG_MAINTAINER:=Takechi Kiritan <kiritantakechi@gmail.com>
 PKG_LICENSE:=Apache-2.0
 
 LUCI_TITLE:=The state and the operations of a page, for LuCI's apps
-LUCI_DEPENDS:=+luci-base +rpcd-mod-ucode
+LUCI_DEPENDS:=+luci-base +rpcd-mod-ucode +ucode-mod-uloop
 LUCI_PKGARCH:=all
 
 include $(TOPDIR)/feeds/luci/luci.mk

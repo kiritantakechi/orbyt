@@ -1,28 +1,36 @@
 // luci.page: what the rpcd backends of Orbyt's pages share (shared-parts
-// D3): commands run at once or detached, their output, their processes and
-// their lines in the system log, and an operation's answer. An answer is an
-// object: { ok: true }, or { error } with the failure's name and, where a
-// command said something, its output, which the page's module page shows. A
-// call runs inside rpcd, which serves no other call meanwhile, so what takes
-// longer than a moment runs detached, and the page follows it through the
-// state it reads.
+// D3): the operations served beside rpcd, commands run at once or detached,
+// their output, their processes and their lines in the system log, and an
+// operation's answer. An answer is an object: { ok: true }, or { error } with
+// the failure's name and, where a command said something, its output, which
+// the page's module page shows. rpcd ends a call after 30 seconds, so what
+// may take that long runs detached, and the page follows it through the state
+// it reads.
 'use strict';
 
-import { glob, popen, readfile } from 'fs';
+import { fdopen, glob, mkstemp, popen, readfile, readlink } from 'fs';
 import { connect } from 'ubus';
+import { process } from 'uloop';
 
 // The system log's lines a page shows of a tool, unless it needs more.
 export const LOG_LINES = 5;
 
+// ubus' status for a call that failed, UBUS_STATUS_UNKNOWN_ERROR.
+const FAILED = 9;
+
 // What a script's command line starts with before the script itself.
 const INTERPRETERS = [ '/bin/sh', '/etc/rc.common', '/usr/bin/ucode' ];
 
+// The calls that run, each by its operation and arguments: the requests its
+// answer goes to.
+const calls = {};
+
 // printed(command): a command line's exit status and what it prints.
 function printed(command) {
-	let process = popen(command);
-	let output = process?.read('all') ?? '';
+	let pipe = popen(command);
+	let output = pipe?.read('all') ?? '';
 
-	return { status: process?.close() ?? -1, output: trim(output) };
+	return { status: pipe?.close() ?? -1, output: trim(output) };
 }
 
 // quoted(word): a word for the shell, in single quotes.
@@ -72,9 +80,78 @@ export function guarded(refused, operation) {
 	return { ...operation, call: (request) => refused(request) ?? operation.call(request) };
 }
 
+// leave_rpcd(): close what a process forked from rpcd has of its sockets. The
+// connection to ubus, kept open, would hold the names of rpcd's objects while
+// rpcd restarts, and the new one could not serve them.
+function leave_rpcd() {
+	for (let path in glob('/proc/self/fd/*'))
+		if (match(readlink(path), /^socket:/))
+			fdopen(+match(path, /[0-9]+$/)[0], 'r').close();
+}
+
+// answer(request, said): send a call's answer, or that the call failed, to a
+// request that rpcd has not ended in the meantime.
+function answer(request, said) {
+	try {
+		said ? request.reply(said) : request.error(FAILED);
+	}
+	catch (e) {
+		// rpcd ended it: nobody waits for the answer.
+	}
+}
+
+// beside(name, operation): the operation, each call of it run in a process of
+// its own. A request for what runs already, the operation with the same
+// arguments, takes the answer of that call: however often a page asks, a
+// command that hangs hangs once.
+function beside(name, operation) {
+	return { ...operation, call: function(request) {
+		let key = `${name} ${request.args}`;
+
+		if (!calls[key]) {
+			let said = mkstemp() ?? die('no file for the answer');
+			let requests = [];
+
+			process(() => {
+				leave_rpcd();
+				said.write(sprintf('%J', operation.call(request)));
+				said.close();
+				exit(0);
+			}, null, null, () => {
+				delete calls[key];
+				said.seek(0);
+
+				let found = parsed(said.read('all'));
+
+				said.close();
+				map(requests, (request) => answer(request, found));
+			}) ?? die('no process for the call');
+
+			calls[key] = requests;
+		}
+
+		push(calls[key], request);
+
+		return request.defer();
+	} };
+}
+
+// served(operations): the operations as a backend hands them to rpcd. rpcd
+// serves one call at a time, and the web server waits for it: each call runs
+// in a process beside rpcd, so that no command keeps another page waiting.
+export function served(operations) {
+	let found = {};
+
+	for (let name, operation in operations)
+		found[name] = beside(name, operation);
+
+	return found;
+}
+
 // processes(program, ...words): the IDs of the processes that run the program,
-// a binary, a script or a service's init script, by its file name, with one of
-// the words among its arguments when any is given.
+// a binary, a script or a service's init script, which runs under its name in
+// rc.d as the router boots, by its file name, with one of the words among its
+// arguments when any is given.
 export function processes(program, ...words) {
 	let found = [];
 
@@ -84,7 +161,7 @@ export function processes(program, ...words) {
 		while (command[0] in INTERPRETERS)
 			shift(command);
 
-		let named = replace(shift(command) ?? '', /^.*\//, '') == program;
+		let named = replace(shift(command) ?? '', /^.*\/(rc\.d\/[SK][0-9]+)?/, '') == program;
 
 		if (named && (!length(words) || length(filter(command, (word) => word in words))))
 			push(found, split(path, '/')[2]);

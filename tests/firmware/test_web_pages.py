@@ -8,9 +8,12 @@ the pages share, and each app's backend and grants. The files and the
 catalogues are read from this repository's feed, and the grants, the
 backends' operations and the themes' stylesheets from the router, called
 as LuCI's pages call them; every granted operation must be called so by
-a test of this repository. How each page looks, its order, its refresh
-and its confirmations, is verified in a browser (verified-elsewhere);
-each page's own scenarios are in its capability's module.
+a test of this repository. What a page makes of a state that cannot be
+read, and of a router that reboots or does not, is seen in a browser,
+which stands in for the router's answers. How each page looks, its
+order, its refresh and its confirmations, is verified in a browser by
+hand (verified-elsewhere); each page's own scenarios are in its
+capability's module.
 """
 
 import json
@@ -23,6 +26,16 @@ from typing import TYPE_CHECKING
 import pytest
 
 from orbyt_tests import spec
+from orbyt_tests.device.browser import (
+    CUT_BUTTONS,
+    LUCI,
+    NO_SESSION,
+    PHONE,
+    TIMED_OUT,
+    UBUS,
+    answered,
+    stand_in,
+)
 from orbyt_tests.device.pages import (
     LUCI_EINAT,
     LUCI_ORBYT,
@@ -31,11 +44,14 @@ from orbyt_tests.device.pages import (
     ORBYT_TERMINAL,
     page_answer,
 )
+from orbyt_tests.device.paths import scratch
 from orbyt_tests.device.router import ACCESS_DENIED, NULL_SESSION
+from orbyt_tests.model.poll import until
 from orbyt_tests.model.repository import FEED_DIR, TESTS_DIR
 from orbyt_tests.sandbox.oci import extract_root
 
 if TYPE_CHECKING:
+    from orbyt_tests.device.browser import Session
     from orbyt_tests.device.router import Router
     from orbyt_tests.model.data import JSONObject
 
@@ -91,6 +107,25 @@ SUBSCRIBE = ":subscribe"
 # backend's answer, or any call in the session of a LuCI login.
 TEST_MODULES = "[a-z]*/**/test_*.py"
 CALLED_AS_A_PAGE = ("page_answer(", "luci_session(")
+# The tool that reads the slots for their page, and one that hangs in
+# its place, by its process' command line.
+SLOT_TOOL = "/usr/sbin/orbyt-slot"
+SLOT_TOOL_ASIDE = scratch("orbyt-slot")
+HANGS = "sleep 3599"
+HANGING = f"pgrep -fx '{HANGS}'"
+# How long a page's calls have to start the tool, and how long another
+# page's has to be answered: far less than the 30 s that rpcd gives one.
+ASKED_TIMEOUT = 30
+OTHER_PAGE_TIMEOUT = 15
+# The pages in the browser: the slots' and the releases', what a page
+# says of a state it cannot read, the dialog it follows a reboot in, and
+# its notification that there was none.
+SLOTS_PAGE = f"{LUCI}admin/system/orbyt-slots"
+RELEASES_PAGE = f"{LUCI}admin/system/orbyt-releases"
+UNREAD = '.page-summary[data-tone="bad"]'
+REBOOTING = ".modal .spinning"
+STAYED = ".alert-message.danger"
+LATE_ANSWERS = 3
 
 
 @dataclass(frozen=True, slots=True)
@@ -476,3 +511,90 @@ def test_every_operation_of_the_pages_has_a_test(app: App) -> None:
         for operation in sorted(operations)
         if not any(f'"{operation}"' in text for text in _calling(path))
     ] == []
+
+
+@spec(CAPABILITY, "A page answers while a command runs", "A command that hangs")
+def test_a_command_that_hangs_holds_up_no_other_page(router: Router) -> None:
+    router.run(
+        f"mv {SLOT_TOOL} {SLOT_TOOL_ASIDE}"
+        f" && printf '#!/bin/sh\nexec {HANGS}\n' >{SLOT_TOOL}"
+        f" && chmod 755 {SLOT_TOOL}"
+    )
+    try:
+        asked = f"ubus call {LUCI_ORBYT} slots"
+        router.detach(f"{asked} & {asked}")
+        until(
+            lambda: router.returncode(HANGING) == 0,
+            timeout=ASKED_TIMEOUT,
+            what="the slots' tool started",
+        )
+        assert page_answer(router, LUCI_ORBYT, "releases", timeout=OTHER_PAGE_TIMEOUT)
+        # Both calls wait for one run of it.
+        assert len(router.run(HANGING).splitlines()) == 1
+    finally:
+        router.run(f"mv {SLOT_TOOL_ASIDE} {SLOT_TOOL}; pkill -fx '{HANGS}' || true")
+    assert page_answer(router, LUCI_ORBYT, "slots")["slot"]
+
+
+@spec(CAPABILITY, "A page whose state cannot be read", "A first reading that fails")
+def test_a_page_says_that_its_state_cannot_be_read(browser: Session) -> None:
+    answers = {f"{LUCI_ORBYT} slots": TIMED_OUT}
+    with browser.window(PHONE) as page, stand_in(page, answers):
+        page.goto(f"{browser.base}{SLOTS_PAGE}")
+        page.wait_for_selector(UNREAD)
+        # It keeps trying, and shows the state once it is read.
+        answers.clear()
+        page.wait_for_selector(UNREAD, state="detached")
+        page.wait_for_selector(".page-card")
+
+
+@spec(CAPABILITY, "A reboot followed", "A reboot that does not come")
+def test_a_page_says_that_the_router_did_not_reboot(
+    router: Router, browser: Session
+) -> None:
+    state = page_answer(router, LUCI_ORBYT, "releases") | {
+        "mounted": True,
+        "current": "v1",
+        "log": [],
+    }
+    answers = {
+        f"{LUCI_ORBYT} releases": answered(state),
+        f"{LUCI_ORBYT} release_upgrade": answered({"ok": True}),
+    }
+    with browser.window(PHONE) as page, stand_in(page, answers):
+        page.goto(f"{browser.base}{RELEASES_PAGE}")
+        page.click("text=Upgrade…")
+        answers[f"{LUCI_ORBYT} releases"] = answered(state | {"upgrading": True})
+        page.click("text=Upgrade and reboot")
+        page.wait_for_selector(REBOOTING)
+        # The upgrade ends, and the router is up.
+        said = "orbyt-update: Image check failed."
+        answers[f"{LUCI_ORBYT} releases"] = answered(state | {"log": [said]})
+        page.wait_for_selector(STAYED)
+        assert "did not reboot" in page.inner_text(STAYED)
+        assert page.evaluate(CUT_BUTTONS) == []
+        assert not page.is_visible(REBOOTING)
+        page.wait_for_selector(".page-log[open]")
+        assert said in page.inner_text(".page-log")
+
+
+@spec(CAPABILITY, "A reboot followed", "A router busy, then back")
+def test_a_page_loads_again_once_the_router_is_back(browser: Session) -> None:
+    answers = {f"{LUCI_ORBYT} slot_switch": answered({"ok": True})}
+    with browser.window(PHONE) as page, stand_in(page, answers):
+        page.goto(f"{browser.base}{SLOTS_PAGE}")
+        page.click("text=Switch to slot")
+        page.click("text=Switch and reboot")
+        page.wait_for_selector(REBOOTING)
+        # A router that writes a slot is late with its answers.
+        answers[f"{LUCI_ORBYT} slots"] = TIMED_OUT
+        for _ in range(LATE_ANSWERS):
+            with page.expect_response(UBUS):
+                pass
+        assert page.is_visible(REBOOTING)
+        # The page's session went with the router's memory.
+        with page.expect_event("load"):
+            answers |= {
+                "session access": NO_SESSION,
+                f"{LUCI_ORBYT} slots": NO_SESSION,
+            }

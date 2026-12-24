@@ -26,11 +26,11 @@ msgstr "%s 正在启动"
 msgid "At the next update"
 msgstr "下次更新时"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:211
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:205
 msgid "Backends"
 msgstr "后端"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:212
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:206
 msgid "Either runs the same model. The proxy runs on the one in use, after a reboot too."
 msgstr "两个后端运行同一个模型。代理由使用中的后端运行，重启后也是。"
 
@@ -83,7 +83,7 @@ msgstr "尚未获取"
 msgid "Own nodes"
 msgstr "自有节点数"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:198
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:192
 #: applications/luci-app-orbyt-proxy/root/usr/share/luci/menu.d/luci-app-orbyt-proxy.json:3
 msgid "Proxy"
 msgstr "代理"
@@ -97,7 +97,7 @@ msgstr "代理模型"
 msgid "Proxying through %s"
 msgstr "正在通过 %s 代理"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:206
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:200
 msgid "Recent messages of %s"
 msgstr "%s 的最近消息"
 
@@ -105,7 +105,7 @@ msgstr "%s 的最近消息"
 msgid "Restart"
 msgstr "重启"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:225
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:220
 msgid "Settings"
 msgstr "设置"
 
@@ -117,7 +117,7 @@ msgstr "备用"
 msgid "Start"
 msgstr "启动"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:227
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:222
 msgid "Start at boot"
 msgstr "开机启动"
 
@@ -130,7 +130,7 @@ msgid "Subscription"
 msgstr "订阅"
 
 #: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:49
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:217
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:211
 msgid "Subscriptions"
 msgstr "订阅"
 
@@ -174,7 +174,7 @@ msgstr "后端正在启动。"
 msgid "The backend is stopping; the traffic goes direct."
 msgstr "后端正在停止，流量改为直连。"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:227
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:222
 msgid "The backend starts with the router, and the proxy runs. Off, the router boots with the traffic direct."
 msgstr "后端随路由器启动，代理随之运行。关闭后，路由器启动时流量直连。"
 
@@ -210,19 +210,19 @@ msgstr "代理已关闭"
 msgid "The proxy is switching to %s."
 msgstr "代理正在切换到 %s。"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:242
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:227
 msgid "The proxy no longer starts at boot."
 msgstr "代理不再开机启动。"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:199
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:193
 msgid "The proxy sends the router's traffic by the rules of its model, which the configuration push writes; the router's lifelines go direct."
 msgstr "代理按模型的规则转发经过路由器的流量。模型由配置推送写入；路由器赖以联网的基本流量始终直连。"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:241
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:226
 msgid "The proxy starts at boot."
 msgstr "代理将开机启动。"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:218
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:212
 msgid "The router fetches each when it is due, and keeps the last good copy of one that fails."
 msgstr "到期后路由器会自动获取各个订阅；获取失败时保留上一次的可用内容。"
 
@@ -238,7 +238,7 @@ msgstr "没有这个后端。"
 msgid "This router does not have that backend."
 msgstr "这台路由器没有该后端。"
 
-#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:219
+#: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:213
 msgid "Update now"
 msgstr "立即更新"
 

@@ -251,8 +251,8 @@ def test_a_call_waits_as_long_as_it_is_told(monkeypatch: pytest.MonkeyPatch) -> 
         return HTTPStatus.OK, json.dumps({"jsonrpc": "2.0", "id": 1, "result": [0]})
 
     monkeypatch.setattr(router, "http", http)
-    router.ubus("f" * 32, "luci.orbyt", "release_check")
-    router.ubus("f" * 32, "luci.orbyt", "release_check", timeout=120)
+    router.ubus("f" * 32, "luci.orbyt", "releases")
+    router.ubus("f" * 32, "luci.orbyt", "releases", timeout=120)
     assert waited == [30, 120]
 
 
