@@ -9,13 +9,16 @@
 // reboots, the trial state being unknown; a pass whose confirmation cannot be
 // written fails the check named confirm, and the slot stays on trial
 // (device-integrity D1). A confirmation leaves an environment that changed since
-// the checks began, as a manual switch changes it (trial-guards D4).
+// the checks began, as a manual switch changes it (trial-guards D4). A slot that
+// runs because the one U-Boot tries first did not boot is logged, and is made the
+// boot slot only when a trial ends so: any other start tries that one again
+// (failure-paths D1).
 'use strict';
 
 import { access, lsdir, readfile, writefile } from 'fs';
 import * as ubus from 'ubus';
 import { cursor } from 'uci';
-import { RESULT, seconds, setenv, slot, time_setting, variables } from 'orbyt.ab';
+import { RESULT, condition, other, seconds, setenv, slot, time_setting, variables } from 'orbyt.ab';
 
 const CHECKS = '/etc/healthcheck.d';
 // The time limits, in seconds, where /etc/config/orbyt-ab sets none.
@@ -175,6 +178,9 @@ let environment = variables();
 let trial = environment?.upgrade_available == '1';
 let start = seconds();
 let failed;
+
+if (condition(environment, running) == 'fallback')
+	log('warning', `slot ${other(running)}, which U-Boot tries first, did not boot: slot ${running} runs in its place`);
 
 while (true) {
 	failed = run_checks(timeout, environment);

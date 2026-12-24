@@ -221,10 +221,10 @@ def test_unformatted_rust_fails(repo: Path) -> None:
 def test_an_import_its_module_does_not_export_fails(repo: Path) -> None:
     program = "feed/utils/orbyt-ab/files/usr/sbin/orbyt-healthcheck"
     text = (repo / program).read_text(encoding="utf-8")
-    named = "import { RESULT, seconds,"
+    named = "import { RESULT, condition,"
     assert named in text
     (repo / program).write_text(
-        text.replace(named, "import { RESULT, nowhere, seconds,"), encoding="utf-8"
+        text.replace(named, "import { RESULT, condition, nowhere,"), encoding="utf-8"
     )
     result = _run(repo, "check.sh", "ucode")
     assert result.returncode != 0

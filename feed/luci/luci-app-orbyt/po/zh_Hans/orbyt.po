@@ -78,7 +78,7 @@ msgstr "应用以容器组成的 Pod 运行。声明由配置推送写入，本�
 msgid "Available"
 msgstr "可用"
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:86
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:88
 #: applications/luci-app-orbyt/root/usr/share/luci/menu.d/luci-app-orbyt.json:3
 msgid "Boot slots"
 msgstr "启动槽"
@@ -121,7 +121,7 @@ msgstr "成为当前版本的时间"
 msgid "Data disk"
 msgstr "数据盘"
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:122
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:124
 msgid "Deadline"
 msgstr "期限"
 
@@ -162,11 +162,11 @@ msgstr "路由器每天 03:17 给容器和共享各拍一个只读快照，保�
 msgid "Everything on %s (%s, %s) is erased. It becomes the data disk: a btrfs filesystem with the subvolumes for the containers, downloads, shares and logs, mounted at /mnt/data, and the services that wait for it start."
 msgstr "%s（%s，%s）上的所有内容都会被清除。它将成为数据盘：一个 btrfs 文件系统，含容器、下载、共享和日志的子卷，挂载在 /mnt/data，等待它的服务随之启动。"
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:47
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:49
 msgid "Failed"
 msgstr "未通过"
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:96
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:98
 msgid "Failed checks"
 msgstr "未通过的检查"
 
@@ -186,15 +186,15 @@ msgstr "GitHub 的 API，或其镜像。"
 msgid "Grant access to the pages of Orbyt's own tools"
 msgstr "授予访问 Orbyt 自有工具页面的权限"
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:113
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:115
 msgid "Health check"
 msgstr "健康检查"
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:114
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:116
 msgid "How long the health check may take after a boot before it decides, in seconds."
 msgstr "启动后健康检查最多可用多长时间作出判定，单位为秒。"
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:117
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:119
 msgid "Interval"
 msgstr "间隔"
 
@@ -202,7 +202,7 @@ msgstr "间隔"
 msgid "Keep the settings"
 msgstr "保留设置"
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:95
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:97
 msgid "Last health check"
 msgstr "上次健康检查"
 
@@ -283,11 +283,11 @@ msgstr "打开新终端"
 msgid "Options of podman kube play:"
 msgstr "podman kube play 的选项："
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:47
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:49
 msgid "Passed"
 msgstr "通过"
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:44
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:46
 msgid "Pending"
 msgstr "等待中"
 
@@ -326,7 +326,7 @@ msgid "Restart"
 msgstr "重启"
 
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/pods.js:35
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:67
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:69
 msgid "Running"
 msgstr "运行中"
 
@@ -334,7 +334,7 @@ msgstr "运行中"
 msgid "Running system"
 msgstr "运行中的系统"
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:122
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:124
 msgid "Seconds from the kernel's start by which the health check must have decided a trial boot; a trial still undecided then reboots, and the reboot counts toward going back."
 msgstr "从内核启动算起，健康检查须在多少秒内对试运行作出判定；到时仍未判定的试运行会重启，这次重启计入回退次数。"
 
@@ -350,13 +350,17 @@ msgstr "设置"
 msgid "Size"
 msgstr "大小"
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:62
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:64
 msgid "Slot %s"
 msgstr "槽 %s"
 
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:35
 msgid "Slot %s is on trial, boot %d of %d"
 msgstr "槽 %s 正在试运行，第 %d 次启动，最多 %d 次"
+
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:37
+msgid "Slot %s runs because slot %s did not boot"
+msgstr "槽 %s 正在运行，因为槽 %s 未能启动"
 
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:32
 msgid "Slot %s runs, and its last health check failed"
@@ -366,7 +370,7 @@ msgstr "正在运行槽 %s，上次健康检查未通过"
 msgid "Slot %s runs, confirmed"
 msgstr "正在运行槽 %s，已确认"
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:37
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:39
 msgid "Slot %s runs; whether it is confirmed is unknown"
 msgstr "正在运行槽 %s，不清楚是否已确认"
 
@@ -388,7 +392,7 @@ msgstr "快照已拍好。"
 msgid "Stable releases"
 msgstr "稳定版"
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:74
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:76
 msgid "Standby"
 msgstr "备用"
 
@@ -412,15 +416,15 @@ msgstr "子卷"
 msgid "Subvolumes"
 msgstr "子卷"
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:55
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:57
 msgid "Switch and reboot"
 msgstr "切换并重启"
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:53
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:55
 msgid "Switch to slot %s?"
 msgstr "切换到槽 %s？"
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:76
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:78
 msgid "Switch to slot %s…"
 msgstr "切换到槽 %s…"
 
@@ -457,7 +461,7 @@ msgstr "Pod 放在数据盘上，而数据盘未挂载。"
 msgid "The Pods start once the data disk is mounted. A play starts those that do not run and plays anew what changed."
 msgstr "数据盘挂载后 Pod 会自动启动。部署声明会启动未运行的 Pod，并重新部署有改动的。"
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:37
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:39
 msgid "The U-Boot environment cannot be read, so the slot cannot be switched."
 msgstr "无法读取 U-Boot 环境变量，因此不能切换槽。"
 
@@ -537,7 +541,11 @@ msgstr "通道里最新的版本在签名和文件都验证通过后成为当前
 msgid "The newest releases stay on the data disk; older ones are deleted."
 msgstr "数据盘上保留最新的这几个版本，更早的会被删除。"
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:75
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:37
+msgid "The next start tries slot %s first again. An upgrade writes it anew."
+msgstr "下次启动仍会先尝试槽 %s。升级会重新写入该槽。"
+
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:77
 msgid "The next upgrade writes it. A switch boots what it holds, on trial: for example to go back to the previous version."
 msgstr "下次升级会写入这个槽。切换会试运行启动其中的系统，例如退回上一个版本。"
 
@@ -549,7 +557,7 @@ msgstr "版本保存在数据盘上，而数据盘未挂载。"
 msgid "The repository whose releases are kept, as owner/name."
 msgstr "保留其版本的仓库，格式为 owner/name。"
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:56
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:58
 msgid "The router is rebooting into slot %s. This page reloads once it is back."
 msgstr "路由器正在重启进入槽 %s。恢复后本页面会自动重新加载。"
 
@@ -561,11 +569,11 @@ msgstr "路由器正在写入升级并将重启，请勿断电。恢复后本页
 msgid "The router keeps the newest releases of its channel, synced once a day through the proxy, and upgrades and installs packages from them."
 msgstr "路由器每天经代理同步一次，保留所选通道里最新的几个版本，升级和安装软件包都从这里取。"
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:87
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:89
 msgid "The router keeps two systems, in the slots A and B, so that an upgrade never touches the one that runs."
 msgstr "路由器在 A、B 两个槽里各存一个系统，升级不会动到正在运行的那个。"
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:54
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:56
 msgid "The router reboots into slot %s, on trial. The health check confirms it; if three boots in a row go unconfirmed, the router goes back to slot %s by itself."
 msgstr "路由器将重启进入槽 %s 试运行。健康检查通过后确认；如果连续三次启动都未确认，路由器会自动退回槽 %s。"
 
@@ -609,7 +617,7 @@ msgstr "无法创建快照。"
 msgid "The sync has started."
 msgstr "同步已开始。"
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:69
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:71
 msgid "The system in use. Nothing writes it while it runs."
 msgstr "正在使用的系统。运行期间不会被写入。"
 
@@ -625,15 +633,15 @@ msgstr "无法打开终端：路由器运行的终端已达上限，或终端服
 msgid "The terminal has ended."
 msgstr "终端已结束。"
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:116
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:118
 msgid "The time all checks together may take before the boot counts as failed."
 msgstr "所有检查加起来可用的时间，超过后此次启动视为失败。"
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:117
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:119
 msgid "The time between two rounds of checks."
 msgstr "两轮检查之间的间隔。"
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:118
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:120
 msgid "The time one check may take before it counts as failed."
 msgstr "单项检查可用的时间，超过后该项视为未通过。"
 
@@ -645,15 +653,15 @@ msgstr "升级镜像未通过校验，没有写入任何内容。"
 msgid "There is no such Pod."
 msgstr "没有这个 Pod。"
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:118
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:120
 msgid "Time per check"
 msgstr "单项检查时限"
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:116
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:118
 msgid "Total time"
 msgstr "总时限"
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:120
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:122
 msgid "Trial boot"
 msgstr "试运行启动"
 

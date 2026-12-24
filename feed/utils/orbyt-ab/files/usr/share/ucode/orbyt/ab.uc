@@ -1,8 +1,9 @@
 // orbyt.ab: the two slots on the boot disk (r4s-ab-rollback D1, D4): the running
-// slot, the other one, and the U-Boot variables that pick and confirm a slot;
-// and the times that a trial boot and its health check are given. The sysupgrade
-// hook keeps the slots' facts in shell (/lib/functions/orbyt-ab.sh), as its
-// second stage runs from a RAM root without ucode.
+// slot, the other one, the U-Boot variables that pick and confirm a slot, and
+// what they say of the running one; and the times that a trial boot and its
+// health check are given. The sysupgrade hook keeps the slots' facts in shell
+// (/lib/functions/orbyt-ab.sh), as its second stage runs from a RAM root without
+// ucode.
 'use strict';
 
 import { popen, readfile } from 'fs';
@@ -81,6 +82,21 @@ export function variables() {
 	}
 
 	return found;
+}
+
+// condition(environment, running): what the U-Boot environment says of the
+// running slot: "confirmed"; "trial", whose boots U-Boot counts; "fallback",
+// which runs because the other slot, the one U-Boot tries first, did not boot in
+// this power cycle (failure-paths D1); "unknown" when either cannot be read.
+export function condition(environment, running) {
+	if (!environment || !running)
+		return 'unknown';
+
+	// U-Boot boots slot a unless the variable is b (uboot/orbyt-ab.env).
+	if (running != (environment.boot_slot == 'b' ? 'b' : 'a'))
+		return 'fallback';
+
+	return environment.upgrade_available == '1' ? 'trial' : 'confirmed';
 }
 
 // setenv(values): write U-Boot variables at once, then flush them to the disk:

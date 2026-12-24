@@ -113,9 +113,9 @@ orbyt_ab_check_image() {
 
 # orbyt_ab_do_upgrade <image>: write the inactive slot, give it a fresh overlay
 # and the configuration backup (sysupgrade's UPGRADE_BACKUP), and only once all
-# of it is written, make it the slot U-Boot tries next, as a trial. Stage 2
-# reboots whatever this returns: after a failure, into the running slot
-# (device-integrity D2).
+# of it is written, make it the slot U-Boot tries next, as a trial. Until then
+# U-Boot tries the running slot. Stage 2 reboots whatever this returns: after a
+# failure, into the running slot (device-integrity D2).
 orbyt_ab_do_upgrade() {
 	orbyt_dir=$(orbyt_ab_dir "$1") || {
 		echo "Not a single-slot upgrade image"
@@ -135,6 +135,13 @@ EOF
 		! export_partdevice orbyt_boot_dev "${orbyt_boot_part}" ||
 		! export_partdevice orbyt_root_dev "${orbyt_root_part}"; then
 		echo "Unable to find the partitions of slot ${orbyt_target}"
+		return 1
+	fi
+
+	# The environment may name the slot about to be written: U-Boot saves nothing
+	# when it falls back from one that does not load (failure-paths D1).
+	if ! orbyt_ab_setenv boot_slot "${orbyt_running}" upgrade_available 0 bootcount 0; then
+		echo "Making slot ${orbyt_running} the boot slot failed; slot ${orbyt_target} is not written"
 		return 1
 	fi
 

@@ -59,6 +59,12 @@ def other(running: str) -> str:
     return "b" if running == "a" else "a"
 
 
+def status(router: Router) -> dict[str, str]:
+    """Return what ``orbyt-slot status`` shows, by its lines' names."""
+    lines = router.run("orbyt-slot status").splitlines()
+    return dict(line.split(": ", 1) for line in lines)
+
+
 def wait_confirmed(router: Router, which: str) -> None:
     """Wait until the health check confirms the trial slot ``which``."""
     router.wait_logged(

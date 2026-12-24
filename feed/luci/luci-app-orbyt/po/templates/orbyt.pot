@@ -81,7 +81,7 @@ msgstr ""
 msgid "Available"
 msgstr ""
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:86
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:88
 #: applications/luci-app-orbyt/root/usr/share/luci/menu.d/luci-app-orbyt.json:3
 msgid "Boot slots"
 msgstr ""
@@ -124,7 +124,7 @@ msgstr ""
 msgid "Data disk"
 msgstr ""
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:122
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:124
 msgid "Deadline"
 msgstr ""
 
@@ -173,11 +173,11 @@ msgid ""
 "logs, mounted at /mnt/data, and the services that wait for it start."
 msgstr ""
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:47
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:49
 msgid "Failed"
 msgstr ""
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:96
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:98
 msgid "Failed checks"
 msgstr ""
 
@@ -197,17 +197,17 @@ msgstr ""
 msgid "Grant access to the pages of Orbyt's own tools"
 msgstr ""
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:113
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:115
 msgid "Health check"
 msgstr ""
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:114
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:116
 msgid ""
 "How long the health check may take after a boot before it decides, in "
 "seconds."
 msgstr ""
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:117
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:119
 msgid "Interval"
 msgstr ""
 
@@ -215,7 +215,7 @@ msgstr ""
 msgid "Keep the settings"
 msgstr ""
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:95
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:97
 msgid "Last health check"
 msgstr ""
 
@@ -296,11 +296,11 @@ msgstr ""
 msgid "Options of podman kube play:"
 msgstr ""
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:47
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:49
 msgid "Passed"
 msgstr ""
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:44
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:46
 msgid "Pending"
 msgstr ""
 
@@ -339,7 +339,7 @@ msgid "Restart"
 msgstr ""
 
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/pods.js:35
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:67
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:69
 msgid "Running"
 msgstr ""
 
@@ -347,7 +347,7 @@ msgstr ""
 msgid "Running system"
 msgstr ""
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:122
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:124
 msgid ""
 "Seconds from the kernel's start by which the health check must have decided "
 "a trial boot; a trial still undecided then reboots, and the reboot counts "
@@ -366,12 +366,16 @@ msgstr ""
 msgid "Size"
 msgstr ""
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:62
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:64
 msgid "Slot %s"
 msgstr ""
 
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:35
 msgid "Slot %s is on trial, boot %d of %d"
+msgstr ""
+
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:37
+msgid "Slot %s runs because slot %s did not boot"
 msgstr ""
 
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:32
@@ -382,7 +386,7 @@ msgstr ""
 msgid "Slot %s runs, confirmed"
 msgstr ""
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:37
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:39
 msgid "Slot %s runs; whether it is confirmed is unknown"
 msgstr ""
 
@@ -404,7 +408,7 @@ msgstr ""
 msgid "Stable releases"
 msgstr ""
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:74
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:76
 msgid "Standby"
 msgstr ""
 
@@ -428,15 +432,15 @@ msgstr ""
 msgid "Subvolumes"
 msgstr ""
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:55
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:57
 msgid "Switch and reboot"
 msgstr ""
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:53
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:55
 msgid "Switch to slot %s?"
 msgstr ""
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:76
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:78
 msgid "Switch to slot %s…"
 msgstr ""
 
@@ -475,7 +479,7 @@ msgid ""
 "not run and plays anew what changed."
 msgstr ""
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:37
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:39
 msgid "The U-Boot environment cannot be read, so the slot cannot be switched."
 msgstr ""
 
@@ -562,7 +566,11 @@ msgstr ""
 msgid "The newest releases stay on the data disk; older ones are deleted."
 msgstr ""
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:75
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:37
+msgid "The next start tries slot %s first again. An upgrade writes it anew."
+msgstr ""
+
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:77
 msgid ""
 "The next upgrade writes it. A switch boots what it holds, on trial: for "
 "example to go back to the previous version."
@@ -576,7 +584,7 @@ msgstr ""
 msgid "The repository whose releases are kept, as owner/name."
 msgstr ""
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:56
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:58
 msgid ""
 "The router is rebooting into slot %s. This page reloads once it is back."
 msgstr ""
@@ -593,13 +601,13 @@ msgid ""
 "through the proxy, and upgrades and installs packages from them."
 msgstr ""
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:87
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:89
 msgid ""
 "The router keeps two systems, in the slots A and B, so that an upgrade never "
 "touches the one that runs."
 msgstr ""
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:54
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:56
 msgid ""
 "The router reboots into slot %s, on trial. The health check confirms it; if "
 "three boots in a row go unconfirmed, the router goes back to slot %s by "
@@ -655,7 +663,7 @@ msgstr ""
 msgid "The sync has started."
 msgstr ""
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:69
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:71
 msgid "The system in use. Nothing writes it while it runs."
 msgstr ""
 
@@ -673,15 +681,15 @@ msgstr ""
 msgid "The terminal has ended."
 msgstr ""
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:116
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:118
 msgid "The time all checks together may take before the boot counts as failed."
 msgstr ""
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:117
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:119
 msgid "The time between two rounds of checks."
 msgstr ""
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:118
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:120
 msgid "The time one check may take before it counts as failed."
 msgstr ""
 
@@ -693,15 +701,15 @@ msgstr ""
 msgid "There is no such Pod."
 msgstr ""
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:118
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:120
 msgid "Time per check"
 msgstr ""
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:116
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:118
 msgid "Total time"
 msgstr ""
 
-#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:120
+#: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:122
 msgid "Trial boot"
 msgstr ""
 

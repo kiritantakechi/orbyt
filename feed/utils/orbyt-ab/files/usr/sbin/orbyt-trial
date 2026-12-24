@@ -13,7 +13,7 @@
 'use strict';
 
 import { access, writefile } from 'fs';
-import { RESULT, seconds, slot, time_setting, variables } from 'orbyt.ab';
+import { RESULT, condition, seconds, slot, time_setting, variables } from 'orbyt.ab';
 
 // The deadline, in seconds, where /etc/config/orbyt-ab sets none.
 const DEADLINE = 900;
@@ -23,15 +23,9 @@ function log(priority, message) {
 	writefile('/dev/kmsg', `<${priority}>orbyt-trial: ${message}\n`);
 }
 
-// on_trial(environment, running): the environment names the running slot on
-// trial; false for one that cannot be read.
-function on_trial(environment, running) {
-	return environment?.boot_slot == running && environment?.upgrade_available == '1';
-}
-
 let running = slot();
 
-if (!running || !on_trial(variables(), running))
+if (condition(variables(), running) != 'trial')
 	exit(0);
 
 let deadline = time_setting('trial', 'deadline', DEADLINE);
@@ -42,7 +36,7 @@ log(5, `slot ${running} is on trial; it reboots ${deadline} s after the kernel's
 while (seconds() < deadline)
 	sleep(min(deadline - seconds(), 60) * 1000);
 
-if (access(RESULT) || !on_trial(variables(), running))
+if (access(RESULT) || condition(variables(), running) != 'trial')
 	exit(0);
 
 log(3, `slot ${running}: no health check decided its trial boot by ${deadline} s; rebooting`);
