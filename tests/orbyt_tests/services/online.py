@@ -37,8 +37,9 @@ ONLINE_TIMEOUT = 180
 LAN_CLIENTS = ("client-a", "client-b")
 # What a failure's report shows of the datapath (failure-diagnostics
 # D3): each LAN client's addresses and routes, the router's WAN and its
-# log with the firewall's reloads, the kernel's storage messages (a full
-# or failing overlay shows there), the backend's log (Backend.log), the
+# log with the firewall's reloads, dnsmasq's log and processes, which
+# serve the clients' leases, the kernel's storage messages (a full or
+# failing overlay shows there), the backend's log (Backend.log), the
 # ISP's log.
 CLIENT_STATE = (
     ("ip", "addr", "show", "dev", "eth0"),
@@ -49,6 +50,7 @@ ROUTER_STATE = (
     "ifstatus wan",
     "ifstatus wan6",
     "logread | grep -e pppd -e odhcp6c -e odhcpd -e netifd -e firewall | tail -n 60",
+    "logread -e dnsmasq | tail -n 20; ps w | grep dnsmasq",
     "dmesg | grep -iE 'f2fs|mmc|I/O error|no space' | tail -n 20",
 )
 ISP_LOG_LINES = 40

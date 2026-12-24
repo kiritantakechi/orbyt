@@ -1,7 +1,7 @@
 """firmware/base-system: what the image's base system provides.
 
 LAN address, LuCI, shells, zram and what the image leaves out, and
-every service started again when it ends.
+every service started again when it ends and through a signal.
 """
 
 import re
@@ -123,6 +123,13 @@ RESPAWN_TIMEOUT = 120
 # kept procd's queue busy past RESPAWN_TIMEOUT on the emulated R6S while
 # cron held still (main's runs 50076636842 and 50305118942).
 SETTLED = 5
+# How often the test starts dnsmasq, and how many signals each start
+# gets, one after another, while ujail sets up its jail.
+SIGNALLED_STARTS = 6
+SIGNALS = 20
+# The signal an init script's reload sends, SIGHUP, which is procd's
+# default.
+SIGNAL_DNSMASQ = """ubus call service signal '{"name": "dnsmasq"}'"""
 
 
 def _report(output: str) -> str:
@@ -334,6 +341,36 @@ def _missing(
     return sorted(listening - _listening(router)) + sorted(
         objects - bus_objects(router)
     )
+
+
+@spec(
+    CAPABILITY,
+    "Every service started again when it ends",
+    "A service signalled while it starts",
+)
+def test_a_service_signalled_while_it_starts_serves(router: Router) -> None:
+    (instance,) = router.instances("dnsmasq").values()
+    assert instance.pid is not None
+    assert instance.jailed
+    listening = _listening(router, process_tree(router, instance.pid))
+    assert listening
+    objects = bus_objects(router)
+    for start in range(1, SIGNALLED_STARTS + 1):
+        router.run(
+            "/etc/init.d/dnsmasq restart;"
+            f" for i in $(seq {SIGNALS}); do {SIGNAL_DNSMASQ}; done; true"
+        )
+        until(
+            lambda: not _missing(router, listening, objects),
+            timeout=RESPAWN_TIMEOUT,
+            every=2,
+            what=f"dnsmasq serving after signalled start {start}",
+            notes=lambda: [
+                f"procd holds: {router.instances('dnsmasq')}",
+                f"gone: {' '.join(_missing(router, listening, objects))}",
+                router.run("ps w | grep -e ujail -e dnsmasq"),
+            ],
+        )
 
 
 def _running(router: Router, name: str) -> tuple[int, tuple[int, ...]] | None:
