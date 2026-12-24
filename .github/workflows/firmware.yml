@@ -78,13 +78,8 @@ jobs:
       - name: Unpack toolchain
         run: nix develop .#build -c just toolchain-unpack "$ORBYT_WORKDIR/toolchain-cache.tar.zst"
 
-      # Every source the build needs, before it builds: the download cache is
-      # saved only when this step got them all (release-integrity D6).
-      - name: Download sources
-        id: download
-        run: nix develop .#build -c just download
-
       - name: Build firmware
+        id: build
         env:
           # The board's own cache: it keeps what this build used.
           ORBYT_COMPILER_CACHE_TRIM: 1
@@ -111,14 +106,15 @@ jobs:
 
       # Never a ubsan run's: its objects are instrumented, and main's newest
       # cache of a stage is the one the prune keeps (weekly-ubsan D2). Every
-      # board's job may save at once (release-integrity D6).
+      # board's job may save at once (release-integrity D6). A build that failed
+      # may not have fetched every source: its downloads stay out.
       - name: Save build caches
         if: always() && inputs.profile == 'ci'
         uses: ./.github/actions/build-caches
         with:
           stage: ${{ matrix.board }}
           save: true
-          downloads: ${{ steps.download.outcome == 'success' }}
+          downloads: ${{ steps.build.outcome == 'success' }}
           savers: ${{ strategy.job-total }}
 
       - name: Build logs

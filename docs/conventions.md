@@ -56,7 +56,7 @@ require_linux; tree=$(workdir_tree); ensure_fhs build "$@"   # only the guards i
 ```
 
 - `<name>` matches the file name; the second line ends with a period.
-- A script checks its usage with its arguments, before the guards; but a build entry point that fetches or compiles source (`fetch`, `patch`, `config`, `download`, `build`, `toolchain-build`) refuses a host that is not Linux before anything else, a missing argument included (build/environment, "Build only on Linux hosts").
+- A script checks its usage with its arguments, before the guards; but a build entry point that fetches or compiles source (`fetch`, `patch`, `config`, `build`, `toolchain-build`) refuses a host that is not Linux before anything else, a missing argument included (build/environment, "Build only on Linux hosts").
 - Scripts must be executable. The library modules under `scripts/lib/` are sourced, not executed, and are not executable; their first two lines are `# <module>: ...` and `# Usage: ...`.
 - The exit status of a command substitution must not be swallowed (shellcheck's `check-extra-masked-returns`): assign it to a variable first, then use the variable.
 - POSIX sh has no local variables. Variable names used inside a function must not clash with the caller's; when isolation is needed, use a subshell.
@@ -78,7 +78,7 @@ What the scripts and modules under `scripts/` say one way:
 
 ## Naming
 
-- **Pipeline stages** use a single verb: `fetch`, `patch`, `config`, `download`, `build`, `test`, `check`, `fmt`.
+- **Pipeline stages** use a single verb: `fetch`, `patch`, `config`, `build`, `test`, `check`, `fmt`.
 - **Operations on a specific object** use "object-verb": `image-audit`, `toolchain-build`, `release-sign`, `config-push`, `upstream-bump`, and the rest of `just --list`.
 - **A recipe named by its object alone** lists or checks it: `boards`, `marks`.
 - **Paired operations** have symmetric names: `mount`/`unmount` (`workdir-`), `pack`/`unpack` (`toolchain-`, `emulator-`), `check`/`fmt`.

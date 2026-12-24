@@ -8,13 +8,16 @@ against a stand-in gh and oras (orbyt_tests.model.github).
 
 import hashlib
 import os
+import shutil
 from typing import TYPE_CHECKING
 
 import pytest
 
 from orbyt_tests import spec
+from orbyt_tests.model import process
 from orbyt_tests.model.fake_oras import artifact
 from orbyt_tests.model.github import HEAD, MAIN, REPOSITORY, Repository, run_script
+from orbyt_tests.model.repository import REPO_DIR
 from orbyt_tests.model.workflows import Workflow, action_steps, all_jobs
 
 if TYPE_CHECKING:
@@ -198,17 +201,14 @@ def test_room_counts_every_job_that_saves(
     "A job that fails before its downloads end",
 )
 def test_a_download_cache_follows_every_download() -> None:
+    # A package's own build fetches its crates and npm packages, so a
+    # build that passed alone is known to have fetched them all.
     firmware = Workflow.load("firmware").jobs["firmware"]
-    steps = firmware.own_steps
-    download = firmware.step("Download sources")
-    assert download["run"] == "nix develop .#build -c just download"
-    # The downloads end before the build starts, and the cache is saved
-    # only when they all succeeded, whatever the build did.
-    assert steps.index(download) < steps.index(firmware.step("Build firmware"))
+    build = firmware.step("Build firmware")
     save = firmware.step("Save build caches")
     assert save["if"].startswith("always() && ")
     assert save["with"]["downloads"] == (
-        f"${{{{ steps.{download['id']}.outcome == 'success' }}}}"
+        f"${{{{ steps.{build['id']}.outcome == 'success' }}}}"
     )
     (saved,) = [
         step
@@ -217,6 +217,40 @@ def test_a_download_cache_follows_every_download() -> None:
         and step["with"]["path"].endswith("/dl")
     ]
     assert saved["if"].endswith(" && inputs.downloads == 'true'")
+
+
+# Files that name a source the build fetches, and some that name none.
+NAMING_SOURCES = (
+    "upstream.lock",
+    "crates/Cargo.lock",
+    "patches/packages/0001-move-a-source.patch",
+    "feed/devel/cargo.mk",
+    "feed/devel/linker/Makefile",
+    "feed/net/proxy/Makefile",
+    "feed/net/proxy/patches/001-move-a-lockfile.patch",
+)
+NAMING_NONE = ("feed/net/proxy/files/proxy.init", "crates/src/main.rs", "README.md")
+
+
+def _download_key(root: Path) -> str:
+    return process.run(root / "scripts" / "download-key.sh")
+
+
+@spec(CAPABILITY, "Every file that names a source in the key", "A source moved")
+def test_the_download_cache_s_key_covers_what_names_a_source(tmp_path: Path) -> None:
+    shutil.copytree(REPO_DIR / "scripts", tmp_path / "scripts")
+    for name in (*NAMING_SOURCES, *NAMING_NONE):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text("as it was\n", encoding="utf-8")
+    key = _download_key(tmp_path)
+    for name in NAMING_NONE:
+        (tmp_path / name).write_text("changed\n", encoding="utf-8")
+    assert _download_key(tmp_path) == key
+    keys = {key}
+    for name in NAMING_SOURCES:
+        (tmp_path / name).write_text("changed\n", encoding="utf-8")
+        keys.add(_download_key(tmp_path))
+    assert len(keys) == 1 + len(NAMING_SOURCES)
 
 
 # A toolchain's key, as scripts/toolchain-key.sh prints it.
