@@ -16,7 +16,6 @@
 
 mod args;
 mod backend;
-mod base64;
 mod command;
 mod dns;
 mod duration;

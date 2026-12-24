@@ -18,7 +18,7 @@ const OBJECT = 'orbyt.terminal';
 // than 256 KiB past the last one, so a page that stops drawing stops the shell.
 const ACK_EVERY = 64 * 1024;
 
-// The most characters one call of input carries (the daemon takes 64 KiB).
+// The most bytes one call of input carries (the daemon takes 64 KiB).
 const INPUT_MAX = 8 * 1024;
 
 // The fewest rows the terminal has, however short the window.
@@ -39,9 +39,18 @@ const callInput = rpc.declare({ object: OBJECT, method: 'input', params: [ 'id',
 const callResize = rpc.declare({ object: OBJECT, method: 'resize', params: [ 'id', 'rows', 'cols' ] });
 const callAck = rpc.declare({ object: OBJECT, method: 'ack', params: [ 'id', 'end' ] });
 
+// Output and input are bytes, which the calls carry in base64. A string of
+// bytes, a character for each, is what atob gives and btoa takes, and what
+// xterm.js gives a mouse report as.
+
 // bytes(text): the bytes a base64 text holds.
 function bytes(text) {
 	return Uint8Array.from(window.atob(text), (c) => c.charCodeAt(0));
+}
+
+// utf8(text): text in UTF-8, as a string of bytes.
+function utf8(text) {
+	return Array.from(new window.TextEncoder().encode(text), (byte) => String.fromCharCode(byte)).join('');
 }
 
 // events(response, handle): read a stream of server-sent events, handing each
@@ -89,7 +98,8 @@ return view.extend({
 		});
 		this.fitter = new fit.FitAddon();
 		this.terminal.loadAddon(this.fitter);
-		this.terminal.onData((data) => this.type(data));
+		this.terminal.onData((text) => this.type(utf8(text)));
+		this.terminal.onBinary((data) => this.type(data));
 		this.terminal.onResize(({ rows, cols }) => this.id && callResize(this.id, rows, cols));
 
 		window.requestAnimationFrame(() => {
@@ -133,7 +143,6 @@ return view.extend({
 		this.terminal.reset();
 		this.id = null;
 		this.typed = '';
-		this.end = 0;
 		this.acked = 0;
 
 		try {
@@ -171,7 +180,7 @@ return view.extend({
 					if (name == 'output')
 						this.draw(bytes(data.data), data.end);
 					else if (name == 'ping')
-						this.acknowledge();
+						this.terminal.write('', () => this.acknowledge(data.end));
 					else if (name == 'exit')
 						exited = true;
 				});
@@ -206,22 +215,21 @@ return view.extend({
 	// terminal's output, and acknowledge it once enough is drawn.
 	draw(output, end) {
 		this.terminal.write(output, () => {
-			this.end = end;
-
-			if (this.end - this.acked >= ACK_EVERY)
-				this.acknowledge();
+			if (end - this.acked >= ACK_EVERY)
+				this.acknowledge(end);
 		});
 	},
 
-	// acknowledge(): tell the daemon how much output is drawn. The daemon's
-	// heartbeat, which comes once it has sent nothing for a while, has it
-	// told again, so an acknowledgement lost on the way stalls nothing.
-	acknowledge() {
-		this.acked = this.end;
-		callAck(this.id, this.end).catch(() => {});
+	// acknowledge(end): tell the daemon that the output is drawn up to end.
+	// The daemon's ping, which comes once nothing was sent for a while, says
+	// where the output is, so neither output lost with a connection nor an
+	// acknowledgement lost on the way stalls the shell for good.
+	acknowledge(end) {
+		this.acked = end;
+		callAck(this.id, end).catch(() => {});
 	},
 
-	// type(data): send what was typed, a call at a time, in order.
+	// type(data): send bytes typed, a call at a time, in order.
 	type(data) {
 		if (!this.id)
 			return;
@@ -232,21 +240,15 @@ return view.extend({
 			this.send();
 	},
 
-	// send(): send the next part of what was typed, then the rest; a part ends
-	// short of a character's second half.
+	// send(): send the next part of what was typed, then the rest.
 	send() {
-		let length = Math.min(this.typed.length, INPUT_MAX);
+		const part = this.typed.slice(0, INPUT_MAX);
 
-		if (length < this.typed.length && /[\ud800-\udbff]/.test(this.typed[length - 1]))
-			length--;
-
-		const part = this.typed.slice(0, length);
-
-		this.typed = this.typed.slice(length);
+		this.typed = this.typed.slice(INPUT_MAX);
 		this.sending = part != '';
 
 		if (this.sending)
-			callInput(this.id, part).finally(() => this.send());
+			callInput(this.id, window.btoa(part)).finally(() => this.send());
 	},
 
 	// stopped(message, resumable): say why the terminal stopped, with a button

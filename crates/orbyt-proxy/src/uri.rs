@@ -1,6 +1,8 @@
 //! A share link's parts: `scheme://userinfo@host:port/path?query#fragment`.
 
-use crate::{base64, text};
+use orbyt_daemon::Base64;
+
+use crate::text;
 
 /// A share link, split into its parts. The parts are as written but for the
 /// scheme, lowercased, the host, without an IPv6 address's brackets, the
@@ -71,7 +73,7 @@ impl<'a> Uri<'a> {
     /// The body, all before the query, of a link that is base64 as a whole,
     /// decoded; `None` when it is not.
     pub(crate) fn encoded_body(&self) -> Option<String> {
-        base64::decode_text(self.body)
+        Base64::decode_text(self.body)
     }
 
     /// The user information before `@`, decoded; `None` when there is none.
@@ -85,7 +87,7 @@ impl<'a> Uri<'a> {
     /// links write in base64; `None` when it has no `:`.
     pub(crate) fn user_pair(&self) -> Option<(String, String)> {
         self.user
-            .and_then(base64::decode_text)
+            .and_then(Base64::decode_text)
             .as_deref()
             .and_then(pair)
             .or_else(|| self.user().as_deref().and_then(pair))

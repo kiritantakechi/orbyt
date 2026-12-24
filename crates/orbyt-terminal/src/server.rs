@@ -22,7 +22,7 @@ use self::{
 use crate::{
     pty::Size,
     session::{self, Command, Ended},
-    ubus::{self, Bus, BusError, Incoming, Invocation, Status, Table, Value},
+    ubus::{self, Bus, BusError, FormatError, Incoming, Invocation, Status, Table, Value},
 };
 
 /// The object callers call, and the prefix of each terminal's object.
@@ -139,8 +139,10 @@ impl Server<'_> {
 
     async fn handle(&mut self, message: Incoming) -> Result<(), BusError> {
         match message {
-            Incoming::Invoke(call) if call.object == self.object => self.call(call).await,
-            Incoming::Invoke(call) => self.reply(&call, None, Status::MethodNotFound).await,
+            Incoming::Invoke { call, args } if call.object == self.object => {
+                self.call(call, args).await
+            }
+            Incoming::Invoke { call, .. } => self.reply(&call, None, Status::MethodNotFound).await,
             Incoming::Data { seq, object } => {
                 if let Some(opening) = self.opening.get_mut(&seq) {
                     opening.object = object;
@@ -169,16 +171,30 @@ impl Server<'_> {
         }
     }
 
-    async fn call(&mut self, call: Invocation) -> Result<(), BusError> {
+    async fn call(
+        &mut self,
+        call: Invocation,
+        args: Result<Table, FormatError>,
+    ) -> Result<(), BusError> {
+        let args = match args {
+            Ok(args) => args,
+            Err(error) => {
+                log::debug!(
+                    "cannot read the arguments of a call of {:?}: {error}",
+                    call.method
+                );
+                return self.reply(&call, None, Status::InvalidArgument).await;
+            }
+        };
         match call.method.as_str() {
-            "open" => self.open(call).await,
-            "input" | "resize" | "ack" | "close" => self.forward(call).await,
+            "open" => self.open(call, &args).await,
+            "input" | "resize" | "ack" | "close" => self.forward(call, &args).await,
             _ => self.reply(&call, None, Status::MethodNotFound).await,
         }
     }
 
-    async fn open(&mut self, call: Invocation) -> Result<(), BusError> {
-        let Some(size) = size(&call.args) else {
+    async fn open(&mut self, call: Invocation, args: &Table) -> Result<(), BusError> {
+        let Some(size) = size(args) else {
             return self.reply(&call, None, Status::InvalidArgument).await;
         };
         if self.terminals.len() + self.opening.len() >= MAX_TERMINALS {
@@ -195,7 +211,7 @@ impl Server<'_> {
         let request =
             ubus::add_object(seq, &format!("{OBJECT}.{id}"), &[]).map_err(BusError::Encode)?;
         self.bus.send(request).await?;
-        let owner = owner(&call.args).map(str::to_owned);
+        let owner = owner(args).map(str::to_owned);
         self.opening.insert(
             seq,
             Opening {
@@ -243,12 +259,12 @@ impl Server<'_> {
         }
     }
 
-    async fn forward(&mut self, call: Invocation) -> Result<(), BusError> {
-        let mut commands = match self.owned_terminal(&call.args) {
+    async fn forward(&mut self, call: Invocation, args: &Table) -> Result<(), BusError> {
+        let mut commands = match self.owned_terminal(args) {
             Ok(terminal) => terminal.handle.commands.clone(),
             Err(status) => return self.reply(&call, None, status).await,
         };
-        let (command, call) = match command(call) {
+        let (command, call) = match command(call, args) {
             Ok(command) => command,
             Err((call, status)) => return self.reply(&call, None, status).await,
         };

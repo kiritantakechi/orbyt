@@ -98,7 +98,7 @@ class Typist:
     text before it has shown in what the terminal printed since the
     line before. Output is acknowledged as the page acknowledges it,
     without waiting for the call, on ``acks``; with ``hold``, nothing
-    is once every line has gone, until the daemon's heartbeat.
+    is once every line has gone, until the daemon's next ping.
     """
 
     web: WebInterface
@@ -117,7 +117,7 @@ class Typist:
         self.printed += data
         self.end = end
         while self.script and self.script[0][0].encode() in self.printed[self.since :]:
-            line = self.script.pop(0)[1] + "\r"
+            line = base64.b64encode(self.script.pop(0)[1].encode() + b"\r").decode()
             self.web.call(
                 TERMINAL_OBJECT, "input", {"id": self.terminal_id, "data": line}
             )
@@ -132,13 +132,15 @@ class Typist:
         arguments: dict[str, object] = {"id": self.terminal_id, "end": self.end}
         self.acks.submit(self.web.call, TERMINAL_OBJECT, "ack", arguments)
 
-    def heartbeat(self) -> Seen:
-        """Answer the daemon's heartbeat as the page does.
+    def ping(self, end: int) -> Seen:
+        """Answer the daemon's ping, which says where the output is.
 
-        All output so far is acknowledged again, so one lost goes again;
-        a typist that held its acknowledgements releases them, and says
-        how much output came while it held them.
+        The page acknowledges all output up to ``end``, what was lost
+        on the way included; a typist that held its acknowledgements
+        releases them, and says how much output came while it held
+        them.
         """
+        self.end = end
         held = self.end - self.acked
         self.acknowledge()
         if not self.holding:
@@ -172,7 +174,7 @@ def _session(typist: Typist, until: str, timeout: float) -> Seen:
     shell exits ("exited", with its code), when the server ends the
     stream ("closed") or after ``timeout`` ("timed out"); a refused
     subscription is "refused". A typist that holds its
-    acknowledgements releases them at the daemon's heartbeat, which
+    acknowledgements releases them at the daemon's next ping, which
     comes only once no output has for its interval: what came until
     then is ``held``.
     """
@@ -197,7 +199,7 @@ def _session(typist: Typist, until: str, timeout: float) -> Seen:
                 seen.update(session="exited", code=data["code"])
                 break
             if name == "ping":
-                seen.update(typist.heartbeat())
+                seen.update(typist.ping(int(data["end"])))
             if name == "output":
                 typist.output(base64.b64decode(data["data"]), int(data["end"]))
                 if until.encode() in typist.printed:

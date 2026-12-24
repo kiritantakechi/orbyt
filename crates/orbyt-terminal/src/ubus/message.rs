@@ -105,8 +105,8 @@ pub(super) fn read_prefix(prefix: [u8; PREFIX_LEN]) -> Result<(Header, usize), F
     Ok((header, raw_len - blob::HEADER_LEN))
 }
 
-/// A call to one of this client's objects.
-#[derive(Debug, Clone, PartialEq)]
+/// A call to one of this client's objects, as its reply names it.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Invocation {
     /// The caller's sequence number, which the reply carries back.
     seq: u16,
@@ -114,10 +114,9 @@ pub(crate) struct Invocation {
     caller: u32,
     /// The object called.
     pub(crate) object: u32,
-    /// The method called.
+    /// The method called; one that is not UTF-8 is read as no method there
+    /// is.
     pub(crate) method: String,
-    /// The call's arguments.
-    pub(crate) args: Table,
     /// Whether the caller waits for no reply.
     no_reply: bool,
 }
@@ -145,7 +144,13 @@ pub(crate) enum Incoming {
         object: Option<u32>,
     },
     /// A call to one of this client's objects.
-    Invoke(Invocation),
+    Invoke {
+        /// The call.
+        call: Invocation,
+        /// Its arguments, or why they cannot be read: ubusd passes on what a
+        /// caller sent as it is, so it costs that call alone.
+        args: Result<Table, FormatError>,
+    },
     /// Whether an object of this client's has subscribers now.
     Subscribers {
         /// The object.
@@ -176,16 +181,18 @@ impl Incoming {
                 seq: header.seq,
                 object: attrs.u32(attr::OBJID).ok(),
             },
-            kind::INVOKE => Self::Invoke(Invocation {
-                seq: header.seq,
-                caller: header.peer,
-                object: attrs.u32(attr::OBJID)?,
-                method: attrs.string(attr::METHOD)?,
+            kind::INVOKE => Self::Invoke {
+                call: Invocation {
+                    seq: header.seq,
+                    caller: header.peer,
+                    object: attrs.u32(attr::OBJID)?,
+                    method: attrs.string(attr::METHOD)?,
+                    no_reply: attrs.flag(attr::NO_REPLY),
+                },
                 args: attrs
                     .get(attr::DATA)
-                    .map_or(Ok(Table::default()), Table::decode)?,
-                no_reply: attrs.flag(attr::NO_REPLY),
-            }),
+                    .map_or(Ok(Table::default()), Table::decode),
+            },
             kind::NOTIFY if attrs.get(attr::ACTIVE).is_some() => Self::Subscribers {
                 object: attrs.u32(attr::OBJID)?,
                 active: attrs.flag(attr::ACTIVE),
@@ -244,8 +251,7 @@ impl<'a> Attrs<'a> {
             .iter()
             .position(|byte| *byte == 0)
             .unwrap_or(bytes.len());
-        String::from_utf8(bytes.get(..end).unwrap_or_default().to_vec())
-            .map_err(|_| FormatError::Utf8)
+        Ok(String::from_utf8_lossy(bytes.get(..end).unwrap_or_default()).into_owned())
     }
 }
 
@@ -370,9 +376,20 @@ mod tests {
             caller: 0x1234,
             object: 0x55,
             method: "open".to_owned(),
-            args: Table::default(),
             no_reply: false,
         }
+    }
+
+    /// The call of `method` with the arguments `args` writes, as ubusd passes
+    /// it on.
+    fn invoke(method: &[u8], args: impl FnOnce(&mut BlobBuf)) -> Vec<u8> {
+        let mut buf = BlobBuf::default();
+        buf.put(attr::OBJID, false, &0x55_u32.to_be_bytes());
+        buf.put(attr::METHOD, false, method);
+        let nest = buf.open(attr::DATA, false);
+        args(&mut buf);
+        buf.close(nest);
+        encode(kind::INVOKE, 9, 0x1234, buf).unwrap()
     }
 
     #[test]
@@ -420,20 +437,42 @@ mod tests {
     #[test]
     fn invocation_carries_its_arguments() {
         let args = Table::default().with("rows", Value::Int32(24));
-        let mut buf = BlobBuf::default();
-        buf.put(attr::OBJID, false, &0x55_u32.to_be_bytes());
-        put_string(&mut buf, attr::METHOD, "open");
-        let nest = buf.open(attr::DATA, false);
-        args.encode(&mut buf);
-        buf.close(nest);
-        let bytes = encode(kind::INVOKE, 9, 0x1234, buf).unwrap();
         assert_eq!(
-            read(&bytes),
-            Incoming::Invoke(Invocation {
-                args,
-                ..invocation()
-            })
+            read(&invoke(b"open\0", |buf| args.encode(buf))),
+            Incoming::Invoke {
+                call: invocation(),
+                args: Ok(args),
+            }
         );
+    }
+
+    #[test]
+    fn arguments_that_cannot_be_read_leave_their_call() {
+        // As uhttpd writes a null, which has no blobmsg type, and a string in
+        // Latin-1.
+        for (id, payload, error) in [
+            (0, &b""[..], FormatError::UnknownType(0)),
+            (3, &b"\xe9\0"[..], FormatError::Utf8),
+        ] {
+            let read = read(&invoke(b"open\0", |buf| {
+                buf.put(id, true, &[&b"\0\x04rows\0\0"[..], payload].concat());
+            }));
+            assert_eq!(
+                read,
+                Incoming::Invoke {
+                    call: invocation(),
+                    args: Err(error),
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn method_that_is_not_utf8_leaves_its_call() {
+        let Incoming::Invoke { call, .. } = read(&invoke(b"op\xe9n\0", |_| {})) else {
+            panic!("a call reads as something else");
+        };
+        assert_eq!(call.method, "op\u{fffd}n");
     }
 
     #[test]

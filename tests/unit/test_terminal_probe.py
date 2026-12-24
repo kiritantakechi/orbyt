@@ -106,7 +106,8 @@ class Handler(BaseHTTPRequestHandler):
                 result = [0, {"id": TERMINAL_ID}]
                 shell.print(PROMPT)
             elif method == "input":
-                shell.answer(shell, str(arguments["data"]).removesuffix("\r"))
+                typed = base64.b64decode(str(arguments["data"])).decode()
+                shell.answer(shell, typed.removesuffix("\r"))
             elif method == "ack":
                 shell.acked.set()
             elif method == "close":
@@ -168,14 +169,14 @@ def _flood(shell: Shell, line: str) -> None:
 
 
 def _held(shell: Shell, line: str) -> None:
-    """Flood, beat once the flood is out, and end once acknowledged."""
+    """Flood, ping once the flood is out, and end once acknowledged."""
 
     def rest() -> None:
         shell.acked.wait(TIMEOUT)
         shell.print("flooded\r\n")
 
     shell.print(f"{line}\r\n" + "x" * FLOOD)
-    shell.events.put(("ping", {}))
+    shell.events.put(("ping", {"end": shell.end}))
     threading.Thread(target=rest, daemon=True).start()
 
 
@@ -198,7 +199,8 @@ def test_a_session_types_each_line_after_its_text() -> None:
     # line typed with a carriage return; closed after.
     assert shell.follower == f"Bearer {SESSION}"
     assert shell.methods("open") == [{"rows": 24, "cols": 80}]
-    assert shell.methods("input") == [{"id": TERMINAL_ID, "data": "id -u\r"}]
+    typed = base64.b64encode(b"id -u\r").decode()
+    assert shell.methods("input") == [{"id": TERMINAL_ID, "data": typed}]
     assert shell.methods("close") == [{"id": TERMINAL_ID}]
 
 
@@ -212,13 +214,13 @@ def test_a_session_acknowledges_output_as_the_page_does() -> None:
     assert TERMINAL_ACK <= int(str(ack["end"])) < TERMINAL_ACK + CHUNK
 
 
-def test_a_held_session_releases_at_the_heartbeat() -> None:
+def test_a_held_session_releases_at_the_ping() -> None:
     shell = Shell(_held)
     seen = _session(shell, [("root@", "flood")], "flooded", hold=True)
     assert seen["session"] == "reached"
     held = len(PROMPT) + len("flood\r\n") + FLOOD
     assert seen["held"] == held
-    # Nothing acknowledged before the heartbeat, everything at it.
+    # Nothing acknowledged before the ping, everything at it.
     assert shell.methods("ack") == [{"id": TERMINAL_ID, "end": held}]
 
 

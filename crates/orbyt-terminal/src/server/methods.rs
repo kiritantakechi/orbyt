@@ -1,5 +1,7 @@
 //! The methods callers call, and what their arguments ask for.
 
+use orbyt_daemon::Base64;
+
 use crate::{
     pty::Size,
     session::Command,
@@ -51,22 +53,28 @@ pub(super) fn size(args: &Table) -> Option<Size> {
     Size::new(count("rows")?, count("cols")?)
 }
 
-/// The command a call of a terminal's method asks for, with the call when
+/// The bytes of a call of `input`, which come in base64: a string of ubus's
+/// is text and ends at a NUL, and a key or a mouse report may be neither.
+fn input(args: &Table) -> Option<Vec<u8>> {
+    args.get("data")
+        .and_then(Value::as_str)
+        .and_then(Base64::decode)
+        .filter(|data| data.len() <= MAX_INPUT)
+}
+
+/// The command `call`, with `args`, asks a terminal for, with the call when
 /// the server answers it; or the call back with the status it gets.
 pub(super) fn command(
     call: Invocation,
+    args: &Table,
 ) -> Result<(Command, Option<Invocation>), (Invocation, Status)> {
     let command = match call.method.as_str() {
-        "input" => match call.args.get("data").and_then(Value::as_str) {
-            Some(data) if data.len() <= MAX_INPUT => {
-                let data = data.as_bytes().to_vec();
-                return Ok((Command::Input { data, call }, None));
-            }
-            Some(_) | None => None,
+        "input" => match input(args) {
+            Some(data) => return Ok((Command::Input { data, call }, None)),
+            None => None,
         },
-        "resize" => size(&call.args).map(Command::Resize),
-        "ack" => call
-            .args
+        "resize" => size(args).map(Command::Resize),
+        "ack" => args
             .get("end")
             .and_then(Value::as_integer)
             .and_then(|end| u64::try_from(end).ok())
@@ -89,6 +97,16 @@ mod tests {
         let args = Table::default().with(SESSION_ARG, Value::String("abc".to_owned()));
         assert_eq!(owner(&args), Some("abc"));
         assert_eq!(owner(&Table::default()), None);
+    }
+
+    #[test]
+    fn input_is_bytes_in_base64() {
+        let data = |data: &str| Table::default().with("data", Value::String(data.to_owned()));
+        assert_eq!(input(&data("YQDpcg==")), Some(b"a\0\xe9r".to_vec()));
+        assert_eq!(input(&data("^C")), None);
+        let most = Base64::encode(&vec![0; MAX_INPUT]);
+        assert_eq!(input(&data(&most)).map(|data| data.len()), Some(MAX_INPUT));
+        assert_eq!(input(&data(&Base64::encode(&vec![0; MAX_INPUT + 1]))), None);
     }
 
     #[test]

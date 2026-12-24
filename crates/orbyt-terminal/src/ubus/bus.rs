@@ -220,7 +220,7 @@ impl Bus {
                 Incoming::Hello { .. }
                 | Incoming::Status { .. }
                 | Incoming::Data { .. }
-                | Incoming::Invoke(_)
+                | Incoming::Invoke { .. }
                 | Incoming::Subscribers { .. }
                 | Incoming::Ignored { .. } => {
                     log::debug!("dropped before {path} was added: {message:?}");
