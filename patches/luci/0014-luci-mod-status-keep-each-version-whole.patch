@@ -1,0 +1,53 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Thu, 24 Dec 2026 03:21:57 +0000
+Subject: [PATCH] luci-mod-status: keep each version whole
+
+The overview gives the firmware's version and LuCI's in one string, with
+a slash between, and a line that is too short for both breaks within
+either.
+
+List them with ui.itemlist(), as the interfaces' facts are, so that a
+theme can break the line between the two.
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ modules/luci-mod-status/Makefile                               | 2 +-
+ .../luci-static/resources/view/status/include/10_system.js     | 3 ++-
+ 2 files changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/modules/luci-mod-status/Makefile b/modules/luci-mod-status/Makefile
+index dcc9ade..8d1907a 100644
+--- a/modules/luci-mod-status/Makefile
++++ b/modules/luci-mod-status/Makefile
+@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
+ LUCI_TITLE:=LuCI Status Pages
+ LUCI_DEPENDS:=+luci-base +libiwinfo +rpcd-mod-iwinfo
+ 
+-PKG_RELEASE:=8
++PKG_RELEASE:=9
+ PKG_BUILD_DEPENDS:=iwinfo
+ PKG_LICENSE:=Apache-2.0
+ 
+diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
+index 3a2d2f1..9992c30 100644
+--- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
++++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
+@@ -2,6 +2,7 @@
+ 'require baseclass';
+ 'require fs';
+ 'require rpc';
++'require ui';
+ 'require uci';
+ 
+ var callGetUnixtime = rpc.declare({
+@@ -67,7 +68,7 @@ return baseclass.extend({
+ 			_('Model'),            boardinfo.model,
+ 			_('Architecture'),     boardinfo.system,
+ 			_('Target Platform'),  (L.isObject(boardinfo.release) ? boardinfo.release.target : ''),
+-			_('Firmware Version'), (L.isObject(boardinfo.release) ? boardinfo.release.description + ' / ' : '') + (luciversion || ''),
++			_('Firmware Version'), ui.itemlist(E([]), [ null, boardinfo.release?.description, null, luciversion ], ' / '),
+ 			_('Kernel Version'),   boardinfo.kernel,
+ 			_('Local Time'),       datestr,
+ 			_('Uptime'),           systeminfo.uptime ? '%t'.format(systeminfo.uptime) : null,
