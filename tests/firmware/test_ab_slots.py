@@ -9,7 +9,14 @@ test_ab_upgrade.py's.
 from typing import TYPE_CHECKING
 
 from orbyt_tests import spec
-from orbyt_tests.device.ab import FW_ENV, other, setenv, slot, wait_confirmed
+from orbyt_tests.device.ab import (
+    FW_ENV,
+    other,
+    setenv,
+    slot,
+    status,
+    wait_confirmed,
+)
 from orbyt_tests.device.pages import LUCI_ORBYT, page_answer
 from orbyt_tests.device.paths import scratch
 from orbyt_tests.model.image import DEFAULT_HOSTNAME
@@ -107,32 +114,26 @@ def test_manual_switch_back_to_slot_a(router: Router, upgrade_image: Path) -> No
     wait_confirmed(router, "a")
 
 
-def _status(router: Router) -> dict[str, str]:
-    """Return what ``orbyt-slot status`` shows, by its lines' names."""
-    lines = router.run("orbyt-slot status").splitlines()
-    return dict(line.split(": ", 1) for line in lines)
-
-
 @spec(CAPABILITY, "The slots in the web interface", "The slots' page")
 def test_the_slots_page_shows_the_slot_status(router: Router) -> None:
     running = slot(router)
     setenv(router, boot_slot=running, upgrade_available=1, bootcount=TRIAL_BOOT)
     shown = page_answer(router, LUCI_ORBYT, "slots")
-    status = _status(router)
-    assert (shown["slot"], shown["other"]) == (status["slot"], other(running))
+    said = status(router)
+    assert (shown["slot"], shown["other"]) == (said["slot"], other(running))
     assert shown["state"] == "trial"
-    assert status["state"] == f"trial, boot {shown['boot']} of {shown['bootlimit']}"
+    assert said["state"] == f"trial, boot {shown['boot']} of {shown['bootlimit']}"
     assert shown["boot"] == TRIAL_BOOT
     checked = shown["health"]
     if checked is None:
-        assert status["health"] == "pending"
+        assert said["health"] == "pending"
     else:
         failed = " ".join(checked["failed"])
-        assert status["health"].startswith(f"{checked['result']} at "), status
-        assert status["health"].endswith(f" (failed: {failed})" if failed else "")
+        assert said["health"].startswith(f"{checked['result']} at "), said
+        assert said["health"].endswith(f" (failed: {failed})" if failed else "")
     setenv(router, boot_slot=running, upgrade_available=0, bootcount=0)
     assert page_answer(router, LUCI_ORBYT, "slots")["state"] == "confirmed"
-    assert _status(router)["state"] == "confirmed"
+    assert status(router)["state"] == "confirmed"
 
 
 @spec(CAPABILITY, "The slots in the web interface", "Switch from the page")

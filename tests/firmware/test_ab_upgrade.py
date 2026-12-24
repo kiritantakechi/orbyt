@@ -14,6 +14,7 @@ from orbyt_tests.device.ab import (
     boot_area_sha256,
     erofs_size,
     getenv,
+    other,
     partition,
     setenv,
     slot,
@@ -49,6 +50,9 @@ HOOK = ". /lib/functions.sh && include /lib/upgrade"
 # TCG, on a slow runner, two passes over it took over 120 s.
 BROKEN_IMAGE = scratch("broken-image.tar")
 UNPACK_LIMIT = 300
+# An upgrade image of a few bytes, for an upgrade that stops before it
+# writes them.
+SMALL_IMAGE = scratch("small-image.tar")
 BACKUP = scratch("backup.tgz")
 # The A/B upgrade's file, renamed to be read first; an image for another
 # device and the metadata it is given.
@@ -81,10 +85,10 @@ def test_no_upgrade_while_the_running_slot_is_on_trial(
     router: Router, upgrade_image: Path
 ) -> None:
     running = slot(router)
-    other = "b" if running == "a" else "a"
+    standby = other(running)
     setenv(router, boot_slot=running, upgrade_available=1, bootcount=0)
     router.put(upgrade_image, UPGRADE_IMAGE)
-    before = (slot_sha256(router, other), _switch(router))
+    before = (slot_sha256(router, standby), _switch(router))
     previous_boot = router.boot_id()
     output = router.run(
         f"sysupgrade {UPGRADE_IMAGE} 2>&1; echo exit=$?", timeout=VALIDATION_LIMIT
@@ -92,7 +96,7 @@ def test_no_upgrade_while_the_running_slot_is_on_trial(
     assert f"Slot {running} is on trial" in output, output
     assert output.endswith("exit=1"), output
     assert router.boot_id() == previous_boot
-    assert (slot_sha256(router, other), _switch(router)) == before
+    assert (slot_sha256(router, standby), _switch(router)) == before
 
 
 @spec(CAPABILITY, "Write only the inactive slot", "Power loss mid-upgrade")
@@ -157,17 +161,42 @@ def test_a_write_that_fails_keeps_the_running_slot(
     read_back = router.run(f"{HOOK} && orbyt_ab_erofs_size {system}")
     assert int(read_back.splitlines()[-1]) == erofs_size(router, system)
     assert router.returncode(f"{HOOK} && orbyt_ab_erofs_size {BROKEN_IMAGE}") != 0
-    before = _switch(router)
+    # The environment names the slot to be written, as it does once that
+    # slot's kernel did not load and U-Boot fell back from it.
+    setenv(router, boot_slot=other(running), upgrade_available=0, bootcount=0)
     output = router.run(
         f"{HOOK} && platform_do_upgrade {BROKEN_IMAGE} 2>&1; echo exit=$?",
         timeout=WRITE_LIMIT,
     )
     assert output.endswith("exit=1"), output
-    assert _switch(router) == before
+    assert _switch(router) == (running, "0", "0")
     previous_boot = router.boot_id()
     router.reboot()
     assert router.boot_id() != previous_boot
     assert slot(router) == running
+
+
+@spec(
+    CAPABILITY,
+    "The running slot booted again after a failed write",
+    "Environment that cannot be written",
+)
+def test_nothing_is_written_without_the_environment(router: Router) -> None:
+    standby = other(slot(router))
+    router.run(
+        'cd "$(mktemp -d)" && mkdir sysupgrade-small'
+        " && for name in CONTROL kernel root; do"
+        ' echo small >"sysupgrade-small/$name"; done'
+        f" && tar -cf {SMALL_IMAGE} sysupgrade-small"
+    )
+    before = slot_sha256(router, standby)
+    output = router.run(
+        f"{HOOK} && orbyt_ab_setenv() {{ return 1; }}"
+        f" && platform_do_upgrade {SMALL_IMAGE} 2>&1; echo exit=$?"
+    )
+    assert f"slot {standby} is not written" in output, output
+    assert output.endswith("exit=1"), output
+    assert slot_sha256(router, standby) == before
 
 
 @spec(
@@ -180,20 +209,20 @@ def test_the_configuration_is_in_place_before_the_switch(
 ) -> None:
     router.put(upgrade_image, UPGRADE_IMAGE)
     router.run(f"sysupgrade -b {BACKUP}", timeout=120)
-    # The switch, recorded instead of written: whether the new slot's
-    # boot partition (the hook's orbyt_boot_dev) holds the backup when
-    # it comes.
+    # Each write of the environment, recorded instead: the boot slot it
+    # names, and whether the new slot's boot partition (the hook's
+    # orbyt_boot_dev) holds the backup when it comes.
     record = (
         'orbyt_ab_setenv() { mount -o ro "/dev/${orbyt_boot_dev}" /mnt'
-        " && if [ -f /mnt/sysupgrade.tgz ]; then echo switch=backup-present;"
-        " else echo switch=backup-absent; fi; umount /mnt; }"
+        ' && if [ -f /mnt/sysupgrade.tgz ]; then echo "$2=backup-present";'
+        ' else echo "$2=backup-absent"; fi; umount /mnt; }'
     )
     output = router.run(
         f"{HOOK} && {record} && UPGRADE_BACKUP={BACKUP} BACKUP_FILE=sysupgrade.tgz"
         f" platform_do_upgrade {UPGRADE_IMAGE} 2>&1; echo exit=$?",
         timeout=WRITE_LIMIT,
     )
-    assert "switch=backup-present" in output, output
+    assert f"{other(slot(router))}=backup-present" in output.splitlines(), output
     assert output.endswith("exit=0"), output
 
 
@@ -204,10 +233,10 @@ def test_image_for_another_board_is_rejected(
     router.put(upgrade_image, UPGRADE_IMAGE)
     # Rewrite the metadata so that the image names another supported
     # board only.
-    other = next(other for other in load_all() if other.id != board.id)
+    foreign = next(known for known in load_all() if known.id != board.id)
     router.run(
         f"fwtool -q -t -i {METADATA} {UPGRADE_IMAGE}"
-        f" && sed -i 's/{board.board_name}/{other.board_name}/' {METADATA}"
+        f" && sed -i 's/{board.board_name}/{foreign.board_name}/' {METADATA}"
         f" && fwtool -I {METADATA} {UPGRADE_IMAGE}"
     )
     before = (slot_sha256(router, "a"), slot_sha256(router, "b"))
@@ -233,11 +262,11 @@ def test_the_upgrade_holds_whatever_its_file_is_named(
     # renamed so that sysupgrade reads it before every other file.
     router.run(f'mv "$(grep -l "^orbyt_ab_dir()" /lib/upgrade/*.sh)" {FIRST_FILE}')
     router.put(upgrade_image, UPGRADE_IMAGE)
-    other = next(other for other in load_all() if other.id != board.id)
+    foreign = next(known for known in load_all() if known.id != board.id)
     router.run(
         f"cp {UPGRADE_IMAGE} {OTHER_IMAGE}"
         f" && fwtool -q -t -i {METADATA} {OTHER_IMAGE}"
-        f" && sed -i 's/{board.board_name}/{other.board_name}/' {METADATA}"
+        f" && sed -i 's/{board.board_name}/{foreign.board_name}/' {METADATA}"
         f" && fwtool -I {METADATA} {OTHER_IMAGE}"
     )
     before = (slot_sha256(router, "a"), slot_sha256(router, "b"))

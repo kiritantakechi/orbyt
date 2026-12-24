@@ -33,6 +33,8 @@ function summary(state) {
 			: page.summary('good', _('Slot %s runs, confirmed').format(running), _('The router starts from it until an upgrade or a switch.'));
 	case 'trial':
 		return page.summary('warn', _('Slot %s is on trial, boot %d of %d').format(running, state.boot, state.bootlimit), _('The health check confirms it; after the last boot without that, the router goes back to slot %s by itself.').format(other));
+	case 'fallback':
+		return page.summary('warn', _('Slot %s runs because slot %s did not boot').format(running, other), _('The next start tries slot %s first again. An upgrade writes it anew.').format(other));
 	default:
 		return page.summary('bad', _('Slot %s runs; whether it is confirmed is unknown').format(running), _('The U-Boot environment cannot be read, so the slot cannot be switched.'));
 	}

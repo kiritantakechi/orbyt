@@ -8,7 +8,7 @@
 'use strict';
 
 import { readfile } from 'fs';
-import { RESULT, other, setenv, slot, variables } from 'orbyt.ab';
+import { RESULT, condition, other, setenv, slot, variables } from 'orbyt.ab';
 
 // U-Boot's boot limit of a trial, built in (CONFIG_BOOTCOUNT_BOOTLIMIT in
 // uboot/orbyt-ab.config): U-Boot reads no bootlimit from the stored environment.
@@ -39,18 +39,19 @@ function health() {
 	return length(text) ? json(text) : null;
 }
 
-// state(): the running slot, whether it is confirmed, on trial (with its boot
-// and the limit) or unknown, and the most recent health check.
+// state(): the running slot, its condition (orbyt.ab), on trial with its boot and
+// the limit, and the most recent health check.
 function state() {
 	let environment = variables();
 	let current = running();
-	let found = { slot: current, other: other(current), state: 'confirmed', health: health() };
+	let found = {
+		slot: current,
+		other: other(current),
+		state: condition(environment, current),
+		health: health()
+	};
 
-	if (!environment) {
-		found.state = 'unknown';
-	}
-	else if (environment.upgrade_available == '1') {
-		found.state = 'trial';
+	if (found.state == 'trial') {
 		found.boot = +(environment.bootcount ?? 0);
 		found.bootlimit = BOOTLIMIT;
 	}
@@ -60,10 +61,11 @@ function state() {
 
 // described(found): the state as status prints it, three lines.
 function described(found) {
-	let condition = {
+	let state = {
 		confirmed: 'confirmed',
-		unknown: 'unknown: the U-Boot environment cannot be read',
-		trial: sprintf('trial, boot %d of %d', found.boot, found.bootlimit)
+		trial: sprintf('trial, boot %d of %d', found.boot, found.bootlimit),
+		fallback: `fallback: slot ${found.other}, which U-Boot tries first, did not boot`,
+		unknown: 'unknown: the U-Boot environment cannot be read'
 	}[found.state];
 	let checked = 'pending';
 
@@ -76,7 +78,7 @@ function described(found) {
 			length(failed) ? ` (failed: ${failed})` : '');
 	}
 
-	return sprintf('slot: %s\nstate: %s\nhealth: %s\n', found.slot, condition, checked);
+	return sprintf('slot: %s\nstate: %s\nhealth: %s\n', found.slot, state, checked);
 }
 
 // status(format): print the state, described or as JSON (--json).

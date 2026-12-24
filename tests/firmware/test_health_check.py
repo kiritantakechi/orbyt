@@ -8,8 +8,9 @@ import re
 from typing import TYPE_CHECKING, cast
 
 from orbyt_tests import spec
-from orbyt_tests.device.ab import getenv, setenv, slot
+from orbyt_tests.device.ab import getenv, other, setenv, slot, status
 from orbyt_tests.device.modules import marked, module_requests
+from orbyt_tests.device.pages import LUCI_ORBYT, page_answer
 from orbyt_tests.device.paths import HEALTH_CHECKS, HEALTH_RESULT, health_check, scratch
 from orbyt_tests.device.router import BOOT_ID
 from orbyt_tests.model.poll import until
@@ -264,7 +265,7 @@ def test_a_clock_set_forward_does_not_end_a_trial(router: Router) -> None:
 )
 def test_a_switch_written_during_the_checks_stays(router: Router) -> None:
     running = slot(router)
-    other = "b" if running == "a" else "a"
+    switched = other(running)
     setenv(router, boot_slot=running, upgrade_available=1, bootcount=0)
     router.run(f"touch {FAILING}")
     _register(router, "demo", f"[ ! -e {FAILING} ]")
@@ -279,12 +280,12 @@ def test_a_switch_written_during_the_checks_stays(router: Router) -> None:
     )
     # The other slot made the trial slot, as orbyt-slot switch writes it
     # before its reboot; then the check passes.
-    setenv(router, boot_slot=other, upgrade_available=1, bootcount=0)
+    setenv(router, boot_slot=switched, upgrade_available=1, bootcount=0)
     router.run(f"rm {FAILING}")
-    left = f"left the switch to slot {other} in place"
+    left = f"left the switch to slot {switched} in place"
     router.wait_logged(left, by="orbyt-healthcheck", timeout=SLOW_LIMITS["total"])
     assert (getenv(router, "boot_slot"), getenv(router, "upgrade_available")) == (
-        other,
+        switched,
         "1",
     )
     assert not router.has_logged("is confirmed", by="orbyt-healthcheck")
@@ -343,14 +344,27 @@ def test_a_confirmation_that_cannot_be_written_is_a_failure(router: Router) -> N
 def test_the_slot_status_names_the_slot_and_its_state(router: Router) -> None:
     _register(router, "demo", "exit 1")
     _check(router)
-    status = dict(
-        line.split(": ", 1) for line in router.run("orbyt-slot status").splitlines()
-    )
-    assert status["slot"] == slot(router)
-    assert status["state"] == "confirmed"
+    shown = status(router)
+    assert shown["slot"] == slot(router)
+    assert shown["state"] == "confirmed"
     assert re.fullmatch(
-        r"fail at \d{4}-\d\d-\d\d \d\d:\d\d:\d\d \(failed: demo\)", status["health"]
+        r"fail at \d{4}-\d\d-\d\d \d\d:\d\d:\d\d \(failed: demo\)", shown["health"]
     )
+
+
+@spec(CAPABILITY, "Slot status query", "The slot tried first did not boot")
+def test_a_slot_that_did_not_boot_is_named(router: Router) -> None:
+    # What U-Boot leaves when it falls back from a slot whose kernel
+    # does not load: the environment names that slot.
+    running = slot(router)
+    missing = other(running)
+    setenv(router, boot_slot=missing, upgrade_available=0, bootcount=0)
+    assert _check(router)["result"] == "pass"
+    said = f"slot {missing}, which U-Boot tries first, did not boot"
+    assert status(router)["state"] == f"fallback: {said}"
+    assert page_answer(router, LUCI_ORBYT, "slots")["state"] == "fallback"
+    assert router.has_logged(said, by="orbyt-healthcheck")
+    assert getenv(router, "boot_slot") == missing
 
 
 @spec(CAPABILITY, "Checks ask for no module", "The WAN not there")

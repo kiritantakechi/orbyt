@@ -40,7 +40,9 @@ trial ──health check fails, panic, watchdog, or undecided at the deadline: r
 trial ──4th unconfirmed boot (bootcount > 3)──▶ U-Boot switches back: confirmed (the previous slot)
 ```
 
-Within one power cycle U-Boot also falls back to the other slot when a slot's kernel does not load; if neither loads, it stops at its prompt instead of looping.
+Within one power cycle U-Boot also falls back to the other slot when a slot's kernel does not load; if neither loads, it stops at its prompt instead of looping. It saves nothing of a fallback, so `boot_slot` goes on naming the slot that did not boot, and the next start tries that one first again: one misread of the disk does not take a router back to its older release and the settings of its time for good. Meanwhile the log, `orbyt-slot status` and the web page say so (`fallback: slot b, which U-Boot tries first, did not boot`). A slot that runs because a trial slot did not load is confirmed by the health check, as the trial is over.
+
+An upgrade first makes the running slot the confirmed boot slot, whichever the environment named, and writes nothing when it cannot. Only once the other slot is whole, its overlay cleared and the configuration's backup on its boot partition, does it point `boot_slot` there, as a trial. A power cut before that leaves an environment that names a slot that boots. The backup stays on the boot partition until the new slot's first boot has its copy on the disk.
 
 The health check passes once the LAN is up with an address, SSH and the web server listen on it, and every check in `/etc/healthcheck.d` passes; the WAN is never a criterion. It looks for each server on the ports its configuration names, each enabled dropbear instance's `Port` and `uhttpd.main`'s `listen_http` and `listen_https`, so a configuration that moves the web interface, to 20080 and 20443 say, keeps its upgrades.
 

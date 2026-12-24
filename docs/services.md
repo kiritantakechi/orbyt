@@ -16,7 +16,7 @@ The image's own pages come as LuCI's own do, one app for each software: `luci-ap
 
 | Page | App | Shows and does |
 |---|---|---|
-| System → Boot slots | `luci-app-orbyt` | the running slot, confirmed or on trial, and the last health check; the switch to the other slot; the health check's time limits |
+| System → Boot slots | `luci-app-orbyt` | the running slot, confirmed, on trial or in the place of one that did not boot, and the last health check; the switch to the other slot; the health check's time limits |
 | System → Release updates | `luci-app-orbyt` | the running system, the local repository's releases and the last sync; a sync now, an upgrade to the current release; the channel and the releases kept |
 | System → Terminal | `luci-app-orbyt` | root's shell behind the web interface's login ([the terminal](#the-terminal)); the terminal followed again after a lost connection, or a new one |
 | Services → Proxy | `luci-app-orbyt-proxy` | the proxy, its backend, the model's subscriptions with their nodes and last fetch, the nodes each backend leaves out, a link to the web UI of the one in use, the engine's recent messages and, apart, the backend's; a start, a stop and a restart, an update of every subscription now, the switch to the other backend; its start at boot |

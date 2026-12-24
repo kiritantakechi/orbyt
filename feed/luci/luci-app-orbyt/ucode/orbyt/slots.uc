@@ -18,7 +18,7 @@ export const methods = {
 		call: function() {
 			// The switch writes the U-Boot environment: not one that cannot
 			// be read.
-			if (!(parsed(output('orbyt-slot status --json'))?.state in [ 'confirmed', 'trial' ]))
+			if ((parsed(output('orbyt-slot status --json'))?.state ?? 'unknown') == 'unknown')
 				return { error: 'unknown' };
 
 			// A moment for the answer to leave before the reboot.
