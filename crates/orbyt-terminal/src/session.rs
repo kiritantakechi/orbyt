@@ -2,8 +2,10 @@
 //! the subscribers of its object, its input from calls.
 //!
 //! Output is read only while the object has a subscriber and the page has
-//! acknowledged all but [`WINDOW`] bytes of it, so a page that stops reading
-//! stops the shell rather than filling uhttpd's buffers.
+//! acknowledged all but a window of it, so a page that stops reading stops
+//! the shell rather than filling uhttpd's buffers.
+
+mod state;
 
 use std::{
     io,
@@ -22,11 +24,11 @@ use compio::{
 };
 use futures_channel::mpsc;
 use futures_util::{FutureExt, SinkExt, StreamExt, select_biased};
-use orbyt_daemon::OptionFutureExt as _;
+use orbyt_daemon::{Base64, OptionFutureExt as _};
 use rustix::process::{Pid, Signal};
 
+use self::state::{Due, End, State};
 use crate::{
-    base64,
     pty::{self, Pty, Size},
     ubus::{BusError, Invocation, Outbox, Status, Table, Value},
 };
@@ -34,21 +36,8 @@ use crate::{
 /// How many bytes one read of the terminal takes.
 const CHUNK: usize = 4096;
 
-/// How many bytes of output are sent ahead of the page's acknowledgement.
-const WINDOW: u64 = 256 * 1024;
-
-/// How long a terminal waits for its first subscriber, or for the next.
-const UNSUBSCRIBED_LIMIT: Duration = Duration::from_secs(30);
-
-/// How long the output of a shell that exited is still read.
-const DRAIN_LIMIT: Duration = Duration::from_secs(1);
-
 /// How long a shell has to exit once its terminal hung up.
 const HANGUP_LIMIT: Duration = Duration::from_secs(3);
-
-/// How long a subscription goes without a notification: proxies in front
-/// of uhttpd close a stream that is silent for long.
-const HEARTBEAT: Duration = Duration::from_secs(30);
 
 /// How many calls of the server wait for the session.
 const COMMAND_CAPACITY: usize = 8;
@@ -74,7 +63,7 @@ pub(crate) enum Command {
     },
     /// The page's terminal changed size.
     Resize(Size),
-    /// The page has taken the output up to this `end` of a chunk.
+    /// The page has taken the output up to here.
     Ack(u64),
     /// The page is done with the terminal.
     Close,
@@ -125,15 +114,6 @@ enum Event {
     Timer,
 }
 
-/// Why a session ended, which decides how its shell is stopped.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum End {
-    /// The shell exited with this code.
-    Exited(i32),
-    /// The shell runs on, and is hung up on.
-    Running,
-}
-
 async fn run(
     object: u32,
     master: Rc<AsyncFd<OwnedFd>>,
@@ -148,7 +128,13 @@ async fn run(
     let (input, inputs) = mpsc::channel(INPUT_CAPACITY);
     let reader = spawn(read_output(Rc::clone(&master), output_sender));
     let writer = spawn(write_input(Rc::clone(&master), inputs, outbox.clone()));
-    let mut session = Session::new(object, Rc::clone(&master), outbox, input);
+    let mut session = Session {
+        object,
+        master: Rc::clone(&master),
+        outbox,
+        input,
+        state: State::new(Instant::now()),
+    };
     let end = session.serve(&mut commands, &mut output, &mut exit).await;
     // Nothing is read or written from here on: the master closes with the
     // last of its owners, and the kernel hangs up the shell's terminal.
@@ -194,47 +180,17 @@ fn signal(pid: Option<Pid>, signal: Signal) {
     }
 }
 
-/// The state of a session while its shell runs.
+/// A session while its shell runs.
 #[derive(Debug)]
 struct Session {
     object: u32,
     master: Rc<AsyncFd<OwnedFd>>,
     outbox: Outbox,
     input: mpsc::Sender<(Vec<u8>, Invocation)>,
-    subscribed: bool,
-    sent: u64,
-    acked: u64,
-    output_open: bool,
-    exited: Option<i32>,
-    /// When the session ends unless a subscriber comes, or the shell's
-    /// output stops.
-    deadline: Option<Instant>,
-    /// When the next heartbeat is due.
-    heartbeat: Option<Instant>,
+    state: State,
 }
 
 impl Session {
-    fn new(
-        object: u32,
-        master: Rc<AsyncFd<OwnedFd>>,
-        outbox: Outbox,
-        input: mpsc::Sender<(Vec<u8>, Invocation)>,
-    ) -> Self {
-        Self {
-            object,
-            master,
-            outbox,
-            input,
-            subscribed: false,
-            sent: 0,
-            acked: 0,
-            output_open: true,
-            exited: None,
-            deadline: Some(Instant::now() + UNSUBSCRIBED_LIMIT),
-            heartbeat: None,
-        }
-    }
-
     async fn serve(
         &mut self,
         commands: &mut mpsc::Receiver<Command>,
@@ -242,14 +198,14 @@ impl Session {
         exit: &mut JoinHandle<io::Result<ExitStatus>>,
     ) -> End {
         loop {
-            let pumping = self.subscribed && self.output_open && self.sent - self.acked < WINDOW;
-            let waiting = self.exited.is_none();
-            let wake = [self.deadline, self.heartbeat].into_iter().flatten().min();
+            let reading = self.state.is_reading();
+            let waiting = self.state.is_running();
+            let due = self.state.next_due();
             let event = select_biased! {
                 command = commands.next() => Event::Command(command),
                 status = waiting.then_some(&mut *exit).or_pending().fuse() => Event::Exited(status),
-                read = pumping.then_some(output.next()).or_pending().fuse() => Event::Output(read),
-                () = wake.map(sleep_until).or_pending().fuse() => Event::Timer,
+                read = reading.then_some(output.next()).or_pending().fuse() => Event::Output(read),
+                () = due.map(sleep_until).or_pending().fuse() => Event::Timer,
             };
             let outcome = match event {
                 Event::Command(command) => self.command(command).await,
@@ -262,26 +218,16 @@ impl Session {
                 Ok(Some(end)) => return end,
                 Err(error) => {
                     log::warn!("terminal {:08x} lost ubusd: {error}", self.object);
-                    return self.exited.map_or(End::Running, End::Exited);
+                    return self.state.end();
                 }
             }
         }
     }
 
     async fn command(&mut self, command: Option<Command>) -> Result<Option<End>, BusError> {
-        let Some(command) = command else {
-            return Ok(Some(self.end()));
-        };
         match command {
-            Command::Subscribed(active) => {
-                self.subscribed = active;
-                let now = Instant::now();
-                self.heartbeat = active.then_some(now + HEARTBEAT);
-                if self.exited.is_none() {
-                    self.deadline = (!active).then_some(now + UNSUBSCRIBED_LIMIT);
-                }
-            }
-            Command::Input { data, call } => {
+            Some(Command::Subscribed(active)) => self.state.subscribed(active, Instant::now()),
+            Some(Command::Input { data, call }) => {
                 if let Err(refused) = self.input.try_send((data, call)) {
                     let status = if refused.is_full() {
                         Status::Timeout
@@ -292,13 +238,13 @@ impl Session {
                     self.outbox.reply(&call, None, status).await?;
                 }
             }
-            Command::Resize(size) => {
+            Some(Command::Resize(size)) => {
                 if let Err(error) = pty::resize(&*self.master, size) {
                     log::warn!("cannot resize terminal {:08x}: {error}", self.object);
                 }
             }
-            Command::Ack(end) => self.acked = self.acked.max(end.min(self.sent)),
-            Command::Close => return Ok(Some(self.end())),
+            Some(Command::Ack(end)) => self.state.acknowledged(end),
+            Some(Command::Close) | None => return Ok(Some(self.state.end())),
         }
         Ok(None)
     }
@@ -306,20 +252,9 @@ impl Session {
     async fn output(&mut self, read: Option<io::Result<Vec<u8>>>) -> Result<Option<End>, BusError> {
         match read {
             Some(Ok(bytes)) => {
-                self.sent = self
-                    .sent
-                    .saturating_add(u64::try_from(bytes.len()).unwrap_or(u64::MAX));
-                // `end` is where the chunk ends in the terminal's output: the
-                // page acknowledges it as it is, so a chunk no subscriber got
-                // does not stay unacknowledged.
-                let data = Table::default()
-                    .with("data", Value::String(base64::encode(&bytes)))
-                    .with(
-                        "end",
-                        Value::Int64(i64::try_from(self.sent).unwrap_or(i64::MAX)),
-                    );
+                let end = self.state.sent(bytes.len(), Instant::now());
+                let data = position(end).with("data", Value::String(Base64::encode(&bytes)));
                 self.outbox.notify(self.object, "output", &data).await?;
-                self.heartbeat = Some(Instant::now() + HEARTBEAT);
                 Ok(None)
             }
             Some(Err(error)) => {
@@ -328,18 +263,10 @@ impl Session {
                 if error.raw_os_error() != Some(rustix::io::Errno::IO.raw_os_error()) {
                     log::warn!("cannot read terminal {:08x}: {error}", self.object);
                 }
-                Ok(self.output_closed())
+                Ok(self.state.closed(Instant::now()))
             }
-            None => Ok(self.output_closed()),
+            None => Ok(self.state.closed(Instant::now())),
         }
-    }
-
-    fn output_closed(&mut self) -> Option<End> {
-        self.output_open = false;
-        if self.exited.is_none() {
-            self.deadline = Some(Instant::now() + HANGUP_LIMIT);
-        }
-        self.exited.map(End::Exited)
     }
 
     fn exited(
@@ -360,37 +287,32 @@ impl Session {
                 -1
             }
         };
-        self.exited = Some(code);
-        if self.output_open {
-            self.deadline = Some(Instant::now() + DRAIN_LIMIT);
-            None
-        } else {
-            Some(End::Exited(code))
-        }
+        self.state.exited(code, Instant::now())
     }
 
     async fn timer(&mut self) -> Result<Option<End>, BusError> {
-        let now = Instant::now();
-        if self.deadline.is_some_and(|deadline| deadline <= now) {
-            return Ok(Some(self.end()));
-        }
-        if self.heartbeat.is_some_and(|heartbeat| heartbeat <= now) {
-            self.outbox
-                .notify(self.object, "ping", &Table::default())
-                .await?;
-            self.heartbeat = Some(now + HEARTBEAT);
+        match self.state.pop_due(Instant::now()) {
+            Some(Due::End(end)) => return Ok(Some(end)),
+            Some(Due::Ping(end)) => {
+                self.outbox
+                    .notify(self.object, "ping", &position(end))
+                    .await?;
+            }
+            None => {}
         }
         Ok(None)
-    }
-
-    fn end(&self) -> End {
-        self.exited.map_or(End::Running, End::Exited)
     }
 
     /// The session's outbox; the rest, its master among them, is dropped.
     fn into_outbox(self) -> Outbox {
         self.outbox
     }
+}
+
+/// Where a terminal's output is: at `end` bytes, which its page acknowledges
+/// as it is once it has drawn what came before.
+fn position(end: u64) -> Table {
+    Table::default().with("end", Value::Int64(i64::try_from(end).unwrap_or(i64::MAX)))
 }
 
 async fn read_output(master: Rc<AsyncFd<OwnedFd>>, mut output: mpsc::Sender<io::Result<Vec<u8>>>) {

@@ -59,6 +59,7 @@ pub(super) fn anytls(uri: &Uri<'_>) -> Result<Object, Unsupported> {
 
 #[cfg(test)]
 mod tests {
+    use orbyt_daemon::Base64;
     use serde_json::json;
 
     use super::super::tests::{refused, rendered};
@@ -117,8 +118,8 @@ mod tests {
         // {"v":"2","ps":"US 01","add":"us.example","port":"443","id":"x","aid":0,
         //  "scy":"auto","net":"ws","type":"none","host":"cdn.example",
         //  "path":"/v","tls":"tls","sni":"cdn.example"}
-        let payload = base64_encode(
-            r#"{"v":"2","ps":"US 01","add":"us.example","port":"443","id":"x","aid":0,"scy":"auto","net":"ws","type":"none","host":"cdn.example","path":"/v","tls":"tls","sni":"cdn.example"}"#,
+        let payload = Base64::encode(
+            br#"{"v":"2","ps":"US 01","add":"us.example","port":"443","id":"x","aid":0,"scy":"auto","net":"ws","type":"none","host":"cdn.example","path":"/v","tls":"tls","sni":"cdn.example"}"#,
         );
         assert_eq!(
             rendered(&format!("vmess://{payload}")),
@@ -129,8 +130,8 @@ mod tests {
                 "tls": { "enabled": true, "server_name": "cdn.example" },
             })
         );
-        let grpc = base64_encode(
-            r#"{"add":"g.example","port":8443,"id":"x","aid":"2","net":"grpc","type":"gun","path":"svc","tls":"tls"}"#,
+        let grpc = Base64::encode(
+            br#"{"add":"g.example","port":8443,"id":"x","aid":"2","net":"grpc","type":"gun","path":"svc","tls":"tls"}"#,
         );
         let grpc = rendered(&format!("vmess://{grpc}"));
         assert_eq!(grpc.get("alter_id").unwrap(), 2);
@@ -144,28 +145,5 @@ mod tests {
                 .unwrap(),
             "aes-128-gcm"
         );
-    }
-
-    /// `text` in standard base64, padded.
-    fn base64_encode(text: &str) -> String {
-        const ALPHABET: &[u8; 64] =
-            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-        text.as_bytes()
-            .chunks(3)
-            .flat_map(|chunk| {
-                let bits = chunk
-                    .iter()
-                    .fold(0_u32, |bits, &byte| (bits << 8) | u32::from(byte))
-                    << (8 * (3 - chunk.len()));
-                (0..4).map(move |index| {
-                    if index > chunk.len() {
-                        '='
-                    } else {
-                        let sextet = (bits >> (18 - 6 * index)) & 0x3f;
-                        char::from(*ALPHABET.get(sextet as usize).unwrap())
-                    }
-                })
-            })
-            .collect()
     }
 }

@@ -90,7 +90,7 @@ def session(
     Each of ``typed`` is a text to wait for and the line to type then;
     the session ends once ``reached`` has been printed. With ``hold``,
     the session acknowledges no output once every line has gone until
-    the daemon's heartbeat.
+    the daemon's next ping.
     """
     steps = [arg for step in typed for arg in ("--type", *step)]
     return client.probe(

@@ -9,7 +9,6 @@
 //! LuCI's session are the terminal's.
 
 mod args;
-mod base64;
 mod pty;
 mod server;
 mod session;

@@ -290,6 +290,27 @@ requirement = "The image as the board's boot disk"
 scenario = "The machine given to QEMU"
 by = "tests/unit/test_prepare.py: each board's machine has the board's kind of boot disk on an SD host controller, and gives QEMU the firmware and a device tree, and no kernel, initial RAM disk or kernel command line"
 
+# services/web-terminal: what the terminal's daemon decides, in its crate's tests,
+# which `just unit-test` and CI's check job run first.
+
+[[scenario]]
+capability = "services/web-terminal"
+requirement = "Output paced by the page"
+scenario = "Followed again while output flows"
+by = "crates/orbyt-terminal/src/session/state.rs output_lost_with_a_page_does_not_hold_the_next: a full window sent to a page that goes, the next is told its end at once, and its acknowledgement has the output read on"
+
+[[scenario]]
+capability = "services/web-terminal"
+requirement = "Every byte typed arrives"
+scenario = "A key and a mouse report that are no text"
+by = "crates/orbyt-terminal/src/server/methods.rs input_is_bytes_in_base64: a NUL and a byte that is no UTF-8 reach the shell's input as they are, with what follows them"
+
+[[scenario]]
+capability = "services/web-terminal"
+requirement = "A call that ends no terminal"
+scenario = "An argument without a type"
+by = "crates/orbyt-terminal/src/ubus: message.rs arguments_that_cannot_be_read_leave_their_call, blobmsg.rs nesting_past_the_limit_is_refused: such arguments leave a call to answer, not a failed connection"
+
 # network/proxy-engine: the engine's own logic, in its crate's tests, which
 # `just unit-test` and CI's check job run first (proxy-engine D7).
 

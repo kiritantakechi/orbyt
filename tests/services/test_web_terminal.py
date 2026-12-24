@@ -7,6 +7,7 @@ Calls that a page makes go from here, in sessions the web interface's
 login gives.
 """
 
+import base64
 import json
 from contextlib import contextmanager
 from typing import TYPE_CHECKING
@@ -86,8 +87,9 @@ def _opened(router: Router, session: str) -> Generator[str]:
 
 def _calls(terminal_id: str) -> dict[str, dict[str, object]]:
     """Return a call of each kind on a terminal, by its method."""
+    line = base64.b64encode(f"{terminal.WHOAMI}\r".encode()).decode()
     return {
-        "input": {"id": terminal_id, "data": f"{terminal.WHOAMI}\r"},
+        "input": {"id": terminal_id, "data": line},
         "resize": {"id": terminal_id, "rows": 30, "cols": 100},
         "ack": {"id": terminal_id, "end": 0},
         "close": {"id": terminal_id},
@@ -187,7 +189,7 @@ def test_the_daemon_listens_on_no_port(served: Online, logged_in: str) -> None:
 @spec(CAPABILITY, "Output paced by the page", "A page that stops drawing")
 def test_a_page_that_stops_drawing_holds_the_output_back(served: Online) -> None:
     # The session acknowledges nothing once the flood is typed, until
-    # the daemon's heartbeat: the daemon sends one after it has sent
+    # the daemon's next ping: the daemon sends one after it has sent
     # nothing for its interval, so the output held is all it sent.
     seen = terminal.session(
         served.client(),

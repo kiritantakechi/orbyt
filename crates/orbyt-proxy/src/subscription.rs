@@ -8,7 +8,9 @@ use std::{
     time::SystemTime,
 };
 
-use crate::{base64, link::Link, model::Subscription, output};
+use orbyt_daemon::Base64;
+
+use crate::{link::Link, model::Subscription, output};
 
 /// The share links a subscription's body lists: one per line, the list
 /// base64-encoded or not. `None` when it lists none, as a body in another
@@ -16,7 +18,7 @@ use crate::{base64, link::Link, model::Subscription, output};
 pub(crate) fn links(body: &[u8]) -> Option<Vec<String>> {
     let text = std::str::from_utf8(body).ok()?;
     let text = text.trim_start_matches('\u{feff}').trim();
-    let decoded = base64::decode_text(text).filter(|decoded| decoded.contains("://"));
+    let decoded = Base64::decode_text(text).filter(|decoded| decoded.contains("://"));
     let list = decoded.as_deref().unwrap_or(text);
     let links: Vec<String> = list
         .lines()
