@@ -9,7 +9,7 @@
 {%
 	import { getuid, getspnam } from 'luci.core';
 
-	const boardinfo = ubus.call('system', 'board') ?? {};
+	const board = ubus.call('system', 'board') ?? {};
 
 	http.prepare_content('text/html; charset=UTF-8');
 -%}
@@ -18,7 +18,7 @@
 <html lang="{{ dispatcher.lang }}">
 	<head>
 		<meta charset="utf-8">
-		<title>{{ striptags(`${boardinfo.hostname ?? '?'}${dispatched?.title ? ` | ${_(dispatched.title)}` : ''}`) }}</title>
+		<title>{{ striptags(`${board.hostname ?? '?'}${dispatched?.title ? ` | ${_(dispatched.title)}` : ''}`) }}</title>
 		<script>
 			/* Dark mode as LuCI's modules read it, before the first paint: pinned in
 			 * this browser, else the browser's preference, which it then follows. */
@@ -71,7 +71,7 @@
 				<button class="icon-btn menu-toggle" id="menu-toggle" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="{{ _('Menu') }}">
 					<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
 				</button>
-				{% include('themes/corona/lockup', { link: true }) %}
+				{% include('themes/corona/lockup', { link: true, board }) %}
 				<nav class="crumbs" id="crumbs" aria-label="{{ _('Breadcrumb', 'corona') }}"></nav>
 				<div id="indicators"></div>
 			</header>
@@ -110,7 +110,7 @@
 						</div>
 					{% endif %}
 
-					{% if (boardinfo.rootfs_type == "initramfs"): %}
+					{% if (board.rootfs_type == "initramfs"): %}
 						<div class="alert-message warning">
 							<h4>{{ _('System running in recovery (initramfs) mode.') }}</h4>
 							<p>{{ _('No changes to settings will be stored and are lost after rebooting. This mode should only be used to install a firmware upgrade') }}</p>

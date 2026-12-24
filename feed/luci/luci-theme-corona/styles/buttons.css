@@ -80,8 +80,7 @@ button,
 	--btn-on-hover: var(--accent-ink);
 }
 
-/* Ghost: a link-like button. */
-.btn.ghost,
+/* A link-like button: no frame. */
 .cbi-button-link {
 	--on-color: var(--accent);
 	--btn-line: transparent;
@@ -126,7 +125,7 @@ button,
 }
 
 /* Disabled: the label greys and the frame steps back onto the neutral fill; a
- * button without a frame (ghost) keeps none. Never faded. */
+ * button without a frame keeps none. Never faded. */
 :is(.btn, .cbi-button):is(.disabled, [disabled]) {
 	--on-color: var(--faint);
 	--btn-line: transparent;
@@ -138,7 +137,7 @@ button,
 	cursor: not-allowed;
 }
 
-:is(.btn.ghost, .cbi-button-link):is(.disabled, [disabled]) {
+.cbi-button-link:is(.disabled, [disabled]) {
 	--btn-fill: transparent;
 	--btn-fill-hover: transparent;
 }
