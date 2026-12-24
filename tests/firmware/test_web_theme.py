@@ -24,12 +24,13 @@ import pytest
 from orbyt_tests import spec
 from orbyt_tests.device.browser import (
     DESKTOP,
+    DRAW_TIMEOUT,
     PHONE,
     WINDOWS,
     Window,
-    longer_server_calls,
     session,
 )
+from orbyt_tests.device.pages import longer_server_calls
 from orbyt_tests.model.repository import FEED_DIR
 
 if TYPE_CHECKING:
@@ -236,7 +237,7 @@ def browser(router: Router) -> Iterator[Session]:
 
     A session of its own, which keeps nothing of the one before.
     """
-    with longer_server_calls(router), session(router.address) as opened:
+    with longer_server_calls(router, DRAW_TIMEOUT), session(router.address) as opened:
         yield opened
 
 

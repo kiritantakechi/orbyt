@@ -15,7 +15,7 @@ from orbyt_tests.device.ab import (
     slot_sha256,
     wait_confirmed,
 )
-from orbyt_tests.device.pages import LUCI_ORBYT, page_answer
+from orbyt_tests.device.pages import LUCI_ORBYT, longer_server_calls, page_answer
 from orbyt_tests.device.paths import CRONTAB
 from orbyt_tests.device.storage import wait_mounted
 from orbyt_tests.model.poll import until
@@ -176,7 +176,10 @@ def test_an_upgrade_from_the_page(repository: Releases) -> None:
     router = repository.router
     repository.synced()
     running = slot(router)
-    checked = page_answer(router, LUCI_ORBYT, "release_check", timeout=VALIDATION_LIMIT)
+    with longer_server_calls(router, VALIDATION_LIMIT):
+        checked = page_answer(
+            router, LUCI_ORBYT, "release_check", timeout=VALIDATION_LIMIT
+        )
     assert checked["ok"] is True, checked
     previous_boot = router.boot_id()
     assert page_answer(router, LUCI_ORBYT, "release_upgrade", {"keep": True}) == {
