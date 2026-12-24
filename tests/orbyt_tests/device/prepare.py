@@ -10,10 +10,12 @@ with the board's identity, which U-Boot hands on to the kernel it starts
 from the slot; and the labgrid target description of the machine, from
 the board's description. The output directory is keyed by the image, the
 firmware and the board, and reused; directories of builds that have
-since changed are removed.
+since changed, and what an interrupted run left, are removed.
 """
 
 import argparse
+import contextlib
+import fcntl
 import hashlib
 import os
 import shutil
@@ -21,7 +23,7 @@ import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Self
+from typing import TYPE_CHECKING, Self
 
 import yaml
 
@@ -38,6 +40,9 @@ from orbyt_tests.model.outputs import (
     sha256,
 )
 from orbyt_tests.sandbox.topology import ROUTER_ADDRESS, segments, taps
+
+if TYPE_CHECKING:
+    from collections.abc import Generator
 
 FACTORY_IMAGE = "targets/*-factory.img.gz"
 FIRMWARE = "u-boot-qemu.bin"
@@ -199,66 +204,72 @@ class Build:
         return build
 
 
+def _make(build: Build, source: EmulationSource, directory: Path) -> None:
+    """Write the emulator's files of ``build`` to ``directory``.
+
+    ``source`` is the record of what they are made from.
+    """
+    disk_file, disk = directory / DISK_FILE, BOOT_DISKS[build.board.boot_disk]
+    with build.image.open("rb") as image, disk_file.open("wb") as target:
+        gunzip_first_member(image, target)
+    if disk_file.stat().st_size > disk.size:
+        msg = f"{build.image.name} is larger than a {disk.size >> 30} GiB {disk.device}"
+        raise SystemExit(msg)
+    os.truncate(disk_file, disk.size)
+    shutil.copyfile(build.firmware, directory / FIRMWARE_FILE)
+
+    dtb = directory / DTB_FILE
+    Machine(build.board).dump_dtb(dtb, directory / FIRMWARE_FILE)
+    process.run(
+        "fdtput", "-t", "s", str(dtb), "/", "compatible", build.board.board_name
+    )
+    process.run("fdtput", "-t", "s", str(dtb), "/", "model", build.board.model)
+    # Each core's capacity as on the SoC, so that the kernel knows the
+    # big cores.
+    cpus = sorted(
+        (
+            node
+            for node in process.run("fdtget", "-l", str(dtb), "/cpus").split()
+            if "@" in node
+        ),
+        key=lambda node: int(node.partition("@")[2], 16),
+    )
+    for node, capacity in zip(cpus, build.board.soc.cores, strict=True):
+        process.run(
+            "fdtput",
+            "-t",
+            "u",
+            str(dtb),
+            f"/cpus/{node}",
+            "capacity-dmips-mhz",
+            str(capacity),
+        )
+    write_json(directory / SOURCE_FILE, source)
+
+
 def prepare(build: Build, root: Path) -> Path:
     """Build (or reuse) a build's emulator directory and return it."""
-    machine = Machine(build.board)
-    image_sha256, firmware_sha256 = sha256(build.image), sha256(build.firmware)
-    identity = f"{image_sha256} {firmware_sha256} {build.board.model_dump_json()}"
+    source = EmulationSource(
+        build=build.directory,
+        board=build.board.id,
+        image=build.image,
+        image_sha256=sha256(build.image),
+        firmware=build.firmware,
+        firmware_sha256=sha256(build.firmware),
+    )
+    identity = (
+        f"{source.image_sha256} {source.firmware_sha256}"
+        f" {build.board.model_dump_json()}"
+    )
     directory = root / hashlib.sha256(identity.encode()).hexdigest()[:16]
-    if not (directory / SOURCE_FILE).is_file():
-        root.mkdir(parents=True, exist_ok=True)
-        work = Path(tempfile.mkdtemp(prefix=f"{directory.name}.", dir=root))
-        disk_file, disk = work / DISK_FILE, BOOT_DISKS[build.board.boot_disk]
-        with build.image.open("rb") as source, disk_file.open("wb") as target:
-            gunzip_first_member(source, target)
-        if disk_file.stat().st_size > disk.size:
-            msg = (
-                f"{build.image.name} is larger than a"
-                f" {disk.size >> 30} GiB {disk.device}"
-            )
-            raise SystemExit(msg)
-        os.truncate(disk_file, disk.size)
-        shutil.copyfile(build.firmware, work / FIRMWARE_FILE)
-
-        dtb = work / DTB_FILE
-        machine.dump_dtb(dtb, work / FIRMWARE_FILE)
-        process.run(
-            "fdtput", "-t", "s", str(dtb), "/", "compatible", build.board.board_name
-        )
-        process.run("fdtput", "-t", "s", str(dtb), "/", "model", build.board.model)
-        # Each core's capacity as on the SoC, so that the kernel knows
-        # the big cores.
-        cpus = sorted(
-            (
-                node
-                for node in process.run("fdtget", "-l", str(dtb), "/cpus").split()
-                if "@" in node
-            ),
-            key=lambda node: int(node.partition("@")[2], 16),
-        )
-        for node, capacity in zip(cpus, build.board.soc.cores, strict=True):
-            process.run(
-                "fdtput",
-                "-t",
-                "u",
-                str(dtb),
-                f"/cpus/{node}",
-                "capacity-dmips-mhz",
-                str(capacity),
-            )
-
-        source = EmulationSource(
-            build=build.directory,
-            board=build.board.id,
-            image=build.image,
-            image_sha256=image_sha256,
-            firmware=build.firmware,
-            firmware_sha256=firmware_sha256,
-        )
-        write_json(work / SOURCE_FILE, source)
-        shutil.rmtree(directory, ignore_errors=True)
-        work.rename(directory)
-    description = machine.description(directory)
+    if not directory.is_dir():
+        # Whole or not at all: it takes its place once it is made.
+        with tempfile.TemporaryDirectory(dir=root) as scratch:
+            made = Path(scratch) / directory.name
+            made.mkdir()
+            _make(build, source, made)
+            made.rename(directory)
+    description = Machine(build.board).description(directory)
     (directory / TARGET_FILE).write_text(
         yaml.safe_dump(description, sort_keys=False), encoding="utf-8"
     )
@@ -288,10 +299,28 @@ def _is_current(record: Path) -> bool:
 
 
 def prune(root: Path) -> None:
-    """Remove the emulator directories of changed or gone builds."""
-    for record in root.glob(f"*/{SOURCE_FILE}"):
-        if not _is_current(record):
-            shutil.rmtree(record.parent)
+    """Remove the emulator directories of changed or gone builds.
+
+    What an interrupted preparation left, which has no record, goes too.
+    """
+    for directory in root.iterdir():
+        if not _is_current(directory / SOURCE_FILE):
+            shutil.rmtree(directory)
+
+
+@contextlib.contextmanager
+def _alone(root: Path) -> Generator[None]:
+    """Keep other preparations out of ``root`` inside the block.
+
+    What it holds without a record is then left over, not being made.
+    """
+    root.mkdir(parents=True, exist_ok=True)
+    held = os.open(root, os.O_RDONLY)
+    try:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(held)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -302,8 +331,9 @@ def main(argv: list[str] | None = None) -> int:
         "root", type=Path, help="directory that holds prepared emulators"
     )
     args = parser.parse_args(argv)
-    prune(args.root)
-    directory = prepare(Build.read(args.build), args.root)
+    with _alone(args.root):
+        prune(args.root)
+        directory = prepare(Build.read(args.build), args.root)
     sys.stdout.write(f"{directory}\n")
     return 0
 

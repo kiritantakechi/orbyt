@@ -8,24 +8,27 @@ pppoe.ko); the router dials the same ISP with the kernel's PPPoE.
 
 import ipaddress
 import subprocess
-from typing import TYPE_CHECKING
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox.isp import (
     DELEGATED_PREFIX,
+    ISP,
     LOGIN,
     POOL_SIZE,
     POOL_START,
     RESOLVER,
+    Session,
 )
 from orbyt_tests.sandbox.topology import Namespace, Port
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
+    from pathlib import Path
 
-    from orbyt_tests.sandbox.isp import ISP
     from orbyt_tests.sandbox.net import Netns, Network
 
 UP_TIMEOUT = 30
@@ -124,3 +127,12 @@ def test_wrong_password_is_refused(dialer: Netns) -> None:
         *("nodetach", "noauth", "noipdefault", "maxfail", "1"),
     )
     assert pppd.wait(timeout=UP_TIMEOUT) != 0
+
+
+def test_a_session_that_ends_as_they_are_listed_is_none(tmp_path: Path) -> None:
+    isp = ISP(cast("Netns", SimpleNamespace()), tmp_path)
+    isp.registry.mkdir()
+    (isp.registry / "11").write_text("ppp0 100.64.0.2\n", encoding="utf-8")
+    # Listed, and gone when it is read.
+    (isp.registry / "12").symlink_to(isp.registry / "ended")
+    assert isp.sessions() == [Session("ppp0", 11, "100.64.0.2")]

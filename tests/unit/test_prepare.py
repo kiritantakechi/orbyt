@@ -3,19 +3,31 @@
 The module is the machine standing in for each board.
 """
 
+import gzip
 import shlex
 from typing import TYPE_CHECKING
 
 import pytest
 
-from orbyt_tests.device.prepare import BOOT_DISKS, Machine
+from orbyt_tests.device.prepare import BOOT_DISKS, Build, Machine, prepare, prune
 from orbyt_tests.model.boards import Board, load_all
+from orbyt_tests.model.data import write_json
+from orbyt_tests.model.outputs import (
+    MANIFEST_FILE,
+    SOURCE_FILE,
+    EmulationSource,
+    Manifest,
+    sha256,
+)
+from orbyt_tests.model.repository import TESTS_DIR
 from orbyt_tests.sandbox.topology import segments, taps
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from orbyt_tests.model.data import JSONObject
+
+MANIFEST = TESTS_DIR / "fixtures" / "manifest.json"
 
 
 def _options(driver: JSONObject, name: str) -> list[dict[str, str]]:
@@ -64,3 +76,51 @@ def test_the_machine_follows_the_board(board: Board, tmp_path: Path) -> None:
     assert {"-kernel", "-initrd", "-append"}.isdisjoint(
         shlex.split(driver["extra_args"])
     )
+
+
+@pytest.fixture
+def build(tmp_path: Path) -> Build:
+    """Return a build whose factory image is cut short."""
+    directory = tmp_path / "build"
+    directory.mkdir()
+    image, firmware = directory / "factory.img.gz", directory / "u-boot.bin"
+    image.write_bytes(gzip.compress(b"a disk")[:-1])
+    firmware.write_bytes(b"U-Boot")
+    recorded = Manifest.model_validate_json(MANIFEST.read_text(encoding="utf-8"))
+    files = {path.name: sha256(path) for path in (image, firmware)}
+    write_json(directory / MANIFEST_FILE, recorded.model_copy(update={"files": files}))
+    return Build(directory, load_all()[0], image, firmware)
+
+
+def test_a_failed_preparation_leaves_nothing(build: Build, tmp_path: Path) -> None:
+    root = tmp_path / "emu"
+    root.mkdir()
+    with pytest.raises(ValueError, match="truncated gzip stream"):
+        prepare(build, root)
+    assert list(root.iterdir()) == []
+
+
+def test_the_directories_of_builds_that_are_there_stay(
+    build: Build, tmp_path: Path
+) -> None:
+    root = tmp_path / "emu"
+    source = EmulationSource(
+        build=build.directory,
+        board=build.board.id,
+        image=build.image,
+        image_sha256=sha256(build.image),
+        firmware=build.firmware,
+        firmware_sha256=sha256(build.firmware),
+    )
+    # The build's own, one of a build that changed since, and what an
+    # interrupted preparation left.
+    for name, record in (
+        ("current", source),
+        ("changed", source.model_copy(update={"image_sha256": "0" * 64})),
+        ("interrupted", None),
+    ):
+        (root / name).mkdir(parents=True)
+        if record is not None:
+            write_json(root / name / SOURCE_FILE, record)
+    prune(root)
+    assert [directory.name for directory in root.iterdir()] == ["current"]

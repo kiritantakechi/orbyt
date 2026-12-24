@@ -30,7 +30,7 @@ import ipaddress
 import os
 import shlex
 import signal
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -97,8 +97,11 @@ class ISP:
         for entry in sorted(self.registry.iterdir()):
             if entry.suffix:
                 continue
-            interface, peer = entry.read_text(encoding="utf-8").split()
-            found.append(Session(interface, int(entry.name), peer))
+            # ip-down takes away the entry of a session that ends, which
+            # may be after it was listed.
+            with suppress(FileNotFoundError):
+                interface, peer = entry.read_text(encoding="utf-8").split()
+                found.append(Session(interface, int(entry.name), peer))
         return found
 
     def session(self, peer: str) -> Session:
