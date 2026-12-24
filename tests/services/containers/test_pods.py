@@ -24,6 +24,7 @@ from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox.netprobe import HTTP_PORT, PORT
 from orbyt_tests.sandbox.topology import DIRECT_TARGET
 from orbyt_tests.services import app
+from orbyt_tests.services.config import ConfigRepository
 from orbyt_tests.services.nat import EINAT_PORTS, EINAT_TABLE
 from orbyt_tests.services.proxy import BACKEND
 
@@ -37,6 +38,8 @@ if TYPE_CHECKING:
 
 CAPABILITY = "services/containers"
 STORAGE = f"{MOUNT}/containers/storage"
+# A Pod that comes with a push, and goes with another.
+PUSHED_POD = "pushed"
 # How long the Pods' service may take to start the Pods and end.
 APPLY_TIMEOUT = 300
 EXPOSED_PORT = 8080
@@ -240,6 +243,32 @@ def test_a_declaration_that_cannot_start_keeps_no_other_down(pod: Online) -> Non
     assert f"orbyt-containers: {missing} did not come up" in said, said
     assert f"orbyt-containers: {app.POD} is up" in said, said
     assert app.running(router) is not None
+
+
+@spec(
+    CAPABILITY,
+    "A Pod replaced once its images are there",
+    "A Pod pushed beside a running one",
+)
+def test_a_pod_pushed_leaves_the_other_running(
+    pod: Online, fresh_image: str, harness_key: Path, tmp_path: Path
+) -> None:
+    router = pod.router
+    app.wait_running(router)
+    started = app.started(router)
+    repository = ConfigRepository.create(tmp_path)
+    repository.clear()
+    repository.write_pod(PUSHED_POD, app.declaration(fresh_image, PUSHED_POD))
+    made = repository.push(router.address, harness_key)
+    assert made.returncode == 0, made.stderr
+    state = f"podman pod inspect --format '{{{{.State}}}}' {PUSHED_POD}"
+    assert router.run(state) == "Running"
+    (repository.directory / "pods" / f"{PUSHED_POD}.yaml.enc").unlink()
+    taken = repository.push(router.address, harness_key)
+    assert taken.returncode == 0, taken.stderr
+    assert router.returncode(f"podman pod exists {PUSHED_POD}") != 0
+    assert router.returncode(f"[ -e {app.PODS}/{PUSHED_POD}.yaml ]") != 0
+    assert app.started(router) == started
 
 
 @spec(

@@ -1,0 +1,3 @@
+#!/bin/sh
+# ucode: OpenWrt's own, with its modules and the router's.
+exec "${HOST_UCODE:?}" -L "${HOST_UCODE%/bin/ucode}/lib/ucode/*.so" -L "${ROUTER:?}/*.uc" "$@"

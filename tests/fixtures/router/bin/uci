@@ -1,0 +1,3 @@
+#!/bin/sh
+# uci: OpenWrt's own, with the router's configuration.
+exec "${HOST_UCI:?}" -c "${ROUTER:?}/etc/config" -t "${ROUTER}/tmp/.uci" "$@"

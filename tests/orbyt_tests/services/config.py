@@ -121,6 +121,16 @@ class ConfigRepository:
         """
         self._encrypt("secrets/secrets.enc.yaml", json.dumps(secrets).encode())
 
+    def clear(self) -> None:
+        """Take out what the skeleton has the router do.
+
+        What a test then writes is all that a push finds.
+        """
+        for part in ("proxy", "uci"):
+            for path in (self.directory / part).iterdir():
+                path.unlink()
+        self.write_secrets({})
+
     def read_secrets(self) -> JSONObject:
         """Return the secrets as committed, decrypted."""
         return cast(
@@ -137,6 +147,10 @@ class ConfigRepository:
     def write_proxy(self, name: str, text: str) -> None:
         """Replace a file of the proxy's model, ``name``.toml."""
         self._encrypt(f"proxy/{name}.toml.enc", text.encode())
+
+    def write_pod(self, name: str, declaration: str) -> None:
+        """Replace the Pod ``name``'s declaration."""
+        self._encrypt(f"pods/{name}.yaml.enc", declaration.encode())
 
     def template(self, config: str) -> Path:
         """Return the uci template of ``config``, a plain file."""

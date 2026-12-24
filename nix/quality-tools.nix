@@ -35,5 +35,9 @@ with pkgs;
   clippy
   rustfmt
 ]
-# nixpkgs builds no ucode for macOS, so its check runs on Linux alone.
-++ lib.optional stdenv.hostPlatform.isLinux (import ./ucode.nix { inherit pkgs; })
+# nixpkgs builds no ucode for macOS, so its check runs on Linux alone, and so do
+# the unit tests of config-push, for which uci comes with it.
+++ lib.optionals stdenv.hostPlatform.isLinux [
+  (import ./ucode.nix { inherit pkgs; })
+  uci
+]

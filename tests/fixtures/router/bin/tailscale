@@ -1,0 +1,5 @@
+#!/bin/sh
+# tailscale: a login fails with a broken key.
+echo "tailscale $*" >>"${ROUTER:?}/calls"
+[ "$1" != up ] ||
+	! grep -q broken "${ROUTER}/var/run/orbyt-push/new/tailscale/auth_key"

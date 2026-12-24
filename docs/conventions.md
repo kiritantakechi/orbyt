@@ -167,7 +167,7 @@ A file has one subject, which its name and its first line give. Its length is no
 |---|---|
 | `.github/workflows` | A workflow for each thing that starts by itself, and one for each stage they share, called with its inputs; steps that several jobs repeat are an action (`docs/ci.md`) |
 | `nix/` | A list of tools or a package to a file; `flake.nix` says which shells and packages they make |
-| `scripts/` | A script is its steps, a function each; what two scripts need is a library module; a program for the router is a directory beside its script, `<script>.d` (`config-push.d`: `push.uc` and the modules `push.*`) |
+| `scripts/` | A script is its steps, a function each; what two scripts need is a library module; a program for the router is a directory beside its script, `<script>.d` (`config-push.d`: `receive.sh`, `push.uc` and the modules `push.*`) |
 | `tests/<domain>` | One module for a capability, or a directory of one for each topic, whose `conftest.py` holds the fixtures they share (clear-structure D4); `tests/suites.toml` puts each in a suite |
 | `feed/luci` | A view to a page, and in an app of several pages a backend's module to a page; the theme's styles, a part for each kind of widget (see LuCI apps) |
 

@@ -1,69 +1,140 @@
-"""A stand-in for the router whose Pods orbyt-containers runs.
+"""A stand-in for the router that config-push pushes to, in a directory.
 
-It is a directory. orbyt-containers runs as it is, in a copy whose paths
-lead below the stand-in's root and whose waits are short; what
-tests/fixtures/router holds is the rest: files as the image has them,
-and commands in the place of its own. ``BROKEN``, in the place of an
-image, is what the router would not run with.
+Both halves of config-push run as they are, in a copy whose paths lead
+below the stand-in's root and whose waits are short, and so does
+orbyt-containers. uci is OpenWrt's own, the program and ucode's module;
+the rest is what tests/fixtures/router holds: files as the image has
+them, and commands in the place of its own, among them the ssh that
+reaches the router at the address its network has, and a reload_config
+that writes ubus's answers as netifd and procd would give them.
+``BROKEN``, in the place of any setting, key, model or image, is what
+the router would not run with.
 """
 
+import json
 import os
 import re
 import shutil
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Self
 
+from orbyt_tests.model import process
 from orbyt_tests.model.poll import until
 from orbyt_tests.model.repository import REPO_DIR, TESTS_DIR
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-    from pathlib import Path
 
-# As the files of the stand-in say it.
+# As the files of the stand-in say them.
+ADDRESS = "10.0.0.1"
+WORKSTATION = "10.0.0.2"
 BROKEN = "broken"
 FILES = TESTS_DIR / "fixtures" / "router"
-# The Pods' declarations.
+# Where the push keeps its copy, its record of what it pushed, and the
+# Pods' declarations.
+UPLOAD = "var/run/orbyt-push"
+PUSHED = "etc/orbyt-config"
 PODS = "mnt/data/containers/pods"
-DIRECTORIES = ("mnt/data", "pods", "var/lock")
+# The services whose init script is etc/rc.common.
+SERVICES = ("honk", "ksmbd", "sing-box", "tailscale")
+# What ubus answers before the first reload_config, and always.
+ANSWERS = frozendict(
+    {
+        "network.interface.wan.status": json.dumps({"autostart": False}),
+        "service.trigger_commands": json.dumps({"commands": []}),
+    }
+)
+# ucode's module ubus, which answers with the files of ubus/.
+UBUS = """\
+import { readfile } from 'fs';
+let answers = getenv('ROUTER') + '/ubus';
+export function connect() {
+    return {
+        call: (object, method) => json(readfile(`${answers}/${object}.${method}`)),
+        disconnect: () => true
+    };
+}
+"""
+DIRECTORIES = (
+    *("etc/init.d", "etc/rc.d", "etc/tailscale", "mnt/data", "pods", "tmp"),
+    *("ubus", "var/lock", "var/run"),
+)
 # A path of the router's in a script: below a directory of its root.
 ROUTER_PATH = re.compile(r"(?<![\w.})])/(?=(?:etc|lib|mnt|tmp|usr|var)/)")
 # The containers' program, in the repository and on the router.
 CONTAINERS = REPO_DIR / "feed/utils/orbyt-containers/files/usr/sbin/orbyt-containers"
 CONTAINERS_PROGRAM = "usr/sbin/orbyt-containers"
-# What the program's copy says in place of its own, besides the paths:
-# its waits.
-REPLACED = frozendict({'sleep "${pause}"': "sleep 0.1"})
+# What the scripts' copies say in place of their own, besides the paths:
+# where the configuration is, which ucode's uci has compiled in, and the
+# waits. A second of the push's takes 12.5 milliseconds, but for the
+# time the workstation has to read what it said, five seconds in all.
+REPLACED = frozendict(
+    {
+        "cursor()": "cursor(getenv('ROUTER') + '/etc/config')",
+        "sleep(STEP * 1000)": "sleep(STEP * 25)",
+        "\t\tsleep 2\n": "\t\tsleep 0.05\n",
+        "READ_WAIT = 60;": "READ_WAIT = 400;",
+        "timeout 5 ": "timeout 1 ",
+        "LOST_WAIT=1200": "LOST_WAIT=15",
+        'sleep "${pause}"': "sleep 0.1",
+    }
+)
+
+
+def _program(name: str) -> Path:
+    """Return the host's program ``name``, its links followed."""
+    found = shutil.which(name)
+    if found is None:
+        msg = f"no {name}: run in the quality shell"
+        raise LookupError(msg)
+    return Path(found).resolve()
 
 
 @dataclass(frozen=True, slots=True)
 class FakeRouter:
-    """A router, in ``root``."""
+    """A router, in ``root``, and in ``scripts`` what pushes to it."""
 
     root: Path
+    scripts: Path
 
     @classmethod
     def create(cls, directory: Path) -> Self:
-        """Make in ``directory`` a router that has no Pod yet."""
-        router = cls(directory / "router")
+        """Make in ``directory`` a router no push has reached yet."""
+        router = cls(directory / "router", directory / "scripts")
         shutil.copytree(FILES, router.root)
         for name in DIRECTORIES:
             (router.root / name).mkdir(parents=True)
-        router._copy_program()
+        for service in SERVICES:
+            init_script = router.root / "etc" / "init.d" / service
+            init_script.symlink_to(router.root / "etc" / "rc.common")
+        for method, answer in ANSWERS.items():
+            router.write(f"ubus/{method}", answer)
+        router.write("ubus.uc", UBUS)
+        router._copy_scripts()
+        router.run("reload_config")
         return router
 
-    def _copy_program(self) -> None:
-        """Copy the containers' program, for this router."""
+    def _copy_scripts(self) -> None:
+        """Copy the scripts, for this router and its short seconds."""
+        source = REPO_DIR / "scripts"
+        shutil.copytree(source / "lib", self.scripts / "lib")
+        shutil.copytree(source / "config-push.d", self.scripts / "config-push.d")
+        script = self.scripts / "config-push.sh"
+        shutil.copy(source / script.name, script)
         program = self.root / CONTAINERS_PROGRAM
         program.parent.mkdir(parents=True)
         shutil.copy(CONTAINERS, program)
-        text = ROUTER_PATH.sub(f"{self.root}/", program.read_text(encoding="utf-8"))
-        for ours, replacement in REPLACED.items():
-            if ours not in text:
-                msg = f"{CONTAINERS.name} does not say {ours}"
-                raise LookupError(msg)
-            text = text.replace(ours, replacement)
-        program.write_text(text, encoding="utf-8")
+        left = set(REPLACED)
+        for path in (script, program, *(self.scripts / "config-push.d").rglob("*.*")):
+            text = ROUTER_PATH.sub(f"{self.root}/", path.read_text(encoding="utf-8"))
+            left -= {ours for ours in REPLACED if ours in text}
+            for ours, replacement in REPLACED.items():
+                text = text.replace(ours, replacement)
+            path.write_text(text, encoding="utf-8")
+        if left:
+            msg = f"the scripts do not say {sorted(left)}"
+            raise LookupError(msg)
 
     def environment(self, base: Mapping[str, str] = os.environ) -> dict[str, str]:
         """Return ``base`` with the router's commands ahead of its."""
@@ -72,7 +143,15 @@ class FakeRouter:
             **base,
             "PATH": os.pathsep.join(map(str, path)),
             "ROUTER": str(self.root),
+            "HOST_UCI": str(_program("uci")),
+            "HOST_UCODE": str(_program("ucode")),
         }
+
+    def run(self, command: str) -> str:
+        """Run a shell command on the router; return its output."""
+        return process.run(
+            "sh", "-c", command, env=self.environment(), cwd=self.root
+        ).strip()
 
     def write(self, name: str, text: str) -> None:
         """Write the router's file ``name``, relative to its root."""

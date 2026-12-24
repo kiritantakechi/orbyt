@@ -2,12 +2,14 @@
 
 What a push can tell from the repository, or before it writes to the
 router, it refuses, changing nothing. A service that does not come back
-with its new configuration gets its previous one back.
+with its new configuration, or that shuts the workstation out, gets its
+previous one back.
 """
 
 import json
 import shlex
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
@@ -29,10 +31,21 @@ if TYPE_CHECKING:
 CAPABILITY = "ops/config-push"
 # An address the LAN cannot come up with (netifd: INVALID_ADDRESS).
 BAD_LAN_ADDRESS = "10.0.0.300/24"
+# A firewall rule that keeps the LAN from the router's SSH server.
+SSH_SHUT_OUT = """\
+set firewall.shut_out=rule
+set firewall.shut_out.src='lan'
+set firewall.shut_out.proto='tcp'
+set firewall.shut_out.dest_port='22'
+set firewall.shut_out.target='DROP'
+"""
 # The requirement on the proxy's settings that the firmware sets: the
 # model has no key for them, and refuses one it does not know.
 FIRMWARE_SETTINGS = "Proxy user config cannot set the firmware's settings"
 ROOT_PASSWORD = "not-for-config-push"
+# How long a push may take to change its first service: it looks at what
+# changed, and watches the router's daemons first.
+CHANGE_TIMEOUT = 300
 # How long procd may take to start a service it put back.
 RESTART_TIMEOUT = 180
 # An auth key headscale refuses: any it did not issue. Not shaped like
@@ -55,10 +68,9 @@ def _assert_put_back(result: subprocess.CompletedProcess[str], name: str) -> Non
     It says that ``name``'s previous configuration is back.
     """
     assert result.returncode != 0, result.stderr
-    assert f"{name} did not come back with the new configuration" in result.stderr, (
+    assert f"{name} is back with its previous configuration" in result.stderr, (
         result.stderr
     )
-    assert "the previous one is back" in result.stderr, result.stderr
 
 
 def _refused(pushed: Pushed) -> str:
@@ -114,24 +126,17 @@ def test_a_push_beside_an_uncommitted_change_to_its_package_is_refused(
     pushed: Pushed,
 ) -> None:
     router = pushed.router
-    key = shlex.quote(pushed.wireguard_key)
-    # The WireGuard key, changed on the router since the push, for the
-    # network batch to change network; and an uncommitted change to it,
-    # as LuCI holds a change until it is saved.
-    router.run(
-        "uci set network.wg0.private_key=changed-on-the-router && uci commit network"
-        " && uci set network.wan.mtu=1400"
-    )
+    template = pushed.repository.template("network")
+    batch = template.read_text(encoding="utf-8")
+    template.write_text(f"{batch}set network.wan.mtu='1480'\n", encoding="utf-8")
+    router.run("uci set network.wan.mtu=1400")
     try:
         said = _refused(pushed)
         assert "uncommitted changes to network" in said, said
         assert "is unchanged" in said, said
         assert "network.wan.mtu='1400'" in router.run("uci changes network")
     finally:
-        router.run(
-            f"uci revert network && uci set network.wg0.private_key={key}"
-            " && uci commit network"
-        )
+        router.run("uci revert network")
 
 
 @spec(CAPABILITY, "A service that fails put back as it was", "Service reload fails")
@@ -163,6 +168,51 @@ def test_a_service_that_fails_is_put_back(pushed: Pushed) -> None:
     assert (
         json.loads(router.run("ubus call network.interface.lan status"))["up"] is True
     )
+
+
+@spec(
+    CAPABILITY,
+    "The device reachable after each service",
+    "A push that cuts the device off",
+)
+def test_a_push_that_shuts_ssh_out_is_put_back(pushed: Pushed) -> None:
+    # Every service runs on with it, and the connections that are there
+    # do too: only a new one tells.
+    pushed.repository.template("firewall").write_text(SSH_SHUT_OUT, encoding="utf-8")
+    result = pushed.push_uncommitted()
+    _assert_put_back(result, "firewall")
+    assert "no new connection has reached the router" in result.stderr, result.stderr
+    router = pushed.router
+    assert router.is_reachable()
+    assert router.returncode("uci -q get firewall.shut_out") != 0
+
+
+@spec(
+    CAPABILITY,
+    "A push cut short undone",
+    "The power cut while a service changes",
+)
+def test_a_push_the_power_cut_ended_is_undone(pushed: Pushed) -> None:
+    router = pushed.router
+    # With the rule no new connection reaches the router, and after a
+    # boot every connection is new.
+    pushed.repository.template("firewall").write_text(SSH_SHUT_OUT, encoding="utf-8")
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pushing = pool.submit(pushed.push_uncommitted)
+        until(
+            lambda: router.returncode("uci -q get firewall.shut_out") == 0,
+            timeout=CHANGE_TIMEOUT,
+            what="the rule in the firewall's configuration",
+        )
+        router.disconnect()
+        router.emulator.power_cut()
+        router.emulator.power_on()
+        router.wait_ready()
+        result = pushing.result()
+    assert result.returncode != 0
+    assert "the push is no longer on" in result.stderr, result.stderr
+    assert router.returncode("uci -q get firewall.shut_out") != 0
+    pushed.online.reconnected()
 
 
 @spec(CAPABILITY, "A service that fails put back as it was", "Tailscale login fails")
@@ -439,13 +489,11 @@ def test_a_system_account_is_no_share_user(pushed: Pushed) -> None:
     accounts = router.run(
         "cat /etc/passwd /etc/group /etc/ksmbd/ksmbdpwd.db | sha256sum"
     )
-    # Only the share users change: the other services stay as pushed.
     written = pushed.repository.read_secrets()
     written["smb"]["users"].append({"name": "network", "password": "taken-over-1"})
     pushed.repository.write_secrets(written)
-    result = pushed.push_uncommitted()
-    _assert_put_back(result, "smb")
-    assert "smb: network is a system account, not a share user" in result.stderr
+    said = _refused(pushed)
+    assert "smb: network is a system account, not a share user" in said, said
     assert (
         router.run("cat /etc/passwd /etc/group /etc/ksmbd/ksmbdpwd.db | sha256sum")
         == accounts

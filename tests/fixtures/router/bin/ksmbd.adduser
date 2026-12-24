@@ -1,0 +1,10 @@
+#!/bin/sh
+# ksmbd.adduser <name>, its password on standard input, or --delete <name>.
+users=${ROUTER:?}/etc/ksmbd/ksmbdpwd.db
+if [ "$1" = --delete ]; then
+	sed -i "/^$2:/d" "${users}"
+else
+	IFS= read -r password
+	sed -i "/^$1:/d" "${users}"
+	echo "$1:${password}" >>"${users}"
+fi

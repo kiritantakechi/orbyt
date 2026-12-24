@@ -1,0 +1,24 @@
+#!/bin/sh
+# reload_config: take the configuration up: ubus's answers become what netifd
+# and procd would say. The LAN is up unless its address is broken; the service
+# "app" runs when it is on and its setting is not broken.
+hold
+address=$(uci get network.lan.ipaddr)
+up=false
+if [ "${address}" != broken ]; then
+	up=true
+	echo "${address}" >"${ROUTER:?}/address"
+fi
+jq -n --argjson up "${up}" --arg address "${address}" \
+	'{up: $up, "ipv4-address": [{address: $address, mask: 24}]}' \
+	>"${ROUTER}/ubus/network.interface.lan.status"
+runs=false
+enabled=$(uci get app.main.enabled)
+setting=$(uci -q get app.main.setting)
+if [ "${enabled}" = 1 ] && [ "${setting}" != broken ]; then
+	runs=true
+fi
+jq -n --argjson runs "${runs}" '{app: {
+	triggers: [["config.change", ["if", ["eq", "package", "app"], []], 1000]],
+	instances: {instance1: {running: $runs, respawn: {}, incarnation: 1}}
+}}' >"${ROUTER}/ubus/service.list"

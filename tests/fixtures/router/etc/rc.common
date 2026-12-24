@@ -1,0 +1,11 @@
+#!/bin/sh
+# What each service's init script is here.
+name=${0##*/}
+link=${ROUTER:?}/etc/rc.d/S99${name}
+echo "${name} $1" >>"${ROUTER}/calls"
+case "$1" in
+	enable) ln -sf "$0" "${link}" ;;
+	disable) rm -f "${link}" ;;
+	enabled) [ -L "${link}" ] ;;
+	*) ;;
+esac

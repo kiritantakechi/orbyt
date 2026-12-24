@@ -1,67 +1,83 @@
-// push.files: the push's own directory on the router, and what a service has,
-// kept there while its new files are tried.
+// push.files: the push's own directory on the router, how a file of the router's is
+// replaced, and what the router keeps of its pushes.
 'use strict';
 
-import { lsdir, lstat, stat } from 'fs';
-import { fail, failed, quoted, run } from 'push.shell';
+import { basename, dirname, lsdir, lstat, mkdir, readfile, rename, writefile } from 'fs';
+import { fail, failed, output, quoted, run } from 'push.shell';
 
 // PUSH: where config-push.sh puts this program and, in NEW, each service's new
-// files.
+// files; the push's own go beside them.
 export const PUSH = '/var/run/orbyt-push';
 export const NEW = `${PUSH}/new`;
-const SAVED = `${PUSH}/saved`;
 
-// STATE: what the router keeps of its pushes: each service's hash, and
-// Tailscale's login.
-export const STATE = '/etc/orbyt-config';
+// What the router keeps of its pushes, for root alone: for each service, the
+// checksums of its files as last pushed, a line for each file with its name.
+const PUSHED = '/etc/orbyt-config';
 
-// services(): the services config-push uploaded files of.
+// files(name): the names of the service's new files, in the order they are taken.
+export function files(name) {
+	return sort(lsdir(`${NEW}/${name}`) ?? []);
+}
+
+// checksums(name): the checksums of the service's new files, as pushed() keeps them;
+// nothing for a service without files.
+function checksums(name) {
+	let sums = length(files(name)) ?
+		output(`cd ${quoted(`${NEW}/${name}`)} && sha256sum ${join(' ', map(files(name), quoted))}`) :
+		{ ok: true, text: '' };
+
+	return sums.ok ? sums.text : fail(`${name}: ${sums.text}`);
+}
+
+// last(name): the service's checksums as last pushed, nothing if it never was.
+function last(name) {
+	return readfile(`${PUSHED}/${name}`) ?? '';
+}
+
+// services(): the services config-push sent, each a directory of files. One without
+// files counts while the last push still had some for it: what it left has to go.
 export function services() {
-	return sort(filter(lsdir(NEW) ?? [], (name) => stat(`${NEW}/${name}`)?.type == 'directory'));
+	return sort(filter(lsdir(NEW), (name) => length(files(name)) || length(last(name))));
 }
 
-// save(name, paths): keep a copy of each path the service's push changes, an
-// absent one as absent, for restore to put back as it was, removing what the
-// push added.
-export function save(name, paths) {
-	let saved = `${SAVED}/${name}`;
-
-	if (!run(`rm -rf ${quoted(saved)} && mkdir -p ${quoted(saved)}`))
-		fail(`${name}: cannot save its files`);
-
-	for (let i, path in paths)
-		if (lstat(path) && !run(`cp -a ${quoted(path)} ${quoted(`${saved}/${i}`)}`))
-			fail(`${name}: cannot save ${path}`);
+// is_changed(name): whether the service's files are other than those last pushed.
+export function is_changed(name) {
+	return checksums(name) != last(name);
 }
 
-// put_back(copy, path): the path as its saved copy has it, or gone when it had
-// none. A file or a symbolic link is replaced in one rename; a directory gets the
-// copy over it, then loses what the push added: neither is ever missing
-// meanwhile. A saved link is a link, whatever its target, which a relative one
-// misses from where it is saved.
-function put_back(copy, path) {
-	switch (lstat(copy)?.type) {
-	case null:
-		return run(`rm -rf ${quoted(path)}`);
+// dropped(name): the names of the files last pushed for the service that it no
+// longer has.
+export function dropped(name) {
+	let had = map(filter(split(last(name), '\n'), length), (line) => replace(line, /^\S+ +/, ''));
 
-	case 'directory':
-		return run(`mkdir -p ${quoted(path)} && cp -a ${quoted(copy)}/. ${quoted(path)}/` +
-			` && cd ${quoted(path)} && for entry in * .[!.]*; do` +
-			' { [ -e "${entry}" ] || [ -L "${entry}" ]; } || continue;' +
-			` [ -e ${quoted(copy)}/"\${entry}" ] || [ -L ${quoted(copy)}/"\${entry}" ] || rm -rf "\${entry}"; done`);
-
-	default:
-		return run(`cp -a ${quoted(copy)} ${quoted(`${path}.restored`)}` +
-			` && mv ${quoted(`${path}.restored`)} ${quoted(path)}`);
-	}
+	return filter(had, (file) => !(file in files(name)));
 }
 
-// restore(name, paths): put back what save kept of the service, saying what it
-// cannot.
-export function restore(name, paths) {
-	let saved = `${SAVED}/${name}`;
+// pushed(name): keep that the service's files are the last pushed.
+export function pushed(name) {
+	mkdir(PUSHED, 0700);
 
-	for (let i, path in paths)
-		if (!put_back(`${saved}/${i}`, path))
-			failed(`${name}: cannot put ${path} back`);
+	if (writefile(`${PUSHED}/${name}`, checksums(name)) == null)
+		failed(`${name}: cannot keep what was pushed, so the next push pushes it again`);
+}
+
+// put(path, make): what make(place) makes, in the path's place, in one step: it is
+// made beside the path, under a name that no reader of its directory takes, and on
+// the disk before it takes the path's. A directory gives its name up first, as
+// nothing can take it from it, and has it back when the new one does not come.
+// True if the path is the new one.
+export function put(path, make) {
+	let made = `${dirname(path)}/.${basename(path)}.new`;
+	let old = `${dirname(path)}/.${basename(path)}.old`;
+	let clear = () => run(`rm -rf ${quoted(made)} ${quoted(old)}`);
+	let is_placed = clear() && make(made) && run('sync') &&
+		(lstat(path)?.type != 'directory' || run(`mv ${quoted(path)} ${quoted(old)}`)) &&
+		rename(made, path);
+
+	if (!is_placed && !lstat(path) && lstat(old))
+		run(`mv ${quoted(old)} ${quoted(path)}`);
+
+	clear();
+
+	return is_placed == true;
 }
