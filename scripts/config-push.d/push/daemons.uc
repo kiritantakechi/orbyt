@@ -2,22 +2,19 @@
 // it pushed is back.
 'use strict';
 
-import { readfile, writefile } from 'fs';
-import { PUSH } from 'push.files';
-import { STEP, fail, failed, ubus_call, within } from 'push.shell';
+import { STEP, fail, failed, info, ubus_call, within } from 'push.shell';
 
 // Seconds procd has to run what a change queued, and a service then has to come
 // back in.
 const QUEUE_WAIT = 300;
 const WAIT = 60;
 // Seconds the daemons are watched for before a push, three times procd's
-// default respawn delay, and where those that restarted meanwhile are kept.
+// default respawn delay.
 const WATCH = 15;
-const UNSTEADY = `${PUSH}/unsteady`;
 
-// procd_services(): procd's services.
+// procd_services(): procd's services, with their instances and their triggers.
 function procd_services() {
-	return ubus_call('service', 'list') ?? {};
+	return ubus_call('service', 'list', { verbose: true }) ?? {};
 }
 
 // trigger_commands(): the commands procd's triggers queued that have yet to
@@ -42,18 +39,14 @@ export function daemons() {
 	return found;
 }
 
-// unsteady(): the unsteady command: watch the daemons for WATCH seconds, and
-// keep in UNSTEADY those that stopped, started or restarted meanwhile, saying
-// which. procd starts a daemon that keeps ending again and again, as it does
-// cloudflared while the WAN is down; no push made it so, and a push that held
-// a service to it would fail and put back a service that came back
-// (first-push D3).
+// unsteady(): the daemons that stop, start or restart within WATCH seconds, by
+// name. procd starts a daemon that keeps ending again and again, as it does
+// cloudflared while the WAN is down; no push made it so, and a push that held a
+// service to it would fail and put back a service that came back (first-push D3).
 export function unsteady() {
 	let last = daemons(), found = {};
 
-	for (let waited = 0; waited < WATCH; waited += STEP) {
-		sleep(STEP * 1000);
-
+	within(WATCH, () => {
 		let now = daemons();
 
 		for (let daemon in uniq([ ...keys(last), ...keys(now) ]))
@@ -61,25 +54,35 @@ export function unsteady() {
 				found[daemon] = true;
 
 		last = now;
-	}
 
-	let names = sort(keys(found));
+		return false;
+	});
 
-	if (writefile(UNSTEADY, join('', map(names, (name) => `${name}\n`))) == null)
-		fail('cannot keep the daemons that restart by themselves');
-
-	if (length(names))
-		failed(`${join(' ', names)}: restarting by themselves before the push, so no service's push` +
-			' is held to them');
-}
-
-// steady(found): the daemons found, but those unsteady saw restart by
-// themselves before the push.
-export function steady(found) {
-	for (let daemon in split(readfile(UNSTEADY) ?? '', '\n'))
-		delete found[daemon];
+	if (length(found))
+		info(`${join(' ', sort(keys(found)))}: restarting by themselves before the push, so no service's` +
+			' push is held to them');
 
 	return found;
+}
+
+// staying(before, off): the daemons (before) that have to run on once a push has
+// switched something off (push.services, off): all but those whose service acts on
+// a change of such a package, unless they are named after one of its sections that
+// are still on, as a service that runs an instance for each section names them.
+export function staying(before, off) {
+	let listed = procd_services();
+	let kept = { ...before };
+
+	for (let daemon in keys(before)) {
+		let name = split(daemon, '/', 2);
+		let triggers = sprintf('%J', listed[name[0]]?.triggers);
+
+		for (let package, on in off)
+			if (index(triggers, sprintf('%J', [ 'eq', 'package', package ])) >= 0 && !(name[1] in on))
+				delete kept[daemon];
+	}
+
+	return kept;
 }
 
 // quiet(before): the seconds the daemons (before) may take to show a change

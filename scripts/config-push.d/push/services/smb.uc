@@ -1,31 +1,48 @@
-// push.services.smb: the share users, each with an account and a group.
+// push.services.smb: the share users, a file for each, its name the user's and its
+// content the password; each with an account and a group.
 'use strict';
 
-import { open, popen, readfile } from 'fs';
-import { NEW } from 'push.files';
-import { failed, quoted, run } from 'push.shell';
+import { popen, readfile, writefile } from 'fs';
+import { NEW, dropped, files, put } from 'push.files';
+import { fail, failed, quoted, run } from 'push.shell';
 
-// ksmbd's configuration, as its service renders it.
+// ksmbd's configuration, as its service renders it, and its users.
 const KSMBD_CONF = '/var/etc/ksmbd/ksmbd.conf';
+const KSMBD_USERS = '/etc/ksmbd/ksmbdpwd.db';
 // The user and group id of every share user.
 const SHARE_ID = '1000';
+// The files of the accounts and the groups, with a share user's entry in each.
+const ACCOUNTS = {
+	'/etc/passwd': (user) => `${user}:x:${SHARE_ID}:${SHARE_ID}::/var:/bin/false`,
+	'/etc/group': (user) => `${user}:x:${SHARE_ID}:`
+};
 
-// entry_of(file, name): the passwd-style file's entry for name, its fields, or null.
-function entry_of(file, name) {
-	let entry = filter(split(readfile(file) ?? '', '\n'), (line) => index(line, `${name}:`) == 0)[0];
-
-	return entry != null ? split(entry, ':') : null;
+// lines(file): the lines of a file.
+function lines(file) {
+	return filter(split(readfile(file) ?? '', '\n'), length);
 }
 
-// append(file, line): add a line to the end of the file; false if it cannot.
-function append(file, line) {
-	let handle = open(file, 'a');
+// name_of(line): whose entry a line of an account file or of ksmbd's users is.
+function name_of(line) {
+	return split(line, ':')[0];
+}
 
-	if (!handle)
-		return failed(`cannot write ${file}`);
+// is_share_user(line): whether an account file's line is a share user's.
+function is_share_user(line) {
+	return split(line, ':')[2] == SHARE_ID;
+}
 
-	handle.write(`${line}\n`);
-	handle.close();
+// set_accounts(users, gone): every user with an account and a group, and those that
+// are gone without; false when a file cannot be written.
+function set_accounts(users, gone) {
+	for (let file, entry in ACCOUNTS) {
+		let others = filter(lines(file),
+			(line) => !is_share_user(line) || !(name_of(line) in [ ...users, ...gone ]));
+		let text = join('', map([ ...others, ...map(users, entry) ], (line) => `${line}\n`));
+
+		if (!put(file, (made) => writefile(made, text) != null))
+			return false;
+	}
 
 	return true;
 }
@@ -44,44 +61,38 @@ function adduser(user, password) {
 	return process.close() == 0;
 }
 
-// share_user(user, password): the SMB user as the push has it, with an account
-// and a group of its own; false, having said why, when it cannot be made.
-function share_user(user, password) {
-	let account = entry_of('/etc/passwd', user), group = entry_of('/etc/group', user);
-
-	// The account and the group are as an earlier push made them, never the
-	// system's (release-chain-hardening D6).
-	if ((account && account[2] != SHARE_ID) || (group && group[2] != SHARE_ID))
-		return failed(`smb: ${user} is a system account, not a share user`);
-
-	if (!account && !append('/etc/passwd', `${user}:x:${SHARE_ID}:${SHARE_ID}::/var:/bin/false`))
-		return false;
-
-	if (!group && !append('/etc/group', `${user}:x:${SHARE_ID}:`))
-		return false;
-
-	return adduser(user, password) || failed(`smb: cannot add ${user}`);
-}
-
 // sharing(): ksmbd runs if its configuration offers a share.
 function sharing() {
-	let offered = filter(split(readfile(KSMBD_CONF) ?? '', '\n'),
-		(line) => match(line, /^\[/) && line != '[global]');
+	let offered = filter(lines(KSMBD_CONF), (line) => match(line, /^\[/) && line != '[global]');
 
 	return !length(offered) || system('pidof ksmbd.mountd >/dev/null') == 0;
 }
 
 export default {
-	paths: () => [ '/etc/passwd', '/etc/group', '/etc/ksmbd/ksmbdpwd.db' ],
+	// A share user's account and group are as an earlier push made them, never
+	// the system's (release-chain-hardening D6).
+	check: function() {
+		for (let file in keys(ACCOUNTS))
+			for (let line in lines(file))
+				if (name_of(line) in files('smb') && !is_share_user(line))
+					fail(`smb: ${name_of(line)} is a system account, not a share user`);
+	},
 
-	// A user per line, its password after the first blank.
+	paths: () => [ ...keys(ACCOUNTS), KSMBD_USERS ],
+
 	write: function() {
-		for (let line in split(readfile(`${NEW}/smb/users`) ?? '', '\n')) {
-			let entry = match(trim(line), /^(\S+)\s+(.*)$/);
+		let gone = dropped('smb');
 
-			if (entry && !share_user(entry[1], entry[2]))
-				return false;
-		}
+		if (!set_accounts(files('smb'), gone))
+			return failed('smb: cannot write the accounts');
+
+		for (let user in files('smb'))
+			if (!adduser(user, readfile(`${NEW}/smb/${user}`)))
+				return failed(`smb: cannot add ${user}`);
+
+		for (let user in filter(map(lines(KSMBD_USERS), name_of), (name) => name in gone))
+			if (!run(`ksmbd.adduser --delete ${quoted(user)}`))
+				return failed(`smb: cannot remove ${user}`);
 
 		return true;
 	},

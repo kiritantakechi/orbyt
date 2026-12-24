@@ -125,7 +125,7 @@ echo --ip=10.0.10.20 >/mnt/data/containers/pods/torrent.options
 orbyt-containers apply
 ```
 
-`apply` does what the service does, once, and fails naming the Pods that did not come up.
+`apply` does what the service does, once, and fails naming the Pods that did not come up. A declaration in the private repository, `pods/torrent.yaml.enc` with its `torrent.options`, comes with the push instead (`docs/ops.md`).
 
 ### Expose a port
 

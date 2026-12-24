@@ -2,7 +2,7 @@
 // pushed after it.
 'use strict';
 
-import { failed, run, ubus_call, within } from 'push.shell';
+import { failed, ubus_call, within } from 'push.shell';
 import { uci_service } from 'push.uci';
 
 // Seconds the WAN has to come up in after the network's push.
@@ -27,7 +27,6 @@ function online() {
 
 export default {
 	...uci_service('network'),
-	reload: () => run('/etc/init.d/network reload'),
 	back: () => ubus_call('network.interface.lan', 'status')?.up == true,
-	pushed: online
+	finished: online
 };

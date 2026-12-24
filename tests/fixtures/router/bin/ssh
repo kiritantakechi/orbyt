@@ -1,0 +1,15 @@
+#!/bin/sh
+# ssh [option...] root@<host> <command>: run <command> on the router, which
+# answers at the address that its network has.
+for argument; do
+	case "${argument}" in
+		root@*) host=${argument#root@} ;;
+		*) ;;
+	esac
+done
+address=$(cat "${ROUTER:?}/address")
+if [ "${host}" != "${address}" ]; then
+	echo "ssh: connect to host ${host} port 22: No route to host" >&2
+	exit 255
+fi
+SSH_CLIENT='10.0.0.2 50000 22' exec sh -c "${argument}"

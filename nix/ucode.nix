@@ -1,8 +1,9 @@
 # The ucode the `ucode` check compiles the device's ucode with (static-checks
-# D3): the commit OpenWrt's package/utils/ucode pins (2026-12-13), as nixpkgs'
-# of 2025-05 refuses what the image's takes.
+# D3), and the unit tests run the router's half of config-push with: the commit
+# OpenWrt's package/utils/ucode pins (2026-12-13), as nixpkgs' of 2025-05 refuses
+# what the image's takes.
 { pkgs }:
-pkgs.ucode.overrideAttrs {
+pkgs.ucode.overrideAttrs (nixpkgs: {
   version = "0-unstable-2026-12-13";
   src = pkgs.fetchFromGitHub {
     owner = "ucode-lang";
@@ -12,4 +13,9 @@ pkgs.ucode.overrideAttrs {
   };
   # nixpkgs' backports, which this commit already has.
   patches = [ ];
-}
+  # Its module uci, which the push reads the configuration with.
+  buildInputs = nixpkgs.buildInputs ++ [
+    pkgs.libubox
+    pkgs.uci
+  ];
+})

@@ -4,13 +4,16 @@
 //               service without one has nothing to check;
 //   paths()     the paths its push changes, files or directories;
 //   write()     puts its new files in place: false, having said why, when one
-//               could not be written, which is put back as a failed reload is;
+//               could not be written, which is put back as a failed reload is; a
+//               service without one has its files read where the push has them;
 //   reload()    has it take its configuration: false when the command that does
 //               so fails. Whether the service came back is for settle to tell
 //               (push.daemons);
+//   off()       what its new files switched off, whose daemons may have stopped
+//               (push.daemons, staying); a service without one switches none off;
 //   back()      whether its own check passes after its reload;
 //   restored()  has it take back its saved files, where reload() would not do;
-//   pushed()    what follows a push it came back from, if anything does.
+//   finished()  what follows a push it came back from, if anything does.
 'use strict';
 
 import { uci_service } from 'push.uci';

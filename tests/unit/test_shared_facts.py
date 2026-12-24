@@ -67,6 +67,18 @@ def test_the_health_check_falls_back_to_the_shipped_limits() -> None:
         assert int(constants[constant]) == _option(name), name
 
 
+def test_the_lan_s_broadcast_is_of_its_address() -> None:
+    seed = (CONFIG / "system.seed").read_text(encoding="utf-8")
+    # preinit's netmask is 255.255.255.0.
+    prefixes = re.findall(
+        r'^CONFIG_TARGET_PREINIT_(?:IP="(.+)\.\d+"|BROADCAST="(.+)\.255")$',
+        seed,
+        re.MULTILINE,
+    )
+    assert len(prefixes) == 2
+    assert len({address or broadcast for address, broadcast in prefixes}) == 1
+
+
 def test_the_slot_status_states_u_boot_s_boot_limit() -> None:
     status = (AB / "usr" / "sbin" / "orbyt-slot").read_text(encoding="utf-8")
     stated = re.search(r"^const BOOTLIMIT = (\d+);$", status, re.MULTILINE)

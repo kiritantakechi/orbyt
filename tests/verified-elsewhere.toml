@@ -299,9 +299,81 @@ requirement = "Groups select their nodes by name"
 scenario = "A group of one region's nodes"
 by = "crates/orbyt-proxy/src/nodes.rs filters_select_by_source_and_name: of two subscriptions' nodes, the group hk (HK|香港, excluding 过期) takes 香港 01 alone, and us-isp its own node US-ISP-01, then subscription b's US Residential by (?i)residential; own_nodes_come_first_then_each_subscription and names_are_sanitized_and_kept_apart_from_groups cover the order and the names"
 
-# services/containers: the Pods' program runs whole against a stand-in of the
-# router (tests/orbyt_tests/model/fake_router.py), in `just unit-test` and CI's
-# check job.
+# ops/config-push and services/containers: the push's two halves and the Pods'
+# program run whole against a stand-in of the router
+# (tests/orbyt_tests/model/fake_router.py), in `just unit-test` and CI's check job.
+
+[[scenario]]
+capability = "ops/config-push"
+requirement = "Every reloaded service checked"
+scenario = "A service switched off"
+by = "tests/unit/test_config_push.py test_a_service_switched_off_may_stop: a push sets the service's enabled to 0, its daemon ends, and the push exits 0 with the service pushed"
+
+[[scenario]]
+capability = "ops/config-push"
+requirement = "A push commits only its own changes"
+scenario = "Uncommitted change in the web interface"
+by = "tests/unit/test_config_push.py test_changes_the_web_interface_holds_stop_a_push: with a change of the package in a session's directory of rpcd's, the push is refused naming the package, and the package is as it was"
+
+[[scenario]]
+capability = "ops/config-push"
+requirement = "Validate before changing the device"
+scenario = "A configuration that validates"
+by = "tests/unit/test_config_push.py test_a_push_checks_before_it_changes: with a batch that holds a secret and a model that does not render, uci has no uncommitted change, and its change directory was not even made"
+
+[[scenario]]
+capability = "ops/config-push"
+requirement = "Validate before changing the device"
+scenario = "Pods without the data disk"
+by = "tests/unit/test_config_push.py test_pods_need_the_data_disk: the push names the disk, and makes nothing in its place"
+
+[[scenario]]
+capability = "ops/config-push"
+requirement = "Share users are accounts of their own"
+scenario = "A password that ends in a blank"
+by = "tests/unit/test_config_push.py test_every_service_is_pushed_once: ksmbd.adduser is given the password with its blanks, the last one too"
+
+[[scenario]]
+capability = "ops/config-push"
+requirement = "A push the device carries out by itself"
+scenario = "The workstation gone while a service changes"
+by = "tests/unit/test_config_push.py test_a_push_left_while_it_changes_a_service_puts_it_back: config-push ends during a reload, and the service has its previous configuration, the log says so, and no file of the push holds the secret"
+
+[[scenario]]
+capability = "ops/config-push"
+requirement = "A push the device carries out by itself"
+scenario = "The workstation gone before anything changes"
+by = "tests/unit/test_config_push.py test_a_push_left_before_it_changes_anything_goes: config-push is interrupted during the check of the model, exits 130, and leaves nothing on the router"
+
+[[scenario]]
+capability = "ops/config-push"
+requirement = "The device reachable after each service"
+scenario = "A push that moves the device"
+by = "tests/unit/test_config_push.py test_a_push_that_moves_the_router_goes_on_there: the router answers at its new address alone, the push goes on there with --new-host and pushes the share users after the network"
+
+[[scenario]]
+capability = "ops/config-push"
+requirement = "One push at a time"
+scenario = "A second push"
+by = "tests/unit/test_config_push.py test_a_second_push_is_refused_while_the_first_runs: the second names the first's address and exits 1, and the first is pushed"
+
+[[scenario]]
+capability = "ops/config-push"
+requirement = "One push at a time"
+scenario = "An upload cut off"
+by = "tests/unit/test_config_push.py test_an_upload_cut_off_is_refused_whole: an archive that is not the one named is refused, and the Pod it lacks stays"
+
+[[scenario]]
+capability = "ops/config-push"
+requirement = "What leaves the repository leaves the device"
+scenario = "A share user and a Pod removed"
+by = "tests/unit/test_config_push.py test_what_leaves_the_repository_leaves_the_router: the user's account, group entry and SMB password are gone, the Pod and its declaration too, and the system's accounts stay"
+
+[[scenario]]
+capability = "ops/config-push"
+requirement = "Put back what was there and nothing more"
+scenario = "A service that had no file before"
+by = "tests/unit/test_config_push.py test_a_service_that_does_not_come_back_is_put_back: a Pod whose image cannot be had leaves no declaration, and the share users after it are pushed"
 
 [[scenario]]
 capability = "services/containers"

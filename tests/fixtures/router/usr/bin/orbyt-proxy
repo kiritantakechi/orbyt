@@ -1,0 +1,4 @@
+#!/bin/sh
+# orbyt-proxy --model <directory>: whether the model there is not broken.
+hold
+[ "$1" != --model ] || ! grep -q broken "$2"/*

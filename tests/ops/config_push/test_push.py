@@ -64,8 +64,6 @@ TAILSCALE = "/usr/sbin/tailscale"
 TAILSCALE_ARGUMENTS = scratch("tailscale-arguments")
 ADDUSER = "/usr/sbin/ksmbd.adduser"
 ADDUSER_ARGUMENTS = scratch("adduser-arguments")
-# Where a push keeps Tailscale's auth key until its login.
-TAILSCALE_KEY = "/etc/orbyt-config/tailscale.key"
 # config-push's line for a service it pushed.
 PUSHED_LINE = re.compile(r"^==> (\S+): pushed$", re.MULTILINE)
 # A daemon that ends three seconds after it starts, which procd starts
@@ -168,28 +166,6 @@ def test_a_push_that_restarts_ssh_keeps_the_sessions(pushed: Pushed) -> None:
 
 
 @spec(
-    CAPABILITY, "Validate before changing the device", "A configuration that validates"
-)
-def test_a_push_leaves_no_change_uncommitted(pushed: Pushed) -> None:
-    router = pushed.router
-    key = shlex.quote(pushed.wireguard_key)
-    # The WireGuard key, changed on the router since the push: the
-    # network batch changes it again, though the push's files are as
-    # they were. uci records no change for a value an option already
-    # holds.
-    router.run(
-        "uci set network.wg0.private_key=changed-on-the-router && uci commit network"
-    )
-    try:
-        _assert_unchanged(pushed.push())
-        assert router.run("uci changes") == ""
-        # No file of uci's change directory holds a secret of the push.
-        assert router.returncode(f"grep -rqF -- {key} /tmp/.uci") != 0
-    finally:
-        router.run(f"uci set network.wg0.private_key={key} && uci commit network")
-
-
-@spec(
     CAPABILITY,
     "A push commits only its own changes",
     "Uncommitted change to another package",
@@ -255,14 +231,17 @@ def test_secrets_on_the_device_are_root_s(pushed: Pushed) -> None:
         pushed.repository.commit("another tailnet key and share user")
     assert result.returncode == 0, result.stderr
     # The entries of the listings: a file's line starts with "-", a
-    # directory's with "d".
-    modes = [
-        line.split()[0]
-        for line in router.run(f"cat {MODES}").splitlines()
-        if line[:1] in {"-", "d"}
-    ]
-    assert modes
-    assert set(modes) <= set(ROOT_ONLY), modes
+    # directory's with "d". None is the user's of the workstation, whom
+    # the archive names.
+    entries = {
+        (mode, owner, group)
+        for mode, _, owner, group, *_ in (
+            line.split()
+            for line in router.run(f"cat {MODES}").splitlines()
+            if line[:1] in {"-", "d"}
+        )
+    }
+    assert entries == {(mode, "0", "0") for mode in ROOT_ONLY}
     assert router.returncode(f"[ -e {UPLOAD} ]") != 0
     # No one else could have made the copy's directory, or a link by its
     # name, before the push did: its parent is root's, and neither its
@@ -276,10 +255,8 @@ def test_secrets_on_the_device_are_root_s(pushed: Pushed) -> None:
     rendered = [backend.rendered.rpartition("/")[0] for backend in BACKENDS.values()]
     for directory in (PROXY_MODEL_DIR, *rendered):
         assert router.run(f"ls -ldn {directory}").split()[0] == ROOT_ONLY[1]
-    # Tailscale's key served its login, which tailscaled keeps: it went.
-    assert router.returncode(f"[ -e {TAILSCALE_KEY} ]") != 0
-    # The key reaches tailscale in its file, and no command line sampled
-    # holds it.
+    # Tailscale's key reaches it in its file, which went with the copy
+    # of the push, and no command line sampled holds it.
     assert "--auth-key=file:" in router.run(f"cat {TAILSCALE_ARGUMENTS}")
     assert auth_key not in router.run(f"cat {TAILSCALE_ARGUMENTS} {COMMANDS}")
     # The Cloudflare token is in the dynamic DNS services' and the

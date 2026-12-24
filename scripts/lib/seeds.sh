@@ -100,12 +100,3 @@ lan_address() (
 	[ -n "${address}" ] || die "config/system.seed sets no CONFIG_TARGET_PREINIT_IP"
 	printf '%s\n' "${address}"
 )
-
-# lan_subnet: the LAN's subnet: the /24 of lan_address, the netmask preinit
-# keeps by default (255.255.255.0), whose broadcast config/system.seed sets.
-lan_subnet() (
-	address=$(lan_address)
-	grep -qx "CONFIG_TARGET_PREINIT_BROADCAST=\"${address%.*}.255\"" "${REPO_DIR}/config/system.seed" ||
-		die "config/system.seed's broadcast is not that of ${address}/24"
-	printf '%s\n' "${address%.*}.0/24"
-)

@@ -3,32 +3,43 @@
 
 import { readfile, unlink } from 'fs';
 import { cursor } from 'uci';
-import { NEW, STATE } from 'push.files';
-import { failed, run } from 'push.shell';
+import { NEW } from 'push.files';
+import { fail, quoted, run, ubus_call } from 'push.shell';
 
-// The login: the auth key, until it is used, and tailscale up's options.
-const KEY = `${STATE}/tailscale.key`;
-const OPTIONS = `${STATE}/tailscale.options`;
+// The login: the auth key, until it is used, and the control server's address,
+// nothing for Tailscale's own.
+const KEY = `${NEW}/tailscale/auth_key`;
+const SERVER = `${NEW}/tailscale/login_server`;
 
 // state_file(): where tailscaled keeps its node's state, its login among it.
 function state_file() {
 	return cursor().get('tailscale', 'settings', 'state_file') ?? '/etc/tailscale/tailscaled.state';
 }
 
+// lan_prefix(): the LAN's IPv4 prefix, as the router has it now: its address with
+// the host's bits off.
+function lan_prefix() {
+	let lan = ubus_call('network.interface.lan', 'status')?.['ipv4-address']?.[0] ??
+		fail('tailscale: the LAN has no IPv4 address to advertise');
+	let network = map(iptoarr(lan.address), (byte, i) => byte & (0xff00 >> min(max(lan.mask - 8 * i, 0), 8)) & 0xff);
+
+	return `${arrtoip(network)}/${lan.mask}`;
+}
+
 export default {
-	paths: () => [ KEY, OPTIONS, state_file() ],
+	paths: () => [ state_file() ],
 
-	// The key readable by root alone.
-	write: () => run(`mkdir -p ${STATE} && cp ${NEW}/tailscale/auth_key ${KEY}` +
-		` && chmod 600 ${KEY} && cp ${NEW}/tailscale/options ${OPTIONS}`) ||
-		failed('tailscale: cannot write its login'),
+	// The key from its file, never on the command line. tailscale up takes a key
+	// only to log in anew, which a node logged in already does with
+	// --force-reauth alone. A key control refuses fails it, while tailscaled
+	// keeps its earlier login and reports itself running.
+	reload: function() {
+		let server = trim(readfile(SERVER) ?? '');
 
-	// The key from its file, never on the command line; the options are separate
-	// words. tailscale up takes a key only to log in anew, which a node logged
-	// in already does with --force-reauth alone. A key control refuses fails
-	// it, while tailscaled keeps its earlier login and reports itself running.
-	reload: () => run(`tailscale up --reset --force-reauth --auth-key=file:${KEY}` +
-		` ${trim(readfile(OPTIONS) ?? '')} --timeout=60s`),
+		return run(`tailscale up --reset --force-reauth --auth-key=file:${KEY}` +
+			(length(server) ? ` --login-server=${quoted(server)}` : '') +
+			` --advertise-routes=${lan_prefix()} --accept-dns=false --timeout=60s`);
+	},
 
 	back: () => system('tailscale status >/dev/null 2>&1') == 0,
 
@@ -36,7 +47,7 @@ export default {
 	// earlier login may be spent.
 	restored: () => run('/etc/init.d/tailscale restart'),
 
-	// The auth key served its login, which tailscaled keeps: no restart and no
-	// later push needs it (release-chain-hardening D6).
-	pushed: () => unlink(KEY)
+	// The auth key served its login, which tailscaled keeps
+	// (release-chain-hardening D6).
+	finished: () => unlink(KEY)
 };

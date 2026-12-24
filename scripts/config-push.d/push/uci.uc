@@ -2,88 +2,138 @@
 // then committed, each with a change directory of the push's own.
 'use strict';
 
-import { glob, lsdir } from 'fs';
-import { NEW, PUSH } from 'push.files';
-import { basename, fail, failed, output, quoted, run } from 'push.shell';
+import { basename, glob, lsdir, readfile, stat } from 'fs';
+import { cursor } from 'uci';
+import { NEW, PUSH, files } from 'push.files';
+import { fail, failed, output, quoted, run } from 'push.shell';
 
-// batches(name): the service's uci batches, in the order they are applied.
-function batches(name) {
-	return sort(glob(`${NEW}/${name}/*.uci`) ?? []);
+// Where uci keeps the configuration, and rpcd, a directory for each session, the
+// changes that the web interface has yet to apply.
+const CONFIG = '/etc/config';
+const WEB_CHANGES = '/var/run/rpcd/uci-*';
+
+// What uci reads as off.
+const OFF = [ '0', 'no', 'off', 'false', 'disabled' ];
+
+// refusal(name, configuration, changes): run the service's uci batches, in order,
+// on a configuration directory, their changes kept in a directory of their own: a
+// package's in a file of its name. The first line uci refuses, or null when it took
+// them all. uci's status is 0 whatever became of a line, but a line it took prints
+// nothing, unless it adds a section without a name.
+function refusal(name, configuration, changes) {
+	for (let file in files(name)) {
+		let batch = `${NEW}/${name}/${file}`;
+		let said = output(`uci -c ${quoted(configuration)} -t ${quoted(changes)} batch < ${quoted(batch)}`);
+
+		if (match(readfile(batch), /(^|\n)\s*add\s/))
+			return `${file}: uci add makes a section without a name, another at every push:` +
+				' name it, with set <package>.<name>=<type>';
+
+		if (!said.ok || length(said.text))
+			return `${file}: ${length(said.text) ? said.text : 'uci batch failed'}`;
+	}
+
+	return null;
 }
 
-// dry_run(name): the packages the service's batches change, run in order on a
-// copy of /etc/config whose changes uci keeps in a directory of the copy's: uci
-// keeps a package's changes in a file of the package's name, and its own change
-// directory, /tmp/.uci, gets none (push-isolation D1). Fails naming a batch uci
-// refuses.
-function dry_run(name) {
+// packages(name): the packages the service's batches change, by a run on a copy of
+// the configuration: neither it nor uci's own change directory, /tmp/.uci, gets any
+// of the changes (push-isolation D1). Fails naming the batch uci refuses.
+function packages(name) {
 	let copy = `${PUSH}/uci-check/${name}`;
 
-	if (!length(batches(name)))
-		return [];
-
 	if (!run(`rm -rf ${quoted(copy)} && mkdir -p ${quoted(`${copy}/changes`)}` +
-		` && cp -a /etc/config ${quoted(`${copy}/config`)}`))
-		fail('cannot copy /etc/config to check the batches on');
+		` && cp -a ${CONFIG} ${quoted(`${copy}/config`)}`))
+		fail(`${name}: cannot copy ${CONFIG} to check the batches on`);
 
-	for (let batch in batches(name)) {
-		let result = output(`uci -c ${quoted(`${copy}/config`)} -t ${quoted(`${copy}/changes`)}` +
-			` batch < ${quoted(batch)}`);
+	let refused = refusal(name, `${copy}/config`, `${copy}/changes`);
 
-		if (!result.ok || length(result.text))
-			fail(`${basename(batch)}: ${length(result.text) ? result.text : 'failed'}`);
-	}
-
-	return sort(lsdir(`${copy}/changes`) ?? []);
-}
-
-// commit_batches(name): the service's uci batches applied with the push's own
-// change directory, and committed package by package: the device's uncommitted
-// changes to other packages stay, and it has none to these (validate). False,
-// having said why, when uci refuses one; the directory goes either way, and so
-// with it every change of a push that failed (push-isolation D3).
-function commit_batches(name) {
-	let changes = `${PUSH}/uci-changes/${name}`;
-	let written = run(`rm -rf ${quoted(changes)} && mkdir -p ${quoted(changes)}`) ||
-		failed(`${name}: cannot make the push's change directory`);
-
-	for (let batch in written ? batches(name) : []) {
-		if (!run(`uci -t ${quoted(changes)} batch < ${quoted(batch)}`)) {
-			written = failed(`${basename(batch)}: uci batch failed`);
-			break;
-		}
-	}
-
-	for (let package in written ? sort(lsdir(changes) ?? []) : []) {
-		if (!run(`uci -t ${quoted(changes)} commit ${quoted(package)}`)) {
-			written = failed(`${name}: uci commit ${package} failed`);
-			break;
-		}
-	}
-
-	run(`rm -rf ${quoted(changes)}`);
-
-	return written;
+	return refused ? fail(refused) : sort(lsdir(`${copy}/changes`) ?? []);
 }
 
 // check(name): fail, naming why, unless uci takes the service's batches as they
 // are, and none of the packages they change has changes of the device's own
-// (push-isolation D2).
+// (push-isolation D2): on the command line, or in the web interface.
 function check(name) {
-	for (let package in dry_run(name))
+	for (let package in packages(name)) {
 		if (length(output(`uci changes ${quoted(package)}`).text))
 			fail(`${name}: the router has uncommitted changes to ${package} (uci changes ${package}):` +
 				' commit or revert them, then push again');
+
+		for (let changes in glob(`${WEB_CHANGES}/${package}`))
+			if (stat(changes).size)
+				fail(`${name}: the web interface holds uncommitted changes to ${package} (${changes}):` +
+					' apply or revert them there, then push again');
+	}
+}
+
+// commit(name): the service's uci batches applied with the push's own change
+// directory, and committed package by package: the device's uncommitted changes to
+// other packages stay, and it has none to these (check). False, having said why,
+// when uci refuses one; the directory goes either way, and so with it every change
+// of a push that failed (push-isolation D3).
+function commit(name) {
+	let changes = `${PUSH}/uci-changes`;
+
+	if (!run(`rm -rf ${changes} && mkdir -p ${changes}`))
+		return failed(`${name}: cannot make the push's change directory`);
+
+	let refused = refusal(name, CONFIG, changes);
+
+	for (let package in refused ? [] : sort(lsdir(changes) ?? []))
+		if (!run(`uci -t ${changes} commit ${quoted(package)}`)) {
+			refused = `uci commit ${package} failed`;
+			break;
+		}
+
+	run(`rm -rf ${changes}`);
+
+	return !refused || failed(`${name}: ${refused}`);
+}
+
+// sections_on(package): the names of the package's sections that are not switched
+// off by an option enabled, as true.
+function sections_on(package) {
+	let on = {};
+
+	cursor().foreach(package, null, (section) => {
+		if (!(section.enabled in OFF))
+			on[section['.name']] = true;
+	});
+
+	return on;
 }
 
 // uci_service(name): a service that is a uci configuration (push.services): its
 // batches, committed, and whatever procd reloads for them.
 export function uci_service(name) {
+	let before = {};
+
 	return {
 		check: () => check(name),
-		paths: () => [ '/etc/config' ],
-		write: () => commit_batches(name),
+
+		paths: () => map(packages(name), (package) => {
+			before[package] = sections_on(package);
+
+			return `${CONFIG}/${package}`;
+		}),
+
+		write: () => commit(name),
 		reload: () => run('reload_config'),
+
+		off: function() {
+			let off = {};
+
+			for (let package, sections in before) {
+				let on = sections_on(package);
+
+				if (length(filter(keys(sections), (section) => !(section in on))))
+					off[package] = on;
+			}
+
+			return off;
+		},
+
 		back: () => true
 	};
 }

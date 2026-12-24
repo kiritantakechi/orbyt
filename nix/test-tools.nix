@@ -55,6 +55,9 @@
   sops
   age
   gitleaks
+  # the router's half of config-push, which the unit tests run on the host
+  (import ./ucode.nix { inherit pkgs; })
+  uci
   # the web pages drawn in a browser (general-tests D5): Playwright, a
   # Python dependency of the tests, drives it by its path
   chromium

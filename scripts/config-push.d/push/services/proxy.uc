@@ -2,7 +2,7 @@
 'use strict';
 
 import { cursor } from 'uci';
-import { NEW, PUSH } from 'push.files';
+import { NEW, PUSH, put } from 'push.files';
 import { fail, failed, quoted, run } from 'push.shell';
 
 // The proxy's engine, its model and its copies of the subscriptions
@@ -45,18 +45,14 @@ export default {
 		return paths;
 	},
 
-	// The pushed model replaces the directory's, readable by root alone; a copy
-	// that fails goes. Every subscription is fetched anew, one that fails
-	// keeping its last good copy (proxy-engine D4); then the backend's
-	// configuration is rendered, and the backend starts at boot from now on,
-	// the other not.
+	// The pushed model replaces the directory's, readable by root alone. Every
+	// subscription is fetched anew, one that fails keeping its last good copy
+	// (proxy-engine D4); then the backend's configuration is rendered, and the
+	// backend starts at boot from now on, the other not.
 	write: function() {
-		if (!run(`rm -rf ${MODEL}.new && mkdir -m 700 ${MODEL}.new && cp ${NEW}/proxy/* ${MODEL}.new/` +
-			` && chmod 600 ${MODEL}.new/* && rm -rf ${MODEL} && mv ${MODEL}.new ${MODEL}`)) {
-			run(`rm -rf ${MODEL}.new`);
-
+		if (!put(MODEL, (made) => run(`mkdir -m 700 ${quoted(made)} && cp ${NEW}/proxy/* ${quoted(made)}/` +
+			` && chmod 600 ${quoted(made)}/*`)))
 			return failed('proxy: cannot write its model');
-		}
 
 		if (!run(`${ENGINE} fetch --all`))
 			failed('proxy: a subscription could not be fetched; its last good copy stays');
