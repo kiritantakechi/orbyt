@@ -24,6 +24,7 @@ from orbyt_tests.services import mapping
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
+    from orbyt_tests.device.router import Router
     from orbyt_tests.sandbox.net import Netns
     from orbyt_tests.sandbox.netprobe import Seen
     from orbyt_tests.services.online import Online
@@ -41,6 +42,7 @@ VIEW = "/www/luci-static/resources/view/upnp/upnp.js"
 # LuCI's Simplified Chinese catalogue of the page.
 CATALOGUE = "/usr/lib/lua/luci/i18n/upnp.zh-cn.lmo"
 STATUS = "ubus call luci.upnp get_status"
+DELETE = "ubus call luci.upnp delete_rule"
 INCLUDE = "uci -q get firewall.miniupnpd"
 
 
@@ -240,7 +242,10 @@ def test_the_internet_cannot_ask(mapper: Mapper) -> None:
 )
 def test_a_mapping_outlasts_a_firewall_reload(mapper: Mapper) -> None:
     online, router = mapper.online, mapper.online.router
-    assert mapper.add(40005)["status"] == 200
+    # The second renewed, the first keeps its lease, though its port
+    # begins with the other's digits.
+    for port in (40005, 4000, 4000):
+        assert mapper.add(port)["status"] == 200
     assert mapping.dialed(online, 40005) == "accepted"
     # The firewall runs the package's script after each reload.
     assert router.run(f"{INCLUDE}.type").strip() == "script"
@@ -276,6 +281,11 @@ def test_a_killed_daemon_is_back_with_its_mappings(mapper: Mapper) -> None:
     mapping.wait_carried(online, 40007)
 
 
+def _listed(router: Router) -> dict[int, dict[str, object]]:
+    """Return the mappings the page's backend lists, by public port."""
+    return {rule["extport"]: rule for rule in json.loads(router.run(STATUS))["rules"]}
+
+
 @spec(CAPABILITY, "Port mapping in the web interface", "The page and its mappings")
 def test_the_page_s_backend_lists_a_mapping(mapper: Mapper) -> None:
     router = mapper.online.router
@@ -284,7 +294,7 @@ def test_the_page_s_backend_lists_a_mapping(mapper: Mapper) -> None:
     assert router.returncode(f"[ -s {VIEW} ]") == 0
     assert router.returncode(f"[ -s {CATALOGUE} ]") == 0
     # The backend reads the rule the daemon wrote, its counter with it.
-    listed = {rule["extport"]: rule for rule in json.loads(router.run(STATUS))["rules"]}
+    listed = _listed(router)
     assert 40008 in listed, listed
     rule = listed[40008]
     assert (rule["proto"], rule["intaddr"], rule["intport"]) == (
@@ -292,3 +302,15 @@ def test_the_page_s_backend_lists_a_mapping(mapper: Mapper) -> None:
         mapper.own,
         PORT,
     )
+
+
+@spec(CAPABILITY, "Port mapping in the web interface", "A mapping deleted")
+def test_the_page_s_backend_deletes_the_mapping_named(mapper: Mapper) -> None:
+    online, router = mapper.online, mapper.online.router
+    # Renewed, the first keeps its rule's place and its lease goes last.
+    for port in (40009, 40010, 40009):
+        assert mapper.add(port)["status"] == 200
+    named = json.dumps({"token": _listed(router)[40009]["token"]})
+    assert json.loads(router.run(f"{DELETE} '{named}'")) == {"result": "OK"}
+    mapping.wait_carried(online, 40010)
+    assert mapping.dialed(online, 40009) != "accepted"

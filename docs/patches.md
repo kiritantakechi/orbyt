@@ -1007,9 +1007,9 @@ Problem: with fw4, miniupnpd's rules are in chains of fw4's own table, which fw4
 
 Why it matters here: the router dials in by PPPoE and its firewall is reloaded three times at each dial; network/port-mapping requires a mapping to carry connections through a firewall reload and at the WAN's new address after a redial (upnp-pcp D4).
 
-What the patch does: the nftables build gets what the iptables build has for fw3, a script the firewall runs after each reload, which a first-boot script of the package registers in the firewall's configuration (`firewall.miniupnpd`). miniupnpd has no signal that writes its rules again, so the script restarts it if it runs: it reads its mappings back from its lease file. `PKG_RELEASE` goes to 3.
+What the patch does: the nftables build gets what the iptables build has for fw3, a script the firewall runs after each reload, which a first-boot script of the package registers in the firewall's configuration (`firewall.miniupnpd`). miniupnpd has no signal that writes its rules again, so the service is restarted if it runs: it reads its mappings back from its lease file. fw4 holds its lock while it runs the script, and gives it 30 seconds, and miniupnpd's own start reloads fw4 when the chains are missing: so the script only sends procd an event (`miniupnpd.flushed`), and a trigger of the service restarts it a second later, once for several reloads in a row. A stopped service has no trigger, and stays stopped. `PKG_RELEASE` goes to 4.
 
-Verification log: 2026-11-29, on the emulated R4S, before the patch, five mappings in force: after `fw4 reload` the daemon's chains held no rule, the daemon was the same process with its five leases, and the mapped TCP ports were refused from the internet; after a redial, with its three reloads, the same. A restart of the daemon wrote the five rules again, and the ports carried. With the patch, on the image: the firewall's configuration holds the script's include from the first boot; a mapped port carries again after `fw4 reload`, and after a redial at the WAN's new address, which the gateway then reports ("After a firewall reload", "After a redial").
+Verification log: 2026-11-29, on the emulated R4S, before the patch, five mappings in force: after `fw4 reload` the daemon's chains held no rule, the daemon was the same process with its five leases, and the mapped TCP ports were refused from the internet; after a redial, with its three reloads, the same. A restart of the daemon wrote the five rules again, and the ports carried. With the patch, on the image: the firewall's configuration holds the script's include from the first boot; a mapped port carries again after `fw4 reload`, and after a redial at the WAN's new address, which the gateway then reports ("After a firewall reload", "After a redial"). 2026-12-24, with procd and ubusd built for the host, the init script under busybox and stand-ins for fw4 and the daemon: the script returns at once, a start with the chains missing reloads fw4 once and ends, and a ruleset that fails to load starts no loop.
 
 ### ddns-scripts: an updater restarted on its interface's ifup
 
@@ -1031,7 +1031,7 @@ Problem: a PCP MAP request over IPv6 asks for a pinhole, and miniupnpd opens it 
 
 Why it matters here: network/port-mapping keeps a host off the ports below 1024 by the IPv4 rules of `90-orbyt-defaults`; over IPv6 the same host could open them, so what a host may open depended on the address family it asked over.
 
-What the patch does: a pinhole to an internal port below 1024, a wildcard 0 among them, is refused with `NOT_AUTHORIZED`, before an existing one is looked up, as `AddPinhole` refuses it. Ports from 1024 up are opened as before; IPv4 mappings are unchanged. `PKG_RELEASE` goes to 4.
+What the patch does: a pinhole to an internal port below 1024, a wildcard 0 among them, is refused with `NOT_AUTHORIZED`, before an existing one is looked up, as `AddPinhole` refuses it. Ports from 1024 up are opened as before; IPv4 mappings are unchanged. `PKG_RELEASE` goes to 5.
 
 Verification log: 2026-12-09, in the cloud, whose kernel has no IPv6, so no daemon ran there: miniupnpd 2.3.11's source (the release tarball, `PKG_HASH` matched), configured with the package's options, defines `ENABLE_PCP`, `ENABLE_IPV6` and so `ENABLE_UPNPPINHOLE`, and the patched `pcpserver.c` compiles with `-Wall -Wextra` and no warning. On the image: "A low port by PCP", which CI run 48465544116 passed on both boards.
 
@@ -1179,6 +1179,18 @@ What the patch does: the package passes `-buildmode=pie` through podman's `BUILD
 
 Verification log: 2026-12-14, in the R4S's ci build: without the patch podman, quadlet and rootlessport are PIEs with `TEXTREL`, and podman dies of `SIGSEGV` in qemu-user right after the loader's last `mprotect`, at the first byte of its read-only Go function table; a small cgo program built with podman's Go environment does the same, and gets `-no-pie` and links at a fixed address once `CC` is the compiler alone. With the patch the three are PIEs without text relocations, their Go tables in RELRO, and run in qemu-user (`podman --version`, `quadlet -version`), podman at another address on each run. No other file of the image has text relocations.
 
+### miniupnpd: only the lease of the port itself removed
+
+Patch: `patches/packages/0062-miniupnpd-remove-only-the-lease-of-the-port-itself.patch` (adds the package patch `101-remove-only-the-lease-of-the-port-itself.patch`), for miniupnp/miniupnp. Its master has the IPv4 half, a part of 671e5c0a81d8.
+
+Problem: `lease_file_remove()` drops every line of the lease file that starts with the protocol and the port, with nothing after the port. A client that renews TCP 4000 so takes TCP 40000 to 40009 out of the file. `lease_file6_remove()` does the same, and cuts what it compares at 31 characters, within most IPv6 addresses, so that it takes out the pinholes of every port of a host and of its neighbors.
+
+Why it matters here: the lease file is what the daemon writes its mappings again from after a reload of the firewall (patch 0034), and what the web interface reads and deletes them by (luci 0006).
+
+What the patch does: it compares up to the separator after the port, with room for the longest address. `PKG_RELEASE` goes to 6.
+
+Verification log: 2026-12-24, both functions built for the host and run on a file of three leases each: TCP 4000 removed took TCP 40001 with it, and one pinhole all three; with the patch only the lease named goes.
+
 ## The luci series
 
 ### luci-base: the host tools built in the host build directory
@@ -1217,17 +1229,17 @@ What the patch does: the page is LuCI's own view of a service's lines in the sys
 
 Verification log: 2026-11-28, on the emulated R4S: `ubus call file read` of a 200 kB file gave its content, of a 300 kB file "Operation not supported". With the patch, in a browser on the emulated R4S, the Log tab showed the connector's 66 lines of the system log, each of its tag, with LuCI's filters above them.
 
-### luci-app-upnp: mappings listed whose rules count packets
+### luci-app-upnp: the mappings in force listed and deleted
 
-Patch: `patches/luci/0006-luci-app-upnp-list-the-mappings-of-rules-that-count-.patch`, for openwrt/luci. Upstream has the same fix under review as openwrt/luci#9269 and #9200, not this project's; the patch goes when one lands.
+Patch: `patches/luci/0006-luci-app-upnp-list-and-delete-the-mappings-in-force.patch`, for openwrt/luci. Upstream has the same fix under review as openwrt/luci#9269 and #9200, not this project's; the patch goes when one lands.
 
-Problem: the page's backend reads the active mappings from miniupnpd's nftables chain, a line of `nft list` at a time, and expects `dnat` right after the port. miniupnpd 2.3 writes its rules with a counter between the two (`th dport 40000 counter packets 0 bytes 0 dnat ip to ...`): no line matches, and the page lists no mapping, however many are in force.
+Problem: the page's backend reads the active mappings from miniupnpd's nftables chain, a line of `nft list` at a time, and expects `dnat` right after the port. miniupnpd 2.3 writes its rules with a counter between the two (`th dport 40000 counter packets 0 bytes 0 dnat ip to ...`): no line matches, and the page lists no mapping, however many are in force. The page then names a mapping to delete by its place in the list, and the backend removes the line at that place from the lease file. A renewal leaves the rule where it is and moves the lease to the file's end, so that deleting one mapping takes another away.
 
 Why it matters here: network/port-mapping requires the mappings in force in the web interface (upnp-pcp D8), and the list is where an administrator sees what the LAN's hosts opened, and removes it.
 
-What the patch does: the backend reads a rule with or without its counter.
+What the patch does: the backend reads a rule with or without its counter. It names each mapping by its protocol and external port, which are one mapping's alone and start its lease's line, and the page and the status overview delete it by that name.
 
-Verification log: 2026-11-29, on the emulated R4S, before the patch: with a mapping of TCP port 40008 in force, its rule in `upnp_prerouting` with a counter, `ubus call luci.upnp get_status` listed no rule for it (the module's page test failed on that). The patched pattern, run under ucode on a rule with a counter and on one without, reads the protocol, both ports and the address of each. With the patch, on the image: `get_status` lists the mapping with its ports and the host's address ("The page and its mappings").
+Verification log: 2026-11-29, on the emulated R4S, before the patch: with a mapping of TCP port 40008 in force, its rule in `upnp_prerouting` with a counter, `ubus call luci.upnp get_status` listed no rule for it (the module's page test failed on that). The patched pattern, run under ucode on a rule with a counter and on one without, reads the protocol, both ports and the address of each. With the patch, on the image: `get_status` lists the mapping with its ports and the host's address ("The page and its mappings"). 2026-12-24, the backend under ucode with a stand-in for `nft`, a renewed mapping's lease at the end of the file: it deletes the lease of the mapping named and no other, and refuses a name that is none.
 
 ### rpcd-mod-rrdns: the room the name has left
 

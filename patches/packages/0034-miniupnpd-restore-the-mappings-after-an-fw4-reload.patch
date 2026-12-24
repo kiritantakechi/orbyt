@@ -14,9 +14,15 @@ and the hosts that hold one learn of it only when its lease runs out.
 Give the nftables build what the iptables build has for fw3: a script
 the firewall runs after each reload, registered in its configuration
 at first boot. miniupnpd has no signal that writes its rules again, so
-the script restarts it if it runs: it reads its mappings back from its
-lease file, and its new epoch tells NAT-PMP and PCP clients to renew,
-as the protocols expect of a gateway that lost its state.
+the service is restarted if it runs: it reads its mappings back from
+its lease file, and its new epoch tells NAT-PMP and PCP clients to
+renew, as the protocols expect of a gateway that lost its state.
+
+fw4 runs the script under its lock, and gives it 30 seconds. The start
+of miniupnpd reloads fw4 itself when its chains are missing, and would
+wait for that lock. So the script sends procd an event, and a trigger
+of the service restarts it, after fw4 let go. A stopped service has no
+trigger, and stays stopped.
 
 Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
@@ -24,12 +30,13 @@ Upstream-Status: Pending
  net/miniupnpd/Makefile                          |  6 +++++-
  net/miniupnpd/files/firewall4.include           | 10 ++++++++++
  net/miniupnpd/files/miniupnpd.defaults.nftables | 12 ++++++++++++
- 3 files changed, 27 insertions(+), 1 deletion(-)
+ net/miniupnpd/files/miniupnpd.init              |  2 ++
+ 4 files changed, 29 insertions(+), 1 deletion(-)
  create mode 100644 net/miniupnpd/files/firewall4.include
  create mode 100644 net/miniupnpd/files/miniupnpd.defaults.nftables
 
 diff --git a/net/miniupnpd/Makefile b/net/miniupnpd/Makefile
-index 40a4b22..f6dbebb 100644
+index 40a4b22..d063d54 100644
 --- a/net/miniupnpd/Makefile
 +++ b/net/miniupnpd/Makefile
 @@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
@@ -37,7 +44,7 @@ index 40a4b22..f6dbebb 100644
  PKG_NAME:=miniupnpd
  PKG_VERSION:=2.3.11
 -PKG_RELEASE:=2
-+PKG_RELEASE:=3
++PKG_RELEASE:=4
  
  PKG_SOURCE_URL:=https://github.com/miniupnp/miniupnp/releases/download/miniupnpd_$(subst .,_,$(PKG_VERSION))
  PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
@@ -55,7 +62,7 @@ index 40a4b22..f6dbebb 100644
  
 diff --git a/net/miniupnpd/files/firewall4.include b/net/miniupnpd/files/firewall4.include
 new file mode 100644
-index 0000000..35044ee
+index 0000000..500f51a
 --- /dev/null
 +++ b/net/miniupnpd/files/firewall4.include
 @@ -0,0 +1,10 @@
@@ -64,11 +71,11 @@ index 0000000..35044ee
 +#
 +# fw4 makes its table anew at every reload, miniupnpd's chains empty
 +# among it, and miniupnpd is told nothing. A restart writes its rules
-+# again from its lease file.
++# again from its lease file. fw4 holds its lock and waits while this
++# runs, so procd restarts the service, if it runs, once fw4 goes on
++# (service_triggers).
 +
-+/etc/init.d/miniupnpd running && /etc/init.d/miniupnpd restart
-+
-+exit 0
++ubus call service event '{"type":"miniupnpd.flushed","data":{}}'
 diff --git a/net/miniupnpd/files/miniupnpd.defaults.nftables b/net/miniupnpd/files/miniupnpd.defaults.nftables
 new file mode 100644
 index 0000000..7f42a4d
@@ -87,3 +94,14 @@ index 0000000..7f42a4d
 +EOT
 +
 +exit 0
+diff --git a/net/miniupnpd/files/miniupnpd.init b/net/miniupnpd/files/miniupnpd.init
+index 9670e83..9532eaf 100644
+--- a/net/miniupnpd/files/miniupnpd.init
++++ b/net/miniupnpd/files/miniupnpd.init
+@@ -223,4 +223,6 @@ start_service() {
+ 
+ service_triggers() {
+ 	procd_add_reload_trigger "upnpd"
++	# fw4's reload emptied the daemon's chains (firewall4.include).
++	procd_add_raw_trigger miniupnpd.flushed 1000 /etc/init.d/miniupnpd restart
+ }
