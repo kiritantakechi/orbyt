@@ -4,7 +4,8 @@
 //! of its loops, and base64.
 //!
 //! Every daemon exits 0 when a signal stopped it, 1 when it failed and 2 when
-//! its arguments were wrong ([`Daemon::main`]).
+//! its arguments were wrong ([`Daemon::main`]). A command does as a daemon
+//! does, without the runtime a daemon serves on ([`Daemon::command`]).
 
 mod base64;
 mod daemon;

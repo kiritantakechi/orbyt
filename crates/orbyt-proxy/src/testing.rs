@@ -1,7 +1,9 @@
-//! What the tests share: a directory of their own, and models from text.
+//! What the tests share: a directory of their own, the other end of a stream,
+//! and models from text.
 
 use std::{
     env, fs,
+    io::{self, Read, Write},
     ops::Deref,
     path::{Path, PathBuf},
     process,
@@ -41,6 +43,39 @@ impl Deref for Scratch {
 impl Drop for Scratch {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+/// The other end of a stream: it says what it was made with, a byte at a time,
+/// so that every read boundary is tried, and keeps what it hears.
+#[derive(Debug)]
+pub(crate) struct Peer {
+    says: io::Cursor<Vec<u8>>,
+    pub(crate) heard: Vec<u8>,
+}
+
+impl Peer {
+    pub(crate) fn new(says: impl Into<Vec<u8>>) -> Self {
+        Self {
+            says: io::Cursor::new(says.into()),
+            heard: Vec::new(),
+        }
+    }
+}
+
+impl Read for Peer {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        self.says.read(buffer.get_mut(..1).unwrap_or_default())
+    }
+}
+
+impl Write for Peer {
+    fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
+        self.heard.write(buffer)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
     }
 }
 
