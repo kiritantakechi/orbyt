@@ -19,18 +19,18 @@ Upstream-Status: Pending
  create mode 100644 net/netavark/patches/010-aardvark-run-aardvark-dns-in-a-cgroup-of-its-own-without-systemd.patch
 
 diff --git a/net/netavark/Makefile b/net/netavark/Makefile
-index 1ba3ec9..0daa116 100644
+index 627ac76..54465bf 100644
 --- a/net/netavark/Makefile
 +++ b/net/netavark/Makefile
 @@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
  
  PKG_NAME:=netavark
  PKG_VERSION:=2.1.0
--PKG_RELEASE:=1
-+PKG_RELEASE:=2
+-PKG_RELEASE:=2
++PKG_RELEASE:=3
  
- PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
- PKG_SOURCE_URL:=https://codeload.github.com/containers/netavark/tar.gz/v$(PKG_VERSION)?
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION)-vendor.tar.zst
+ PKG_SOURCE_URL:=@OPENWRT
 diff --git a/net/netavark/patches/010-aardvark-run-aardvark-dns-in-a-cgroup-of-its-own-without-systemd.patch b/net/netavark/patches/010-aardvark-run-aardvark-dns-in-a-cgroup-of-its-own-without-systemd.patch
 new file mode 100644
 index 0000000..cb6fd4e

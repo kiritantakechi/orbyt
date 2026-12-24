@@ -29,8 +29,8 @@ ub_warnings() (
 # package metadata (tmp/.packageinfo, image-logs.awk): the directory of the
 # package's Makefile, and below it its build variant's. A package of no variant is
 # built in every variant build of its source, that is in those of the image's
-# other packages from it. The kernel is the target's, built with flags of its own,
-# and has no package metadata.
+# other packages from it, or in its default variant's where they have none. The
+# kernel is the target's, built with flags of its own, and has no package metadata.
 image_logs() (
 	LC_ALL=C awk -f "${REPO_DIR}/scripts/lib/image-logs.awk" "$1" "$2"
 )

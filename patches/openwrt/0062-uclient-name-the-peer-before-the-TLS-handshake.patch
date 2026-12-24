@@ -1,0 +1,73 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Thu, 24 Dec 2026 13:20:00 +0800
+Subject: [PATCH] uclient: name the peer before the TLS handshake
+
+uclient names the peer whose certificate ustream-ssl checks only after
+init_fd(), which already runs the handshake's first step. When the
+server's whole answer is in before the client reads it, that step
+completes the handshake, and with libustream-openssl the certificate is
+checked against no name: uclient fails the request before sending it
+("Failed to send request"). A client much slower than its server, or
+one held up between its hello and its read, loses requests that way.
+
+Carry the uclient patch that names the peer first, as ustream-ssl now
+allows. It is meant for uclient upstream.
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ package/libs/uclient/Makefile                 |  2 +-
+ ...p-name-the-peer-before-the-handshake.patch | 30 +++++++++++++++++++
+ 2 files changed, 31 insertions(+), 1 deletion(-)
+ create mode 100644 package/libs/uclient/patches/100-uclient-http-name-the-peer-before-the-handshake.patch
+
+diff --git a/package/libs/uclient/Makefile b/package/libs/uclient/Makefile
+index 0ab27f2..c17a6e4 100644
+--- a/package/libs/uclient/Makefile
++++ b/package/libs/uclient/Makefile
+@@ -1,7 +1,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=uclient
+-PKG_RELEASE=2
++PKG_RELEASE=3
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/uclient.git
+diff --git a/package/libs/uclient/patches/100-uclient-http-name-the-peer-before-the-handshake.patch b/package/libs/uclient/patches/100-uclient-http-name-the-peer-before-the-handshake.patch
+new file mode 100644
+index 0000000..3e1ca00
+--- /dev/null
++++ b/package/libs/uclient/patches/100-uclient-http-name-the-peer-before-the-handshake.patch
+@@ -0,0 +1,30 @@
++From: Takechi Kiritan <kiritantakechi@gmail.com>
++Date: Thu, 24 Dec 2026 13:20:00 +0800
++Subject: [PATCH] uclient-http: name the peer before the handshake
++
++uclient names the peer whose certificate ustream-ssl checks only after
++init_fd(), which already runs the handshake's first step. When the
++server's whole answer is in before the client reads it, as on a client
++much slower than its server or one held up between sending its hello
++and reading, that step completes the handshake: the OpenSSL backend has
++then checked the certificate against no name, valid_cn stays false,
++and the request fails before it is sent ("Failed to send request").
++
++Name the peer first, which ustream-ssl allows since caa25014a43c
++("ustream-ssl: allow setting the peer CN before initializing the
++stream").
++
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
++---
++--- a/uclient-http.c
+++++ b/uclient-http.c
++@@ -1045,8 +1045,8 @@ static int uclient_setup_https(struct uclient_http *uh)
++ 	uh->ussl.notify_verify_error = uclient_ssl_notify_verify_error;
++ 	uh->ussl.notify_connected = uclient_ssl_notify_connected;
++ 	uh->ussl.server_name = uh->uc.url->host;
++-	uh->ssl_ops->init_fd(&uh->ussl, uh->fd, uh->ssl_ctx, false);
++ 	uh->ssl_ops->set_peer_cn(&uh->ussl, uh->uc.url->host);
+++	uh->ssl_ops->init_fd(&uh->ussl, uh->fd, uh->ssl_ctx, false);
++ 
++ 	return 0;
++ }
