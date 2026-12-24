@@ -93,7 +93,7 @@ podman runs app containers (qBittorrent and the like, never in the image), with 
 
 ### Declare a Pod
 
-Each app is a Kubernetes Pod in `/mnt/data/containers/pods/<name>.yaml`, named `<name>`. The `orbyt-containers` service plays every declaration with `podman kube play` once the data disk is mounted (at boot, or when it is plugged in), and replays one only when it has changed since; an unchanged Pod is started as it is. Every Pod joins podman's network `podman`: 10.0.10.0/24 on `podman0`, the router 10.0.10.1, as the image's `/etc/containers/networks/podman.json` sets it in place of podman's 10.88.0.0/16, so that the router's networks are all 10.0.x.0/24 (the LAN 10.0.0.0/24, WireGuard 10.0.80.0/24). More options of `podman kube play` go into `<name>.options` next to it, such as a fixed address:
+Each app is a Kubernetes Pod in `/mnt/data/containers/pods/<name>.yaml`, named `<name>`. The `orbyt-containers` service plays every declaration with `podman kube play` once the data disk is mounted (at boot, or when it is plugged in), and replays one only when it has changed since; an unchanged Pod is started as it is. The images a changed declaration lacks are pulled first, while its Pod runs as it was, and one that cannot be pulled leaves that Pod running. A Pod that did not come up, as one whose image is pulled at a boot before the WAN is up, is tried again after a minute, then after two and so on, to an hour at most. A Pod whose declaration is gone is removed. Every Pod joins podman's network `podman`: 10.0.10.0/24 on `podman0`, the router 10.0.10.1, as the image's `/usr/share/orbyt-containers/networks/podman.json` sets it in place of podman's 10.88.0.0/16, so that the router's networks are all 10.0.x.0/24 (the LAN 10.0.0.0/24, WireGuard 10.0.80.0/24). More options of `podman kube play` go into `<name>.options` next to it, such as a fixed address:
 
 ```yaml
 # /mnt/data/containers/pods/torrent.yaml
@@ -122,8 +122,10 @@ spec:
 
 ```sh
 echo --ip=10.0.10.20 >/mnt/data/containers/pods/torrent.options
-/etc/init.d/orbyt-containers restart
+orbyt-containers apply
 ```
+
+`apply` does what the service does, once, and fails naming the Pods that did not come up.
 
 ### Expose a port
 

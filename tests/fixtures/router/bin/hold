@@ -1,0 +1,6 @@
+#!/bin/sh
+# hold: wait while the test has the router wait, and say so.
+while [ -e "${ROUTER:?}/hold" ]; do
+	: >"${ROUTER}/held"
+	sleep 0.02
+done
