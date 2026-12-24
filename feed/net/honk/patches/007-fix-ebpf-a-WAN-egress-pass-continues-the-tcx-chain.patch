@@ -43,10 +43,10 @@ Upstream-Status: Pending
  10 files changed, 40 insertions(+), 37 deletions(-)
 
 diff --git a/crates/honk-core/src/ebpf/real/routing/tests/dns_ownership.rs b/crates/honk-core/src/ebpf/real/routing/tests/dns_ownership.rs
-index 8468f86..bddd869 100644
+index d09730e..be4c12c 100644
 --- a/crates/honk-core/src/ebpf/real/routing/tests/dns_ownership.rs
 +++ b/crates/honk-core/src/ebpf/real/routing/tests/dns_ownership.rs
-@@ -513,8 +513,11 @@ fn dns_direct_must_marks_keep_lan_native_and_reroute_wan_v4_v6_tcp_udp() {
+@@ -518,8 +518,11 @@ fn dns_direct_must_marks_keep_lan_native_and_reroute_wan_v4_v6_tcp_udp() {
                      IpAddr::V6(_) => format!("2001:db9::{:x}", index + 2).parse().unwrap(),
                  };
                  let redirected = wan && mark != 0;
@@ -59,7 +59,7 @@ index 8468f86..bddd869 100644
                      TC_ACT_OK
                  };
 diff --git a/crates/honk-core/src/ebpf/real/routing/tests/dns_ownership/datagram_fragments.rs b/crates/honk-core/src/ebpf/real/routing/tests/dns_ownership/datagram_fragments.rs
-index acd435f..fa76f13 100644
+index ed4785d..127ea09 100644
 --- a/crates/honk-core/src/ebpf/real/routing/tests/dns_ownership/datagram_fragments.rs
 +++ b/crates/honk-core/src/ebpf/real/routing/tests/dns_ownership/datagram_fragments.rs
 @@ -173,7 +173,7 @@ fn later_fragments_of_a_redirected_or_dropped_datagram_are_dropped() {
@@ -247,10 +247,10 @@ index fcd9b3d..85dc0ec 100644
      // TCP fence/expiry refusal happens inside conntrack and its post-miss check.
      if pkt.l4proto != IPPROTO_TCP && crate::contrack::tuple_unavailable(&pkt.tuples.five) {
 diff --git a/doc/en/design/datapath.md b/doc/en/design/datapath.md
-index 54fd49c..0c8c9e1 100644
+index 7769e65..5bb7b2d 100644
 --- a/doc/en/design/datapath.md
 +++ b/doc/en/design/datapath.md
-@@ -62,7 +62,7 @@ For intercepted LAN TCP and non-DNS UDP on a bond, `REDIRECT_TRACK` captures the
+@@ -445,7 +445,7 @@ For intercepted LAN TCP and non-DNS UDP on a bond, `REDIRECT_TRACK` captures the
  
  On Linux 6.12+, honk creates interface hooks as FD-owned TCX BPF links, appended after any other TCX programs; startup, rebind and shutdown drop only owned links. honk neither creates nor deletes `clsact` qdiscs or legacy filters on physical interfaces; remove unwanted leftovers manually. Startup recreates the stale `dae0`/`dae0peer` pair. Kernel options are listed in [Getting started](../how-to-start.md#kernel-configuration).
  
@@ -260,10 +260,10 @@ index 54fd49c..0c8c9e1 100644
  Frames that belong to another device also continue with `NEXT`, so later TCX programs and legacy `clsact`/`cls_bpf` filters on the same device see them:
  
 diff --git a/doc/zh-TW/design/datapath.md b/doc/zh-TW/design/datapath.md
-index f47d75d..3a35126 100644
+index 2ae8740..5e8b945 100644
 --- a/doc/zh-TW/design/datapath.md
 +++ b/doc/zh-TW/design/datapath.md
-@@ -60,7 +60,7 @@ LAN TCP 與非 DNS UDP 在 bond 上被攔截時，`REDIRECT_TRACK` 記下 master
+@@ -108,7 +108,7 @@ LAN TCP 與非 DNS UDP 在 bond 上被攔截時，`REDIRECT_TRACK` 記下 master
  
  在 Linux 6.12+ 上，honk 把介面 hook 建成 FD 持有的 TCX BPF link，排在既有 TCX 程式之後。啟動、重新繫結和關閉只釋放自己的 link。honk 不會建立或刪除實體介面上的 `clsact` qdisc 和舊式 filter；用不到的遺留項請手動刪除。啟動時 honk 重建遺留的 `dae0`/`dae0peer` 對。核心選項見[開始使用](../how-to-start.md#核心設定)。
  
@@ -273,10 +273,10 @@ index f47d75d..3a35126 100644
  屬於其他裝置的訊框同樣以 `NEXT` 繼續，因此同一裝置上排在後面的 TCX 程式以及 legacy `clsact`/`cls_bpf` 過濾器都能看到它們：
  
 diff --git a/doc/zh/design/datapath.md b/doc/zh/design/datapath.md
-index a93af70..0d6a0f9 100644
+index c6cc64e..d89162f 100644
 --- a/doc/zh/design/datapath.md
 +++ b/doc/zh/design/datapath.md
-@@ -60,7 +60,7 @@ LAN TCP 与非 DNS UDP 在 bond 上被拦截时，`REDIRECT_TRACK` 记下 master
+@@ -378,7 +378,7 @@ LAN TCP 与非 DNS UDP 在 bond 上被拦截时，`REDIRECT_TRACK` 记下 master
  
  在 Linux 6.12+ 上，honk 把接口 hook 建成 FD 持有的 TCX BPF link，排在已有 TCX 程序之后。启动、重绑定和关闭只释放自己的 link。honk 不会创建或删除物理接口上的 `clsact` qdisc 和旧式 filter；遗留项如果不需要，请手动删除。启动时 honk 重建遗留的 `dae0`/`dae0peer` 对。内核选项见[开始使用](../how-to-start.md#内核配置)。
  

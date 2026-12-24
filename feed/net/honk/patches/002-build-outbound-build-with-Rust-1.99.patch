@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Thu, 24 Dec 2026 14:20:00 +0800
+Subject: [PATCH] build(outbound): build with Rust 1.99
+
+The receiver of Shadowsocks's UDP batches derives Default over a Once,
+which implements it only since Rust 1.100, and nothing else in the
+workspace needs that release: a distribution whose Rust is a release
+behind cannot build honk for this one line.
+
+Tune the socket through a OnceLock<()>, which has had Default from the
+start and runs its closure once as Once does.
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ crates/honk-outbound/src/proxy/shadowsocks/gro.rs | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/crates/honk-outbound/src/proxy/shadowsocks/gro.rs b/crates/honk-outbound/src/proxy/shadowsocks/gro.rs
+index 93d8c5d..799925a 100644
+--- a/crates/honk-outbound/src/proxy/shadowsocks/gro.rs
++++ b/crates/honk-outbound/src/proxy/shadowsocks/gro.rs
+@@ -3,8 +3,8 @@ use super::*;
+ use crate::util::receive_limits::{MEM_TOTAL_KIB, read, rmem_max};
+ use honk_io::udp::{BackendKind, Buffer, MAX_RECEIVE};
+ use parking_lot::Mutex;
++use std::sync::OnceLock;
+ use std::sync::atomic::{AtomicBool, Ordering};
+-use std::sync::{Once, OnceLock};
+ use std::task::Poll;
+ use tokio::net::UdpSocket;
+ 
+@@ -12,7 +12,7 @@ use tokio::net::UdpSocket;
+ pub(super) struct Receiver {
+     queue: OnceLock<Option<Mutex<Queue>>>,
+     full: AtomicBool,
+-    tuned: Once,
++    tuned: OnceLock<()>,
+ }
+ 
+ // Linux doubles SO_RCVBUF requests. Bound the effective target to 1/1024
+@@ -47,7 +47,7 @@ impl Drop for UnfundedSlabsGuard<'_> {
+ 
+ impl Receiver {
+     pub(super) fn promote(&self, socket: &UdpSocket) {
+-        self.tuned.call_once(|| {
++        self.tuned.get_or_init(|| {
+             let _ = tune(socket);
+         });
+     }

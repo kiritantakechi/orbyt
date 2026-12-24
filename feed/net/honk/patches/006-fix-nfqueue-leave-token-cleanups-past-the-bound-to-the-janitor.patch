@@ -1,0 +1,325 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Sun, 15 Nov 2026 12:16:28 +0800
+Subject: [PATCH] fix(nfqueue): leave token cleanups past the bound to the
+ janitor
+
+The scheduled cleanups are bounded by the queue's length, and reaching
+the bound is fatal ("scheduled cleanup set reached NFQUEUE maxlen"),
+but a cleanup outlives the packet it came from: the packet is shed at
+once, while its token cleanup waits for the drain. When flows are shed
+faster than their staging can be retired, the set fills, however fast
+the drain, and honk exits. On an emulated NanoPi R4S under host load,
+token cleanups retired together, a retirement still took some 4 ms and
+the drain retired about 206 a second, while a stream of 200 new UDP
+flows a second that wait for honk's decision was shed at about 200 a
+second for ninety seconds, the set holding up to 2,865: a runner a few
+per cent slower fills it.
+
+A token cleanup only hastens the retirement of staging the kernel
+keeps fenced by its token. Without it, the staging expires 120 s after
+the flow's first packet, whose time it keeps, and the flow's packets
+are queued and dropped until then, as for the staging of a packet the
+kernel's queue dropped and userspace never saw; the janitor then
+reclaims it. That costs the flows shed past the bound up to two
+minutes, where ending the process takes every flow down, and procd's
+respawn limit may keep it down. So a token cleanup the full set has no
+room for is left to the staging's expiry and counted (cleanupFull among
+the API's NFQUEUE metrics), as the correlator counts the packets it has
+no room for (correlatorFull), instead of ending the process. A flow
+cleanup always has room: it settles one of the correlator's cells, so
+flow cleanups never outnumber them.
+
+Tests: a full set leaves one more token cleanup to the janitor,
+counted and without a fatal, and still takes a flow cleanup (with the
+fatal bound: the set refuses both). The API's metrics test reads the
+counter. The design and API references describe it.
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ crates/honk-core/src/clash_api.rs             |  1 +
+ crates/honk-core/src/control/nfqueue/mod.rs   |  1 +
+ crates/honk-core/src/control/nfqueue/tests.rs | 22 +++++++++++++++++++
+ .../honk-core/src/control/nfqueue/watchdog.rs | 17 +++++++++-----
+ crates/honk-core/src/stats.rs                 | 12 ++++++++++
+ crates/honk-core/tests/clash_api_test.rs      |  1 +
+ doc/en/design/nfqueue.md                      |  2 +-
+ doc/en/reference/api.md                       |  8 ++++---
+ doc/zh-TW/design/nfqueue.md                   |  2 +-
+ doc/zh-TW/reference/api.md                    |  8 ++++---
+ doc/zh/design/nfqueue.md                      |  2 +-
+ doc/zh/reference/api.md                       |  8 ++++---
+ 12 files changed, 67 insertions(+), 17 deletions(-)
+
+diff --git a/crates/honk-core/src/clash_api.rs b/crates/honk-core/src/clash_api.rs
+index 3a3f8af..10e75df 100644
+--- a/crates/honk-core/src/clash_api.rs
++++ b/crates/honk-core/src/clash_api.rs
+@@ -1201,6 +1201,7 @@ async fn get_outbound_stats(State(s): State<Arc<ClashState>>) -> Json<serde_json
+                 "socketReceiveBufferBytes": udp.nfqueue.socket_receive_buffer_bytes,
+                 "actorQueueFull": udp.nfqueue.actor_queue_full,
+                 "correlatorFull": udp.nfqueue.correlator_full,
++                "cleanupFull": udp.nfqueue.cleanup_full,
+                 "actorQueueDepth": udp.nfqueue.actor_queue_depth,
+                 "actorQueuedBytes": udp.nfqueue.actor_queued_bytes,
+                 "actorOldestAgeNanos": udp.nfqueue.actor_oldest_age_nanos,
+diff --git a/crates/honk-core/src/control/nfqueue/mod.rs b/crates/honk-core/src/control/nfqueue/mod.rs
+index 880b4be..2d1e641 100644
+--- a/crates/honk-core/src/control/nfqueue/mod.rs
++++ b/crates/honk-core/src/control/nfqueue/mod.rs
+@@ -37,6 +37,7 @@ use ingest::retained_state;
+ pub(super) const TERMINAL_GRACE: Duration = Duration::from_millis(500);
+ pub(super) const WATCHDOG_INTERVAL: Duration = Duration::from_millis(100);
+ pub(super) const HARD_HOLD_TIMEOUT: Duration = Duration::from_secs(3);
++/// The scheduled cleanups past which a token cleanup is left to the janitor.
+ const MAX_SCHEDULED_CLEANUPS: usize = honk_nfqueue::QUEUE_MAXLEN as usize;
+ const MAX_CORRELATOR_FLOWS: usize = honk_nfqueue::QUEUE_MAXLEN as usize;
+ const MAX_HELD_VERDICTS_PER_FLOW: usize = 64;
+diff --git a/crates/honk-core/src/control/nfqueue/tests.rs b/crates/honk-core/src/control/nfqueue/tests.rs
+index ba9fe7d..4770e81 100644
+--- a/crates/honk-core/src/control/nfqueue/tests.rs
++++ b/crates/honk-core/src/control/nfqueue/tests.rs
+@@ -583,6 +583,28 @@ async fn deferred_token_cleanup_does_not_stall_hold_watchdog() {
+     assert_eq!(*fixture.sink.lock(), vec![TestVerdict::Drop { id: 1 }]);
+ }
+ 
++/// Flows shed faster than they can be retired fill the scheduled set: a token
++/// cleanup it has no room for is left to the janitor and counted, and a flow
++/// cleanup, one per cell, still has room.
++#[tokio::test]
++async fn a_full_cleanup_set_leaves_token_cleanups_to_the_janitor() {
++    let mut fixture = pending_fixture(29);
++    for index in 0..=MAX_SCHEDULED_CLEANUPS {
++        fixture.pending.schedule_cleanup(CleanupRequest::Token {
++            key: fixture.identity.key,
++            decision_token: 100 + u32::try_from(index).unwrap(),
++        });
++    }
++    let flow = CleanupRequest::Flow(fixture.identity);
++    fixture.pending.schedule_cleanup(flow);
++
++    let scheduled = fixture.pending.scheduled_cleanups.lock();
++    assert_eq!(scheduled.len(), MAX_SCHEDULED_CLEANUPS + 1);
++    assert!(scheduled.contains(&flow));
++    assert_eq!(fixture.stats.udp_snapshot().nfqueue.cleanup_full, 1);
++    assert!(fixture.fatal.try_recv().is_err());
++}
++
+ #[tokio::test]
+ async fn direct_arms_accepts_fifo_then_activates_without_copying_payload() {
+     let mut fixture = pending_fixture(21);
+diff --git a/crates/honk-core/src/control/nfqueue/watchdog.rs b/crates/honk-core/src/control/nfqueue/watchdog.rs
+index 86ef2c2..2e6ec2c 100644
+--- a/crates/honk-core/src/control/nfqueue/watchdog.rs
++++ b/crates/honk-core/src/control/nfqueue/watchdog.rs
+@@ -375,17 +375,24 @@ impl PendingUdpVerdicts {
+         }
+     }
+ 
++    /// Schedule a cleanup. A flow cleanup always has room: it settles one of
++    /// the correlator's cells, so they never outnumber them. A token cleanup
++    /// only hastens the retirement of staging the kernel keeps fenced by its
++    /// token, which expires 120 s after the flow's first packet, as the
++    /// staging of a packet the kernel's queue dropped does: until then the
++    /// flow's packets are queued and dropped. A token cleanup the full set
++    /// has no room for is left to that expiry and the janitor, and counted, as
++    /// the correlator counts the packets it has no room for.
+     pub(super) fn schedule_cleanup(&self, request: CleanupRequest) {
+         let mut requests = self.scheduled_cleanups.lock();
+         if requests.contains(&request) {
+             return;
+         }
+-        if requests.len() >= MAX_SCHEDULED_CLEANUPS {
++        if matches!(request, CleanupRequest::Token { .. })
++            && requests.len() >= MAX_SCHEDULED_CLEANUPS
++        {
+             drop(requests);
+-            self.signal_fatal(PendingUdpFatal::new(
+-                "cleanup scheduling",
+-                "scheduled cleanup set reached NFQUEUE maxlen",
+-            ));
++            self.stats.record_udp_nfqueue_cleanup_full();
+             return;
+         }
+         requests.insert(request);
+diff --git a/crates/honk-core/src/stats.rs b/crates/honk-core/src/stats.rs
+index 757fa14..85a7b5b 100644
+--- a/crates/honk-core/src/stats.rs
++++ b/crates/honk-core/src/stats.rs
+@@ -249,6 +249,7 @@ struct UdpNfqueueStats {
+     socket_receive_buffer_bytes: AtomicU64,
+     actor_queue_full: AtomicU64,
+     correlator_full: AtomicU64,
++    cleanup_full: AtomicU64,
+     actor_queue_depth: AtomicU64,
+     actor_queued_bytes: AtomicU64,
+     actor_oldest_age_nanos: AtomicU64,
+@@ -285,6 +286,7 @@ impl UdpNfqueueStats {
+             socket_receive_buffer_bytes: self.socket_receive_buffer_bytes.load(Ordering::Relaxed),
+             actor_queue_full: self.actor_queue_full.load(Ordering::Relaxed),
+             correlator_full: self.correlator_full.load(Ordering::Relaxed),
++            cleanup_full: self.cleanup_full.load(Ordering::Relaxed),
+             actor_queue_depth: self.actor_queue_depth.load(Ordering::Relaxed),
+             actor_queued_bytes: self.actor_queued_bytes.load(Ordering::Relaxed),
+             actor_oldest_age_nanos: self.actor_oldest_age_nanos.load(Ordering::Relaxed),
+@@ -318,6 +320,7 @@ pub struct UdpNfqueueStatsSnapshot {
+     pub socket_receive_buffer_bytes: u64,
+     pub actor_queue_full: u64,
+     pub correlator_full: u64,
++    pub cleanup_full: u64,
+     pub actor_queue_depth: u64,
+     pub actor_queued_bytes: u64,
+     pub actor_oldest_age_nanos: u64,
+@@ -1865,6 +1868,14 @@ impl StatsManager {
+             .fetch_add(1, Ordering::Relaxed);
+     }
+ 
++    #[cfg(feature = "legacy-tc")]
++    pub fn record_udp_nfqueue_cleanup_full(&self) {
++        self.udp
++            .nfqueue
++            .cleanup_full
++            .fetch_add(1, Ordering::Relaxed);
++    }
++
+     /// Record one packet delivered by the NFQUEUE listener.
+     pub fn record_udp_nfqueue_received(&self) {
+         self.udp.nfqueue.received.fetch_add(1, Ordering::Relaxed);
+@@ -2211,6 +2222,7 @@ mod tests {
+         assert_eq!(nfqueue.socket_receive_buffer_bytes, 0);
+         assert_eq!(nfqueue.actor_queue_full, 0);
+         assert_eq!(nfqueue.correlator_full, 0);
++        assert_eq!(nfqueue.cleanup_full, 0);
+         assert_eq!(nfqueue.verdict_errors, 1);
+         assert_eq!(nfqueue.receipt_to_verdict_latency.count, 5);
+         assert_eq!(nfqueue.receipt_to_verdict_latency.sum_nanos, 31);
+diff --git a/crates/honk-core/tests/clash_api_test.rs b/crates/honk-core/tests/clash_api_test.rs
+index 5cb1a28..e29093e 100644
+--- a/crates/honk-core/tests/clash_api_test.rs
++++ b/crates/honk-core/tests/clash_api_test.rs
+@@ -2593,6 +2593,7 @@ async fn stats_exposes_udp_metrics() {
+     assert_eq!(nfqueue["socketReceiveBufferBytes"], 0);
+     assert_eq!(nfqueue["actorQueueFull"], 0);
+     assert_eq!(nfqueue["correlatorFull"], 0);
++    assert_eq!(nfqueue["cleanupFull"], 0);
+     assert_eq!(nfqueue["actorQueueDepth"], 0);
+     assert_eq!(nfqueue["actorQueuedBytes"], 0);
+     assert_eq!(nfqueue["actorOldestAgeNanos"], 0);
+diff --git a/doc/en/design/nfqueue.md b/doc/en/design/nfqueue.md
+index 620e3ef..ddaa270 100644
+--- a/doc/en/design/nfqueue.md
++++ b/doc/en/design/nfqueue.md
+@@ -110,7 +110,7 @@ Every packet has one absolute three-second receipt-to-verdict deadline, measured
+ 
+ `PendingUdpVerdicts` owns a joined pump. It batches up to 1,024 terminal requests, locks backend write → correlator cell, runs `ArmDirect` → FIFO `NF_ACCEPT` → grace-free `ActivateDirect` within that single backend write lock hold, and releases the backend lock before rejecting expired commits, dropping `Proxy`/`Block` originals, or committing endpoint kernel handoff. Synchronous backend work uses `block_in_place` on multi-thread runtimes and runs inline on current-thread runtimes. The pump keeps direct/block leases across caller cancellation. It rechecks original deadlines at dequeue, after backend locking, after grace, and before each item, and expires late requests without mutating the conn. Once a Direct flow has armed, crossing the three-second hold wall clock during activation is not fatal; cancellation waits for that armed Direct commit to finish instead of aborting it on a timer.
+ 
+-A watchdog checks held cells independently, releases overdue unarmed verdicts immediately without blocking on the backend write lock, and drains scheduled cleanups in non-blocking batches of up to 1,024. A stale token, endpoint-generation, or backend-state mismatch drops without mutating a newer incarnation. A verdict failure, backend activation failure or rejection, or commit-pump panic after Direct has armed stays process-fatal, because userspace can no longer safely infer which originals the kernel accepted; unwind cleanup marks incomplete armed cells `Dead`, drops all held verdict guards, and wakes waiters.
++A watchdog checks held cells independently, releases overdue unarmed verdicts immediately without blocking on the backend write lock, and drains scheduled cleanups in non-blocking batches of up to 1,024. A token cleanup only hastens the retirement of staging the kernel keeps fenced by its token: one the full set (4,096) has no room for, when flows are shed faster than they can be retired, is left to the staging's expiry, 120 s after the flow's first packet, and the janitor, as the staging of a packet the kernel's queue dropped is, and counted (`cleanupFull`); the flow's packets are queued and dropped until then. A stale token, endpoint-generation, or backend-state mismatch drops without mutating a newer incarnation. A verdict failure, backend activation failure or rejection, or commit-pump panic after Direct has armed stays process-fatal, because userspace can no longer safely infer which originals the kernel accepted; unwind cleanup marks incomplete armed cells `Dead`, drops all held verdict guards, and wakes waiters.
+ 
+ ## Fences and lifecycle
+ 
+diff --git a/doc/en/reference/api.md b/doc/en/reference/api.md
+index 0a50a2c..a146578 100644
+--- a/doc/en/reference/api.md
++++ b/doc/en/reference/api.md
+@@ -1974,9 +1974,10 @@ Download or extraction failures are logged and do not stop the engine.
+       received, activeFlows, kernelQueueDepth, kernelStatsAvailable,
+       kernelStatsReadErrors, kernelDropped, kernelUserDropped, heldPackets,
+       heldPeak, socketReceiveBufferBytes, actorQueueFull, correlatorFull,
+-      actorQueueDepth, actorQueuedBytes, actorOldestAgeNanos, directAccepted,
+-      proxyCopied, proxyDropped, block, cancel, drop, tokenMismatch,
+-      tokenExhaustion, tokenRollovers, verdictErrors, receiptToVerdict: H
++      cleanupFull, actorQueueDepth, actorQueuedBytes, actorOldestAgeNanos,
++      directAccepted, proxyCopied, proxyDropped, block, cancel, drop,
++      tokenMismatch, tokenExhaustion, tokenRollovers, verdictErrors,
++      receiptToVerdict: H
+     }
+   }
+ }
+@@ -2144,6 +2145,7 @@ Each `H` is `{count, sumNanos, buckets}`. `count` is the number of observations
+ | `socketReceiveBufferBytes` | Effective netlink socket receive-buffer size. |
+ | `actorQueueFull` | Packets dropped fail-closed because the bounded ingest actor queue was full. |
+ | `correlatorFull` | Packets dropped at either hard correlator limit: 4,096 flow cells or 64 retained verdicts per flow. |
++| `cleanupFull` | Token cleanups of shed flows left to the janitor because 4,096 cleanups were already scheduled; their staging expires 120 s after the flow's first packet, and the flow's packets are queued and dropped until then. |
+ | `actorQueueDepth` | Current ingest actor queue entries. |
+ | `actorQueuedBytes` | Current payload bytes retained in the ingest actor queue. |
+ | `actorOldestAgeNanos` | Age in nanoseconds of the oldest current ingest actor item. |
+diff --git a/doc/zh-TW/design/nfqueue.md b/doc/zh-TW/design/nfqueue.md
+index 036e1d0..fad1bde 100644
+--- a/doc/zh-TW/design/nfqueue.md
++++ b/doc/zh-TW/design/nfqueue.md
+@@ -104,7 +104,7 @@ Proxy 不建立第二條路由路徑。它重用普通透明 UDP 的同一個 `U
+ 
+ `PendingUdpVerdicts` 持有一個 joined pump，每批最多處理 1,024 筆終態請求。取鎖順序是先取後端寫鎖，再取 correlator cell，並在同一次後端寫鎖持有期內完成 `ArmDirect` → 依 FIFO 順序發出 `NF_ACCEPT` → 無 grace 的 `ActivateDirect`；釋放後端鎖之後，才拒絕過期請求、丟棄 `Proxy`/`Block` 原始封包或將 endpoint 交給核心。同步的後端工作在多執行緒 runtime 上用 `block_in_place`，在 current-thread runtime 上直接內嵌執行。呼叫方取消之後，pump 仍持有 direct/block lease，並在四個時點重新驗證原始 deadline：出隊時、取得後端鎖後、grace 結束後、每一項執行前。過期請求不會修改 conn。Direct 一旦完成 Arm，在啟用期間越過 3 秒牆鐘不再觸發行程 fatal；取消會等待已 Arm 的 Direct 完成，而不是靠計時器搶殺。
+ 
+-watchdog 獨立檢查保留的 cell，無須等待後端寫鎖即可立即釋放已過期的未 Arm verdict，並以非阻塞方式依最多 1,024 筆一批排空 scheduled cleanup。token、endpoint generation 或後端狀態不匹配時，它丟掉這個封包，也不改動更新的 incarnation。verdict 失敗、Direct 已 Arm 之後的後端啟用失敗或拒絕，以及 commit pump panic 仍然保持行程 fatal，因為使用者態已經無法安全判斷核心接受了哪些原始封包；unwind 清理會將未完成啟用的已 Arm cell 轉為 `Dead`，drop 全部持有的 verdict guard 並喚醒等待者。
++watchdog 獨立檢查保留的 cell，無須等待後端寫鎖即可立即釋放已過期的未 Arm verdict，並以非阻塞方式依最多 1,024 筆一批排空 scheduled cleanup。token cleanup 只是提早退役核心仍以 token 隔離的暫存：流被丟棄得比退役更快、集合（4,096 筆）已滿時，放不下的 token cleanup 留給暫存的過期（流的首個封包之後 120 s）和 janitor，與核心佇列丟棄的封包留下的暫存相同，並計入 `cleanupFull`；在此之前該流的封包都會入佇列後丟棄。token、endpoint generation 或後端狀態不匹配時，它丟掉這個封包，也不改動更新的 incarnation。verdict 失敗、Direct 已 Arm 之後的後端啟用失敗或拒絕，以及 commit pump panic 仍然保持行程 fatal，因為使用者態已經無法安全判斷核心接受了哪些原始封包；unwind 清理會將未完成啟用的已 Arm cell 轉為 `Dead`，drop 全部持有的 verdict guard 並喚醒等待者。
+ 
+ ## fence 與生命週期
+ 
+diff --git a/doc/zh-TW/reference/api.md b/doc/zh-TW/reference/api.md
+index 78102bb..f0436ff 100644
+--- a/doc/zh-TW/reference/api.md
++++ b/doc/zh-TW/reference/api.md
+@@ -1870,9 +1870,10 @@ URLTest、LoadBalance、Fallback 和 Score 都拒絕手動選擇。
+       received, activeFlows, kernelQueueDepth, kernelStatsAvailable,
+       kernelStatsReadErrors, kernelDropped, kernelUserDropped, heldPackets,
+       heldPeak, socketReceiveBufferBytes, actorQueueFull, correlatorFull,
+-      actorQueueDepth, actorQueuedBytes, actorOldestAgeNanos, directAccepted,
+-      proxyCopied, proxyDropped, block, cancel, drop, tokenMismatch,
+-      tokenExhaustion, tokenRollovers, verdictErrors, receiptToVerdict: H
++      cleanupFull, actorQueueDepth, actorQueuedBytes, actorOldestAgeNanos,
++      directAccepted, proxyCopied, proxyDropped, block, cancel, drop,
++      tokenMismatch, tokenExhaustion, tokenRollovers, verdictErrors,
++      receiptToVerdict: H
+     }
+   }
+ }
+@@ -2040,6 +2041,7 @@ honk 不會因為應用需求低就縮小已經學到的視窗，也不會在使
+ | `socketReceiveBufferBytes` | netlink socket 的有效接收緩衝區大小。 |
+ | `actorQueueFull` | 因有界 ingest 執行單元佇列已滿而失敗時拒絕轉發丟棄的封包數。 |
+ | `correlatorFull` | 達到任一 correlator 硬上限時丟棄的封包數：4,096 個 flow cell 或每 flow 64 個 retained verdict。 |
++| `cleanupFull` | 已排程 4,096 個 cleanup 時，留給 janitor 的被丟棄 flow 的 token cleanup 數；其暫存在 flow 的首個封包之後 120 s 過期，在此之前該 flow 的封包都會入佇列後丟棄。 |
+ | `actorQueueDepth` | 目前 ingest 執行單元佇列項目數。 |
+ | `actorQueuedBytes` | 目前 ingest 執行單元佇列保留的酬載位元組數。 |
+ | `actorOldestAgeNanos` | 目前最舊 ingest 執行單元項目的年齡，單位為奈秒。 |
+diff --git a/doc/zh/design/nfqueue.md b/doc/zh/design/nfqueue.md
+index e0a9003..e9a1a85 100644
+--- a/doc/zh/design/nfqueue.md
++++ b/doc/zh/design/nfqueue.md
+@@ -104,7 +104,7 @@ Proxy 不创建第二条路由路径。它复用普通透明 UDP 的同一个 `U
+ 
+ `PendingUdpVerdicts` 持有一个 joined pump，每批最多处理 1,024 个终态请求。取锁顺序是先后端写锁，再 correlator cell，并在同一次后端写锁持有期内完成 `ArmDirect` → 按 FIFO 顺序发出 `NF_ACCEPT` → 无 grace 的 `ActivateDirect`；释放后端锁之后，才拒绝过期请求、丢弃 `Proxy`/`Block` 原始包或将 endpoint 交给内核。同步的后端工作在多线程 runtime 上用 `block_in_place`，在 current-thread runtime 上直接内联执行。调用方取消之后，pump 仍持有 direct/block lease，并在四个时点重新校验原始 deadline：出队时、取得后端锁后、grace 结束后、每一项执行前。过期请求不会修改 conn。Direct 一旦完成 Arm，在激活期间越过 3 秒墙钟不再触发进程 fatal；取消会等待已 Arm 的 Direct 完成，而不是靠定时器抢杀。
+ 
+-watchdog 独立检查持有的 cell，无需等待后端写锁即可立即释放已过期的未 Arm verdict，并以非阻塞方式按最多 1,024 条一批排空 scheduled cleanup。token、endpoint generation 或后端状态不匹配时，它丢掉这个包，也不改动更新的 incarnation。verdict 失败、Direct 已 Arm 之后的后端激活失败或拒绝，以及 commit pump panic 仍然保持进程 fatal，因为用户态已经无法安全判断内核接受了哪些原始包；unwind 清理会将未完成激活的已 Arm cell 转为 `Dead`，drop 全部持有的 verdict guard 并唤醒等待者。
++watchdog 独立检查持有的 cell，无需等待后端写锁即可立即释放已过期的未 Arm verdict，并以非阻塞方式按最多 1,024 条一批排空 scheduled cleanup。token cleanup 只是提早退役内核仍以 token 隔离的暂存：流被丢弃得比退役更快、集合（4,096 条）已满时，放不下的 token cleanup 留给暂存的过期（流的首个报文之后 120 s）和 janitor，与内核队列丢弃的报文留下的暂存相同，并计入 `cleanupFull`；在此之前该流的报文都会入队后丢弃。token、endpoint generation 或后端状态不匹配时，它丢掉这个包，也不改动更新的 incarnation。verdict 失败、Direct 已 Arm 之后的后端激活失败或拒绝，以及 commit pump panic 仍然保持进程 fatal，因为用户态已经无法安全判断内核接受了哪些原始包；unwind 清理会将未完成激活的已 Arm cell 转为 `Dead`，drop 全部持有的 verdict guard 并唤醒等待者。
+ 
+ ## fence 与生命周期
+ 
+diff --git a/doc/zh/reference/api.md b/doc/zh/reference/api.md
+index 659fa0a..ff7e263 100644
+--- a/doc/zh/reference/api.md
++++ b/doc/zh/reference/api.md
+@@ -1867,9 +1867,10 @@ URLTest、LoadBalance、Fallback 和 Score 都拒绝手动选择。
+       received, activeFlows, kernelQueueDepth, kernelStatsAvailable,
+       kernelStatsReadErrors, kernelDropped, kernelUserDropped, heldPackets,
+       heldPeak, socketReceiveBufferBytes, actorQueueFull, correlatorFull,
+-      actorQueueDepth, actorQueuedBytes, actorOldestAgeNanos, directAccepted,
+-      proxyCopied, proxyDropped, block, cancel, drop, tokenMismatch,
+-      tokenExhaustion, tokenRollovers, verdictErrors, receiptToVerdict: H
++      cleanupFull, actorQueueDepth, actorQueuedBytes, actorOldestAgeNanos,
++      directAccepted, proxyCopied, proxyDropped, block, cancel, drop,
++      tokenMismatch, tokenExhaustion, tokenRollovers, verdictErrors,
++      receiptToVerdict: H
+     }
+   }
+ }
+@@ -2037,6 +2038,7 @@ honk 不会因为应用需求低就缩小已经学到的窗口，也不会在活
+ | `socketReceiveBufferBytes` | netlink socket 的有效接收缓冲区大小。 |
+ | `actorQueueFull` | 因有界 ingest 执行单元队列已满而失败时拒绝转发丢弃的报文数。 |
+ | `correlatorFull` | 达到任一 correlator 硬上限时丢弃的报文数：4,096 个流 cell 或每流 64 个 retained verdict。 |
++| `cleanupFull` | 已调度 4,096 个 cleanup 时，留给 janitor 的被丢弃流的 token cleanup 数；其暂存在流的首个报文之后 120 s 过期，在此之前该流的报文都会入队后丢弃。 |
+ | `actorQueueDepth` | 当前 ingest 执行单元队列条目数。 |
+ | `actorQueuedBytes` | 当前 ingest 执行单元队列保留的载荷字节数。 |
+ | `actorOldestAgeNanos` | 当前最老 ingest 执行单元条目的年龄，单位为纳秒。 |

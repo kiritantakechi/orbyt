@@ -1,0 +1,81 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Thu, 24 Dec 2026 14:40:00 +0800
+Subject: [PATCH] fix(deps): update serde_json to 1.0.157
+
+serde_json before 1.0.157, with its raw_value feature, which axum turns
+on, follows raw values nested inside a Value without its depth limit
+(RUSTSEC-2026-0650). The JSON of a vmess:// share link has fields read
+as a Value: one crafted link of 51 KB, in a subscription's body or in a
+node section, overflows a worker's stack, which aborts honk.
+
+1.0.157 also fixes RUSTSEC-2026-0649 and RUSTSEC-2026-0659, which honk
+does not reach.
+
+A test parses a subscription of such a link and a valid one: only the
+crafted link's node is lost.
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ Cargo.lock                                 |  4 +--
+ crates/honk-core/src/subscription/tests.rs | 30 ++++++++++++++++++++++
+ 2 files changed, 32 insertions(+), 2 deletions(-)
+
+diff --git a/Cargo.lock b/Cargo.lock
+index 1d65fb5..9d0f091 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -3678,9 +3678,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "serde_json"
+-version = "1.0.154"
++version = "1.0.157"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6"
++checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
+ dependencies = [
+  "itoa",
+  "memchr",
+diff --git a/crates/honk-core/src/subscription/tests.rs b/crates/honk-core/src/subscription/tests.rs
+index 6714ee7..3c595ce 100644
+--- a/crates/honk-core/src/subscription/tests.rs
++++ b/crates/honk-core/src/subscription/tests.rs
+@@ -133,6 +133,36 @@ fn uri_subscription_with_empty_vmess_remark_remains_usable() {
+     assert_eq!(nodes[0].name, "vmess-vmess.example.com");
+ }
+ 
++/// serde_json before 1.0.157 follows a raw value nested in a `Value` without
++/// its depth limit (RUSTSEC-2026-0650): 50 layers overflowed the stack.
++#[test]
++fn vmess_link_of_nested_raw_values_costs_only_its_node() {
++    let mut nested = "1".to_owned();
++    for _ in 0..50 {
++        let text = format!("{}{nested}{}", "[".repeat(120), "]".repeat(120))
++            .replace('\\', "\\u005c")
++            .replace('"', "\\u0022");
++        nested = format!(r#"{{"$serde_json::private::RawValue":"{text}"}}"#);
++    }
++    let payload = format!(
++        r#"{{"add":"vmess.example.com","port":{nested},"id":"b831381d-6324-4d53-ad4f-8cda48b30811"}}"#
++    );
++    let uris = format!(
++        "vmess://{}\nsocks5://192.168.1.1:1080#Valid",
++        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(payload)
++    );
++    let nodes = parse_subscription_content(
++        &Subscription {
++            sub_type: SubscriptionType::Simple,
++            ..Default::default()
++        },
++        &uris,
++    )
++    .unwrap();
++    assert_eq!(nodes.len(), 1);
++    assert_eq!(nodes[0].name, "Valid");
++}
++
+ #[test]
+ fn test_parse_base64_without_padding() {
+     let uris = "socks5://10.0.0.1:1080#NoPad";
