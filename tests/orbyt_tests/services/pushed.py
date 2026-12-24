@@ -9,6 +9,7 @@ a router online and trusting the emulated internet.
 """
 
 import hashlib
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self
 
@@ -41,9 +42,13 @@ PROXY_FILE = "proxy"
 # The router's copy of a push, in a directory where root alone makes
 # entries.
 UPLOAD = "/var/run/orbyt-push"
-# The processes the services' reloads restart: the proxy's, the WAN's
-# pppd, the SMB server's and tailscaled.
-RESTARTED = (BACKEND.program, "pppd", "ksmbd.mountd", "tailscaled")
+# config-push's line for a service it pushed.
+PUSHED_LINE = re.compile(r"^==> (\S+): pushed$", re.MULTILINE)
+# The services procd knows by another name than the push does, and those
+# whose process ends by itself: the ACME client once it is done, and the
+# connector, which gets no answer from the stand-in for its edge.
+PROCD_NAMES = frozendict({"proxy": BACKEND.name, "smb": "ksmbd"})
+ENDING = (certs.SERVICE, tunnel.SERVICE)
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,6 +94,11 @@ class Pushed:
         """The router pushed to."""
         return self.online.router
 
+    @property
+    def services(self) -> list[str]:
+        """The services the first push pushed, in its order."""
+        return [str(match[1]) for match in PUSHED_LINE.finditer(self.first)]
+
     def secrets(
         self,
         auth_key: str,
@@ -124,7 +134,8 @@ class Pushed:
     def state(self) -> dict[str, str]:
         """Return what a push changes on the router.
 
-        That includes the processes a reload restarts.
+        That includes the processes a reload restarts: the services'
+        daemons, and the WAN's pppd, which netifd runs.
         """
         run = self.router.run
         return {
@@ -133,7 +144,12 @@ class Pushed:
                 " | sha256sum"
             ),
             "uci": run("uci export | sha256sum"),
-            **{name: run(f"pidof {name} || true") for name in RESTARTED},
+            "pppd": run("pidof pppd || true"),
+            **{
+                service: str(self.router.pids(PROCD_NAMES.get(service, service)))
+                for service in self.services
+                if service not in ENDING
+            },
         }
 
     def has_test_model(self) -> bool:

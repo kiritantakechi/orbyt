@@ -26,7 +26,13 @@ from orbyt_tests.services.proxy import (
     PROXY_MODEL_DIR,
     wait_proxy,
 )
-from orbyt_tests.services.pushed import PROXY_FILE, SHARE_USER, UPLOAD, Pushed
+from orbyt_tests.services.pushed import (
+    PROXY_FILE,
+    PUSHED_LINE,
+    SHARE_USER,
+    UPLOAD,
+    Pushed,
+)
 from orbyt_tests.services.vpn import preauth_key, wait_running
 
 if TYPE_CHECKING:
@@ -38,7 +44,6 @@ if TYPE_CHECKING:
 CAPABILITY = "ops/config-push"
 # A share user a later push adds, so that it writes the SMB users again.
 ADDED_SHARE_USER = frozendict({"name": "added", "password": "added-secret-2"})
-SERVICES = ("dropbear", "network", "proxy", "qosify", "smb", "system", "tailscale")
 # A password gitleaks' generic rule surely catches in plain text. A
 # random one now and then falls short of its entropy threshold, or holds
 # one of its stop words.
@@ -64,8 +69,8 @@ TAILSCALE = "/usr/sbin/tailscale"
 TAILSCALE_ARGUMENTS = scratch("tailscale-arguments")
 ADDUSER = "/usr/sbin/ksmbd.adduser"
 ADDUSER_ARGUMENTS = scratch("adduser-arguments")
-# config-push's line for a service it pushed.
-PUSHED_LINE = re.compile(r"^==> (\S+): pushed$", re.MULTILINE)
+# config-push's line for a service it left as it was.
+UNCHANGED_LINE = re.compile(r"^==> (\S+): unchanged$", re.MULTILINE)
 # A daemon that ends three seconds after it starts, which procd starts
 # again a second later, for ever (respawn: threshold, timeout, retries,
 # none meaning no limit).
@@ -86,8 +91,7 @@ def _pwddb_entry(router: Router, database: str, user: str) -> str:
 def _assert_unchanged(result: subprocess.CompletedProcess[str]) -> None:
     """Assert that the push found every service unchanged."""
     assert result.returncode == 0, result.stderr
-    for service in SERVICES:
-        assert f"{service}: unchanged" in result.stderr
+    assert PUSHED_LINE.findall(result.stderr) == [], result.stderr
 
 
 @spec(CAPABILITY, "Secrets committed encrypted", "Scan the private repository")
@@ -124,13 +128,15 @@ def test_no_secret_in_the_history(pushed: Pushed, tmp_path: Path) -> None:
 @spec(CAPABILITY, "Repeatable push results", "Repeated push")
 def test_a_repeated_push_restarts_nothing(pushed: Pushed) -> None:
     before = pushed.state()
-    _assert_unchanged(pushed.push())
+    repeated = pushed.push()
+    _assert_unchanged(repeated)
+    assert UNCHANGED_LINE.findall(repeated.stderr) == sorted(pushed.services)
     assert pushed.state() == before
 
 
 @spec(CAPABILITY, "The network and the proxy pushed first", "A push of every service")
 def test_the_network_and_the_proxy_are_pushed_first(pushed: Pushed) -> None:
-    order = PUSHED_LINE.findall(pushed.first)
+    order = pushed.services
     assert order[:2] == ["network", "proxy"], order
     assert order[2:] == sorted(order[2:]), order
     # The WAN was up for the services after them: the certificate the
