@@ -1,0 +1,94 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Thu, 24 Dec 2026 02:44:53 +0000
+Subject: [PATCH] luci-mod-status: list each filesystem once
+
+The overview's storage section lists every mount but five well-known
+paths. On a router that runs containers that is the shared memory, the
+network namespaces and the overlays of each of them, under paths of a
+hundred characters, and the disk they are stored on once per mount.
+
+Leave out the filesystems that have no room of their own, those in
+memory and those stacked on another, and all mounts of a device but its
+first. getMountPoints returns the type of each filesystem for that. The
+lower layer's /rom/overlay goes as /rom does: its room is the disk space
+that the section begins with.
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ modules/luci-base/root/usr/share/rpcd/ucode/luci |  1 +
+ modules/luci-mod-status/Makefile                 |  2 +-
+ .../resources/view/status/include/25_storage.js  | 16 +++++++++++++++-
+ 3 files changed, 17 insertions(+), 2 deletions(-)
+
+diff --git a/modules/luci-base/root/usr/share/rpcd/ucode/luci b/modules/luci-base/root/usr/share/rpcd/ucode/luci
+index 98457c3..622d1fd 100644
+--- a/modules/luci-base/root/usr/share/rpcd/ucode/luci
++++ b/modules/luci-base/root/usr/share/rpcd/ucode/luci
+@@ -555,6 +555,7 @@ const methods = {
+ 					if (stat?.blocks > 0) {
+ 						push(result, {
+ 							device, mount,
++							fstype: m[2],
+ 							size:  stat.bsize * stat.blocks,
+ 							avail: stat.bsize * stat.bavail,
+ 							free:  stat.bsize * stat.bfree
+diff --git a/modules/luci-mod-status/Makefile b/modules/luci-mod-status/Makefile
+index 9fb70e2..dcc9ade 100644
+--- a/modules/luci-mod-status/Makefile
++++ b/modules/luci-mod-status/Makefile
+@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
+ LUCI_TITLE:=LuCI Status Pages
+ LUCI_DEPENDS:=+luci-base +libiwinfo +rpcd-mod-iwinfo
+ 
+-PKG_RELEASE:=7
++PKG_RELEASE:=8
+ PKG_BUILD_DEPENDS:=iwinfo
+ PKG_LICENSE:=Apache-2.0
+ 
+diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/25_storage.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/25_storage.js
+index 60661f6..dd151fa 100644
+--- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/25_storage.js
++++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/25_storage.js
+@@ -15,12 +15,20 @@ var callMountPoints = rpc.declare({
+ 
+ var MountSkipList = [
+ 	"/rom",
++	"/rom/overlay",
+ 	"/tmp",
+ 	"/dev",
+ 	"/overlay",
+ 	"/",
+ ]
+ 
++/* These hold what they store in memory or in the filesystem below them. */
++var FSTypeSkipList = [
++	"overlay",
++	"ramfs",
++	"tmpfs",
++]
++
+ function progressbar(value, max, byte) {
+ 	var vn = parseInt(value) || 0,
+ 	    mn = parseInt(max) || 100,
+@@ -59,12 +67,18 @@ return baseclass.extend({
+ 		existenceChk(fields, _('Disk space'), { used: root.used * 1024, size: root.total * 1024 });
+ 		existenceChk(fields, _('Temp space'), { used: tmp.used * 1024, size: tmp.total * 1024 });
+ 
++		var devices = {};
++
+ 		for (var i = 0; i < mounts.length; i++) {
+ 			var entry = mounts[i];
+ 
+-			if (MountSkipList.includes(entry.mount))
++			if (MountSkipList.includes(entry.mount) ||
++			    FSTypeSkipList.includes(entry.fstype) ||
++			    devices.hasOwnProperty(entry.device))
+ 				continue;
+ 
++			devices[entry.device] = true;
++
+ 			var name = entry.device + ' (' + entry.mount +')',
+ 			    used = entry.size - entry.free;
+ 

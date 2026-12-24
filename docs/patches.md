@@ -1300,6 +1300,54 @@ What the patch does: the time is copied out of the record with `memcpy()`, whate
 
 Verification log: 2026-12-21, `update_file()` built natively with `-fsanitize=undefined` and run once for each of the four record sizes: a misaligned access is reported for the 12-byte record alone without the patch, and none with it, and the files come out the same.
 
+### luci-mod-status: the overview's sections by name
+
+Patch: `patches/luci/0011-luci-mod-status-name-the-overview-s-sections.patch`, for openwrt/luci.
+
+Problem: Status → Overview draws every section alike, and nothing in its markup says which is which. A theme that lays them out can only guess by what a section holds, and a section the reader has collapsed holds nothing. The view meant to know their names, for a section without a title of its own, but took them from the class name, which LuCI's loader numbers (`[Anonymous46Class]`), so the pattern never matched.
+
+Why it matters here: the theme draws the overview in rows of cards of one height (web-redesign D3), the memory beside the storage and the ports beside the shaping, and gives each kind of section its own columns.
+
+What the patch does: the view keeps the name of each include's file without the number that orders it (`memory` of `20_memory.js`), puts it on the section's element as `data-include`, and titles a section without a title after it. The package gets a `PKG_RELEASE` of 7.
+
+Verification log: 2026-12-24, in a browser against an image in QEMU, with the patched view: all eleven sections carry their names (before, their class was `[Anonymous46Class]` and the numbers after it), collapsed ones too, and they keep their titles and their order.
+
+### luci-mod-status: each filesystem once
+
+Patch: `patches/luci/0012-luci-mod-status-list-each-filesystem-once.patch`, for openwrt/luci.
+
+Problem: the overview's storage section lists every mount but `/`, `/dev`, `/overlay`, `/rom` and `/tmp`. Podman mounts shared memory, a network namespace and an overlay for each container, and procd's jails a tmpfs, so the section fills with meters of no use, named by paths of a hundred characters, and shows the disk that holds the containers once for each of its mounts.
+
+Why it matters here: every image runs containers from the data disk, and has its overlay's filesystem at `/rom/overlay` as well, whose room is the "Disk space" above it.
+
+What the patch does: `getMountPoints` returns each filesystem's type, and the section leaves out those in memory (tmpfs, ramfs), those stacked on another (overlay), every mount of a device after its first, and `/rom/overlay`. System → Mount Points, which reads the same call, still lists every mount. luci-mod-status gets a `PKG_RELEASE` of 8; luci-base has none of its own.
+
+Verification log: 2026-12-24, in a browser against an image in QEMU, with the patched call and view and the mounts of a router with three containers on a btrfs disk: the section shows the disk space, the temporary space and the disk, where it showed eleven meters. The call answers with every mount and its type.
+
+### luci-app-qosify: a device's facts as pairs
+
+Patch: `patches/luci/0013-luci-app-qosify-list-a-device-s-facts-as-pairs.patch`, for openwrt/luci.
+
+Problem: what qosify shapes is shown as a badge and a sentence, "device: %s, ingress: %s, egress: %s", on the status overview and on the app's own page. In a narrow cell the sentence breaks wherever the line ends: between a name and its value, and in Chinese within a word. The codepoints of a class are such a sentence too.
+
+Why it matters here: the overview's card for the shaping is half a row wide (web-redesign D3), and on it the Chinese page broke 入站, "ingress", in two.
+
+What the patch does: the badge and the three facts, and a class's two, are items of `ui.itemlist()`, LuCI's list of names and values, which its interfaces' pages use. A theme can keep each whole; this image's does (web-redesign D7). The names are strings of luci-base, which has them in Chinese.
+
+Verification log: 2026-12-24, in a browser against an image in QEMU, with the patched views, in English and Chinese, at 375, 800, 1024 and 1280 pixels: every name is on its value's line, on the overview and on the app's page.
+
+### luci-mod-status: each version whole
+
+Patch: `patches/luci/0014-luci-mod-status-keep-each-version-whole.patch`, for openwrt/luci.
+
+Problem: the overview's "Firmware Version" is the firmware's version and LuCI's in one string, and a line too short for both breaks within either.
+
+Why it matters here: the overview shows the system's facts in three columns (web-redesign D3), and both versions together are longer than one.
+
+What the patch does: the two are items of `ui.itemlist()`, without names and with the slash between them. The package gets a `PKG_RELEASE` of 9.
+
+Verification log: 2026-12-24, in a browser against an image in QEMU, with the patched view, at 375, 800, 1024 and 1280 pixels: the line breaks after the slash, or not at all.
+
 ## QEMU's
 
 ### sdhci-pci loses its card on loadvm (QEMU)

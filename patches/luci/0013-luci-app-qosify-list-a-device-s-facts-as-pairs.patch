@@ -1,0 +1,72 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Thu, 24 Dec 2026 03:21:57 +0000
+Subject: [PATCH] luci-app-qosify: list a device's facts as pairs
+
+The status of a shaped interface or device is a badge and a sentence of
+three names with their values, "device: %s, ingress: %s, egress: %s". In
+a narrow cell the sentence breaks wherever the line ends: between a name
+and its value, and in Chinese within a word. A class's codepoints, on
+the page that lists them, are such a sentence too.
+
+List them with ui.itemlist(), as the pages of the network's interfaces
+do, so that a theme can keep each name with its value.
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ .../htdocs/luci-static/resources/view/qosify/main.js     | 9 +++++----
+ .../resources/view/status/include/75_qosify.js           | 6 ++++--
+ 2 files changed, 9 insertions(+), 6 deletions(-)
+
+diff --git a/applications/luci-app-qosify/htdocs/luci-static/resources/view/qosify/main.js b/applications/luci-app-qosify/htdocs/luci-static/resources/view/qosify/main.js
+index 657254b..56838b7 100644
+--- a/applications/luci-app-qosify/htdocs/luci-static/resources/view/qosify/main.js
++++ b/applications/luci-app-qosify/htdocs/luci-static/resources/view/qosify/main.js
+@@ -1001,9 +1001,9 @@ return view.extend({
+ 			var t=ctx.status&&ctx.status[g],k,e;
+ 			for(k in t){
+ 				e=t[k]||{};
+-				rows.push(kvRow((g==='devices'?_('device %s'):_('interface %s')).format(k),[
+-					badge(e.active?'success':'danger',e.active?_('active'):_('inactive')),' ',
+-					_('device: %s, ingress: %s, egress: %s').format(e.ifname||'-',e.ingress?_('yes'):_('no'),e.egress?_('yes'):_('no'))]));
++				rows.push(kvRow((g==='devices'?_('device %s'):_('interface %s')).format(k),ui.itemlist(E([]),[
++					null,badge(e.active?'success':'danger',e.active?_('active'):_('inactive')),
++					_('Device'),e.ifname||'-',_('Ingress'),e.ingress?_('yes'):_('no'),_('Egress'),e.egress?_('yes'):_('no')],' ')));
+ 			}
+ 		});
+ 		rows.push(kvRow(E('code',{},'/etc/init.d/qosify'),n.init));
+@@ -1212,7 +1212,8 @@ return view.extend({
+ 	classRows:function(classes){
+ 		if(!classes.length)return emRow(_('No classes defined in %s').format(UCI_PATH));
+ 		return classes.map(function(c){
+-			return kvRow(E('code',{},[c.name]),_('ingress %s, egress %s').format(c.ingress||'-',c.egress||'-')+(c.alias?' '+_('(alias)'):''));
++			return kvRow(E('code',{},[c.name]),ui.itemlist(E([]),[
++				_('Ingress'),c.ingress||'-',_('Egress'),c.egress||'-',null,c.alias?_('(alias)'):null],' '));
+ 		});
+ 	},
+ 
+diff --git a/applications/luci-app-qosify/htdocs/luci-static/resources/view/status/include/75_qosify.js b/applications/luci-app-qosify/htdocs/luci-static/resources/view/status/include/75_qosify.js
+index d0e384f..fc94271 100644
+--- a/applications/luci-app-qosify/htdocs/luci-static/resources/view/status/include/75_qosify.js
++++ b/applications/luci-app-qosify/htdocs/luci-static/resources/view/status/include/75_qosify.js
+@@ -4,6 +4,7 @@
+ 'require fs';
+ 'require rpc';
+ 'require uci';
++'require ui';
+ 
+ // Status > Overview card: the Service rows of the app's Overview tab, with the
+ // shaped rates. Three ubus calls a tick and the qosify config, which uci.load()
+@@ -72,8 +73,9 @@ return baseclass.extend({
+ 			for(var k in st[g]){
+ 				var e=st[g][k]||{},s=d[3]!==null?ifSect(g==='devices'?'device':'interface',k):null;
+ 				if(e.active)n++;
+-				ifs.push(kvRow((g==='devices'?_('device %s'):_('interface %s')).format(k),[badge(e.active?'success':'danger',e.active?_('active'):_('inactive')),' ',
+-					_('device: %s, ingress: %s, egress: %s').format(e.ifname||'-',rate(s,e.ingress,'down'),rate(s,e.egress,'up'))]));
++				ifs.push(kvRow((g==='devices'?_('device %s'):_('interface %s')).format(k),ui.itemlist(E([]),[
++					null,badge(e.active?'success':'danger',e.active?_('active'):_('inactive')),
++					_('Device'),e.ifname||'-',_('Ingress'),rate(s,e.ingress,'down'),_('Egress'),rate(s,e.egress,'up')],' ')));
+ 			}
+ 		});
+ 		return E([E('style',{},[STYLE]),E('table',{'class':'table qos-ov'},[

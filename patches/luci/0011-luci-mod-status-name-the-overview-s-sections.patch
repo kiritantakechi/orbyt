@@ -1,0 +1,76 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Thu, 24 Dec 2026 02:44:52 +0000
+Subject: [PATCH] luci-mod-status: name the overview's sections
+
+The overview draws its sections alike, and nothing in their markup says
+which is which, so a theme cannot place one beside another: it can only
+guess by their contents, which a collapsed section does not have.
+
+Carry the name of the include that fills a section, without the number
+that orders it, on the section's element. The fallback for an include
+without a title reads the same name. It read the include's class name,
+which the loader has long numbered: such a section was titled
+[Anonymous46Class].
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ modules/luci-mod-status/Makefile                 |  2 +-
+ .../luci-static/resources/view/status/index.js   | 16 +++++++++-------
+ 2 files changed, 10 insertions(+), 8 deletions(-)
+
+diff --git a/modules/luci-mod-status/Makefile b/modules/luci-mod-status/Makefile
+index 31422fd..9fb70e2 100644
+--- a/modules/luci-mod-status/Makefile
++++ b/modules/luci-mod-status/Makefile
+@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
+ LUCI_TITLE:=LuCI Status Pages
+ LUCI_DEPENDS:=+luci-base +libiwinfo +rpcd-mod-iwinfo
+ 
+-PKG_RELEASE:=6
++PKG_RELEASE:=7
+ PKG_BUILD_DEPENDS:=iwinfo
+ PKG_LICENSE:=Apache-2.0
+ 
+diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
+index e9379ef..ca6ad64 100644
+--- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
++++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
+@@ -101,9 +101,13 @@ return view.extend({
+ 			return Promise.all(entries.filter(function(e) {
+ 				return (e.type == 'file' && e.name.match(/\.js$/));
+ 			}).map(function(e) {
+-				return 'view.status.include.' + e.name.replace(/\.js$/, '');
++				return e.name.replace(/\.js$/, '');
+ 			}).sort().map(function(n) {
+-				return L.require(n);
++				return L.require('view.status.include.' + n).then(function(include) {
++					include.name = n.replace(/^\d+_/, '');
++
++					return include;
++				});
+ 			}));
+ 		});
+ 	},
+@@ -117,17 +121,15 @@ return view.extend({
+ 			if (includes[i].title != null)
+ 				title = includes[i].title;
+ 			else
+-				title = String(includes[i]).replace(/^\[ViewStatusInclude\d+_(.+)Class\]$/,
+-					function(m, n) { return n.replace(/(^|_)(.)/g,
+-						function(m, s, c) { return (s ? ' ' : '') + c.toUpperCase() })
+-					});
++				title = includes[i].name.replace(/(^|_)(.)/g,
++					function(m, s, c) { return (s ? ' ' : '') + c.toUpperCase() });
+ 
+ 			includes[i].id = title;
+ 			includes[i].hide = localStorage.getItem(includes[i].id) == 'hide';
+ 
+ 			var container = E('div');
+ 
+-			rv.appendChild(E('div', { 'class': 'cbi-section', 'style': 'display: none' }, [
++			rv.appendChild(E('div', { 'class': 'cbi-section', 'style': 'display: none', 'data-include': includes[i].name }, [
+ 				E('div', { 'class': 'cbi-title' },[
+ 					E('h3', { 'style': 'display: flex; justify-content: space-between' }, [
+ 						title || '-',
