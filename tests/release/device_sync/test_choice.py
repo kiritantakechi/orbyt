@@ -20,6 +20,8 @@ if TYPE_CHECKING:
 
 CAPABILITY = "release/device-sync"
 KEEP = 3
+# A date the router's clock is far from.
+AHEAD = "2090-01-01"
 
 
 @spec(CAPABILITY, "Candidates require opt-in", "Default channel")
@@ -125,3 +127,24 @@ def test_the_three_latest_releases_stay(repository: Releases) -> None:
     assert len(kept) == KEEP
     tag = repository.take()
     assert repository.kept() == [tag, *kept[:-1]]
+
+
+@spec(
+    CAPABILITY,
+    "Keep the most recent releases",
+    "Releases kept from a clock that ran ahead",
+)
+def test_the_current_release_stays_beside_later_dates(repository: Releases) -> None:
+    router = repository.router
+    current = repository.synced()
+    later = " ".join(f"{LOCAL}/releases/later-{number}" for number in range(KEEP))
+    router.run(f"mkdir {later} && touch -d {AHEAD} {later}")
+    try:
+        ok, said = repository.sync()
+        assert ok, said
+        kept = repository.kept()
+    finally:
+        router.run(f"rm -rf {later}")
+    assert len(kept) == KEEP
+    assert current in kept
+    assert repository.current() == current
