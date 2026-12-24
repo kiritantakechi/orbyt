@@ -87,12 +87,15 @@ def test_new_slot_starts_fresh(router: Router, upgrade_image: Path) -> None:
 @spec(CAPABILITY, "Config migration", "Config-preserving upgrade")
 def test_upgrade_keeps_the_configuration(router: Router, upgrade_image: Path) -> None:
     # The image's defaults apply to a fresh configuration alone: one the
-    # upgrade carries over is the same after the new slot's first boot.
+    # upgrade carries over is the same after the new slot's first boot,
+    # and a service turned off, whose jobs the defaults add, stays off.
     router.uci(CHANGES, *DEFAULTS)
+    router.run("/etc/init.d/cron disable")
     before = router.run(CONFIGURATION)
     router.upgrade(upgrade_image)
     assert slot(router) == "b"
     assert router.run(CONFIGURATION) == before
+    assert router.returncode("/etc/init.d/cron enabled") != 0
 
 
 @spec(CAPABILITY, "Config migration", "Upgrade without preserving config")

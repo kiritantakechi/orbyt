@@ -15,5 +15,4 @@ sed -i -E \
 crontab=/etc/crontabs/root
 grep -qs orbyt-sync "${crontab}" ||
 	echo '43 4 * * * /usr/sbin/orbyt-sync 2>&1 | logger -t orbyt-sync' >>"${crontab}"
-/etc/init.d/cron enable
 exit 0
