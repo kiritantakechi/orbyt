@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Thu, 24 Dec 2026 12:00:00 +0800
+Subject: [PATCH] uhttpd: keep a certificate that came while it made its own
+
+The init script makes a self-signed pair when it finds none where the
+cert and key options point, which takes seconds for a long RSA key, and
+then moves it there, whatever has come to stand there meanwhile. An ACME
+client that links the certificate it was just issued loses it that way:
+the links are replaced, and the server presents the self-signed pair
+until the next renewal, some two months later.
+
+Look again once the pair is made, and drop it if there is one.
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ package/network/services/uhttpd/Makefile          | 2 +-
+ package/network/services/uhttpd/files/uhttpd.init | 5 +++++
+ 2 files changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/package/network/services/uhttpd/Makefile b/package/network/services/uhttpd/Makefile
+index 7872243..21216a1 100644
+--- a/package/network/services/uhttpd/Makefile
++++ b/package/network/services/uhttpd/Makefile
+@@ -5,7 +5,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=uhttpd
+-PKG_RELEASE:=3
++PKG_RELEASE:=4
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/uhttpd.git
+diff --git a/package/network/services/uhttpd/files/uhttpd.init b/package/network/services/uhttpd/files/uhttpd.init
+index 976b9d6..8eb13cc 100755
+--- a/package/network/services/uhttpd/files/uhttpd.init
++++ b/package/network/services/uhttpd/files/uhttpd.init
+@@ -59,6 +59,11 @@ generate_keys() {
+ 			-days ${days:-397} -newkey ${KEY_OPTS} -keyout "${UHTTPD_KEY}.new" -out "${UHTTPD_CERT}.new" \
+ 			-subj /C="${country:-ZZ}"/ST="${state:-Somewhere}"/L="${location:-Unknown}"/O="${organization:-OpenWrt$UNIQUEID}"/CN="${commonname:-OpenWrt}" \
+ 			-addext extendedKeyUsage=serverAuth -addext subjectAltName=DNS:"${commonname:-OpenWrt}"
++		# A pair may have come meanwhile, as an ACME client's does.
++		if [ -s "$UHTTPD_CERT" -a -s "$UHTTPD_KEY" ]; then
++			rm "${UHTTPD_KEY}.new" "${UHTTPD_CERT}.new"
++			return
++		fi
+ 		sync
+ 		mv "${UHTTPD_KEY}.new" "${UHTTPD_KEY}"
+ 		mv "${UHTTPD_CERT}.new" "${UHTTPD_CERT}"
