@@ -12,14 +12,15 @@ include $(INCLUDE_DIR)/package.mk
 define Package/orbyt-run
   SECTION:=utils
   CATEGORY:=Utilities
-  TITLE:=A daemon run with what it needs set up in the kernel
+  TITLE:=The shell functions around a daemon's run
   PKGARCH:=all
 endef
 
 define Package/orbyt-run/description
-  The shell function the wrappers of einat and sing-box share (failure-paths
-  D5): it runs a daemon as its child and, however the daemon ends, removes what
-  the wrapper had set up in the kernel for it.
+  What the scripts around the firmware's daemons share (failure-paths D5, D7):
+  for the wrappers of einat and sing-box, a daemon run as the wrapper's child
+  that, however it ends, takes with it what the wrapper had set up in the kernel
+  for it; and for an init script, the wait for its daemon's end.
 endef
 
 define Build/Compile

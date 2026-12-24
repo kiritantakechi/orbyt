@@ -11,6 +11,7 @@ test_sing_box.py have those of each one's own datapath.
 """
 
 import ipaddress
+import json
 import re
 import shlex
 import signal
@@ -30,9 +31,12 @@ from orbyt_tests.services.honk import HONK
 from orbyt_tests.services.proxy import (
     BACKEND,
     EACH_BACKEND,
+    LISTED_MODEL,
+    OTHER,
     PROXIED,
     PROXIED_DOMAIN,
     PROXY_ENGINE,
+    PROXY_MODEL_DIR,
     PROXY_MODEL_FILE,
     PROXY_TIMEOUT,
     as_lifeline,
@@ -40,6 +44,9 @@ from orbyt_tests.services.proxy import (
     proxy_pid,
     proxy_rendered,
     proxy_start,
+    proxy_stop_slowly,
+    wait_proxy,
+    wait_proxy_gone,
 )
 from orbyt_tests.services.sing_box import SING_BOX, SING_BOX_TABLE
 from orbyt_tests.services.targets import fetched, own_ipv6, udp_answer
@@ -57,6 +64,9 @@ TEMPLATE_DIR = "/rom/etc/orbyt-proxy"
 TEMPLATE = f"{TEMPLATE_DIR}/proxy.toml"
 # The requirement on the backend's configuration, and on sing-box's TUN.
 CONFIGURATION = "Configuration from the proxy's model"
+RELOAD = "A reload hands over what changed"
+# How long a backend that is told to reload takes to do so, in seconds.
+RELOADED = 5
 # The port the WireGuard interface listens on once it is changed.
 MOVED_PORT = WG_PORT + 1
 # The LAN connections to the router that must all be answered: one a
@@ -271,6 +281,64 @@ def test_a_changed_model_hot_reloads(proxy_restored: Online) -> None:
     assert BACKEND.ready(router, pid)
 
 
+def _datapath(router: Router) -> str:
+    """Return what the backend's datapath is made of, by its handles.
+
+    A TUN, a table or a program made anew gets other ones. The table's
+    counters, which count on, are left out.
+    """
+    return router.run(
+        f"nft --stateless -a list table {BACKEND.table}"
+        " && ip -o link show type tun && bpftool net show dev br-lan"
+    )
+
+
+@spec(CAPABILITY, RELOAD, "A reload without a change")
+def test_a_reload_without_a_change_leaves_the_backend_alone(proxy: Online) -> None:
+    router = proxy.router
+    pid = proxy_pid(router)
+    datapath = _datapath(router)
+    router.run(f"{BACKEND.service} reload")
+    # A backend told to reload would do so meanwhile.
+    time.sleep(RELOADED)
+    assert proxy_pid(router) == pid
+    assert _datapath(router) == datapath
+
+
+@spec(CAPABILITY, RELOAD, "A configuration the backend refuses")
+def test_a_refused_configuration_leaves_the_backend_running(
+    proxy_restored: Online,
+) -> None:
+    router = proxy_restored.router
+    pid = proxy_pid(router)
+    # Without a model the engine renders nothing over the configuration.
+    said = router.run(
+        f"rm -f {PROXY_MODEL_DIR}/*.toml && echo '{{' >{BACKEND.rendered}"
+        f" && {BACKEND.service} reload 2>&1; echo status=$?"
+    )
+    assert not said.endswith("status=0"), said
+    time.sleep(RELOADED)
+    assert proxy_pid(router) == pid
+    seen = proxy_restored.client().probe("tcp", PROXIED_TARGET[0])
+    assert seen["address"] == PROXY[0]
+
+
+@spec(CAPABILITY, RELOAD, "A reload between two runs of the backend")
+def test_a_reload_reaches_a_backend_between_two_runs(proxy_restored: Online) -> None:
+    online = proxy_restored
+    router = online.router
+    ended = proxy_pid(router)
+    # procd waits 5 s before it runs the backend again.
+    everything = shlex.quote(proxy_model(fallback="proxy"))
+    router.run(
+        f"umask 077 && printf %s {everything} >{PROXY_MODEL_FILE}"
+        f" && kill -KILL {ended} && {BACKEND.service} reload",
+        timeout=PROXY_TIMEOUT,
+    )
+    wait_proxy(router, replacing=ended)
+    assert online.client().probe("tcp", DIRECT_TARGET[0])["address"] == PROXY[0]
+
+
 @spec(CAPABILITY, CONFIGURATION, "Inspect the image")
 def test_image_carries_only_a_template(proxy: Online) -> None:
     router = proxy.router
@@ -299,11 +367,7 @@ def test_turning_the_proxy_off_stops_it(proxy_restored: Online) -> None:
     # The proxy's page's Stop button, then its Start at boot switch.
     assert page_answer(router, LUCI_ORBYT_PROXY, "stop") == {"ok": True}
     assert page_answer(router, LUCI_ORBYT_PROXY, "disable") == {"ok": True}
-    until(
-        lambda: not proxy_pid(router) and router.returncode(BACKEND.left) != 0,
-        timeout=PROXY_TIMEOUT,
-        what=f"{BACKEND.name} stopped, its datapath gone",
-    )
+    wait_proxy_gone(router)
     assert router.returncode(f"{BACKEND.service} enabled") != 0
 
 
@@ -311,15 +375,29 @@ def test_turning_the_proxy_off_stops_it(proxy_restored: Online) -> None:
 def test_stopping_the_proxy_falls_back_to_direct(proxy_restored: Online) -> None:
     online = proxy_restored
     router = online.router
-    router.run(f"{BACKEND.service} stop")
-    until(
-        lambda: router.returncode(BACKEND.left) != 0,
-        timeout=PROXY_TIMEOUT,
-        what=f"{BACKEND.name}'s datapath gone",
-    )
+    proxy_stop_slowly(router)
+    assert not proxy_pid(router)
+    assert router.returncode(BACKEND.left) != 0, router.run(BACKEND.shown)
     for target in (DIRECT_TARGET[0], PROXIED_TARGET[0]):
         assert online.client().probe("tcp", target)["address"] == online.wan_address
         assert fetched(router, target)["address"] == online.wan_address
+
+
+@spec(
+    CAPABILITY,
+    "Fall back to direct when stopped",
+    "A backend that ends again and again",
+)
+def test_a_backend_is_started_again_without_a_limit(proxy: Online) -> None:
+    request = json.dumps({"name": BACKEND.name})
+    listed = json.loads(
+        proxy.router.run(f"ubus call service list {shlex.quote(request)}")
+    )
+    (instance,) = listed[BACKEND.name]["instances"].values()
+    # A retry of 0 is no limit: procd's default gives an instance up
+    # that ended six times within the threshold.
+    respawn = instance["respawn"]
+    assert (respawn["timeout"], respawn["retry"]) == (5, 0), respawn
 
 
 def _break_datapath(router: Router) -> None:
@@ -345,3 +423,14 @@ def test_health_check_fails_without_the_proxy(proxy_restored: Online) -> None:
     assert router.returncode(BACKEND.healthcheck) != 0
     router.run(f"{BACKEND.service} stop")
     assert router.returncode(BACKEND.healthcheck) != 0
+
+
+@spec(CAPABILITY, "Register a health check", "A backend that is not the proxy's")
+def test_the_other_backend_s_check_asks_for_nothing(proxy: Online) -> None:
+    router = proxy.router
+    router.run(f"{OTHER.service} enable && {OTHER.service} start")
+    try:
+        assert router.returncode(f"pidof {OTHER.program} >/dev/null") != 0
+        assert router.returncode(OTHER.healthcheck) == 0
+    finally:
+        router.run(f"{OTHER.service} stop && {OTHER.service} disable")

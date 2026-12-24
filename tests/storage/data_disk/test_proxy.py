@@ -25,7 +25,7 @@ from orbyt_tests.services.proxy import (
     proxy_on,
     proxy_pid,
     proxy_start,
-    proxy_stop,
+    proxy_stop_slowly,
     proxy_triggered,
 )
 
@@ -75,21 +75,18 @@ def test_a_proxy_stopped_as_the_disk_goes_stays_stopped(
     del proxy  # the proxy on, its state where the disk is
     router = pod.router
     proxy_on(router, "data disk")
-    # The backend held still, as one slow to shut down is: procd's stop
-    # of it waits for its term timeout, through procd's run of the
-    # unmount's command.
+    # The backend held still, so that its restart off the disk, which
+    # the unmount brings, does not end before the stop comes.
     router.run(f"kill -STOP {proxy_pid(router)}")
     announce(router, data_disk, "remove")
     try:
-        # The backend's restart off the disk queued, and the backend
-        # stopped before procd has run it.
         until(
             lambda: proxy_triggered(router),
             timeout=PLUG_TIMEOUT,
             every=0.2,
             what=f"{BACKEND.name}'s trigger command for the unmount",
         )
-        proxy_stop(router)
+        proxy_stop_slowly(router)
         until(
             lambda: not proxy_triggered(router),
             timeout=PROXY_TIMEOUT,

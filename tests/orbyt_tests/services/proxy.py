@@ -33,10 +33,13 @@ if TYPE_CHECKING:
     from orbyt_tests.device.router import Router
     from orbyt_tests.services.backend import Backend
 
-# How long the backend may take to set up its datapath, and to follow a
-# device of the LAN side or a new WAN.
+# How long the backend may take to end, whose stop returns once it has,
+# and to set up its datapath; and to follow a device of the LAN side or
+# a new WAN.
 PROXY_TIMEOUT = 120
 BIND_TIMEOUT = 60
+# How long a backend that is slow to end is held still, in seconds.
+SLOW_STOP = 5
 # The LAN side the proxy takes: honk binds the ports of a bridge with
 # it, sing-box takes the LAN side's devices by name, and its own traffic
 # by lo.
@@ -148,6 +151,12 @@ address = "udp://{RESOLVER[0]}:{DNS_PORT}"
 
 
 PROXY_MODEL = proxy_model()
+# The test's model with a rule for a list that the backend fetches.
+LISTED_MODEL = f"""{PROXY_MODEL}
+[[route.rule]]
+geosite = ["cn"]
+to = "direct"
+"""
 
 
 def proxy_pid(router: Router) -> str:
@@ -204,11 +213,9 @@ def wait_proxy(router: Router, *, replacing: str = "") -> None:
 
 
 def wait_proxy_gone(router: Router) -> None:
-    """Wait until the backend is gone.
+    """Wait until the backend's process and its datapath are gone.
 
-    That is its process and its datapath: procd stops it in the
-    background, and a honk that is stopping keeps its programs for a
-    while.
+    For a stop that runs detached, as the page's does.
     """
     until(
         lambda: not proxy_pid(router) and router.returncode(BACKEND.left) != 0,
@@ -280,7 +287,8 @@ def proxy_start(router: Router, model: str = PROXY_MODEL) -> None:
         f" && rm -f {PROXY_MODEL_DIR}/*.toml"
         f" && umask 077 && printf %s {shlex.quote(model)} >{PROXY_MODEL_FILE}"
         f" && {PROXY_ENGINE} render"
-        f" && {BACKEND.service} enable && {BACKEND.service} restart"
+        f" && {BACKEND.service} enable && {BACKEND.service} restart",
+        timeout=PROXY_TIMEOUT,
     )
     wait_proxy(router, replacing=running)
 
@@ -288,7 +296,7 @@ def proxy_start(router: Router, model: str = PROXY_MODEL) -> None:
 def proxy_restart(router: Router) -> None:
     """Restart the backend; return once its new process serves."""
     running = proxy_pid(router)
-    router.run(f"{BACKEND.service} restart")
+    router.run(f"{BACKEND.service} restart", timeout=PROXY_TIMEOUT)
     wait_proxy(router, replacing=running)
 
 
@@ -324,15 +332,28 @@ def honk_start_raw(router: Router, config: str) -> None:
     router.run(
         f"rm -f {PROXY_MODEL_DIR}/*.toml"
         f" && umask 077 && printf %s {shlex.quote(config)} >{HONK.rendered}"
-        f" && {HONK.service} enable && {HONK.service} restart"
+        f" && {HONK.service} enable && {HONK.service} restart",
+        timeout=PROXY_TIMEOUT,
     )
     wait_proxy(router, replacing=running)
 
 
 def proxy_stop(router: Router) -> None:
-    """Stop and disable the backend; return once it is gone."""
-    router.run(f"{BACKEND.service} stop && {BACKEND.service} disable")
-    wait_proxy_gone(router)
+    """Stop and disable the backend."""
+    router.run(
+        f"{BACKEND.service} stop && {BACKEND.service} disable", timeout=PROXY_TIMEOUT
+    )
+
+
+def proxy_stop_slowly(router: Router) -> None:
+    """Stop and disable a backend that takes some seconds to end.
+
+    It is held still for the first of them.
+    """
+    pid = proxy_pid(router)
+    router.run(f"kill -STOP {pid}")
+    router.detach(f"sleep {SLOW_STOP}; kill -CONT {pid}")
+    proxy_stop(router)
 
 
 def proxy_update(router: Router) -> str:
@@ -342,4 +363,4 @@ def proxy_update(router: Router) -> str:
 
 def proxy_use(router: Router, name: str) -> str:
     """Switch the proxy to the backend ``name``; return what it said."""
-    return router.run(f"{PROXY_ENGINE} use {name} 2>&1")
+    return router.run(f"{PROXY_ENGINE} use {name} 2>&1", timeout=PROXY_TIMEOUT)

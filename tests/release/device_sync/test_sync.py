@@ -26,7 +26,7 @@ from orbyt_tests.sandbox import releases
 from orbyt_tests.sandbox.internet import RELEASES
 from orbyt_tests.sandbox.topology import DIRECT_TARGET, PROXIED_TARGET, PROXY
 from orbyt_tests.services import sync
-from orbyt_tests.services.proxy import BACKEND, as_lifeline, wait_proxy_gone
+from orbyt_tests.services.proxy import BACKEND, as_lifeline
 from orbyt_tests.services.sync import LOCAL, REPOSITORY, UPGRADE
 
 if TYPE_CHECKING:
@@ -117,11 +117,9 @@ def test_the_sync_waits_for_the_proxy(repository: Releases, isp: ISP) -> None:
     tag = repository.publish()
     with isp.blocking(RELEASES[1]):
         # The proxy stays enabled, its datapath gone until it starts
-        # again. The sync starts once the stopped proxy's datapath is
-        # gone (run 48928587077 started it while it was still there).
+        # again.
         router.run(f"{BACKEND.service} stop")
         try:
-            wait_proxy_gone(router)
             router.run(f"rm -f {SYNC_OUT} {SYNC_STATUS}")
             router.detach(f"orbyt-sync >{SYNC_OUT} 2>&1; echo $? >{SYNC_STATUS}")
             until(

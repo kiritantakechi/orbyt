@@ -81,7 +81,7 @@ endef
 define Package/orbyt-proxy
   $(call Package/orbyt-daemons/Default)
   TITLE:=The proxy's model and subscriptions, rendered for its backend
-  DEPENDS+= +ca-bundle +flock +orbyt-data
+  DEPENDS+= +ca-bundle +flock +orbyt-data +orbyt-run
 endef
 
 define Package/orbyt-proxy/description
