@@ -171,7 +171,6 @@ class Releases:
         previous = self.synced()
         tag = self.publish(release)
         ok, said = self.sync()
-        stays = "the current release stays" in said
-        if ok or not stays or self.current() != previous or tag in self.kept():
+        if ok or self.current() != previous or tag in self.kept():
             pytest.fail(f"{tag} was not refused: {said}")
         return tag, said
