@@ -290,8 +290,39 @@ requirement = "The image as the board's boot disk"
 scenario = "The machine given to QEMU"
 by = "tests/unit/test_prepare.py: each board's machine has the board's kind of boot disk on an SD host controller, and gives QEMU the firmware and a device tree, and no kernel, initial RAM disk or kernel command line"
 
-# services/web-terminal: what the terminal's daemon decides, in its crate's tests,
-# which `just unit-test` and CI's check job run first.
+# services/file-sharing and services/web-terminal: what the daemons decide, in
+# their crates' tests, which `just unit-test` and CI's check job run first, and
+# what ksmbd's service hands the announcer.
+
+[[scenario]]
+capability = "services/file-sharing"
+requirement = "Announced addresses that stay"
+scenario = "A provider's prefix on the LAN"
+by = "tests/unit/test_announcer.py: of a delegated prefix's address and a unique local one, the announcer's instance gets the second alone, beside the IPv4 address"
+
+[[scenario]]
+capability = "services/file-sharing"
+requirement = "An announcement that lasts"
+scenario = "A request of an impossible length"
+by = "crates/orbyt-discovery/src/wsd/metadata.rs post_longer_than_a_request_is_refused: a Content-Length of the largest number there is, as one past the limit, makes a refused request"
+
+[[scenario]]
+capability = "services/file-sharing"
+requirement = "The router's name in mDNS"
+scenario = "Another host leaves the name"
+by = "crates/orbyt-discovery/src/mdns: records.rs a_host_that_leaves_a_name_does_not_have_it, responder.rs a_response_from_another_port_is_ignored"
+
+[[scenario]]
+capability = "services/file-sharing"
+requirement = "The router's name in mDNS"
+scenario = "Another host claims the name"
+by = "crates/orbyt-discovery/src/mdns/responder.rs a_name_in_use_is_left_once_another_host_defends_it"
+
+[[scenario]]
+capability = "services/file-sharing"
+requirement = "The router's name in mDNS"
+scenario = "Every name taken"
+by = "crates/orbyt-discovery/src/mdns/responder.rs the_first_name_is_tried_again_once_every_name_is_taken"
 
 [[scenario]]
 capability = "services/web-terminal"

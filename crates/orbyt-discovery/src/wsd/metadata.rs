@@ -77,12 +77,10 @@ fn status(code: u16, reason: &str) -> Vec<u8> {
 async fn read_request(stream: &mut TcpStream) -> std::io::Result<Option<(String, Vec<u8>)>> {
     let mut buffer = Vec::with_capacity(4096);
     loop {
-        if let Some(request) = parse(&buffer) {
-            match request {
-                Parsed::Complete { path, body } => return Ok(Some((path, body))),
-                Parsed::Refused => return Ok(None),
-                Parsed::Partial => {}
-            }
+        match parse(&buffer) {
+            Parsed::Complete { path, body } => return Ok(Some((path, body))),
+            Parsed::Refused => return Ok(None),
+            Parsed::Partial => {}
         }
         if buffer.len() >= MAX_REQUEST {
             return Ok(None);
@@ -104,46 +102,46 @@ enum Parsed {
     Refused,
 }
 
-fn parse(buffer: &[u8]) -> Option<Parsed> {
+/// Reads the request at the start of `buffer`. Every number in it is the
+/// client's.
+fn parse(buffer: &[u8]) -> Parsed {
     let mut headers = [httparse::EMPTY_HEADER; MAX_HEADERS];
     let mut request = httparse::Request::new(&mut headers);
-    let header_len = match request.parse(buffer) {
-        Ok(httparse::Status::Complete(len)) => len,
-        Ok(httparse::Status::Partial) => return Some(Parsed::Partial),
-        Err(_) => return Some(Parsed::Refused),
+    let start = match request.parse(buffer) {
+        Ok(httparse::Status::Complete(start)) => start,
+        Ok(httparse::Status::Partial) => return Parsed::Partial,
+        Err(_) => return Parsed::Refused,
     };
-    if request.method != Some("POST") {
-        return Some(Parsed::Refused);
-    }
-    let length = request
+    let end = request
         .headers
         .iter()
         .find(|header| header.name.eq_ignore_ascii_case("Content-Length"))
         .and_then(|header| std::str::from_utf8(header.value).ok())
-        .and_then(|value| value.trim().parse::<usize>().ok());
-    let Some(length) = length.filter(|length| header_len + length <= MAX_REQUEST) else {
-        return Some(Parsed::Refused);
-    };
-    let path = request.path?.to_owned();
-    Some(
-        buffer
-            .get(header_len..header_len + length)
-            .map_or(Parsed::Partial, |body| Parsed::Complete {
-                path,
-                body: body.to_vec(),
-            }),
-    )
+        .and_then(|value| value.trim().parse().ok())
+        .and_then(|length| start.checked_add(length))
+        .filter(|end| *end <= MAX_REQUEST);
+    match (request.method, request.path, end) {
+        (Some("POST"), Some(path), Some(end)) => {
+            buffer
+                .get(start..end)
+                .map_or(Parsed::Partial, |body| Parsed::Complete {
+                    path: path.to_owned(),
+                    body: body.to_vec(),
+                })
+        }
+        _ => Parsed::Refused,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::host::{Label, Workgroup};
+    use crate::host::{HostName, Workgroup};
 
     fn endpoint() -> Endpoint {
         Endpoint {
             uuid: "12345678-1234-8234-9234-123456789abc".to_owned(),
-            host: Label::try_from("Orbyt".to_owned()).unwrap(),
+            host: HostName::try_from("Orbyt".to_owned()).unwrap(),
             workgroup: Workgroup::try_from("WORKGROUP".to_owned()).unwrap(),
         }
     }
@@ -160,10 +158,10 @@ mod tests {
         let request = "POST /x HTTP/1.1\r\nHost: a\r\nContent-Length: 3\r\n\r\nabc";
         assert_eq!(
             parse(request.as_bytes()),
-            Some(Parsed::Complete {
+            Parsed::Complete {
                 path: "/x".to_owned(),
                 body: b"abc".to_vec()
-            })
+            }
         );
     }
 
@@ -171,20 +169,23 @@ mod tests {
     fn post_without_its_body_is_partial() {
         assert_eq!(
             parse(b"POST /x HTTP/1.1\r\nContent-Length: 3\r\n\r\na"),
-            Some(Parsed::Partial)
+            Parsed::Partial
         );
-        assert_eq!(
-            parse(b"POST /x HTTP/1.1\r\nContent-"),
-            Some(Parsed::Partial)
-        );
+        assert_eq!(parse(b"POST /x HTTP/1.1\r\nContent-"), Parsed::Partial);
     }
 
     #[test]
     fn get_and_lengthless_post_are_refused() {
-        assert_eq!(parse(b"GET / HTTP/1.1\r\n\r\n"), Some(Parsed::Refused));
-        assert_eq!(parse(b"POST / HTTP/1.1\r\n\r\n"), Some(Parsed::Refused));
-        let huge = format!("POST / HTTP/1.1\r\nContent-Length: {MAX_REQUEST}\r\n\r\n");
-        assert_eq!(parse(huge.as_bytes()), Some(Parsed::Refused));
+        assert_eq!(parse(b"GET / HTTP/1.1\r\n\r\n"), Parsed::Refused);
+        assert_eq!(parse(b"POST / HTTP/1.1\r\n\r\n"), Parsed::Refused);
+    }
+
+    #[test]
+    fn post_longer_than_a_request_is_refused() {
+        for length in [MAX_REQUEST, usize::MAX] {
+            let post = format!("POST / HTTP/1.1\r\nContent-Length: {length}\r\n\r\n");
+            assert_eq!(parse(post.as_bytes()), Parsed::Refused, "{length}");
+        }
     }
 
     #[test]

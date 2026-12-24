@@ -27,40 +27,56 @@ pub(crate) const RESPONSE: u16 = 0x8400;
 /// The QR bit.
 const QR: u16 = 0x8000;
 
-/// A domain name: its labels, compared without regard to ASCII case.
+/// A label of a name: at most 63 bytes, compared without regard to ASCII
+/// case.
 #[derive(Debug, Clone, Eq)]
-pub(crate) struct Name {
-    labels: Vec<Vec<u8>>,
-}
+pub(crate) struct Label(Vec<u8>);
 
-impl PartialEq for Name {
+impl PartialEq for Label {
     fn eq(&self, other: &Self) -> bool {
-        self.labels.len() == other.labels.len()
-            && self
-                .labels
-                .iter()
-                .zip(&other.labels)
-                .all(|(label, other)| label.eq_ignore_ascii_case(other))
+        self.0.eq_ignore_ascii_case(&other.0)
     }
 }
 
+impl Label {
+    /// The most bytes a label holds.
+    const MAX: usize = 63;
+
+    /// `text` with `suffix` after it, `text` cut short by what a label does
+    /// not hold of the two.
+    pub(crate) fn new(text: &str, suffix: &str) -> Self {
+        let suffix = suffix.bytes().take(Self::MAX);
+        let (text, _) = text.split_at(text.floor_char_boundary(Self::MAX - suffix.len()));
+        Self(text.bytes().chain(suffix).collect())
+    }
+}
+
+/// A domain name: its labels.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Name {
+    labels: Vec<Label>,
+}
+
 impl Name {
-    /// The name of `labels`, each of at most 63 bytes.
+    /// The name of `labels`.
     pub(crate) fn new<'a>(labels: impl IntoIterator<Item = &'a str>) -> Self {
         Self {
             labels: labels
                 .into_iter()
-                .map(|label| label.as_bytes().to_vec())
+                .map(|label| Label::new(label, ""))
                 .collect(),
         }
     }
 
     /// The name with `label` in front.
     #[must_use]
-    pub(crate) fn child(&self, label: &str) -> Self {
-        let mut labels = vec![label.as_bytes().to_vec()];
-        labels.extend(self.labels.iter().cloned());
-        Self { labels }
+    pub(crate) fn child(&self, label: Label) -> Self {
+        Self {
+            labels: [label]
+                .into_iter()
+                .chain(self.labels.iter().cloned())
+                .collect(),
+        }
     }
 }
 
@@ -68,7 +84,7 @@ impl std::fmt::Display for Name {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         self.labels
             .iter()
-            .try_for_each(|label| write!(formatter, "{}.", String::from_utf8_lossy(label)))
+            .try_for_each(|Label(label)| write!(formatter, "{}.", String::from_utf8_lossy(label)))
     }
 }
 
@@ -184,23 +200,43 @@ mod tests {
                 unicast: true,
             }],
             answers: vec![
-                record(&service, Data::Ptr(service.child("Orbyt"))),
+                record(&service, Data::Ptr(service.child(Label::new("Orbyt", "")))),
                 record(&host, Data::A(Ipv4Addr::new(10, 0, 0, 1))),
                 record(&host, Data::Aaaa("fd00::1".parse().unwrap())),
             ],
             authorities: vec![record(
-                &service.child("Orbyt"),
+                &service.child(Label::new("Orbyt", "")),
                 Data::Srv {
                     target: host.clone(),
                     port: 445,
                 },
             )],
             additionals: vec![
-                record(&service.child("Orbyt"), Data::Txt(vec![b"a=b".to_vec()])),
-                record(&service.child("Empty"), Data::Txt(vec![Vec::new()])),
+                record(
+                    &service.child(Label::new("Orbyt", "")),
+                    Data::Txt(vec![b"a=b".to_vec()]),
+                ),
+                record(
+                    &service.child(Label::new("Empty", "")),
+                    Data::Txt(vec![Vec::new()]),
+                ),
             ],
         };
         assert_eq!(Message::read(&message.write()).unwrap(), message);
+    }
+
+    #[test]
+    fn a_label_is_cut_before_its_suffix() {
+        let label = |text: &str, suffix| Label::new(text, suffix).0;
+        assert_eq!(label("orbyt", " (2)"), b"orbyt (2)");
+        let long = "a".repeat(63);
+        assert_eq!(label(&long, ""), long.as_bytes());
+        assert_eq!(
+            label(&long, "-2"),
+            format!("{}-2", "a".repeat(61)).as_bytes()
+        );
+        // Between two characters: é is two bytes.
+        assert_eq!(label(&"é".repeat(32), ""), "é".repeat(31).as_bytes());
     }
 
     #[test]

@@ -4,7 +4,7 @@
 mod read;
 mod write;
 
-use crate::host::{Label, Workgroup};
+use crate::host::{HostName, Workgroup};
 
 /// SOAP 1.2's envelope.
 const SOAP: &str = "http://www.w3.org/2003/05/soap-envelope";
@@ -73,7 +73,7 @@ pub(crate) struct Endpoint {
     /// The endpoint's UUID.
     pub(crate) uuid: String,
     /// The router's name.
-    pub(crate) host: Label,
+    pub(crate) host: HostName,
     /// Its workgroup.
     pub(crate) workgroup: Workgroup,
 }

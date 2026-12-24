@@ -17,8 +17,10 @@ use compio::{
     runtime::{JoinHandle, spawn},
     time::sleep_until,
 };
-use futures_channel::{mpsc, oneshot};
-use futures_util::{FutureExt, StreamExt, select_biased, stream::FuturesUnordered};
+use futures_channel::mpsc;
+use futures_util::{
+    FutureExt, StreamExt, future::FusedFuture, select_biased, stream::FuturesUnordered,
+};
 use orbyt_daemon::OptionFutureExt as _;
 
 use self::{responder::Responder, soap::Endpoint};
@@ -70,7 +72,7 @@ enum Event {
 pub(crate) async fn serve(
     host: &Host,
     interface: &Interface,
-    mut stop: oneshot::Receiver<()>,
+    mut stop: impl FusedFuture + Unpin,
 ) -> io::Result<()> {
     let endpoint = Endpoint {
         uuid: host.endpoint(),
@@ -125,9 +127,8 @@ pub(crate) async fn serve(
     }
 }
 
-/// Joins SOAP-over-UDP's group in each family the router's metadata can be
-/// reached in: IPv4, and IPv6 by an address that is not link-local, which a
-/// URL cannot carry without its zone.
+/// Joins SOAP-over-UDP's group in each family the router has an address in,
+/// at which its metadata is.
 fn open_links(host: &Host, interface: &Interface, uuid: &str) -> io::Result<Vec<Family>> {
     let xaddrs = |addresses: Vec<String>| {
         addresses
@@ -137,11 +138,7 @@ fn open_links(host: &Host, interface: &Interface, uuid: &str) -> io::Result<Vec<
             .join(" ")
     };
     let ipv4: Vec<String> = host.ipv4().map(|address| address.to_string()).collect();
-    let ipv6: Vec<String> = host
-        .ipv6()
-        .filter(|address| !address.is_unicast_link_local())
-        .map(|address| format!("[{address}]"))
-        .collect();
+    let ipv6: Vec<String> = host.ipv6().map(|address| format!("[{address}]")).collect();
     [(IpAddr::V4(GROUP_V4), ipv4), (IpAddr::V6(GROUP_V6), ipv6)]
         .into_iter()
         .filter(|(_, addresses)| !addresses.is_empty())

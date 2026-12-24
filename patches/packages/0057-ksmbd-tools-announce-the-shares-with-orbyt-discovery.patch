@@ -15,9 +15,10 @@ does not carry.
 Orbyt announces the shares with orbyt-discovery, its own responder for
 WS-Discovery and mDNS. Open its instance, on each interface ksmbd binds,
 beside ksmbd.mountd's, from the function orbyt-discovery installs, so
-that the shares are announced exactly while they are served and with the
-addresses ksmbd's interface triggers read anew. Drop the selection of
-wsdd2 and the procd mDNS record, which orbyt-discovery replaces.
+that the shares are announced exactly while they are served, at the IPv4
+and unique local addresses the interface has, which ksmbd's interface
+triggers read anew. Drop the selection of wsdd2 and the procd mDNS
+record, which orbyt-discovery replaces.
 
 Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Inappropriate [Orbyt's own announcer of the shares]
