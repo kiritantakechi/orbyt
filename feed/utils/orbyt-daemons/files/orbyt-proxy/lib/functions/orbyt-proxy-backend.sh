@@ -13,9 +13,9 @@
 #             the backend's own check of such a directory
 #   set_instance <data directory>
 #             the parameters of the backend's instance that are its own: its
-#             command, how it is respawned, its user
+#             command, its user
 #   holds     whether the backend's datapath is in place
-#   reloading optional: what a running backend takes at a reload besides its
+#   reloading optional: what a reload gives a running backend besides its
 #             configuration
 # POSIX sh, so no locals; only an init script loads this, whose names these are.
 # shellcheck shell=sh disable=SC2154 # BACKEND and CONFIG, the init script's
@@ -28,7 +28,7 @@
 #
 # The backend's data directory is on the data disk while that is mounted and
 # writable, and in RAM otherwise: a backend writes to it all the time, so never
-# to the boot disk. The data disk's mount and unmount restart a running backend
+# to the boot disk. The data disk's mount and unmount restart a started backend
 # onto it and off it, and leave a stopped one stopped (move_state).
 #
 # A backend starts at boot while its init script is enabled, as the proxy's page
@@ -40,12 +40,18 @@
 . /lib/functions/orbyt-data.sh
 # shellcheck source=feed/utils/orbyt-daemons/files/orbyt-proxy/lib/functions/orbyt-proxy.sh
 . /lib/functions/orbyt-proxy.sh
+# shellcheck source=feed/utils/orbyt-run/files/orbyt-run.sh
+. /lib/functions/orbyt-run.sh
 
 RUN="/var/run/${BACKEND}"
 LOCK="/var/lock/${BACKEND}.lock"
 # The backend's data directory on the data disk, and in RAM.
 STATE_DISK="${ORBYT_DATA}/${BACKEND}"
 STATE_RAM="/var/lib/${BACKEND}"
+# How long a backend may take to stop, in seconds: its graceful stop, which
+# closes every connection, can take over 10. procd gives a jailed instance
+# twice that before it kills it.
+TERM_TIMEOUT=30
 
 # make_dir <directory>: the directory, root's alone, unless it is there.
 make_dir() {
@@ -84,7 +90,8 @@ prepare() {
 
 extra_command "check" "<file>: check a configuration as the service would run it"
 extra_command "holds" "whether the backend's datapath is in place"
-extra_command "move_state" "restart a running backend onto the data disk or off it"
+extra_command "started" "whether the backend was started, and not stopped since"
+extra_command "move_state" "restart a started backend onto the data disk or off it"
 
 # check <configuration file>: the backend's check of the directory the service
 # would make around the file, in a directory of its own (orbyt-proxy and
@@ -105,16 +112,26 @@ start_service() {
 		logger -t "${BACKEND}" "the proxy's backend is ${selected}: ${BACKEND} does not start"
 		return 1
 	fi
-	prepare || return 1
+	# A running backend goes on with what it runs: without the exit, procd would
+	# be told of a service that has no instance, and would stop it.
+	prepare || exit 1
 
 	procd_open_instance "${BACKEND}"
 	set_instance "${state}"
+	# procd sends a running backend a SIGHUP, on which it rereads the directory,
+	# when the files differ from those it was last told of. Their names, the
+	# engine's and the firmware's, hold no space.
+	files=$(find "${RUN}" -type f)
+	# shellcheck disable=SC2086 # one argument for each file
+	procd_set_param file ${files}
+	procd_set_param reload_signal HUP
+	# Respawned without end: without the proxy the traffic goes direct, and what
+	# made it exit may pass.
+	procd_set_param respawn 3600 5 0
 	# A connection takes two files or more. No core dumps: they would land in
 	# /tmp, which is memory, one for every crash procd respawns.
 	procd_set_param limits nofile="1048576 1048576"
-	# A backend's graceful stop, which closes every connection, can take over
-	# 10 s.
-	procd_set_param term_timeout 30
+	procd_set_param term_timeout "${TERM_TIMEOUT}"
 	procd_set_param stdout 1
 	procd_set_param stderr 1
 	# The backend runs with the capabilities its datapath takes alone, and
@@ -126,27 +143,41 @@ start_service() {
 	procd_close_instance
 }
 
+# started: whether the backend runs, or procd is to run it again: after an exit
+# it pauses, with an instance that does not run (status 5).
+started() {
+	procd_running "${BACKEND}" "${BACKEND}" && return
+	status "${BACKEND}" >/dev/null
+	[ $? = 5 ]
+}
+
 reloading() {
 	:
 }
 
-# reload_service: a stopped backend stays stopped. A running one rereads its
-# directory on SIGHUP.
+# reload_service: a started backend given its configuration as the model says
+# now, which it rereads only if that has changed; a stopped one stays stopped.
 reload_service() {
-	procd_running "${BACKEND}" "${BACKEND}" || return 0
-	prepare || return 1
+	started || return 0
 	reloading
-	procd_send_signal "${BACKEND}" "${BACKEND}" HUP
+	start
 }
 
-# move_state: after the data disk's mount or unmount, a running backend
+# service_stopped: a stop ends once the backend and what it runs in are gone, or
+# procd has had the time to kill them, so that whatever starts next, this backend or
+# the other, finds its ports, its tables and its data directory free.
+service_stopped() {
+	orbyt_run_ended "${BACKEND}" "${BACKEND}" "$((TERM_TIMEOUT * 2))"
+}
+
+# move_state: after the data disk's mount or unmount, a started backend
 # restarted with its data directory where it now belongs; a stopped one stays
 # stopped (firmware-hygiene D9). procd's lock is held through the restart,
 # whose start takes none of its own, so a stop issued meanwhile comes after it
 # and stops it.
 move_state() {
 	procd_lock
-	procd_running "${BACKEND}" "${BACKEND}" || return 0
+	started || return 0
 	restart
 }
 

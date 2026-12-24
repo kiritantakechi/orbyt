@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=honk
 # apk spells the beta prerelease with _beta; HONK_TAG is the upstream tag.
 PKG_VERSION:=0.1.0_beta8
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 HONK_TAG:=v0.1.0-beta.8
 HONK_COMMIT:=a0d602b353ab565babcc724d18dbaa9d49783c53
 

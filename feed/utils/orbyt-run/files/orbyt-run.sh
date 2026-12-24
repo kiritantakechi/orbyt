@@ -1,7 +1,9 @@
-# orbyt-run: a daemon run as its wrapper's child, so that what the wrapper sets
-# up in the kernel for it goes with it, however it ends, and no rule sends
-# traffic to a daemon that is gone (sing-box-start, einat-start). POSIX sh, so
-# no locals: the variables keep an orbyt_run_ prefix.
+# orbyt-run: a daemon's run, for the scripts around it. orbyt_run is for a
+# wrapper: it runs the daemon as its child, so that what it sets up in the kernel
+# for it goes with it, however it ends, and no rule sends traffic to a daemon that
+# is gone (sing-box-start, einat-start). orbyt_run_ended is for an init script
+# that goes on once its daemon has ended. POSIX sh, so no locals: the variables
+# keep an orbyt_run_ prefix.
 # shellcheck shell=sh # for the scripts that source this
 
 # orbyt_run_signal <signal>: the signal passed to the command, which a trap may
@@ -63,4 +65,16 @@ orbyt_run() {
 	[ -z "${orbyt_run_timer}" ] || kill "${orbyt_run_timer}" 2>/dev/null
 	"${orbyt_run_clean}"
 	exit "${orbyt_run_status}"
+}
+
+# orbyt_run_ended <service> <instance> <seconds>: wait until an instance that procd
+# was told to stop has ended, with all that ran in its cgroup, for at most as long
+# as procd takes to kill it. The image's sleep takes whole seconds alone.
+orbyt_run_ended() {
+	orbyt_run_waited=0
+	while [ "${orbyt_run_waited}" -lt "$3" ] &&
+		grep -qs '^populated 1$' "/sys/fs/cgroup/services/$1/$2/cgroup.events"; do
+		sleep 1
+		orbyt_run_waited=$((orbyt_run_waited + 1))
+	done
 }

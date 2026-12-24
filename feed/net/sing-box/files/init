@@ -54,8 +54,4 @@ set_instance() {
 	procd_set_param command /usr/libexec/sing-box-start run -C "${RUN}" -D "$1" --disable-color
 	procd_set_param user sing-box
 	procd_set_param group sing-box
-	# Respawned without end: a start fails while it cannot fetch a remote
-	# rule-set it has no copy of, as at a boot before the WAN is up, and the
-	# traffic goes direct meanwhile.
-	procd_set_param respawn 3600 5 0
 }
