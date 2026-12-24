@@ -38,7 +38,7 @@ function summary(state) {
 
 	return state.ingress && state.egress
 		? page.summary('good', _('Translating on %s').format(state.ifname), _('A host that has sent from a port is reached at the public port einat gave it, by anyone.'))
-		: page.summary('bad', _('Not attached to %s').format(state.ifname), _('The firewall\'s masquerade translates instead.'));
+		: page.summary('bad', _('Not attached to %s').format(state.ifname), _('The LAN\'s IPv4 leaves untranslated until einat attaches, seconds after a start or a redial. If this stays, restart einat.'));
 }
 
 return view.extend({

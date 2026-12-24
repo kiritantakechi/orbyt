@@ -1,0 +1,138 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Fri, 25 Dec 2026 06:00:00 +0800
+Subject: [PATCH] fix: end when an interface that is there cannot be configured
+
+An error to load, attach or configure the eBPF programs was logged, and
+the daemon ran on, translating nothing until the next link change. Its
+supervisor saw a running service, and a firewall that leaves the
+interface's traffic to einat let it out untranslated.
+
+End with the error instead, so that the supervisor starts the daemon
+again. An interface that went away, went down or was replaced while it
+was configured is none: the event that says so is still to come, and
+the daemon handles it as before.
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ src/main.rs | 64 +++++++++++++++++++++++++++++++++++++++--------------
+ 1 file changed, 47 insertions(+), 17 deletions(-)
+
+diff --git a/src/main.rs b/src/main.rs
+index 26730c7..784d421 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -181,7 +181,7 @@ impl IfContext {
+     }
+ 
+     async fn reconfigure(&mut self) -> Result<()> {
+-        let Some(link_info) = self.rt_helper.query_link_info(&self.if_name).await.unwrap() else {
++        let Some(link_info) = self.rt_helper.query_link_info(&self.if_name).await? else {
+             info!("interface {} not exists", self.if_name);
+             return self.deconfigure().await;
+         };
+@@ -209,7 +209,14 @@ impl IfContext {
+             self.if_name
+         );
+ 
+-        let addresses = self.ensure_instance(if_index, link_info.encap()).await?;
++        match self.attach(if_index, link_info.encap()).await {
++            Ok(()) => Ok(()),
++            Err(e) => self.fail_unless_gone(if_index, e).await,
++        }
++    }
++
++    async fn attach(&mut self, if_index: u32, if_encap: PacketEncap) -> Result<()> {
++        let addresses = self.ensure_instance(if_index, if_encap).await?;
+         let addresses_applied = addresses.is_some();
+ 
+         let (inst, _) = self.inst.as_mut().expect("instance ensured");
+@@ -226,12 +233,31 @@ impl IfContext {
+         if addresses_applied {
+             self.reconfigure_hairpin().await?;
+         } else {
+-            self.reconfigure_addresses().await?;
++            self.apply_addresses().await?;
+         }
+ 
+         Ok(())
+     }
+ 
++    /// Return the error, for the daemon to end with, if the interface it was
++    /// met on is still there: running on, the daemon would translate nothing.
++    /// If the interface is gone, down or another by now, the event that says so
++    /// is yet to come, and reconfigures the context.
++    async fn fail_unless_gone(&self, if_index: u32, err: anyhow::Error) -> Result<()> {
++        match self.rt_helper.query_link_info(&self.if_name).await? {
++            Some(link_info) if link_info.is_up() && link_info.index() == if_index => {
++                Err(err.context(format!("failed to configure interface {}", self.if_name)))
++            }
++            _ => {
++                warn!(
++                    "interface {} went away while it was configured: {}",
++                    self.if_name, err
++                );
++                Ok(())
++            }
++        }
++    }
++
+     fn v4_hairpin_routing(&self, if_index: u32) -> Option<HairpinRouting<Ipv4Net>> {
+         let hairpin_config = &self.config.ipv4_hairpin_route;
+         let internal_if_names = hairpin_config.internal_if_names.clone();
+@@ -396,6 +422,17 @@ impl IfContext {
+     }
+ 
+     async fn reconfigure_addresses(&mut self) -> Result<()> {
++        let Some(if_index) = self.active.as_ref().map(|active| active.if_index) else {
++            return Ok(());
++        };
++
++        match self.apply_addresses().await {
++            Ok(()) => Ok(()),
++            Err(e) => self.fail_unless_gone(if_index, e).await,
++        }
++    }
++
++    async fn apply_addresses(&mut self) -> Result<()> {
+         let Some(ctx) = &mut self.active else {
+             return Ok(());
+         };
+@@ -455,9 +492,7 @@ async fn daemon(config: Config, context: &mut DaemonContext) -> Result<JoinHandl
+     }
+ 
+     for ctx in context.if_contexts.values_mut() {
+-        if let Err(e) = ctx.reconfigure().await {
+-            error!("failed to configure interface {}: {}", ctx.if_name, e);
+-        }
++        ctx.reconfigure().await?;
+     }
+ 
+     drop(rt_helper);
+@@ -467,19 +502,14 @@ async fn daemon(config: Config, context: &mut DaemonContext) -> Result<JoinHandl
+         while let Some(event) = events.next().await {
+             match event {
+                 MonitorEvent::ChangeAddress { if_index } => {
+-                    if let Some(ctx) = context.get_context_by_index(if_index)
+-                        && let Err(e) = ctx.reconfigure_addresses().await {
+-                            error!(
+-                                "failed to reconfigure addresses for interface {}: {}",
+-                                ctx.if_name, e
+-                            );
+-                        };
++                    if let Some(ctx) = context.get_context_by_index(if_index) {
++                        ctx.reconfigure_addresses().await?;
++                    }
+                 }
+                 MonitorEvent::ChangeLink { if_name } => {
+-                    if let Some(ctx) = context.get_context_by_name(&if_name)
+-                        && let Err(e) = ctx.reconfigure().await {
+-                            error!("failed to reconfigure interface {}: {}", ctx.if_name, e);
+-                        }
++                    if let Some(ctx) = context.get_context_by_name(&if_name) {
++                        ctx.reconfigure().await?;
++                    }
+                 }
+                 MonitorEvent::DelLink { if_name } => {
+                     if let Some(ctx) = context.get_context_by_name(&if_name) {

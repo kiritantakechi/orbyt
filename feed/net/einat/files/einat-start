@@ -1,0 +1,34 @@
+#!/bin/sh
+# einat-start: einat's instance (r4s-ebpf-datapath D2): while einat runs, the
+# TCP, UDP and ICMP that leave by its device skip the firewall's masquerade,
+# and once it has exited, by any means, the masquerade translates them.
+# Usage: einat-start <device> <einat's other arguments>   (procd's command for einat)
+
+# shellcheck source=feed/utils/orbyt-run/files/orbyt-run.sh
+. /lib/functions/orbyt-run.sh
+
+ifname=$1
+shift
+
+# setup: what leaves by einat's device translated to the address it has, ahead
+# of the firewall's masquerade: the kernel asks no further chain once one has
+# translated, whereas an accept would hand the packet on to the masquerade.
+# shellcheck disable=SC2329 # orbyt_run calls it
+setup() {
+	nft -f - <<-EOT
+		table ip einat {
+			chain srcnat {
+				type nat hook postrouting priority srcnat - 1; policy accept;
+				oifname "${ifname}" meta l4proto { tcp, udp, icmp } snat to ip saddr
+			}
+		}
+	EOT
+}
+
+# clean: the table gone.
+# shellcheck disable=SC2329 # orbyt_run calls it
+clean() {
+	nft delete table ip einat 2>/dev/null
+}
+
+orbyt_run setup clean 5 /usr/bin/einat --ifname "${ifname}" "$@"

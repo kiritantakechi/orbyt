@@ -42,6 +42,12 @@ msgstr ""
 msgid "Settings"
 msgstr ""
 
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:41
+msgid ""
+"The LAN's IPv4 leaves untranslated until einat attaches, seconds after a "
+"start or a redial. If this stays, restart einat."
+msgstr ""
+
 #: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:72
 msgid "The device einat translates on: the PPPoE session's, pppoe-wan."
 msgstr ""
@@ -53,7 +59,6 @@ msgid ""
 msgstr ""
 
 #: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:31
-#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:41
 msgid "The firewall's masquerade translates instead."
 msgstr ""
 

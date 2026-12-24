@@ -402,12 +402,9 @@ class Online:
         )
         self.recovery = time.monotonic() - start
         until(
-            lambda: (
-                set(EINAT_RULE.findall(self.router.run("nft list ruleset")))
-                == {"nat", "rule"}
-            ),
+            lambda: EINAT_RULE.search(self.router.run("nft list ruleset")),
             timeout=ONLINE_TIMEOUT,
-            what="einat's firewall rules",
+            what="einat's firewall rule",
         )
         until(
             lambda: is_wan6_steady(interface(self.router, "wan6")),

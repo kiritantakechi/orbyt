@@ -1391,6 +1391,18 @@ What the patch does: an `inbound_mark` option (`--inbound-mark` on the command l
 
 Verification log: 2026-09-29, the patch applies to einat-ebpf 0.1.11 (`ba647ce`) and builds with the aya loader. 2026-11-15, einat 0.2.0 (aya 0.16): the patch's range-diff against its 0.1.11 form is empty, its index lines and one hunk's offset the only change; it builds, and the NAT tests pass on the emulated R4S, the inbound connection the mark lets in among them.
 
+### einat: the end when its interface cannot be configured
+
+Patch: `feed/net/einat/patches/200-end-when-an-interface-cannot-be-configured.patch`, for EHfive/einat-ebpf.
+
+Problem: when einat cannot load, attach or configure its eBPF programs, at its start or when the interface comes back, it logs the error and runs on, translating nothing until the next link change. Its supervisor sees a running service.
+
+Why it matters here: the firewall leaves the WAN's traffic to einat while einat runs (`/usr/libexec/einat-start`), and masquerades it once einat has ended (network/nat, "Fall back to masquerade when einat stops"). An einat that runs without translating lets the LAN out with its own addresses.
+
+What the patch does: such an error ends the process with the error's status, so that procd starts it again. An interface that went away, went down or was replaced while einat configured it is no such error: the link event that says so is still to come, and einat waits for it as before.
+
+Verification log: 2026-12-24, einat 0.2.0 with the aya loader on a pair of veth devices in a network namespace: without the capabilities to load a program it ended with status 1, at the start and at a link change; it ran on through devices removed, set down and made anew while it attached.
+
 ### honk: its eBPF objects, built with OpenWrt's Rust
 
 Patch: `feed/net/honk/patches/001-build-ebpf-build-the-objects-with-a-distribution-s-Rust.patch`, for daeuniverse/honk.

@@ -1,11 +1,12 @@
 # einat (r4s-ebpf-datapath D6): endpoint-independent NAT44 in eBPF, with
-# the Aya loader only, and the mark patch of r4s-ebpf-datapath D2 (patches/).
+# the Aya loader only, the mark patch of r4s-ebpf-datapath D2 and the patch of
+# failure-paths D5 that ends an einat that cannot translate (patches/).
 
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=einat
 PKG_VERSION:=0.2.0
-PKG_RELEASE:=6
+PKG_RELEASE:=7
 
 PKG_SOURCE:=einat-ebpf-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/EHfive/einat-ebpf/tar.gz/refs/tags/v$(PKG_VERSION)?
@@ -39,7 +40,8 @@ define Package/einat
   SUBMENU:=Routing and Redirection
   TITLE:=Endpoint-independent NAT44 in eBPF (full cone)
   URL:=https://github.com/EHfive/einat-ebpf
-  DEPENDS:=@(aarch64||x86_64) $(RUST_PKG_DEPENDS) $(BPF_DEPENDS) +bpftool +kmod-sched-core +kmod-sched-bpf \
+  DEPENDS:=@(aarch64||x86_64) $(RUST_PKG_DEPENDS) $(BPF_DEPENDS) +firewall4 +orbyt-run +bpftool \
+    +kmod-sched-core +kmod-sched-bpf \
     +@KERNEL_DEBUG_FS +@KERNEL_DEBUG_INFO_BTF
 endef
 
@@ -58,8 +60,10 @@ define Build/Compile
 endef
 
 define Package/einat/install
-	$(INSTALL_DIR) $(1)/usr/bin $(1)/etc/config $(1)/etc/init.d $(1)/etc/healthcheck.d
+	$(INSTALL_DIR) $(1)/usr/bin $(1)/usr/libexec $(1)/etc/config $(1)/etc/init.d \
+		$(1)/etc/healthcheck.d
 	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/bin/einat $(1)/usr/bin/
+	$(INSTALL_BIN) ./files/einat-start $(1)/usr/libexec/einat-start
 	$(INSTALL_CONF) ./files/uci-config $(1)/etc/config/einat
 	$(INSTALL_BIN) ./files/init $(1)/etc/init.d/einat
 	$(INSTALL_BIN) ./files/healthcheck $(1)/etc/healthcheck.d/50-einat

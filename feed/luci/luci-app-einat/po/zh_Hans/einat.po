@@ -45,6 +45,10 @@ msgstr "公网端口"
 msgid "Settings"
 msgstr "设置"
 
+#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:41
+msgid "The LAN's IPv4 leaves untranslated until einat attaches, seconds after a start or a redial. If this stays, restart einat."
+msgstr "einat 会在启动或重新拨号后数秒内挂接；在此之前，局域网的 IPv4 流量不经转换就发出。若一直如此，请重启 einat。"
+
 #: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:72
 msgid "The device einat translates on: the PPPoE session's, pppoe-wan."
 msgstr "einat 进行转换的设备：PPPoE 会话的设备 pppoe-wan。"
@@ -54,7 +58,6 @@ msgid "The firewall's masquerade translates instead, and hosts are not reached a
 msgstr "改由防火墙的地址伪装转换，内网主机没有自己可被访问的公网端口。"
 
 #: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:31
-#: applications/luci-app-einat/htdocs/luci-static/resources/view/einat/einat.js:41
 msgid "The firewall's masquerade translates instead."
 msgstr "改由防火墙的地址伪装转换。"
 
