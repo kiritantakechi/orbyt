@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Mon, 28 Sep 2026 23:55:25 +0800
-Subject: [PATCH] rockchip: move_config: take the boot partition first
+Subject: [PATCH] rockchip: move_config: copy the slot's backup, then drop it
 
 The configuration backup of an upgrade waits on the boot partition of
 the system that boots next. With A/B slots that is partition 3 when the
@@ -11,17 +11,23 @@ kernel command line names, by PARTUUID or by device, and sysfs gives its
 number, whatever the partition table. Single-slot images keep using
 partition 1.
 
+mv drops the backup before the copy it made is on the disk, so a power
+cut in between leaves neither. Copy the backup, write the copy out and
+only then drop it. A copy that fails, or one in the RAM overlay that a
+root without a working overlay ends in, leaves the backup for the next
+boot.
+
 Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Inappropriate [Orbyt's A/B slot layout]
 ---
- .../base-files/lib/preinit/79_move_config     | 21 +++++++++++++++++--
- 1 file changed, 19 insertions(+), 2 deletions(-)
+ .../base-files/lib/preinit/79_move_config     | 30 +++++++++++++++++--
+ 1 file changed, 27 insertions(+), 3 deletions(-)
 
 diff --git a/target/linux/rockchip/armv8/base-files/lib/preinit/79_move_config b/target/linux/rockchip/armv8/base-files/lib/preinit/79_move_config
-index 96e636e..d23c531 100644
+index 96e636e..6e74c56 100644
 --- a/target/linux/rockchip/armv8/base-files/lib/preinit/79_move_config
 +++ b/target/linux/rockchip/armv8/base-files/lib/preinit/79_move_config
-@@ -1,9 +1,26 @@
+@@ -1,12 +1,36 @@
  move_config() {
 -	local partdev
 +	local partdev root uevent line rootpart=2
@@ -48,5 +54,16 @@ index 96e636e..d23c531 100644
 +
 +	if export_bootdevice && export_partdevice partdev $((rootpart - 1)); then
  		if mount -o rw,noatime "/dev/$partdev" /mnt; then
++			# The backup goes once its copy is on the disk, so that a power cut
++			# leaves one of the two. It stays for the next boot after a failed
++			# copy, and while the root's overlay is in RAM.
  			if [ -f "/mnt/$BACKUP_FILE" ]; then
- 				mv -f "/mnt/$BACKUP_FILE" /
+-				mv -f "/mnt/$BACKUP_FILE" /
++				if ! cp "/mnt/$BACKUP_FILE" / || ! fsync "/$BACKUP_FILE"; then
++					rm -f "/$BACKUP_FILE"
++				elif ! grep -q "^overlayfs:/tmp/root / " /proc/mounts; then
++					rm "/mnt/$BACKUP_FILE"
++				fi
+ 			fi
+ 			umount /mnt
+ 		fi

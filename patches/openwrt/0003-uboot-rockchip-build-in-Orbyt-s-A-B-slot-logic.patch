@@ -16,14 +16,13 @@ Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Inappropriate [Orbyt's A/B slot layout]
 ---
  package/boot/uboot-rockchip/Makefile | 4 ++++
- package/system/procd/files/procd.sh  | 2 +-
- 2 files changed, 5 insertions(+), 1 deletion(-)
+ 1 file changed, 4 insertions(+)
 
 diff --git a/package/boot/uboot-rockchip/Makefile b/package/boot/uboot-rockchip/Makefile
-index 9509c27..141ebec 100644
+index f1a38a5..05980b6 100644
 --- a/package/boot/uboot-rockchip/Makefile
 +++ b/package/boot/uboot-rockchip/Makefile
-@@ -542,4 +542,8 @@ endef
+@@ -550,4 +550,8 @@ endef
  define Package/u-boot/install/default
  endef
  
@@ -32,16 +31,3 @@ index 9509c27..141ebec 100644
 +include $(TOPDIR)/env/uboot/orbyt-ab.mk
 +
  $(eval $(call BuildPackage/U-Boot))
-diff --git a/package/system/procd/files/procd.sh b/package/system/procd/files/procd.sh
-index 59c841d..b89d69b 100644
---- a/package/system/procd/files/procd.sh
-+++ b/package/system/procd/files/procd.sh
-@@ -370,7 +370,7 @@ _procd_add_mount_trigger() {
- 	_procd_add_array_data "$1"
- 	local action="$2"
- 	local multi=0
--	shift ; shift
-+	shift 2
- 
- 	json_add_array
- 	_procd_add_array_data "if"
