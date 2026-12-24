@@ -15,6 +15,12 @@ source_commit() (
 	printf '%s\n' "${commit}${changes:+-dirty}"
 )
 
+# source_date <repository>: the day of the commit a build ran in, as YYYY-MM-DD in
+# UTC: the same for every board, and for a build of the commit made again.
+source_date() (
+	TZ=UTC0 git -C "$1" log -1 --no-show-signature --date=short-local --format=%cd
+)
+
 # manifest_files_check <manifest.json>: fail unless the manifest lists files, each
 # by a plain path inside its build with its sha256 (release-integrity D2). A
 # plain path has no leading slash, no empty, . or .. component, and nothing but

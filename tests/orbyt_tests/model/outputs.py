@@ -97,6 +97,8 @@ class Manifest(_Record):
     # This repository's commit, -dirty when the checkout differed from
     # it in any file, an untracked one that is not ignored included.
     commit: Annotated[str, Field(pattern=r"^[0-9a-f]{40}(-dirty)?$")]
+    # The day of that commit, in UTC, which a release's tag names.
+    commit_date: Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")]
     openwrt_head: Annotated[str, Field(pattern=r"^[0-9a-f]{40}$")]
     kernel_version: str
     vermagic: str

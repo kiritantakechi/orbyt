@@ -6,12 +6,14 @@ commit, no checkout keeps a credential, and the weekly run builds and
 tests the ubsan profile, keeping nothing.
 """
 
+import json
 import re
 from typing import TYPE_CHECKING
 
 import pytest
 
 from orbyt_tests import spec
+from orbyt_tests.model.github import MAIN, Repository, run_script
 from orbyt_tests.model.repository import TESTS_DIR
 from orbyt_tests.model.workflows import (
     ACTIONS,
@@ -25,6 +27,8 @@ from orbyt_tests.model.workflows import (
 )
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from orbyt_tests.model.data import JSONObject
 
 CAPABILITY = "build/ci"
@@ -53,6 +57,50 @@ PROFILE_VARIABLE = '"$ORBYT_PROFILE"'
 # (clear-structure D1), and the check main's rules require.
 STAGES = ("host", "firmware", "system-test")
 REQUIRED_CHECK = "upgrade-drill"
+# The runs that GitHub cancels for a newer one: a pull request's. Every
+# other run is a group of its own (failure-paths D20).
+BUILD_GROUP = (
+    "build-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}"
+)
+# The number of the run of main that supersedes others.
+RUN = 40
+
+
+def _run(
+    number: int,
+    status: str,
+    *,
+    branch: str = "main",
+    event: str = "push",
+    publish: str | None = None,
+) -> dict[str, object]:
+    """Return a run of the build workflow as GitHub's API lists it.
+
+    ``publish`` is its publish job's status, None before it has one.
+    """
+    jobs = [] if publish is None else [{"id": 1, "name": "publish", "status": publish}]
+    return {
+        "id": 1000 + number,
+        "run_number": number,
+        "status": status,
+        "head_branch": branch,
+        "event": event,
+        "jobs": jobs,
+    }
+
+
+def _still_going(tmp_path: Path, *runs: dict[str, object]) -> list[object]:
+    """Start main's run RUN beside ``runs``; those that go on, by id."""
+    result, _ = run_script(
+        tmp_path,
+        Repository(runs=list(runs)),
+        "runs-cancel.sh",
+        ref=MAIN,
+        GITHUB_RUN_NUMBER=str(RUN),
+    )
+    assert result.returncode == 0, result.stderr
+    left = json.loads((tmp_path / "bin" / "github.json").read_text(encoding="utf-8"))
+    return [run["id"] for run in left["runs"] if run["status"] != "completed"]
 
 
 @spec(
@@ -60,11 +108,44 @@ REQUIRED_CHECK = "upgrade-drill"
     "Workflows cancel only their own superseded runs",
     "Re-run of an older run",
 )
-def test_a_rerun_waits_for_the_newer_run() -> None:
+def test_a_rerun_cancels_no_newer_run(tmp_path: Path) -> None:
     for name in ("build", "ubsan"):
         concurrency = Workflow.load(name).definition["concurrency"]
-        assert concurrency["group"] == f"{name}-${{{{ github.ref }}}}"
         assert concurrency["cancel-in-progress"] == "${{ github.run_attempt == '1' }}"
+    # On a branch, a re-run has its run's number, and cancels by it.
+    newer = _run(RUN + 1, "in_progress")
+    assert _still_going(tmp_path, newer) == [newer["id"]]
+
+
+@spec(
+    CAPABILITY,
+    "Workflows cancel only their own superseded runs",
+    "A run that publishes",
+)
+def test_a_run_that_publishes_goes_on(tmp_path: Path) -> None:
+    build = Workflow.load("build")
+    # GitHub cancels a pull request's runs alone, whatever they do; a
+    # branch's are the first job's to cancel.
+    assert build.definition["concurrency"]["group"] == BUILD_GROUP
+    supersede = build.jobs["supersede"]
+    assert supersede.condition == "github.event_name != 'pull_request'"
+    assert supersede.needs == []
+    assert supersede.commands[-1].endswith(" just runs-cancel")
+    publishes = _run(RUN - 1, "in_progress", publish="in_progress")
+    others = [
+        _run(RUN - 2, "waiting"),
+        _run(RUN - 3, "in_progress"),
+        # Every job done but the last, which waits for its runner.
+        _run(RUN - 4, "in_progress", publish="queued"),
+    ]
+    elsewhere = [
+        _run(RUN - 5, "in_progress", branch="bump/2026-12-14"),
+        _run(RUN - 6, "in_progress", event="pull_request"),
+        _run(RUN, "in_progress"),
+    ]
+    assert _still_going(tmp_path, publishes, *others, *elsewhere) == [
+        run["id"] for run in (publishes, *elsewhere)
+    ]
 
 
 @spec(
@@ -78,7 +159,7 @@ def test_no_workflow_cancels_another() -> None:
         if "workflow_call" in workflow.triggers:
             continue
         group = workflow.definition["concurrency"]["group"]
-        assert group.removesuffix("-${{ github.ref }}") == workflow.name
+        assert group.split("-", 1)[0] == workflow.name
     assert "schedule" in Workflow.load("audit").triggers
     assert "schedule" not in Workflow.load("check").triggers
 

@@ -2,6 +2,8 @@
 # (r4s-build-foundation D11), then sign and release them together
 # (r4s-release-pipeline D2, D3, D5; board-model D9). The large stages are
 # workflows of their own, which ubsan.yml calls as well (clear-structure D1):
+#   supersede:     the older runs of the branch, but one that publishes, are
+#                  cancelled
 #   host:          host.yml: the boards and suites of the run, the tests'
 #                  emulator, and the toolchain every board's build takes
 #   toolchain-publish: on main, a toolchain the registry lacks, attested
@@ -50,10 +52,13 @@ on:
 permissions:
   contents: read
 
-# A new run cancels the older run of its ref; a re-run of an older run waits for
-# the newer one instead of cancelling it (release-integrity D1).
+# A new run of a pull request cancels the older one; a re-run of an older run
+# waits for the newer one instead of cancelling it (release-integrity D1). GitHub
+# would cancel a branch's run the same way in the middle of its publishing, so
+# each has a group of its own, and the job supersede cancels the others
+# (failure-paths D20).
 concurrency:
-  group: build-${{ github.ref }}
+  group: build-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.run_attempt == '1' }}
 
 defaults:
@@ -62,6 +67,28 @@ defaults:
     shell: bash
 
 jobs:
+  # A run waits for its signing's approval for days: the newer run ends it. The
+  # job runs no build code.
+  supersede:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/nix
+
+      - name: Cancel the older runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: nix develop .#quality -c just runs-cancel
+
   host:
     # Not in a bump pull request's run: every job after it is skipped with it.
     if: ${{ !(github.event_name == 'pull_request' && startsWith(github.head_ref, 'bump/')) }}

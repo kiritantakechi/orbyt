@@ -13,9 +13,7 @@ import shutil
 import sys
 from pathlib import Path
 
-
-def _option(args: list[str], name: str) -> str | None:
-    return args[args.index(name) + 1] if name in args else None
+from orbyt_tests.model.command_line import option
 
 
 def artifact(registry: Path, reference: str) -> Path:
@@ -31,7 +29,7 @@ def main(registry: Path, args: list[str]) -> None:
             found = artifact(registry, reference)
             if not found.is_dir():
                 sys.exit(f"Error: {reference}: not found")
-            output = Path(_option(args, "--output") or ".")
+            output = Path(option(args, "--output") or ".")
             for file in found.iterdir():
                 shutil.copy(file, output / file.name)
         case ["manifest", "fetch"]:

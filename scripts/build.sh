@@ -149,8 +149,9 @@ collect() {
 # (release-integrity D2).
 record() {
 	# This repository's commit, -dirty when the checkout differs from it in any
-	# file (source_commit).
+	# file (source_commit), and its day, which a release's tag names.
 	commit=$(source_commit "${REPO_DIR}")
+	commit_date=$(source_date "${REPO_DIR}")
 	lock=$(lock_sha256)
 	patches=$(cat "${REPO_DIR}"/patches/*/*.patch | sha256)
 	openwrt_head=$(git -C "${tree}" rev-parse HEAD)
@@ -191,6 +192,7 @@ record() {
 		--arg upstream_lock_sha256 "${lock}" \
 		--arg patches_sha256 "${patches}" \
 		--arg commit "${commit}" \
+		--arg commit_date "${commit_date}" \
 		--arg openwrt_head "${openwrt_head}" \
 		--arg kernel_version "${kernel_version}" \
 		--arg vermagic "${vermagic}" \

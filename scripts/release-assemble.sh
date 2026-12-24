@@ -12,7 +12,9 @@
 # the notes, the boards and the assets. The images are links to the signed
 # builds' where the file system allows. What the release is, its manifests say,
 # as they were signed (release-chain-hardening D5): a candidate is a
-# pre-release, and the tag is r<date>-<openwrt>-<sequence>. Nothing is assembled
+# pre-release, and the tag is r<date>-<openwrt>-<sequence>, the date being that
+# of the commit built: what the tag says comes from the builds alone, so that a
+# release assembled again keeps its tag (failure-paths D20). Nothing is assembled
 # unless every image and index of a board matches its manifest, and every board
 # was built from the same sources (upstream.lock, patches, upstream commit and
 # this repository's commit) and signed as the same release, so a release never
@@ -104,9 +106,9 @@ built_lock=$(jq -r .upstream_lock_sha256 "${built}")
 [ "${checkout_lock}" = "${built_lock}" ] ||
 	die "${LOCK_FILE} is not the upstream.lock the builds were made from"
 openwrt=$(lock_field openwrt sha)
-today=$(date -u +%Y%m%d)
+date=$(jq -r '.commit_date | gsub("-"; "")' "${built}")
 short=$(printf %.7s "${openwrt}")
-tag="r${today}-${short}-${sequence}"
+tag="r${date}-${short}-${sequence}"
 mkdir -p "${release}"
 for board in ${boards}; do
 	build="${signed}/${board}"

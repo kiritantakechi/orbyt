@@ -196,6 +196,11 @@ cache-room +paths:
 drill-check *results:
     scripts/drill-check.sh "$@"
 
+# Cancel the older runs of this run's branch, but one that publishes (CI only)
+[group('ci')]
+runs-cancel:
+    scripts/runs-cancel.sh
+
 # Delete the caches a run superseded, and on the default branch merged branches' (CI only)
 [group('ci')]
 cache-prune toolchain:

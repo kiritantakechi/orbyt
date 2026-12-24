@@ -35,7 +35,7 @@ FAKE_ORAS = "orbyt_tests.model.fake_oras"
 
 @dataclass(slots=True)
 class Repository:
-    """A repository: its branches, pull requests and caches.
+    """A repository: its branches, runs, caches and releases.
 
     Its default branch is main.
     """
@@ -56,6 +56,10 @@ class Repository:
     # (compared): its status and the files between them.
     changes: dict[str, dict[str, object]] = field(default_factory=dict)
     caches: list[dict[str, object]] = field(default_factory=list)
+    # The build workflow's runs and the releases, as the API lists them;
+    # a run's jobs are in it.
+    runs: list[dict[str, object]] = field(default_factory=list)
+    releases: list[dict[str, object]] = field(default_factory=list)
     # The SHA-256 of each file a run of the build workflow on main
     # attested.
     attested: list[str] = field(default_factory=list)
