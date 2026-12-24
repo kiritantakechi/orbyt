@@ -13,17 +13,16 @@ images and containers.
 
 libocispec moves to the commit crun 1.31 names as its submodule. crun
 now hashes with BLAKE3, and embeds it when no libblake3 is found, as
-here. The update's JSON patch is refreshed on the moved function.
+here.
 
 Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
- utils/crun/Makefile                                    | 10 +++++-----
- ...date-check-the-generated-JSON-before-using-it.patch |  2 +-
- 2 files changed, 6 insertions(+), 6 deletions(-)
+ utils/crun/Makefile | 8 ++++----
+ 1 file changed, 4 insertions(+), 4 deletions(-)
 
 diff --git a/utils/crun/Makefile b/utils/crun/Makefile
-index 62d41fa..abd5d60 100644
+index 8ff34ec..abd5d60 100644
 --- a/utils/crun/Makefile
 +++ b/utils/crun/Makefile
 @@ -1,12 +1,12 @@
@@ -31,9 +30,8 @@ index 62d41fa..abd5d60 100644
  
  PKG_NAME:=crun
 -PKG_VERSION:=1.28
--PKG_RELEASE:=2
 +PKG_VERSION:=1.31
-+PKG_RELEASE:=1
+ PKG_RELEASE:=1
  
  PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
  PKG_SOURCE_URL:=https://codeload.github.com/containers/crun/tar.gz/$(PKG_VERSION)?
@@ -58,16 +56,3 @@ index 62d41fa..abd5d60 100644
    FILE:=libocispec-$(LIBOCISPEC_COMMIT).tar.xz
    SUBDIR:=libocispec
  endef
-diff --git a/utils/crun/patches/100-update-check-the-generated-JSON-before-using-it.patch b/utils/crun/patches/100-update-check-the-generated-JSON-before-using-it.patch
-index 2a68d6c..80d4757 100644
---- a/utils/crun/patches/100-update-check-the-generated-JSON-before-using-it.patch
-+++ b/utils/crun/patches/100-update-check-the-generated-JSON-before-using-it.patch
-@@ -12,7 +12,7 @@ Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
- ---
- --- a/src/libcrun/container.c
- +++ b/src/libcrun/container.c
--@@ -4297,7 +4297,11 @@ libcrun_container_update_from_values (li
-+@@ -4795,7 +4795,11 @@ libcrun_container_update_from_values (li
-  
-    json_gen_map_close (gen);
-  
