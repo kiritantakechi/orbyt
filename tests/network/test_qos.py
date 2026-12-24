@@ -116,9 +116,11 @@ def _shape(router: Router, rate: str) -> None:
 @pytest.fixture
 def fair_rate(online: Online) -> Iterator[Online]:
     """Shape at FAIR_RATE for the test."""
-    _shape(online.router, FAIR_RATE)
-    yield online
-    _shape(online.router, DEFAULT_RATE.lower())
+    try:
+        _shape(online.router, FAIR_RATE)
+        yield online
+    finally:
+        _shape(online.router, DEFAULT_RATE.lower())
 
 
 @spec(CAPABILITY, "Shape upload only", "Inspect queueing disciplines")
