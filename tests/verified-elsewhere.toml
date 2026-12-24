@@ -21,7 +21,7 @@ by = "the host stage restores the toolchain, and firmware builds on it: run 3718
 capability = "build/ci"
 requirement = "Host stage cache keyed on the sources it builds"
 scenario = "Only the packages feed updated"
-by = "tests/unit/test_toolchain_key.py: a change to the packages feed outside lang/golang and lang/rust keeps the key, as one to either moves it"
+by = "tests/unit/test_toolchain_key.py: a change to the packages feed outside lang/golang keeps the key, as one to it moves it"
 
 [[scenario]]
 capability = "build/ci"

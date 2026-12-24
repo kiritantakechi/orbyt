@@ -11,9 +11,7 @@
 #    .github/ci/pins.env names at honk's pinned tag (docs/supply-chain/honk.md);
 #    a source that is a submodule of its package's first, against the commit
 #    that source names; and each package's pnpm, against the packageManager of
-#    the package.json of its first source;
-#  - Rust, which the packages patch rust-update-to-<version> moves, against the
-#    newest release of rust-lang/rust.
+#    the package.json of its first source.
 # A pin is behind when upstream has a newer one; a follower differs when it is
 # not its leader's. GitHub is read over git alone, without a token. A repository
 # that cannot be read is reported as such and fails nothing: the report is read
@@ -230,15 +228,6 @@ pnpm_rows() (
 	done
 )
 
-# rust_rows: the row of the Rust that a patch of the packages feed moves to.
-rust_rows() (
-	for patch in "${root}"/patches/packages/*-rust-update-to-*.patch; do
-		[ -f "${patch}" ] || continue
-		ours=${patch##*-rust-update-to-}
-		compared "Rust (packages ${patch##*/packages/})" rust-lang/rust "${ours%.patch}"
-	done
-)
-
 for makefile in "${root}"/feed/*/*/Makefile; do
 	[ ! -f "${makefile}" ] || github_sources "${makefile}"
 done >"${scratch}/sources"
@@ -250,7 +239,6 @@ done >"${scratch}/sources"
 	printf '| pin | ours | upstream | |\n|---|---|---|---|\n'
 	source_rows
 	pnpm_rows
-	rust_rows
 } >"${scratch}/report"
 
 cat "${scratch}/report"

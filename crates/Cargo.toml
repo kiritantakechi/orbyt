@@ -99,4 +99,4 @@ redundant_pub_crate = "allow"
 broken_intra_doc_links = "deny"
 
 # No [profile.release]: the image's comes from OpenWrt's rust-values.mk
-# (CARGO_PROFILE_RELEASE_*, packages patch 0040), which overrides this file.
+# (CARGO_PROFILE_RELEASE_*, openwrt patch 0074), which overrides this file.

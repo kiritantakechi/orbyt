@@ -37,7 +37,7 @@ TREE_INPUTS = (
     f"{TARGET}/Makefile",
     f"{TARGET}/armv8/target.mk",
 )
-FEED_INPUTS = ("lang/golang/golang/Makefile", "lang/rust/Makefile")
+FEED_INPUTS = ("lang/golang/golang/Makefile",)
 # What it does not: the packages, another target's files, a subtarget's
 # devices, and the rest of the packages feed.
 TREE_ELSEWHERE = (

@@ -11,16 +11,15 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=orbyt-daemons
 PKG_VERSION:=0.1.0
-PKG_RELEASE:=11
+PKG_RELEASE:=12
 
 PKG_MAINTAINER:=Takechi Kiritan <kiritantakechi@gmail.com>
 PKG_LICENSE:=GPL-2.0-only MIT
 
-PKG_BUILD_DEPENDS:=rust/host
 PKG_BUILD_PARALLEL:=1
 # The workspace, which a change of rebuilds the daemons.
 CRATES:=$(CURDIR)/../../../crates
-PKG_FILE_DEPENDS:=$(CRATES)
+PKG_FILE_DEPENDS:=$(CRATES) $(CURDIR)/../../devel/cargo.mk
 
 XTERM_VERSION:=6.0.0
 XTERM_FILE:=xterm-$(XTERM_VERSION).tgz
@@ -28,7 +27,8 @@ XTERM_FIT_VERSION:=0.11.0
 XTERM_FIT_FILE:=addon-fit-$(XTERM_FIT_VERSION).tgz
 
 include $(INCLUDE_DIR)/package.mk
-include $(TOPDIR)/feeds/packages/lang/rust/rust-package.mk
+include $(INCLUDE_DIR)/rust-package.mk
+include ../../devel/cargo.mk
 
 define Download/xterm
   FILE:=$(XTERM_FILE)
@@ -48,7 +48,7 @@ define Package/orbyt-daemons/Default
   SECTION:=utils
   CATEGORY:=Utilities
   URL:=https://github.com/kiritantakechi/orbyt
-  DEPENDS:=$(RUST_ARCH_DEPENDS)
+  DEPENDS:=$(RUST_PKG_DEPENDS)
 endef
 
 define Package/orbyt-terminal

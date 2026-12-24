@@ -39,8 +39,7 @@ just upstream-bump /tmp/pull-request.md
 The lock holds the three upstream repositories alone. Dependabot proposes the flake's inputs, the tests' Python packages and the actions (`.github/dependabot.yml`). The rest are pinned by hand:
 
 - the sources the feed's packages fetch by tag (honk, einat, bpf-linker, doona, sing-box, the zsh plugins) or by commit (the sing-box dashboard and its colour schemes);
-- pnpm (doona's and the sing-box dashboard's Makefiles);
-- Rust (`patches/packages/*-rust-update-to-*.patch`).
+- pnpm (doona's and the sing-box dashboard's Makefiles).
 
 `just pin-audit` reports them against upstream. It prints a Markdown table with ours, upstream's newest tag of the same form (a pre-release only for a pin that is one) and the newer tag's date; a pin to a commit, the dashboard's, is compared with the head of its default branch and that commit's date. A pin that follows another is compared with that one, not with its newest release: doona and bpf-linker with what honk's pinned tag names in `.github/ci/pins.env` (they follow honk, `docs/supply-chain/honk.md`), the dashboard's colour schemes with the commit its submodule names at the dashboard's pin, and each package's pnpm with the `packageManager` of its source's `package.json`. The weekly bump runs it after the bump, with `--into` naming the pull request's text: the report is in the run's summary, and below that text when upstream moved. Moving a pin is a pull request of its own, with the review its supply-chain document asks for.
 

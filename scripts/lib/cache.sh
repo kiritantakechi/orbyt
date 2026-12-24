@@ -20,16 +20,20 @@ ccache_run() (
 	CCACHE_DIR="${tree}/.ccache" "${ccache}" "$@"
 )
 
-# sccache_run <tree> <args>: sccache, on the cache the tree links to, when Rust
-# packages use it (CONFIG_RUST_SCCACHE); nothing when they do not, and a failure
-# when they do and the environment has no sccache.
+# sccache_run <tree> <args>: the sccache that OpenWrt builds (tools/sccache), with
+# the cache the tree links to and the server its Rust builds talk to
+# (include/rust-values.mk), when the configuration selects it
+# (CONFIG_RUST_SCCACHE); nothing when it does not, and a failure when it does and
+# the tree has not built it.
 sccache_run() (
 	require_tree "$1"
 	tree=$1
 	shift
 	grep -qx 'CONFIG_RUST_SCCACHE=y' "${tree}/.config" || exit 0
-	command -v sccache >/dev/null || die "the configuration selects sccache, and the environment has none"
-	SCCACHE_DIR="${tree}/.sccache" sccache "$@"
+	sccache="${tree}/staging_dir/host/bin/sccache"
+	[ -x "${sccache}" ] || die "the configuration selects sccache, and the tree has built none (${sccache})"
+	SCCACHE_DIR="${tree}/.sccache" SCCACHE_CONF="${tree}/.sccache/config" \
+		SCCACHE_SERVER_UDS="${tree}/tmp/sccache.sock" "${sccache}" "$@"
 )
 
 # go_cache_entries <tree>: how many entries Go's build cache holds.
@@ -78,17 +82,17 @@ trim_unused() (
 # compiler_cache_report stops it.
 compiler_cache_start() (
 	require_tree "$1"
-	# A tree that has not built its tools yet has no ccache to zero, and its
-	# first build's report counts what the cache held before as well.
+	# A tree that has not built its tools yet has neither, and its first build's
+	# report counts what ccache's cache held before as well.
 	if [ -x "$1/staging_dir/host/bin/ccache" ]; then
 		ccache_run "$1" --zero-stats >/dev/null
 	fi
-	export SCCACHE_IDLE_TIMEOUT=0
-	# sccache, when selected, is there; a server that was not running fails to
-	# stop, and one that is fails to start.
-	sccache_run "$1" --version >/dev/null
-	sccache_run "$1" --stop-server >/dev/null 2>&1 || true
-	sccache_run "$1" --start-server >/dev/null 2>&1 || true
+	if [ -x "$1/staging_dir/host/bin/sccache" ]; then
+		export SCCACHE_IDLE_TIMEOUT=0
+		# A server that was not running fails to stop, and one that is to start.
+		sccache_run "$1" --stop-server >/dev/null 2>&1 || true
+		sccache_run "$1" --start-server >/dev/null 2>&1 || true
+	fi
 	date +%s
 )
 

@@ -26,21 +26,14 @@ toolchain="staging_dir/${toolchain_dir##*/}"
 # Without its compile stamp, make world rebuilds the toolchain (toolchain-build).
 [ -f "${toolchain}/stamp/.toolchain_compile" ] ||
 	die "the toolchain has no compile stamp; build it with toolchain-build"
-# staging_dir/hostpkg holds the host packages, Go and Rust among them.
-set --
-for path in staging_dir/host staging_dir/hostpkg "${toolchain}" build_dir/host; do
-	if [ -e "${path}" ]; then
-		set -- "$@" "${path}"
-	fi
-done
-[ "$#" -gt 0 ] || die "nothing to pack; build the toolchain first"
-# Of the host packages' build directories, only the stamps that tell make they
-# are built: their empty dot files (.prepared*, .configured, .built*). Rust's
-# build tree alone takes 20 GB, and nothing reads it once Rust is installed.
+# Of the build directories of the host tools and the host packages, only the stamps
+# that tell make they are built: their empty dot files (.prepared*, .configured,
+# .built*). Nothing reads the rest, several GB, once they are installed: Rust and
+# the other tools in staging_dir/host, Go in staging_dir/hostpkg. Nor does
+# anything read cargo's home there, the crates of the tools written in Rust.
 scratch_dir orbyt-toolchain-pack
 stamps="${scratch}/stamps"
-if [ -d build_dir/hostpkg ]; then
-	find build_dir/hostpkg -mindepth 2 -maxdepth 2 -type f -name '.*' -size 0 >"${stamps}"
-fi
-tar -I 'zstd -T0 -3' -cf "${archive}" "$@" -T "${stamps}"
+find build_dir/host build_dir/hostpkg -mindepth 2 -maxdepth 2 -type f -name '.*' -size 0 >"${stamps}"
+tar -I 'zstd -T0 -3' -cf "${archive}" --exclude=staging_dir/hostpkg/cargo \
+	"${toolchain}" staging_dir/host staging_dir/hostpkg -T "${stamps}"
 ls -lh "${archive}"
