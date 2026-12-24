@@ -48,7 +48,7 @@ pub(super) fn check_node(place: &str, raw: RawNode) -> Result<OwnNode, ModelErro
     let link = Link::parse(&link).ok_or_else(|| {
         invalid(
             place,
-            "not a share link (scheme://…, on one line, without ' or \\)",
+            "not a share link (ss://…, vless://… and so on, on one line, without ' or \\)",
         )
     })?;
     Ok(OwnNode {

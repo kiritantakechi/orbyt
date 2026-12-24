@@ -181,7 +181,7 @@ mod tests {
         ui = true
         allowed_hosts = ["proxy.example"]
     "#;
-    const LINKS: &str = "vless://id@hk.example:443?type=xhttp&security=tls#HK xhttp\n\
+    const LINKS: &str = "vless://00000000-0000-4000-8000-000000000001@hk.example:443?type=xhttp&security=tls#HK xhttp\n\
                          trojan://subscription-password@jp.example:443#JP 01\n";
 
     fn shown(status: &Status) -> Value {
@@ -213,7 +213,7 @@ mod tests {
                     "left_out": {
                         "honk": [],
                         "sing-box": [
-                            { "node": "HK xhttp", "reason": "sing-box has no XHTTP transport" }
+                            { "node": "HK xhttp", "reason": "no xhttp transport" }
                         ]
                     }
                 },

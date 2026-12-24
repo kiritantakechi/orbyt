@@ -1,9 +1,15 @@
-//! A link's transport and TLS, as V2Ray and Xray name them.
+//! A link's transport and TLS, as sing-box takes them.
 
 use serde_json::{Value, json};
 
-use super::{Unsupported, lacking, list, one_of};
-use crate::{sing_box::object::Object, uri::Uri, vmess::Payload};
+use super::list;
+use crate::{
+    nodes::{Unsupported, lacking, one_of},
+    reality::Reality,
+    sing_box::object::Object,
+    stream::Stream,
+    text,
+};
 
 /// The uTLS fingerprints sing-box has.
 const FINGERPRINTS: [&str; 15] = [
@@ -24,59 +30,7 @@ const FINGERPRINTS: [&str; 15] = [
     "randomized",
 ];
 
-/// A V2Ray-family link's transport and security, from a URI's query or a
-/// VMess payload: the names are V2Ray's and Xray's.
-#[derive(Debug, Default)]
-pub(super) struct Stream {
-    network: Option<String>,
-    header_type: Option<String>,
-    host: Option<String>,
-    path: Option<String>,
-    service_name: Option<String>,
-    early_data: Option<String>,
-    security: Option<String>,
-    sni: Option<String>,
-    alpn: Option<String>,
-    fingerprint: Option<String>,
-    insecure: bool,
-    public_key: Option<String>,
-    short_id: Option<String>,
-    ech: bool,
-}
-
 impl Stream {
-    /// The stream a URI's query describes.
-    pub(super) fn of(uri: &Uri<'_>) -> Self {
-        let owned = |name: &str| uri.query(name).map(str::to_owned);
-        Self {
-            network: owned("type"),
-            header_type: owned("headerType"),
-            host: owned("host"),
-            path: owned("path"),
-            service_name: owned("serviceName"),
-            early_data: owned("ed"),
-            security: owned("security"),
-            sni: owned("sni").or_else(|| owned("peer")),
-            alpn: owned("alpn"),
-            fingerprint: owned("fp"),
-            insecure: uri.flag("allowInsecure") || uri.flag("insecure"),
-            public_key: owned("pbk"),
-            short_id: owned("sid"),
-            ech: uri.query("ech").is_some(),
-        }
-    }
-
-    /// The stream of a URI whose protocol has TLS alone, neither a transport
-    /// nor REALITY.
-    pub(super) fn tls_of(uri: &Uri<'_>) -> Self {
-        Self {
-            network: None,
-            header_type: None,
-            security: None,
-            ..Self::of(uri)
-        }
-    }
-
     /// `outbound` over the stream's transport and TLS; `security` unless
     /// the stream names one.
     pub(super) fn apply(&self, outbound: Object, security: &str) -> Result<Object, Unsupported> {
@@ -86,7 +40,10 @@ impl Stream {
         let tls = match self.security.as_deref().unwrap_or(security) {
             "" | "none" => None,
             "tls" => Some(self.tls(None)?),
-            "reality" => Some(self.tls(Some(self.reality()?))?),
+            "reality" => {
+                let reality = Reality::parse(self.public_key.as_deref(), self.short_id.as_deref())?;
+                Some(self.tls(Some(reality))?)
+            }
             other => return lacking(format!("security {other}")),
         };
         Ok(outbound
@@ -96,42 +53,56 @@ impl Stream {
 
     fn transport(&self) -> Result<Option<Object>, Unsupported> {
         let host = self.host.as_deref();
-        let path = self.path.as_deref();
-        let transport = match self.network.as_deref().unwrap_or("tcp") {
-            "tcp" | "raw" => {
-                one_of("TCP header", &["none"], self.header_type.as_deref())?;
-                return Ok(None);
+        self.check_header()?;
+        let transport = match self.network.as_str() {
+            "tcp" => return Ok(None),
+            "ws" => self.websocket()?,
+            "grpc" => {
+                let service = self.service_name.as_deref().or(self.path.as_deref());
+                Object::of("grpc").with("service_name", service)
             }
-            "ws" | "websocket" => self.websocket()?,
-            "grpc" | "gun" => {
-                Object::of("grpc").with("service_name", self.service_name.as_deref().or(path))
-            }
-            "http" | "h2" => Object::of("http")
+            "http" => Object::of("http")
                 .with("host", host.map(list))
-                .with("path", path),
+                .with("path", self.path()?.0),
             "httpupgrade" => Object::of("httpupgrade")
                 .with("host", host)
-                .with("path", path),
-            "xhttp" | "splithttp" => return lacking("XHTTP transport"),
-            "kcp" | "mkcp" => return lacking("mKCP transport"),
+                .with("path", self.path()?.0),
             other => return lacking(format!("{other} transport")),
         };
         Ok(Some(transport))
     }
 
-    fn websocket(&self) -> Result<Object, Unsupported> {
-        // Early data in the path, `?ed=2048`, as Xray's links write it, or in
-        // the query.
-        let path = self.path.as_deref().unwrap_or("/");
-        let (path, early_data) = path
-            .split_once("?ed=")
-            .map_or((path, self.early_data.as_deref()), |(path, size)| {
-                (path, Some(size))
-            });
+    /// The path that the transport's requests have, and how much early data
+    /// goes with them, which Xray's links keep in the path's query,
+    /// `?ed=2048`, or in the link's.
+    fn path(&self) -> Result<(Option<&str>, Option<u32>), Unsupported> {
+        let (path, query) = match self.path.as_deref() {
+            Some(path) => {
+                let (path, query) = path.split_once('?').unwrap_or((path, ""));
+                (Some(path), query)
+            }
+            None => (None, ""),
+        };
+        if !path.is_none_or(text::has_whole_escapes) {
+            return Err(Unsupported::Malformed("a path that cannot be read"));
+        }
+        let mut early_data = self.early_data.as_deref();
+        for setting in query.split('&').filter(|setting| !setting.is_empty()) {
+            match setting.strip_prefix("ed=") {
+                Some(size) => early_data = Some(size),
+                // sing-box would ask for a path with a `?` in its name.
+                None => return lacking("path with a query"),
+            }
+        }
         let early_data = early_data
             .map(str::parse::<u32>)
             .transpose()
-            .map_err(|_| Unsupported::Malformed("an early data size that is no number"))?;
+            .map_err(|_| Unsupported::Malformed("an early data size that cannot be read"))?;
+        Ok((path, early_data))
+    }
+
+    fn websocket(&self) -> Result<Object, Unsupported> {
+        let (path, early_data) = self.path()?;
         Ok(Object::of("ws")
             .with("path", path)
             .with(
@@ -145,14 +116,21 @@ impl Stream {
             ))
     }
 
-    /// TLS, with `reality`, REALITY's part of it, or without.
-    fn tls(&self, reality: Option<Object>) -> Result<Object, Unsupported> {
+    /// TLS, REALITY's or not.
+    fn tls(&self, reality: Option<Reality<'_>>) -> Result<Object, Unsupported> {
         // REALITY speaks through uTLS alone: Chrome's unless the link names
         // another.
         let fingerprint = self
             .fingerprint
             .as_deref()
+            .filter(|&fingerprint| fingerprint != "none")
             .or(reality.as_ref().map(|_| "chrome"));
+        let reality = reality.map(|reality| {
+            Object::default()
+                .with("enabled", true)
+                .with("public_key", reality.public_key)
+                .with("short_id", reality.short_id)
+        });
         Ok(Object::default()
             .with("enabled", true)
             .with("server_name", self.sni.as_deref())
@@ -160,39 +138,6 @@ impl Stream {
             .with("alpn", self.alpn.as_deref().map(list))
             .with("utls", fingerprint.map(utls).transpose()?)
             .with("reality", reality))
-    }
-
-    fn reality(&self) -> Result<Object, Unsupported> {
-        let public_key = self
-            .public_key
-            .as_deref()
-            .ok_or(Unsupported::Malformed("REALITY without its public key"))?;
-        Ok(Object::default()
-            .with("enabled", true)
-            .with("public_key", public_key)
-            .with("short_id", self.short_id.as_deref()))
-    }
-}
-
-/// The stream a VMess payload describes.
-impl From<&Payload> for Stream {
-    fn from(payload: &Payload) -> Self {
-        let field = |key: &str| payload.field(key);
-        let network = field("net");
-        // v2rayN keeps the header type in `type`, and gRPC's mode there too.
-        let header_type = field("type").filter(|_| network.as_deref() != Some("grpc"));
-        Self {
-            network,
-            header_type,
-            host: field("host"),
-            path: field("path"),
-            security: field("tls"),
-            sni: field("sni"),
-            alpn: field("alpn"),
-            fingerprint: field("fp"),
-            insecure: field("allowInsecure").is_some_and(|flag| flag == "1" || flag == "true"),
-            ..Self::default()
-        }
     }
 }
 

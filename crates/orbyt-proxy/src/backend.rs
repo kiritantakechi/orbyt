@@ -99,7 +99,53 @@ impl FromStr for Backend {
 
 #[cfg(test)]
 mod tests {
+    use serde::Deserialize;
+
     use super::*;
+    use crate::{
+        link::Link,
+        nodes,
+        testing::{self, DNS},
+    };
+
+    #[derive(Deserialize)]
+    struct Corpus {
+        #[serde(rename = "link")]
+        cases: Vec<Case>,
+    }
+
+    /// A link, and why each backend leaves its node out, if it does.
+    #[derive(Deserialize)]
+    #[serde(rename_all = "kebab-case", deny_unknown_fields)]
+    struct Case {
+        link: String,
+        honk: Option<String>,
+        sing_box: Option<String>,
+    }
+
+    #[test]
+    fn a_node_is_dialed_or_left_out_with_the_reason() {
+        let Corpus { cases } = toml::from_str(include_str!("testing/links.toml")).unwrap();
+        let model = testing::model(DNS);
+        let links = cases.iter().map(|case| case.link.clone()).collect();
+        let nodes = nodes::assemble(&model, &[("corpus", links)]);
+        assert_eq!(nodes.len(), cases.len(), "a link is listed twice");
+        for &backend in Backend::ALL {
+            let left_out = backend.render(&model, &nodes).left_out;
+            for case in &cases {
+                let name = Link::parse(&case.link).unwrap().name();
+                let reason = left_out
+                    .iter()
+                    .find(|left_out| Some(&left_out.node) == name.as_ref())
+                    .map(|left_out| &left_out.reason);
+                let expected = match backend {
+                    Backend::SingBox => &case.sing_box,
+                    Backend::Honk => &case.honk,
+                };
+                assert_eq!(reason, expected.as_ref(), "{backend}: {}", case.link);
+            }
+        }
+    }
 
     #[test]
     fn names_round_trip() {

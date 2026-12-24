@@ -1,22 +1,22 @@
 //! The groups, each with the nodes the engine selected for it.
 
-use super::section::{Section, call, quoted};
+use super::{
+    dialed::Dialed,
+    section::{Section, call, quoted},
+};
 use crate::{
     model::{Group, Target},
-    nodes::{self, Node},
     word::Word,
 };
 
 /// The section of `groups`, whose nodes are among the `dialed` ones.
-pub(super) fn section(groups: &[Group], dialed: &[(&Node, String)]) -> Section {
-    Section::new("group").with_sections(groups.iter().map(|group| {
-        let nodes = dialed.iter().map(|(node, _)| *node);
-        one(group, &nodes::members(group, nodes))
-    }))
+pub(super) fn section(groups: &[Group], dialed: &Dialed<'_>) -> Section {
+    Section::new("group").with_sections(groups.iter().map(|group| one(group, dialed)))
 }
 
-/// One group, with `nodes` its members among the nodes honk dials.
-fn one(group: &Group, nodes: &[&str]) -> Section {
+/// One group, with those of its nodes that are among the `dialed` ones.
+fn one(group: &Group, dialed: &Dialed<'_>) -> Section {
+    let nodes = dialed.members(group);
     let (groups, outbounds): (Vec<&Target>, Vec<&Target>) = group
         .members
         .iter()
@@ -25,18 +25,23 @@ fn one(group: &Group, nodes: &[&str]) -> Section {
         .iter()
         .map(quoted)
         .chain(outbounds.into_iter().map(ToString::to_string));
+    let named = call("name", named);
+    let grouped = call("group", groups.into_iter().map(quoted));
+    // Without a filter a group has every node.
+    let nothing = (named.is_none() && grouped.is_none()).then_some("group()");
     // A default that names no member now, a node of a subscription that
     // dropped it, is left to the policy.
-    let default = group.default.as_ref().filter(|default| {
-        nodes.contains(&default.as_str())
-            || group
-                .members
-                .iter()
-                .any(|member| member.to_string() == **default)
+    let default = group.default.as_deref().and_then(|default| {
+        let is_member = |member: &Target| member.to_string() == default;
+        dialed
+            .name(default)
+            .filter(|name| nodes.contains(name))
+            .or_else(|| group.members.iter().any(is_member).then_some(default))
     });
     Section::new(&group.name)
-        .with("filter", call("name", named))
-        .with("filter", call("group", groups.into_iter().map(quoted)))
+        .with("filter", named)
+        .with("filter", grouped)
+        .with("filter", nothing)
         .with("policy", [group.policy.as_str()])
         .with("tolerance", group.tolerance)
         .with("default", default.map(quoted))
@@ -49,7 +54,10 @@ fn one(group: &Group, nodes: &[&str]) -> Section {
 #[cfg(test)]
 mod tests {
     use super::{super::node, *};
-    use crate::testing::{self, DNS};
+    use crate::{
+        nodes,
+        testing::{self, DNS},
+    };
 
     #[test]
     fn groups_name_their_nodes_one_by_one() {
@@ -67,6 +75,11 @@ mod tests {
             fallback = "direct"
 
             [[group]]
+            name = "jp"
+            nodes = [{{ name = "JP" }}]
+            fallback = "block"
+
+            [[group]]
             name = "proxy"
             members = ["hk", "direct"]
             default = "hk"
@@ -78,7 +91,7 @@ mod tests {
             &[(
                 "a",
                 vec![
-                    "ss://x@1.example:1#HK 01".to_owned(),
+                    "trojan://x@1.example:1#HK 01".to_owned(),
                     "hy2://x@2.example:1#HK 02".to_owned(),
                     "ssr://x#HK 03".to_owned(),
                 ],
@@ -86,13 +99,18 @@ mod tests {
         );
         let (dialed, _) = nodes::dialed(&nodes, |node| node::dialable(&node.link));
         assert_eq!(
-            section(&model.groups, &dialed).unindented(),
+            section(&model.groups, &Dialed::new(&dialed)).unindented(),
             [
                 "hk {",
                 "filter: name('HK 01', 'HK 02')",
                 "policy: urltest",
                 "tolerance: 80",
                 "final: direct",
+                "}",
+                "jp {",
+                "filter: group()",
+                "policy: selector",
+                "final: block",
                 "}",
                 "proxy {",
                 "filter: name(direct)",

@@ -1,5 +1,7 @@
 //! DNS: its servers, and the rules that choose among them.
 
+use std::net::IpAddr;
+
 use serde_json::json;
 
 use super::{object::Object, route::destination, rule_set::RuleSets};
@@ -8,7 +10,7 @@ use crate::{
     word::Word,
 };
 
-/// The DNS server that resolves the outbounds' hosts.
+/// The DNS server that resolves the outbounds' hosts, and the other servers'.
 pub(super) const BOOTSTRAP: &str = "bootstrap";
 
 /// The model's `dns`, its lists noted in `sets`.
@@ -35,7 +37,8 @@ pub(super) fn object(dns: &Dns, general: &General, sets: &mut RuleSets) -> Objec
 
 /// A DNS server of the model as sing-box's typed one. UDP that falls back to
 /// TCP is sing-box's `udp`, which asks again over TCP for an answer too long.
-/// What has no detour goes direct: sing-box refuses `direct` as one.
+/// What has no detour goes direct, to a host that sing-box resolves itself: it
+/// refuses `direct` as a detour, and a name that nothing is said to resolve.
 fn server(server: &Server) -> Object {
     let address = &server.address;
     let kind = if address.scheme == DnsScheme::TcpUdp {
@@ -43,6 +46,7 @@ fn server(server: &Server) -> Object {
     } else {
         address.scheme
     };
+    let is_resolved_here = server.via.group().is_none() && address.host.parse::<IpAddr>().is_err();
     let tls = address
         .tls_server_name
         .as_ref()
@@ -53,6 +57,7 @@ fn server(server: &Server) -> Object {
         .with("server_port", address.port)
         .with("path", address.path.as_deref())
         .with("tls", tls)
+        .with("domain_resolver", is_resolved_here.then_some(BOOTSTRAP))
         .with("detour", server.via.group())
 }
 
@@ -108,6 +113,15 @@ mod tests {
             name = "quad9"
             address = "tls://[2620:fe::fe]:853"
 
+            [[dns.server]]
+            name = "named"
+            address = "https://dns.example/dns-query"
+
+            [[dns.server]]
+            name = "far"
+            address = "tls://dns.example"
+            via = "proxy"
+
             [[dns.rule]]
             type = ["https"]
             to = "reject"
@@ -131,6 +145,11 @@ mod tests {
                         "tls": { "enabled": true, "server_name": "cloudflare-dns.com" },
                     },
                     { "type": "tls", "tag": "quad9", "server": "2620:fe::fe", "server_port": 853 },
+                    {
+                        "type": "https", "tag": "named", "server": "dns.example",
+                        "path": "/dns-query", "domain_resolver": "bootstrap",
+                    },
+                    { "type": "tls", "tag": "far", "server": "dns.example", "detour": "proxy" },
                     { "type": "udp", "tag": "bootstrap", "server": "223.5.5.5", "server_port": 53 },
                 ],
                 "rules": [

@@ -13,15 +13,16 @@ use orbyt_daemon::Base64;
 use crate::{link::Link, model::Subscription, output};
 
 /// The share links a subscription's body lists: one per line, the list
-/// base64-encoded or not. `None` when it lists none, as a body in another
-/// client's format does.
+/// base64-encoded or not. A line that is no text is no link, and costs the
+/// others nothing. `None` when the body lists none, as one in another
+/// client's format does, or one that says why there is no list.
 pub(crate) fn links(body: &[u8]) -> Option<Vec<String>> {
-    let text = std::str::from_utf8(body).ok()?;
-    let text = text.trim_start_matches('\u{feff}').trim();
-    let decoded = Base64::decode_text(text).filter(|decoded| decoded.contains("://"));
-    let list = decoded.as_deref().unwrap_or(text);
+    let body = body.strip_prefix("\u{feff}".as_bytes()).unwrap_or(body);
+    let decoded = str::from_utf8(body).ok().and_then(Base64::decode);
+    let list = decoded.as_deref().unwrap_or(body);
     let links: Vec<String> = list
-        .lines()
+        .split(|&byte| byte == b'\n')
+        .filter_map(|line| str::from_utf8(line).ok())
         .filter_map(Link::parse)
         .map(|link| link.as_str().to_owned())
         .collect();
@@ -175,8 +176,17 @@ mod tests {
     }
 
     #[test]
+    fn line_that_is_no_text_is_passed_over() {
+        let body = [b"ss://x@a.example:1#caf\xe9\r\n", LINKS.as_bytes()].concat();
+        assert_eq!(links(&body), links(LINKS.as_bytes()));
+        let encoded = Base64::encode(&body);
+        assert_eq!(links(encoded.as_bytes()), links(LINKS.as_bytes()));
+    }
+
+    #[test]
     fn other_formats_list_nothing() {
         assert!(links(b"proxies:\n  - {name: a, type: ss}\n").is_none());
+        assert!(links(b"Your plan expired\nhttps://example.com/renew\n").is_none());
         assert!(links(b"").is_none());
         assert!(links(&[0xff, 0xfe]).is_none());
     }

@@ -2,7 +2,10 @@
 //! named one by one; the groups' members among them (proxy-engine D3), and
 //! the ones a backend dials.
 
-use std::{collections::HashSet, fmt};
+use std::{
+    collections::{HashMap, HashSet},
+    fmt,
+};
 
 use serde::Serialize;
 
@@ -27,9 +30,21 @@ pub(crate) struct LeftOut {
     pub(crate) reason: String,
 }
 
-/// The names given already, whatever their case.
+/// Why a backend cannot dial a node.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub(crate) enum Unsupported {
+    /// The link asks for something the backend does not have.
+    #[error("no {0}")]
+    Lacking(String),
+    /// The link lacks a part, or has one that cannot be read.
+    #[error("the link has {0}")]
+    Malformed(&'static str),
+}
+
+/// The names given already, whatever their case, each with the last number
+/// that told a node of the name from the one before.
 #[derive(Debug)]
-struct Taken(HashSet<String>);
+struct Taken(HashMap<String, u32>);
 
 /// The nodes of `model` and of `cached`, each subscription's links by its
 /// name, in the model's order: the model's own first. A link listed already
@@ -95,9 +110,9 @@ pub(crate) fn members<'a>(
 
 /// The nodes of `nodes` a backend dials, each with what `dial` makes of it
 /// for the backend's configuration, and the others, with `dial`'s reason.
-pub(crate) fn dialed<T, E: fmt::Display>(
+pub(crate) fn dialed<T>(
     nodes: &[Node],
-    dial: impl Fn(&Node) -> Result<T, E>,
+    dial: impl Fn(&Node) -> Result<T, Unsupported>,
 ) -> (Vec<(&Node, T)>, Vec<LeftOut>) {
     let mut dialed = Vec::with_capacity(nodes.len());
     let mut left_out = Vec::new();
@@ -113,6 +128,24 @@ pub(crate) fn dialed<T, E: fmt::Display>(
     (dialed, left_out)
 }
 
+/// Something a link asks for that the backend does not have.
+pub(crate) fn lacking<T>(feature: impl Into<String>) -> Result<T, Unsupported> {
+    Err(Unsupported::Lacking(feature.into()))
+}
+
+/// `value`, when there is one: one of `known`, or else a `feature` the
+/// backend does not have.
+pub(crate) fn one_of<'a>(
+    feature: &str,
+    known: &[&str],
+    value: Option<&'a str>,
+) -> Result<Option<&'a str>, Unsupported> {
+    match value {
+        Some(value) if !known.contains(&value) => lacking(format!("{feature} {value}")),
+        value => Ok(value),
+    }
+}
+
 impl fmt::Display for LeftOut {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "{} ({})", self.node, self.reason)
@@ -121,18 +154,27 @@ impl fmt::Display for LeftOut {
 
 impl Taken {
     fn new<'a>(names: impl Iterator<Item = &'a str>) -> Self {
-        Self(names.map(str::to_ascii_lowercase).collect())
+        Self(names.map(|name| (name.to_ascii_lowercase(), 1)).collect())
     }
 
     /// `name`, or the first of `name 2`, `name 3` and so on that is free,
     /// which is taken from now on.
     fn claim(&mut self, name: &str) -> String {
-        let mut free = name.to_owned();
-        let mut count = 1_u32;
-        while !self.0.insert(free.to_ascii_lowercase()) {
-            count += 1;
-            free = format!("{name} {count}");
-        }
+        let Self(taken) = self;
+        let key = name.to_ascii_lowercase();
+        let Some(mut number) = taken.get(&key).copied() else {
+            taken.insert(key, 1);
+            return name.to_owned();
+        };
+        let free = loop {
+            number += 1;
+            let free = format!("{name} {number}");
+            if !taken.contains_key(&free.to_ascii_lowercase()) {
+                break free;
+            }
+        };
+        taken.insert(key, number);
+        taken.insert(free.to_ascii_lowercase(), 1);
         free
     }
 }
@@ -252,7 +294,7 @@ mod tests {
             node.link
                 .strip_prefix("ss://")
                 .map(str::to_owned)
-                .ok_or("only Shadowsocks here")
+                .ok_or_else(|| Unsupported::Lacking("protocol but one".to_owned()))
         });
         let made: Vec<_> = dialed
             .iter()
@@ -263,8 +305,8 @@ mod tests {
         assert_eq!(
             reasons,
             [
-                "US-ISP-01 (only Shadowsocks here)",
-                "HK 01 (only Shadowsocks here)"
+                "US-ISP-01 (no protocol but one)",
+                "HK 01 (no protocol but one)"
             ]
         );
     }

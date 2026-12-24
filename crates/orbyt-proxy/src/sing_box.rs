@@ -120,7 +120,7 @@ mod tests {
             left_out,
             [LeftOut {
                 node: "b".to_owned(),
-                reason: "sing-box does not dial juicity://".to_owned()
+                reason: "no juicity:// links".to_owned()
             }]
         );
     }

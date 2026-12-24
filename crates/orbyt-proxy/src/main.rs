@@ -26,8 +26,11 @@ mod model;
 mod net;
 mod nodes;
 mod output;
+mod reality;
+mod shadowsocks;
 mod sing_box;
 mod status;
+mod stream;
 mod subscription;
 #[cfg(test)]
 mod testing;

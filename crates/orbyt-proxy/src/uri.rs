@@ -4,6 +4,9 @@ use orbyt_daemon::Base64;
 
 use crate::text;
 
+/// The settings that say whether the server's certificate goes unchecked.
+pub(crate) const INSECURE: [&str; 3] = ["allowInsecure", "allow_insecure", "insecure"];
+
 /// A share link, split into its parts. The parts are as written but for the
 /// scheme, lowercased, the host, without an IPv6 address's brackets, the
 /// query's names and values and the fragment, decoded.
@@ -16,6 +19,8 @@ pub(crate) struct Uri<'a> {
     host: &'a str,
     port: Option<&'a str>,
     path: &'a str,
+    /// The query as written.
+    settings: &'a str,
     query: Vec<(String, String)>,
     fragment: Option<String>,
 }
@@ -27,7 +32,7 @@ impl<'a> Uri<'a> {
         let (rest, fragment) = rest
             .split_once('#')
             .map_or((rest, None), |(rest, fragment)| (rest, Some(fragment)));
-        let (body, query) = rest.split_once('?').unwrap_or((rest, ""));
+        let (body, settings) = rest.split_once('?').unwrap_or((rest, ""));
         // The user information may hold a `/`, as Shadowsocks' base64 does:
         // the path starts after the host.
         let (user, rest) = body
@@ -45,7 +50,7 @@ impl<'a> Uri<'a> {
                 .rsplit_once(':')
                 .map_or((server, None), |(host, port)| (host, Some(port))),
         };
-        let query = query
+        let query = settings
             .split('&')
             .filter(|pair| !pair.is_empty())
             .map(|pair| {
@@ -58,8 +63,9 @@ impl<'a> Uri<'a> {
             body,
             user,
             host,
-            port,
+            port: port.filter(|port| !port.is_empty()),
             path,
+            settings,
             query,
             fragment: fragment.map(percent_decode),
         })
@@ -70,8 +76,13 @@ impl<'a> Uri<'a> {
         &self.scheme
     }
 
-    /// The body, all before the query, of a link that is base64 as a whole,
-    /// decoded; `None` when it is not.
+    /// The body: all between `://` and the query.
+    pub(crate) const fn body(&self) -> &'a str {
+        self.body
+    }
+
+    /// The body of a link that is base64 as a whole, decoded; `None` when it
+    /// is not.
     pub(crate) fn encoded_body(&self) -> Option<String> {
         Base64::decode_text(self.body)
     }
@@ -123,11 +134,21 @@ impl<'a> Uri<'a> {
             .filter(|value| !value.is_empty())
     }
 
+    /// The query's settings, `name=value`, as written, in order.
+    pub(crate) fn settings(&self) -> impl Iterator<Item = &'a str> {
+        self.settings.split('&')
+    }
+
     /// The query's names and values, decoded, in order.
     pub(crate) fn pairs(&self) -> impl Iterator<Item = (&str, &str)> {
         self.query
             .iter()
             .map(|(name, value)| (name.as_str(), value.as_str()))
+    }
+
+    /// Whether the link leaves the server's certificate unchecked.
+    pub(crate) fn is_insecure(&self) -> bool {
+        INSECURE.iter().any(|name| self.flag(name))
     }
 
     /// Whether the query's `name` says yes: `1` or `true`.
@@ -154,13 +175,12 @@ fn percent_decode(text: &str) -> String {
     let mut decoded = Vec::with_capacity(bytes.len());
     let mut index = 0;
     while let Some(&byte) = bytes.get(index) {
-        let escaped = (byte == b'%')
-            .then(|| bytes.get(index + 1..index + 3))
-            .flatten()
-            .and_then(|hex| std::str::from_utf8(hex).ok())
-            .and_then(|hex| u8::from_str_radix(hex, 16).ok());
-        if let Some(value) = escaped {
-            decoded.push(value);
+        let escaped = match bytes.get(index..index + 3) {
+            Some(&[b'%', high, low]) => digit(high).zip(digit(low)),
+            _ => None,
+        };
+        if let Some((high, low)) = escaped {
+            decoded.push((high << 4) | low);
             index += 3;
         } else {
             decoded.push(byte);
@@ -168,6 +188,27 @@ fn percent_decode(text: &str) -> String {
         }
     }
     String::from_utf8_lossy(&decoded).into_owned()
+}
+
+/// `text` with every byte escaped as `%XX` but those that mean themselves
+/// anywhere in a URI: letters, digits and `-._~`.
+pub(crate) fn percent_encode(text: &str) -> String {
+    text.bytes()
+        .map(|byte| {
+            if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+                char::from(byte).to_string()
+            } else {
+                format!("%{byte:02X}")
+            }
+        })
+        .collect()
+}
+
+/// The value of a hexadecimal digit.
+fn digit(byte: u8) -> Option<u8> {
+    char::from(byte)
+        .to_digit(16)
+        .and_then(|value| u8::try_from(value).ok())
 }
 
 #[cfg(test)]
@@ -251,6 +292,7 @@ mod tests {
     fn escapes_are_decoded() {
         assert_eq!(percent_decode("%E9%A6%99%E6%B8%AF%2001"), "香港 01");
         assert_eq!(percent_decode("100%"), "100%");
-        assert_eq!(percent_decode("%zz+"), "%zz+");
+        assert_eq!(percent_decode("%zz%+5"), "%zz%+5");
+        assert_eq!(percent_encode("p:w@香-1"), "p%3Aw%40%E9%A6%99-1");
     }
 }

@@ -2,10 +2,37 @@
 //! whether a backend dials the node, and the name the link gives itself.
 //! The rest of a link is the backend's to read.
 
-use crate::{text, uri::Uri, vmess::Payload};
+use crate::{uri::Uri, vmess::Payload};
 
-/// A share link: `scheme://…` on one line, without the quote and backslash
-/// a backend's quoted strings stop at or escape with.
+/// The schemes of share links: the ones a backend dials, and others that
+/// clients share, whose nodes are named among those left out. Any other
+/// scheme's is an address, not a node.
+const SCHEMES: [&str; 20] = [
+    "ss",
+    "ssr",
+    "vmess",
+    "vless",
+    "trojan",
+    "trojan-go",
+    "anytls",
+    "hysteria2",
+    "hy2",
+    "hysteria",
+    "tuic",
+    "juicity",
+    "socks",
+    "socks5",
+    "socks4",
+    "socks4a",
+    "wireguard",
+    "wg",
+    "naive+https",
+    "snell",
+];
+
+/// A share link: `scheme://…` on one line, of a scheme that links have,
+/// without the quote and backslash a backend's quoted strings stop at or
+/// escape with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Link<'a> {
     text: &'a str,
@@ -17,8 +44,9 @@ impl<'a> Link<'a> {
     pub(crate) fn parse(text: &'a str) -> Option<Self> {
         let text = text.trim();
         let (scheme, _) = text.split_once("://")?;
-        let is_link = scheme.starts_with(|character: char| character.is_ascii_alphabetic())
-            && text::is_made_of(scheme, "+-.")
+        let is_link = SCHEMES
+            .iter()
+            .any(|known| known.eq_ignore_ascii_case(scheme))
             && !text.contains(|character: char| {
                 character.is_control() || character == '\'' || character == '\\'
             });
@@ -119,11 +147,11 @@ mod tests {
     }
 
     #[test]
-    fn links_a_backend_cannot_quote_are_refused() {
+    fn addresses_and_links_a_backend_cannot_quote_are_refused() {
         for text in [
             "not a link",
             "://host",
-            "1ss://host",
+            "https://example.com/renew",
             "ss://it's",
             "ss://a\\b",
             "ss://a\nb",
@@ -134,8 +162,8 @@ mod tests {
 
     #[test]
     fn scheme_and_text_are_kept() {
-        let link = Link::parse("  hysteria2://pw@h.example:443#x \n").unwrap();
-        assert_eq!(link.scheme(), "hysteria2");
-        assert_eq!(link.as_str(), "hysteria2://pw@h.example:443#x");
+        let link = Link::parse("  Hysteria2://pw@h.example:443#x \n").unwrap();
+        assert_eq!(link.scheme(), "Hysteria2");
+        assert_eq!(link.as_str(), "Hysteria2://pw@h.example:443#x");
     }
 }

@@ -72,6 +72,13 @@ pub(super) fn check(
         Ok(target)
     };
     let members = each(members, |member| another("members", &member))?;
+    let mut named = HashSet::new();
+    if let Some(twice) = members.iter().find(|member| !named.insert(*member)) {
+        return Err(invalid(
+            &place("members"),
+            format_args!("{:?} is named twice", twice.to_string()),
+        ));
+    }
     let fallback = fallback
         .map(|fallback| another("fallback", &fallback))
         .transpose()?;
@@ -203,6 +210,10 @@ mod tests {
                 "none of its members",
             ),
             (
+                "[[group]]\nname = \"g\"\nmembers = [\"direct\", \"direct\"]\n",
+                "members: \"direct\" is named twice",
+            ),
+            (
                 "[[group]]\nname = \"g\"\nnodes = [{ from = [\"x\"] }]\n",
                 "no subscription, nor own",
             ),
@@ -257,6 +268,10 @@ mod tests {
             (
                 "[[group]]\nname = \"g\"\ntolerance = 50\n",
                 "tolerance: goes with urltest",
+            ),
+            (
+                "[[group]]\nname = \"g\"\npolicy = \"urltest\"\ntolerance = 70000\n",
+                "0.toml is no part of a model",
             ),
         ]);
     }
