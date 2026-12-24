@@ -1,0 +1,88 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Thu, 24 Dec 2026 12:00:00 +0800
+Subject: [PATCH] miniupnpd: remove only the lease of the port itself
+
+miniupnpd drops from its lease file every mapping whose external port
+starts with the digits of the one it removes or renews: with TCP 4000
+renewed, TCP 40000 to 40009 are no longer in the file, and gone at the
+daemon's next start, which each reload of the firewall brings.
+
+Carry the miniupnpd patch that compares the whole port, for IPv6
+pinholes too. miniupnpd's master has the IPv4 half, as part of commit
+671e5c0a81d8.
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ net/miniupnpd/Makefile                        |  2 +-
+ ...ve-only-the-lease-of-the-port-itself.patch | 47 +++++++++++++++++++
+ 2 files changed, 48 insertions(+), 1 deletion(-)
+ create mode 100644 net/miniupnpd/patches/101-remove-only-the-lease-of-the-port-itself.patch
+
+diff --git a/net/miniupnpd/Makefile b/net/miniupnpd/Makefile
+index 505d3da..47bf104 100644
+--- a/net/miniupnpd/Makefile
++++ b/net/miniupnpd/Makefile
+@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=miniupnpd
+ PKG_VERSION:=2.3.11
+-PKG_RELEASE:=5
++PKG_RELEASE:=6
+ 
+ PKG_SOURCE_URL:=https://github.com/miniupnp/miniupnp/releases/download/miniupnpd_$(subst .,_,$(PKG_VERSION))
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+diff --git a/net/miniupnpd/patches/101-remove-only-the-lease-of-the-port-itself.patch b/net/miniupnpd/patches/101-remove-only-the-lease-of-the-port-itself.patch
+new file mode 100644
+index 0000000..7066aa2
+--- /dev/null
++++ b/net/miniupnpd/patches/101-remove-only-the-lease-of-the-port-itself.patch
+@@ -0,0 +1,47 @@
++From: Takechi Kiritan <kiritantakechi@gmail.com>
++Date: Thu, 24 Dec 2026 12:00:00 +0800
++Subject: [PATCH] miniupnpd: remove only the lease of the port itself
++
++lease_file_remove() drops every line that starts with the protocol and
++the port, with nothing after the port: removing or renewing TCP 4000
++also dropped the leases of TCP 40000 to 40009, whose mappings were gone
++at the next start. lease_file6_remove() has the same fault, and cuts the
++prefix off at 31 characters, within most IPv6 addresses, so that it
++dropped the leases of every port of the host and of its neighbours.
++
++Match up to the separator after the port, and give the prefix the space
++of the longest address.
++
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
++---
++--- a/upnppinhole.c
+++++ b/upnppinhole.c
++@@ -262,7 +262,7 @@ lease_file6_remove(const char * int_clie
++ 	FILE* fd, *fdt;
++ 	int tmp, uid_tmp;
++ 	char buf[512], buf2[512];
++-	char str[32];
+++	char str[64];
++ 	char tmpfilename[128];
++ 	char *p, *p2;
++ 	int str_size, buf_size;
++@@ -282,7 +282,7 @@ lease_file6_remove(const char * int_clie
++ 		return 0;
++ 	}
++ 
++-	snprintf( str, sizeof(str), "%s;%s;%u", proto_itoa(proto), int_client, int_port);
+++	snprintf( str, sizeof(str), "%s;%s;%u;", proto_itoa(proto), int_client, int_port);
++ 	str_size = strlen(str);
++ 
++ 	tmp = mkstemp(tmpfilename);
++--- a/upnpredirect.c
+++++ b/upnpredirect.c
++@@ -119,7 +119,7 @@ lease_file_remove(unsigned short eport,
++ 		return 0;
++ 	}
++ 
++-	snprintf( str, sizeof(str), "%s:%u", proto_itoa(proto), eport);
+++	snprintf( str, sizeof(str), "%s:%u:", proto_itoa(proto), eport);
++ 	str_size = strlen(str);
++ 
++ 	tmp = mkstemp(tmpfilename);
