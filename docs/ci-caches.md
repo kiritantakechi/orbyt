@@ -5,7 +5,7 @@ What a run builds once is kept for the runs after it: the toolchain, the sources
 | Cache | Key | Saved by |
 |---|---|---|
 | The toolchain's archive | `just toolchain-key` | `host`, always: the run's firmware jobs need it |
-| The sources (`dl/`) | `just download-key` | a firmware job whose download step got every source |
+| The sources (`dl/`) | `just download-key` | a firmware job whose build passed, and with it fetched every source |
 | A stage's compiler cache | `just compiler-cache-key` | `host` when it built, and each board's firmware job |
 | The emulator's QEMU and Pebble | `just emulator-key` | `host`, when their inputs changed |
 | The tests' Python environment | the lock and the Python version | any job whose restore missed |
@@ -35,6 +35,10 @@ A host stage whose cache lacks its key takes the archive from there, and so does
 
 The tags are never pruned: each is a key, about 0.6 GB, which no run asks for again once its inputs change. Should an archive have to go, delete its version in the package's settings (the repository's Packages, `toolchain`); a run then builds that key anew and main's publishes it again. `ORBYT_REGISTRY` names another registry host for a trial, such as a local one (`localhost:5000`).
 
+## The sources
+
+The download directory holds what OpenWrt's `make download` gets, a package's archives and git checkouts, and what a package's own build fetches: crates, Go modules and npm packages, each checked against its lockfile. Its key covers every file of this repository that names one (`scripts/download-key.sh`): `upstream.lock`, whose trees name their packages' sources, the patches to them and the feed's own, which move a source or a lockfile, the feed's makefiles, and `crates/Cargo.lock`. A cache under a key is never written again, so only a build that passed, and so fetched everything, saves one. After a build that failed, the next starts from the newest cache of another key.
+
 ## The compiler caches
 
 Each stage keeps one compiler cache, `$ORBYT_WORKDIR/compiler-cache` with ccache's, Go's and sccache's entries, keyed by the stage (`host`, or the board, whose packages no other board's build compiles alike), then the hash of `config/ccache.conf`'s settings, which can decide whether a ccache entry can hit, then the run ID (`scripts/compiler-cache-key.sh`); the file's comments set nothing and stay out of the key. Go's and sccache's entries name their compiler themselves.
@@ -57,7 +61,7 @@ The total cache quota for a GitHub repository is 10 GB.
 
 One set of caches takes about 8 GB of it with two boards: the toolchain archive 0.6 GB (Go and Rust included), each board's compiler cache 2 GB, the host stage's 0.6 GB, and the download cache 2.7 GB.
 
-Each run saves a new compiler cache per board, and one for the host stage when it builds (their keys include the run ID), and a new download cache or toolchain whenever their inputs change (a feed's Makefile, the toolchain's key). Beyond the quota GitHub evicts the least recently used cache: the firmware jobs restore the toolchain last, so that a download cache or compiler cache the run supersedes goes before it, and the `caches` job keeps one set per ref, the current toolchain, the newest download cache, the newest emulator and the newest compiler cache of each stage. A branch's run with toolchain inputs of its own saves another toolchain, which can evict main's within hours: main's runs also keep each toolchain in the registry.
+Each run saves a new compiler cache per board, and one for the host stage when it builds (their keys include the run ID), and a new download cache or toolchain whenever their inputs change: `upstream.lock` and what else names a source (below), and the toolchain's key. Beyond the quota GitHub evicts the least recently used cache: the firmware jobs restore the toolchain last, so that a download cache or compiler cache the run supersedes goes before it, and the `caches` job keeps one set per ref, the current toolchain, the newest download cache, the newest emulator and the newest compiler cache of each stage. A branch's run with toolchain inputs of its own saves another toolchain, which can evict main's within hours: main's runs also keep each toolchain in the registry.
 
 GitHub lets a branch restore the default branch's caches but not the reverse, so a branch's own new caches, past the quota, would evict main's. A run off the default branch therefore saves a compiler or download cache only while the caches present, its own older ones included, and that cache's size on disk stay within the quota (`just cache-room`, before each save, build-integrity D5), and each firmware job asks once for its download and compiler caches together, counted for every board's job (`ORBYT_CACHE_SAVERS`), as the boards' jobs ask while none has saved yet (release-integrity D6). It always saves the toolchain, which its firmware jobs need. A run on main always saves, and its `caches` job then deletes every cache of a branch merged into main, or deleted, and of a pull request that is closed. A branch is merged when the compare API finds it behind main or identical to it, or when a merged pull request's head is the branch's head: a rebase or squash merge, as this repository's pull requests are merged, writes new commits on main and leaves the branch diverged from it. Caches go by id or by ref, never by key alone: a branch's cache can share its key with one of main's.
 

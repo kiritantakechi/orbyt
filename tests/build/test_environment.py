@@ -26,7 +26,6 @@ SOURCE_ENTRY_POINTS = (
     "fetch",
     "patch",
     "config",
-    "download",
     "build",
     "toolchain-build",
 )

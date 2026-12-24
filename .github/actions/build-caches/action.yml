@@ -14,7 +14,7 @@ inputs:
     description: Save the caches instead of restoring them.
     default: "false"
   downloads:
-    description: Save the download cache too, which holds every source of a board's build.
+    description: Save the download cache too, which a build that passed has filled.
     default: "false"
   savers:
     description: How many jobs save caches like these at the same time.

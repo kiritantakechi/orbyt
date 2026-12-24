@@ -31,11 +31,6 @@ patch:
 config board profile="dev":
     scripts/config.sh "$@"
 
-# Download every source the configured tree's build needs
-[group('build')]
-download:
-    scripts/download.sh
-
 # Print every board's id (boards/*.json), or check the named ones, as a JSON list
 [group('build')]
 boards *ids:
