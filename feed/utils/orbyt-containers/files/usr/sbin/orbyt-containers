@@ -1,21 +1,31 @@
 #!/bin/sh
 # orbyt-containers: run the Pods declared on the data disk (r4s-services D4).
-# Usage: orbyt-containers apply|abandon
+# Usage: orbyt-containers apply|serve|abandon
 # Each /mnt/data/containers/pods/<name>.yaml is a Kubernetes Pod named <name>;
 # <name>.options next to it, if any, holds more options of podman kube play, such
 # as --ip for a fixed address (docs/services.md). A declaration that changed since
-# it was last applied is played again (podman kube play --replace); an unchanged
-# one only has its Pod started. Every Pod joins podman's own network, podman
-# (bridge podman0: the fw4 zone podman, which the proxy serves), not the network
-# kube play would make for Pods. A Pod that does not come up keeps no other from
-# coming up; apply fails at the end, naming each such Pod (device-integrity D4).
+# its Pod was made is played again (podman kube play --replace), once the images it
+# lacks are here: the Pod it replaces runs until then, and stays if one cannot be
+# had. An unchanged one only has its Pod started, and a Pod no longer declared goes.
+# Every Pod joins podman's own network, podman (bridge podman0: the fw4 zone podman,
+# which the proxy serves), not the network kube play would make for Pods. A Pod that
+# does not come up keeps no other from coming up (device-integrity D4): apply, a
+# push's and the page's, then fails, naming each such Pod; serve, the service's,
+# tries those again.
 set -eu
 # shellcheck source=feed/utils/orbyt-data/files/lib/functions/orbyt-data.sh
 . /lib/functions/orbyt-data.sh
 
 PODS="${ORBYT_DATA}/containers/pods"
-# The hash of each declaration as last applied, on the data disk with its Pods.
+# A file for each Pod made, on the data disk with it: the hash of the declaration
+# it was made from, or nothing while it is being replaced (failure-paths D13).
 APPLIED="${ORBYT_DATA}/containers/applied"
+# Held by the one run that changes the Pods; the web interface looks at it.
+LOCK=/var/lock/orbyt-containers.lock
+# Seconds serve waits before it tries again what did not come up: at first, twice
+# as long each time, and at the most.
+FIRST_PAUSE=60
+LAST_PAUSE=3600
 
 # The cgroup podman puts every container and its conmon in.
 CGROUP=/sys/fs/cgroup/libpod_parent
@@ -25,10 +35,32 @@ die() {
 	exit 1
 }
 
-# up <name>: bring the Pod <name> up, played again only if its declaration
-# changed since it was last applied, and recorded as applied only once it
-# played. Its status is its last command's: the caller tests it, so set -e does
-# not hold inside.
+# locked <function> [argument]...: run it while no other run changes the Pods. What
+# it starts has no part in the lock, which a container's conmon would hold on.
+locked() {
+	exec 9>"${LOCK}"
+	flock 9
+	"$@" 9>&-
+	exec 9>&-
+}
+
+# known: the names of the Pods declared, and of those made of a declaration.
+known() {
+	for path in "${PODS}"/*.yaml "${APPLIED}"/*; do
+		[ -e "${path}" ] || continue
+		name=${path##*/}
+		printf '%s\n' "${name%.yaml}"
+	done | sort -u
+}
+
+# images <name>: the images the declaration of the Pod <name> names, each on a line
+# of its own.
+images() {
+	sed -n "s/^[[:space:]-]*image:[[:space:]]*[\"']\{0,1\}\([^\"'[:space:]]*\).*/\1/p" "${PODS}/$1.yaml"
+}
+
+# up <name>: bring the Pod <name> up, as its declaration is now. Its status is its
+# last command's: the caller tests it, so set -e does not hold inside.
 up() {
 	options=
 	[ ! -e "${PODS}/$1.options" ] || options=$(cat "${PODS}/$1.options")
@@ -37,37 +69,77 @@ up() {
 	applied=$(cat "${APPLIED}/$1" 2>/dev/null || true)
 	if [ "${applied}" = "${hash}" ] && podman pod exists "$1"; then
 		podman pod start "$1" >/dev/null
-	else
-		# shellcheck disable=SC2086 # the options are separate words
-		podman kube play --replace --network=podman ${options} \
-			"${PODS}/$1.yaml" >/dev/null &&
-			echo "${hash}" >"${APPLIED}/$1"
+		return
 	fi
+	images=$(images "$1")
+	# shellcheck disable=SC2086 # the images and the options are separate words
+	{ [ -z "${images}" ] || podman pull --quiet --policy=missing ${images} >/dev/null; } &&
+		true >"${APPLIED}/$1" &&
+		podman kube play --replace --network=podman ${options} "${PODS}/$1.yaml" >/dev/null &&
+		echo "${hash}" >"${APPLIED}/$1"
 }
 
-# apply: bring every declared Pod up; fail at the end, naming each Pod that did
-# not come up. The declarations are on the data disk: without it, fail at once.
-apply() {
+# remove <name>: remove the Pod <name>, whose declaration is gone.
+remove() {
+	podman pod rm --force --ignore "$1" >/dev/null && rm -f "${APPLIED}/$1"
+}
+
+# bring <name>...: bring each Pod up, or remove it once it is no longer declared,
+# and set left to those that are not as declared.
+bring() {
+	left=
+	for name in "$@"; do
+		if [ -e "${PODS}/${name}.yaml" ]; then
+			step=up did="is up" failed="did not come up"
+		else
+			step=remove did="is gone" failed="did not go"
+		fi
+		if "${step}" "${name}"; then
+			echo "orbyt-containers: ${name} ${did}"
+		else
+			echo "orbyt-containers: ${name} ${failed}" >&2
+			left="${left} ${name}"
+		fi
+	done
+	[ -z "${left}" ] || echo "orbyt-containers: not as declared:${left}" >&2
+}
+
+# bring_all: bring every Pod the data disk knows of (bring); fail without the disk.
+bring_all() {
 	# shellcheck disable=SC2310 # a predicate: its status is its answer
 	orbyt_data_mounted || die "the data disk is not mounted"
 	mkdir -p "${APPLIED}"
-	down=
-	for declaration in "${PODS}"/*.yaml; do
-		[ -e "${declaration}" ] || continue
-		name=${declaration##*/}
-		name=${name%.yaml}
-		# shellcheck disable=SC2310 # up reports its own failure
-		if up "${name}"; then
-			echo "orbyt-containers: ${name} is up"
-		else
-			echo "orbyt-containers: ${name} did not come up" >&2
-			down="${down} ${name}"
-		fi
+	names=$(known)
+	# shellcheck disable=SC2086 # the names are separate words
+	locked bring ${names}
+}
+
+# apply: the Pods as they are declared; fail if one is not.
+apply() {
+	bring_all
+	[ -z "${left}" ]
+}
+
+# serve: the Pods as they are declared, and those that are not tried again until
+# they are: one yet to be made needs the WAN, the clock and the proxy for its images,
+# which may all come up after the disk. The others are left alone, one that somebody
+# stopped among them. Told to end, it ends between two of podman's commands: one
+# cut short leaves behind what fails the Pod's next start (abandon).
+serve() {
+	trap exit TERM
+	bring_all
+	pause=${FIRST_PAUSE}
+	while [ -n "${left}" ]; do
+		# A trap waits for a command, but ends a wait.
+		sleep "${pause}" &
+		wait "$!"
+		# shellcheck disable=SC2310 # a predicate: its status is its answer
+		orbyt_data_mounted || return 0
+		# shellcheck disable=SC2086 # the names are separate words
+		locked bring ${left}
+		pause=$((pause * 2))
+		[ "${pause}" -le "${LAST_PAUSE}" ] || pause=${LAST_PAUSE}
 	done
-	[ -z "${down}" ] || {
-		echo "orbyt-containers: not up:${down}" >&2
-		return 1
-	}
 }
 
 # abandon: end whatever podman runs and forget it, as a power cut does. It is for
@@ -78,7 +150,7 @@ apply() {
 abandon() {
 	# The commands first, since they start what the rest ends, with whatever
 	# they had not put in the cgroup yet.
-	for pid in $(pgrep -f '/orbyt-containers apply'); do
+	for pid in $(pgrep -f '/orbyt-containers (apply|serve)'); do
 		kill -KILL "${pid}" || true
 	done
 	killall -q -KILL podman conmon crun netavark aardvark-dns || true
@@ -96,6 +168,7 @@ abandon() {
 
 case "${1:-}" in
 	apply) apply ;;
+	serve) serve ;;
 	abandon) abandon ;;
-	*) die "usage: orbyt-containers apply|abandon" ;;
+	*) die "usage: orbyt-containers apply|serve|abandon" ;;
 esac

@@ -102,7 +102,7 @@ NOT_KILLED = frozendict(
             "its clients connect to the bus once: killed, rpcd's and dnsmasq's"
             " objects stay off it until they restart"
         ),
-        "orbyt-containers/instance1": "the Pods' apply, which ends once applied",
+        "orbyt-containers/serve": "the Pods' start, which ends once all are up",
         "orbyt-healthcheck/instance1": "the trial's health check, which ends decided",
         "orbyt-sync/instance1": "the sync of the releases, which ends synced",
         "orbyt-trial/instance1": "the trial's deadline, which ends with the trial",

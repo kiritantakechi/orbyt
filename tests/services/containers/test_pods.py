@@ -197,6 +197,25 @@ def test_unchanged_declaration_is_not_rebuilt(pod: Online) -> None:
 
 @spec(
     CAPABILITY,
+    "Containers stopped with their service",
+    "Stopped as it starts the containers",
+)
+def test_a_stop_leaves_no_pod_the_service_was_starting(pod: Online) -> None:
+    router = pod.router
+    app.wait_running(router)
+    router.run(
+        f"{app.SERVICE} restart && {app.SERVICE} stop", timeout=app.START_TIMEOUT
+    )
+    try:
+        assert not router.pids("orbyt-containers")
+        assert app.running(router) is None
+    finally:
+        router.run(f"{app.SERVICE} start")
+    app.wait_running(router)
+
+
+@spec(
+    CAPABILITY,
     "Containers declared on the data disk and started on boot",
     "A declaration that cannot start",
 )

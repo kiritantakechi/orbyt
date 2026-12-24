@@ -298,3 +298,25 @@ capability = "network/proxy-engine"
 requirement = "Groups select their nodes by name"
 scenario = "A group of one region's nodes"
 by = "crates/orbyt-proxy/src/nodes.rs filters_select_by_source_and_name: of two subscriptions' nodes, the group hk (HK|香港, excluding 过期) takes 香港 01 alone, and us-isp its own node US-ISP-01, then subscription b's US Residential by (?i)residential; own_nodes_come_first_then_each_subscription and names_are_sanitized_and_kept_apart_from_groups cover the order and the names"
+
+# services/containers: the Pods' program runs whole against a stand-in of the
+# router (tests/orbyt_tests/model/fake_router.py), in `just unit-test` and CI's
+# check job.
+
+[[scenario]]
+capability = "services/containers"
+requirement = "Containers declared on the data disk and started on boot"
+scenario = "An image that comes later"
+by = "tests/unit/test_containers.py test_a_pod_that_did_not_come_up_is_tried_again: the service's run pulls again until it gets the image, plays that Pod, and starts the other once"
+
+[[scenario]]
+capability = "services/containers"
+requirement = "A Pod replaced once its images are there"
+scenario = "A new image that cannot be had"
+by = "tests/unit/test_containers.py test_a_pod_runs_on_while_its_new_image_cannot_be_had: the pull fails, nothing is played, and the run fails naming the Pod"
+
+[[scenario]]
+capability = "services/containers"
+requirement = "A Pod replaced once its images are there"
+scenario = "A Pod half made"
+by = "tests/unit/test_containers.py test_a_pod_half_made_is_made_again: a declaration podman cannot play leaves its Pod empty, and the earlier one, back in its place, is played anew"

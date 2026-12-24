@@ -1,0 +1,22 @@
+#!/bin/sh
+# podman: a Pod is a file of its declaration, empty while it has its infra
+# container alone. A broken image is neither pulled nor run.
+echo "podman $*" >>"${ROUTER:?}/calls"
+for name; do :; done
+case "$1 $2" in
+	pull*)
+		[ ! -e "${ROUTER}/offline" ] || exit 125
+		case "$*" in *broken*) exit 125 ;; *) ;; esac
+		;;
+	"pod exists") [ -e "${ROUTER}/pods/${name}" ] ;;
+	"pod inspect") [ ! -e "${ROUTER}/pods/${name}" ] || echo Running ;;
+	"pod rm") rm -f "${ROUTER}/pods/${name}" ;;
+	"kube play")
+		hold
+		pod=${name##*/}
+		pod=${ROUTER}/pods/${pod%.yaml}
+		: >"${pod}"
+		! grep -q broken "${name}" && cp "${name}" "${pod}"
+		;;
+	*) ;;
+esac
