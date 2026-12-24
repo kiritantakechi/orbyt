@@ -8,7 +8,7 @@ set -eu
 . "$(dirname -- "$0")/lib/core.sh"
 use quality
 
-CHECKS='shfmt shellcheck nixfmt actionlint zizmor editorconfig-checker gitleaks marks forbidden-patterns skeleton modules order board-schema ucode ruff-format ruff-check ty tach eslint rustfmt clippy spec-coverage openspec'
+CHECKS='shfmt shellcheck nixfmt actionlint zizmor editorconfig-checker gitleaks marks forbidden-patterns skeleton modules order paths board-schema ucode ruff-format ruff-check ty tach eslint rustfmt clippy spec-coverage openspec'
 checks=$(chosen check "${CHECKS}" "$@")
 
 quality_prelude "$@"
@@ -98,6 +98,7 @@ skip() {
 	check skeleton harness code-check skeleton
 	check modules harness code-check modules
 	check order harness code-check order
+	check paths harness code-check paths
 	check board-schema harness code-check board-schema
 	# The device's ucode, compiled as the router compiles it.
 	if command -v ucode >/dev/null 2>&1; then

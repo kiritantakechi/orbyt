@@ -19,6 +19,7 @@ The "Check name" column in the table below uses the names that `scripts/check.sh
 | Script skeleton, and one-to-one naming between scripts and just recipes; a comment naming every shell function; an init script's opening (see Device code) | `skeleton` | — |
 | Shell library: every script and module loads the modules whose functions it calls, and every library function has a caller | `modules` | — |
 | A module's functions in order: each defined before the first function that calls it, in the tests' Python and in the scripts and modules (see Order and naming in a module) | `order` | — |
+| Files of the repository that the README, `docs/`, the specs and `tests/verified-elsewhere.toml` name: each is there; an upstream's file they name is listed in the check | `paths` | — |
 | Packet marks of the configuration templates against `config/marks.tsv` | `marks` | — |
 | Board descriptions against their schema (`boards/*.json`) | `board-schema` | — |
 | Python format (`tests/`) | `ruff-format` | `ruff format` |
@@ -32,7 +33,7 @@ The "Check name" column in the table below uses the names that `scripts/check.sh
 | Spec-to-test structure: markers point to existing scenarios, one test per scenario, directory rules (r4s-build-foundation D13) | `spec-coverage` | — |
 | Specs and changes: OpenSpec's strict validation, and the lifecycle actions of `openspec/config.yaml` | `openspec` | — |
 
-The repository's own checks, `forbidden-patterns`, `skeleton`, `modules`, `order`, `board-schema` and `ucode`, are one command of the test harness's, `code-check <name>`, with a module for each in `tests/orbyt_tests/model/checks`, whose docstring says what it holds the code to; a new one is a module there and a line in its table.
+The repository's own checks, `forbidden-patterns`, `skeleton`, `modules`, `order`, `paths`, `board-schema` and `ucode`, are one command of the test harness's, `code-check <name>`, with a module for each in `tests/orbyt_tests/model/checks`, whose docstring says what it holds the code to; a new one is a module there and a line in its table.
 
 Files exempt from these rules, listed once, in `repo_files` (`scripts/lib/quality.sh`), from which every check takes its files: `patches/` and `docs/upstream/` (upstream patches are kept verbatim), and `.agents/` and `.claude/` (tool-generated: OpenSpec's skills, which `.claude/skills` links to). editorconfig-checker also leaves out the lock files, which their tools write. OpenWrt package `Makefile`s, and the `.mk` files they include, mix tabs and two spaces by upstream convention, so their indent style is not checked.
 

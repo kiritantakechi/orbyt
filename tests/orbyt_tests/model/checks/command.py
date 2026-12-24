@@ -13,6 +13,7 @@ from orbyt_tests.model.checks import (
     forbidden,
     modules,
     order,
+    paths,
     skeleton,
     ucode,
 )
@@ -26,6 +27,7 @@ CHECKS: frozendict[str, Callable[[], list[str]]] = frozendict(
         "forbidden-patterns": forbidden.problems,
         "modules": modules.problems,
         "order": order.problems,
+        "paths": paths.problems,
         "skeleton": skeleton.problems,
         "ucode": ucode.problems,
     }

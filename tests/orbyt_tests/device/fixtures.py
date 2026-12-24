@@ -8,14 +8,20 @@ would still hold the old one), and neither does a USB disk (its raw
 image takes no snapshot). So a module that goes online
 (r4s-ebpf-datapath D11) or plugs in the data disk (r4s-services D10)
 takes the router from its snapshot once, as ``module_router``, and keeps
-it for all of its tests; a test puts back what it changed. At the end of
-the module the disks come out and the router returns to its snapshot.
+it for the tests that use it, which run after the module's others; a
+test puts back what it changed. At the end of the module the disks come
+out and the router returns to its snapshot.
 
 In a ubsan build (toolchain-o3 D5), the kernel log is read for traps
 before the snapshot erases it: after the boot, after every test that
 used the router, and when a module ends.
+
+A test must pass whatever ran before it in its module (test-hygiene D4):
+``--reversed`` runs each module's tests last first, where one that needs
+another before it fails.
 """
 
+import itertools
 import subprocess
 from typing import TYPE_CHECKING, cast
 
@@ -35,13 +41,52 @@ from orbyt_tests.device.ubsan import Functions, Traps, report
 from orbyt_tests.model.poll import until
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator, Sequence
     from pathlib import Path
 
     from labgrid import Target
 
     from orbyt_tests.model.keys import Keys
     from orbyt_tests.sandbox.net import Network
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    """Add the option that turns each module's tests around."""
+    parser.addoption(
+        "--reversed", action="store_true", help="run each module's tests last first"
+    )
+
+
+def in_order[Test](
+    tests: Sequence[Test], *, keeps: Callable[[Test], bool], turned: bool
+) -> list[Test]:
+    """Return a module's ``tests`` in the order they run.
+
+    Those that keep the router come after the others, which may reset
+    it: none may once the module keeps it (claim).
+    """
+    return sorted(reversed(tests) if turned else tests, key=keeps)
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_collection_modifyitems(
+    config: pytest.Config, items: list[pytest.Item]
+) -> None:
+    """Put a module's tests that keep the router after its others.
+
+    ``--reversed`` turns each module's tests around first.
+    """
+    turned = bool(config.getoption("reversed"))
+    modules = itertools.groupby(items, key=lambda item: item.path)
+    items[:] = [
+        item
+        for tests in [list(tests) for _, tests in modules]
+        for item in in_order(
+            tests,
+            keeps=lambda item: "module_router" in getattr(item, "fixturenames", ()),
+            turned=turned,
+        )
+    ]
 
 
 @pytest.fixture(scope="session")
@@ -186,8 +231,8 @@ def claim(router: Router) -> None:
     """
     if router.holder is not None:
         msg = (
-            f"{router.holder} keeps the router for its fixtures; a test that resets it"
-            " must come before the module's first test that uses them"
+            f"{router.holder} keeps the router for its fixtures: a test that uses"
+            " them cannot reset it"
         )
         pytest.fail(msg)
 
@@ -199,8 +244,8 @@ def router(booted_router: Router, ubsan_traps: Traps | None) -> Iterator[Router]
     The emulator returns to that state.
 
     In a ubsan build, a trap during the test fails it, read from the
-    kernel log and the console's record (Traps). A module that keeps the
-    router may not use this after its first test that does (claim).
+    kernel log and the console's record (Traps). A test of a router that
+    its module keeps cannot use this (claim).
     """
     claim(booted_router)
     yield booted_router

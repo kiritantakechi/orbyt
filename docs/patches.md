@@ -72,7 +72,7 @@ Why it matters here: honk's veths and podman's bridge must be bound within the t
 
 What the patch does: `set_interface_core` waits for a NIC's IRQ only on that NIC's own event. Any other net event still sets the affinity of every NIC whose IRQ is listed already, and skips the others without waiting. A NIC's driver may request its IRQ only when the NIC is brought up, as r8169 and stmmac do, so the IRQ can appear after the NIC's own event stopped waiting: the next net device to appear then sets it, as before the patch.
 
-Verification log: 2026-09-29, a bridge created after dae is bound within the spec's 60 seconds (`tests/network/test_transparent_proxy.py`).
+Verification log: 2026-09-29, a bridge created after dae is bound within the spec's 60 seconds (`tests/network/transparent_proxy/test_honk.py`).
 
 2026-10-05: the script run with stand-ins for `/proc/interrupts` and `/proc/irq` (the emulator's virtio IRQs never match): a bridge's event set eth0, whose IRQ was listed, and skipped eth1, whose IRQ was not, at once; the next event set both. On the devices, the IRQs of the NICs are not checked by a test.
 
@@ -86,9 +86,9 @@ Why it matters here: the persistent log is `/mnt/data/logs/messages`, on the dat
 
 What the patch does: the log file is left out whenever a mount point that holds it is not mounted (`procd_mountpoints_ready`, patch 0035: of mount points within one another, every one counts, where the old check took any); its mount trigger starts it once the mount point is mounted, as at boot. The triggers are set before the service looks (`procd_set_triggers`, patch 0078), so a disk mounted between the look and the start's end is not missed. `PKG_RELEASE` goes to 4.
 
-Verification log: 2026-09-29, in the emulator the log service restarted while the data disk is absent writes nothing to the SD card, and starts writing to the disk when it is plugged in (`tests/storage/test_data_disk.py`). 2026-12-24, with procd and ubusd built for the host and the init script under busybox: with the disk mounted right after the look, the script as it was started no reader until the next mount; as the patch has it, the reader runs.
+Verification log: 2026-09-29, in the emulator the log service restarted while the data disk is absent writes nothing to the SD card, and starts writing to the disk when it is plugged in (`tests/storage/data_disk/test_disk.py`). 2026-12-24, with procd and ubusd built for the host and the init script under busybox: with the disk mounted right after the look, the script as it was started no reader until the next mount; as the patch has it, the reader runs.
 
-2026-10-05, without `boot()`: `tests/storage/test_data_disk.py` passes on both boards' `-O3` builds.
+2026-10-05, without `boot()`: `tests/storage/data_disk/test_disk.py` passes on both boards' `-O3` builds.
 
 ### qosify: an interface on a replaced device
 
@@ -463,7 +463,7 @@ Patch: `patches/openwrt/0046-build-add-TARGET_DISABLED_SERVICES-to-disable-servi
 
 Problem: `prepare_rootfs` enables every init script of the image except those its third argument names. The image builder passes `DISABLED_SERVICES` there; a build from source passes nothing. A package cannot ship its service disabled itself either: its `postinst` runs before `default_postinst` enables its init scripts.
 
-Why it matters here: honk must not run before a configuration is pushed (its built-in DNS upstream would answer the LAN), and its start-at-boot switch is its rc.d link, as the proxy's page sets it. With honk disabled in the image and its rc.d links kept through upgrades (`files/lib/upgrade/keep.d/orbyt-config`), a new router starts without it and an upgraded one as it was. A uci-defaults script that disabled it would run again at every firmware upgrade.
+Why it matters here: honk must not run before a configuration is pushed (its built-in DNS upstream would answer the LAN), and its start-at-boot switch is its rc.d link, as the proxy's page sets it. With honk disabled in the image and its rc.d links kept through upgrades (`files/lib/upgrade/keep.d/orbyt`), a new router starts without it and an upgraded one as it was. A uci-defaults script that disabled it would run again at every firmware upgrade.
 
 What the patch does: `TARGET_DISABLED_SERVICES` in "Target Images", passed to `prepare_rootfs` wherever a build from source prepares a root filesystem (`package/Makefile`, `include/image.mk`). The rootfs cache key reads `.config`, so a changed list builds the root filesystem anew.
 
@@ -847,7 +847,7 @@ What the patch does: `smb_add_share` leaves a share out unless every fstab mount
 
 How this project uses it: the share `shares` lies on the data disk, whose fstab entry exists from the first boot (r4s-services D2).
 
-Verification log: 2026-09-29, in the emulator ksmbd stays down without the data disk and starts when it is plugged in (`tests/storage/test_data_disk.py`, `tests/services/test_file_sharing.py`). With patches 0035 and 0036, the data disk removed while the service runs stops it, port 445 included, and its return brings the shares back (the file-sharing test "Data disk removed while sharing", both boards). The file-sharing tests "Data disk removed while an unmount script runs" and "Share within a disk within another" check a reload asked for while the unmount waits and the nested mount points (device-integrity D7).
+Verification log: 2026-09-29, in the emulator ksmbd stays down without the data disk and starts when it is plugged in (`tests/services/file_sharing/test_shares.py`). With patches 0035 and 0036, the data disk removed while the service runs stops it, port 445 included, and its return brings the shares back (the file-sharing test "Data disk removed while sharing", both boards). The file-sharing tests "Data disk removed while an unmount script runs" and "Share within a disk within another" check a reload asked for while the unmount waits and the nested mount points (device-integrity D7).
 
 ### bash: six places of undefined behavior
 
@@ -1161,7 +1161,7 @@ Patch: `patches/packages/0053-libcap-ng-update-to-0.9.6.patch`, for openwrt/pack
 
 Problem: openwrt/packages, at its pin of 2026-12-07, builds libcap-ng 0.8.4, of 2023-12; upstream's release is 0.9.6. Since 0.8.4 the library keeps the existing securebits in `capng_lock()`, uses V3 file capabilities correctly, and changes the supplementary groups in `capng_change_id()` correctly and thread-safely, after a review of every function for correctness (0.9.2).
 
-Why it matters here: miniupnpd drops its capabilities with it (services/port-mapping).
+Why it matters here: miniupnpd drops its capabilities with it (network/port-mapping).
 
 What the patch does: `PKG_VERSION` and `PKG_HASH` of 0.9.6; `PKG_RELEASE` goes to 1. The releases are tags on GitHub, which the source is now: the tag's archive has no configure script, which autoreconf makes as before, and no NEWS, which automake requires, so preparing the source adds it, as the project's `autogen.sh` does. The new cap-audit utility is off by default and stays off.
 
@@ -1295,7 +1295,7 @@ Patch: `patches/luci/0003-luci-app-cloudflared-show-the-system-log-s-lines.patch
 
 Problem: the log page reads `/var/log/cloudflared.log` whole through rpcd's file read at each poll and parses each line as JSON. rpcd reads no file beyond 256 KiB, and cloudflared never rotates the file: once it has grown past that, the page shows only its error, and with no `logfile` configured it never shows anything.
 
-Why it matters here: the image's connector writes no log file (`patches/packages/0026`), and services/cloudflare-tunnel requires the connector's log in the web interface (cloudflare-tunnel D5).
+Why it matters here: the image's connector writes no log file (packages patch 0026), and services/cloudflare-tunnel requires the connector's log in the web interface (cloudflare-tunnel D5).
 
 What the patch does: the page is LuCI's own view of a service's lines in the system log (`tools.views.LogreadBox`), as luci-app-acme's log page is, with that view's filters in place of the page's own; the ACL reads the log in place of the file.
 

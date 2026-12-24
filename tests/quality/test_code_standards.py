@@ -432,6 +432,29 @@ def test_a_helper_below_its_caller_fails(repo: Path) -> None:
     ), result.stderr
 
 
+@spec(
+    CAPABILITY,
+    "Documents name files that exist",
+    "A document that names a file that is gone",
+)
+def test_a_document_that_names_a_file_that_is_gone_fails(repo: Path) -> None:
+    readme = repo / "README.md"
+    line = len(readme.read_text(encoding="utf-8").splitlines()) + 1
+    with readme.open("a", encoding="utf-8") as document:
+        document.write(
+            "`tests/unit/test_split.py`, `unit/test_specs.py`, `split.yml`,"
+            " `boards/<id>.json` and `scripts/{fetch,patch}.sh`.\n"
+        )
+    result = _run(repo, "check.sh", "paths")
+    assert result.returncode != 0
+    assert "FAIL  paths" in result.stdout
+    reported = [name for name in result.stderr.splitlines() if "README.md" in name]
+    assert reported == [
+        f"error: README.md:{line}: {path} is not in the repository"
+        for path in ("tests/unit/test_split.py", "split.yml")
+    ]
+
+
 @spec(CAPABILITY, "Layered test harness", "Harness module imports from a higher layer")
 def test_an_import_from_a_higher_layer_fails(repo: Path) -> None:
     # A module of the model layer that reaches up to the device layer.

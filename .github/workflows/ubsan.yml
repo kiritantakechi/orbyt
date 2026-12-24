@@ -5,6 +5,8 @@
 # builds are no release, so nothing is signed, drilled or published, its
 # instrumented objects enter no cache, and no check of its bears the name main's
 # rules require. The toolchain is ci's, under the same key (config/profiles).
+# Its suites run each module's tests last first, build.yml's first to last: a
+# test that needs another before it fails in one of the two (test-hygiene D4).
 name: ubsan
 
 on:
@@ -51,4 +53,5 @@ jobs:
       profile: ubsan
       boards: ${{ needs.host.outputs.boards }}
       suites: ${{ needs.host.outputs.suites }}
+      reversed: true
       emulator: ${{ needs.host.outputs.emulator }}

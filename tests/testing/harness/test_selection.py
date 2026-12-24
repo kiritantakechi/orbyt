@@ -1,9 +1,12 @@
-"""testing/harness: which tests run where, by what each needs."""
+"""testing/harness: which tests run where, and in which order."""
 
 import re
 import sys
 
+import pytest
+
 from orbyt_tests import spec
+from orbyt_tests.device.fixtures import in_order
 from orbyt_tests.model import process
 from orbyt_tests.model.repository import REPO_DIR, TESTS_DIR
 from orbyt_tests.model.workflows import Workflow
@@ -33,8 +36,11 @@ NEEDS_BUILD = ("emulation", "test_environment", "build_tree")
 COLLECT = ("-p", "no:cacheprovider")
 
 
-def _collected(*args: str) -> set[str]:
-    """Return the tests pytest collects from tests/ with ``args``."""
+def _collected(*args: str) -> list[str]:
+    """Return the tests pytest collects from tests/ with ``args``.
+
+    They are in the order it runs them.
+    """
     result = process.run(
         sys.executable,
         "-m",
@@ -45,7 +51,7 @@ def _collected(*args: str) -> set[str]:
         *args,
         cwd=TESTS_DIR,
     )
-    return {line for line in result.splitlines() if "::" in line}
+    return [line for line in result.splitlines() if "::" in line]
 
 
 @spec(
@@ -62,9 +68,43 @@ def test_the_check_workflow_runs_the_unit_tests_that_need_no_build() -> None:
         r"^DESELECTED='([^']*)'$", UNIT_TEST.read_text(encoding="utf-8"), re.MULTILINE
     )
     assert selection == " and ".join(f"not {mark}" for mark in NEEDS_BUILD)
-    early = _collected("unit", "-m", selection)
+    early = set(_collected("unit", "-m", selection))
     assert early
-    assert not early & _collected("unit", "-m", " or ".join(NEEDS_BUILD))
+    assert early.isdisjoint(_collected("unit", "-m", " or ".join(NEEDS_BUILD)))
     # A module whose fixtures read a build's emulator files is marked by
     # them, with no mark of its own.
-    assert _collected("unit/test_releases.py") <= _collected("unit", "-m", "emulation")
+    emulated = _collected("unit", "-m", "emulation")
+    assert set(_collected("unit/test_releases.py")) <= set(emulated)
+
+
+@spec(CAPABILITY, "Tests independent of their order", "The weekly run's order")
+def test_the_weekly_run_turns_each_module_around() -> None:
+    tests = {
+        name: Workflow.load(name).jobs["system-test"] for name in ("build", "ubsan")
+    }
+    assert "reversed" not in tests["build"].definition["with"]
+    assert tests["ubsan"].definition["with"]["reversed"] is True
+    suite = Workflow.load("system-test").jobs["system-test"].step("System tests")
+    assert "${{ inputs.reversed && '--reversed' || '' }}" in suite["run"]
+    # The WAN's first two tests reset the router, which none may once
+    # the rest keep it.
+    nat = _collected("network/test_nat.py")
+    wan = _collected("network/test_wan.py")
+    assert _collected("network/test_nat.py", "network/test_wan.py", "--reversed") == [
+        *nat[::-1],
+        *wan[1::-1],
+        *wan[:1:-1],
+    ]
+
+
+@spec(
+    CAPABILITY,
+    "Tests independent of their order",
+    "A test that resets the router, behind one that keeps it",
+)
+@pytest.mark.parametrize(
+    ("turned", "order"), [(False, "bdAC"), (True, "dbCA")], ids=["build", "weekly"]
+)
+def test_the_tests_that_keep_the_router_come_last(*, turned: bool, order: str) -> None:
+    # A capital keeps the router.
+    assert "".join(in_order("AbCd", keeps=str.isupper, turned=turned)) == order

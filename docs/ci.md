@@ -44,7 +44,7 @@ A bump branch's own run, which each push to it starts, decides its pull request.
 
 `build.yml` runs for a change of code, and for one of a document that a system test reads (`docs/patches.md`, `docs/services.md`); `tests/build/ci/test_workflows.py` holds the list to the tests. A new push to a pull request cancels its older run, and a new push to main or a bump branch the branch's older runs, one that waits for its signing to be approved among them: `supersede` does it and not the workflow's `concurrency`, which would cut a publish off too. A run that publishes goes on to its end. A re-run of an older run cancels none that is newer, and then neither prunes caches nor publishes: its branch has moved past it. A branch moved by documentation alone, which starts no run, leaves its last run current.
 
-`ubsan.yml` calls the first three stages with the `ubsan` profile and nothing after them: its builds are no release, its instrumented objects enter no cache, and none of its checks bears a name main's rules require.
+`ubsan.yml` calls the first three stages with the `ubsan` profile and nothing after them: its builds are no release, its instrumented objects enter no cache, and none of its checks bears a name main's rules require. Its suites run each module's tests last to first, `build.yml`'s first to last: a test that needs another before it fails in one of the two (test-hygiene D4).
 
 ## The suites
 

@@ -307,7 +307,10 @@ def test_the_weekly_run_builds_and_tests_the_ubsan_profile() -> None:
         stage, own = ubsan.jobs[name].definition, build.jobs[name].definition
         assert stage["uses"] == own["uses"] == f"./.github/workflows/{name}.yml"
         assert own["with"]["profile"] == "ci"
-        assert stage["with"] == own["with"] | {"profile": "ubsan"}, name
+        given = own["with"] | {"profile": "ubsan"}
+        if name == "system-test":
+            given["reversed"] = True
+        assert stage["with"] == given, name
     # Every step of theirs that builds or tests a profile names the
     # run's, and so does what one hands to the next.
     named = {
