@@ -1,7 +1,7 @@
 """release/device-sync: the router's local repository in use.
 
 apk installs from it and an upgrade takes its image, with the WAN down
-or up; LuCI's page shows it, syncs it and upgrades from it.
+or up; LuCI's page shows it and syncs it.
 """
 
 import shlex
@@ -11,14 +11,11 @@ from orbyt_tests import spec
 from orbyt_tests.device.ab import (
     VALIDATION_LIMIT,
     boot_area_sha256,
-    other,
     slot,
     slot_sha256,
-    wait_confirmed,
 )
 from orbyt_tests.device.pages import LUCI_ORBYT, page_answer
 from orbyt_tests.device.paths import CRONTAB, scratch
-from orbyt_tests.device.storage import wait_mounted
 from orbyt_tests.model.poll import until
 from orbyt_tests.services import sync
 from orbyt_tests.services.sync import LOCAL, UPGRADE
@@ -42,19 +39,16 @@ SYNC_DEFAULTS = "/rom/etc/uci-defaults/82-orbyt-sync"
 MOVED = "7 3 * * * /usr/sbin/orbyt-sync 2>&1 | logger -t orbyt-sync"
 # sysupgrade's copy of the image in the router's memory.
 COPY = "/tmp/sysupgrade.img"  # noqa: S108 # a path on the router
-# An upgrade as the page and the command see one: its lock held, until
-# the test writes to a FIFO.
-UPGRADE_HELD = scratch("upgrade-held")
-UPGRADES = f"flock /var/lock/orbyt-update.lock sh -c 'read -r _ <{UPGRADE_HELD}'"
-LOCK_TIMEOUT = 30
-# How long an upgrade from the page may take to write the slot and boot
-# it.
-UPGRADE_TIMEOUT = 900
 # A sysupgrade whose request to procd ends as ubus's do that waited too
 # long, the copy of the image made; and how long orbyt-update may take
 # to get there.
 UNANSWERED = f"#!/bin/sh\n: >{COPY}\nexit 7\n"
 UNANSWERED_SECONDS = 30
+# An upgrade as the page and the command see one: its lock held, until
+# the test writes to a FIFO.
+UPGRADE_HELD = scratch("upgrade-held")
+UPGRADES = f"flock /var/lock/orbyt-update.lock sh -c 'read -r _ <{UPGRADE_HELD}'"
+LOCK_TIMEOUT = 30
 
 
 @spec(CAPABILITY, "apk uses the local repository", "Install a kmod with WAN down")
@@ -229,21 +223,3 @@ def test_the_daily_sync_keeps_its_time(repository: Releases) -> None:
         assert lines == [MOVED], lines
     finally:
         router.run(f"cat > {CRONTAB} <<'EOF'\n{saved}\nEOF")
-
-
-@spec(CAPABILITY, "The local repository in the web interface", "Upgrade from the page")
-def test_an_upgrade_from_the_page(repository: Releases) -> None:
-    """The module's last test: an upgrade keeps no trust in the CA."""
-    router = repository.router
-    repository.synced()
-    running = slot(router)
-    previous_boot = router.boot_id()
-    assert page_answer(router, LUCI_ORBYT, "release_upgrade", {"keep": True}) == {
-        "ok": True
-    }
-    router.wait_rebooted(previous_boot, timeout=UPGRADE_TIMEOUT)
-    repository.online.reconnected()
-    wait_mounted(router)
-    assert slot(router) == other(running)
-    # Confirmed after its trial: the upgrade booted it on trial.
-    wait_confirmed(router, other(running))

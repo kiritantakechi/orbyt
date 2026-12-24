@@ -4,10 +4,10 @@ wg-peer connects over WireGuard and routes the LAN through its tunnel;
 ts-peer is a tailnet node that takes the LAN through the router's subnet
 route. A LAN host reaches each of them in turn, at its address in the
 tunnel or the tailnet. The proxy is on, as on a router in use; how it
-splits what they send, test_proxy.py has. Tailscale's page is
-its backend's operations, called as the page calls them: the router
-logged in and out through them before the tailnet joins, its settings
-changed and its connection taken down and up again after.
+splits what they send, test_proxy.py has. Tailscale's page is its
+backend's operations, called as the page calls them: the node's settings
+changed through them, and its connection taken down and up again. The
+login from the page, test_login.py has.
 """
 
 import json
@@ -27,13 +27,7 @@ from orbyt_tests.model.poll import until
 from orbyt_tests.model.repository import REPO_DIR
 from orbyt_tests.sandbox.netprobe import PORT
 from orbyt_tests.sandbox.topology import LAN_PREFIX, ROUTER_ADDRESS
-from orbyt_tests.services.vpn import (
-    HEADSCALE_URL,
-    WG_ADDRESSES,
-    clear,
-    preauth_key,
-    register,
-)
+from orbyt_tests.services.vpn import WG_ADDRESSES
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -51,17 +45,6 @@ MARKS = REPO_DIR / "config" / "marks.tsv"
 LAN_ONLY_PORTS = (22, 80)
 BIND_TIMEOUT = 60
 PEER_NAME = "ts-peer"
-# The settings Tailscale's page shows of a node that never logged in:
-# Tailscale's defaults.
-DEFAULTS = frozendict(
-    {"hostname": "", "routes": [], "exit_node": False, "accept_routes": False}
-)
-# The settings a login from the page keeps, the name the page's own.
-PAGE_SETTINGS = frozendict(
-    {**DEFAULTS, "hostname": "page-login", "routes": [LAN_PREFIX]}
-)
-# Where a login from the page writes its auth key while it runs.
-LOGIN_KEYS = "/tmp/luci-tailscale-*.key"  # noqa: S108 # on the router
 # A VPN's capabilities, and all tailscaled holds (service-privileges
 # D2): the network's administration, raw sockets and low ports.
 VPN_CAPABILITIES = frozenset({"CAP_NET_ADMIN", "CAP_NET_RAW", "CAP_NET_BIND_SERVICE"})
@@ -72,84 +55,6 @@ def remote(proxy: Online, lan_host: Netns) -> Online:
     """Run the proxy, and a server on a LAN host for the peers."""
     del lan_host  # serving for the module
     return proxy
-
-
-@spec(CAPABILITY, "Tailscale's state in the web interface", "A node not logged in")
-def test_the_tailscale_page_says_the_node_is_not_logged_in(remote: Online) -> None:
-    shown = page_answer(remote.router, LUCI_TAILSCALE, "status")
-    assert (shown["running"], shown["state"], shown["logged_in"]) == (
-        True,
-        "NeedsLogin",
-        False,
-    )
-    assert (shown["self"], shown["peers"], shown["login_url"]) == (None, [], None)
-    assert shown["settings"] == DEFAULTS
-    # The LAN, which the settings offer to advertise.
-    assert shown["lan"] == LAN_PREFIX
-
-
-def _logged_in(router: Router) -> JSONObject | None:
-    """Return Tailscale's page once the node is logged in, connected."""
-    shown = page_answer(router, LUCI_TAILSCALE, "status")
-    return shown if shown["logged_in"] and shown["state"] == "Running" else None
-
-
-def _is_logged_out(router: Router) -> bool:
-    """Return whether the node is logged out."""
-    return not page_answer(router, LUCI_TAILSCALE, "status")["logged_in"]
-
-
-@spec(CAPABILITY, "Tailscale from the web interface", "Logged in and out from the page")
-def test_a_node_logged_in_and_out_from_the_page(trusted_ca: Online) -> None:
-    router, network = trusted_ca.router, trusted_ca.network
-    clear(network)
-    # tailscaled loads the trusted CAs once: after the test CA came.
-    router.run("/etc/init.d/tailscale restart")
-    until(
-        lambda: page_answer(router, LUCI_TAILSCALE, "status")["running"],
-        timeout=BIND_TIMEOUT,
-        what="tailscaled",
-    )
-    assert page_answer(router, LUCI_TAILSCALE, "set", PAGE_SETTINGS) == {"ok": True}
-    try:
-        # Through a link, which the tailnet's administrator opens.
-        login = {"server": HEADSCALE_URL, "key": ""}
-        assert page_answer(router, LUCI_TAILSCALE, "login", login) == {"ok": True}
-        url = until(
-            lambda: page_answer(router, LUCI_TAILSCALE, "status")["login_url"],
-            timeout=BIND_TIMEOUT,
-            what="the login link",
-        )
-        register(network, url)
-        shown = until(
-            lambda: _logged_in(router), timeout=BIND_TIMEOUT, what="the login"
-        )
-        assert shown["self"]["name"] == PAGE_SETTINGS["hostname"]
-        assert shown["settings"] == PAGE_SETTINGS
-        assert page_answer(router, LUCI_TAILSCALE, "login", login) == {
-            "error": "logged_in"
-        }
-        assert page_answer(router, LUCI_TAILSCALE, "logout") == {"ok": True}
-        until(lambda: _is_logged_out(router), timeout=BIND_TIMEOUT, what="the logout")
-        # With an auth key, at once; the key in no file afterwards and
-        # never in the log.
-        key = preauth_key(network)
-        login = {"server": HEADSCALE_URL, "key": key}
-        assert page_answer(router, LUCI_TAILSCALE, "login", login) == {"ok": True}
-        until(lambda: _logged_in(router), timeout=BIND_TIMEOUT, what="the key's login")
-        assert router.returncode(f"ls {LOGIN_KEYS}") != 0
-        assert key not in router.run("logread")
-        # What is not a control server's address is refused.
-        assert page_answer(router, LUCI_TAILSCALE, "logout") == {"ok": True}
-        until(lambda: _is_logged_out(router), timeout=BIND_TIMEOUT, what="the logout")
-        refused = {"server": "file:///etc/passwd", "key": ""}
-        assert page_answer(router, LUCI_TAILSCALE, "login", refused) == {
-            "error": "login"
-        }
-    finally:
-        if not _is_logged_out(router):
-            router.run("tailscale logout")
-        clear(network)
 
 
 @spec(CAPABILITY, "WireGuard remote access", "Remote device connects")
