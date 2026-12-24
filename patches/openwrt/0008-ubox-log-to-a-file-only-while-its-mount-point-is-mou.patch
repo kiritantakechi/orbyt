@@ -13,7 +13,10 @@ mounted outer one passed for a missing inner one.
 
 Leave the file out whenever a mount point that holds it is not mounted,
 as procd.sh's procd_mountpoints_ready tells; its mount trigger starts
-it once the mount point is mounted, as at boot.
+it once the mount point is mounted, as at boot. The trigger stands
+before the look, by procd_set_triggers: registered with the instances
+only, it missed a mount point mounted in between, and nothing was logged
+to the file until the next start.
 
 boot() set _BOOT for that check only, and goes with it.
 
@@ -21,11 +24,11 @@ Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/system/ubox/Makefile       |  2 +-
- package/system/ubox/files/log.init | 13 +++----------
- 2 files changed, 4 insertions(+), 11 deletions(-)
+ package/system/ubox/files/log.init | 14 ++++----------
+ 2 files changed, 5 insertions(+), 11 deletions(-)
 
 diff --git a/package/system/ubox/Makefile b/package/system/ubox/Makefile
-index 6f41ebf..2eed14a 100644
+index 6f41ebf..a039020 100644
 --- a/package/system/ubox/Makefile
 +++ b/package/system/ubox/Makefile
 @@ -1,7 +1,7 @@
@@ -33,12 +36,12 @@ index 6f41ebf..2eed14a 100644
  
  PKG_NAME:=ubox
 -PKG_RELEASE:=1
-+PKG_RELEASE:=2
++PKG_RELEASE:=4
  
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/ubox.git
 diff --git a/package/system/ubox/files/log.init b/package/system/ubox/files/log.init
-index e02cc27..6514b86 100644
+index e02cc27..8b920f5 100644
 --- a/package/system/ubox/files/log.init
 +++ b/package/system/ubox/files/log.init
 @@ -52,12 +52,9 @@ start_service_file()
@@ -57,7 +60,13 @@ index e02cc27..6514b86 100644
  
  	mkdir -p "$(dirname "${log_file}")"
  
-@@ -110,7 +107,3 @@ start_service()
+@@ -105,12 +102,9 @@ service_triggers()
+ 
+ start_service()
+ {
++	procd_set_triggers
+ 	config_load system
+ 	config_foreach validate_log_daemon system start_service_daemon
  	config_foreach validate_log_section system start_service_file
  	config_foreach validate_log_section system start_service_remote
  }
