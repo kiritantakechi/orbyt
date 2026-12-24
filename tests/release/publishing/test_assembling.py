@@ -177,6 +177,20 @@ def test_boards_from_different_commits_are_not_mixed(
     assert not publisher.release.exists()
 
 
+@spec(CAPABILITY, "One Release of a run", "The tag of the builds")
+def test_a_tag_names_the_builds_alone(
+    signed_boards: Path, tmp_path: Path, publisher: Publisher
+) -> None:
+    signed = built(signed_boards, tmp_path / "signed", commit_date="2026-12-13")
+    assert publisher.assemble(signed).returncode == 0
+    openwrt = next(
+        line.split()[2]
+        for line in LOCK.read_text(encoding="utf-8").splitlines()
+        if line.startswith("openwrt ")
+    )
+    assert publisher.info.tag == f"r20261213-{openwrt[:7]}-{RELEASE.sequence}"
+
+
 @spec(CAPABILITY, "Traceable release notes", "View release notes")
 def test_release_notes_name_the_sources(
     signed_repo: Path, signed_boards: Path, publisher: Publisher

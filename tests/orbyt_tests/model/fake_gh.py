@@ -1,15 +1,17 @@
 """A stand-in for gh, the GitHub CLI, with a repository as data.
 
 It answers the gh calls of scripts/cache-room.sh,
-scripts/cache-prune.sh, scripts/release-publish.sh and
-scripts/toolchain-pull.sh (build-integrity D5, D6; release-integrity D6;
-release-freshness D2; toolchain-registry D2) as GitHub's API would for
-the repository a JSON file describes: its caches, which it deletes as
-they are deleted, so that a test reads which are left; its branches and
-their heads; the heads of the pull requests merged from each branch;
-how two commits compare; the files main's build attested. A release it
-is asked to create it records instead, its arguments in gh.args beside
-the file. ``orbyt_tests.model.github`` installs it as gh, which runs it
+scripts/cache-prune.sh, scripts/release-publish.sh,
+scripts/runs-cancel.sh and scripts/toolchain-pull.sh (build-integrity
+D5, D6; release-integrity D6; release-freshness D2; toolchain-registry
+D2; failure-paths D20) as GitHub's API would for the repository a JSON
+file describes: its caches and releases, which it deletes as they are
+deleted, and its runs, which end as they are cancelled, so that a test
+reads what is left; its branches and their heads; the heads of the pull
+requests merged from each branch; how two commits compare; the files
+main's build attested. A release it is asked to create it records
+instead, its arguments in gh.args beside the file.
+``orbyt_tests.model.github`` installs it as gh, which runs it
 with the repository's file, then gh's arguments.
 """
 
@@ -21,15 +23,13 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from orbyt_tests.model.command_line import option
+
 if TYPE_CHECKING:
     from orbyt_tests.model.data import JSONObject
 
 # When the stand-in's pull requests were merged: any time will do.
 MERGED_AT = "2026-01-01T00:00:00Z"
-
-
-def _option(args: list[str], name: str) -> str | None:
-    return args[args.index(name) + 1] if name in args else None
 
 
 def _fields(args: list[str]) -> dict[str, str]:
@@ -41,7 +41,7 @@ def _fields(args: list[str]) -> dict[str, str]:
 
 def _answer(args: list[str], value: object) -> None:
     """Print ``value`` as gh prints an answer, through --jq if given."""
-    jq = _option(args, "--jq")
+    jq = option(args, "--jq")
     if jq is None:
         print(json.dumps(value))  # noqa: T201 # gh's answer
     else:
@@ -56,15 +56,48 @@ def _caches(github: JSONObject, ref: str | None) -> list[JSONObject]:
     return sorted(found, key=lambda cache: cache["id"], reverse=True)
 
 
+def _actions(github: JSONObject, args: list[str], path: str) -> None:
+    """Answer a call about the caches' size or the build's runs."""
+    if path == "cache/usage":
+        size = sum(cache["size"] for cache in github["caches"])
+        _answer(args, {"active_caches_size_in_bytes": size})
+        return
+    runs = github["runs"]
+    if path == "workflows/build.yml/runs":
+        branch = _fields(args)["branch"]
+        found = [run for run in runs if run["head_branch"] == branch]
+        _answer(args, {"workflow_runs": found})
+        return
+    _, number, asked = path.split("/")
+    (run,) = (run for run in runs if str(run["id"]) == number)
+    if asked == "jobs":
+        _answer(args, {"jobs": run["jobs"]})
+    elif run["status"] == "completed":
+        sys.exit("gh: Cannot cancel a workflow run that is completed. (HTTP 409)")
+    else:
+        run["status"] = "completed"
+
+
+def _releases(github: JSONObject, args: list[str], path: str) -> None:
+    """Answer a call for the releases, or to delete one."""
+    if path:
+        github["releases"] = [
+            release for release in github["releases"] if str(release["id"]) != path
+        ]
+    else:
+        _answer(args, github["releases"])
+
+
 def _api(github: JSONObject, args: list[str]) -> None:
     """Answer a call of gh api."""
     path = next(arg for arg in args[1:] if not arg.startswith("--"))
     base = f"repos/{github['repository']}"
     if path == base:
         _answer(args, {"default_branch": "main"})
-    elif path == f"{base}/actions/cache/usage":
-        size = sum(cache["size"] for cache in github["caches"])
-        _answer(args, {"active_caches_size_in_bytes": size})
+    elif path.startswith(f"{base}/actions/"):
+        _actions(github, args, path.removeprefix(f"{base}/actions/"))
+    elif path.startswith(f"{base}/releases"):
+        _releases(github, args, path.removeprefix(f"{base}/releases").lstrip("/"))
     elif path == f"{base}/branches":
         heads = github["heads"]
         _answer(
@@ -104,10 +137,10 @@ def _verify(github: JSONObject, args: list[str]) -> None:
     repository = github["repository"]
     digest = hashlib.sha256(Path(args[2]).read_bytes()).hexdigest()
     asked = (
-        _option(args, "--repo") == repository
-        and _option(args, "--signer-workflow")
+        option(args, "--repo") == repository
+        and option(args, "--signer-workflow")
         == f"{repository}/.github/workflows/build.yml"
-        and _option(args, "--source-ref") == "refs/heads/main"
+        and option(args, "--source-ref") == "refs/heads/main"
         and "--deny-self-hosted-runners" in args
     )
     if not asked or digest not in github["attested"]:
@@ -122,9 +155,9 @@ def main(described: Path, args: list[str]) -> None:
     github = json.loads(described.read_text(encoding="utf-8"))
     match args[:2]:
         case ["cache", "list"]:
-            _answer(args, _caches(github, _option(args, "--ref")))
+            _answer(args, _caches(github, option(args, "--ref")))
         case ["cache", "delete"] if "--all" in args:
-            gone = {cache["id"] for cache in _caches(github, _option(args, "--ref"))}
+            gone = {cache["id"] for cache in _caches(github, option(args, "--ref"))}
             github["caches"] = [
                 cache for cache in github["caches"] if cache["id"] not in gone
             ]

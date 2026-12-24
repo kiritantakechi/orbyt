@@ -17,6 +17,8 @@ main's ruleset requires two checks, `check` and `upgrade-drill`.
 ## The build's pipeline
 
 ```
+supersede
+
 host ──► firmware ──► system-test ──► sign ──► drill ──► upgrade-drill ──► publish
   │          │
   │          └─► caches
@@ -27,6 +29,7 @@ A pull request's run ends at `system-test` and reports `upgrade-drill`; what com
 
 | Job | What it does |
 |---|---|
+| `supersede` | On main and `bump/*`, cancels the branch's older runs that are still going or wait for an approval, but for one that is publishing (`just runs-cancel`) |
 | `host` (`host.yml`) | What every board's jobs share, in three jobs. `plan` lists the boards (`just boards`) and the suites (`just suites`). `emulator` builds the patched QEMU and Pebble when no cache holds them. `toolchain` builds the host tools and every board-neutral toolchain, the cross toolchain, Rust's and Go's (`just toolchain-build`), when neither the cache nor the registry holds them ([ci-caches.md](ci-caches.md)) |
 | `toolchain-publish` | On main, attests a toolchain the registry lacks and publishes it. The one job that may write to the registry; it builds nothing |
 | `firmware` (`firmware.yml`) | Per board: downloads every source, then builds the board's target code on the host stage's toolchain, failing if it compiled any part of one; audits the image's packages against what the datapath and the services leave in and out (`just image-audit`); runs the tests that read the build tree, which only this job has. It hands on the board's unsigned artifacts and the `manifest.json` that lists them; a failed build ends with the last 50 lines of each failed package's log and uploads every log |
@@ -35,11 +38,11 @@ A pull request's run ends at `system-test` and reports `upgrade-drill`; what com
 | `sign` | Waits for the maintainer's approval of the `release-signing` environment, then signs every board's artifacts with the pinned signing tools (`nix run .#sign-tools -- scripts/release-sign.sh`): each as the board its artifact is named after, which its manifest must name too, and of it only the files the manifest lists; every manifest as a release of its channel, `stable` on main and `candidate` elsewhere, numbered by the run |
 | `drill` (`system-test.yml`) | Per board: the `drill` suite once more, to the signed candidate, with the production trust anchors |
 | `upgrade-drill` | The required check, decided by `just drill-check` from the results: it passes when every system test passed, and every signed candidate's drill, or signing did not run |
-| `publish` | `just release-assemble` puts every board's signed build into one release, `actions/attest` attests the build provenance of every asset `SHA256SUMS` lists, and `just release-publish` publishes exactly those: a pre-release from a bump branch, the stable release from main, neither from the other's branch, only while the commit built is still its branch's head, and tagged on that commit |
+| `publish` | `just release-assemble` puts every board's signed build into one release, `actions/attest` attests the build provenance of every asset `SHA256SUMS` lists, and `just release-publish` publishes exactly those: a pre-release from a bump branch, the stable release from main, neither from the other's branch, only while the commit built is still its branch's head, and tagged on that commit and its day |
 
 A bump branch's own run, which each push to it starts, decides its pull request. The pull request's run cannot sign, so it builds nothing, and its last job, there named `upgrade-drill of the branch`, only says which run reports the check.
 
-`build.yml` runs for a change of code, and for one of a document that a system test reads (`docs/patches.md`, `docs/services.md`); `tests/build/ci/test_workflows.py` holds the list to the tests. A new push to a branch cancels the older run that is still going. A re-run of an older run waits for the newer one instead, and then neither prunes caches nor publishes: its branch has moved past it. A branch moved by documentation alone, which starts no run, leaves its last run current.
+`build.yml` runs for a change of code, and for one of a document that a system test reads (`docs/patches.md`, `docs/services.md`); `tests/build/ci/test_workflows.py` holds the list to the tests. A new push to a pull request cancels its older run, and a new push to main or a bump branch the branch's older runs, one that waits for its signing to be approved among them: `supersede` does it and not the workflow's `concurrency`, which would cut a publish off too. A run that publishes goes on to its end. A re-run of an older run cancels none that is newer, and then neither prunes caches nor publishes: its branch has moved past it. A branch moved by documentation alone, which starts no run, leaves its last run current.
 
 `ubsan.yml` calls the first three stages with the `ubsan` profile and nothing after them: its builds are no release, its instrumented objects enter no cache, and none of its checks bears a name main's rules require.
 
@@ -73,7 +76,7 @@ The jobs that build enter the dev shell `.#build`, which holds the build environ
 
 Every action from outside the repository, GitHub's own included, is named by its full commit SHA with its release as a comment (`uses: actions/checkout@<sha> # v7.0.1`), so that no one who moves a tag changes what runs; `tests/build/ci/test_workflows.py` refuses any other form. Dependabot (`.github/dependabot.yml`) proposes their updates every Monday in one pull request, for the workflows and every local action, each release at least seven days old. It proposes the flake's inputs (`flake.lock`) and the tests' packages (`tests/uv.lock`) the same way, each in a pull request of its own; `upstream.lock` moves by the weekly bump alone (weekly-locks). Every checkout sets `persist-credentials: false`, so the workflow's token is in no `.git/config` that a build script or a test could read; a step that pushes gets its token for itself. The sign and publish jobs check out main's code, whichever branch they sign (release-chain-hardening D2): a branch's scripts, flake and actions never run with the release keys or with `contents: write`.
 
-Of all workflows only two jobs reference a secret. `sign` in `build.yml` has the release keys of the `release-signing` environment, and runs neither for a pull request nor while `RELEASE_SIGNING` is unset; every other job is also the job of a fork without secrets. `bump.yml` has `BUMP_PUSH_TOKEN`, in the one step that pushes, so that the push starts the branch's `build` and the pull request its `check`; without it, the workflow pushes nothing and fails naming it. A job's token reads, unless its table says otherwise: `caches` deletes caches, `toolchain-publish` writes packages, and `publish` writes releases.
+Of all workflows only two jobs reference a secret. `sign` in `build.yml` has the release keys of the `release-signing` environment, and runs neither for a pull request nor while `RELEASE_SIGNING` is unset; every other job is also the job of a fork without secrets. `bump.yml` has `BUMP_PUSH_TOKEN`, in the one step that pushes, so that the push starts the branch's `build` and the pull request its `check`; without it, the workflow pushes nothing and fails naming it. A job's token reads, unless its table says otherwise: `supersede` cancels runs, `caches` deletes caches, `toolchain-publish` writes packages, and `publish` writes releases.
 
 ## Validation
 
@@ -85,7 +88,7 @@ The release pipeline's tests run on the host (the workflows' audits, signing, pu
 ORBYT_SIGNED=<signed build> nix develop -c just suite <board> ci drill
 ```
 
-`just env-report` prints the same 28 lines in CI (x86_64) and in the local VM (aarch64).
+`just env-report` prints the same lines in CI (x86_64) and in the local VM (aarch64).
 
 ## Build time
 

@@ -41,7 +41,8 @@ def test_a_push_to_a_bump_branch_runs_its_build() -> None:
 def test_a_bump_s_pull_request_run_builds_nothing_and_reports_no_drill_check() -> None:
     jobs = Workflow.load("build").jobs
     # The host stage is skipped, and every job but the drill check needs
-    # it, directly or through sign, which no pull request's run reaches.
+    # it, directly or through sign, which no pull request's run reaches;
+    # the job that ends a branch's older runs is for no pull request.
     assert jobs["host"].condition == f"${{{{ !({BUMP_PULL_REQUEST}) }}}}"
     assert "github.event_name != 'pull_request'" in jobs["sign"].condition
 
@@ -50,6 +51,8 @@ def test_a_bump_s_pull_request_run_builds_nothing_and_reports_no_drill_check() -
 
     for name, job in jobs.items():
         if name in {"host", "upgrade-drill"}:
+            continue
+        if job.condition == "github.event_name != 'pull_request'":
             continue
         assert reaches(name, "host"), name
         # always() or !cancelled() would run it whatever its needs did,

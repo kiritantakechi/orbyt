@@ -11,11 +11,13 @@
 # (GITHUB_REF): its head, or a commit the head is past by documentation alone; a
 # run its branch has moved past by a change the build reads never publishes
 # (release-integrity D1, release-freshness D2). A stable release comes from main
-# alone, and only a stable release becomes the latest.
+# alone, and only a stable release becomes the latest. Publishing again finishes
+# what an earlier try began: a draft it left goes, and a release it published
+# stays, with nothing left to do (failure-paths D20).
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
-use boards runs
+use boards github runs
 
 [ "$#" -eq 1 ] || usage
 release=$1
@@ -34,6 +36,7 @@ jq -r '.assets[] | select(. != "release.json" and . != "SHA256SUMS")' "${record}
 differing=$(LC_ALL=C comm -3 "${scratch}/listed" "${scratch}/assets" | tr -d '\t')
 [ -z "${differing}" ] || die "the assets of ${release} are not those SHA256SUMS lists:" "${differing}"
 
+repository=$(github_repository)
 tag=$(jq -r .tag "${record}")
 prerelease=$(jq -r .prerelease "${record}")
 jq -j .notes "${record}" >"${scratch}/notes.md"
@@ -54,11 +57,26 @@ if [ -n "${GITHUB_REF:-}" ]; then
 	esac
 	[ "${channel}" = "${expected}" ] ||
 		die "${branch} publishes ${expected} releases, and its builds are signed as ${channel}"
-	head=$(superseding_head "${GITHUB_REPOSITORY:?}" "${commit}" "${branch}") || exit 1
+	head=$(superseding_head "${repository}" "${commit}" "${branch}") || exit 1
 	[ -z "${head}" ] ||
 		die "${branch} has moved from ${commit} to ${head}: the newer run publishes"
 fi
-set -- "${tag}" --target "${commit}" --title "${tag}" --notes-file "${scratch}/notes.md"
+
+# gh makes a draft, uploads the assets to it and publishes it last.
+gh api "repos/${repository}/releases" --paginate \
+	--jq ".[] | select(.tag_name == \"${tag}\") | \"\(.draft) \(.id)\"" >"${scratch}/begun" ||
+	die "cannot list the releases of ${repository}"
+while read -r draft id; do
+	if [ "${draft}" = false ]; then
+		info "${tag} is published already"
+		exit 0
+	fi
+	gh api "repos/${repository}/releases/${id}" --method DELETE ||
+		die "cannot delete the draft of ${tag}"
+	info "deleted the draft an earlier try left of ${tag}"
+done <"${scratch}/begun"
+
+set -- "${tag}" --repo "${repository}" --target "${commit}" --title "${tag}" --notes-file "${scratch}/notes.md"
 if [ "${prerelease}" = true ]; then
 	set -- "$@" --prerelease --latest=false
 else

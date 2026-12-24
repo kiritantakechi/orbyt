@@ -6,6 +6,7 @@ release-publish.sh hands those to gh, whose stand-in
 for the branch the run publishes from.
 """
 
+import json
 import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -19,7 +20,7 @@ from orbyt_tests.model.trees import linked_copy
 
 if TYPE_CHECKING:
     import subprocess
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
     from pathlib import Path
 
 ASSEMBLE = REPO_DIR / "scripts" / "release-assemble.sh"
@@ -69,6 +70,12 @@ class Publisher:
             return None
         return called.read_text(encoding="utf-8").splitlines()
 
+    @property
+    def left(self) -> list[object]:
+        """The ids of the releases that gh's repository holds."""
+        described = (self.gh / "github.json").read_text(encoding="utf-8")
+        return [release["id"] for release in json.loads(described)["releases"]]
+
     def _environment(self) -> dict[str, str]:
         """Return the run's environment, without that of CI's own."""
         return {
@@ -91,10 +98,16 @@ class Publisher:
             ASSEMBLE, signed, self.release, *boards, *options, env=self._environment()
         )
 
-    def publish(self, branch: Branch = MAIN) -> subprocess.CompletedProcess[str]:
-        """Publish what was assembled, from ``branch``."""
+    def publish(
+        self, branch: Branch = MAIN, releases: Sequence[Mapping[str, object]] = ()
+    ) -> subprocess.CompletedProcess[str]:
+        """Publish what was assembled, from ``branch``.
+
+        ``releases`` are those the repository has already.
+        """
         repository = Repository(
-            heads={branch.ref.removeprefix("refs/heads/"): branch.head}
+            heads={branch.ref.removeprefix("refs/heads/"): branch.head},
+            releases=[dict(release) for release in releases],
         )
         repository.compared(BUILT, branch.head, branch.status, branch.files)
         install(self.gh, repository)

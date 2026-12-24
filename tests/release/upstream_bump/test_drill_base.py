@@ -80,6 +80,7 @@ def _manifest(board: Board, run: str, files: dict[str, str]) -> Manifest:
             "upstream_lock_sha256": "0" * 64,
             "patches_sha256": "0" * 64,
             "commit": "0" * 40,
+            "commit_date": "2026-12-14",
             "openwrt_head": "0" * 40,
             "kernel_version": "",
             "vermagic": "",

@@ -227,6 +227,39 @@ def assembled(publisher: Publisher) -> Publisher:
     return publisher
 
 
+def _release(number: int, tag: str, *, draft: bool) -> dict[str, object]:
+    """Return a release as GitHub's API lists it."""
+    return {"id": number, "tag_name": tag, "draft": draft}
+
+
+@spec(CAPABILITY, "One Release of a run", "A publish cut short")
+def test_the_draft_an_earlier_try_left_goes(assembled: Publisher) -> None:
+    tag = assembled.info.tag
+    result = assembled.publish(
+        releases=[
+            _release(1, "r20261206-0000000-0", draft=False),
+            _release(2, tag, draft=True),
+            # Another run's publishing may have only begun.
+            _release(3, "r20261213-0000000-2", draft=True),
+        ]
+    )
+    assert result.returncode == 0, result.stderr
+    assert assembled.left == [1, 3]
+    args = assembled.created
+    assert args is not None
+    assert args[:3] == ["release", "create", tag]
+
+
+@spec(CAPABILITY, "One Release of a run", "Published already")
+def test_a_release_published_already_is_left_as_it_is(assembled: Publisher) -> None:
+    tag = assembled.info.tag
+    result = assembled.publish(releases=[_release(1, tag, draft=False)])
+    assert result.returncode == 0, result.stderr
+    assert f"{tag} is published already" in result.stderr
+    assert assembled.left == [1]
+    assert assembled.created is None
+
+
 @spec(CAPABILITY, "Provenance of every Release", "Attested before it is published")
 def test_every_asset_is_attested_before_it_is_published() -> None:
     publish = Workflow.load("build").jobs["publish"]
