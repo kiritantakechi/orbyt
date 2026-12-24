@@ -14,6 +14,7 @@ own interfaces out of the default routes, as a guest network would.
 """
 
 import json
+import re
 import shlex
 import subprocess
 from contextlib import contextmanager
@@ -45,6 +46,10 @@ HANDSHAKE_TIMEOUT = 60
 # jumps to the wg zone's chain only from a device the zone has, and wg0
 # is the zone's only once the reload for its ifup has run.
 WG_FORWARDED = "nft list chain inet fw4 forward | grep -qF 'jump forward_wg '"
+
+# A table in nft's listing of a ruleset: its name with its family, and
+# its rules.
+TABLE = re.compile(r"^(table \S+ \S+) \{(.*?)^\}", re.MULTILINE | re.DOTALL)
 
 
 def _wg(*args: str, key: str | None = None) -> str:
@@ -243,6 +248,18 @@ def preauth_key(network: Network) -> str:
         "--expiration=1h",
     )
     return str(created["key"])
+
+
+def tailscale_tables(ruleset: str) -> dict[str, str]:
+    """Return tailscaled's tables of an nftables ruleset, by name.
+
+    They are the ones that hold its chains, named ts-*.
+    """
+    return {
+        name: rules
+        for name, rules in TABLE.findall(ruleset)
+        if re.search(r"^\tchain ts-", rules, flags=re.MULTILINE)
+    }
 
 
 def wait_running(router: Router) -> None:

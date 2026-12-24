@@ -27,6 +27,7 @@ from orbyt_tests.services import app
 from orbyt_tests.services.config import ConfigRepository
 from orbyt_tests.services.nat import EINAT_PORTS, EINAT_TABLE
 from orbyt_tests.services.proxy import BACKEND
+from orbyt_tests.services.vpn import tailscale_tables
 
 if TYPE_CHECKING:
     from orbyt_tests.device.router import Router
@@ -112,14 +113,15 @@ def test_pull_goes_to_the_data_disk(storage: Online, fresh_image: str) -> None:
 def test_ruleset_is_fw4_only(pod: Online, lan_host: Netns) -> None:
     del lan_host  # serving on client-a
     router = pod.router
-    # fw4's table and the datapath components': einat's and the proxy's.
+    # fw4's table and the datapath components': einat's, the proxy's,
+    # and tailscaled's while the router is in a tailnet.
+    ruleset = router.run("nft list ruleset")
     tables = set(router.run("nft list tables").splitlines())
-    assert tables == {
+    assert tables - tailscale_tables(ruleset).keys() == {
         "table inet fw4",
         f"table {EINAT_TABLE}",
         *(f"table {table}" for table in BACKEND.tables),
     }
-    ruleset = router.run("nft list ruleset")
     assert "netavark" not in ruleset
     assert "chain forward_podman" in ruleset
     # The zone: the LAN reaches containers, containers never reach the

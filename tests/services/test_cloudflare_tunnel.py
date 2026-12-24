@@ -9,6 +9,7 @@ leaves the connector running with the module's token.
 """
 
 import json
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -71,9 +72,9 @@ def connector(internet_zone: Online) -> Iterator[Tunnel]:
     )
     router.uci(tunnel.batch(tunnel.TOKEN), tunnel.SERVICE)
     router.run("reload_config")
-    running = Tunnel(online, root, preset)
+    running = Tunnel(online, root, preset, ())
     running.wait_dialed()
-    yield running
+    yield replace(running, dialed=tuple(running.dials()))
     cloudflare_edge.forget(root)
 
 
@@ -91,10 +92,10 @@ def test_the_edge_is_dialed_from_the_wan(connector: Tunnel) -> None:
     assert tunnel.connector(router) is not None
     # Dialed where the edge's DNS says, and by QUIC first, as the
     # connector's default has it.
-    dials = connector.dials()
-    assert {dial.edge for dial in dials} <= {address for _, address in CLOUDFLARE_EDGE}
-    assert dials[0].transport == "udp"
-    assert dials[0].quic is not None
+    dialed = connector.dialed
+    assert {dial.edge for dial in dialed} <= {address for _, address in CLOUDFLARE_EDGE}
+    assert dialed[0].transport == "udp"
+    assert dialed[0].quic is not None
     # The connector listens for its own metrics on the router alone,
     # and the internet is refused where it was before.
     listening = router.run(LISTENING).split()

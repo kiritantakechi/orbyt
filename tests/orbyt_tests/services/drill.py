@@ -15,6 +15,7 @@ and given the same configuration again, and must end as the upgrade did
 """
 
 import re
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -30,7 +31,7 @@ from orbyt_tests.sandbox import releases
 from orbyt_tests.sandbox.internet import RELEASES
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Generator, Mapping
     from pathlib import Path
 
     from orbyt_tests.device.router import Router
@@ -42,6 +43,8 @@ if TYPE_CHECKING:
 # The candidate's repository at the Releases stand-in.
 REPOSITORY = "orbyt/drill"
 FAILING_CHECK = health_check("99-drill-fails")
+# The administrator's list of files an upgrade keeps.
+KEPT_FILES = "/etc/sysupgrade.conf"
 # A health check quick enough for a drill that fails (r4s-ab-rollback
 # D4). A drill that is to pass keeps the image's own limits, as a router
 # upgrades with them: shortened, honk's start on CI's runners outlasted
@@ -170,17 +173,27 @@ class Drill:
             for command, printed in self.pushed.items()
         )
 
-    def register_failing_check(self) -> None:
-        """Have the candidate's health check fail on every boot.
+    @contextmanager
+    def failing_check(self) -> Generator[None]:
+        """Have the candidate's health check fail within the context.
 
-        The registration is kept through the upgrade.
+        It fails on every boot: the registration is kept through the
+        upgrade. The slot the router rolled back to loses it again.
         """
-        self.online.router.run(
+        router = self.online.router
+        router.run(
             f"printf '#!/bin/sh\\nexit 1\\n' >{FAILING_CHECK}"
             f" && chmod +x {FAILING_CHECK}"
-            f" && echo {FAILING_CHECK} >>/etc/sysupgrade.conf"
+            f" && echo {FAILING_CHECK} >>{KEPT_FILES}"
         )
         self.failing = True
+        try:
+            yield
+        finally:
+            self.failing = False
+            router.run(
+                f"rm {FAILING_CHECK} && sed -i '\\#^{FAILING_CHECK}$#d' {KEPT_FILES}"
+            )
 
     def state(self) -> State:
         """Return the router's state once it has settled.

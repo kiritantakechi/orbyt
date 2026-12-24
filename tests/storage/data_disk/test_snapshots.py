@@ -38,10 +38,18 @@ CRON_TIMEOUT = 90
 LOGGED_TIMEOUT = 10
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def mounted(module_router: Router, data_disk: Disk) -> Router:
-    """Return the module's router, its data disk in."""
+    """Return the module's router, its data disk in, without a snapshot.
+
+    Those of the test before may be of days still to come, which count
+    as the most recent.
+    """
     del data_disk  # mounted for the module
+    module_router.run(
+        f"for s in {SNAPSHOTS}/*/*; "
+        'do [ ! -d "$s" ] || btrfs -q subvolume delete "$s"; done'
+    )
     return module_router
 
 
@@ -145,12 +153,6 @@ def test_a_daily_job_that_fails_says_why_in_the_log(mounted: Router) -> None:
 @spec(CAPABILITY, "Periodic read-only snapshots", "Snapshots after a long time off")
 def test_snapshots_outlast_a_long_time_off(mounted: Router) -> None:
     job = _daily_job(mounted)
-    # Other tests may have left snapshots, of days still to come among
-    # them: the scenario starts without any.
-    mounted.run(
-        f"for s in {SNAPSHOTS}/*/*; "
-        'do [ ! -d "$s" ] || btrfs -q subvolume delete "$s"; done'
-    )
     today = datetime.fromtimestamp(int(mounted.run("date +%s")), UTC).date()
     dates = [today + timedelta(days=day) for day in range(1, KEEP_DAYS + 1)]
     back = dates[-1] + timedelta(days=DAYS_OFF + 1)
