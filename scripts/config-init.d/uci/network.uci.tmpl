@@ -6,7 +6,10 @@ set network.wg0.private_key='@wireguard.private_key@'
 # its own, with its public key and its address in the tunnel (10.0.80.0/24, the
 # router 10.0.80.1), where the LAN's hosts reach it; the device dials the WAN's
 # address, UDP 51820, the one port the firewall opens for it, and may ask
-# 10.0.80.1 for names:
+# 10.0.80.1 for names. The section is made anew at each push, so its list holds
+# what this file gives; its first two lines alone remove the device:
+# set network.phone=wireguard_wg0
+# delete network.phone
 # set network.phone=wireguard_wg0
 # set network.phone.description='phone'
 # set network.phone.public_key='<the device's public key>'
