@@ -9,7 +9,6 @@ D11).
 import json
 import re
 import subprocess
-from contextlib import contextmanager
 from typing import TYPE_CHECKING, cast
 
 import pytest
@@ -23,7 +22,7 @@ from orbyt_tests.services import qos
 from orbyt_tests.services.hooks import WAN, hooks
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Iterator
+    from collections.abc import Iterator
 
     from orbyt_tests.device.router import Router
     from orbyt_tests.services.online import Online
@@ -49,9 +48,7 @@ RECOVERY = 60
 # with nothing else to do; ubus waits 30 s by itself, which the R6S's
 # passed on a slow runner (run 51227339648).
 SERVICES_LIMIT = 120
-# Ingress shaping: the interface's ifb, the rate, and how long the
-# download runs.
-IFB = f"ifb-{WAN_DEVICE}"
+# Ingress shaping: the rate, and how long the download runs.
 DOWN_RATE = 10_000_000
 DOWN_SECONDS = 10
 # The share of the shaped rate a download it limits reaches: below it
@@ -103,40 +100,6 @@ def _device_status(router: Router, name: str) -> dict[str, object]:
 
 def _ifbs(router: Router) -> list[str]:
     return router.run("ls /sys/class/net | grep '^ifb' || true").split()
-
-
-def _set_wan(router: Router, options: dict[str, str]) -> None:
-    """Set (or, given "", delete) qosify's wan options; reload it."""
-    commands = [
-        f"uci set qosify.wan.{name}={value}"
-        if value
-        else f"uci -q delete qosify.wan.{name}"
-        for name, value in options.items()
-    ]
-    router.run(
-        " ; ".join([*commands, "uci commit qosify", "/etc/init.d/qosify reload"])
-    )
-
-
-@contextmanager
-def _ingress_shaped(router: Router, rate: int) -> Generator[None]:
-    """Shape pppoe-wan's ingress with cake at ``rate`` bit/s."""
-    options = ("ingress", "bandwidth_down")
-    previous = {
-        name: router.run(f"uci -q get qosify.wan.{name} || true").strip()
-        for name in options
-    }
-    _set_wan(router, {"ingress": "1", "bandwidth_down": f"{rate // 1_000_000}mbit"})
-    try:
-        shown = f"bandwidth {rate // 1_000_000}Mbit"
-        until(
-            lambda: shown in (router.try_run(f"tc qdisc show dev {IFB} root") or ""),
-            timeout=RECOVERY,
-            what=f"cake on {IFB}",
-        )
-        yield
-    finally:
-        _set_wan(router, previous)
 
 
 def _shape(router: Router, rate: str) -> None:
@@ -223,8 +186,8 @@ def test_dns_rule_reaches_the_voice_tin(internet_zone: Online) -> None:
 @spec(CAPABILITY, "Ingress shaping when configured", "Enable ingress shaping")
 def test_ingress_shaping_takes_the_download(online: Online) -> None:
     router = online.router
-    with _ingress_shaped(router, DOWN_RATE):
-        before = _sent_bytes(router, IFB)
+    with qos.ingress_shaped(router, DOWN_RATE):
+        before = _sent_bytes(router, qos.IFB)
         download = online.client().run(
             *("iperf3", "--client", DIRECT_TARGET[0], "--port", str(IPERF_PORTS[0])),
             *("--reverse", "--time", str(DOWN_SECONDS), "--json"),
@@ -233,7 +196,7 @@ def test_ingress_shaping_takes_the_download(online: Online) -> None:
         received = json.loads(download)["end"]["sum_received"]
         # Every byte of the download went through cake on the ifb,
         # headers on top.
-        assert _sent_bytes(router, IFB) - before >= received["bytes"]
+        assert _sent_bytes(router, qos.IFB) - before >= received["bytes"]
         low, high = DOWN_SHARE
         rate = received["bits_per_second"]
         assert low * DOWN_RATE <= rate <= high * DOWN_RATE, rate

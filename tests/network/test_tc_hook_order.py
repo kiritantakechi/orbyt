@@ -26,6 +26,7 @@ from orbyt_tests.services.hooks import (
     EINAT,
     QOSIFY,
     QOSIFY_CLSACT,
+    QOSIFY_SHAPING,
     WAN,
     hooks,
     tc_programs,
@@ -52,6 +53,8 @@ PROXY_BIT = "0x00000100"
 WAN_COMPONENTS = (EINAT, QOSIFY, BACKEND.wan)
 FALLBACK = (EINAT, BACKEND.wan, QOSIFY_CLSACT)
 SETTLE = 60
+# The rate the WAN's ingress is shaped at, which no traffic here nears.
+DOWN_RATE = 100_000_000
 # The ICMP test's pings: so many in so short a time that their replies
 # stand out from the WAN's background traffic, a few packets a second,
 # which a quiet window as long shows (test-fidelity D4).
@@ -140,6 +143,17 @@ def test_wan_port_runs_einat_first(proxy: Online) -> None:
     shown = hooks(proxy.router, WAN_DEVICE)
     assert wan_holds(shown, *WAN_COMPONENTS), shown
     assert _filters(proxy.router) == ""
+
+
+@spec(CAPABILITY, "Programs and order on the WAN port", "The ingress shaped")
+def test_a_shaped_ingress_ends_in_qosify(proxy: Online) -> None:
+    router = proxy.router
+    # qosify redirects to the ifb, which ends the chain: whatever is
+    # attached as a tcx link, now or later, has had the packet by then.
+    with qos.ingress_shaped(router, DOWN_RATE):
+        shown = hooks(router, WAN_DEVICE)
+        assert wan_holds(shown, EINAT, BACKEND.wan, QOSIFY_SHAPING), shown
+    _wait_order(router, "qosify's classifiers on tcx again")
 
 
 @spec(CAPABILITY, "Only the proxy on the LAN port", "Check the LAN port")

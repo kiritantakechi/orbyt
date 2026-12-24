@@ -29,6 +29,14 @@ QOSIFY_CLSACT = frozendict(
         "clsact/egress": ["qosify_egress_ip"],
     }
 )
+# qosify while it shapes the ingress: the classifier that redirects to
+# the ifb is a filter under clsact, after every tcx program.
+QOSIFY_SHAPING = frozendict(
+    {
+        "tcx/egress": QOSIFY["tcx/egress"],
+        "clsact/ingress": QOSIFY_CLSACT["clsact/ingress"],
+    }
+)
 # pppoe-wan's programs in run order while the proxy is off: einat's
 # first, then qosify's.
 WAN = frozendict({hook: [*EINAT[hook], *QOSIFY[hook]] for hook in EINAT})
