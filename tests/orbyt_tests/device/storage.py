@@ -13,6 +13,7 @@ import shlex
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self
 
+from orbyt_tests.device.paths import scratch
 from orbyt_tests.model.poll import until
 
 if TYPE_CHECKING:
@@ -33,6 +34,8 @@ SNAPSHOTS = f"{MOUNT}/.snapshots"
 SIZE = 8 << 30
 PLUG_TIMEOUT = 60
 INIT_TIMEOUT = 120
+# What a btrfs that fails says.
+BTRFS_FAILS = "btrfs fails for the test"
 
 
 @dataclass(slots=True)
@@ -158,6 +161,21 @@ def initialize(router: Router, disk: Disk, answer: str | None = None) -> int:
     return router.returncode(
         f"echo {typed} | orbyt-data init {path}", timeout=INIT_TIMEOUT
     )
+
+
+def failing_btrfs(router: Router) -> str:
+    """Give the router a ``btrfs`` that fails, saying BTRFS_FAILS.
+
+    Return its directory, which goes first on the PATH of the command
+    that is to meet it.
+    """
+    directory = scratch("failing-btrfs")
+    router.run(
+        f"mkdir -p {directory}"
+        f" && printf '#!/bin/sh\\necho {BTRFS_FAILS} >&2\\nexit 1\\n'"
+        f" >{directory}/btrfs && chmod +x {directory}/btrfs"
+    )
+    return directory
 
 
 def adopt(router: Router, disk: Disk) -> int:

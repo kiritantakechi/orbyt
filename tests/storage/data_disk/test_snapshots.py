@@ -13,7 +13,13 @@ import pytest
 
 from orbyt_tests import spec
 from orbyt_tests.device.paths import CRONTAB
-from orbyt_tests.device.storage import MOUNT, SNAPSHOTS, SNAPSHOTTED
+from orbyt_tests.device.storage import (
+    BTRFS_FAILS,
+    MOUNT,
+    SNAPSHOTS,
+    SNAPSHOTTED,
+    failing_btrfs,
+)
 from orbyt_tests.model.poll import until
 from orbyt_tests.model.repository import REPO_DIR
 
@@ -28,6 +34,8 @@ DAYS_RUN = 9  # more than eight days
 # The days the system stays off, more than the snapshots' week.
 DAYS_OFF = 10
 CRON_TIMEOUT = 90
+# How long a line logged takes to reach the system log.
+LOGGED_TIMEOUT = 10
 
 
 @pytest.fixture(scope="module")
@@ -118,14 +126,25 @@ def test_expired_snapshots_are_pruned(mounted: Router) -> None:
     assert _kept(mounted) == dict.fromkeys(SNAPSHOTTED, days[-KEEP_DAYS:])
 
 
-@spec(CAPABILITY, "Periodic read-only snapshots", "Snapshots after a long time off")
-def test_snapshots_outlast_a_long_time_off(mounted: Router) -> None:
-    # The daily job's command, as root's crontab runs it.
+def _daily_job(router: Router) -> str:
+    """Return the daily job's command, as root's crontab runs it."""
     (job,) = [
         line.split(maxsplit=5)[5]
-        for line in mounted.run(f"cat {CRONTAB}").splitlines()
+        for line in router.run(f"cat {CRONTAB}").splitlines()
         if "orbyt-snap" in line
     ]
+    return job
+
+
+@spec(CAPABILITY, "Periodic read-only snapshots", "Daily job that fails")
+def test_a_daily_job_that_fails_says_why_in_the_log(mounted: Router) -> None:
+    mounted.run(f"export PATH={failing_btrfs(mounted)}:$PATH; {_daily_job(mounted)}")
+    mounted.wait_logged(BTRFS_FAILS, by="orbyt-snap", timeout=LOGGED_TIMEOUT)
+
+
+@spec(CAPABILITY, "Periodic read-only snapshots", "Snapshots after a long time off")
+def test_snapshots_outlast_a_long_time_off(mounted: Router) -> None:
+    job = _daily_job(mounted)
     # Other tests may have left snapshots, of days still to come among
     # them: the scenario starts without any.
     mounted.run(

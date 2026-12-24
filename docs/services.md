@@ -58,7 +58,7 @@ The container service, SMB and the persistent log start only while `/mnt/data` i
 
 ### Snapshots
 
-At 03:17 every day, in the router's time zone (`docs/ops.md`), cron takes a read-only snapshot of `containers` and `shares` (`orbyt-snap now`) and deletes those older than the last seven days, today's included (`orbyt-snap prune`). Take one yourself at any time:
+At 03:17 every day, in the router's time zone (`docs/ops.md`), cron takes a read-only snapshot of `containers` and `shares` (`orbyt-snap now`) and deletes those older than the last seven days, today's included (`orbyt-snap prune`); what they say is in the system log (`logread -e orbyt-snap`). Take one yourself at any time:
 
 ```sh
 orbyt-snap now              # prints the two new snapshots

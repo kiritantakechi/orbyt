@@ -16,6 +16,8 @@ from orbyt_tests import spec
 from orbyt_tests.device.paths import HEALTH_RESULT
 from orbyt_tests.device.procd import triggers_held
 from orbyt_tests.device.storage import (
+    BTRFS_FAILS,
+    INIT_TIMEOUT,
     MOUNT,
     PLUG_TIMEOUT,
     SUBVOLUMES,
@@ -23,6 +25,7 @@ from orbyt_tests.device.storage import (
     announce,
     boot_disk_entries,
     device,
+    failing_btrfs,
     initialize,
     mount_options,
     removed,
@@ -52,6 +55,8 @@ MOUNT_OPTIONS = frozenset(
 LOGGED_TIMEOUT = 30
 # The log's init script, as procd's trigger commands name it.
 LOG_SERVICE = "/etc/init.d/log"
+# The directories that mktemp made.
+TEMPORARY = "ls -d /tmp/tmp.* 2>/dev/null || true"
 # The Pods' links on podman's bridge.
 POD_LINKS = "/sys/class/net/podman0/brif/*"
 HEALTHCHECK = (
@@ -274,6 +279,28 @@ def test_other_disk_is_not_mounted(without_disk: Online, spare: Disk) -> None:
     router.run("block mount")
     assert mount_options(router) is None
     assert router.returncode(f"grep -q '^{path} ' /proc/mounts") != 0
+
+
+@spec(
+    CAPABILITY,
+    "A set-up that fails leaves nothing behind",
+    "Set-up that fails halfway",
+)
+def test_a_set_up_that_fails_leaves_nothing(without_disk: Online, spare: Disk) -> None:
+    router = without_disk.router
+    spare.plug(3)
+    path = device(router, spare)
+    broken = failing_btrfs(router)
+    before = (router.run(TEMPORARY), router.run("uci export fstab"))
+    said = router.run(
+        f"echo {path} | PATH={broken}:$PATH orbyt-data init {path} 2>&1;"
+        " echo status=$?",
+        timeout=INIT_TIMEOUT,
+    )
+    assert BTRFS_FAILS in said, said
+    assert said.endswith("status=1"), said
+    assert router.returncode(f"grep -q '^{path} ' /proc/mounts") != 0
+    assert (router.run(TEMPORARY), router.run("uci export fstab")) == before
 
 
 @spec(CAPABILITY, "Dependent services wait for the mount", "Data disk mounts late")
