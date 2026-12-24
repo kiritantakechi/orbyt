@@ -10,13 +10,12 @@ from typing import TYPE_CHECKING
 import pytest
 
 from orbyt_tests.model import process
-from orbyt_tests.model.repository import REPO_DIR, TESTS_DIR
+from orbyt_tests.model.repository import SCRIPTS_DIR, TESTS_DIR
 from orbyt_tests.model.suites import Suite, load_suites
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-SCRIPTS = REPO_DIR / "scripts"
 CALLED = """#!/bin/sh
 echo "${0##*/}" "$@" "backend=${ORBYT_PROXY_BACKEND}" "token=${GH_TOKEN-}"
 """
@@ -28,7 +27,7 @@ def suite_script(tmp_path: Path) -> Path:
     scripts = tmp_path / "scripts"
     scripts.mkdir()
     for name in ("lib", "suite.sh"):
-        (scripts / name).symlink_to(SCRIPTS / name)
+        (scripts / name).symlink_to(SCRIPTS_DIR / name)
     for name in ("test.sh", "drill-base.sh"):
         (scripts / name).write_text(CALLED, encoding="utf-8")
         (scripts / name).chmod(0o755)

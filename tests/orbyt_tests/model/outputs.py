@@ -21,6 +21,8 @@ MANIFEST_FILE = "manifest.json"
 SOURCE_FILE = "source.json"
 TOOLCHAIN_FILE = "orbyt-toolchain.json"
 RELEASE_FILE = "release.json"
+# The index of a board's kmods, in its build's outputs.
+KMODS_INDEX = "targets/packages/packages.adb"
 
 type SHA256 = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 

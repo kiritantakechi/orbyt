@@ -14,14 +14,13 @@ from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING
 
 from orbyt_tests.model import process
-from orbyt_tests.model.repository import REPO_DIR
+from orbyt_tests.model.repository import SCRIPTS_DIR
 
 if TYPE_CHECKING:
     import subprocess
     from collections.abc import Mapping, Sequence
     from pathlib import Path
 
-SCRIPTS = REPO_DIR / "scripts"
 REPOSITORY = "owner/repository"
 MAIN = "refs/heads/main"
 # The commit a run is of, unless a test names another, and every
@@ -131,7 +130,7 @@ def run_script(
         install_oras(directory, registry)
     described = directory / "github.json"
     result = process.result(
-        SCRIPTS / script,
+        SCRIPTS_DIR / script,
         *args,
         env={
             **os.environ,

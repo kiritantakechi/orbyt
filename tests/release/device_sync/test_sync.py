@@ -17,7 +17,7 @@ from orbyt_tests.device.paths import scratch
 from orbyt_tests.device.storage import wait_mounted
 from orbyt_tests.model.boards import load_all
 from orbyt_tests.model.data import read_json, write_json
-from orbyt_tests.model.outputs import RELEASE_FILE, Manifest, Release
+from orbyt_tests.model.outputs import KMODS_INDEX, RELEASE_FILE, Manifest, Release
 from orbyt_tests.model.poll import holds, until
 from orbyt_tests.model.trees import linked_copy, replace
 from orbyt_tests.sandbox import releases
@@ -143,7 +143,7 @@ def test_an_interrupted_sync_changes_nothing(repository: Releases) -> None:
     assert repository.current() == previous
     assert tag not in repository.kept()
     # What apk and orbyt-update read is the previous release's.
-    for path in ("targets/packages/packages.adb", UPGRADE):
+    for path in (KMODS_INDEX, UPGRADE):
         assert f"/releases/{previous}/" in router.run(
             f"readlink -f {LOCAL}/current/{path}"
         )

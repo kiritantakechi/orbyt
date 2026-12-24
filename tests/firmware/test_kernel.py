@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 from orbyt_tests import spec
 from orbyt_tests.device.ab import BOOT_DEVICE
 from orbyt_tests.device.paths import scratch
+from orbyt_tests.model.outputs import KMODS_INDEX
 from orbyt_tests.model.poll import until
 from orbyt_tests.model.repository import REPO_DIR
 
@@ -248,9 +249,7 @@ def test_bbr_source_stays_mainline() -> None:
 
 @spec(CAPABILITY, "Standard vermagic", "Install a kmod from the same build")
 def test_kmod_of_the_same_build_loads(router: Router, repository: str) -> None:
-    router.run(
-        f"apk add --repository {repository}/targets/packages/packages.adb kmod-dummy"
-    )
+    router.run(f"apk add --repository {repository}/{KMODS_INDEX} kmod-dummy")
     router.run("modprobe dummy")
     assert "dummy" in router.run("cut -d' ' -f1 /proc/modules").split()
 

@@ -1,4 +1,4 @@
-"""Where the repository is: its root, tests directory and feed.
+"""Where the repository is: its root, tests, scripts and feed.
 
 And its files, as the code standards' checks see them.
 """
@@ -9,6 +9,7 @@ from orbyt_tests.model import process
 
 REPO_DIR = Path(__file__).resolve().parents[3]
 TESTS_DIR = REPO_DIR / "tests"
+SCRIPTS_DIR = REPO_DIR / "scripts"
 FEED_DIR = REPO_DIR / "feed"
 
 

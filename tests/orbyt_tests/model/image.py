@@ -27,6 +27,8 @@ DEFAULT_HOSTNAME = "orbyt"
 # top-level domain reserved for private networks (internal-domain D1).
 DEFAULT_DOMAIN = "internal"
 SECTOR = 512
+# Where SPL reads the U-Boot FIT on the boot disk, 8 MiB in.
+UBOOT_SECTOR = 16384
 # Each slot's partitions on the boot disk: its boot partition (ext4, the
 # kernel FIT), then its root (EROFS, then the overlay area)
 # (r4s-ab-rollback D1).

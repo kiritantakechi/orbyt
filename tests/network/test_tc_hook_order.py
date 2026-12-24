@@ -17,7 +17,7 @@ import pytest
 
 from orbyt_tests import spec
 from orbyt_tests.model.poll import until
-from orbyt_tests.model.repository import REPO_DIR
+from orbyt_tests.model.repository import SCRIPTS_DIR
 from orbyt_tests.sandbox.netprobe import HTTP_PORT
 from orbyt_tests.sandbox.netprobe.server import BIG
 from orbyt_tests.sandbox.topology import DIRECT_TARGET, WAN_DEVICE
@@ -44,7 +44,6 @@ if TYPE_CHECKING:
 pytestmark = EACH_BACKEND
 
 CAPABILITY = "network/tc-hook-order"
-MARKS_CHECK = REPO_DIR / "scripts" / "marks.sh"
 # The proxy's bypass bit, which honk and sing-box keep for their own
 # sockets (config/marks.tsv).
 PROXY_BIT = "0x00000100"
@@ -260,7 +259,7 @@ def test_overlapping_mark_is_reported(tmp_path: Path) -> None:
         f"config demo 'config'\n\toption mark '{PROXY_BIT}'\n", encoding="utf-8"
     )
     result = subprocess.run(
-        [MARKS_CHECK, tmp_path / "feed"],
+        [SCRIPTS_DIR / "marks.sh", tmp_path / "feed"],
         capture_output=True,
         encoding="utf-8",
         check=False,
@@ -272,7 +271,7 @@ def test_overlapping_mark_is_reported(tmp_path: Path) -> None:
 
     template.write_text("config demo 'config'\n", encoding="utf-8")
     result = subprocess.run(
-        [MARKS_CHECK, tmp_path / "feed"],
+        [SCRIPTS_DIR / "marks.sh", tmp_path / "feed"],
         capture_output=True,
         encoding="utf-8",
         check=False,

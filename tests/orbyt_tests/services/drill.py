@@ -25,7 +25,7 @@ from orbyt_tests.device.storage import adopt, wait_mounted
 from orbyt_tests.device.trust import trust_ca, trust_keys
 from orbyt_tests.model import process
 from orbyt_tests.model.poll import until
-from orbyt_tests.model.repository import REPO_DIR
+from orbyt_tests.model.publishing import ASSEMBLE
 from orbyt_tests.sandbox import releases
 from orbyt_tests.sandbox.internet import RELEASES
 
@@ -39,7 +39,6 @@ if TYPE_CHECKING:
     from orbyt_tests.services.config import ConfigRepository
     from orbyt_tests.services.online import Online
 
-ASSEMBLE = REPO_DIR / "scripts" / "release-assemble.sh"
 # The candidate's repository at the Releases stand-in.
 REPOSITORY = "orbyt/drill"
 FAILING_CHECK = health_check("99-drill-fails")

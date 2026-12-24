@@ -17,8 +17,9 @@ import pytest
 from orbyt_tests.device.modules import ASKER, ModuleRequest, marked, module_requests
 from orbyt_tests.device.paths import ROOT_ALONE
 from orbyt_tests.device.procd import Instance
-from orbyt_tests.device.router import ACCESS_DENIED, NULL_SESSION, Router
+from orbyt_tests.device.router import ACCESS_DENIED, Router
 from orbyt_tests.model import process
+from orbyt_tests.sandbox.netprobe.terminal import NULL_SESSION
 
 # What procd lists of a service with one instance that runs, started
 # again twice, and one that has ended and is not started again; and of

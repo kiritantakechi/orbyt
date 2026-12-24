@@ -16,8 +16,9 @@ import pytest
 
 from orbyt_tests import spec
 from orbyt_tests.device.pages import ORBYT_TERMINAL
-from orbyt_tests.device.router import ACCESS_DENIED, NULL_SESSION
+from orbyt_tests.device.router import ACCESS_DENIED
 from orbyt_tests.model.poll import until
+from orbyt_tests.sandbox.netprobe.terminal import EVENT_STREAM, NULL_SESSION
 from orbyt_tests.services import terminal
 
 if TYPE_CHECKING:
@@ -44,7 +45,6 @@ PERMISSION_DENIED = 6
 # What the web server answers a subscription it refuses, and with what
 # a stream comes.
 REFUSED = -13
-EVENT_STREAM = "text/event-stream"
 # The sockets the daemon listens on, one a line, as netstat names their
 # owner: process id and program.
 LISTENING = "netstat -ltunp 2>/dev/null"

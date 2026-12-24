@@ -24,6 +24,8 @@ from typing import TYPE_CHECKING, Literal, cast, override
 
 from pydantic import BaseModel, ConfigDict
 
+from orbyt_tests.sandbox.rooted import RootedHandler
+
 if TYPE_CHECKING:
     import socket
 
@@ -124,19 +126,7 @@ def _record(root: Path, contact: Contact) -> None:
         log.write(contact.model_dump_json() + "\n")
 
 
-class _Datagrams(socketserver.BaseRequestHandler):
-    def __init__(
-        self,
-        request: tuple[bytes, socket.socket],
-        client_address: tuple[str, int],
-        server: socketserver.BaseServer,
-        *,
-        root: Path,
-    ) -> None:
-        """Record ``request`` under ``root``."""
-        self.root = root
-        super().__init__(request, client_address, server)
-
+class _Datagrams(RootedHandler):
     @override
     def handle(self) -> None:
         """Record one datagram, and answer nothing."""
@@ -152,19 +142,7 @@ class _Datagrams(socketserver.BaseRequestHandler):
         )
 
 
-class _Connections(socketserver.BaseRequestHandler):
-    def __init__(
-        self,
-        request: socket.socket,
-        client_address: tuple[str, int],
-        server: socketserver.BaseServer,
-        *,
-        root: Path,
-    ) -> None:
-        """Record ``request`` under ``root``."""
-        self.root = root
-        super().__init__(request, client_address, server)
-
+class _Connections(RootedHandler):
     @override
     def handle(self) -> None:
         """Record a connection's first record, and close it."""

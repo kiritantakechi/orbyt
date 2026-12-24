@@ -20,6 +20,7 @@ from orbyt_tests.device.procd import Instance, instance_of
 from orbyt_tests.device.shell import BOOT_TIMEOUT, DETACHED_LOG, TERMINAL_CONTROL, Shell
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox.net import ip
+from orbyt_tests.sandbox.netprobe.terminal import NULL_SESSION
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Mapping
@@ -38,9 +39,6 @@ FAILSAFE_PROMPT = r"Press the \[f\] key and hit \[enter\] to enter failsafe mode
 FAILSAFE_MARK = r"- failsafe -"
 FAILSAFE_TIMEOUT = 120.0
 CONSOLE_LINES = 60
-# The session a call to the web server's ubus endpoint names before it
-# has logged in: rpcd's null session, which may only log in.
-NULL_SESSION = "0" * 32
 # What the endpoint answers a call its session may not make: the
 # JSON-RPC error of uhttpd's ubus plugin.
 ACCESS_DENIED = -32002

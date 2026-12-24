@@ -8,7 +8,7 @@ import pytest
 from orbyt_tests import spec
 from orbyt_tests.model import git, process
 from orbyt_tests.model.boards import load
-from orbyt_tests.model.outputs import MANIFEST_FILE, sha256
+from orbyt_tests.model.outputs import KMODS_INDEX, MANIFEST_FILE, sha256
 from orbyt_tests.model.repository import REPO_DIR
 from orbyt_tests.model.shell import library
 
@@ -20,7 +20,6 @@ if TYPE_CHECKING:
 
 CAPABILITY = "build/ci"
 IMAGES = ("targets/*-factory.img.gz", "targets/*-sysupgrade.tar.gz")
-KMODS = "targets/packages/packages.adb"
 
 
 @spec(CAPABILITY, "Image and kmods under one manifest", "Complete manifest")
@@ -46,11 +45,11 @@ def test_the_manifest_describes_the_build(
     for image in images:
         assert f"-{device}-" in image.name
         assert files[image.relative_to(build_output).as_posix()] == sha256(image)
-    assert files[KMODS] == sha256(build_output / KMODS)
+    assert files[KMODS_INDEX] == sha256(build_output / KMODS_INDEX)
     # Its vermagic is the one of the image's kernel and of every kmod.
     vermagic = f"~{manifest.vermagic}-"
     assert vermagic in router.run("apk list -I kernel")
-    index = process.run("apk", "adbdump", build_output / KMODS)
+    index = process.run("apk", "adbdump", build_output / KMODS_INDEX)
     kernels = set(re.findall(r"kernel=([^\s\"']+)", index))
     assert kernels
     assert all(vermagic in kernel for kernel in kernels), kernels

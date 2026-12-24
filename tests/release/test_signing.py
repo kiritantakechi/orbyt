@@ -22,7 +22,7 @@ from orbyt_tests.model.boards import load_all
 from orbyt_tests.model.builds import read_manifest
 from orbyt_tests.model.data import JSONObject, write_json
 from orbyt_tests.model.keys import APK_KEYS, FIRMWARE_KEYS, RELEASE_SIGN, Keys, sign
-from orbyt_tests.model.outputs import MANIFEST_FILE, Stamp, sha256
+from orbyt_tests.model.outputs import KMODS_INDEX, MANIFEST_FILE, Stamp, sha256
 from orbyt_tests.model.repository import FEED_DIR
 from orbyt_tests.model.trees import linked_copy, replace
 from orbyt_tests.model.workflows import Workflow, all_jobs
@@ -38,7 +38,6 @@ CAPABILITY = "release/signing"
 KEYRING = FEED_DIR / "utils" / "orbyt-keyring" / "files"
 SECRETS = ("RELEASE_APK_KEY", "RELEASE_FW_KEY")
 ENVIRONMENT = "release-signing"
-INDEX = "targets/packages/packages.adb"
 FACTORY = "-factory.img.gz"
 UPGRADE = "-sysupgrade.tar.gz"
 ON_ROUTER = scratch("packages.adb")
@@ -175,7 +174,7 @@ def test_a_changed_artifact_is_not_signed(
     build_output: Path, release_keys: Keys, tmp_path: Path
 ) -> None:
     changed = linked_copy(build_output, tmp_path / "build")
-    replace(changed / INDEX, (changed / INDEX).read_bytes() + b"\0")
+    replace(changed / KMODS_INDEX, (changed / KMODS_INDEX).read_bytes() + b"\0")
     with pytest.raises(subprocess.CalledProcessError, match="are not those"):
         sign(changed, tmp_path / "signed", release_keys)
     assert not (tmp_path / "signed").exists()
@@ -259,7 +258,7 @@ def test_a_file_out_of_the_build_is_not_signed(
     # its hash.
     outside = tmp_path / "outside" / "packages.adb"
     outside.parent.mkdir()
-    shutil.copy(build_output / INDEX, outside)
+    shutil.copy(build_output / KMODS_INDEX, outside)
     before = outside.read_bytes()
     build = linked_copy(build_output, tmp_path / "build")
     manifest = read_manifest(build)
@@ -324,7 +323,7 @@ def _is_verified(router: Router, index: Path) -> bool:
 @spec(CAPABILITY, "Indexes and images signed once verified", "Signed package index")
 def test_the_router_reads_the_signed_index(router: Router, signed_repo: Path) -> None:
     # The router trusts the session's release keys alone (conftest).
-    assert _is_verified(router, signed_repo / INDEX)
+    assert _is_verified(router, signed_repo / KMODS_INDEX)
     listed = router.run(
         f"apk --repositories-file /dev/null --repository {ON_ROUTER} search kmod-"
     )
@@ -353,7 +352,7 @@ def test_an_index_of_another_key_is_refused(
 ) -> None:
     other = Keys.make(tmp_path / "other", "other")
     assert not _is_verified(
-        router, other.sign_index(signed_repo / INDEX, tmp_path / "other.adb")
+        router, other.sign_index(signed_repo / KMODS_INDEX, tmp_path / "other.adb")
     )
     refused = router.run(
         f"apk --repositories-file /dev/null --repository {ON_ROUTER}"
@@ -370,8 +369,8 @@ def test_old_and_new_keys_during_a_rotation(
     new = Keys.make(tmp_path / "new", "new")
     for key in (new.keyring / APK_KEYS).iterdir():
         router.put(key, f"/{APK_KEYS}/{key.name}")
-    assert _is_verified(router, signed_repo / INDEX)
+    assert _is_verified(router, signed_repo / KMODS_INDEX)
     assert _is_verified(
-        router, new.sign_index(signed_repo / INDEX, tmp_path / "new.adb")
+        router, new.sign_index(signed_repo / KMODS_INDEX, tmp_path / "new.adb")
     )
     del release_keys  # the old key, trusted since boot

@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from orbyt_tests.model.data import write_json
+from orbyt_tests.model.github import REPOSITORY
 from orbyt_tests.model.outputs import RELEASE_FILE, Release
 from orbyt_tests.sandbox import releases
 from orbyt_tests.sandbox.internet import RELEASES
@@ -20,7 +21,6 @@ if TYPE_CHECKING:
 
     from orbyt_tests.sandbox.net import Network
 
-REPOSITORY = "owner/repository"
 API = f"https://{RELEASES[0]}/repos/{REPOSITORY}"
 # A client that connects and sends nothing yet, as a proxy's connection
 # pool connects ahead of the request it will carry.
