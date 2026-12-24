@@ -209,8 +209,10 @@ def test_the_page_switches_the_backend(proxy_restored: Online) -> None:
         )
         assert _service(router, BACKEND.name)["enabled"] is False
         assert _service(router, OTHER.name)["enabled"] is True
-        assert router.has_logged(
-            f"{OTHER.name} is the proxy's backend now", by="orbyt-proxy"
+        router.wait_logged(
+            f"{OTHER.name} is the proxy's backend; the proxy is on",
+            by="orbyt-proxy",
+            timeout=PROXY_TIMEOUT,
         )
         wait_proxied(online)
     finally:

@@ -383,6 +383,12 @@ by = "crates/orbyt-proxy/src/honk/dialed.rs nodes_of_one_link_are_one_by_the_las
 
 [[scenario]]
 capability = "network/proxy-engine"
+requirement = "One backend at a time"
+scenario = "A proxy that is not both on and enabled"
+by = "crates/orbyt-proxy/src/command/switch.rs a_switch_hands_over_what_the_proxy_had: the steps from each state of the two services"
+
+[[scenario]]
+capability = "network/proxy-engine"
 requirement = "A fetch ends within a minute"
 scenario = "An answer that takes its time"
 by = "crates/orbyt-proxy/src/dns.rs late_answer_to_the_first_sending_is_taken and net.rs interrupted_wait_goes_on: the answer over a real socket, and a wait that was interrupted"

@@ -67,6 +67,8 @@ UNKNOWN_KEY_MODEL = PROXY_MODEL.replace(
 )
 MISSING_GROUP = "no-such-group"
 REFUSED_MODEL = PROXY_MODEL.replace('to = "proxy"', f'to = "{MISSING_GROUP}"', 1)
+# The test model with another log level.
+CHANGED_MODEL = PROXY_MODEL.replace('"debug"', '"info"', 1)
 # Settings the backends must each be told in a way of their own: tests
 # further apart than sing-box keeps a group tested, a DNS server whose
 # host has to be resolved, and a group that no node is left for, to
@@ -146,6 +148,25 @@ def test_a_subscription_is_fetched_once_an_interval(subscribed: Online) -> None:
     assert len(subscriptions.fetched_from(root, SUBSCRIPTION)) == 1
     # The update runs every hour, from root's crontab.
     assert HOURLY_UPDATE in online.router.run("cat /etc/crontabs/root").splitlines()
+
+
+@spec(
+    CAPABILITY,
+    "Subscriptions fetched when due",
+    "An update after a reload that did not come",
+)
+def test_an_update_hands_over_what_was_rendered(proxy_restored: Online) -> None:
+    router = proxy_restored.router
+    # The directory the backend reads, which its service makes.
+    files = f"find /var/run/{BACKEND.name} -type f -exec sha256sum {{}} + | sort"
+    running = router.run(files)
+    router.run(
+        f"umask 077 && printf %s {shlex.quote(CHANGED_MODEL)} >{PROXY_MODEL_FILE}"
+        f" && {PROXY_ENGINE} render"
+    )
+    assert router.run(files) == running
+    said = proxy_update(router)
+    assert router.run(files) != running, said
 
 
 @spec(CAPABILITY, "A failed fetch keeps the last good copy", "A subscription gone")
@@ -319,3 +340,16 @@ def test_a_switch_the_model_refuses_changes_nothing(proxy_restored: Online) -> N
     assert router.run(f"uci get {PROXY_SELECTION}") == BACKEND.name
     assert proxy_pid(router) == running
     assert router.returncode(f"{OTHER.service} enabled") != 0
+
+
+@spec(CAPABILITY, "One backend at a time", "Switch to the selected backend")
+def test_a_switch_finishes_the_one_before(proxy: Online) -> None:
+    router = proxy.router
+    running = proxy_pid(router)
+    # What a switch to the backend under test leaves behind when it is
+    # cut short: the other still starts at boot.
+    router.run(f"{OTHER.service} enable")
+    said = proxy_use(router, BACKEND.name)
+    assert router.returncode(f"{OTHER.service} enabled") != 0, said
+    assert router.returncode(f"{BACKEND.service} enabled") == 0, said
+    assert proxy_pid(router) == running, said
