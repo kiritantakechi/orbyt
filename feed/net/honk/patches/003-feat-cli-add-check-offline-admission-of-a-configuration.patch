@@ -27,8 +27,8 @@ and a reload run without that file instead: its rules match nothing
 until it is installed or fetched. A check that refused it would refuse
 every first start, and every start where the data directory does not
 outlive a reboot, before the geodata update ran. So the admission's
-compile is split from that refusal (CapturedConfig::compile, which
-validate now calls after it), geodata can load from a given data
+compile is split from that refusal (CapturedConfig::compile_for, which
+validate_for now calls after it), geodata can load from a given data
 directory (GeoSourceSet::load_from, which load calls with the
 process-wide one), and offline::validate_for_start admits as a start
 does, reporting a missing file as a geo-asset-missing warning.
@@ -48,23 +48,23 @@ would otherwise be found.
 Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
- crates/honk-core/src/check.rs                 | 187 ++++++++++++++++++
+ crates/honk-core/src/check.rs                 | 186 ++++++++++++++++++
  crates/honk-core/src/lib.rs                   |  30 +++
- crates/honk-core/src/native_api/offline.rs    |  50 +++++
- .../src/native_api/offline/admission.rs       |  17 +-
+ crates/honk-core/src/native_api/offline.rs    |  51 +++++
+ .../src/native_api/offline/admission.rs       |  20 +-
  crates/honk-core/src/routing/geo.rs           |  54 ++++-
  doc/en/reference/cli.md                       |  15 ++
  doc/zh-TW/reference/cli.md                    |  15 ++
  doc/zh/reference/cli.md                       |  15 ++
- 8 files changed, 373 insertions(+), 10 deletions(-)
+ 8 files changed, 376 insertions(+), 10 deletions(-)
  create mode 100644 crates/honk-core/src/check.rs
 
 diff --git a/crates/honk-core/src/check.rs b/crates/honk-core/src/check.rs
 new file mode 100644
-index 0000000..3e298ba
+index 0000000..3e903cc
 --- /dev/null
 +++ b/crates/honk-core/src/check.rs
-@@ -0,0 +1,187 @@
+@@ -0,0 +1,186 @@
 +//! `honk-core check`: admit a configuration offline, as a start would.
 +
 +use std::collections::HashMap;
@@ -126,17 +126,16 @@ index 0000000..3e298ba
 +    Ok(())
 +}
 +
-+/// One line for a finding: the file and position it names, its severity and
-+/// code, the setting and the message. Values stay out, as they may be secret.
-+pub(crate) fn render(diagnostic: &DetailedDiagnostic) -> String {
-+    let file = diagnostic
-+        .source
-+        .sources()
-+        .metadata()
++/// One line for a finding: the file and position it names, or the `entry` of
++/// the configuration where it names no file, its severity and code, the
++/// setting and the message. Values stay out, as they may be secret.
++pub(crate) fn render(entry: &Path, diagnostic: &DetailedDiagnostic) -> String {
++    let sources = diagnostic.source.sources().metadata();
++    let file = sources
 +        .get(diagnostic.source.index())
-+        .and_then(|source| source.path.clone());
-+    let mut location =
-+        file.map_or_else(|| "<config>".to_owned(), |file| file.display().to_string());
++        .and_then(|source| source.path.as_deref())
++        .unwrap_or(entry);
++    let mut location = file.display().to_string();
 +    if let Some(line) = diagnostic.line {
 +        location.push_str(&format!(":{line}"));
 +        if let Some(column) = diagnostic.byte_column {
@@ -216,7 +215,7 @@ index 0000000..3e298ba
 +        assert!(!check_pinned(&path, &mut diagnostics));
 +        let refusal = diagnostics.last().unwrap();
 +        assert_eq!(refusal.code, "unknown-routing-target");
-+        let line = render(refusal);
++        let line = render(&path, refusal);
 +        assert!(line.starts_with(&path.display().to_string()), "{line}");
 +        assert!(
 +            line.contains("error[unknown-routing-target]: routing.fallback:"),
@@ -253,10 +252,10 @@ index 0000000..3e298ba
 +    }
 +}
 diff --git a/crates/honk-core/src/lib.rs b/crates/honk-core/src/lib.rs
-index f555c09..d49f00b 100644
+index d82cdcc..5cff975 100644
 --- a/crates/honk-core/src/lib.rs
 +++ b/crates/honk-core/src/lib.rs
-@@ -14,6 +14,8 @@ mod audit;
+@@ -16,6 +16,8 @@ mod audit;
  #[cfg(all(test, not(feature = "dns-syslog")))]
  #[path = "audit/inert_tests.rs"]
  mod audit_feature_tests;
@@ -265,7 +264,7 @@ index f555c09..d49f00b 100644
  #[cfg(feature = "clash-api")]
  pub mod clash_api;
  pub mod config_diagnostics;
-@@ -259,6 +261,8 @@ pub enum ClashCommand {
+@@ -302,6 +304,8 @@ pub enum ClashCommand {
      },
      /// Ask the running instance to reload its configured file
      Reload,
@@ -274,7 +273,7 @@ index f555c09..d49f00b 100644
      /// Read the configuration db
      Config {
          #[command(subcommand)]
-@@ -394,6 +398,32 @@ pub async fn handle_clash_command(cli: &Cli) -> anyhow::Result<()> {
+@@ -446,6 +450,32 @@ pub async fn handle_clash_command(cli: &Cli) -> anyhow::Result<()> {
                  println!("No administrator was set up");
              }
          }
@@ -293,7 +292,7 @@ index f555c09..d49f00b 100644
 +            let mut diagnostics = Vec::new();
 +            let admitted = check::check(&cli.config, &mut diagnostics);
 +            for diagnostic in &diagnostics {
-+                eprintln!("{}", check::render(diagnostic));
++                eprintln!("{}", check::render(&cli.config, diagnostic));
 +            }
 +            anyhow::ensure!(
 +                admitted,
@@ -308,10 +307,10 @@ index f555c09..d49f00b 100644
              let pid = request_reload(std::path::Path::new(INSTANCE_LOCK_PATH))?;
              println!("Reload requested for honk-core process {pid}");
 diff --git a/crates/honk-core/src/native_api/offline.rs b/crates/honk-core/src/native_api/offline.rs
-index 8f9adcd..3e9c927 100644
+index 9a95338..feb617c 100644
 --- a/crates/honk-core/src/native_api/offline.rs
 +++ b/crates/honk-core/src/native_api/offline.rs
-@@ -99,6 +99,56 @@ pub(crate) fn validate_for_coordinator(
+@@ -103,6 +103,57 @@ pub(crate) fn validate_for_coordinator(
      finish_attempt(result, diagnostics)
  }
  
@@ -330,7 +329,7 @@ index 8f9adcd..3e9c927 100644
 +) -> Result<ValidatedConfig, DetailedConfigError> {
 +    let active = loaded.config.clone();
 +    let requirements = GeoRequirements::for_traffic(&active.routing.rules)
-+        .union(&DnsRouter::geo_requirements(&active.dns));
++        .union(&GeoRequirements::for_dns(&active.dns));
 +    let geo = load_geo(&requirements, data_dir);
 +    if let Some(entry) = loaded.sources.first() {
 +        for asset in geo.missing() {
@@ -351,6 +350,7 @@ index 8f9adcd..3e9c927 100644
 +        }
 +    }
 +    let result = capture_inner(
++        AdmissionProfile::Daemon,
 +        loaded,
 +        dependency_root,
 +        &active,
@@ -361,7 +361,7 @@ index 8f9adcd..3e9c927 100644
 +        &[],
 +        &[],
 +    )
-+    .and_then(CapturedConfig::compile);
++    .and_then(|captured| captured.compile_for(AdmissionProfile::Daemon));
 +    finish_attempt(result, diagnostics)
 +}
 +
@@ -369,48 +369,53 @@ index 8f9adcd..3e9c927 100644
  pub(crate) fn validate_with_data_dir(
      loaded: LoadedConfig,
 diff --git a/crates/honk-core/src/native_api/offline/admission.rs b/crates/honk-core/src/native_api/offline/admission.rs
-index 85f44e7..097bf13 100644
+index f350f4a..c80dbf5 100644
 --- a/crates/honk-core/src/native_api/offline/admission.rs
 +++ b/crates/honk-core/src/native_api/offline/admission.rs
-@@ -22,7 +22,20 @@ impl CapturedConfig {
+@@ -116,9 +116,25 @@ impl CapturedConfig {
          Ok(self)
      }
  
 +    /// Refuses a configuration whose required geo assets are missing or do
-+    /// not parse, then compiles it as [`Self::compile`] does.
-     pub(crate) fn validate(self) -> Result<ValidatedConfig, DetailedConfigError> {
++    /// not parse, then compiles it as [`Self::compile_for`] does.
+     pub(crate) fn validate_for(
+         self,
+         profile: AdmissionProfile,
++    ) -> Result<ValidatedConfig, DetailedConfigError> {
 +        let requirements = GeoRequirements::for_traffic(&self.config.routing.rules)
-+            .union(&DnsRouter::geo_requirements(&self.config.dns));
++            .union(&GeoRequirements::for_dns(&self.config.dns));
 +        self.geo
 +            .validate(&requirements)
 +            .map_err(|cause| dependency_error(&self.sources[0].source, "routing", cause))?;
-+        self.compile()
++        self.compile_for(profile)
 +    }
 +
 +    /// Compiles the routing and DNS over the captured assets as a start or a
 +    /// reload does: the matchers of a missing geo asset stay empty.
-+    pub(crate) fn compile(self) -> Result<ValidatedConfig, DetailedConfigError> {
++    pub(crate) fn compile_for(
++        self,
++        profile: AdmissionProfile,
+     ) -> Result<ValidatedConfig, DetailedConfigError> {
          let Self {
              config,
-             sources,
-@@ -35,10 +48,6 @@ impl CapturedConfig {
-         } = self;
+@@ -133,10 +149,6 @@ impl CapturedConfig {
          let source = &sources[0].source;
-         let dns_requirements = DnsRouter::geo_requirements(&config.dns);
+         profile.validate_datapath(&config, source)?;
+         let dns_requirements = GeoRequirements::for_dns(&config.dns);
 -        let requirements =
 -            GeoRequirements::for_traffic(&config.routing.rules).union(&dns_requirements);
 -        geo.validate(&requirements)
 -            .map_err(|cause| dependency_error(source, "routing", cause))?;
+         let hosts_digest = hosts.fingerprint();
          let hosts = hosts
              .parse()
-             .map_err(|cause| dependency_error(source, "dns", cause))?;
 diff --git a/crates/honk-core/src/routing/geo.rs b/crates/honk-core/src/routing/geo.rs
-index e4821cc..337cc8e 100644
+index 12fa938..2d95de3 100644
 --- a/crates/honk-core/src/routing/geo.rs
 +++ b/crates/honk-core/src/routing/geo.rs
-@@ -187,11 +187,47 @@ impl std::fmt::Debug for GeoSourceSet {
+@@ -256,11 +256,47 @@ impl GeoSourceSet {
+     }
  
- impl GeoSourceSet {
      pub(crate) fn load(requirements: &GeoRequirements) -> Self {
 -        let geosite = capture_source(!requirements.geosite_codes.is_empty(), "geosite.dat");
 -        let geoip = capture_source(!requirements.geoip_codes.is_empty(), "geoip.dat");
@@ -455,11 +460,11 @@ index e4821cc..337cc8e 100644
 +        )
 +    }
 +
-     #[cfg(all(feature = "native-api", test))]
+     #[cfg(test)]
      pub(crate) fn load_captured(
          requirements: &GeoRequirements,
-@@ -363,11 +399,11 @@ impl GeoSourceSet {
-     }
+@@ -325,11 +361,11 @@ macro_rules! geo_warning {
+     };
  }
  
 -fn capture_source(required: bool, name: &str) -> GeoSource {
@@ -469,10 +474,10 @@ index e4821cc..337cc8e 100644
      }
 -    let Some(path) = find_dat(name) else {
 +    let Some(path) = find_dat_from(name, data_dir) else {
-         tracing::warn!(
-             asset = name,
-             "required geo asset not found; dependent geo matchers are unavailable"
-@@ -1510,9 +1546,15 @@ mod scan_tests {
+         geo_warning!("asset_missing", asset = name);
+         return GeoSource::Missing;
+     };
+@@ -773,9 +809,15 @@ mod scan_tests {
          let missing = directory.path().join("missing-geosite.dat");
          let name = missing.to_str().unwrap();
          tracing::subscriber::with_default(subscriber, || {
@@ -491,10 +496,10 @@ index e4821cc..337cc8e 100644
          let output = std::fs::read_to_string(output.path()).unwrap();
          assert!(output.contains("WARN"));
 diff --git a/doc/en/reference/cli.md b/doc/en/reference/cli.md
-index 6f923c5..c15a924 100644
+index e5f1b10..49fc3e1 100644
 --- a/doc/en/reference/cli.md
 +++ b/doc/en/reference/cli.md
-@@ -116,6 +116,7 @@ Levels carry fixed meanings, so the default `info` stays low-rate:
+@@ -117,6 +117,7 @@ Levels carry fixed meanings, so the default `info` stays low-rate:
  
  | Key | Meaning |
  | --- | --- |
@@ -502,7 +507,7 @@ index 6f923c5..c15a924 100644
  | `reload` | Send `SIGHUP` to the process that holds the engine lock. See [`reload`](#reload). |
  | `mode` | Write the supplied string into `experimental.clash_api.default_mode` in a structured-format file. See [`mode`](#mode). |
  | `proxy` | Print the requested selection for a group and a node. See [`proxy`](#proxy). |
-@@ -125,6 +126,20 @@ Levels carry fixed meanings, so the default `info` stays low-rate:
+@@ -126,6 +127,20 @@ Levels carry fixed meanings, so the default `info` stays low-rate:
  
  With `--store db`, `proxy` and `delay` read the active revision and need a `native-api` build; `mode` refuses.
  
@@ -524,10 +529,10 @@ index 6f923c5..c15a924 100644
  
  ```text
 diff --git a/doc/zh-TW/reference/cli.md b/doc/zh-TW/reference/cli.md
-index bb4431c..a24b016 100644
+index 390d3b0..837d080 100644
 --- a/doc/zh-TW/reference/cli.md
 +++ b/doc/zh-TW/reference/cli.md
-@@ -116,6 +116,7 @@ honk-core --store db --data-dir /var/lib/honk
+@@ -117,6 +117,7 @@ honk-core --store db --data-dir /var/lib/honk
  
  | Key | 含義 |
  | --- | --- |
@@ -535,7 +540,7 @@ index bb4431c..a24b016 100644
  | `reload` | 向持有引擎鎖的行程送出 `SIGHUP`。見 [`reload`](#reload)。 |
  | `mode` | 把引數字串寫進結構化格式檔案的 `experimental.clash_api.default_mode`。見 [`mode`](#mode)。 |
  | `proxy` | 列印按請求做出的群組和節點選擇。見 [`proxy`](#proxy)。 |
-@@ -125,6 +126,20 @@ honk-core --store db --data-dir /var/lib/honk
+@@ -126,6 +127,20 @@ honk-core --store db --data-dir /var/lib/honk
  
  用 `--store db` 時，`proxy` 和 `delay` 讀目前修訂版本，建置時需要包含 `native-api`；`mode` 會拒絕執行。
  
@@ -557,10 +562,10 @@ index bb4431c..a24b016 100644
  
  ```text
 diff --git a/doc/zh/reference/cli.md b/doc/zh/reference/cli.md
-index d12c825..1c2d97d 100644
+index 2c784a5..a1b0967 100644
 --- a/doc/zh/reference/cli.md
 +++ b/doc/zh/reference/cli.md
-@@ -116,6 +116,7 @@ honk-core --store db --data-dir /var/lib/honk
+@@ -117,6 +117,7 @@ honk-core --store db --data-dir /var/lib/honk
  
  | Key | 含义 |
  | --- | --- |
@@ -568,7 +573,7 @@ index d12c825..1c2d97d 100644
  | `reload` | 给持有引擎锁的进程发送 `SIGHUP`。见 [`reload`](#reload)。 |
  | `mode` | 把参数字符串写进结构化格式文件的 `experimental.clash_api.default_mode`。见 [`mode`](#mode)。 |
  | `proxy` | 打印按请求做出的组和节点选择。见 [`proxy`](#proxy)。 |
-@@ -125,6 +126,20 @@ honk-core --store db --data-dir /var/lib/honk
+@@ -126,6 +127,20 @@ honk-core --store db --data-dir /var/lib/honk
  
  用 `--store db` 时，`proxy` 和 `delay` 读当前修订版本，构建时需要包含 `native-api`；`mode` 会拒绝执行。
  

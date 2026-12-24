@@ -70,7 +70,7 @@ SSH_BANNER = "SSH-2.0-"
 # the seconds between two of them. After two, honk keeps a connection
 # to the target ready for the next client; the target answers and
 # closes that one as it is made, and honk gave it to the next client
-# all the same, who read an answer made the pause before (honk 008).
+# all the same, who read an answer made the pause before (honk #585).
 ANSWERED_CONNECTIONS = 6
 ANSWERED_PAUSE = 3
 # How much older than its connection an answer may be: a connection

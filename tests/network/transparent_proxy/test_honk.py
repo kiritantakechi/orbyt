@@ -69,7 +69,7 @@ FIREWALL_RELOADS = 15
 FLOW_SOURCES = 1000
 # How long new flows stream in for honk to withstand them: at NEW_FLOWS
 # a second the emulated router fell behind activating them one by one,
-# and honk exited within minutes (honk 005).
+# and honk exited within minutes (honk #638).
 STREAM_SECONDS = 180
 # Restarts of a pinned honk: an old honk that exits before procd has
 # the new instance has procd free the service, its cgroup with it, about
@@ -144,7 +144,7 @@ def test_honk_binds_the_new_wan_after_a_redial(proxy: Online) -> None:
     # A second flow to the target within a minute has honk pool a ready
     # connection to it through the node, from the session's address. The
     # redial takes that address away; honk drops the connection (honk
-    # patch 011) rather than hand it to the next flow, which waited out
+    # patch 009) rather than hand it to the next flow, which waited out
     # its timeout on it. A slow redial may outlast the pool's 30 s.
     for _ in range(2):
         assert fetched(proxy.router, PROXIED_TARGET[0])["address"] == PROXY[0]

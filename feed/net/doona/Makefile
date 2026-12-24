@@ -7,15 +7,15 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=doona
-PKG_VERSION:=0.1.0-rc.7
-PKG_RELEASE:=2
+PKG_VERSION:=0.1.0-rc.10
+PKG_RELEASE:=1
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/Zakkaus/doona/tar.gz/refs/tags/v$(PKG_VERSION)?
-PKG_HASH:=16228a9766096d851f593969cc68495962e052d04358479bd585979b2a0ca30c
+PKG_HASH:=7ddeb82724ca2f2b4418d46b6dc7f1e1478b9efbece4fc20b709132967f717c2
 
 PKG_MAINTAINER:=Takechi Kiritan <kiritantakechi@gmail.com>
-PKG_LICENSE:=GPL-3.0-only
+PKG_LICENSE:=AGPL-3.0-only
 PKG_LICENSE_FILES:=LICENSE
 
 PKG_HOST_ONLY:=1

@@ -1,51 +1,49 @@
 # honk: review of the forks and the build's dependencies
 
-Reviewed: 2026-11-13 (honk-datapath task 9.1), for v0.1.0-beta.6; re-reviewed 2026-12-03 for v0.1.0-beta.7 ([below](#re-review-v010-beta7)). honk takes four crates from the git repositories of one owner, `Glassyiris`, who is honk's principal author: boring-sys (its BoringSSL bindings) from `Glassyiris/boring-sys`, and quinn, quinn-proto and quinn-udp (its QUIC stack) from `Glassyiris/quinn`. The review also covers the crates honk's lockfiles pin, doona (the web UI honk embeds) with its npm dependencies, and bpf-linker, the host tool that links honk's eBPF object.
+Reviewed: 2026-12-24, for v0.1.0-beta.8. honk takes three crates from the git repositories of one owner, `Glassyiris`, who is honk's principal author: boring-sys (its BoringSSL bindings) from `Glassyiris/boring-sys`, and quiche with its octets (its QUIC stack) from `Glassyiris/quiche`. The review also covers the crates honk's lockfiles pin, doona (the web UI honk embeds) with its npm dependencies, and bpf-linker, the host tool that links honk's eBPF objects.
 
-Subject of the first review: honk v0.1.0-beta.6, tag `v0.1.0-beta.6` (annotated, signed by Zakkaus; GitHub reports the signature valid), commit `64848881b7304e250e7a25422f4f1d86a5975eca`, the version `feed/net/honk/Makefile` packaged then (`honk-0.1.0-beta.6.tar.gz`, sha256 `cfddedeafa349d0bdfaebd792d6f15c9f31de46a051e5a0692749a74f69d8e6d`). The recipe builds `crates/honk-core` with `--no-default-features` and the features `ebpf,native-ui,jemalloc,rprx`; its patches (`feed/net/honk/patches`) change honk-core's build script and add a command, and touch no dependency.
+Subject: honk v0.1.0-beta.8, tag `v0.1.0-beta.8` (annotated, signed with the EdDSA key `0AC4943F4439EF16594AA895DBC2308D93B80034`; the key itself was not checked), commit `a0d602b353ab565babcc724d18dbaa9d49783c53`, `honk-0.1.0-beta.8.tar.gz`, sha256 `4733b6840d6d28dec85d8842e269af0a1652f8ce7bdd0c693434e28c25039647` (`PKG_HASH`). The recipe builds `crates/honk-core` with `--no-default-features` and the features `ebpf,native-ui,jemalloc,rprx`; of its patches (`feed/net/honk/patches`) one touches a dependency: 010 moves serde_json to a version without the advisories [below](#the-crates).
 
 ## What the build takes
 
 | Input | Source | Pin |
 |---|---|---|
-| honk | `daeuniverse/honk`, tag archive | commit `f7415d0ac505` (v0.1.0-beta.7), `PKG_HASH` in the re-review |
-| honk-core's crates | crates.io, honk's `Cargo.lock` | 456 crates, a sha256 each |
+| honk | `daeuniverse/honk`, tag archive | commit `a0d602b353ab`, `PKG_HASH` |
+| honk-core's crates | crates.io, honk's `Cargo.lock` with patch 010 | 488 crates, a sha256 each |
 | boring-sys 5.2.0 | `Glassyiris/boring-sys`, git | rev `3beb573b65ecaa69b7eefe3c2fecd074b97facd2` |
-| quinn 0.11.12, quinn-proto 0.11.19, quinn-udp 0.5.16 | `Glassyiris/quinn`, git | rev `d98acc02b8c26417a84180a366e1eb5b22af2b24` |
-| honk-ebpf's crates | crates.io, `crates/honk-ebpf/Cargo.lock` | 61 crates, a sha256 each |
-| doona 0.1.0-rc.7 | `Zakkaus/doona`, tag archive | commit `4e8d50407298`, `PKG_HASH` in the re-review |
+| quiche 0.30.2, octets 0.3.7 | `Glassyiris/quiche`, git | rev `05fae977205705b3cab8269ffb90aa726eaf3935` |
+| honk-ebpf's crates | crates.io, `crates/honk-ebpf/Cargo.lock` | 46 crates, a sha256 each |
+| doona 0.1.0-rc.10 | `Zakkaus/doona`, tag archive | commit `d620618db166`, `PKG_HASH` below |
 | pnpm 11.15.1 | registry.npmjs.org | `HASH` below |
-| doona's npm packages | two pnpm lockfiles | 558 and 217 packages, a sha512 each |
+| doona's npm packages | two pnpm lockfiles | 557 and 220 packages, a sha512 each |
 | bpf-linker 0.11.0 | `aya-rs/bpf-linker`, tag archive (not the crates.io package) | commit `a85291e0d611`, `PKG_HASH` below |
 | bpf-linker's crates | its `Cargo.lock` | 134 crates, a sha256 each; one git dev-dependency |
 
 ## Pinned versions
 
-honk names crates.io versions in `[workspace.dependencies]` and swaps in the forks with `[patch.crates-io]` ([Cargo.toml](https://github.com/daeuniverse/honk/blob/f7415d0ac505e330cf22bda562719d396e6b9a26/Cargo.toml), v0.1.0-beta.7):
+honk names its versions in `[workspace.dependencies]` and swaps in the boring-sys fork with `[patch.crates-io]` ([Cargo.toml](https://github.com/daeuniverse/honk/blob/a0d602b353ab565babcc724d18dbaa9d49783c53/Cargo.toml)):
 
 | Item | Value |
 |---|---|
-| `[workspace.dependencies]` (L79–81, L105–106) | `boring = "=5.2.0"` (feature `mlkem`), `boring-sys = "=5.2.0"`, `tokio-boring = "=5.2.0"`, `quinn = "0.11"`, `quinn-proto = "0.11"` |
-| `[patch.crates-io]` (L182) | `boring-sys = { git = "https://github.com/Glassyiris/boring-sys", rev = "3beb573b65ecaa69b7eefe3c2fecd074b97facd2" }` |
-| `[patch.crates-io]` (L185–186) | `quinn` and `quinn-proto` = `{ git = "https://github.com/Glassyiris/quinn", rev = "d98acc02b8c26417a84180a366e1eb5b22af2b24" }` |
+| `[workspace.dependencies]` (L90–92) | `boring = "=5.2.0"` (feature `mlkem`), `boring-sys = "=5.2.0"`, `tokio-boring = "=5.2.0"` |
+| `[workspace.dependencies]` (L116) | `quiche = { git = "https://github.com/Glassyiris/quiche", rev = "05fae977205705b3cab8269ffb90aa726eaf3935", default-features = false, features = ["boringssl-boring-crate"] }` |
+| `[patch.crates-io]` (L207) | `boring-sys = { git = "https://github.com/Glassyiris/boring-sys", rev = "3beb573b65ecaa69b7eefe3c2fecd074b97facd2" }` |
 
-Cargo.lock (L521–523, L2788–2790, L2808–2810, L2832–2834):
+Cargo.lock (L546–548, L2853–2855, L3102–3104):
 
 ```
-boring-sys 5.2.0     git+https://github.com/Glassyiris/boring-sys?rev=3beb573b65ecaa69b7eefe3c2fecd074b97facd2#3beb573b65ecaa69b7eefe3c2fecd074b97facd2
-quinn 0.11.12        git+https://github.com/Glassyiris/quinn?rev=d98acc02b8c26417a84180a366e1eb5b22af2b24#d98acc02b8c26417a84180a366e1eb5b22af2b24
-quinn-proto 0.11.19  (the same source)
-quinn-udp 0.5.16     (the same source)
+boring-sys 5.2.0  git+https://github.com/Glassyiris/boring-sys?rev=3beb573b65ecaa69b7eefe3c2fecd074b97facd2#3beb573b65ecaa69b7eefe3c2fecd074b97facd2
+octets 0.3.7      git+https://github.com/Glassyiris/quiche?rev=05fae977205705b3cab8269ffb90aa726eaf3935#05fae977205705b3cab8269ffb90aa726eaf3935
+quiche 0.30.2     (the same source)
 ```
 
-Verification:
-- **Every crates.io package carries a checksum.** Cargo.lock (version 4) lists 466 packages: 456 from crates.io, each with a sha256 `checksum`, 4 from git, and the 6 workspace crates. The recipe builds honk-core with `cargo install --locked` (`feed/devel/cargo.mk`), so Cargo refuses a lockfile change and checks every crate it downloads against its checksum. `cargo vendor --locked` of the whole lockfile succeeded, which checked all 456 against the files crates.io serves.
+- **Every crates.io package carries a checksum.** Cargo.lock lists 503 packages: 488 from crates.io, each with a sha256 `checksum`, 3 from git, and the 12 crates of honk's own. The recipe builds honk-core with `cargo install --locked` (`feed/devel/cargo.mk`), so Cargo refuses a lockfile change and checks every crate it downloads against its checksum.
 - **The git packages are pinned by full commit only.** Cargo records no checksum for a git package: the commit id is the pin. A force-push cannot change what is built; a deleted branch or repository can make the commit unfetchable. Cargo keeps its git checkouts in `CARGO_HOME`, which the feed sets to `$(DL_DIR)/cargo` (`feed/devel/cargo.mk`).
-- **quinn-udp comes from the fork although `[patch]` does not name it:** quinn depends on it by path inside the fork's workspace. The fork's crates carry the version numbers of upstream's latest releases (quinn 0.11.12, quinn-proto 0.11.19, quinn-udp 0.5.16), while their code is newer than those releases and modified: the versions do not identify the content.
-- **`[patch]` replaces boring-sys in the whole graph,** whatever the features: the patched BoringSSL is linked even without `rprx`.
-- **What the firmware links.** `cargo tree --locked -e normal,build` with the recipe's features gives the same 316 packages for `aarch64-unknown-linux-musl` and `x86_64-unknown-linux-musl`: the 5 workspace crates honk-core uses, 307 crates from crates.io and all 4 git packages.
+- **octets comes from the fork with quiche,** which depends on it by path inside the fork's workspace. Its code is upstream's.
+- **`[patch]` replaces boring-sys in the whole graph,** whatever the features: the patched BoringSSL is linked even without `rprx`, and quiche uses it too (`boringssl-boring-crate`) instead of building one of its own.
+- **What the firmware links.** `cargo tree --locked -e normal,build` with the recipe's features gives 335 packages for `aarch64-unknown-linux-musl`: 11 of honk's own, 321 from crates.io and the 3 git packages; `x86_64-unknown-linux-musl` adds one, curve25519-dalek's derive macro.
 - **Default features dropped.** honk-core's defaults are `clash-api`, `jemalloc` and `rprx`. The recipe drops `clash-api` (D8): no Clash REST API and no external-UI download (`zip` is not in the firmware set). It keeps `jemalloc` and `rprx` (the VLESS and VMess handlers with REALITY, the only user of the boring-sys hooks), and adds `ebpf` and `native-ui` (the native API, with axum, and the embedded doona).
-- **honk-ebpf** is outside the workspace and has its own Cargo.lock: 63 packages, 61 from crates.io with checksums, 2 path crates, no git. The recipe builds it with `cargo build --locked -Zbuild-std=core`, which also compiles `core` from the `rust-src` of the build's Rust 1.99.1.
+- **honk-ebpf** is outside the workspace and has its own Cargo.lock: 48 packages, 46 from crates.io with checksums, 2 path crates, no git. honk's `ci/ebpf-objects.sh` builds it with `-Zbuild-std=core`, which also compiles `core` from the `rust-src` of the build's Rust 1.99.1.
 
 ## The boring-sys fork
 
@@ -89,93 +87,87 @@ Three commits on the base, 2 files, +217/−0:
   - the callback seals one ClientHello only (a HelloRetryRequest would reuse the AES-GCM key and nonce), checks the message type and a 32-byte session id, and returns 0 on any failure, which aborts the handshake: no unauthenticated REALITY ClientHello is sent;
   - REALITY turns ordinary certificate verification off (`skip_verify`) and checks instead that the server's Ed25519 leaf signature equals HMAC-SHA512(authKey, its public key) (`verify_server_certificate`). That is REALITY's design, not the fork's.
 - **Caveats, read from source:** the callback runs after the PSK binder, so a rewrite invalidates resumption (the patch says so; REALITY does not resume). BoringSSL zeroes the preset key when it frees it (`OPENSSL_free`); honk's own copy of the key and of the auth key (`RealityHandshake`) is freed without zeroing.
-- **Stale.** honk pins boring, boring-sys and tokio-boring `=5.2.0`, because the fork patches exactly that version. cloudflare/boring is at 5.5.0 (2026-11-10), with BoringSSL `0.20261020.0`; BoringSSL's `0.20261105.0` is 569 commits past the pinned BoringSSL. BoringSSL publishes no advisories. A scan of those 569 commit subjects for fixes found hardening whose messages call it unreachable (an `SSLBuffer::EnsureCap` overflow guard, a loop index in `pki/`) and a constant-time fix in ML-KEM's test-only key format; none is described as exploitable in a TLS client. This is a subject scan, not a review.
+- **Stale.** honk pins boring, boring-sys and tokio-boring `=5.2.0`, because the fork patches exactly that version. cloudflare/boring is at 5.7.2 (2026-12-15); BoringSSL's tag `0.20261208.0` is 677 commits past the pinned BoringSSL. BoringSSL publishes no advisories. A scan of those 677 commit subjects for fixes found hardening whose messages call it unreachable (an `SSLBuffer::EnsureCap` overflow guard, a loop index in `pki/`), faults that need a failed allocation (a leak in `X509_check_host`, a double free in `rand`), a constant-time fix in ML-KEM's test-only key format, and a read of uninitialized data in the AES-GCM-SIV assembly, a cipher honk does not use; none is described as exploitable in a TLS client. This is a subject scan, not a review.
 - **One fix in the boring crate after 5.2.0 does not apply:** 5.3.0 made `AeadCtx` sealing take `&mut self`, for the stateful TLS AEADs (quiche#2383). Those constructors do not exist in 5.2.0, and honk uses only the stateless AES-GCM and ChaCha20-Poly1305 contexts.
 - **Advisories:** RustSec has none for boring, boring-sys or tokio-boring. cloudflare/boring's one GitHub advisory (CVE-2023-6180) concerns tokio-boring 4.0.0.
 
-## The quinn fork
+## The quiche fork
 
 | Item | Value |
 |---|---|
-| Repository | https://github.com/Glassyiris/quinn, a GitHub fork of quinn-rs/quinn created 2026-08-31; working branch `honk-0.11`, "upstream 0.11.x + patches" |
-| Resolved commit | `11f1de84c28305a3c98ace6d681c35219a8d1e6c` (2026-10-24, "perf(pr-12): raise the BBRv3 loss threshold to 5%"), head of the fork's pull request #12, merged into `honk-0.11` as `26d828b3`, whose tree is identical |
-| Merge base with upstream 0.11.x | `98c9372f924003b030222975cc32d5ff53621b34` (2026-10-12, "proto: account for application close error code width"), 27 commits after quinn-proto 0.11.19, quinn-udp 0.5.16 and quinn 0.11.12 (2026-09-30) |
-| Ahead / behind | 42 commits ahead (37 plus 5 merges); 11 behind upstream's 0.11.x (`a9ae122f`, 2026-11-09) |
+| Repository | https://github.com/Glassyiris/quiche, a fork of cloudflare/quiche |
+| Resolved commit | `05fae977205705b3cab8269ffb90aa726eaf3935` (2026-12-21, "recovery: reserve control slots before the sent-packet limit") |
+| Merge base with upstream | `499e8a28828880b43b9c1b4d4a8f9a85c5a98e39` (2026-11-17) |
+| Holds upstream's | release 0.30.2, `39247d722b59b470723cc4dad51ed2bad9f63d46` (2026-12-18), the head of upstream's `master` on 2026-12-24 |
+| Licence | BSD-2-Clause, as upstream's |
 
-### Fork point and upstream comparison
+### Upstream comparison
 
-- **The branch follows upstream 0.11.x by merges:** 2026-10-02, 2026-10-08 (by a `honk-sync` identity) and 2026-10-23 ("Merge upstream 0.11.x (98c9372f) into honk-0.11"). The fork has no tags.
-- **Size of the diff** (merge base to pin):
-
-  | Part | Lines added | Lines removed |
-  |---|---|---|
-  | All (24 files) | 8,700 | 83 |
-  | Test directories (`quinn-proto/src/tests`, `fuzz`, `perf`) | 473 | 4 |
-  | BBRv3 tests (inside `congestion/bbr3`) | about 5,090 | 0 |
-  | Other non-test code | about 3,100, of which about 2,150 the BBRv3 controller | 79 |
-
-  No change touches `Cargo.toml`, `Cargo.lock`, a build script, `quinn-udp`, the crypto modules, transport parameters, packet protection, or the Retry and token code.
-- **Authorship:** of the 37 non-merge commits, 31 are the owner's (`eries` 30, `Glassyiris` 1) and 6 are upstream commits cherry-picked from quinn-rs/quinn's `main`. 21 carry a GPG signature (key `6C4E0ACA51303165`; GitHub reports the pin's signature valid); 16 are unsigned, among them the assembler change and the 2026-09-01 flow-control series. Of the 5 merges, two are GitHub web merges of the fork's pull requests #10 and #11, two are signed by `eries`, one is the unsigned `honk-sync` merge.
-- **Upstream review:** none of the owner's changes was proposed to quinn-rs/quinn (no pull requests by that account). The BBRv3 controller is "ported from n0-computer/noq f40e4024 … itself synced from quinn-rs/quinn#2481"; #2481 (by Tipuch, opened 2025-12-21) is open and unmerged, and the port differs from that pull request's file in about 1,200 lines of the non-test part. It entered the fork through the fork's own pull request #12, merged by its owner.
-- **The cherry-picks match upstream:** "Send CONNECTION_CLOSE even when congestion blocked (#2787)", "Improve numerical stability of Pacer::delay", "Use `saturating_mul` when calculating `congestion_period`", "Reuse one receive buffer per batch" (identical patch ids), "apply RFC 9000 §12.4 packet-type rules to CONNECTION_CLOSE (#2804)" and "fix: update stale waker" (adapted to 0.11's API in test code only).
+- **The fork is Cloudflare's 0.30.2 with changes of its own.** Its 13 commits after the merge base are 12 by `eries <coloredflowers@outlook.com>`, the author of honk, and one by `kaguya` (the fork's pull request #1), which also brings in, squashed, all 17 upstream commits from the merge base to 0.30.2. Against that release's tree the fork changes `quiche/src`, the C header and the workspace's requirement of libc, and nothing else.
+- **Size of the diff** against 0.30.2: 4,616 lines added and 365 removed in 25 files. Tests make up most of it; outside them `quiche/src` gains 1,564 lines, 626 of them, tests' included, in `lib.rs`.
+- **Authorship:** the pinned commit is unsigned; the 12 before it carry signatures whose keys were not checked. None of the changes was found in upstream's history.
 
 ### Changes
 
-- **Receive assembler limit raised** (`a147057a`, 2026-08-31): `MAX_CHUNKS` from 1,024 to 16,384, "for lossy paths" with 8 MiB windows. Upstream added this limit for RUSTSEC-2026-0185 (GHSA-4w2j-m93h-cj5j) and tightened it for RUSTSEC-2026-0341 (GHSA-qfwj-vfxf-92j2): the number of separate out-of-order chunks one receive stream may buffer before the connection is closed, with compaction at twice that.
-- **Flow control at run time:** `Connection::set_stream_receive_window`, and `TransportConfig::receive_window_autotune`, which doubles the connection receive window up to a cap whenever the application reads more than half of it within four round trips times the fraction read; the window never shrinks, and a reader that stalls does not grow it. honk enables it whenever a node sets a connection receive window, with a cap of at least 32 MiB, and moves stream windows between 8 and 32 MiB (`crates/honk-outbound/src/quic/flow_control.rs`).
-- **Statistics:** delivered, acknowledged and flow-control counters (`FlowControlStats`, ack-eliciting packet counts).
-- **Congestion-control interface:** per-packet events (`on_packet_sent`, `on_packet_acked`, `on_packet_lost`, ECN, congestion-window-limited), a pacing rate and send quantum set by the controller (`ControllerMetrics::pacer_rate`, `send_quantum`), `SpaceId` exported and `#[non_exhaustive]`.
-- **BBRv3** (`quinn-proto/src/congestion/bbr3`): `rand` and `rand_pcg`, both existing quinn-proto dependencies, randomize its probing; no security use. honk uses it for every QUIC node whose congestion control is `bbr`, which includes Hysteria2 nodes without an upload rate, unless `HONK_QUIC_BBR=v1` selects quinn's original BBR. honk's DNS over QUIC and over HTTP/3 use cubic.
-- **Endpoint driver I/O errors** are logged at debug instead of error ("honk retires probe/warm endpoints this way routinely").
+Read in full, tests aside:
+
+- **TLS:** a `Config` shared between connections (`&Config` where upstream takes `&mut`), exported keying material, certificate verification against an IP address without SNI, and access to resumption for 1-RTT sessions only.
+- **Congestion control:** Brutal (`recovery/gcongestion/brutal.rs`), which sends at a configured rate and raises it by up to a quarter to make up for loss; BBR's parameters made configurable; pacing granularity and loss compensation in the pacer.
+- **Receive buffer:** a bound on the separate chunks one stream may buffer, with compaction before the bound closes the connection with `FlowControl`. Upstream has no such bound. honk sets it to 1,024.
+- **Sending:** a mode that sends control frames only, a bound on outstanding sent packets with slots reserved for control packets, and per-stream send metadata.
+- **Telemetry and tests:** path health, flow-control and datagram-drop counters, and an injected clock.
+- **libc** `^0.2.191` in place of `>=0.2.76, <0.2.190`.
 
 ### Security-relevant findings
 
-- **Nothing of the kinds searched for:** the added non-test lines have no URLs other than documentation links, no `unsafe`, FFI, `std::process`, `std::env`, file access, `include_bytes`, new dependencies or build-script changes.
-- **The crypto path is not the fork's.** honk's QUIC clients, the DoQ and DoH3 resolvers included, use BoringSSL through honk's own adapter (`crates/honk-outbound/src/quic/boring.rs`, `impl crypto::ClientConfig`). quinn's default features still compile its rustls and ring path.
-- **A peer can cost more memory:** a QUIC peer can make honk buffer up to 16,384 out-of-order chunks per stream (compaction at 32,768) before honk closes the connection, 16 times upstream's bound, and the connection receive window can grow to honk's cap (at least 32 MiB). The bound still holds. honk only dials QUIC (no QUIC server in its non-test code), so the peers are configured proxy nodes and DoQ or DoH3 servers.
-- **The new frame handling opens no stream:** a peer's STREAM_DATA_BLOCKED now has its stream id validated (unopened and over-limit ids close the connection) and can queue MAX_STREAM_DATA for an existing stream only, so the class of GHSA-53rm-773f-4q8c ("MAX_STREAM_DATA frame opens streams over the stream limit") is not reopened. Read from source.
-- **Advisories:** all eleven RustSec advisories for quinn and quinn-proto and quinn-rs/quinn's three GitHub advisories of 2026-09-30 (GHSA-53rm-773f-4q8c, GHSA-wppq-2f6r-wfvm, GHSA-6pp4-4cxf-xf88 in quinn-udp) are fixed in releases that are ancestors of the merge base, and the fork reverts none of the fixes; it relaxes the constant above. **Scanners see only the version:** cargo-audit and OSV take the fork's crates for quinn-proto 0.11.19 and quinn-udp 0.5.16 and will report advisories against those versions, whether or not the fork carries a later fix.
-- **Stale:** the 11 upstream 0.11.x commits the fork lacks have no advisory as of 2026-11-13; they include "proto: discard incoming 0-RTT packets as client", "proto: don't credit a reset stream's unread data twice on stop", "proto: don't send MTU probes on an unvalidated path" and "quinn: release socket on connection driver drop".
-- **No drop-in upstream:** honk calls APIs only the fork has (`receive_window_autotune`, `set_stream_receive_window`, `Bbr3Config`, `pacer_rate`, the flow-control statistics).
+- **Packet protection, the transport parameters' checks, Retry and token code are upstream's.** The new `unsafe` blocks are calls into BoringSSL in `tls/`. The added lines have no `std::process`, `std::env`, file or network access, URL, build-script change or new dependency.
+- **Peers are verified.** honk builds its own TLS context (`crates/honk-outbound/src/quic/engine/tls.rs`) with `SslVerifyMode::PEER` and its root store; only a node configured to skip verification gets `NONE`. The IP-address check runs where the server name is an address.
+- **A peer's memory cost is bounded** by the receive windows, which honk lets grow to 32 MiB, and the 1,024 chunks per stream. honk only dials QUIC, so the peers are configured proxy nodes and DoQ or DoH3 servers.
+- **Brutal takes its rate from the node's configuration,** or the server's receive rate where that is lower, and sends at most a quarter above it.
+- **Advisories:** RustSec has none for quiche or octets. cloudflare/quiche has ten GitHub advisories; the newest (GHSA-wcm9-jv39-r963, 2026-11-10) concerns tokio-quiche, which honk does not use, and all are fixed in or before 0.30.2. **Scanners see only the version:** an advisory against a later upstream fix will be reported against 0.30.2 whether or not the fork carries that fix.
+- **No drop-in upstream:** honk calls APIs only the fork has (`enable_brutal`, `BbrParams`, `set_max_recv_buf_chunks`, `set_max_outstanding_sent_packets`, the shared `Config`).
 
 ## The crates
 
-- **Known advisories.** The RustSec database (rustsec/advisory-db at `af7b3ec3`, 2026-11-12), matched by version against all 460 non-path packages of honk's Cargo.lock, and OSV's batch query give the same three:
+- **Known advisories.** The RustSec database (rustsec/advisory-db at `b935532`, 2026-12-23), matched by version against honk's Cargo.lock as patch 010 leaves it:
 
   | Advisory | Crate | Kind | In the firmware |
   |---|---|---|---|
-  | RUSTSEC-2024-0449 | unsafe-libyaml 0.2.11 | unmaintained | yes, through serde_yaml 0.9.34+deprecated, which parses honk's configuration and the subscriptions fetched from their URLs |
+  | RUSTSEC-2026-0620 | curve25519-dalek 4.1.3 | vulnerability (AVX-512 backend) | yes, through boringtun; the backend is x86_64's, on nightly Rust alone |
+  | RUSTSEC-2026-0486 | rustix 1.1.5 | unsound (xattr functions) | yes, through honk-io, which uses its io_uring alone |
+  | RUSTSEC-2024-0449 | unsafe-libyaml 0.2.11 | unmaintained | yes, through serde_yaml 0.9.34+deprecated, which parses subscriptions |
+  | RUSTSEC-2026-0543 | chrono 0.4.45 | unmaintained | yes, for node timestamps and the geodata schedule |
+  | RUSTSEC-2026-0574 to -0582 | heapless 0.9.3 | unsound | no (smoltcp, tests) |
   | RUSTSEC-2025-0134 | rustls-pemfile 2.2.0 | unmaintained | no (tests) |
-  | RUSTSEC-2026-0486 | rustix 1.1.5 | unsound (xattr functions) | no |
 
-  honk-ebpf's 61 crates match nothing. Neither "unmaintained" entry reports a vulnerability; unsafe-libyaml is a translation of libyaml with `unsafe` code, here parsing input from subscription providers.
-- **Build scripts.** 41 crates of the firmware set have one. None downloads anything or uses an HTTP client (their URLs are in comments and error messages); they run the C compiler, CMake (BoringSSL, AWS-LC), `sh` and `make` (jemalloc's configure), `git` (boring-sys's patches) and `rustc -vV`. honk-core's own build script runs `git` for its version, embeds doona from `HONK_DOONA_DIR` and, with patch 001, the prebuilt eBPF object.
+  As upstream ships it, the lockfile also matches RUSTSEC-2026-0649, -0650 and -0659, on serde_json 1.0.154. With -0650 a crafted `vmess://` link in a subscription ends honk, which patch 010 fixes ([its write-up](../patches.md#honk-a-crafted-vmess-link-no-longer-ends-the-process)); honk does not reach the other two. honk-ebpf's lockfile matches nothing.
+- **Build scripts.** 37 crates of the firmware set from crates.io have one. None downloads anything (their URLs are in comments and messages); they run the C compiler, CMake (BoringSSL, AWS-LC), `sh` and `make` (jemalloc's configure), `git` (boring-sys's patches) and `rustc -vV`. quiche's registers a cfg for boring 5 and writes nothing with honk's features. honk-core's embeds doona from `HONK_DOONA_DIR` and the eBPF objects from `HONK_EBPF_PREBUILT_DIR`, whose receipts it checks, and takes its commit from `HONK_SOURCE_SHA`.
 - **Prebuilt objects:** only for Windows targets (ring's `pregenerated/*nasm*.o` and `*win32n.o`, aws-lc-sys's `builder/prebuilt-nasm`, which it uses only on `windows` x86_64), and winapi's import libraries, which are not in the firmware set.
-- **Native code built from source into the binary:** BoringSSL (the fork), AWS-LC (aws-lc-sys 0.46.0, the rustls provider reqwest's `rustls` feature selects, used by honk-core's HTTP client for subscriptions and geodata), ring 0.17.14 (rustls-webpki, quinn's rustls path), SQLite (libsqlite3-sys, bundled) and jemalloc (tikv-jemalloc-sys).
-- **Licences.** Read from the `license` field of each vendored crate (`cargo vendor --locked`). The firmware set's 311 external crates are MIT, Apache-2.0 or both (261), Unicode-3.0 (18), BSD-3-Clause, ISC, Zlib, Unlicense, 0BSD, CC0-1.0/MIT-0 or BSL-1.0 as alternatives, `Apache-2.0 AND ISC` (ring), a conjunction of ISC, Apache-2.0, MIT and BSD-3-Clause terms (aws-lc-sys; its OpenSSL-derived files are Apache-2.0 under its LICENSE) and CDLA-Permissive-2.0 (webpki-root-certs: Mozilla's CA certificates as data). The bundled C carries Apache-2.0 (BoringSSL's LICENSE), jemalloc's BSD-style licence and SQLite's public-domain dedication. All are compatible with honk's GPL-3.0-only; CDLA-Permissive-2.0 is a permissive data licence that is not on the FSF's list. Outside the firmware set the lockfile adds only permissive licences and two `MIT OR Apache-2.0 OR LGPL-2.1-or-later` choices.
+- **Native code built from source into the binary:** BoringSSL (the fork; also quiche's TLS), AWS-LC (aws-lc-sys 0.46.0, behind rustls for honk-core's own downloads: subscriptions and geodata), ring 0.17.14 (boringtun, the WireGuard node type), SQLite (libsqlite3-sys, bundled) and jemalloc (tikv-jemalloc-sys).
+- **Licences.** Read from the `license` field of each crate. The firmware set's 324 external crates are MIT, Apache-2.0 or both (268), Unicode-3.0 (18), BSD-2-Clause and BSD-3-Clause, ISC, Zlib, Unlicense, 0BSD, CC0-1.0/MIT-0 or BSL-1.0 as alternatives, `Apache-2.0 AND ISC` (ring), a conjunction of ISC, Apache-2.0, MIT and BSD-3-Clause terms (aws-lc-sys; its OpenSSL-derived files are Apache-2.0 under its LICENSE) and CDLA-Permissive-2.0 (webpki-root-certs: Mozilla's CA certificates as data). The bundled C carries Apache-2.0 (BoringSSL's LICENSE), jemalloc's BSD-style licence and SQLite's public-domain dedication. All are compatible with honk's GPL-3.0-only; CDLA-Permissive-2.0 is a permissive data licence that is not on the FSF's list.
 
 ## doona
 
 | Item | Value |
 |---|---|
-| Source | `Zakkaus/doona`, tag `v0.1.0-rc.6` (annotated, signed by Zakkaus; GitHub reports the signature valid), commit `4c1f6f3fc1523558d595c363ba677494844030e3` (unsigned), GPL-3.0-only |
-| Archive | `doona-0.1.0-rc.6.tar.gz`, sha256 `d8b85ac93d692e507ce1174a8a1f23be3d2f7ff6a413ce43be061d9088d9b6f6` (`PKG_HASH`) |
-| honk's own pin | `.github/ci/pins.env`: `DOONA_VERSION=0.1.0-rc.6`, `DOONA_REVISION=4c1f6f3fc1523558d595c363ba677494844030e3` |
+| Source | `Zakkaus/doona`, tag `v0.1.0-rc.10`, commit `d620618db166a72e99c071fe06d8bedcf2bca705`, AGPL-3.0-only |
+| Archive | `doona-0.1.0-rc.10.tar.gz`, sha256 `7ddeb82724ca2f2b4418d46b6dc7f1e1478b9efbece4fc20b709132967f717c2` (`PKG_HASH`) |
+| honk's own pin | `.github/ci/pins.env`: `DOONA_VERSION=0.1.0-rc.10`, `DOONA_REVISION=d620618db166a72e99c071fe06d8bedcf2bca705` |
 | pnpm | 11.15.1 (doona's `packageManager`), `pnpm-11.15.1.tgz` sha256 `27460629b10111604e7f98882753b53398986820c20e0a065f3a4a5e9e7db71f` (`HASH`); its sha512 equals the registry's `dist.integrity` |
 
-- **Two independent lockfiles** (pnpm lockfile 9.0): `pnpm-lock.yaml` (558 packages, importer `.` only) and `apps/lite/pnpm-lock.yaml` (217 packages); `apps/lite` has its own `pnpm-workspace.yaml` and is not part of the root workspace. Every package resolves from the npm registry with a sha512 `integrity`; there are no tarball URLs, git or directory sources. 86 and 27 of the packages are platform-specific (native binaries, mostly); only the build host's are installed.
-- **The lite edition's dependencies are installed implicitly.** The recipe runs `pnpm install --frozen-lockfile` at the root only. pnpm 11.15.1 defaults `verify-deps-before-run` to `install`, so `pnpm -C apps/lite build` installs `apps/lite` first, and with `CI=true` that install uses the lockfile frozen (`frozenLockfileIfExists`). doona's release workflow runs `pnpm -C apps/lite install --frozen-lockfile` explicitly. Read from pnpm's source, not observed in the recipe's build.
-- **The recipe's store setting has no effect.** pnpm 11 takes its settings from `pnpm_config_*` variables and ignores `npm_config_store_dir`. With the recipe's variables the store landed in `$XDG_DATA_HOME/pnpm/store/v11`, which the recipe places in the build directory, not in `$(DL_DIR)/pnpm-store`: each clean build downloads every tarball again (still integrity-checked). Observed in an install on macOS with the recipe's variables.
-- **Install scripts.** pnpm 11 runs a dependency's lifecycle scripts only if `allowBuilds` allows it, and fails an install with an unlisted one (`strict-dep-builds` defaults to true). doona allows `esbuild` and denies `unrs-resolver`; `apps/lite` allows `esbuild` (not in its lockfile) and denies `@astryxdesign/core` and `@astryxdesign/cli`. An install with `--ignore-scripts` (472 and 193 packages on darwin/arm64) found `preinstall`, `install` or `postinstall` scripts in exactly those four: esbuild 0.25.12 (`node install.js`, the one that runs), unrs-resolver 1.12.2, and @astryxdesign/core and cli 0.6.8. Other packages declare only `prepare`, which an install from the registry does not run.
+- **The licence is the AGPL's.** honk-core, GPL-3.0-only, embeds the UI and serves it. Section 13 of either licence allows the combination: doona's part stays under the AGPL, whose section 13 asks that whoever uses a modified version over a network be offered its source. The firmware builds doona unmodified, and each edition carries its notices.
+- **Two independent lockfiles** (pnpm lockfile 9.0): `pnpm-lock.yaml` (557 packages, importer `.` only) and `apps/lite/pnpm-lock.yaml` (220 packages); `apps/lite` has its own `pnpm-workspace.yaml` and is not part of the root workspace, so the recipe installs each with `--frozen-lockfile`, as doona's release does. Every package resolves from the npm registry with a sha512 `integrity`; there are no tarball URLs, git or directory sources.
+- **pnpm's settings** come from `pnpm_config_*` variables; pnpm 11 ignores `npm_config_*` for them (`feed/devel/pnpm.mk`).
+- **Install scripts.** pnpm 11 runs a dependency's lifecycle scripts only if `allowBuilds` allows it, and fails an install with an unlisted one (`strict-dep-builds` defaults to true). doona allows `esbuild` and denies `unrs-resolver`; `apps/lite` allows `esbuild` (not in its lockfile) and denies `@astryxdesign/core` and `@astryxdesign/cli`. The one that runs is esbuild's `node install.js`.
 - **Fetched outside the lockfile at build time:**
   - pnpm 11 defaults `minimum-release-age` to 1,440 minutes and checks every lockfile entry against it before installing, fetching each package's metadata from registry.npmjs.org. A build therefore needs the registry even with a full store; it refuses packages younger than a day.
   - esbuild's `install.js` checks the platform package the lockfile installed (`@esbuild/linux-arm64` and so on); only if it is missing does it fall back to `npm install` or a download from registry.npmjs.org.
   - If `PNPM_VERSION` differs from doona's `packageManager`, pnpm 11 switches to the named version, downloading it (signature-checked, not hash-pinned by the recipe).
 - **Prebuilt binaries run on the build host:** esbuild, rollup (doona) or rolldown (lite), lightningcss and pnpm's own bundled native modules come from npm as binaries, pinned by integrity, not built from source.
 - **What the build does:** `pnpm build` and `pnpm -C apps/lite build` run `vite build` with React, React Aria's locale plugin, astryx's StyleX plugin (lite) and doona's own Vite plugins in `tools/`; `tools/package.sh` precompresses with brotli and gzip, adds the licence notices (`tools/notices.mjs`) and writes archives with `SOURCE_DATE_EPOCH`. The Vite configurations and doona's build plugins contain no URL and start no process (only test scripts do); `package.sh` runs node, brotli, gzip and tar on local files. The recipe drops each edition's `fonts/`.
-- **The UI itself** requests only paths relative to its origin (honk's native API) and links to daeuniverse.org's manual and the GitHub issue tracker; a search of `src/` and `apps/lite/src/` found no request to another host.
-- **Advisories** (`pnpm audit` against the npm registry, 2026-11-13): the lite lockfile has none. The root lockfile has 14 (3 high, 8 moderate, 3 low) in six packages: vite 6.4.3 (5, its dev server and editor launcher), @vitest/mocker 5.0.2 (2), source-map-js 1.2.1 (1, denial of service on crafted source maps), zod 4.6.5 (1), fast-uri 3.1.8 (4) and minimatch 10.2.6 (1). Every path starts at a devDependency (vite, vitest, eslint and its plugins, stylelint, ajv), none at one of doona's 16 runtime dependencies, so none of these packages is in the bundle honk embeds. The build runs `vite build`, not the dev server; source-map-js reads doona's own source maps.
-- **Licences of the shipped code** (`pnpm licenses list --prod`): 36 runtime packages for doona (MIT 23, Apache-2.0 8, ISC 2, 0BSD 1, OFL-1.1 2, the fonts) and 34 for lite (MIT 29, ISC 2, BSD-3-Clause 1, `BSD` 1 for css-mediaquery, OFL-1.1 1, a font), all compatible with GPL-3.0-only. The development tools' licences were not surveyed; they do not ship.
+- **The UI itself** requests only paths relative to its origin (honk's native API) and links to daeuniverse.org's manual and the GitHub issue tracker.
+- **Advisories** (`pnpm audit` against the npm registry, 2026-12-24): with `--prod`, neither lockfile has one. The root lockfile has 3, all moderate (minimatch 10.2.6 twice, through eslint; semver 6.3.1, through Babel), and the lite lockfile 1 (semver, the same way): development tools, which are not in the bundle honk embeds.
+- **Licences of the shipped code** (`pnpm licenses list --prod`): 36 runtime packages for doona (MIT 23, Apache-2.0 8, ISC 2, 0BSD 1, OFL-1.1 2, the fonts) and 34 for lite (MIT 29, ISC 2, BSD-3-Clause 1, `BSD` 1 for css-mediaquery, OFL-1.1 1, a font), all compatible with the AGPL. The development tools' licences were not surveyed; they do not ship.
 
 ## bpf-linker
 
@@ -190,77 +182,50 @@ Three commits on the base, 2 files, +217/−0:
 - **LLVM bindings:** llvm-sys `231.0.0-rc2` (checksum `f4c1483ca6adf171adb0b49d3d9f380e52d68548623a70d8d6b1e266818e4d94`), a release candidate of llvm-sys's LLVM 23 line, with `disable-alltargets-init` and `no-llvm-linking`, so its build script returns before looking for `llvm-config`. bpf-linker's own build script links the shared LLVM of `LLVM_PREFIX`, which the recipe makes rustc's own (upstream-rust D4). llvm-sys 211.0.0 and 221.0.1 are in the lockfile for the other features and are not built.
 - **Nothing is downloaded by the build scripts:** bpf-linker's looks for the shared LLVM; llvm-sys's exits early.
 - **Advisories:** RustSec and OSV match rustix 1.1.3 (RUSTSEC-2026-0486, unsound), reached only through tempfile from the dev-dependency rustc-build-sysroot; it is not built.
-- **Role:** it runs on the build host and produces the eBPF object honk loads into the kernel, so a compromised linker could alter that program. Newer releases exist (0.11.1, 0.12.0, 0.13.0); the recipe follows honk's pin.
+- **Role:** it runs on the build host and produces the eBPF objects honk loads into the kernel, so a compromised linker could alter those programs. Newer releases exist (0.11.1, 0.12.0, 0.13.0); the recipe follows honk's pin.
 
 ## honk's own downloads at run time
 
-Not part of the forks, but inputs to the running firmware: honk-core fetches subscriptions from their configured URLs (reqwest with rustls and AWS-LC, the platform verifier). With the native API enabled, it updates geodata automatically by default (since v0.1.0-beta.7 daily at 03:00 local time plus a random delay of up to an hour, before that every 24 hours; from `raw.githubusercontent.com/MetaCubeX/meta-rules-dat` with `fastly.jsdelivr.net` as fallback), checking each file against a sha256 published beside it on the same host: that detects corruption, not a compromised source. The files land in honk's data directory, which the firmware keeps on the data disk while it is mounted and in RAM otherwise (honk-datapath D5). The default connectivity check is `https://www.gstatic.com/generate_204`.
-
-## Re-review: v0.1.0-beta.7
-
-Done on 2026-12-03 for the upgrade from v0.1.0-beta.6, following [Re-check on upgrade](#re-check-on-upgrade). The sections above describe the first review; what changed is here.
-
-Subject: honk v0.1.0-beta.7, tag `v0.1.0-beta.7` (annotated, signed with the EdDSA key `0AC4943F4439EF16594AA895DBC2308D93B80034` that signed v0.1.0-beta.6; the key itself was not checked here), commit `f7415d0ac505e330cf22bda562719d396e6b9a26`, 49 commits after v0.1.0-beta.6; `honk-0.1.0-beta.7.tar.gz`, sha256 `0b262b2021b8de2f2bf69359e1184c6d8f279a55f3d076cc9acfd94d05f194e9` (`PKG_HASH`). doona moves to v0.1.0-rc.7 (tag signed with the same key), commit `4e8d50407298bb71338181607ea3f6ede5689124`, `doona-0.1.0-rc.7.tar.gz`, sha256 `16228a9766096d851f593969cc68495962e052d04358479bd585979b2a0ca30c` (`PKG_HASH`). pnpm 11.15.1 and bpf-linker 0.11.0 stay.
-
-1. **`Cargo.toml`:** `[patch.crates-io]` names the same two repositories. boring-sys stays at `3beb573b`; quinn and quinn-proto move from `11f1de84` to `d98acc02b8c26417a84180a366e1eb5b22af2b24`. boring, boring-sys and tokio-boring are still `=5.2.0`. Apart from the quinn rev, no manifest or build script changes; `rust-toolchain.toml` moves from 1.99.1 to 1.100.0.
-2. **`Cargo.lock`:** 466 packages, as before: 456 from crates.io, each with a checksum, and 4 from git with the full rev. Besides the quinn rev, only url (2.5.8 to 2.5.9) and form_urlencoded (1.2.2 to 1.2.3) move. `cargo tree --locked -e normal,build` with the recipe's features still gives 311 external crates for `aarch64-unknown-linux-musl` and `x86_64-unknown-linux-musl`. honk-ebpf's lockfile is unchanged (63 packages).
-3. **boring-sys base** and 4. **boring-sys changes:** the pin is unchanged, so the first review stands.
-5. **REALITY caller:** `reality.rs` and `tls.rs` change only how handshake errors are reported and how the name for ECH discovery is chosen. The key still comes from `RAND_bytes` per connection and the fixup callback is installed as before; nothing else calls the hooks.
-6. **quinn fork point:** the merge base is still `98c9372f`. The fork is 45 commits ahead of upstream 0.11.x and 22 behind it (`6cbe0883`, 2026-11-29). Upstream `main` (`99b23a40`, 2026-12-02) still has no BBRv3 and none of the flow-control APIs, so there is still no upstream to prefer.
-7. **quinn changes** (`11f1de84` to `d98acc02`): the merge of the fork's #12 (tree identical to the old pin) and two squash merges of the fork's pull requests, both by its owner and signed with GitHub's web-merge key: #13 "report local UDP submission for tracked writes" (2026-11-21) and #14 "Track the accepted suffix of a scatter write" (2026-11-22). About 830 non-test lines added and 170 removed, plus 1,390 test lines. They add an opt-in send receipt: `SendStream::write_with_receipt` and two chunked variants return a `SendReceipt` that resolves once the written bytes have been handed to the local socket. quinn-proto gains two read-only accessors (`Connection::poll_transmit_with_streams`, `SendStream::write_offset`).
-   - **This touches `quinn-udp`**, which the first review found untouched. Its send functions now return the count `sendmsg` reports, and a new `send_with_status` compares that count with what the transmit should produce; the handling of `WouldBlock`, `EMSGSIZE` and logged errors moves into a shared helper with the same effect on Linux. The `sendmsg` calls, the receive path and the `unsafe` blocks are unchanged. quinn's connection driver takes the new path only while a receipt is pending; honk v0.1.0-beta.7 calls none of the receipt APIs, so its sends go through `try_send` as before.
-   - The crypto modules, transport parameters, packet protection, Retry and token code, the assembler, manifests and build scripts are untouched. The added non-test lines have no `unsafe`, FFI, `std::process`, `std::env`, file access, URL or new dependency. `quinn/src/mutex.rs` adds `lock_result`, which hands a poisoned lock to the caller; `lock` still panics on one.
-8. **quinn advisories:** RustSec now has 13 entries for quinn and quinn-proto and 1 for quinn-udp, because the three GitHub advisories of 2026-09-30 received the ids RUSTSEC-2026-0523, -0524 and -0538. All are fixed in releases that are ancestors of the merge base, and none is new since the first review. The 22 upstream commits the fork lacks include "proto: reject a final size below data that was already received", "proto: don't check a repeated RESET_STREAM against flow control again", "proto: discard incoming 0-RTT packets as client" and "quinn: release socket on connection driver drop"; none has an advisory as of 2026-12-03.
-9. **All crates** (cargo-audit 0.23.0 against rustsec/advisory-db at `95ffa3a6`, 2026-12-03; OSV was not queried this time): honk's lockfile matches the three entries of the first review and one new one, **RUSTSEC-2026-0543, chrono 0.4.45, unmaintained**. chrono is in the firmware set through honk-config and honk-core, which use it for node timestamps and the new geodata cron schedule; the entry reports no vulnerability and names no fixed version. honk-ebpf's lockfile matches nothing; bpf-linker's matches only rustix 1.1.3 as before (a dev-dependency, not built). url 2.5.9 and form_urlencoded 1.2.3 are `MIT OR Apache-2.0` without a build script.
-10. **doona:** the tag's commit equals honk's `DOONA_REVISION`. Between rc.6 and rc.7 (16 commits) both lockfiles, both `pnpm-workspace.yaml` files (`allowBuilds`), the Vite configurations and `tools/package.sh` are unchanged; `package.json` changes only its version, and `packageManager` is still `pnpm@11.15.1`. The install-script listing and the licence survey of rc.6 therefore stand. `pnpm audit` (2026-12-03): the lite lockfile has none; the root lockfile has 17 (1 critical, 3 high, 10 moderate, 3 low), all reached only through devDependencies, and none with `--prod`. New since the first review: cross-spawn 7.0.6 (critical, command injection on Windows only, through eslint), a second minimatch 10.2.6 entry (eslint) and terser 5.51.2 (moderate, `sourcesContent` of input source maps leaks into the output). terser is doona's minifier (`minify: 'terser'`), but source maps are off (Vite's default; doona sets none), so there is no `sourcesContent` to leak, and doona's source is public.
-11. **pnpm:** unchanged.
-12. **bpf-linker:** unchanged, and honk's `BPF_LINKER_VERSION` is still 0.11.0. Rust 1.100.1 bundles LLVM 23.1.5, the LLVM major of llvm-sys `231.0.0-rc2`.
-13. **Run-time sources:** geodata now updates on a cron schedule, by default `0 3 * * *` in the system's local time plus a random delay of up to an hour, with the same two sources and the same `.sha256sum` check; a failed update retries after an hour, doubling. The connectivity-check default is unchanged. The Clash API is still a default feature that the recipe leaves out with `--no-default-features`.
-
-**Built and tested:** honk-core, with both forks, builds with Rust 1.100.1, and its unit tests pass apart from those that need IPv6 or the real eBPF object ([patch 001's log](../patches.md#honk-a-prebuilt-ebpf-object)); quinn's own tests were not run.
-
-**Result:** the acceptance stands, with the conditions below unchanged apart from the numbers in 3 and the schedule in 8. The one finding that needs watching is the quinn fork's first change to `quinn-udp`, which honk does not yet exercise; check 7 now covers it.
+Not part of the forks, but inputs to the running firmware: honk-core fetches subscriptions from their configured URLs with an HTTP client of its own (`marked_http.rs`: hyper over rustls and AWS-LC, the platform verifier). With the native API enabled, it updates geodata by default daily at 03:00 local time plus a random delay of up to an hour, from `raw.githubusercontent.com/MetaCubeX/meta-rules-dat` with `fastly.jsdelivr.net` as fallback, checking each file against a sha256 published beside it on the same host: that detects corruption, not a compromised source. The files land in honk's data directory, which the firmware keeps on the data disk while it is mounted and in RAM otherwise (honk-datapath D5). The default connectivity check is `https://www.gstatic.com/generate_204`.
 
 ## Conclusion
 
-**Accepted, with conditions.** Every input is pinned: tag archives by hash, crates by checksum, the forks by full commit, npm packages by sha512. The boring-sys fork is upstream's 5.2.0 package, byte for byte, with BoringSSL as upstream published it, plus about 90 lines of client hooks that only honk's REALITY client calls and that fail closed. The quinn fork changes no crypto, TLS, endpoint or build code. What remains is trust in honk's own author for unreviewed code in the QUIC stack (about 3,100 lines, including a BBRv3 port of an unmerged upstream pull request), a 16-fold relaxation of a bound upstream set against a memory-exhaustion advisory, a fork that falls behind upstream's 0.11.x between manual merges, and a BoringSSL from May 2026 that cannot move until the fork is rebased. There is no upstream alternative: honk calls APIs only the forks have, and its `[patch]` puts the patched BoringSSL in every build.
+**Accepted, with conditions.** Every input is pinned: tag archives by hash, crates by checksum, the forks by full commit, npm packages by sha512. The boring-sys fork is upstream's 5.2.0 package, byte for byte, with BoringSSL as upstream published it, plus about 90 lines of client hooks that only honk's REALITY client calls and that fail closed. The quiche fork is Cloudflare's latest release with some 1,560 lines of honk's own, which leave packet protection alone and bound what a peer can make honk buffer. What remains is trust in honk's own author for those lines, which upstream has not reviewed, and a BoringSSL from May 2026 that cannot move until the fork is rebased. There is no upstream alternative: honk calls APIs only the forks have, and its `[patch]` puts the patched BoringSSL in every build.
 
 Conditions:
-1. **Build only from the pinned artifacts:** keep `PKG_HASH` and `--locked` (`feed/devel/cargo.mk`), never `cargo update` or override a source for honk, and keep doona's `--frozen-lockfile`.
-2. **Keep the git pins fetchable:** keep `$(DL_DIR)/cargo`, or mirror `Glassyiris/boring-sys` and `Glassyiris/quinn`. The boring-sys commit is reachable only from a non-default branch of a repository its owner can delete.
-3. **Track quinn by hand:** compare every quinn-rs/quinn advisory and 0.11.x release with the fork's branch, since scanners match only the version the fork claims; at the re-review of 2026-12-03, 22 upstream commits are missing.
-4. **Trust the QUIC peers:** Hysteria2, TUIC and Juicity nodes and DoQ or DoH3 servers can make honk hold far more buffered data than upstream quinn allows; use only nodes and servers you trust.
-5. **Treat BBRv3 as experimental:** if Hysteria2 nodes without an upload rate, or nodes set to `bbr`, misbehave, set `HONK_QUIC_BBR=v1` in honk's environment or choose `cubic` on the node.
-6. **Keep the doona recipe's pnpm settings:** the store passed as `pnpm_config_store_dir`, since pnpm 11 ignores `npm_config_store_dir`; the lite edition installed explicitly with `pnpm -C apps/lite install --frozen-lockfile`, as doona's release does; `PNPM_VERSION` equal to doona's `packageManager`. The build needs registry.npmjs.org for metadata either way.
-7. **Watch BoringSSL and boring releases** for security fixes; one that matters means rebasing the fork, or patching the vendored BoringSSL here.
-8. **honk's geodata auto-update stays as honk ships it** (decided 2026-11-13): with the native API enabled, honk replaces `geoip.dat` and `geosite.dat` daily at 03:00 local time, up to an hour later (every 24 hours before v0.1.0-beta.7), from MetaCubeX/meta-rules-dat, jsDelivr as fallback, through its own routing. Rules that use them rest on those sources, whose published sha256 detects corruption only; other sources, or none, would be a new decision.
+1. **Build only from the pinned artifacts:** keep `PKG_HASH` and `--locked` (`feed/devel/cargo.mk`), change its lockfile only by a patch of the series, which names version and checksum, and keep doona's `--frozen-lockfile`.
+2. **Keep the git pins fetchable:** keep `$(DL_DIR)/cargo`, or mirror `Glassyiris/boring-sys` and `Glassyiris/quiche`. The boring-sys commit is reachable only from a non-default branch of a repository its owner can delete.
+3. **Track quiche by hand:** compare every cloudflare/quiche advisory and release with the fork's branch, since scanners match only the version the fork claims.
+4. **Trust the QUIC peers:** Hysteria2, TUIC and Juicity nodes and DoQ or DoH3 servers can make honk hold up to 32 MiB of a connection's data; use only nodes and servers you trust.
+5. **Keep the doona recipe's pnpm settings:** the store passed as `pnpm_config_store_dir`; the lite edition installed explicitly with `pnpm -C apps/lite install --frozen-lockfile`; `PNPM_VERSION` equal to doona's `packageManager`. The build needs registry.npmjs.org for metadata either way.
+6. **Watch BoringSSL and boring releases** for security fixes; one that matters means rebasing the fork, or patching the vendored BoringSSL here.
+7. **honk's geodata auto-update stays as honk ships it** (decided 2026-11-13). Rules that use geodata rest on MetaCubeX/meta-rules-dat, whose published sha256 detects corruption only; other sources, or none, would be a new decision.
+8. **Drop patch 010** once honk's own lockfile holds serde_json 1.0.157 or newer.
 9. **Re-review on every honk upgrade,** and on every doona, pnpm or bpf-linker bump (below).
 
 ## Re-check on upgrade
 
-1. **honk's `Cargo.toml`:** is `[patch.crates-io]` still the same owner and repositories? Note the new revs and any new git source; are boring, boring-sys and tokio-boring still pinned exactly?
+1. **honk's `Cargo.toml`:** are the git sources still the same owner's two repositories? Note the new revs and any new git source; are boring, boring-sys and tokio-boring still pinned exactly?
 2. **honk's `Cargo.lock`:** every crates.io package has a `checksum`; every git source carries the full rev; count crates.io, git and path packages; rerun `cargo tree --locked -e normal,build` with the recipe's features for `aarch64-unknown-linux-musl` and `x86_64-unknown-linux-musl`.
 3. **boring-sys base:** download the crates.io package of the new version, compare its sha256 with the crates.io index and its tree with the fork's baseline commit (`diff -r`); follow its `.cargo_vcs_info.json` to cloudflare/boring's tag and that tag's BoringSSL submodule, and compare `deps/boringssl` with that BoringSSL commit.
 4. **boring-sys changes:** diff the baseline against the pin; only `patches/` and the apply line in `build/main.rs` may change. Read the patch in full; check that it still applies after `boring-pq.patch`; check the build script still fetches nothing and the package holds no binaries.
 5. **honk's REALITY caller:** the key still comes from `RAND_bytes` per connection, the callback still seals once and aborts on failure, and `verify_server_certificate` still checks the HMAC; look for any other caller of the hooks.
-6. **quinn fork point:** find the merge base with upstream 0.11.x and the latest upstream release it contains; `git cherry` the fork against upstream `main`; has #2481 or any fork change been merged upstream (then prefer upstream)?
-7. **quinn changes:** diff the old pin against the new one. `quinn-proto/src/crypto*`, transport parameters, packet protection, Retry and tokens, manifests and build scripts must stay untouched; read any change to `quinn-udp` in full, and check that its receive path and `unsafe` blocks stay as upstream has them; search added non-test lines for `unsafe`, `extern`, `std::process`, `std::env`, `std::fs`, URLs and new dependencies; read `assembler.rs` (`MAX_CHUNKS`), the flow-control and auto-tuning code and the congestion interface in full.
-8. **quinn advisories:** list quinn-rs/quinn's GitHub advisories and the RustSec entries for quinn, quinn-proto and quinn-udp; confirm each fix, or its equivalent, is in the pin; list the upstream 0.11.x commits after the merge base.
-9. **All crates:** RustSec and OSV for honk's, honk-ebpf's and bpf-linker's lockfiles; classify each match as firmware or lockfile-only with `cargo tree`; check the licences and build scripts (downloads, processes, prebuilt objects) of crates new to the firmware set.
-10. **doona:** the tag's commit equals honk's `DOONA_REVISION`; both lockfiles resolve only from the registry with sha512; `allowBuilds` unchanged, or new entries reviewed; an install with `--ignore-scripts` lists no new lifecycle scripts; `pnpm audit` for both lockfiles, with the paths of any match; `packageManager` equals `PNPM_VERSION`; the build tools and Vite plugins still contain no URL or process start.
-11. **pnpm:** the new tarball's sha512 equals the registry's `dist.integrity`; reread its defaults for `verify-deps-before-run`, `strict-dep-builds`, `minimum-release-age` and which environment variables it honours.
+6. **quiche fork point:** find the merge base with cloudflare/quiche's `master` and the latest upstream release whose changes the fork holds; has upstream taken a fork change (then prefer upstream)?
+7. **quiche changes:** diff the old pin against the new one, or the fork against the upstream release it holds. Packet protection, the transport parameters' checks, Retry and tokens, manifests and build scripts must stay upstream's; search added non-test lines for `unsafe`, `extern`, `std::process`, `std::env`, `std::fs`, URLs and new dependencies; read `tls/`, `recv_buf.rs`, the flow control and the recovery code in full.
+8. **quiche advisories:** list cloudflare/quiche's GitHub advisories and the RustSec entries for quiche and octets; confirm each fix is in the pin; list the upstream commits the fork lacks.
+9. **All crates:** RustSec for honk's, honk-ebpf's and bpf-linker's lockfiles; classify each match as firmware or lockfile-only with `cargo tree`, and read who can feed the affected code: a subscription and the nodes in it are a provider's; check the licences and build scripts (downloads, processes, prebuilt objects) of crates new to the firmware set.
+10. **doona:** the tag's commit equals honk's `DOONA_REVISION`; its licence; both lockfiles resolve only from the registry with sha512; `allowBuilds` unchanged, or new entries reviewed; `pnpm audit` for both lockfiles, with the paths of any match; `packageManager` equals `PNPM_VERSION`; the build tools and Vite plugins still contain no URL or process start.
+11. **pnpm:** the new tarball's sha512 equals the registry's `dist.integrity`; reread its defaults for `strict-dep-builds` and `minimum-release-age` and which environment variables it honours.
 12. **bpf-linker:** the version equals honk's `BPF_LINKER_VERSION`; the tag archive's commit equals the crates.io package's `.cargo_vcs_info.json`; every crates.io package has a checksum; the llvm-sys version's LLVM major equals rustc's; the build scripts still fetch nothing.
 13. **honk's run-time sources:** the geodata defaults, the connectivity-check default, and any new download path; is the Clash API still left out?
 
 ## Not verified
 
-- **No build, test run or traffic capture of either fork.** The boring-sys patch was applied, not compiled; the REALITY hooks were read, not exercised; quinn's tests did not run, and the fork was not tested against a malicious peer.
-- **Not a line-by-line read of quinn.** The added non-test lines were searched for risky patterns; the assembler, flow-control, auto-tuning, endpoint and connection changes and the congestion interface were read in full; the BBRv3 controller (about 2,150 lines) was read for its interfaces and randomness, not for correctness, and its tests (about 5,090 lines) were not read.
+- **No traffic capture and no hostile peer.** The REALITY hooks and the fork's flow control were read, not exercised against a malicious server; quiche's own tests did not run.
 - **BoringSSL after the pin** was checked by commit subject only.
-- **Commit authorship cannot be proven:** the boring-sys commits are unsigned, the quinn fork is partly signed, and the signing key was not checked locally; GitHub's mapping of identities to accounts was taken as reported.
+- **Commit authorship cannot be proven:** the boring-sys commits and the pinned quiche commit are unsigned, the signing keys were not checked, and GitHub's mapping of identities to accounts was taken as reported.
 - **Licences** were read from manifest fields, not from the licence texts, apart from BoringSSL's, aws-lc-sys's, jemalloc's and SQLite's.
-- **doona's install scripts** were listed from an install on darwin/arm64; the Linux-only platform packages were not unpacked. The implicit lite install and the minimum-release-age check were read from pnpm's source and an install on macOS, not observed in the recipe's build on the build host. The built bundles were not inspected.
+- **doona's Linux-only platform packages** were not unpacked, and the built bundles were not inspected.
 - **pnpm's registry signature and provenance** were not verified; only its sha512 was compared.
 - **What `-Zbuild-std=core` fetches** for the standard library's lockfile, and whether `cargo install --locked` fetches bpf-linker's git dev-dependency, were not checked.
-- **quinn's send receipts** (re-review): the `quinn-udp` and quinn-proto changes and the driver's choice of send path were read in full; the receipt bookkeeping (`quinn/src/send_receipt.rs` and the driver's changes) was read for what it calls and when, not for correctness, and its tests were not read.
 - **Whether the private configuration enables the native API**, and with it the geodata updates, was not checked.
