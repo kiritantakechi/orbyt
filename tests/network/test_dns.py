@@ -1,7 +1,7 @@
 """network/dns: dnsmasq serves the LAN via the proxy or the WAN's DNS.
 
 dnsmasq asks the proxy's backend first, and the WAN's resolvers when it
-is off.
+is off or cannot answer.
 
 Names under any.example.net all resolve on the emulated internet, so
 every test asks a name no cache has seen. The emulated internet lives in
@@ -30,7 +30,8 @@ import pytest
 from orbyt_tests import spec
 from orbyt_tests.model.image import DEFAULT_DOMAIN, DEFAULT_HOSTNAME
 from orbyt_tests.model.poll import until
-from orbyt_tests.sandbox.topology import DIRECT_TARGET, ROUTER_ADDRESS
+from orbyt_tests.sandbox.isp import RESOLVER
+from orbyt_tests.sandbox.topology import DIRECT_TARGET, DNS_PORT, ROUTER_ADDRESS
 from orbyt_tests.services import app
 from orbyt_tests.services.honk import HONK, HONK_LAN_L2
 from orbyt_tests.services.hooks import hooks
@@ -38,8 +39,6 @@ from orbyt_tests.services.proxy import (
     BACKEND,
     EACH_BACKEND,
     PROXY_MODEL,
-    PROXY_TIMEOUT,
-    proxy_pid,
     proxy_start,
 )
 from orbyt_tests.services.proxy_api import PROXY_API, proxy_api
@@ -52,6 +51,11 @@ if TYPE_CHECKING:
 CAPABILITY = "network/dns"
 PROXY_DNS_PORT = 5353
 DNS_MODEL = PROXY_MODEL + PROXY_API
+# The model with a DNS server that nothing listens on: the resolver's
+# address, at the port next to DNS's.
+REFUSING_MODEL = PROXY_MODEL.replace(
+    f"udp://{RESOLVER[0]}:{DNS_PORT}", f"udp://{RESOLVER[0]}:{DNS_PORT + 1}"
+)
 # What a DNS server answers for a name that does not exist (RFC 1035).
 NAME_ERROR = 3
 
@@ -92,7 +96,7 @@ def proxy_with_api(proxy: Online) -> None:
 
 @pytest.fixture
 def proxy_restored(proxy: Online) -> Iterator[Online]:
-    """Start the backend again after a test that stops it."""
+    """Start the backend again after a test that stops or changes it."""
     yield proxy
     proxy_start(proxy.router, DNS_MODEL)
 
@@ -162,13 +166,21 @@ def test_the_router_answers_its_own_names(proxy: Online) -> None:
     "Resolve after the proxy stops",
 )
 def test_resolving_goes_on_without_the_proxy(proxy_restored: Online) -> None:
-    router = proxy_restored.router
-    router.run(f"{BACKEND.service} stop")
-    until(
-        lambda: not proxy_pid(router),
-        timeout=PROXY_TIMEOUT,
-        what=f"{BACKEND.name} gone",
-    )
+    proxy_restored.router.run(f"{BACKEND.service} stop")
+    assert _resolve(proxy_restored, _fresh()) == {
+        "rcode": 0,
+        "answers": [DIRECT_TARGET[0]],
+    }
+
+
+@spec(
+    CAPABILITY,
+    "Fall back to upstream DNS without the proxy",
+    "Resolve while the proxy's servers refuse",
+)
+def test_resolving_goes_on_without_the_proxy_s_servers(proxy_restored: Online) -> None:
+    assert REFUSING_MODEL != PROXY_MODEL
+    proxy_start(proxy_restored.router, REFUSING_MODEL)
     assert _resolve(proxy_restored, _fresh()) == {
         "rcode": 0,
         "answers": [DIRECT_TARGET[0]],

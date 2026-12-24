@@ -1,0 +1,245 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Fri, 25 Dec 2026 06:00:00 +0800
+Subject: [PATCH] dnsmasq: go on at once when nothing listens at a server
+
+When the DNS service of a server is down, its host answers a query with
+an ICMP error. dnsmasq got that error and dropped it: the client waited
+for its own timeout, seconds with most resolvers, and with the option
+strictorder only the repeated query went to the next server. While a
+filter or proxy on the router that serves dnsmasq was stopped, every
+new name cost the clients that wait.
+
+Carry a patch that takes the error as the server's refusal: the query
+goes to the next server at once, and when no server is left the client
+is told. It is meant for dnsmasq upstream.
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ package/network/services/dnsmasq/Makefile     |   2 +-
+ ...nce-when-nothing-listens-at-a-server.patch | 202 ++++++++++++++++++
+ 2 files changed, 203 insertions(+), 1 deletion(-)
+ create mode 100644 package/network/services/dnsmasq/patches/250-Go-on-at-once-when-nothing-listens-at-a-server.patch
+
+diff --git a/package/network/services/dnsmasq/Makefile b/package/network/services/dnsmasq/Makefile
+index ced5ba4..5dfda2b 100644
+--- a/package/network/services/dnsmasq/Makefile
++++ b/package/network/services/dnsmasq/Makefile
+@@ -10,7 +10,7 @@ include $(TOPDIR)/rules.mk
+ PKG_NAME:=dnsmasq
+ PKG_UPSTREAM_VERSION:=2.93
+ PKG_VERSION:=$(subst test,~~test,$(subst rc,~rc,$(PKG_UPSTREAM_VERSION)))
+-PKG_RELEASE:=28
++PKG_RELEASE:=29
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_UPSTREAM_VERSION).tar.xz
+ PKG_SOURCE_URL:=https://thekelleys.org.uk/dnsmasq/
+diff --git a/package/network/services/dnsmasq/patches/250-Go-on-at-once-when-nothing-listens-at-a-server.patch b/package/network/services/dnsmasq/patches/250-Go-on-at-once-when-nothing-listens-at-a-server.patch
+new file mode 100644
+index 0000000..da236e9
+--- /dev/null
++++ b/package/network/services/dnsmasq/patches/250-Go-on-at-once-when-nothing-listens-at-a-server.patch
+@@ -0,0 +1,202 @@
++From: Takechi Kiritan <kiritantakechi@gmail.com>
++Date: Fri, 25 Dec 2026 06:00:00 +0800
++Subject: [PATCH] Go on at once when nothing listens at a server
++
++A connected UDP socket reports the ICMP error, port unreachable, with
++which a host answers a query when its DNS service is down. reply_query()
++drops it: the client waits until it asks again, for seconds, and with
++--strict-order only then goes dnsmasq on to the next server.
++
++Take the error as what it says, the server's refusal to answer, for each
++query sent from the socket: with --strict-order dnsmasq sends the query
++to the next server, otherwise to all of them, and when all have refused
++the client is told. Sockets with a fixed source, as with --query-port,
++aren't connected and get no such error.
++
++With --strict-order the client heard nothing when the last server
++replied with REFUSED or SERVFAIL either: forward_query() found no server
++to go on to and freed the query. Send that last reply to the client, as
++without --strict-order. The late refusal of a server that the query has
++left behind already doesn't move it on once more.
++
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
++Upstream-Status: Pending
++---
++--- a/src/forward.c
+++++ b/src/forward.c
++@@ -25,6 +25,9 @@ static int tcp_key_recurse(time_t now, i
++ #endif
++ static unsigned short get_id(void);
++ static void free_frec(struct frec *f);
+++static void server_refused(int fd, time_t now);
+++static void server_replied(int fd, union mysockaddr *serveraddr, struct frec *forward,
+++			   struct dns_header *header, ssize_t n, time_t now);
++ static void query_full(time_t now, char *domain);
++ 
++ /* Send a UDP packet with its source address set as "source" 
++@@ -176,7 +179,7 @@ static void forward_query(int udpfd, uni
++   int is_dnssec = forward && (forward->flags & (FREC_DNSKEY_QUERY | FREC_DS_QUERY));
++   struct server *master;
++   unsigned int gotname;
++-  int old_src = 0, old_reply = 0;
+++  int old_src = 0;
++   int first, last, start = 0;
++   int forwarded = 0;
++   int ede = EDE_UNSET;
++@@ -196,7 +199,6 @@ static void forward_query(int udpfd, uni
++   if (forward)
++     {
++       old_src = 1;
++-      old_reply = 1;
++       fwd_flags = forward->flags;
++     }
++   else if (gotname && (forward = lookup_frec(now, daemon->namebuff, (int)rrclass, (int)rrtype, -1, fwd_flags,
++@@ -490,24 +492,10 @@ static void forward_query(int udpfd, uni
++ 	    {
++ 	      start = forward->sentto->arrayposn;
++ 	      
++-	      if (option_bool(OPT_ORDER) && !fast_retry)
++-		{
++-		  /* In strict order mode, there must be a server later in the list
++-		     left to send to, otherwise without the forwardall mechanism,
++-		     code further on will cycle around the list forwever if they
++-		     all return REFUSED. If at the last, give up.
++-		     Note that we can get here EITHER because a client retried,
++-		     or an upstream server returned REFUSED. The above only
++-		     applied in the later case. For client retries,
++-		     keep trying the last server.. */
++-		  if (++start == last)
++-		    {
++-		      if (old_reply)
++-			goto reply;
++-		      else
++-			start--;
++-		    }
++-		}
+++	      /* In strict order mode, go on to the next server in the list.
+++		 When a client retries after the last one, keep trying that. */
+++	      if (option_bool(OPT_ORDER) && !fast_retry && ++start == last)
+++		start--;
++ 	    }	  
++ 	}
++     }
++@@ -1179,14 +1167,18 @@ void reply_query(int fd, time_t now)
++   struct frec *forward;
++   socklen_t addrlen = sizeof(serveraddr);
++   ssize_t n = recvfrom(fd, daemon->packet, daemon->packet_buff_sz, 0, &serveraddr.sa, &addrlen);
++-  struct server *server;
++-  int first, last, serv, c, class, rrtype;
+++  int class, rrtype;
++   unsigned char *p;
++-  struct randfd_list *fdl;
++   
++   /* packet buffer overwritten */
++   daemon->srv_save = NULL;
++ 
+++  if (n == -1 && errno == ECONNREFUSED)
+++    {
+++      server_refused(fd, now);
+++      return;
+++    }
+++
++   /* Determine the address of the server replying  so that we can mark that as good */
++   if (serveraddr.sa.sa_family == AF_INET6)
++     serveraddr.in6.sin6_flowinfo = 0;
++@@ -1202,9 +1194,47 @@ void reply_query(int fd, time_t now)
++   GETSHORT(rrtype, p); 
++   GETSHORT(class, p);
++ 
++-  if (!(forward = lookup_frec(now, daemon->namebuff, class, rrtype, ntohs(header->id), FREC_ANSWER, 0)))
+++  if ((forward = lookup_frec(now, daemon->namebuff, class, rrtype, ntohs(header->id), FREC_ANSWER, 0)))
+++    server_replied(fd, &serveraddr, forward, header, n, now);
+++}
+++
+++/* Nothing listens at the server which the random socket fd is connected to: the
+++   host answered a query with an ICMP error. For every query sent from the socket
+++   that is a reply too: REFUSED. */
+++static void server_refused(int fd, time_t now)
+++{
+++  struct dns_header *header = (struct dns_header *)daemon->packet;
+++  union mysockaddr serveraddr;
+++  socklen_t addrlen = sizeof(serveraddr);
+++  struct frec *forward;
+++  struct randfd_list *fdl;
+++
+++  if (getpeername(fd, &serveraddr.sa, &addrlen) == -1)
++     return;
++ 
+++  for (forward = daemon->frec_list; forward; forward = forward->next)
+++    {
+++      for (fdl = forward->rfds; fdl; fdl = fdl->next)
+++	if (fdl->rfd->fd == fd)
+++	  break;
+++
+++      if (fdl && blockdata_retrieve(forward->stash, forward->stash_len, (void *)header))
+++	{
+++	  header->hb3 |= HB3_QR;
+++	  SET_RCODE(header, REFUSED);
+++	  server_replied(fd, &serveraddr, forward, header, forward->stash_len, now);
+++	}
+++    }
+++}
+++
+++/* A server has replied to the query in forward: the reply is in header. */
+++static void server_replied(int fd, union mysockaddr *serveraddr, struct frec *forward,
+++			   struct dns_header *header, ssize_t n, time_t now)
+++{
+++  struct server *server;
+++  int first, last, serv, c;
+++  struct randfd_list *fdl;
+++
++   filter_servers(forward->sentto->arrayposn, F_SERVER, &first, &last);
++ 
++   /* Check that this arrived on the file descriptor we expected. */
++@@ -1234,7 +1264,7 @@ void reply_query(int fd, time_t now)
++      we may have sent the same query to multiple servers from
++      the same local socket, and would like to know which one has answered. */
++   for (c = first; c != last; c++)
++-    if (sockaddr_isequal(&daemon->serverarray[c]->addr, &serveraddr))
+++    if (sockaddr_isequal(&daemon->serverarray[c]->addr, serveraddr))
++       break;
++   
++   if (c == last)
++@@ -1254,7 +1284,7 @@ void reply_query(int fd, time_t now)
++   
++ #ifdef HAVE_DUMPFILE
++   dump_packet_udp((forward->flags & (FREC_DNSKEY_QUERY | FREC_DS_QUERY)) ? DUMP_SEC_REPLY : DUMP_UP_REPLY,
++-		  (void *)header, n, &serveraddr, NULL, fd);
+++		  (void *)header, n, serveraddr, NULL, fd);
++ #endif
++ 
++   if (daemon->ignore_addr && RCODE(header) == NOERROR &&
++@@ -1272,13 +1302,24 @@ void reply_query(int fd, time_t now)
++ #endif
++       
++   if ((RCODE(header) == REFUSED || RCODE(header) == SERVFAIL) && forward->forwardall == 0)
++-    /* for broken servers, attempt to send to another one. */
++     {
++-      /* Get the saved query back. */
++-      blockdata_retrieve(forward->stash, forward->stash_len, (void *)header);
++-      
++-      forward_query(-1, NULL, NULL, 0, header, forward->stash_len, 0, now, forward, 0, 0);
++-      return;
+++      /* We have gone on to another server already. */
+++      if (!sockaddr_isequal(&forward->sentto->addr, serveraddr))
+++	return;
+++
+++      /* for broken servers, attempt to send to another one. In strict order mode, there
+++	 must be a server later in the list left to send to, otherwise without the forwardall
+++	 mechanism, we would send to the last one forever if it returns REFUSED. If at the
+++	 last, the client gets its reply. */
+++      if (!option_bool(OPT_ORDER) || (forward->flags & (FREC_DNSKEY_QUERY | FREC_DS_QUERY)) ||
+++	  forward->sentto->arrayposn + 1 != last)
+++	{
+++	  /* Get the saved query back. */
+++	  blockdata_retrieve(forward->stash, forward->stash_len, (void *)header);
+++
+++	  forward_query(-1, NULL, NULL, 0, header, forward->stash_len, 0, now, forward, 0, 0);
+++	  return;
+++	}
++     }
++ 
++   /* If the answer is an error, keep the forward record in place in case

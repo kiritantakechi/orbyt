@@ -797,6 +797,18 @@ What the patch does: once the pair is made, the script looks again, and drops it
 
 Verification log: 2026-12-24, `generate_keys` under busybox with a generator that takes a second and the links made meanwhile: without the patch both links were replaced by the self-signed pair; with it they stay.
 
+### dnsmasq: on at once when nothing listens at a server
+
+Patch: `patches/openwrt/0080-dnsmasq-go-on-at-once-when-nothing-listens-at-a-serv.patch` (adds the dnsmasq patch `package/network/services/dnsmasq/patches/250-Go-on-at-once-when-nothing-listens-at-a-server.patch`), for dnsmasq, carried by openwrt/openwrt until then.
+
+Problem: dnsmasq connects the UDP sockets of its queries, so the kernel hands it the ICMP error of a server whose DNS service is down. OpenWrt's patch 036 reads that error, to end a busy loop, and drops it. The client waits until it asks again, 5 s with glibc's resolver, and with `strict-order` only that second query goes to the next server. With `strict-order` a client also hears nothing when the last server replies with REFUSED or SERVFAIL: `forward_query()` finds no server to go on to and frees the query.
+
+Why it matters here: orbyt-dns puts the proxy backend's resolver first, with `strictorder`, and the WAN's resolvers behind it. While the backend was stopped, or on its way up, each new name cost the LAN that wait (network/dns, "Fall back to upstream DNS without the proxy").
+
+What the patch does: the ICMP error is the server's reply, REFUSED, to every query sent from the socket, and takes the way such a reply takes: with `strict-order` the query goes to the next server, otherwise to all of them, and the last refusal goes to the client. With `strict-order` the last server's REFUSED or SERVFAIL goes to the client too. A refusal that comes after dnsmasq has gone on to another server changes nothing. When all of dnsmasq's sockets for queries are in use (at most 64), queries share them, and an error counts for each query sent from its socket. A forged ICMP error has to name the query's random source port. Sockets with a fixed source, as with `query-port`, are not connected and get no error: there the client's second query moves on, as before. `PKG_RELEASE` goes to 29.
+
+Verification log: 2026-12-24, in a network namespace, with stub servers on loopback, dnsmasq 2.93 with OpenWrt's patches built with and without this one, and with DNSSEC compiled in and out. A single query under `strict-order` with a dead server before a live one timed out before and takes 20 to 30 ms, dig's own start included; a dead server alone, two dead ones, and a last one that replies REFUSED timed out and give REFUSED. Without `strict-order` and with `all-servers`, a live server's answer comes as before, and dead ones alone give REFUSED. Of 400 names asked at once, each query that reached dnsmasq was answered within 20 ms, with 9 file descriptors open afterwards instead of 266. dnsmasq used no CPU time after any of them. The kernel there has no IPv6, whose ICMP error the kernel reports in the same way (`ECONNREFUSED`).
+
 ### kernel: conntrack's counts zeroed only once they are in the message
 
 Patch: `patches/openwrt/0082-kernel-lose-no-conntrack-counts-in-a-zeroing-dump.patch` (adds the kernel patch `target/linux/generic/pending-6.18/709-netfilter-ctnetlink-lose-no-counters-in-a-zeroing-dump.patch`), for netfilter's nf.git, carried by openwrt/openwrt until then.

@@ -4,7 +4,6 @@
 ``discovery`` asks mDNS's responders with the same messages.
 """
 
-import contextlib
 import os
 import socket
 import struct
@@ -23,8 +22,9 @@ DNS_OFFSET = 0x3FFF
 # An SRV record's priority, weight and port, before its target.
 DNS_SRV = struct.Struct("!HHH")
 DNS_POINTER = 0xC0
-RESOLVE_ATTEMPTS = 3
-RESOLVE_WAIT = 2.0
+# How long an answer may take: a resolver asks its next server when one
+# fails.
+RESOLVE_TIMEOUT = 6.0
 
 
 def _skip_name(message: bytes, offset: int) -> int:
@@ -38,21 +38,6 @@ def _skip_name(message: bytes, offset: int) -> int:
     if length >= DNS_POINTER:
         return offset + 2
     return _skip_name(message, offset + 1 + length)
-
-
-def _exchange(sock: socket.socket, query: bytes, address: tuple[str, int]) -> bytes:
-    """Send ``query`` and return the answer.
-
-    The query is retried as a stub resolver does. dnsmasq, with
-    strict-order, moves on to its next server only when a client asks
-    again.
-    """
-    for _ in range(RESOLVE_ATTEMPTS - 1):
-        sock.sendto(query, address)
-        with contextlib.suppress(TimeoutError):
-            return sock.recv(65535)
-    sock.sendto(query, address)
-    return sock.recv(65535)
 
 
 def _name(message: bytes, offset: int) -> str:
@@ -103,13 +88,24 @@ def _receive(sock: socket.socket, size: int) -> bytes:
     return received
 
 
+def _exchange_udp(query: bytes, address: tuple[str, int]) -> bytes:
+    """Send ``query`` over UDP, once, and return the answer.
+
+    A client that asked again would hide a server that answers only the
+    second time, which costs a real client seconds.
+    """
+    with socket.socket(family_of(address[0]), socket.SOCK_DGRAM) as sock:
+        sock.settimeout(RESOLVE_TIMEOUT)
+        sock.sendto(query, address)
+        return sock.recv(65535)
+
+
 def _exchange_tcp(query: bytes, address: tuple[str, int]) -> bytes:
     """Send ``query`` over TCP and return the answer.
 
     Each message goes with its length before it.
     """
-    timeout = RESOLVE_WAIT * RESOLVE_ATTEMPTS
-    with socket.create_connection(address, timeout=timeout) as sock:
+    with socket.create_connection(address, timeout=RESOLVE_TIMEOUT) as sock:
         sock.sendall(DNS_LENGTH.pack(len(query)) + query)
         (length,) = DNS_LENGTH.unpack(_receive(sock, DNS_LENGTH.size))
         return _receive(sock, length)
@@ -150,10 +146,5 @@ def resolve(
     """
     # Recursion desired, as a stub resolver asks.
     query = dns_query(name, kind, flags=0x0100)
-    if tcp:
-        message = _exchange_tcp(query, (server, port))
-    else:
-        with socket.socket(family_of(server), socket.SOCK_DGRAM) as sock:
-            sock.settimeout(RESOLVE_WAIT)
-            message = _exchange(sock, query, (server, port))
-    return dns_answers(message, kind)
+    exchange = _exchange_tcp if tcp else _exchange_udp
+    return dns_answers(exchange(query, (server, port)), kind)
