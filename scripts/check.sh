@@ -20,12 +20,17 @@ edition=$(rust_edition)
 system=$(uname -s)
 
 # secrets: no secret in the history, nor in the files about to be committed
-# (exactly repo_files, so ignored build and tool directories are never scanned).
+# (exactly repo_files, so ignored build and tool directories are never scanned);
+# each found is named by its place, its text redacted. gitleaks passes over a
+# history that git cannot read whole.
 secrets() {
-	gitleaks git --no-banner --redact --log-level warn || return 1
+	git rev-list --all >/dev/null || return 1
+	gitleaks git --no-banner --redact --verbose --log-level warn || return 1
 	scratch_dir orbyt-secrets
-	printf '%s\n' "${files}" | tar -cf - -T - | tar -xf - -C "${scratch}"
-	gitleaks dir --no-banner --redact --log-level warn "${scratch}"
+	mkdir "${scratch}/files" || return 1
+	printf '%s\n' "${files}" | tar -cf "${scratch}/files.tar" -T - || return 1
+	tar -xf "${scratch}/files.tar" -C "${scratch}/files" || return 1
+	gitleaks dir --no-banner --redact --verbose --log-level warn "${scratch}/files"
 }
 
 # harness <command...>: run a command of the tests' environment, where the
@@ -52,7 +57,8 @@ wanted() {
 failed=
 # check <name> <command...>: run a requested check. The command runs in a subshell,
 # so the check functions above cannot clobber these variables (POSIX sh has no
-# local variables).
+# local variables). It is an if's condition, where set -e has no effect: a check
+# of several commands returns at the first that fails.
 check() {
 	name=$1
 	shift

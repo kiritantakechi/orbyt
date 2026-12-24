@@ -108,6 +108,52 @@ def test_shellcheck_warning_fails(repo: Path) -> None:
     assert "SC2250" in result.stdout
 
 
+@spec(CAPABILITY, "No secret in what is committed", "A secret in a new file")
+def test_a_secret_in_a_new_file_fails(repo: Path) -> None:
+    git.commit(repo, "the copy")
+    assert _run(repo, "check.sh", "gitleaks").returncode == 0
+    # In two parts, as this file is scanned too.
+    token = "ghp" + "_" + "x7Kq2mVb9TzR4wLc8NpY1sDf6HgJ3aQe5UuI"
+    (repo / "scripts" / "new.sh").write_text(f"token={token}\n", encoding="utf-8")
+    result = _run(repo, "check.sh", "gitleaks")
+    assert result.returncode != 0
+    assert "FAIL  gitleaks" in result.stdout
+    said = result.stdout + result.stderr
+    assert "scripts/new.sh" in said
+    assert token not in said
+
+
+@spec(CAPABILITY, "No secret in what is committed", "Files that cannot be scanned")
+@pytest.mark.parametrize("failing", ["-cf", "-xf"])
+def test_files_that_cannot_be_scanned_fail(
+    repo: Path, tmp_path: Path, failing: str
+) -> None:
+    git.commit(repo, "the copy")
+    tar = tmp_path / "bin" / "tar"
+    tar.parent.mkdir()
+    tar.write_text(
+        f'#!/bin/sh\n[ "$1" != {failing} ] || exit 1\n'
+        f'exec {shutil.which("tar")} "$@"\n',
+        encoding="utf-8",
+    )
+    tar.chmod(0o755)
+    path = f"{tar.parent}{os.pathsep}{os.environ['PATH']}"
+    result = _run(repo, "check.sh", "gitleaks", PATH=path)
+    assert result.returncode != 0
+    assert "FAIL  gitleaks" in result.stdout
+
+
+@spec(CAPABILITY, "No secret in what is committed", "A history that cannot be read")
+def test_a_history_that_cannot_be_read_fails(repo: Path) -> None:
+    first = git.commit(repo, "the copy")
+    (repo / "README.md").unlink()
+    git.commit(repo, "one file less")
+    (repo / ".git" / "objects" / first[:2] / first[2:]).unlink()
+    result = _run(repo, "check.sh", "gitleaks")
+    assert result.returncode != 0
+    assert "FAIL  gitleaks" in result.stdout
+
+
 @spec(CAPABILITY, "All static checks pass", "A workflow on a dangerous trigger")
 def test_a_workflow_on_a_dangerous_trigger_fails(repo: Path) -> None:
     (repo / ".github" / "workflows" / "probe.yml").write_text(
