@@ -10,8 +10,12 @@
 #    in manifest.json, or nothing is signed;
 #  - every package index is signed with the apk key, its build key's signature
 #    dropped;
-#  - every image with fwtool metadata gets a ucert chain in its trailer, a usign
-#    signature under a certificate of the firmware key, as SIGN_FIRMWARE would;
+#  - the upgrade image, which must carry fwtool metadata, or nothing is signed,
+#    gets a ucert chain in its trailer, a usign signature under a certificate of
+#    the firmware key, as SIGN_FIRMWARE would;
+#  - the factory image, in which nothing on a router reads a signature, stays as
+#    it was built: the signed manifest vouches for it, as for every other file
+#    (failure-paths D20);
 #  - every signature is checked against <keyring> (default: orbyt-keyring's files,
 #    what the release image trusts), so a key no device trusts fails here;
 #  - manifest.json gets the signed files' sha256 and the release it is signed
@@ -77,6 +81,11 @@ scratch_dir orbyt-sign
 manifest_verify "${manifest}" "${build}"
 info "every artifact is the one manifest.json lists"
 
+manifest_image "${manifest}" factory >/dev/null
+upgrade=$(manifest_image "${manifest}" sysupgrade)
+fwtool -q -i /dev/null "${build}/${upgrade}" ||
+	die "${upgrade} has no metadata, without which no router takes it"
+
 fw_id=$(usign -F -s "${fw_key}")
 [ -f "${fw_keys}/${fw_id}" ] || die "firmware key ${fw_id} is not in ${fw_keys}"
 ucert -I -c "${scratch}/fw.ucert" -p "${fw_keys}/${fw_id}" -s "${fw_key}" ||
@@ -108,8 +117,7 @@ while IFS= read -r file; do
 				die "${file} does not verify with ${apk_keys}"
 			info "signed ${file}"
 			;;
-		*)
-			fwtool -q -i /dev/null "${path}" 2>/dev/null || continue
+		"${upgrade}")
 			sign_image "${path}"
 			# The chain against the firmware keys, as sysupgrade checks it
 			# (fwtool_check_signature).
@@ -120,6 +128,7 @@ while IFS= read -r file; do
 				die "${file} does not verify with ${fw_keys}"
 			info "signed ${file}"
 			;;
+		*) ;;
 	esac
 done <"${scratch}/files"
 

@@ -4,6 +4,13 @@ The factory image holds the whole disk: the bootloader, both slots and the confi
 
 The boot disk is the NanoPi R4S's SD card or the NanoPi R6S's eMMC. The image's name carries the board's OpenWrt device, `friendlyarm_nanopi-r4s` or `friendlyarm_nanopi-r6s`. Writing it erases the disk.
 
+Nothing on the board checks the image you write, so check it yourself first. On Linux or macOS, `gh` (the quality shell's, `nix develop`) proves that this repository's workflow built it ([release-flow.md](release-flow.md), Verifying a release):
+
+```sh
+gh attestation verify orbyt-rockchip-armv8-friendlyarm_nanopi-r4s-erofs-factory.img.gz \
+    --repo kiritantakechi/orbyt --signer-workflow kiritantakechi/orbyt/.github/workflows/build.yml
+```
+
 The board then boots slot A with the image's own configuration and answers at 10.0.0.1; [ops.md](ops.md) goes on from there.
 
 ## NanoPi R4S
