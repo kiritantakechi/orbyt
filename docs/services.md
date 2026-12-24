@@ -252,11 +252,17 @@ add_list nlbwmon.@nlbwmon[0].local_network='guest'
 
 The daemon is restarted when it ends (a patch to the package's init script, `docs/patches.md`) and goes on from the counts it wrote down at its last refresh, half a minute before at most. It is stopped at a shutdown while its directory can still be written (a second patch): without that a reboot would lose what was counted since the last hourly write.
 
+## Full-cone NAT
+
+einat translates the LAN's IPv4 TCP, UDP and ICMP on the WAN's device, `pppoe-wan` (Network → Full-cone NAT in LuCI): a host that has sent from a port is reached at the public port einat gave it, by anyone. The firewall's masquerade translates the rest: other protocols, and whatever leaves by another device of the zone `wan`. So a WAN on DHCP works as soon as it is configured, with masquerade alone; for full-cone NAT there too, set einat's WAN device to the one the WAN uses.
+
+While einat runs, its wrapper (`/usr/libexec/einat-start`) keeps a table of its own, `ip einat`, which takes what leaves by einat's device past the masquerade. The table goes with einat however einat ends, so the LAN keeps its way out, and procd starts einat again 5 s later, as often as it takes. einat ends when it cannot attach to a device that is there (a patch, `docs/patches.md`), and waits for one that is not.
+
 ## Port mapping
 
 A LAN host can ask the router for a public port: a game console that wants an open NAT, a file-sharing client that announces the port it listens on. miniupnpd answers by UPnP IGD, NAT-PMP and PCP, under Services → UPnP IGD & PCP in LuCI. It is off until you turn it on there (or with `set upnpd.config.enabled='1'` in a template of the private repository, `uci/upnpd.uci.tmpl`): once on, every host of the LAN can open ports to itself, which is what the protocols are for, so turn it on for a LAN whose hosts you trust with that.
 
-The NAT itself is full cone without it: a host that has sent from a port is reached at the public port einat gave it by anyone. Port mapping adds the port a host names before it has sent anything.
+The NAT itself is full cone without it, for a host that has sent from a port. Port mapping adds the port a host names before it has sent anything.
 
 - A host maps to its own address alone, to its ports from 1024 up, and gets a public port from 1024 up outside einat's range (20000 to 29999, `einat.config.ports`): inside that range a packet from the internet meets einat first, which knows nothing of the mapping. The rules are written at the first boot from einat's range as it is then; change them with the range (the page's ACL section).
 - A host of the LAN's IPv6 prefix asks by PCP for a port of its own address, from 1024 up as over IPv4, to be let in through the firewall; nothing is translated. A lower port is refused (a patch to miniupnpd, which checked none over IPv6).

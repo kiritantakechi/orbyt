@@ -1,10 +1,12 @@
 #!/bin/sh
-# einat's check for orbyt-healthcheck (r4s-ebpf-datapath D10): einat runs and,
-# once the WAN interface is connected (has an address), sits on its tc ingress and
-# egress. An interface that is not connected is no failure: pppoe-wan exists from
-# PPPoE discovery on, while the login may still be going on, or failing.
+# einat's check for orbyt-healthcheck (r4s-ebpf-datapath D10): while einat starts
+# at boot, it runs and, once the WAN interface is connected (has an address), sits
+# on its tc ingress and egress, and its table keeps what it translates from the
+# firewall's masquerade. An interface that is not connected is no failure:
+# pppoe-wan exists from PPPoE discovery on, while the login may still be going on,
+# or failing.
 enabled=$(uci -q get einat.config.enabled)
-[ "${enabled}" = 1 ] || exit 0
+[ "${enabled}" = 1 ] && /etc/init.d/einat enabled || exit 0
 pidof einat >/dev/null || exit 1
 # Without it, einat does not start.
 ifname=$(uci -q get einat.config.ifname) || exit 1
@@ -16,3 +18,4 @@ programs=$(bpftool net show dev "${ifname}")
 for hook in "tcx/ingress ingress_rev_snat" "tcx/egress egress_snat"; do
 	echo "${programs}" | grep -q " ${hook} " || exit 1
 done
+nft list table ip einat >/dev/null 2>&1

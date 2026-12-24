@@ -28,7 +28,7 @@ from orbyt_tests.sandbox.topology import (
 )
 from orbyt_tests.services import mapping
 from orbyt_tests.services.hooks import EINAT, QOSIFY, WAN, hooks, tc_programs
-from orbyt_tests.services.nat import EINAT_PORTS, NAT_RELEASE
+from orbyt_tests.services.nat import EINAT_PORTS, EINAT_TABLE, NAT_RELEASE
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterator
@@ -46,12 +46,13 @@ INBOUND_MARK = "0x20000000"
 NEVER_CONTACTED = RESOLVER[0]
 RECOVERY = 60
 HEALTHCHECK = health_check("50-einat")
+# Whether einat's table is there.
+HAS_TABLE = f"nft list table {EINAT_TABLE} >/dev/null 2>&1"
 # A table of the test's own on the router, which counts the IPv4 packets
 # that enter a device: at the WAN port the bare frames, PPPoE's being of
 # other types (test-fidelity D3), and at the session's device the
 # packets it carries.
 PACKETS_TABLE = "orbyt_test_packets"
-# The router's end of the PPPoE session.
 
 
 class Listener:
@@ -114,12 +115,16 @@ def _inbound_accepted(online: Online) -> int:
     return sum(counts) if counts else -1
 
 
-def _has_einat_rules(online: Online) -> bool:
-    """Return whether fw4 has einat's rules.
+def _is_masqueraded(online: Online, port: int) -> bool:
+    """Return whether the firewall translates the LAN's TCP and UDP.
 
-    procd hands them over with einat.
+    Masquerade keeps a free source port, as ``port`` is; einat gives one
+    of its own.
     """
-    return "ubus:einat" in online.router.run("nft list ruleset")
+    udp = online.client().probe("udp", DIRECT_TARGET[0], "--source-port", str(port))
+    tcp = online.client().probe("tcp", DIRECT_TARGET[0])
+    assert {udp["address"], tcp["address"]} == {online.wan_address}
+    return udp["port"] == port and tcp["port"] not in EINAT_PORTS
 
 
 def _einat_attached(online: Online) -> None:
@@ -330,32 +335,70 @@ def test_stopping_einat_falls_back_to_masquerade(
 ) -> None:
     del einat_restored
     online.router.run("/etc/init.d/einat stop")
-    # procd only signals einat: its programs go with it as it exits,
-    # which can be a moment after the init script returns. qosify's
-    # stay.
+    # procd only signals einat: its programs and its table go with it as
+    # it exits, which can be a moment after the init script returns.
+    # qosify's programs stay.
     until(
-        lambda: hooks(online.router, WAN_DEVICE) == QOSIFY,
+        lambda: (
+            hooks(online.router, WAN_DEVICE) == QOSIFY
+            and online.router.returncode(HAS_TABLE) != 0
+        ),
         timeout=RECOVERY,
-        what="einat's programs detached",
+        what="einat's programs and table gone",
     )
-    # fw4 reloads without einat's rules a moment later; masquerade then
-    # applies.
+    assert _is_masqueraded(online, 41006)
+    # The accept-by-mark rule goes with a reload of fw4 a moment later,
+    # and nothing unasked comes in.
     until(
-        lambda: not _has_einat_rules(online),
+        lambda: _inbound_accepted(online) == -1,
         timeout=RECOVERY,
-        what="einat's rules withdrawn",
+        what="no mark rule",
     )
-    seen = online.client().probe("udp", DIRECT_TARGET[0], "--source-port", "41006")
-    # Masquerade keeps a free source port; einat would have picked one
-    # of its own.
-    assert (seen["address"], seen["port"]) == (online.wan_address, 41006)
-    assert (
-        online.client().probe("tcp", DIRECT_TARGET[0])["address"] == online.wan_address
-    )
-    # The accept-by-mark rule went with einat: nothing unasked comes in.
-    assert _inbound_accepted(online) == -1
     listener = Listener(online.client(), 41006, timeout=5)
     assert not listener.receives(_unasked(online, 41006))
+
+
+@spec(CAPABILITY, "Fall back to masquerade when einat stops", "einat killed")
+def test_a_killed_einat_falls_back_to_masquerade(online: Online) -> None:
+    router = online.router
+    _einat_attached(online)
+    assert router.returncode(HAS_TABLE) == 0
+    # The table is gone before procd, which waits 5 s, starts einat
+    # again and it has its table anew.
+    router.run(
+        "kill -KILL $(pidof einat) && tries=0"
+        f" && while {HAS_TABLE}; do"
+        ' [ "$tries" -lt 20 ] || exit 1; tries=$((tries + 1)); sleep 0.1; done'
+    )
+    until(
+        lambda: router.returncode(HAS_TABLE) == 0,
+        timeout=RECOVERY,
+        what="einat started again",
+    )
+    _einat_attached(online)
+    assert _map(online, 41008) in EINAT_PORTS
+
+
+@spec(CAPABILITY, "Fall back to masquerade when einat stops", "Another WAN interface")
+def test_einat_leaves_another_wan_to_masquerade(
+    online: Online, einat_restored: Online
+) -> None:
+    del einat_restored
+    router = online.router
+    # einat waits for a device of another name than the WAN's.
+    router.run("uci set einat.config.ifname=wan9 && /etc/init.d/einat restart")
+    try:
+        until(
+            lambda: (
+                hooks(router, WAN_DEVICE) == QOSIFY
+                and router.returncode(f"{HAS_TABLE} && pidof einat >/dev/null") == 0
+            ),
+            timeout=RECOVERY,
+            what="einat started for the other device",
+        )
+        assert _is_masqueraded(online, 41009)
+    finally:
+        router.run("uci revert einat")
 
 
 @spec(
@@ -402,6 +445,24 @@ def test_full_cone_after_redial(online: Online) -> None:
     )
 
 
+@spec(CAPABILITY, "Register a health check", "einat turned off")
+def test_the_health_check_asks_nothing_of_an_einat_turned_off(
+    online: Online, einat_restored: Online
+) -> None:
+    del einat_restored
+    router = online.router
+    router.run("/etc/init.d/einat stop && /etc/init.d/einat disable")
+    try:
+        assert router.returncode(HEALTHCHECK) == 0
+    finally:
+        router.run("/etc/init.d/einat enable")
+    router.run("uci set einat.config.enabled=0")
+    try:
+        assert router.returncode(HEALTHCHECK) == 0
+    finally:
+        router.run("uci revert einat")
+
+
 @spec(CAPABILITY, "Register a health check", "PPPoE not yet connected")
 def test_the_health_check_follows_einat(online: Online, einat_restored: Online) -> None:
     del einat_restored
@@ -423,6 +484,11 @@ def test_the_health_check_follows_einat(online: Online, einat_restored: Online) 
     # Task 4.3: einat not running fails, and so does einat not attached
     # to pppoe-wan.
     router.run("/etc/init.d/einat stop")
+    until(
+        lambda: router.returncode("pidof einat >/dev/null") != 0,
+        timeout=30,
+        what="einat gone",
+    )
     assert router.returncode(HEALTHCHECK) != 0
     router.run("/etc/init.d/einat start")
     until(

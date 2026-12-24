@@ -7,33 +7,20 @@ START=60
 # shellcheck disable=SC2034
 USE_PROCD=1
 
-# firewall_rules <mark>: the two firewall rules procd carries with the instance.
-# While einat runs, TCP, UDP and ICMP skip masquerade, and the inbound packets
-# einat translated back (marked <mark>) are accepted. When einat stops, both go
-# with it and masquerade takes over. Without a mark (0) nothing is accepted by
-# mark: a rule for mark 0/0 would match every packet.
-firewall_rules() {
+# firewall_rule <mark>: the firewall rule procd carries with the instance: the
+# inbound packets einat translated back, which it marks, are accepted.
+firewall_rule() {
 	json_add_array firewall
 	json_add_object ''
-	json_add_string type nat
-	json_add_string name 'einat: no masquerade'
+	json_add_string type rule
+	json_add_string name 'einat: inbound it translated back'
 	json_add_string src wan
+	json_add_string dest lan
 	json_add_string family ipv4
 	json_add_string proto 'tcp udp icmp'
+	json_add_string mark "$1/$1"
 	json_add_string target ACCEPT
 	json_close_object
-	if [ "$(($1))" -ne 0 ]; then
-		json_add_object ''
-		json_add_string type rule
-		json_add_string name 'einat: inbound it translated back'
-		json_add_string src wan
-		json_add_string dest lan
-		json_add_string family ipv4
-		json_add_string proto 'tcp udp icmp'
-		json_add_string mark "$1/$1"
-		json_add_string target ACCEPT
-		json_close_object
-	fi
 	json_close_array
 }
 
@@ -51,14 +38,20 @@ start_service() {
 	fi
 
 	procd_open_instance
-	procd_set_param command /usr/bin/einat --ifname "${ifname}" --nat44 \
+	procd_set_param command /usr/libexec/einat-start "${ifname}" --nat44 \
 		--ports "${ports}" --inbound-mark "${inbound_mark}"
-	procd_set_param respawn
+	# Respawned without end: without einat the firewall's masquerade translates,
+	# and what made it exit may pass.
+	procd_set_param respawn 3600 5 0
+	procd_set_param term_timeout 10
 	procd_set_param stdout 1
 	procd_set_param stderr 1
-	procd_open_data
-	firewall_rules "${inbound_mark}"
-	procd_close_data
+	# Without a mark (0), no rule: one for mark 0/0 would match every packet.
+	if [ "$((inbound_mark))" -ne 0 ]; then
+		procd_open_data
+		firewall_rule "${inbound_mark}"
+		procd_close_data
+	fi
 	procd_close_instance
 }
 

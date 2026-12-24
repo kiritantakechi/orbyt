@@ -24,7 +24,7 @@ from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox.netprobe import HTTP_PORT, PORT
 from orbyt_tests.sandbox.topology import DIRECT_TARGET
 from orbyt_tests.services import app
-from orbyt_tests.services.nat import EINAT_PORTS
+from orbyt_tests.services.nat import EINAT_PORTS, EINAT_TABLE
 from orbyt_tests.services.proxy import BACKEND
 
 if TYPE_CHECKING:
@@ -109,9 +109,13 @@ def test_pull_goes_to_the_data_disk(storage: Online, fresh_image: str) -> None:
 def test_ruleset_is_fw4_only(pod: Online, lan_host: Netns) -> None:
     del lan_host  # serving on client-a
     router = pod.router
-    # fw4's table, and the proxy's, a datapath component's.
+    # fw4's table and the datapath components': einat's and the proxy's.
     tables = set(router.run("nft list tables").splitlines())
-    assert tables == {"table inet fw4", f"table {BACKEND.table}"}
+    assert tables == {
+        "table inet fw4",
+        f"table {EINAT_TABLE}",
+        f"table {BACKEND.table}",
+    }
     ruleset = router.run("nft list ruleset")
     assert "netavark" not in ruleset
     assert "chain forward_podman" in ruleset
