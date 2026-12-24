@@ -37,8 +37,9 @@ PINNED = re.compile(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}")
 RELEASE_COMMENT = re.compile(r"\s+# v\d+(\.\d+)*")
 # The work volume's variables, which runner-prepare.sh makes real.
 WORK_VOLUME = ("ORBYT_WORKDIR", "ORBYT_TESTDIR")
-# How a test names a document it reads: the path "docs", then its name.
-DOCUMENT = re.compile(r'"docs"\s*/\s*"([^"]+)"')
+# How a test names a document it reads: "docs", then each part of its
+# path below.
+DOCUMENT = re.compile(r'"docs"((?:\s*/\s*"[^"]+")+)')
 # A weekly schedule: one day of the week (weekly-ubsan D1).
 WEEKLY = re.compile(r"^\d+ \d+ \* \* [0-6]$")
 # The commands that build or test a profile, each of which names it, and
@@ -85,9 +86,9 @@ def test_no_workflow_cancels_another() -> None:
 def _documents_tests_read() -> list[str]:
     return sorted(
         {
-            f"docs/{name}"
+            "/".join(["docs", *re.findall(r'"([^"]+)"', parts)])
             for module in TESTS_DIR.rglob("*.py")
-            for name in DOCUMENT.findall(module.read_text(encoding="utf-8"))
+            for parts in DOCUMENT.findall(module.read_text(encoding="utf-8"))
         }
     )
 
