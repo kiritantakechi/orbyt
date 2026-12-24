@@ -249,6 +249,7 @@ The counts are kept in `/etc/nlbwmon`, on the boot disk's writable layer, one sm
 To count another network of the router's (a guest network, a VPN's), add its logical interface or its subnet to the list, in a template of the private repository, `uci/nlbwmon.uci.tmpl` (`docs/ops.md`):
 
 ```
+del_list nlbwmon.@nlbwmon[0].local_network='guest'
 add_list nlbwmon.@nlbwmon[0].local_network='guest'
 ```
 
