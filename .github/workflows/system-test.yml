@@ -78,8 +78,7 @@ jobs:
         with:
           key: ${{ inputs.emulator }}
 
-      - id: uv-cache
-        uses: ./.github/actions/uv-cache
+      - uses: ./.github/actions/uv-cache
 
       - name: Host environment
         run: nix develop -c just env-report
@@ -91,11 +90,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ORBYT_SIGNED: ${{ inputs.signed && format('{0}/signed/{1}', env.ORBYT_WORKDIR, matrix.board) || '' }}
         run: nix develop -c just suite "$ORBYT_BOARD" "$ORBYT_PROFILE" "$ORBYT_SUITE"
-
-      - if: always() && steps.uv-cache.outputs.cache-hit != 'true'
-        uses: ./.github/actions/uv-cache
-        with:
-          save: true
 
       - name: Test report
         if: always()
