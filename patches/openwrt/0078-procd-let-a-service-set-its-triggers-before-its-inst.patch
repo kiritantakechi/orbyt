@@ -1,0 +1,81 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Thu, 24 Dec 2026 12:00:00 +0800
+Subject: [PATCH] procd: let a service set its triggers before its instances
+
+procd.sh sends a service's triggers with its instances, once
+start_service is done. A start_service that looks at what its triggers
+watch, as one that leaves an instance out while the mount point of its
+files is not mounted, misses what changes between its look and that
+message: the mount's event finds no trigger, and the instance stays out
+until something else starts the service. The first start and every
+restart, which deletes the triggers, have that gap.
+
+Add procd_set_triggers, which sends the triggers alone. A start_service
+that calls it first misses nothing: a change before it shows to the
+look, and one after it fires the trigger, whose command waits for the
+running one behind the init script's lock.
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ package/system/procd/Makefile       |  2 +-
+ package/system/procd/files/procd.sh | 18 ++++++++++++++++++
+ 2 files changed, 19 insertions(+), 1 deletion(-)
+
+diff --git a/package/system/procd/Makefile b/package/system/procd/Makefile
+index 6f24e98..b0792c9 100644
+--- a/package/system/procd/Makefile
++++ b/package/system/procd/Makefile
+@@ -8,7 +8,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=procd
+-PKG_RELEASE:=13
++PKG_RELEASE:=14
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/procd.git
+diff --git a/package/system/procd/files/procd.sh b/package/system/procd/files/procd.sh
+index b1ae97c..2409408 100644
+--- a/package/system/procd/files/procd.sh
++++ b/package/system/procd/files/procd.sh
+@@ -6,6 +6,11 @@
+ # procd_close_service()
+ #   Send the command message for the service
+ #
++# procd_set_triggers():
++#   Register what service_triggers sets ahead of the instances. A start_service
++#   that looks at what the triggers watch, such as a mount point, calls it first:
++#   a change that its look missed then finds the triggers in place.
++#
+ # procd_open_instance([name]):
+ #   Add an instance to the service described by the previous procd_open_service call
+ #
+@@ -111,6 +116,18 @@ _procd_close_service() {
+ 	_procd_ubus_call ${1:-set}
+ }
+ 
++# In a shell of its own, which leaves the message of the open service alone.
++_procd_set_triggers() {
++	(
++		json_init
++		json_add_string name "$_PROCD_SERVICE"
++		_procd_open_trigger
++		service_triggers
++		_procd_close_trigger
++		_procd_ubus_call set
++	)
++}
++
+ _procd_add_array_data() {
+ 	while [ "$#" -gt 0 ]; do
+ 		json_add_string "" "$1"
+@@ -821,6 +838,7 @@ uci_load_validate() {
+ _procd_wrapper \
+ 	procd_open_service \
+ 	procd_close_service \
++	procd_set_triggers \
+ 	procd_add_instance \
+ 	procd_add_raw_trigger \
+ 	procd_add_config_trigger \

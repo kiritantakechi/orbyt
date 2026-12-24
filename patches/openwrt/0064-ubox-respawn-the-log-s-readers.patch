@@ -20,20 +20,20 @@ Upstream-Status: Pending
  2 files changed, 3 insertions(+), 1 deletion(-)
 
 diff --git a/package/system/ubox/Makefile b/package/system/ubox/Makefile
-index ac373ee..a039020 100644
+index a039020..425aee8 100644
 --- a/package/system/ubox/Makefile
 +++ b/package/system/ubox/Makefile
 @@ -1,7 +1,7 @@
  include $(TOPDIR)/rules.mk
  
  PKG_NAME:=ubox
--PKG_RELEASE:=3
-+PKG_RELEASE:=4
+-PKG_RELEASE:=4
++PKG_RELEASE:=5
  
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/ubox.git
 diff --git a/package/system/ubox/files/log.init b/package/system/ubox/files/log.init
-index 6514b86..a2c4516 100644
+index 8b920f5..e4e51cf 100644
 --- a/package/system/ubox/files/log.init
 +++ b/package/system/ubox/files/log.init
 @@ -61,6 +61,7 @@ start_service_file()

@@ -84,9 +84,9 @@ Problem: the log service leaves its log file out while the file's fstab mount po
 
 Why it matters here: the persistent log is `/mnt/data/logs/messages`, on the data disk (r4s-services D2).
 
-What the patch does: the log file is left out whenever a mount point that holds it is not mounted (`procd_mountpoints_ready`, patch 0035: of mount points within one another, every one counts, where the old check took any); its mount trigger starts it once the mount point is mounted, as at boot. `PKG_RELEASE` goes to 2.
+What the patch does: the log file is left out whenever a mount point that holds it is not mounted (`procd_mountpoints_ready`, patch 0035: of mount points within one another, every one counts, where the old check took any); its mount trigger starts it once the mount point is mounted, as at boot. The triggers are set before the service looks (`procd_set_triggers`, patch 0078), so a disk mounted between the look and the start's end is not missed. `PKG_RELEASE` goes to 4.
 
-Verification log: 2026-09-29, in the emulator the log service restarted while the data disk is absent writes nothing to the SD card, and starts writing to the disk when it is plugged in (`tests/storage/test_data_disk.py`).
+Verification log: 2026-09-29, in the emulator the log service restarted while the data disk is absent writes nothing to the SD card, and starts writing to the disk when it is plugged in (`tests/storage/test_data_disk.py`). 2026-12-24, with procd and ubusd built for the host and the init script under busybox: with the disk mounted right after the look, the script as it was started no reader until the next mount; as the patch has it, the reader runs.
 
 2026-10-05, without `boot()`: `tests/storage/test_data_disk.py` passes on both boards' `-O3` builds.
 
@@ -219,18 +219,6 @@ Problem: `print_direc()` tells a `*` for the width from the one of `.*` by compa
 Why it matters here: the `ubsan` profile's first run (`docs/undefined-behavior.md`) trapped here: 384 traps during one boot, in every init script and tool that runs printf, the log service's and the health check's among them.
 
 What the patch does: it compares only when the conversion has a `*`.
-
-Verification log: no later run of the `ubsan` profile trapped here (`docs/undefined-behavior.md`).
-
-### ubox: logd's log copied into the new buffer
-
-Patch: `patches/openwrt/0024-ubox-logd-advance-in-the-new-buffer-when-it-copies-t.patch` (adds the ubox patch `package/system/ubox/patches/101-logd-advance-in-the-new-buffer-when-it-copies-the-log.patch`), for git.openwrt.org/project/ubox, carried by openwrt/openwrt until then.
-
-Problem: when the log buffer grows, `log_buffer_init()` copies the entries into the new buffer, but moves the destination past each copy by the old entry's size from the old entry's address. From the second entry on it copies into the old buffer, frees that buffer, and leaves `newest` pointing into it.
-
-Why it matters here: found while reading `log_buffer_init()` for patch 0023, which aligned logd's entries until ubox took the same fix (9555709f00d5, in OpenWrt's ubox of 2026-11-15). A change of the system's log size grows the buffer at run time; ubox of 2026-11-15 still copies this way.
-
-What the patch does: it moves past each copy in the new buffer.
 
 Verification log: no later run of the `ubsan` profile trapped here (`docs/undefined-behavior.md`).
 
@@ -659,7 +647,7 @@ Problem: the log service starts logd with procd's respawn, but not the `logread`
 
 Why it matters here: the persistent log is `/mnt/data/logs/messages`, on the data disk, which storage/data-disk requires written continuously while the disk is there; firmware/base-system requires every running service started again when it ends.
 
-What the patch does: both instances are respawned, with procd's defaults. `PKG_RELEASE` goes to 4.
+What the patch does: both instances are respawned, with procd's defaults. `PKG_RELEASE` goes to 5.
 
 Verification log: 2026-12-14, on the R4S image of the 2026-12-11 release in QEMU with a data disk: the log file's `logread` killed stayed down (`running: false`, exit code 137) and a line logged after it never reached the file; with the init script as the patch has it, a new reader ran within seconds and the next line logged reached the file. The test that kills every running instance is the patch's check (general-tests D4).
 
@@ -671,7 +659,7 @@ Problem: the log file is started once its mount point is mounted (patch 0008), b
 
 Why it matters here: the data disk is a USB disk, which may be pulled out and plugged in again while the router runs, and storage/data-disk requires the logs written to it while it is there.
 
-What the patch does: the unmount of the log file's mount point (procd's unmount triggers, patch 0035) runs a command of the init script's own, `stop_file`, which stops the file's reader, and the mount trigger starts a new one once the mount point is back. A reload, which leaves the log file out while its mount point is not mounted, is not enough: procd runs its triggers' commands one at a time, so on a busy router the unmount's command may run only once the disk is back, behind other services' commands. A reload would then find the mount point mounted and keep the old reader. `stop_file` stops the reader whatever is mounted by then, and the mount's `start`, queued after it, starts a new one. `PKG_RELEASE` goes to 5.
+What the patch does: the unmount of the log file's mount point (procd's unmount triggers, patch 0035) runs a command of the init script's own, `stop_file`, which stops the file's reader, and the mount trigger starts a new one once the mount point is back. A reload, which leaves the log file out while its mount point is not mounted, is not enough: procd runs its triggers' commands one at a time, so on a busy router the unmount's command may run only once the disk is back, behind other services' commands. A reload would then find the mount point mounted and keep the old reader. `stop_file` stops the reader whatever is mounted by then, and the mount's `start`, queued after it, starts a new one. `PKG_RELEASE` goes to 6.
 
 Verification log: 2026-12-14, on the R4S image of the 2026-12-11 release in QEMU: the data disk pulled out (QEMU's `device_del`) and plugged in again left the old reader running, and a line logged after it never reached the file. With the patch's first form, a reload on the unmount, the reader went with the unmount and a new one came with the mount. The fourth CI run of the pull request that brought the patch found that first form failing on the R4S: the reload ran behind other services' commands, once the disk was back. In QEMU, with procd's trigger commands held from before the removal until the disk was back, the reload kept the old reader, writing to the filesystem that had gone, while `stop_file` let a new reader write the line to the disk. Its test is "The data disk back after a removal" (storage/data-disk), which holds procd's trigger commands in the same way.
 
@@ -784,6 +772,18 @@ Why it matters here: the overlay is F2FS on an SD card or eMMC, which a worn or 
 What the patch does: a failed mount ends in the RAM overlay as a failed switch does, with a message of its own. `PKG_RELEASE` goes to 4.
 
 Verification log: 2026-12-24, `mount_overlay()` built for the host and run as the root of a small read-only system in a mount namespace, on a device that says it holds F2FS and does not: without the patch the root stayed read-only; with it the root is `overlayfs:/tmp/root` and takes files.
+
+### procd: a service's triggers set before its instances
+
+Patch: `patches/openwrt/0078-procd-let-a-service-set-its-triggers-before-its-inst.patch`, for openwrt/openwrt.
+
+Problem: `procd.sh` sends a service's triggers with its instances, once `start_service` is done. A `start_service` that looks at what the triggers watch, as one that leaves an instance out while the mount point of its files is not mounted, misses a change between its look and that message: the event finds no trigger, and the instance stays out until something else starts the service. A first start has that gap, and so has every restart, which deletes the triggers.
+
+Why it matters here: the log file and the shares wait for the data disk this way (patches 0008 and packages 0001), a USB disk that comes up while the boot starts the services.
+
+What the patch does: `procd_set_triggers` sends the triggers alone, which procd takes without touching the instances. A `start_service` that calls it first sees a change before the call for itself, and one after it fires the trigger, whose command waits behind the init script's lock and looks again. `PKG_RELEASE` goes to 14.
+
+Verification log: 2026-12-24, with procd and ubusd built for the host and the init scripts under busybox: a disk mounted while the log service or ksmbd's looks at its mount points is picked up by the trigger's command; without the call neither service noticed it.
 
 ### kernel: conntrack's counts zeroed only once they are in the message
 
