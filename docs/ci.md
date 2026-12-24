@@ -97,13 +97,14 @@ The report is in every build's log, CI's included.
 
 ## Durations
 
-The host stage builds every toolchain once for all boards, and each firmware job builds the board's target code alone, on a compiler cache of its own (build-acceleration D2, D6). What the jobs of the runs that passed from 2026-12-18 to 2026-12-22 took, on both boards (runs 50393021793, 50451387333, 50632912912, 50746676862, 51057206632 and 51155855526), and the two `host` that built their toolchain on 2026-12-24 (runs 51522127581 and 51530929183); the runners' CPUs differ, and one takes up to 1.8 times as long as another:
+The host stage builds every toolchain once for all boards, and each firmware job builds the board's target code alone, on a compiler cache of its own (build-acceleration D2, D6). What the jobs of the runs that passed from 2026-12-18 to 2026-12-24 took, on both boards (runs 50393021793, 50451387333, 50632912912, 50746676862, 51057206632, 51155855526 and 51573239517), and the two `host` that built their toolchain on 2026-12-24 (runs 51522127581 and 51530929183); the runners' CPUs differ, and one takes up to 1.8 times as long as another:
 
 | Job | Minutes |
 |---|---|
 | `host`, its toolchain restored | 3 to 4 |
 | `host`, its toolchain built, as every change to the key's inputs asks | 53 to 66 |
-| `firmware`, the longer on a new toolchain (a new compiler to ccache) or kernel configuration | 56 to 178 |
+| `firmware`, the longer on a new toolchain (a new compiler to ccache) or kernel configuration | 56 to 187 |
 | `system-test`, `drill` | 63 to 94 |
+| `system-test`, each other suite (run 51573239517) | 16 to 81 |
 
-A build job may take 330 minutes and a system test 150. From its start to its last test, a run takes about 3.5 hours with the toolchains restored, and 4.5 to 6 hours when it builds them.
+A build job may take 330 minutes and a system test 150. From its start to its last test, a run takes about 3.5 hours with the toolchains restored (4.5 on empty compiler caches), and 4.5 to 6 hours when it builds them.

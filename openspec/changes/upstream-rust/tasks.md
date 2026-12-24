@@ -29,4 +29,6 @@
 
 ## 5. Verification
 
-- [ ] 5.1 CI on the branch: every suite passes on both boards.
+- [x] 5.1 CI on the branch: every suite passes on both boards.
+
+  Seen: build 51573239517 on d1c1557 (2026-12-24), every suite and both drills, each job on its first attempt.
