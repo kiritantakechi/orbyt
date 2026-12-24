@@ -1,5 +1,7 @@
 //! The six commands.
 
+mod switch;
+
 use std::{
     ffi::OsStr,
     fs::File,
@@ -24,8 +26,8 @@ use crate::{
 
 /// The User-Agent a subscription is fetched with when the model sets none.
 const USER_AGENT: &str = concat!("orbyt-proxy/", env!("CARGO_PKG_VERSION"));
-/// The switch's option, which names the backend.
-const SWITCH: &str = "orbyt-proxy.proxy.backend";
+/// The option that names the proxy's backend.
+const SELECTION: &str = "orbyt-proxy.proxy.backend";
 /// The lock fetch, update and use take, so that one runs at a time
 /// (proxy-page D4): the page's, cron's and a push's. A backend's service
 /// renders without it, as it does while one of them runs; the rendering's
@@ -99,17 +101,16 @@ pub(crate) fn run(config: &Config) -> Result<(), Failure> {
         (Command::Fetch { all }, Ok(model)) => fetch(&model, &cache, all),
         (Command::Render, Ok(model)) => {
             let backend = backend()?;
-            write(&model, &cache, backend, &output(backend)).map(|_| ())
+            write(&model, &cache, backend, &output(backend))
         }
         (Command::Update { all }, Ok(model)) => {
             let backend = backend()?;
             let fetched = fetch(&model, &cache, all);
-            if write(&model, &cache, backend, &output(backend))? {
-                service(backend, "reload")?;
-            }
+            write(&model, &cache, backend, &output(backend))?;
+            service(backend, "reload")?;
             fetched
         }
-        (Command::Use(to), Ok(model)) => switch(&model, &cache, to),
+        (Command::Use(to), Ok(model)) => switch::run(&model, &cache, to),
     }
 }
 
@@ -141,7 +142,7 @@ fn print(status: &Status) -> Result<(), Failure> {
 /// The backend /etc/config/orbyt-proxy selects: the default where it
 /// selects none, or there is no uci, off the router.
 fn selected() -> Result<Backend, Failure> {
-    let answer = match Process::new("uci").args(["-q", "get", SWITCH]).output() {
+    let answer = match Process::new("uci").args(["-q", "get", SELECTION]).output() {
         Ok(answer) if answer.status.success() => answer,
         Ok(_) => return Ok(Backend::DEFAULT),
         Err(error) => {
@@ -176,18 +177,17 @@ fn render(model: &Model, cache: &Cache, backend: Backend) -> Result<String, Fail
 }
 
 /// Writes the backend's configuration to `output` if it changed, once the
-/// backend's own check, as its service would run it, has passed it; says
-/// whether it wrote. What the check and the service say goes to standard
-/// error, as the engine's own messages do.
-fn write(model: &Model, cache: &Cache, backend: Backend, output: &Path) -> Result<bool, Failure> {
+/// backend's own check, as its service would run it, has passed it. What the
+/// check and the service say goes to standard error, as the engine's own
+/// messages do.
+fn write(model: &Model, cache: &Cache, backend: Backend, output: &Path) -> Result<(), Failure> {
     let text = render(model, cache, backend)?;
-    let service = backend.service();
     let written = output::write_checked(output, text.as_bytes(), |new| {
-        if !Path::new(service).exists() {
-            log::debug!("no {service}: {backend}'s check is left out");
+        if !is_installed(backend) {
+            log::debug!("{backend} is not installed: its check is left out");
             return Ok(());
         }
-        execute(service, [OsStr::new("check"), new.as_os_str()]).map_err(|error| {
+        execute(backend.service(), [OsStr::new("check"), new.as_os_str()]).map_err(|error| {
             io::Error::other(format!(
                 "{backend} does not accept the configuration: {error}"
             ))
@@ -197,7 +197,7 @@ fn write(model: &Model, cache: &Cache, backend: Backend, output: &Path) -> Resul
     if written {
         log::info!("wrote {}", output.display());
     }
-    Ok(written)
+    Ok(())
 }
 
 /// Runs `program` with `args`; what it prints goes to standard error, as the
@@ -219,7 +219,7 @@ fn execute(program: &str, args: impl IntoIterator<Item: AsRef<OsStr>>) -> io::Re
 }
 
 /// Runs the backend's service with `action`: `reload` does nothing while the
-/// backend is stopped.
+/// backend is stopped, or has what it runs with already.
 fn service(backend: Backend, action: &'static str) -> Result<(), Failure> {
     let service = backend.service();
     execute(service, [action]).map_err(|source| Failure::Service {
@@ -229,39 +229,9 @@ fn service(backend: Backend, action: &'static str) -> Result<(), Failure> {
     })
 }
 
-/// Makes `to` the proxy's backend: renders its configuration from the model,
-/// which its check must pass; selects it; and if the proxy was on, stops and
-/// disables the backend that ran it before it enables and starts `to`
-/// (sing-box-backend D2). A backend that is not selected refuses to start, so
-/// the selection comes first.
-fn switch(model: &Model, cache: &Cache, to: Backend) -> Result<(), Failure> {
-    if !Path::new(to.service()).exists() {
-        return Err(Failure::NotInstalled(to));
-    }
-    let from = selected()?;
-    write(model, cache, to, Path::new(to.configuration()))?;
-    if from == to {
-        log::info!("{to} is the proxy's backend already");
-        return Ok(());
-    }
-    let selection = format!("{SWITCH}={to}");
-    execute("uci", ["set", &selection])
-        .and_then(|()| execute("uci", ["commit", "orbyt-proxy"]))
-        .map_err(|error| Failure::Switch(to, error))?;
-    let on = execute(from.service(), ["enabled"]).is_ok();
-    if on {
-        for (backend, action) in [
-            (from, "stop"),
-            (from, "disable"),
-            (to, "enable"),
-            (to, "start"),
-        ] {
-            service(backend, action)?;
-        }
-    }
-    let state = if on { "on" } else { "off, as it was" };
-    log::info!("{to} is the proxy's backend now; the proxy is {state}");
-    Ok(())
+/// Whether the firmware has `backend`.
+fn is_installed(backend: Backend) -> bool {
+    Path::new(backend.service()).exists()
 }
 
 /// Fetches the subscriptions due, or all of them, into the cache, each from

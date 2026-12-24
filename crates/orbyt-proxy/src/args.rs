@@ -25,14 +25,14 @@ Commands:
   fetch         fetch the subscriptions that are due into the cache
   render        write the backend's configuration from the model and the
                 cache
-  update        fetch what is due, render, and reload the backend if it
-                runs and its configuration changed (cron runs it every hour)
+  update        fetch what is due, render, and have a running backend
+                reload what changed (cron runs it every hour)
   status        print what the proxy's page shows, as JSON: the backend,
                 the model, its subscriptions as the cache holds them, the
                 nodes each backend leaves out, the API; nothing secret
   use BACKEND   make sing-box or honk the proxy's backend: render its
-                configuration and, if the proxy is on, stop the other and
-                start it
+                configuration, stop and disable the other, and enable and
+                start it if the proxy is
 
 The backend is the one /etc/config/orbyt-proxy selects unless --backend
 names another. fetch, update and use run one at a time: each waits for the
