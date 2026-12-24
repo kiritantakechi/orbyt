@@ -14,15 +14,15 @@ pub(crate) struct Host {
     /// The interface everything is announced on, and listened for.
     pub(crate) interface: String,
     /// The router's name.
-    pub(crate) name: Label,
+    pub(crate) name: HostName,
     /// The SMB workgroup Windows groups the router under.
     pub(crate) workgroup: Workgroup,
-    /// The interface's addresses.
+    /// The addresses announced, IPv4 or unique local, which stay.
     pub(crate) addresses: Vec<IpAddr>,
 }
 
 impl Host {
-    /// The interface's IPv4 addresses.
+    /// The IPv4 addresses announced.
     pub(crate) fn ipv4(&self) -> impl Iterator<Item = Ipv4Addr> {
         self.addresses.iter().filter_map(|address| match address {
             IpAddr::V4(address) => Some(*address),
@@ -30,7 +30,7 @@ impl Host {
         })
     }
 
-    /// The interface's IPv6 addresses.
+    /// The IPv6 addresses announced.
     pub(crate) fn ipv6(&self) -> impl Iterator<Item = Ipv6Addr> {
         self.addresses.iter().filter_map(|address| match address {
             IpAddr::V4(_) => None,
@@ -55,17 +55,17 @@ impl Host {
     }
 }
 
-/// One DNS label of letters, digits and inner hyphens, which a host name
-/// must be to be `<name>.local`.
+/// A host's name of one DNS label, of letters, digits and inner hyphens, as
+/// it has to be for `<name>.local`.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Label(String);
+pub(crate) struct HostName(String);
 
 /// A NetBIOS workgroup of 1 to 15 letters, digits, hyphens or underscores,
 /// which no message it is sent in has to escape.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Workgroup(String);
 
-impl Label {
+impl HostName {
     pub(crate) fn as_str(&self) -> &str {
         &self.0
     }
@@ -77,7 +77,7 @@ impl Workgroup {
     }
 }
 
-impl TryFrom<String> for Label {
+impl TryFrom<String> for HostName {
     /// The text refused.
     type Error = String;
 
@@ -105,7 +105,7 @@ impl TryFrom<String> for Workgroup {
     }
 }
 
-impl fmt::Display for Label {
+impl fmt::Display for HostName {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
     }
@@ -121,8 +121,8 @@ impl fmt::Display for Workgroup {
 mod tests {
     use super::*;
 
-    fn label(name: &str) -> Result<Label, String> {
-        Label::try_from(name.to_owned())
+    fn host_name(name: &str) -> Result<HostName, String> {
+        HostName::try_from(name.to_owned())
     }
 
     fn workgroup(name: &str) -> Result<Workgroup, String> {
@@ -132,7 +132,7 @@ mod tests {
     fn host(name: &str) -> Host {
         Host {
             interface: "br-lan".to_owned(),
-            name: label(name).unwrap(),
+            name: host_name(name).unwrap(),
             workgroup: workgroup("WORKGROUP").unwrap(),
             addresses: vec!["10.0.0.1".parse().unwrap(), "fd00::1".parse().unwrap()],
         }
@@ -165,10 +165,10 @@ mod tests {
     }
 
     #[test]
-    fn label_takes_letters_digits_and_inner_hyphens() {
-        assert_eq!(label("Orbyt-R4S").unwrap().as_str(), "Orbyt-R4S");
+    fn host_name_takes_letters_digits_and_inner_hyphens() {
+        assert_eq!(host_name("Orbyt-R4S").unwrap().as_str(), "Orbyt-R4S");
         for name in ["", "-orbyt", "orbyt-", "orbyt.lan", &"a".repeat(64)] {
-            assert_eq!(label(name), Err(name.to_owned()));
+            assert_eq!(host_name(name), Err(name.to_owned()));
         }
     }
 

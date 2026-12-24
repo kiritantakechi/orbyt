@@ -3,7 +3,7 @@
 
 use std::net::{Ipv4Addr, Ipv6Addr};
 
-use super::{CLASS_IN, Data, Message, Name, Question, Record, TOP_BIT, kind};
+use super::{CLASS_IN, Data, Label, Message, Name, Question, Record, TOP_BIT, kind};
 
 /// The longest a name may be, in wire form.
 const MAX_NAME: usize = 255;
@@ -166,7 +166,7 @@ fn read_name(message: &[u8], at: usize) -> Result<(Name, usize), DnsError> {
                 if length > MAX_NAME {
                     return Err(DnsError::Name);
                 }
-                labels.push(label.to_vec());
+                labels.push(Label(label.to_vec()));
                 position += 1 + label.len();
             }
             0xc0..=0xff => {

@@ -6,7 +6,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use super::dns::{self, Data, Message, Name, Question, Record, kind};
+use super::dns::{self, Data, Label, Message, Name, Question, Record, kind};
 use crate::host::Host;
 
 /// The port the share listens on.
@@ -35,6 +35,13 @@ pub(super) struct Conflicts {
     pub(super) instance: bool,
 }
 
+impl Conflicts {
+    /// Whether another host has either name.
+    pub(super) fn any(self) -> bool {
+        self.host || self.instance
+    }
+}
+
 /// The router's records, by the names a run of the responder takes.
 #[derive(Debug)]
 pub(super) struct Records {
@@ -61,8 +68,8 @@ impl Records {
     pub(super) fn new(host: &Host, renames: Renames) -> Self {
         let smb = Name::new(["_smb", "_tcp", "local"]);
         let name = host.name.as_str();
-        let host_name = Name::new(["local"]).child(&host_label(name, renames.host));
-        let instance_name = smb.child(&instance_label(name, renames.instance));
+        let host_name = Name::new(["local"]).child(host_label(name, renames.host));
+        let instance_name = smb.child(instance_label(name, renames.instance));
         let addresses = host.addresses.iter().map(|address| {
             let data = match address {
                 IpAddr::V4(address) => Data::A(*address),
@@ -147,7 +154,8 @@ impl Records {
 
     /// Which names another host has: whether its `response` holds a record
     /// of the name, of a type the router has there, that the router does not
-    /// have (RFC 6762 §8.1 and §9).
+    /// have (RFC 6762 §8.1 and §9). A record that ends says that its host
+    /// leaves the name.
     pub(super) fn conflicts(&self, response: &Message) -> Conflicts {
         let is_taken = |name: &Name| {
             let ours = || self.records().filter(|record| record.name == *name);
@@ -155,7 +163,7 @@ impl Records {
                 .answers
                 .iter()
                 .chain(&response.additionals)
-                .filter(|theirs| theirs.name == *name)
+                .filter(|theirs| theirs.name == *name && theirs.ttl > 0)
                 .any(|theirs| {
                     ours().any(|record| record.data.kind() == theirs.data.kind())
                         && !ours().any(|record| record.data == theirs.data)
@@ -306,21 +314,18 @@ fn is_known(query: &Message, record: &Record) -> bool {
 }
 
 /// The host's label after `renames` renames: `name`, `name-2`, `name-3`…
-fn host_label(name: &str, renames: u32) -> String {
-    if renames == 0 {
-        return name.to_owned();
+fn host_label(name: &str, renames: u32) -> Label {
+    match renames {
+        0 => Label::new(name, ""),
+        _ => Label::new(name, &format!("-{}", renames + 1)),
     }
-    let suffix = format!("-{}", renames + 1);
-    let base = name.get(..63 - suffix.len()).unwrap_or(name);
-    format!("{base}{suffix}")
 }
 
 /// The service's label after `renames` renames: `Name`, `Name (2)`…
-fn instance_label(name: &str, renames: u32) -> String {
-    if renames == 0 {
-        name.to_owned()
-    } else {
-        format!("{name} ({})", renames + 1)
+fn instance_label(name: &str, renames: u32) -> Label {
+    match renames {
+        0 => Label::new(name, ""),
+        _ => Label::new(name, &format!(" ({})", renames + 1)),
     }
 }
 
@@ -363,10 +368,11 @@ mod tests {
 
     #[test]
     fn renamed_labels_count_from_two() {
-        assert_eq!(host_label("orbyt", 0), "orbyt");
-        assert_eq!(host_label("orbyt", 1), "orbyt-2");
-        assert_eq!(host_label(&"a".repeat(63), 1).len(), 63);
-        assert_eq!(instance_label("Orbyt", 2), "Orbyt (3)");
+        let label = |text| Label::new(text, "");
+        assert_eq!(host_label("orbyt", 0), label("orbyt"));
+        assert_eq!(host_label("orbyt", 1), label("orbyt-2"));
+        assert_eq!(instance_label("Orbyt", 0), label("Orbyt"));
+        assert_eq!(instance_label("Orbyt", 2), label("Orbyt (3)"));
     }
 
     #[test]
@@ -440,6 +446,17 @@ mod tests {
         for data in [Data::A(ADDRESS), Data::Aaaa("fd00::1".parse().unwrap())] {
             assert!(!records.conflicts(&response(data)).host);
         }
+    }
+
+    #[test]
+    fn a_host_that_leaves_a_name_does_not_have_it() {
+        let records = records();
+        let theirs = Data::A(Ipv4Addr::new(10, 0, 0, 2));
+        let goodbye = Message {
+            answers: vec![unique(&records.host_name, 0, theirs)],
+            ..Message::default()
+        };
+        assert!(!records.conflicts(&goodbye).host);
     }
 
     #[test]

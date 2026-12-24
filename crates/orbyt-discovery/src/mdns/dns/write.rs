@@ -1,6 +1,6 @@
 //! Writing a message, its names uncompressed.
 
-use super::{CLASS_IN, Data, Message, Name, TOP_BIT};
+use super::{CLASS_IN, Data, Label, Message, Name, TOP_BIT};
 
 impl Message {
     /// The message in wire form, its names uncompressed.
@@ -43,9 +43,12 @@ impl Message {
 
 impl Name {
     fn write(&self, out: &mut Vec<u8>) {
-        for label in &self.labels {
-            let label = label.get(..63).unwrap_or(label);
-            out.push(u8::try_from(label.len()).unwrap_or(63));
+        for Label(label) in &self.labels {
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "a label is at most 63 bytes long"
+            )]
+            out.push(label.len() as u8);
             out.extend_from_slice(label);
         }
         out.push(0);

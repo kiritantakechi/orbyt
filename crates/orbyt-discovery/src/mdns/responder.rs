@@ -1,7 +1,6 @@
 //! The responder: which step its names are at, and what it sends when.
 
 use std::{
-    io,
     net::SocketAddr,
     ops::Range,
     time::{Duration, Instant},
@@ -10,7 +9,7 @@ use std::{
 use super::{
     PORT,
     dns::Message,
-    records::{Records, Renames},
+    records::{Conflicts, Records, Renames},
 };
 use crate::{
     host::Host,
@@ -28,8 +27,11 @@ const ANNOUNCEMENT_INTERVAL: Duration = Duration::from_secs(1);
 /// How long an answer of shared records waits, at random, so others'
 /// answers can suppress it (RFC 6762 §6).
 const SHARED_DELAY: Range<Duration> = Duration::from_millis(20)..Duration::from_millis(120);
-/// How many other names are tried before the responder gives up.
-const MAX_RENAMES: u32 = 32;
+/// How many other names are tried before the responder waits, and how long it
+/// waits before it starts over (RFC 6762 §8.1 asks for less: 5 s after 15
+/// conflicts).
+const MAX_RENAMES: u32 = 14;
+const TAKEN_PAUSE: Duration = Duration::from_mins(1);
 
 /// Where the responder is with its names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -80,23 +82,22 @@ impl<'a> Responder<'a> {
 
     /// Does what is due: sends the answers that waited, and takes the names'
     /// next step.
-    ///
-    /// # Errors
-    ///
-    /// When every name tried is taken.
-    pub(super) async fn catch_up(&mut self) -> io::Result<()> {
+    pub(super) async fn catch_up(&mut self) {
         self.send_due().await;
-        self.step().await
+        self.step().await;
     }
 
     /// Takes in a datagram: another host's response, which may take one of
-    /// the names, or a query, which is answered once the names are taken.
+    /// the names, or a query, which is answered once the names are taken. A
+    /// response from another port than mDNS's is none (RFC 6762 §6).
     pub(super) fn receive(&mut self, datagram: &Datagram) {
         let Ok(message) = Message::read(&datagram.bytes) else {
             return;
         };
         if message.is_response() {
-            self.give_way(&message);
+            if datagram.from.port() == PORT {
+                self.contend(&message);
+            }
         } else if !matches!(self.phase, Phase::Probing(_)) {
             self.answer(&message, datagram);
         }
@@ -123,10 +124,10 @@ impl<'a> Responder<'a> {
 
     /// Takes the names' next step when it is due: the next probe, or the
     /// next announcement.
-    async fn step(&mut self) -> io::Result<()> {
+    async fn step(&mut self) {
         let now = Instant::now();
         if self.next_step.is_none_or(|step| step > now) {
-            return Ok(());
+            return;
         }
         match self.phase {
             Phase::Probing(sent) if sent < PROBES => {
@@ -138,10 +139,6 @@ impl<'a> Responder<'a> {
             Phase::Announcing(sent) => self.announce(now, sent).await,
             Phase::Running => self.next_step = None,
         }
-        if self.renames.host + self.renames.instance > MAX_RENAMES {
-            return Err(io::Error::other("every name tried is taken on the LAN"));
-        }
-        Ok(())
     }
 
     /// Multicasts every record, after `sent` announcements of them, and
@@ -165,10 +162,31 @@ impl<'a> Responder<'a> {
         };
     }
 
-    /// Leaves a name that `response` shows another host to have, and probes
-    /// the next one.
-    fn give_way(&mut self, response: &Message) {
+    /// Takes in a `response` that may show another host to have one of the
+    /// names. A name in use is probed again: its other host may be gone, and
+    /// defends it if not (RFC 6762 §9). A name being probed is left for the
+    /// next one; what is not probed yet, the probe finds out.
+    fn contend(&mut self, response: &Message) {
         let taken = self.records.conflicts(response);
+        if !taken.any() || self.phase == Phase::Probing(0) {
+            return;
+        }
+        if matches!(self.phase, Phase::Probing(_)) {
+            self.rename(taken);
+        } else {
+            log::warn!(
+                "another host on the LAN says it is {} or {}: probing again",
+                self.records.host_name,
+                self.records.instance_name
+            );
+            self.next_step = Some(first_probe());
+        }
+        self.phase = Phase::Probing(0);
+    }
+
+    /// Leaves the names that are `taken` for the next ones, which are probed
+    /// next; once every other name is tried, the first ones after a while.
+    fn rename(&mut self, taken: Conflicts) {
         if taken.host {
             log::warn!("another host on the LAN is {}", self.records.host_name);
             self.renames.host += 1;
@@ -180,11 +198,17 @@ impl<'a> Responder<'a> {
             );
             self.renames.instance += 1;
         }
-        if taken.host || taken.instance {
-            self.records = Records::new(self.host, self.renames);
-            self.phase = Phase::Probing(0);
-            self.next_step = Some(first_probe());
-        }
+        let first = first_probe();
+        self.next_step = Some(
+            if self.renames.host.max(self.renames.instance) > MAX_RENAMES {
+                log::warn!("every name tried is taken on the LAN: trying again in a minute");
+                self.renames = Renames::default();
+                first + TAKEN_PAUSE
+            } else {
+                first
+            },
+        );
+        self.records = Records::new(self.host, self.renames);
     }
 
     /// Answers `query`: unicast to a legacy resolver or a question that asks
@@ -244,4 +268,91 @@ impl<'a> Responder<'a> {
 /// one interval (RFC 6762 §8.1).
 fn first_probe() -> Instant {
     Instant::now() + random::delay(Duration::ZERO..PROBE_INTERVAL)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::{Ipv4Addr, SocketAddrV4};
+
+    use super::*;
+    use crate::mdns::dns::{Data, Name, RESPONSE, Record};
+
+    fn host() -> Host {
+        Host {
+            interface: "br-lan".to_owned(),
+            name: "Orbyt".to_owned().try_into().unwrap(),
+            workgroup: "WORKGROUP".to_owned().try_into().unwrap(),
+            addresses: vec![Ipv4Addr::new(10, 0, 0, 1).into()],
+        }
+    }
+
+    /// The datagram from `port` by which another host says it is `name`.
+    fn claim(name: &Name, port: u16) -> Datagram {
+        let address = Ipv4Addr::new(10, 0, 0, 2);
+        Datagram {
+            link: 0,
+            bytes: Message {
+                flags: RESPONSE,
+                answers: vec![Record {
+                    name: name.clone(),
+                    flush: true,
+                    ttl: 120,
+                    data: Data::A(address),
+                }],
+                ..Message::default()
+            }
+            .write(),
+            from: SocketAddrV4::new(address, port).into(),
+        }
+    }
+
+    #[test]
+    fn a_name_in_use_is_left_once_another_host_defends_it() {
+        let host = host();
+        let mut responder = Responder::new(&host, &[]);
+        let name = responder.records.host_name.clone();
+        responder.phase = Phase::Running;
+        responder.receive(&claim(&name, PORT));
+        assert_eq!(responder.phase, Phase::Probing(0));
+        assert_eq!(responder.records.host_name, name);
+        // What comes before the probe is no answer to it.
+        responder.receive(&claim(&name, PORT));
+        assert_eq!(responder.records.host_name, name);
+        responder.phase = Phase::Probing(1);
+        responder.receive(&claim(&name, PORT));
+        assert_eq!(responder.phase, Phase::Probing(0));
+        assert_eq!(responder.records.host_name, Name::new(["orbyt-2", "local"]));
+        // The service's name is the router's still.
+        assert_eq!(
+            responder.records.instance_name,
+            Name::new(["orbyt", "_smb", "_tcp", "local"])
+        );
+    }
+
+    #[test]
+    fn a_response_from_another_port_is_ignored() {
+        let host = host();
+        let mut responder = Responder::new(&host, &[]);
+        let name = responder.records.host_name.clone();
+        for phase in [Phase::Probing(1), Phase::Running] {
+            responder.phase = phase;
+            responder.receive(&claim(&name, 40000));
+            assert_eq!(responder.phase, phase);
+        }
+    }
+
+    #[test]
+    fn the_first_name_is_tried_again_once_every_name_is_taken() {
+        let host = host();
+        let mut responder = Responder::new(&host, &[]);
+        let first = responder.records.host_name.clone();
+        for _ in 0..=MAX_RENAMES {
+            responder.phase = Phase::Probing(1);
+            let name = responder.records.host_name.clone();
+            responder.receive(&claim(&name, PORT));
+            assert_ne!(responder.records.host_name, name);
+        }
+        assert_eq!(responder.records.host_name, first);
+        assert!(responder.next_due().unwrap() >= Instant::now() + TAKEN_PAUSE / 2);
+    }
 }

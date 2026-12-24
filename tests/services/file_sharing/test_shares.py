@@ -63,6 +63,8 @@ KSMBD_CONF = "/var/etc/ksmbd/ksmbd.conf"
 # own user (rust-daemons D4, D5).
 ANNOUNCER = "orbyt-discovery"
 ANNOUNCER_INSTANCE = "discovery_lan"
+# The LAN's bridge, which netifd makes anew under another index.
+BRIDGE_INDEX = "/sys/class/net/br-lan/ifindex"
 # The port Apple devices find the shares at.
 SMB_PORT = 445
 
@@ -415,3 +417,25 @@ def test_the_announcer_runs_without_privileges(sharing: Online) -> None:
     assert held.users == (user,) * 4
     assert held.effective == held.permitted == held.bounding == frozenset()
     assert held.no_new_privs
+
+
+@spec(CAPABILITY, "An announcement that lasts", "The LAN's bridge made anew")
+def test_the_router_is_found_on_a_bridge_made_anew(sharing: Online) -> None:
+    router, client = sharing.router, sharing.client()
+    assert smb.windows_finds(client)
+    bridge = router.run(f"cat {BRIDGE_INDEX}")
+    # Down and up at once, as a restart of the network does: the
+    # service's reload finds the addresses it had.
+    router.detach("ifdown lan; ifup lan")
+    smb.wait(
+        router,
+        lambda: router.try_run(f"cat {BRIDGE_INDEX}") not in {None, bridge},
+        timeout=smb.TIMEOUT,
+        what="the bridge made anew",
+    )
+    smb.wait(
+        router,
+        lambda: smb.windows_finds(client) and smb.apple_finds(client),
+        timeout=smb.TIMEOUT,
+        what="the router found on its new bridge",
+    )

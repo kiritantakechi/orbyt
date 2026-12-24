@@ -17,8 +17,8 @@ use compio::{
     runtime::{JoinHandle, spawn},
     time::sleep_until,
 };
-use futures_channel::{mpsc, oneshot};
-use futures_util::{FutureExt, StreamExt, select_biased};
+use futures_channel::mpsc;
+use futures_util::{FutureExt, StreamExt, future::FusedFuture, select_biased};
 use orbyt_daemon::OptionFutureExt as _;
 
 use self::responder::Responder;
@@ -51,11 +51,11 @@ enum Event {
 ///
 /// # Errors
 ///
-/// When a socket cannot be opened or read, or every name is taken.
+/// When a socket cannot be opened or read.
 pub(crate) async fn serve(
     host: &Host,
     interface: &Interface,
-    mut stop: oneshot::Receiver<()>,
+    mut stop: impl FusedFuture + Unpin,
 ) -> io::Result<()> {
     let links = open_links(host, interface)?;
     let (datagram_sender, mut datagrams) = mpsc::channel(QUEUE_CAPACITY);
@@ -89,7 +89,7 @@ pub(crate) async fn serve(
             }
             Event::Datagram(Some(datagram)) => responder.receive(&datagram?),
             Event::Datagram(None) => return Err(io::Error::other("a socket's reader stopped")),
-            Event::Timer => responder.catch_up().await?,
+            Event::Timer => responder.catch_up().await,
         }
     }
 }

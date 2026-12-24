@@ -197,12 +197,12 @@ mod tests {
     use quick_xml::{Reader, events::Event};
 
     use super::{super::Kind, *};
-    use crate::host::{Label, Workgroup};
+    use crate::host::{HostName, Workgroup};
 
     fn endpoint() -> Endpoint {
         Endpoint {
             uuid: "12345678-1234-8234-9234-123456789abc".to_owned(),
-            host: Label::try_from("Orbyt".to_owned()).unwrap(),
+            host: HostName::try_from("Orbyt".to_owned()).unwrap(),
             workgroup: Workgroup::try_from("HOME_LAN".to_owned()).unwrap(),
         }
     }

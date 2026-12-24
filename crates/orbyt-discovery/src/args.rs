@@ -1,12 +1,12 @@
-//! The command line: the interface, the name and workgroup announced on it,
-//! and its addresses.
+//! The command line: the interface, and the name, the workgroup and the
+//! addresses announced on it.
 
 use std::{ffi::OsString, net::IpAddr};
 
 use lexopt::{Arg, Parser, ValueExt as _};
 use orbyt_daemon::{Flags, Request};
 
-use crate::host::{Host, Label, Workgroup};
+use crate::host::{Host, HostName, Workgroup};
 
 /// The workgroup Windows puts a share in unless told otherwise.
 const WORKGROUP: &str = "WORKGROUP";
@@ -22,7 +22,8 @@ Options:
       --interface NAME   the interface to announce on, as br-lan
       --hostname NAME    the router's name: one DNS label, as OpenWrt
       --workgroup NAME   the SMB workgroup [default: WORKGROUP]
-      --address IP       an address of the interface; repeat for each
+      --address IP       an address of the interface to announce, IPv4 or
+                         unique local; repeat for each
       --syslog           log to the system log, not to standard error
   -v, --verbose          log debug records too
   -h, --help             print this help
@@ -75,7 +76,7 @@ pub(crate) fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Request<
     low.flags.request(|| {
         let interface = low.interface.ok_or(UsageError::Missing("interface"))?;
         let name = low.hostname.ok_or(UsageError::Missing("hostname"))?;
-        let name = Label::try_from(name).map_err(UsageError::Hostname)?;
+        let name = HostName::try_from(name).map_err(UsageError::Hostname)?;
         let workgroup = low.workgroup.unwrap_or_else(|| WORKGROUP.to_owned());
         let workgroup = Workgroup::try_from(workgroup).map_err(UsageError::Workgroup)?;
         if low.addresses.is_empty() {
@@ -154,7 +155,7 @@ mod tests {
             host(&[]),
             Host {
                 interface: "br-lan".to_owned(),
-                name: Label::try_from("OpenWrt".to_owned()).unwrap(),
+                name: HostName::try_from("OpenWrt".to_owned()).unwrap(),
                 workgroup: Workgroup::try_from(WORKGROUP.to_owned()).unwrap(),
                 addresses: vec![IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1))],
             }
@@ -164,10 +165,10 @@ mod tests {
     #[test]
     fn address_flag_repeats() {
         assert_eq!(
-            host(&["--address", "fe80::1"]).addresses,
+            host(&["--address", "fd00::1"]).addresses,
             [
                 IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1)),
-                IpAddr::V6(Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 1)),
+                IpAddr::V6(Ipv6Addr::new(0xfd00, 0, 0, 0, 0, 0, 0, 1)),
             ]
         );
     }
