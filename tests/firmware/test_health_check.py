@@ -339,7 +339,7 @@ def test_a_clock_set_forward_does_not_end_a_trial(router: Router) -> None:
 )
 def test_a_switch_written_during_the_checks_stays(router: Router) -> None:
     running = slot(router)
-    switched = other(running)
+    inactive = other(running)
     setenv(router, boot_slot=running, upgrade_available=1, bootcount=0)
     router.run(f"touch {FAILING}")
     _register(router, "demo", f"[ ! -e {FAILING} ]")
@@ -354,12 +354,12 @@ def test_a_switch_written_during_the_checks_stays(router: Router) -> None:
     )
     # The other slot made the trial slot, as orbyt-slot switch writes it
     # before its reboot; then the check passes.
-    setenv(router, boot_slot=switched, upgrade_available=1, bootcount=0)
+    setenv(router, boot_slot=inactive, upgrade_available=1, bootcount=0)
     router.run(f"rm {FAILING}")
-    left = f"left the switch to slot {switched} in place"
+    left = f"left the switch to slot {inactive} in place"
     router.wait_logged(left, by="orbyt-healthcheck", timeout=SLOW_LIMITS["total"])
     assert (getenv(router, "boot_slot"), getenv(router, "upgrade_available")) == (
-        switched,
+        inactive,
         "1",
     )
     assert not router.has_logged("is confirmed", by="orbyt-healthcheck")

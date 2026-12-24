@@ -21,7 +21,7 @@ norecursedirs = [".*", "__pycache__"]
 python_files = ["test_*.py"]
 junit_family = "xunit2"
 # Every text I/O of the tests names its encoding: their Python warns where one
-# does not (PYTHONWARNDEFAULTENCODING, scripts/lib/core.sh), an error in the
+# does not (PYTHONWARNDEFAULTENCODING, scripts/lib/quality.sh), an error in the
 # tests' own modules, the harness's and every suite's, and nothing in their
 # dependencies'. The last matching line wins.
 filterwarnings = [

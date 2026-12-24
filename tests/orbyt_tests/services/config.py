@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, cast
 
 from orbyt_tests.model import git, process
-from orbyt_tests.model.repository import REPO_DIR
+from orbyt_tests.model.repository import SCRIPTS_DIR
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -27,9 +27,8 @@ if TYPE_CHECKING:
 
     from orbyt_tests.model.data import JSONObject
 
-SCRIPTS = REPO_DIR / "scripts"
 # The uci templates of the private repository's skeleton.
-TEMPLATES = SCRIPTS / "config-init.d" / "uci"
+TEMPLATES = SCRIPTS_DIR / "config-init.d" / "uci"
 # What the push takes of a template, as scripts/config-push.sh reads it:
 # a line it drops (a comment, or blank), and a secret's placeholder.
 DROPPED = re.compile(r"\s*(#|$)")
@@ -85,7 +84,7 @@ class ConfigRepository:
         """Run config-init in ``workdir``/config, with a new age key."""
         repository = cls(workdir / "config", workdir / "age.txt")
         process.run(
-            SCRIPTS / "config-init.sh",
+            SCRIPTS_DIR / "config-init.sh",
             repository.directory,
             env=repository.environment(),
         )
@@ -175,7 +174,7 @@ class ConfigRepository:
         A router the tests boot anew has a new key: they pin it before
         every push, as an administrator does once.
         """
-        process.run(SCRIPTS / "config-trust.sh", host, env=self.environment())
+        process.run(SCRIPTS_DIR / "config-trust.sh", host, env=self.environment())
 
     def push(
         self, host: str, identity: Path, *, trust: bool = True
@@ -188,7 +187,7 @@ class ConfigRepository:
             self.trust(host)
         try:
             return subprocess.run(
-                [SCRIPTS / "config-push.sh", host, "--identity", identity],
+                [SCRIPTS_DIR / "config-push.sh", host, "--identity", identity],
                 capture_output=True,
                 encoding="utf-8",
                 check=False,

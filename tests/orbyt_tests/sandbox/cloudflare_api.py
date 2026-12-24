@@ -23,7 +23,7 @@ import uuid
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
-from typing import TYPE_CHECKING, override
+from typing import override
 from urllib.parse import parse_qs, urlsplit
 
 from pydantic import ValidationError
@@ -31,10 +31,7 @@ from pydantic import ValidationError
 from orbyt_tests.sandbox import cloudflare
 from orbyt_tests.sandbox.cloudflare import Record, Request, Zone
 from orbyt_tests.sandbox.pki import serve_https
-
-if TYPE_CHECKING:
-    import socket
-    import socketserver
+from orbyt_tests.sandbox.rooted import RootedHandler
 
 PORT = 443
 BASE = ("client", "v4")
@@ -66,19 +63,7 @@ def _split(path: str) -> tuple[bool, list[str]]:
     return tuple(parts[: len(BASE)]) == BASE, parts[len(BASE) :]
 
 
-class _Handler(BaseHTTPRequestHandler):
-    def __init__(
-        self,
-        request: socket.socket,
-        client_address: tuple[str, int],
-        server: socketserver.BaseServer,
-        *,
-        root: Path,
-    ) -> None:
-        """Answer ``request`` for the account under ``root``."""
-        self.root = root
-        super().__init__(request, client_address, server)
-
+class _Handler(RootedHandler, BaseHTTPRequestHandler):
     @override
     def log_message(self, format: str, *args: object) -> None:
         """Keep the test output free of access logs."""

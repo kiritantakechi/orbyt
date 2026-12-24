@@ -10,12 +10,11 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from orbyt_tests.model.repository import REPO_DIR
+from orbyt_tests.model.repository import SCRIPTS_DIR
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-SCRIPTS_DIR = REPO_DIR / "scripts"
 LIBRARY_DIR = SCRIPTS_DIR / "lib"
 # A function with the comment above it.
 FUNCTION = re.compile(

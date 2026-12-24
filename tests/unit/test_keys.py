@@ -10,12 +10,10 @@ import pytest
 
 from orbyt_tests.model import process
 from orbyt_tests.model.keys import APK_KEYS, FIRMWARE_KEYS, Keys
+from orbyt_tests.model.outputs import KMODS_INDEX
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-# An index of the build under test: apk treats an empty one as broken.
-INDEX = "targets/packages/packages.adb"
 
 
 def _returncode(*command: str | Path) -> int:
@@ -24,8 +22,11 @@ def _returncode(*command: str | Path) -> int:
 
 @pytest.fixture
 def index(build_output: Path) -> Path:
-    """Return a package index of the build under test."""
-    return build_output / INDEX
+    """Return a package index of the build under test.
+
+    apk takes an empty one for a broken one.
+    """
+    return build_output / KMODS_INDEX
 
 
 def test_keys_sign_and_their_keyring_verifies(tmp_path: Path, index: Path) -> None:

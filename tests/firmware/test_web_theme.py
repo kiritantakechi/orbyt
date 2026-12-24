@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import urlencode
 
 from orbyt_tests import spec
-from orbyt_tests.device.browser import DESKTOP, PHONE, WINDOWS, Window
+from orbyt_tests.device.browser import DESKTOP, LUCI, PHONE, WINDOWS, Window
 from orbyt_tests.model.repository import FEED_DIR
 
 if TYPE_CHECKING:
@@ -53,7 +53,6 @@ SOURCES = (".ut", ".css", ".js", ".svg")
 # ports, signal strength and loading, and the file browser's.
 LUCI_ICONS = "cd /www/luci-static/resources && ls icons/*.svg cbi/*.svg"
 GENERIC_GLYPH = "icons/generic.svg"
-LUCI = "/cgi-bin/luci/"
 OVERVIEW = "admin/status/overview"
 SLOTS = "admin/system/orbyt-slots"
 # The mark is an inline <svg class="orbyt-mark">; the pages name the

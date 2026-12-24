@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from orbyt_tests import spec
 from orbyt_tests.model import process
-from orbyt_tests.model.repository import REPO_DIR, TESTS_DIR
+from orbyt_tests.model.repository import SCRIPTS_DIR, TESTS_DIR
 from orbyt_tests.model.suites import load_suites
 from orbyt_tests.model.workflows import Workflow
 from orbyt_tests.services.proxy import BACKENDS
@@ -20,7 +20,6 @@ if TYPE_CHECKING:
     import pytest
 
 CAPABILITY = "build/ci"
-SCRIPTS = REPO_DIR / "scripts"
 
 
 def _backends(marks: Iterable[pytest.Mark]) -> set[str] | None:
@@ -72,7 +71,7 @@ def test_every_test_module_runs_in_one_job() -> None:
     )
     # CI runs each suite on every board's build, in a job of its own.
     names = [suite.name for suite in load_suites()]
-    assert json.loads(process.run(SCRIPTS / "suites.sh")) == names
+    assert json.loads(process.run(SCRIPTS_DIR / "suites.sh")) == names
     assert len(set(names)) == len(names)
     matrix = Workflow.load("system-test").jobs["system-test"].definition["strategy"]
     assert matrix["matrix"] == {

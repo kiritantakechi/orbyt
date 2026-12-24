@@ -7,12 +7,11 @@ run's builds; a bump's is its branch's own run's.
 
 from orbyt_tests import spec
 from orbyt_tests.model import process
-from orbyt_tests.model.repository import REPO_DIR
+from orbyt_tests.model.repository import SCRIPTS_DIR
 from orbyt_tests.model.suites import load_suites
 from orbyt_tests.model.workflows import Workflow
 
 CAPABILITY = "release/upstream-bump"
-DRILL_CHECK = REPO_DIR / "scripts" / "drill-check.sh"
 BUMP = "--bump-pull-request"
 # The condition that tells a bump pull request's run in build.yml, the
 # same in every place that tests it (bump-branch-runs D3).
@@ -74,7 +73,9 @@ def test_a_bump_s_pull_request_run_builds_nothing_and_reports_no_drill_check() -
     # bump's pull request the check passes, naming the run that reports
     # it; in another run the same results fail it.
     for flags in ((BUMP,), ()):
-        result = process.result(DRILL_CHECK, *flags, *(["skipped"] * 3))
+        result = process.result(
+            SCRIPTS_DIR / "drill-check.sh", *flags, *(["skipped"] * 3)
+        )
         assert (result.returncode == 0) == bool(flags), result.stderr
         assert ("its branch's push run reports" in result.stderr) == bool(flags)
 

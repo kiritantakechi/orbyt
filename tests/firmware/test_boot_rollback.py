@@ -18,6 +18,7 @@ from orbyt_tests.device.ab import (
     VALIDATION_LIMIT,
     getenv,
     newest_env_copy,
+    other,
     partition,
     region_sha256,
     setenv,
@@ -28,6 +29,7 @@ from orbyt_tests.device.paths import UPGRADE_IMAGE
 from orbyt_tests.model import process
 from orbyt_tests.model.image import (
     SECTOR,
+    UBOOT_SECTOR,
     default_environment,
     extract_fit_image,
     read_fit,
@@ -44,7 +46,6 @@ if TYPE_CHECKING:
 
 CAPABILITY = "firmware/boot-rollback"
 UBOOT_DIR = REPO_DIR / "uboot"
-UBOOT_SECTOR = 16384
 UBOOT_BANNER = r"U-Boot 20\d\d\.\d\d"
 # How long the console stays silent at U-Boot's prompt to show that it
 # stays: a reset would print U-Boot's banner again within seconds.
@@ -235,15 +236,15 @@ def test_no_upgrade_without_the_bootloader_s_environment(
     assert named == "null"
     # What a bootloader without orbyt.env= leaves: no configuration.
     router.run(f"rm {FW_ENV}")
-    other = "b" if slot(router) == "a" else "a"
-    before = slot_sha256(router, other)
+    inactive = other(slot(router))
+    before = slot_sha256(router, inactive)
     router.put(upgrade_image, UPGRADE_IMAGE)
     refused = router.run(
         f"sysupgrade {UPGRADE_IMAGE} 2>&1 || echo refused", timeout=VALIDATION_LIMIT
     )
     assert "names no U-Boot environment" in refused
     assert refused.endswith("refused")
-    assert slot_sha256(router, other) == before
+    assert slot_sha256(router, inactive) == before
 
 
 @spec(
@@ -254,14 +255,14 @@ def test_no_upgrade_without_the_bootloader_s_environment(
 def test_the_first_boot_script_reads_the_environment(
     router: Router, upgrade_image: Path
 ) -> None:
-    other = "b" if slot(router) == "a" else "a"
+    inactive = other(slot(router))
     # No configuration kept: nothing carries the environment's access
     # over.
     router.upgrade(upgrade_image, "-n")
-    assert slot(router) == other
+    assert slot(router) == inactive
     # orbyt-trial, the first boot script, names the trial only when it
     # read it.
-    assert f"orbyt-trial: slot {other} is on trial" in router.run("dmesg")
+    assert f"orbyt-trial: slot {inactive} is on trial" in router.run("dmesg")
 
 
 @spec(
@@ -321,14 +322,14 @@ def test_rollback_after_three_unconfirmed_boots(
 )
 def test_a_hung_trial_boot_rolls_back(router: Router, upgrade_image: Path) -> None:
     running = slot(router)
-    other = "b" if running == "a" else "a"
+    inactive = other(running)
     # A boot script that never returns on the trial slot, before the
     # health check starts; on the original slot it ends at once and
     # goes, as uci-defaults do.
     hang = "\n".join(
         (
             ". /lib/functions/orbyt-ab.sh",
-            f'[ "$(orbyt_ab_slot)" = {other} ] || exit 0',
+            f'[ "$(orbyt_ab_slot)" = {inactive} ] || exit 0',
             "while :; do sleep 3600; done",
         )
     )
@@ -351,8 +352,8 @@ def test_a_hung_trial_boot_rolls_back(router: Router, upgrade_image: Path) -> No
         "0",
     )
     text = console.text(since)
-    assert len(re.findall(rf"orbyt\.slot={other}", text)) == BOOT_LIMIT
-    reboots = re.findall(rf"orbyt-trial: slot {other}: .*; rebooting", text)
+    assert len(re.findall(rf"orbyt\.slot={inactive}", text)) == BOOT_LIMIT
+    reboots = re.findall(rf"orbyt-trial: slot {inactive}: .*; rebooting", text)
     assert len(reboots) == BOOT_LIMIT, reboots
 
 

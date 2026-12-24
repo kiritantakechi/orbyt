@@ -24,7 +24,7 @@ from orbyt_tests.device.pages import LUCI_TAILSCALE, page_answer
 from orbyt_tests.device.privileges import daemon, privileges
 from orbyt_tests.model.image import DEFAULT_DOMAIN
 from orbyt_tests.model.poll import until
-from orbyt_tests.model.repository import REPO_DIR
+from orbyt_tests.model.repository import REPO_DIR, SCRIPTS_DIR
 from orbyt_tests.sandbox.netprobe import PORT
 from orbyt_tests.sandbox.topology import LAN_PREFIX, ROUTER_ADDRESS
 from orbyt_tests.services.vpn import WG_ADDRESSES
@@ -39,7 +39,6 @@ if TYPE_CHECKING:
     from orbyt_tests.services.vpn import Tailnet, WireGuard
 
 CAPABILITY = "services/vpn"
-MARKS_CHECK = REPO_DIR / "scripts" / "marks.sh"
 MARKS = REPO_DIR / "config" / "marks.tsv"
 # The router's services for the LAN alone: SSH and LuCI.
 LAN_ONLY_PORTS = (22, 80)
@@ -209,7 +208,7 @@ def test_tailscale_marks_are_registered(remote: Online, tailnet: Tailnet) -> Non
         line.split("\t") for line in MARKS.read_text(encoding="utf-8").splitlines()[1:]
     ]
     (mask,) = (int(row[0], 16) for row in rows if row[1] == "tailscale")
-    subprocess.run([MARKS_CHECK], check=True, capture_output=True)
+    subprocess.run([SCRIPTS_DIR / "marks.sh"], check=True, capture_output=True)
     # The marks tailscaled's own nftables rules set and match lie within
     # its mask. Its tables are the ones holding its chains, named ts-*;
     # fw4's and the proxy's tables hold their own marks.

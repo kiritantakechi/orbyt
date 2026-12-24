@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast, override
 
 from orbyt_tests.sandbox import cloudflare
+from orbyt_tests.sandbox.rooted import RootedHandler
 
 if TYPE_CHECKING:
     import socket
@@ -110,19 +111,7 @@ def answer(state: Account, message: bytes) -> bytes:
     return reply(code, end, answers, len(found))
 
 
-class _Handler(socketserver.BaseRequestHandler):
-    def __init__(
-        self,
-        request: socket.socket | tuple[bytes, socket.socket],
-        client_address: tuple[str, int],
-        server: socketserver.BaseServer,
-        *,
-        root: Path,
-    ) -> None:
-        """Answer ``request`` for the account under ``root``."""
-        self.root = root
-        super().__init__(request, client_address, server)
-
+class _Handler(RootedHandler):
     def answered(self, message: bytes) -> bytes | None:
         """Return the answer to ``message`` from the account now.
 

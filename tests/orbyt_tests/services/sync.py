@@ -18,7 +18,7 @@ from orbyt_tests.device.storage import MOUNT
 from orbyt_tests.model.data import read_json, write_json
 from orbyt_tests.model.outputs import RELEASE_FILE, Manifest, Release, Stamp
 from orbyt_tests.model.poll import until
-from orbyt_tests.model.repository import REPO_DIR
+from orbyt_tests.model.publishing import ASSEMBLE
 from orbyt_tests.model.trees import linked_copy
 from orbyt_tests.sandbox import releases
 from orbyt_tests.sandbox.internet import RELEASES
@@ -33,7 +33,6 @@ if TYPE_CHECKING:
     from orbyt_tests.model.keys import Keys
     from orbyt_tests.services.online import Online
 
-ASSEMBLE = REPO_DIR / "scripts" / "release-assemble.sh"
 REPOSITORY = "orbyt/sync"
 LOCAL = f"{MOUNT}/repo"
 # The upgrade image, in a build and in a release.

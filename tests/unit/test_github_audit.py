@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from orbyt_tests.model import process
+from orbyt_tests.model.github import REPOSITORY
 from orbyt_tests.model.repository import REPO_DIR
 
 if TYPE_CHECKING:
@@ -21,7 +22,6 @@ if TYPE_CHECKING:
     from orbyt_tests.model.data import JSONObject
 
 AUDIT = REPO_DIR / "scripts" / "github-audit.sh"
-REPOSITORY = "owner/repository"
 PUSH_CREDENTIAL = "BUMP_PUSH_TOKEN"
 GH = """#!/bin/sh
 [ "$1" = api ] || exit 1

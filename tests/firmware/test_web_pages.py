@@ -45,9 +45,10 @@ from orbyt_tests.device.pages import (
     page_answer,
 )
 from orbyt_tests.device.paths import scratch
-from orbyt_tests.device.router import ACCESS_DENIED, NULL_SESSION
+from orbyt_tests.device.router import ACCESS_DENIED
 from orbyt_tests.model.poll import until
 from orbyt_tests.model.repository import FEED_DIR, TESTS_DIR
+from orbyt_tests.sandbox.netprobe.terminal import NULL_SESSION
 from orbyt_tests.sandbox.oci import extract_root
 
 if TYPE_CHECKING:

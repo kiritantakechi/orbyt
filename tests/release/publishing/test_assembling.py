@@ -18,7 +18,13 @@ from orbyt_tests.model.boards import load_all
 from orbyt_tests.model.builds import read_manifest
 from orbyt_tests.model.data import read_json, write_json
 from orbyt_tests.model.keys import RELEASE
-from orbyt_tests.model.outputs import MANIFEST_FILE, Manifest, Stamp, sha256
+from orbyt_tests.model.outputs import (
+    KMODS_INDEX,
+    MANIFEST_FILE,
+    Manifest,
+    Stamp,
+    sha256,
+)
 from orbyt_tests.model.publishing import NEWER, built
 from orbyt_tests.model.repository import REPO_DIR
 from orbyt_tests.model.trees import linked_copy, replace
@@ -34,7 +40,6 @@ CAPABILITY = "release/publishing"
 LOCK = REPO_DIR / "upstream.lock"
 FACTORY = "-factory.img.gz"
 UPGRADE = "-sysupgrade.tar.gz"
-KMODS = "targets/packages/packages.adb"
 
 
 @spec(CAPABILITY, "Publish after signing and drill", "Inspect Release contents")
@@ -60,8 +65,8 @@ def test_a_release_holds_each_board_s_signed_set(
     # names.
     manifest = read_json(publisher.release / f"{device}-{MANIFEST_FILE}", Manifest)
     with tarfile.open(publisher.release / f"{device}-repo.tar") as repo:
-        repo.extract(KMODS, tmp_path / "repo", filter="data")
-    index = process.run("apk", "adbdump", tmp_path / "repo" / KMODS)
+        repo.extract(KMODS_INDEX, tmp_path / "repo", filter="data")
+    index = process.run("apk", "adbdump", tmp_path / "repo" / KMODS_INDEX)
     kernels = set(re.findall(r"kernel=([^\s\"']+)", index))
     assert kernels
     assert all(manifest.vermagic in kernel for kernel in kernels), kernels

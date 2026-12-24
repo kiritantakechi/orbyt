@@ -15,8 +15,8 @@ import pytest
 
 from orbyt_tests import spec
 from orbyt_tests.device.paths import scratch
-from orbyt_tests.device.router import NULL_SESSION
 from orbyt_tests.model.poll import until
+from orbyt_tests.sandbox.netprobe.terminal import NULL_SESSION
 from orbyt_tests.sandbox.topology import DIRECT_TARGET, IPERF_PORTS, WAN_DEVICE
 from orbyt_tests.services import qos
 from orbyt_tests.services.hooks import WAN, hooks

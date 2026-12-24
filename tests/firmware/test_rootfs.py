@@ -12,6 +12,7 @@ from orbyt_tests.model.image import (
     DEFAULT_HOSTNAME,
     SECTOR,
     SLOT_PARTITIONS,
+    UBOOT_SECTOR,
     boot_files,
     default_environment,
     extract_fit_image,
@@ -33,9 +34,9 @@ CAPABILITY = "firmware/rootfs"
 # has room for one 1.8 times slower and more.
 ROM_DIGEST = "find /rom -xdev -type f | sort | xargs sha256sum | sha256sum"
 ROM_DIGEST_TIMEOUT = 180
-# The SoC's boot ROM reads the loader (DRAM setup and SPL) from sector
-# 64 of the boot disk, and SPL reads the U-Boot FIT from sector 16384.
-LOADER_SECTOR, UBOOT_SECTOR = 64, 16384
+# The SoC's boot ROM reads the loader (DRAM setup and SPL) from this
+# sector of the boot disk.
+LOADER_SECTOR = 64
 # boot-A and boot-B, each with the kernel FIT of its slot.
 BOOT_PARTITIONS = tuple(boot for boot, _ in SLOT_PARTITIONS.values())
 # What the slot logic (uboot/orbyt-ab.env) runs besides the command that
@@ -101,7 +102,7 @@ def test_overlay_is_compressed_f2fs(router: Router) -> None:
     # lack the /dev prefix.
     loop = source.removeprefix("/dev/")
     backing = router.run(f"cat /sys/block/{loop}/loop/backing_file")
-    assert re.fullmatch(r"(/dev)?/(vda|mmcblk\d+p)2", backing), backing
+    assert re.fullmatch(r"(/dev)?/mmcblk0p2", backing), backing
     assert int(router.run(f"cat /sys/block/{loop}/loop/offset")) > 0
 
 

@@ -21,10 +21,11 @@ if TYPE_CHECKING:
 
 # The web interface's terminal (rust-daemons D3): its daemon's object,
 # each terminal's below it, reached through the web server's ubus
-# endpoint as the page reaches them, in a session rpcd's null session
-# logs in.
+# endpoint as the page reaches them.
 TERMINAL_OBJECT = "orbyt.terminal"
 UBUS_PATH = "/ubus"
+# The session a call to that endpoint names before it has logged in:
+# rpcd's null session, which may only log in.
 NULL_SESSION = "0" * 32
 TERMINAL_SIZE = frozendict({"rows": 24, "cols": 80})
 # Output drawn between two acknowledgements, as the page draws it.

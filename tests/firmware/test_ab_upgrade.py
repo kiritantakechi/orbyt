@@ -85,10 +85,10 @@ def test_no_upgrade_while_the_running_slot_is_on_trial(
     router: Router, upgrade_image: Path
 ) -> None:
     running = slot(router)
-    standby = other(running)
+    inactive = other(running)
     setenv(router, boot_slot=running, upgrade_available=1, bootcount=0)
     router.put(upgrade_image, UPGRADE_IMAGE)
-    before = (slot_sha256(router, standby), _switch(router))
+    before = (slot_sha256(router, inactive), _switch(router))
     previous_boot = router.boot_id()
     output = router.run(
         f"sysupgrade {UPGRADE_IMAGE} 2>&1; echo exit=$?", timeout=VALIDATION_LIMIT
@@ -96,7 +96,7 @@ def test_no_upgrade_while_the_running_slot_is_on_trial(
     assert f"Slot {running} is on trial" in output, output
     assert output.endswith("exit=1"), output
     assert router.boot_id() == previous_boot
-    assert (slot_sha256(router, standby), _switch(router)) == before
+    assert (slot_sha256(router, inactive), _switch(router)) == before
 
 
 @spec(CAPABILITY, "Write only the inactive slot", "Power loss mid-upgrade")
@@ -182,21 +182,21 @@ def test_a_write_that_fails_keeps_the_running_slot(
     "Environment that cannot be written",
 )
 def test_nothing_is_written_without_the_environment(router: Router) -> None:
-    standby = other(slot(router))
+    inactive = other(slot(router))
     router.run(
         'cd "$(mktemp -d)" && mkdir sysupgrade-small'
         " && for name in CONTROL kernel root; do"
         ' echo small >"sysupgrade-small/$name"; done'
         f" && tar -cf {SMALL_IMAGE} sysupgrade-small"
     )
-    before = slot_sha256(router, standby)
+    before = slot_sha256(router, inactive)
     output = router.run(
         f"{HOOK} && orbyt_ab_setenv() {{ return 1; }}"
         f" && platform_do_upgrade {SMALL_IMAGE} 2>&1; echo exit=$?"
     )
-    assert f"slot {standby} is not written" in output, output
+    assert f"slot {inactive} is not written" in output, output
     assert output.endswith("exit=1"), output
-    assert slot_sha256(router, standby) == before
+    assert slot_sha256(router, inactive) == before
 
 
 @spec(

@@ -38,13 +38,20 @@ PROXY = TOOLS / "orbyt-daemons" / "files" / "orbyt-proxy"
 PROXY_FUNCTIONS = PROXY / "lib" / "functions" / "orbyt-proxy.sh"
 BACKENDS = REPO_DIR / "crates" / "orbyt-proxy" / "src" / "backend.rs"
 PUSH = REPO_DIR / "scripts" / "config-push.d" / "push" / "services" / "proxy.uc"
-SING_BOX_INPUT = FEED_DIR / "net" / "sing-box" / "files" / "fw4-input.nft"
+RULE_SETS = REPO_DIR / "crates" / "orbyt-proxy" / "src" / "sing_box" / "rule_set.rs"
+SING_BOX = FEED_DIR / "net" / "sing-box"
 THEME = FEED_DIR / "luci" / "luci-theme-corona"
 
 
 def _sri(digest: bytes) -> str:
     """Return a SHA-256 as Nix writes it."""
     return f"sha256-{base64.b64encode(digest).decode()}"
+
+
+def _only(pattern: str, path: Path) -> str:
+    """Return what ``pattern`` captures at its only match in a file."""
+    (found,) = re.findall(pattern, path.read_text(encoding="utf-8"), re.MULTILINE)
+    return str(found)
 
 
 def _option(name: str) -> int:
@@ -139,30 +146,15 @@ def test_the_slots_partitions_agree() -> None:
         ("disk", "DISK_LOCK", "orbyt-data"),
         ("pods", "PODS_LOCK", "orbyt-containers"),
         ("releases", "SYNC_LOCK", "orbyt-sync"),
+        ("releases", "UPGRADE_LOCK", "orbyt-update"),
     ],
 )
 def test_a_page_reads_its_tool_s_own_lock(page: str, constant: str, tool: str) -> None:
     # The page asks a tool's lock whether the tool runs, or has run
     # since the boot: the file the tool itself takes.
-    read = re.search(
-        rf"^const {constant} = '(\S+)';$",
-        (PAGES / f"{page}.uc").read_text(encoding="utf-8"),
-        re.MULTILINE,
-    )
-    taken = re.search(
-        r"^LOCK=(\S+)$",
-        (TOOLS / tool / "files" / "usr" / "sbin" / tool).read_text(encoding="utf-8"),
-        re.MULTILINE,
-    )
-    assert read is not None
-    assert taken is not None
-    assert read[1] == taken[1]
-
-
-def _only(pattern: str, path: Path) -> str:
-    """Return what ``pattern`` captures at its only match in a file."""
-    (found,) = re.findall(pattern, path.read_text(encoding="utf-8"), re.MULTILINE)
-    return str(found)
+    (script,) = TOOLS.glob(f"*/files/usr/sbin/{tool}")
+    read = _only(rf"^const {constant} = '(\S+)';$", PAGES / f"{page}.uc")
+    assert read == _only(r"^LOCK=(\S+)$", script)
 
 
 def test_the_proxy_falls_back_to_the_shipped_backend() -> None:
@@ -181,8 +173,18 @@ def test_the_firewall_lets_in_what_sing_box_takes_of_the_lan_side() -> None:
     # sing-box's table redirects the connections of the devices the
     # proxy binds to the router: the firewall's rule names the devices.
     bound = _only(r'^ORBYT_PROXY_LAN="(.+)"$', PROXY_FUNCTIONS).split()
-    let_in = _only(r"^iifname \{ (.+) \} .* ct status dnat accept$", SING_BOX_INPUT)
+    let_in = _only(
+        r"^iifname \{ (.+) \} .* ct status dnat accept$",
+        SING_BOX / "files" / "fw4-input.nft",
+    )
     assert re.findall(r'"([^"]+)"', let_in) == bound
+
+
+def test_a_rule_set_starts_from_the_package_s_empty_one() -> None:
+    # sing-box refuses a configuration whose rule-set names a first copy
+    # that is not there.
+    named = _only(r'^const EMPTY: &str = "(.+)";$', RULE_SETS)
+    assert _only(r">\$\(1\)(/\S+[.]srs)$", SING_BOX / "Makefile") == named
 
 
 @pytest.mark.build_tree
