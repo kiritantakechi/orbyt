@@ -1,6 +1,7 @@
 """The clients of the probes' server, and of any other.
 
-``tcp``, ``udp`` and ``esp`` return what the server saw; ``download``
+``tcp``, ``udp`` and ``esp`` return what the server saw, and ``mptcp``
+how long the connection took too; ``download``
 how many bytes came of those it asked the server for; ``connect``
 whether any TCP server accepted a connection, refused it or never
 answered; ``greeting`` the first line a TCP server that speaks first
@@ -30,6 +31,9 @@ from orbyt_tests.sandbox.netprobe.wire import (
 # The first source port of a pool of them (``flows --sources``), below
 # the kernel's ephemeral ports (32768-60999).
 FLOW_SOURCE_BASE = 20000
+# Multipath TCP as Linux numbers it: uv's Python is built with headers
+# older than the name.
+IPPROTO_MPTCP = 262
 
 
 def _decode(data: bytes | str) -> Seen:
@@ -40,6 +44,19 @@ def tcp(host: str, port: int) -> Seen:
     """Connect and return what the server saw."""
     with socket.create_connection((host, port), timeout=TIMEOUT) as sock:
         return _decode(sock.makefile().readline())
+
+
+def mptcp(host: str, port: int) -> Seen:
+    """Connect asking for Multipath TCP; return what the server saw.
+
+    With it, the ``seconds`` the connection took to be made.
+    """
+    with socket.socket(family_of(host), socket.SOCK_STREAM, IPPROTO_MPTCP) as sock:
+        sock.settimeout(TIMEOUT)
+        start = time.monotonic()
+        sock.connect((host, port))
+        seconds = time.monotonic() - start
+        return {**_decode(sock.makefile().readline()), "seconds": seconds}
 
 
 def download(host: str, size: int, *, bind: str = "") -> Seen:

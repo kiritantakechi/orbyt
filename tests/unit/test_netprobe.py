@@ -17,7 +17,7 @@ import pytest
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox import pki
 from orbyt_tests.sandbox.net import Netns, ip
-from orbyt_tests.sandbox.netprobe import BULK_PORT, PORT, Seen
+from orbyt_tests.sandbox.netprobe import BULK_PORT, PORT, TIMEOUT, Seen
 from orbyt_tests.sandbox.netprobe.server import BIG
 from orbyt_tests.sandbox.netprobe.wire import BULK_BLOCK
 
@@ -125,6 +125,13 @@ def test_tcp_reports_the_peer_and_mss(client: Netns, family: int) -> None:
     assert seen["mss"] == (1460, 1440)[family]
     # The answer was made while the probe ran, by the tests' clock.
     assert before <= cast("int", seen["answered"]) <= time.time_ns()
+
+
+@pytest.mark.parametrize("family", [0, 1], ids=["ipv4", "ipv6"])
+def test_mptcp_reports_the_peer_and_its_time(client: Netns, family: int) -> None:
+    seen = client.probe("mptcp", SERVER[family])
+    assert seen["address"] == CLIENT[family]
+    assert 0 < cast("float", seen["seconds"]) < TIMEOUT
 
 
 @pytest.mark.parametrize("family", [0, 1], ids=["ipv4", "ipv6"])
