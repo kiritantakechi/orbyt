@@ -187,54 +187,22 @@ fn read_on<S: Read>(stream: &mut S, buffer: &mut Vec<u8>) -> Result<(), AnswerEr
     }
 }
 
-/// Reads what `stream` has into `buffer`; 0 at its end. A TLS peer that
-/// closes without a `close_notify` ends it too: the framing says whether the
-/// body is whole.
+/// Reads what `stream` has into `buffer`; 0 at its end. TLS says its end, so
+/// that a stream cut short is an error of its own.
 fn read_more<S: Read>(stream: &mut S, buffer: &mut Vec<u8>) -> io::Result<usize> {
     let mut chunk = [0; 16 * 1024];
-    match stream.read(&mut chunk) {
-        Ok(read) => {
-            buffer.extend(chunk.get(..read).unwrap_or_default());
-            Ok(read)
-        }
-        Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => Ok(0),
-        Err(error) => Err(error),
-    }
+    let read = stream.read(&mut chunk)?;
+    buffer.extend(chunk.get(..read).unwrap_or_default());
+    Ok(read)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// A stream that answers with `answer` and keeps what is written.
-    struct Fake {
-        answer: io::Cursor<Vec<u8>>,
-        written: Vec<u8>,
-    }
-
-    impl Read for Fake {
-        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-            // A byte at a time: every read boundary is tried.
-            self.answer.read(buffer.get_mut(..1).unwrap_or_default())
-        }
-    }
-
-    impl Write for Fake {
-        fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
-            self.written.write(buffer)
-        }
-
-        fn flush(&mut self) -> io::Result<()> {
-            Ok(())
-        }
-    }
+    use crate::testing::Peer;
 
     fn answer(text: &str) -> Result<Answer, AnswerError> {
-        let mut fake = Fake {
-            answer: io::Cursor::new(text.as_bytes().to_vec()),
-            written: Vec::new(),
-        };
-        exchange(&mut fake, "GET / HTTP/1.1\r\n\r\n")
+        exchange(&mut Peer::new(text), "GET / HTTP/1.1\r\n\r\n")
     }
 
     fn body(text: &str) -> Vec<u8> {
@@ -257,6 +225,41 @@ mod tests {
             ),
             b"hello, world"
         );
+    }
+
+    /// A TLS stream whose other end goes away without saying so.
+    struct Cut(Peer);
+
+    impl Read for Cut {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            match self.0.read(buffer)? {
+                0 => Err(io::ErrorKind::UnexpectedEof.into()),
+                read => Ok(read),
+            }
+        }
+    }
+
+    impl Write for Cut {
+        fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
+            self.0.write(buffer)
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            self.0.flush()
+        }
+    }
+
+    #[test]
+    fn cut_stream_ends_no_body_but_one_of_known_length() {
+        let answer = |text: &str| exchange(&mut Cut(Peer::new(text)), "GET / HTTP/1.1\r\n\r\n");
+        assert!(matches!(
+            answer("HTTP/1.1 200 OK\r\n\r\nto the en"),
+            Err(AnswerError::Io(_))
+        ));
+        assert!(matches!(
+            answer("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello"),
+            Ok(Answer::Body(body)) if body == b"hello"
+        ));
     }
 
     #[test]

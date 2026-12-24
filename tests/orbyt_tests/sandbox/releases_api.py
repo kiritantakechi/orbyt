@@ -17,6 +17,7 @@ import argparse
 import functools
 import json
 import threading
+import time
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
@@ -34,6 +35,9 @@ if TYPE_CHECKING:
 
 PORT = 443
 CHUNK = 1 << 16
+# How long a subscription's answer takes, in seconds: a provider is far
+# away, and its answer never there at once.
+PROVIDER_DELAY = 0.1
 # Each request is a thread of its own: two downloads that end at once
 # append to a record one after the other.
 _RECORDING = threading.Lock()
@@ -139,6 +143,7 @@ class _Handler(BaseHTTPRequestHandler):
         ):
             record.write(f"{self.client_address[0]}\n")
         body = file.read_bytes()
+        time.sleep(PROVIDER_DELAY)
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", "text/plain; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))

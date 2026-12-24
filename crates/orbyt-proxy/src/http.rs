@@ -1,19 +1,15 @@
 //! A subscription's GET: HTTP/1.1 over TCP, or over TLS for https, every
 //! socket direct (proxy-engine D4), following redirects.
 //!
-//! One request at a time, with blocking sockets and their timeouts: the
-//! command fetches a handful of subscriptions in a run, one after the other.
+//! One request at a time, with blocking sockets: the command fetches a
+//! handful of subscriptions in a run, one after the other. Each has one
+//! deadline, from its first lookup to its last byte, however slowly a server
+//! answers.
 
 mod response;
 mod url;
 
-use std::{
-    io,
-    net::{SocketAddr, TcpStream},
-    path::Path,
-    sync::Arc,
-    time::Duration,
-};
+use std::{io, net::SocketAddr, path::Path, sync::Arc, time::Duration};
 
 use rustls::{
     ClientConfig, ClientConnection, RootCertStore, StreamOwned,
@@ -26,13 +22,18 @@ use self::{
     response::{Answer, AnswerError, exchange},
     url::Scheme,
 };
-use crate::{dns, net};
+use crate::{
+    dns,
+    net::{Deadline, Direct},
+};
 
 /// The CA bundle OpenWrt's ca-bundle installs.
 pub(crate) const CA_BUNDLE: &str = "/etc/ssl/certs/ca-certificates.crt";
-/// How long a connection may take to open, and a read or write to finish.
+/// How long a fetch may take, its redirects included.
+const FETCH_TIMEOUT: Duration = Duration::from_secs(60);
+/// How long the connection to one of a host's addresses may take to open,
+/// before the next is tried.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-const IO_TIMEOUT: Duration = Duration::from_secs(30);
 /// Redirects followed, at most.
 const REDIRECTS: usize = 5;
 
@@ -66,8 +67,8 @@ enum Problem {
     Answer(#[from] AnswerError),
     #[error("more than {REDIRECTS} redirects")]
     Redirects,
-    #[error("a redirect to {0:?}")]
-    Location(String, #[source] UrlError),
+    #[error("a redirect that cannot be followed")]
+    Location(#[source] UrlError),
 }
 
 /// Why the CA bundle cannot be used.
@@ -118,8 +119,10 @@ impl Client {
     /// # Errors
     ///
     /// When no address is found, no connection opens, TLS fails, the answer
-    /// is malformed, too long or not 200 after the redirects.
+    /// is malformed, too long or not 200 after the redirects, or all of it
+    /// takes longer than a fetch may.
     pub(crate) fn get(&self, url: &Url, user_agent: &str) -> Result<Vec<u8>, FetchError> {
+        let deadline = Deadline::after(FETCH_TIMEOUT);
         let mut url = url.clone();
         let failed = |url: &Url, problem| FetchError {
             url: url.to_string(),
@@ -127,21 +130,21 @@ impl Client {
         };
         for _ in 0..=REDIRECTS {
             let answer = self
-                .request(&url, user_agent)
+                .request(&url, user_agent, deadline)
                 .map_err(|problem| failed(&url, problem))?;
             url = match answer {
                 Answer::Body(body) => return Ok(body),
                 Answer::Redirect(location) => url
                     .join(&location)
-                    .map_err(|error| failed(&url, Problem::Location(location, error)))?,
+                    .map_err(|error| failed(&url, Problem::Location(error)))?,
             };
         }
         Err(failed(&url, Problem::Redirects))
     }
 
     /// One request and its answer.
-    fn request(&self, url: &Url, user_agent: &str) -> Result<Answer, Problem> {
-        let mut stream = self.connect(url)?;
+    fn request(&self, url: &Url, user_agent: &str, deadline: Deadline) -> Result<Answer, Problem> {
+        let mut stream = self.connect(url, deadline)?;
         let request = format!(
             "GET {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: {user_agent}\r\nAccept: */*\r\nConnection: close\r\n\r\n",
             url.target,
@@ -160,17 +163,15 @@ impl Client {
     }
 
     /// A connection to the first of the host's addresses that takes one.
-    fn connect(&self, url: &Url) -> Result<TcpStream, Problem> {
+    fn connect(&self, url: &Url, deadline: Deadline) -> Result<Direct, Problem> {
         let mut last = io::Error::from(io::ErrorKind::NotFound);
-        for address in dns::resolve(&url.host, &self.resolvers)? {
+        for address in dns::resolve(&url.host, &self.resolvers, deadline)? {
             let address = SocketAddr::new(address, url.port);
-            let opened = net::marked(&address, Type::STREAM, IO_TIMEOUT).and_then(|socket| {
-                socket
-                    .connect_timeout(&address.into(), CONNECT_TIMEOUT)
-                    .map(|()| socket)
-            });
-            match opened {
-                Ok(socket) => return Ok(socket.into()),
+            match Direct::connect(address, Type::STREAM, deadline.within(CONNECT_TIMEOUT)) {
+                Ok(mut stream) => {
+                    stream.set_deadline(deadline);
+                    return Ok(stream);
+                }
                 Err(error) => {
                     log::debug!("{address}: {error}");
                     last = error;

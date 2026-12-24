@@ -41,10 +41,10 @@ use std::{env, process::ExitCode};
 use orbyt_daemon::Daemon;
 
 /// The command, as its records and messages name it.
-const DAEMON: Daemon = Daemon::new("orbyt-proxy", env!("CARGO_PKG_VERSION"), args::HELP);
+const PROGRAM: Daemon = Daemon::new("orbyt-proxy", env!("CARGO_PKG_VERSION"), args::HELP);
 
 fn main() -> ExitCode {
-    DAEMON.main(args::parse(env::args_os().skip(1)), async |config| {
+    PROGRAM.command(args::parse(env::args_os().skip(1)), |config| {
         command::run(&config)
     })
 }

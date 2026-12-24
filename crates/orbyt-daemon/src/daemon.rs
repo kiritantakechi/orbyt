@@ -1,4 +1,4 @@
-//! A daemon's run, from its command line to its exit status.
+//! A program's run, from its command line to its exit status.
 
 use std::{
     error::Error,
@@ -15,8 +15,8 @@ use crate::{
     report::ErrorExt as _,
 };
 
-/// A daemon: the name its records and messages carry, its version, and the
-/// help its `--help` prints.
+/// A daemon, or a command that logs as one does: the name its records and
+/// messages carry, its version, and the help its `--help` prints.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Daemon {
     name: &'static str,
@@ -27,11 +27,12 @@ pub struct Daemon {
 /// How a run ends. Closed: the three statuses the daemons document.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Exit {
-    /// The daemon served until it was stopped, or printed what it was asked.
+    /// The program did its work, served until it was stopped, or printed what
+    /// it was asked.
     Done = 0,
-    /// The daemon failed, and logged why.
+    /// The program failed, and logged why.
     Failed = 1,
-    /// The arguments were wrong, and the daemon said why.
+    /// The arguments were wrong, and the program said why.
     Usage = 2,
 }
 
@@ -51,7 +52,7 @@ enum Failure<E> {
     #[error("cannot write to standard output")]
     Stdout(#[source] io::Error),
     #[error(transparent)]
-    Serve(E),
+    Work(E),
 }
 
 impl Daemon {
@@ -78,6 +79,29 @@ impl Daemon {
         request: Result<Request<T>, U>,
         serve: impl AsyncFnOnce(T) -> Result<(), E>,
     ) -> ExitCode {
+        self.answer(request, |settings| {
+            let runtime = Runtime::new().map_err(Failure::Runtime)?;
+            runtime.block_on(serve(settings)).map_err(Failure::Work)
+        })
+    }
+
+    /// Runs a command as [`Self::main`] runs a daemon, `work` with blocking
+    /// calls on the calling thread: no runtime is started, whose `io_uring`
+    /// would interrupt them.
+    pub fn command<T, U: Display, E: Error + 'static>(
+        self,
+        request: Result<Request<T>, U>,
+        work: impl FnOnce(T) -> Result<(), E>,
+    ) -> ExitCode {
+        self.answer(request, |settings| work(settings).map_err(Failure::Work))
+    }
+
+    /// The status of a run that does `work` when `request` asks for it.
+    fn answer<T, U: Display, E: Error + 'static>(
+        self,
+        request: Result<Request<T>, U>,
+        work: impl FnOnce(T) -> Result<(), Failure<E>>,
+    ) -> ExitCode {
         let request = match request {
             Ok(request) => request,
             Err(error) => {
@@ -86,7 +110,7 @@ impl Daemon {
                 return Exit::Usage.into();
             }
         };
-        match self.run(request, serve) {
+        match self.run(request, work) {
             Ok(()) => Exit::Done.into(),
             Err(failure) => {
                 failure.report();
@@ -98,15 +122,14 @@ impl Daemon {
     fn run<T, E: Error + 'static>(
         self,
         request: Request<T>,
-        serve: impl AsyncFnOnce(T) -> Result<(), E>,
+        work: impl FnOnce(T) -> Result<(), Failure<E>>,
     ) -> Result<(), Failure<E>> {
         match request {
             Request::Help => print(self.help),
             Request::Version => print(&format!("{} {}\n", self.name, self.version)),
             Request::Serve { settings, logging } => {
                 Logger::install(self.name, logging)?;
-                let runtime = Runtime::new().map_err(Failure::Runtime)?;
-                runtime.block_on(serve(settings)).map_err(Failure::Serve)
+                work(settings)
             }
         }
     }

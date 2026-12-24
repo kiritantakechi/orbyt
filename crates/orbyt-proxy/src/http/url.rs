@@ -87,24 +87,26 @@ impl Url {
 
     /// Where a redirect's `location` leads from this URL.
     pub(super) fn join(&self, location: &str) -> Result<Self, UrlError> {
-        if location.contains("://") {
+        if is_absolute(location) {
             return Self::parse(location);
         }
         let scheme = self.scheme.as_str();
         if location.starts_with("//") {
             return Self::parse(&format!("{scheme}:{location}"));
         }
-        // From the root, or from the directory of this URL's path.
-        let directory = if location.starts_with('/') {
+        // From the root, with this URL's path, or from its directory.
+        let path = self.target.split('?').next().unwrap_or_default();
+        let base = if location.starts_with('/') {
             ""
+        } else if location.starts_with('?') {
+            path
         } else {
-            let path = self.target.split('?').next().unwrap_or_default();
             path.rfind('/')
                 .and_then(|slash| path.get(..=slash))
                 .unwrap_or("/")
         };
         let authority = self.authority();
-        Self::parse(&format!("{scheme}://{authority}{directory}{location}"))
+        Self::parse(&format!("{scheme}://{authority}{base}{location}"))
     }
 
     /// The host, and the port unless it is the scheme's: the Host header.
@@ -120,6 +122,14 @@ impl Url {
             format!("{host}:{}", self.port)
         }
     }
+}
+
+/// Whether a redirect's `location` starts with a scheme: with letters, digits,
+/// `+`, `-` and `.` before its first `:`.
+fn is_absolute(location: &str) -> bool {
+    location
+        .split_once(':')
+        .is_some_and(|(scheme, _)| text::is_made_of(scheme, "+-."))
 }
 
 /// The URL with its path and query left out: they may hold a token.
@@ -208,10 +218,17 @@ mod tests {
         let url = Url::parse("https://a.example/x/y?z").unwrap();
         assert_eq!(url.join("/b").unwrap().target, "/b");
         assert_eq!(url.join("c?d").unwrap().target, "/x/c?d");
+        assert_eq!(url.join("?d").unwrap().target, "/x/y?d");
         assert_eq!(url.join("//b.example/e").unwrap().host, "b.example");
         assert_eq!(
             url.join("http://c.example:81/").unwrap().authority(),
             "c.example:81"
         );
+        let within = url.join("/b?url=https://d.example/e").unwrap();
+        assert_eq!(
+            (within.host.as_str(), within.target.as_str()),
+            ("a.example", "/b?url=https://d.example/e")
+        );
+        assert_eq!(url.join("mailto:f"), Err(UrlError::Scheme));
     }
 }
