@@ -761,6 +761,18 @@ What the patch does: `CONFIG_RUST_PANIC_UNWIND`, which builds the packages and t
 
 Verification log: 2026-12-24, with `config/toolchain.seed`, honk's build and the standard library's hand cargo `panic=unwind`, and without the option `abort`, as upstream.
 
+### procd: a signal during a jail's set-up
+
+Patch: `patches/openwrt/0076-procd-a-signal-during-a-jail-s-set-up-does-not-stall.patch` (adds the procd patch `package/system/procd/patches/107-jail-read-the-child-s-first-word-through-a-signal.patch`), for procd.
+
+Problem: ujail waits for its child's first word in a plain `read()`. A signal that comes in that moment, which ujail passes on to the child, interrupts the `read()`; ujail takes the child for ended and waits for it to exit, while the child waits for ujail's answer. Neither goes on: the service's program never runs, and procd, which sees ujail live, lists the instance as running and does not start it again. OpenWrt's dnsmasq has met it: "leaves a process that listens on nothing until the next restart" (73fb6cc, 2026-12-04), and since then its init script does not signal an instance that the same reload has started. Two reloads in a row still do.
+
+Why it matters here: dnsmasq serves the LAN's DHCP and DNS. Since OpenWrt's 59fcabd (2026-12-14) it is configured once the interfaces are up, by one of the reloads that the interfaces and the DHCP probes bring after boot, and the next of them signals it. A router whose dnsmasq hangs there boots without DHCP and DNS on the LAN.
+
+What the patch does: ujail reads the word with `xread_byte()`, which tries again after a signal, as the handshakes around it already are read. `PKG_RELEASE` goes to 13.
+
+Verification log: 2026-12-24, ujail built for the cloud's x86-64. With the child's first mount held back and a SIGHUP sent meanwhile, both processes hang without the patch, in `wait4()` and `recvmsg()`, and a SIGTERM hangs them too; with it the program runs after the SIGHUP, and the jail ends after the SIGTERM. A SIGHUP at a random moment of the first 7 ms hung 5 of 250 jails without the patch and none of 250 with it. The failure it explains: build 51619270320, R6S `containers`, where no LAN client got a lease for the 180 s the test waits after a reboot. `tests/firmware/test_base_system.py` signals dnsmasq as it starts, on both boards.
+
 ## The packages series
 
 ### ksmbd-tools: shares on a disk that is not mounted

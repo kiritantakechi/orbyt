@@ -1,0 +1,68 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Fri, 25 Dec 2026 07:00:00 +0800
+Subject: [PATCH] procd: a signal during a jail's set-up does not stall it
+
+A jailed service that gets a signal while ujail still sets its jail up,
+as a reload sends right after a start, could hang there for good: its
+program never ran, and procd listed it as running. dnsmasq is reloaded
+several times while the interfaces come up after boot, and the LAN was
+then left without DHCP and DNS until something restarted it.
+
+Carry the procd patch that reads the child's first word again after a
+signal. It is meant for procd upstream.
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ package/system/procd/Makefile                 |  2 +-
+ ...-child-s-first-word-through-a-signal.patch | 27 +++++++++++++++++++
+ 2 files changed, 28 insertions(+), 1 deletion(-)
+ create mode 100644 package/system/procd/patches/107-jail-read-the-child-s-first-word-through-a-signal.patch
+
+diff --git a/package/system/procd/Makefile b/package/system/procd/Makefile
+index f94dc6e..6f24e98 100644
+--- a/package/system/procd/Makefile
++++ b/package/system/procd/Makefile
+@@ -8,7 +8,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=procd
+-PKG_RELEASE:=12
++PKG_RELEASE:=13
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/procd.git
+diff --git a/package/system/procd/patches/107-jail-read-the-child-s-first-word-through-a-signal.patch b/package/system/procd/patches/107-jail-read-the-child-s-first-word-through-a-signal.patch
+new file mode 100644
+index 0000000..2b0e2d5
+--- /dev/null
++++ b/package/system/procd/patches/107-jail-read-the-child-s-first-word-through-a-signal.patch
+@@ -0,0 +1,27 @@
++From: Takechi Kiritan <kiritantakechi@gmail.com>
++Date: Fri, 25 Dec 2026 07:00:00 +0800
++Subject: [PATCH] jail: read the child's first word through a signal
++
++ujail waits for the first word of its child in a plain read(). A signal
++that comes then, as the SIGHUP of a service's reload, interrupts it:
++ujail takes that for a child that has ended and waits for it to exit,
++while the child waits for ujail's answer. Neither goes on. The jailed
++program never starts, and procd lists the instance as running until
++something restarts it.
++
++Read it with xread_byte(), as the handshakes around it are read, which
++tries again after a signal.
++
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
++---
++--- a/jail/jail.c
+++++ b/jail/jail.c
++@@ -7855,7 +7855,7 @@ static void post_main(struct uloop_timeo
++ 			exec_ack_uloop.fd = exec_ack[0];
++ 			uloop_fd_add(&exec_ack_uloop, ULOOP_READ);
++ 		}
++-		if (read(pipes[0], sig_buf, 1) < 1) {
+++		if (xread_byte(pipes[0], sig_buf) < 1) {
++ 			child_status = 0;
++ 			if (waitpid(jail_process.pid, &child_status, 0) == jail_process.pid &&
++ 			    WIFSIGNALED(child_status))
