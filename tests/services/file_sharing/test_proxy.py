@@ -19,8 +19,11 @@ CAPABILITY = "services/file-sharing"
     "The router announced with its shares",
     "Announced beside the proxy's DNS listener",
 )
-def test_the_router_is_announced_beside_the_proxy(proxy: Online) -> None:
-    router, client = proxy.router, proxy.client()
+def test_the_router_is_announced_beside_the_proxy(
+    sharing: Online, proxy: Online
+) -> None:
+    del proxy  # started second
+    router, client = sharing.router, sharing.client()
     # The proxy's DNS listener takes 127.0.0.1:5353, mDNS's port, after
     # the announcer has taken its sockets, then the announcer takes them
     # again after the proxy.
