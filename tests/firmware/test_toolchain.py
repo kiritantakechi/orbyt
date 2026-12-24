@@ -142,7 +142,7 @@ def test_the_kernel_compiles_for_the_board(board: Board, manifest: Manifest) -> 
     "No relaxed floating-point semantics",
     "Check for relaxed floating point",
 )
-@pytest.mark.parametrize("key", ["cflags", "kernel_cflags"])
+@pytest.mark.parametrize("key", ["cflags", "package_cflags", "kernel_cflags"])
 def test_no_flag_relaxes_floating_point(key: str, manifest: Manifest) -> None:
     assert not RELAXING & set(getattr(manifest, key))
 

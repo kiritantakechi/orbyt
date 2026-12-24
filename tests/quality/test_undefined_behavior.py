@@ -121,11 +121,11 @@ def test_a_package_packed_again_keeps_its_warnings(tmp_path: Path) -> None:
 
 
 @spec(CAPABILITY, "No global masking of undefined behavior", "Check the shared flags")
-@pytest.mark.parametrize("key", ["cflags", "kernel_cflags"])
+@pytest.mark.parametrize("key", ["cflags", "package_cflags", "kernel_cflags"])
 def test_no_shared_flag_masks_undefined_behavior(key: str, manifest: Manifest) -> None:
-    # The flags every target package compiles with, and those the build
-    # adds to the kernel's own; a package's build may add such an option
-    # for itself.
+    # The flags every target package compiles with, those its own
+    # makefile sees of them, and those the build adds to the kernel's
+    # own; a package's build may add such an option for itself.
     assert not MASKING & set(getattr(manifest, key))
 
 
