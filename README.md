@@ -82,9 +82,9 @@ Every change passes `just check`, which runs the same checks locally and in CI; 
 
 ## Licence
 
-Orbyt's code is under two licences, by where it runs.
+Orbyt's code is under two licences, by the code it joins.
 
-- **The code that goes into the firmware** is under the GNU General Public License version 2 only ([LICENSES/GPL-2.0-only.txt](LICENSES/GPL-2.0-only.txt)): `files/`, `uboot/`, `config/` and `feed/`. Its device scripts load OpenWrt's shell libraries (`/lib/functions.sh`, `rc.common`, procd's) and its package Makefiles OpenWrt's make files, which OpenWrt licenses under the GPL version 2 only; code under the GPL version 3 cannot join them.
-- **Everything else**, the build and release scripts, the tests, the Nix files, the CI workflows, the specs and the documentation, is under the GNU General Public License version 3 only ([LICENSE](LICENSE)).
+- **The firmware's configuration, scripts and packages** are under the GNU General Public License version 2 only ([LICENSES/GPL-2.0-only.txt](LICENSES/GPL-2.0-only.txt)): `files/`, `uboot/`, `config/` and `feed/`. Its device scripts load OpenWrt's shell libraries (`/lib/functions.sh`, `rc.common`, procd's) and its package Makefiles OpenWrt's make files, which OpenWrt licenses under the GPL version 2 only; code under the GPL version 3 cannot join them.
+- **Everything else** is under the GNU General Public License version 3 only ([LICENSE](LICENSE)): the daemons in Rust (`crates/`), the build and release scripts, the tests, the Nix files, the CI workflows, the specs and the documentation. The daemons are programs of their own in the firmware, and the proxy's links ring, whose code from BoringSSL is under Apache-2.0 alone: it can join code under the GPL version 3, but not under version 2 only.
 
 Within `feed/`, the LuCI apps and theme (`feed/luci/`) are Apache-2.0 ([LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt)), as LuCI is, and the software of other authors that Orbyt packages (honk, doona, sing-box and its dashboard, einat, bpf-linker, the zsh plugins) keeps its own licence, which its package's `PKG_LICENSE` names. Each patch under `patches/` changes another project's code and is under that code's licence.

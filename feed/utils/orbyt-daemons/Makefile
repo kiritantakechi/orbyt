@@ -14,7 +14,7 @@ PKG_VERSION:=0.1.0
 PKG_RELEASE:=13
 
 PKG_MAINTAINER:=Takechi Kiritan <kiritantakechi@gmail.com>
-PKG_LICENSE:=GPL-2.0-only MIT
+PKG_LICENSE:=GPL-3.0-only GPL-2.0-only MIT
 
 PKG_BUILD_PARALLEL:=1
 # The workspace, which a change of rebuilds the daemons.

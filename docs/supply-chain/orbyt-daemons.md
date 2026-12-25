@@ -80,7 +80,7 @@ Every `unsafe` the binaries run is in dependencies; most of it is in system bind
 
 From each crate's `license` field, checked by cargo-deny against the allow-list below: MIT or Apache-2.0 or either (79), `Unlicense OR MIT` (aho-corasick, memchr), `Apache-2.0 OR ISC OR MIT` (rustls), ISC (rustls-webpki, untrusted), BSD-3-Clause (subtle), Zlib (slotmap), `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` (rustix, linux-raw-sys), `(MIT OR Apache-2.0) AND Unicode-3.0` (unicode-ident, build host only), and `Apache-2.0 AND ISC` (ring). xterm.js and addon-fit are MIT, and xterm.js's LICENSE is installed beside it. The packages install no notices for the crates, as no Rust package of OpenWrt's does.
 
-**ring's does not fit ours.** Its code from BoringSSL is under Apache-2.0 alone, which the FSF holds incompatible with version 2 of the GPL and compatible with version 3. `crates/Cargo.toml` and the package say `GPL-2.0-only`; the README puts `crates/` under `GPL-3.0-only`, with everything but the firmware's directories. All the others fit either.
+**All of them fit ours,** `GPL-3.0-only` (`crates/Cargo.toml`); the package's `PKG_LICENSE` also names the device scripts' `GPL-2.0-only` and xterm.js's MIT. ring's is why ours is not version 2: its code from BoringSSL is under Apache-2.0 alone, which the FSF holds incompatible with version 2 of the GPL and compatible with version 3.
 
 ## Conclusion
 
@@ -89,7 +89,6 @@ From each crate's `license` field, checked by cargo-deny against the allow-list 
 Conditions:
 1. **Build only from the lockfile:** keep `--locked` (`feed/devel/cargo.mk`), and change `Cargo.lock` only in a pull request that repeats the checks below.
 2. **Re-review on every lockfile change** (below).
-3. **One licence for `crates/`,** the maintainer's to choose: `GPL-3.0-only` as the README has it, or another that ring's allows, in `crates/Cargo.toml` and the package's `PKG_LICENSE` alike.
 
 ## Re-check on upgrade
 
