@@ -1,0 +1,65 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Fri, 25 Dec 2026 08:00:00 +0800
+Subject: [PATCH] firewall4: a stop leaves other programs' tables
+
+The firewall's init script stops with "fw4 flush", which deletes every
+table of nftables, while its start brings back fw4's alone, so that a
+stop and a start leave containers without their translation and any
+program that keeps a table without it until that is started again. A
+restart and a reload touch fw4's table only.
+
+Carry the firewall4 patch that stops with "fw4 stop". It is meant for
+firewall4 upstream.
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ package/network/config/firewall4/Makefile     |  2 +-
+ ...init-stop-with-fw4-s-own-table-alone.patch | 24 +++++++++++++++++++
+ 2 files changed, 25 insertions(+), 1 deletion(-)
+ create mode 100644 package/network/config/firewall4/patches/100-init-stop-with-fw4-s-own-table-alone.patch
+
+diff --git a/package/network/config/firewall4/Makefile b/package/network/config/firewall4/Makefile
+index 21b5ce1..da2494c 100644
+--- a/package/network/config/firewall4/Makefile
++++ b/package/network/config/firewall4/Makefile
+@@ -5,7 +5,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=firewall4
+-PKG_RELEASE:=1
++PKG_RELEASE:=2
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/firewall4.git
+diff --git a/package/network/config/firewall4/patches/100-init-stop-with-fw4-s-own-table-alone.patch b/package/network/config/firewall4/patches/100-init-stop-with-fw4-s-own-table-alone.patch
+new file mode 100644
+index 0000000..63dc617
+--- /dev/null
++++ b/package/network/config/firewall4/patches/100-init-stop-with-fw4-s-own-table-alone.patch
+@@ -0,0 +1,24 @@
++From: Takechi Kiritan <kiritantakechi@gmail.com>
++Date: Fri, 25 Dec 2026 08:00:00 +0800
++Subject: [PATCH] init: stop with fw4's own table alone
++
++The init script stops with "fw4 flush", which deletes every table of
++nftables, and starts with "fw4 start", which brings back fw4's alone.
++What other programs keep there, a container network's translation or a
++proxy's redirection, is gone until each of them is started again,
++although a restart or a reload of the firewall leaves it in place. Stop
++with "fw4 stop", which deletes the table that a start brings back.
++
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
++---
++--- a/root/etc/init.d/firewall
+++++ b/root/etc/init.d/firewall
++@@ -19,7 +19,7 @@ start_service() {
++ }
++ 
++ stop_service() {
++-	fw4 flush
+++	fw4 stop
++ }
++ 
++ reload_service() {
