@@ -14,4 +14,4 @@
 
 ## 3. Verification
 
-- [ ] 3.1 CI on the branch: every suite passes on both boards.
+- [x] 3.1 CI on the branch: every suite passes on both boards.
