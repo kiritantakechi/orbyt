@@ -44,12 +44,11 @@
           # `nix run .#sign-tools`
           sign-tools = import ./nix/sign-tools.nix { inherit pkgs; };
           # What the jobs that emulate take and no binary cache holds, the tests'
-          # patched QEMU and Pebble: CI builds it once per run and hands it to
-          # them (tooling-hygiene D3).
-          emulator = pkgs.linkFarmFromDrvs "orbyt-emulator" [
-            (import ./nix/qemu.nix { pkgs = unstable; })
-            (import ./nix/pebble.nix { inherit pkgs; })
-          ];
+          # patched QEMU and Pebble and their signing tools: CI builds it once per
+          # run and hands it to them (tooling-hygiene D3).
+          emulator =
+            pkgs.linkFarmFromDrvs "orbyt-emulator"
+              (import ./nix/test-tools.nix { inherit pkgs unstable; }).own;
         }
       );
 
