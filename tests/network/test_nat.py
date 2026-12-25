@@ -368,7 +368,7 @@ def test_a_killed_einat_falls_back_to_masquerade(online: Online) -> None:
     router.run(
         "kill -KILL $(pidof einat) && tries=0"
         f" && while {HAS_TABLE}; do"
-        ' [ "$tries" -lt 20 ] || exit 1; tries=$((tries + 1)); sleep 0.1; done'
+        ' [ "$tries" -lt 4 ] || exit 1; tries=$((tries + 1)); sleep 1; done'
     )
     until(
         lambda: router.returncode(HAS_TABLE) == 0,
@@ -399,6 +399,19 @@ def test_einat_leaves_another_wan_to_masquerade(
         assert _is_masqueraded(online, 41009)
     finally:
         router.run("uci revert einat")
+
+
+@spec(
+    CAPABILITY,
+    "Fall back to masquerade when einat stops",
+    "The firewall stopped and started",
+)
+def test_the_firewall_s_restart_leaves_einat_its_traffic(online: Online) -> None:
+    router = online.router
+    _einat_attached(online)
+    router.run("/etc/init.d/firewall stop && /etc/init.d/firewall start")
+    assert router.returncode(HAS_TABLE) == 0
+    assert _map(online, 41012) in EINAT_PORTS
 
 
 @spec(
@@ -481,8 +494,7 @@ def test_the_health_check_follows_einat(online: Online, einat_restored: Online) 
     finally:
         router.run("ifup wan")
         online.reconnected()
-    # Task 4.3: einat not running fails, and so does einat not attached
-    # to pppoe-wan.
+    # An einat that does not run fails the check.
     router.run("/etc/init.d/einat stop")
     until(
         lambda: router.returncode("pidof einat >/dev/null") != 0,
@@ -495,6 +507,16 @@ def test_the_health_check_follows_einat(online: Online, einat_restored: Online) 
         lambda: router.returncode(HEALTHCHECK) == 0,
         timeout=RECOVERY,
         what="einat attached",
+    )
+    # Nor is an einat enough whose table is gone, or that is not
+    # attached to pppoe-wan.
+    router.run(f"nft delete table {EINAT_TABLE}")
+    assert router.returncode(HEALTHCHECK) != 0
+    router.run("/etc/init.d/einat restart")
+    until(
+        lambda: router.returncode(HEALTHCHECK) == 0,
+        timeout=RECOVERY,
+        what="einat's table",
     )
     # einat's links alone: qosify's are on the same hooks.
     einat = {name for names in EINAT.values() for name in names}

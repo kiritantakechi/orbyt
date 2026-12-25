@@ -809,6 +809,18 @@ What the patch does: the ICMP error is the server's reply, REFUSED, to every que
 
 Verification log: 2026-12-24, in a network namespace, with stub servers on loopback, dnsmasq 2.93 with OpenWrt's patches built with and without this one, and with DNSSEC compiled in and out. A single query under `strict-order` with a dead server before a live one timed out before and takes 20 to 30 ms, dig's own start included; a dead server alone, two dead ones, and a last one that replies REFUSED timed out and give REFUSED. Without `strict-order` and with `all-servers`, a live server's answer comes as before, and dead ones alone give REFUSED. Of 400 names asked at once, each query that reached dnsmasq was answered within 20 ms, with 9 file descriptors open afterwards instead of 266. dnsmasq used no CPU time after any of them. The kernel there has no IPv6, whose ICMP error the kernel reports in the same way (`ECONNREFUSED`).
 
+### firewall4: a stop that leaves other programs' tables
+
+Patch: `patches/openwrt/0081-firewall4-a-stop-leaves-other-programs-tables.patch` (adds the firewall4 patch `package/network/config/firewall4/patches/100-init-stop-with-fw4-s-own-table-alone.patch`), for firewall4.
+
+Problem: the firewall's init script stops with `fw4 flush`, which deletes every table of nftables, and its start brings back fw4's alone. After a stop and a start, as from LuCI's Startup page, what other programs keep in nftables is gone until each of them starts again. A restart and a reload touch fw4's table alone.
+
+Why it matters here: einat's wrapper keeps the table that spares einat's traffic the masquerade, sing-box the ones that redirect the LAN's TCP to it, and netavark the containers' translation, each for as long as it runs. Without einat's, the LAN lost full cone while everything said it was up.
+
+What the patch does: the init script stops with `fw4 stop`, which deletes the table that a start brings back. `PKG_RELEASE` goes to 2.
+
+Verification log: 2026-12-24, `fw4` run in a network namespace that had a table of fw4's name, one of einat's and one of netavark's: `flush` left none, `stop` left the other two.
+
 ### kernel: conntrack's counts zeroed only once they are in the message
 
 Patch: `patches/openwrt/0082-kernel-lose-no-conntrack-counts-in-a-zeroing-dump.patch` (adds the kernel patch `target/linux/generic/pending-6.18/709-netfilter-ctnetlink-lose-no-counters-in-a-zeroing-dump.patch`), for netfilter's nf.git, carried by openwrt/openwrt until then.
