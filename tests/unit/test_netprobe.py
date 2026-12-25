@@ -17,7 +17,7 @@ import pytest
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox import pki
 from orbyt_tests.sandbox.net import Netns, ip
-from orbyt_tests.sandbox.netprobe import BULK_PORT, PORT
+from orbyt_tests.sandbox.netprobe import BULK_PORT, PORT, Seen
 from orbyt_tests.sandbox.netprobe.server import BIG
 from orbyt_tests.sandbox.netprobe.wire import BULK_BLOCK
 
@@ -211,7 +211,11 @@ def test_esp_is_answered_with_the_source(client: Netns, family: int) -> None:
     }
 
 
-def test_listen_receives_what_send_sends(pair: Pair) -> None:
+def _heard(pair: Pair, probe: str, *options: str) -> tuple[Seen, Seen]:
+    """Have the server send the client a datagram with ``probe``.
+
+    Return what the client heard and what the probe returned.
+    """
     command = (
         sys.executable,
         "-m",
@@ -229,11 +233,21 @@ def test_listen_receives_what_send_sends(pair: Pair) -> None:
             what="the listener",
             every=0.1,
         )
-        sent = pair.server.probe(
-            "send", CLIENT[0], "--port", "40001", "--payload", "ping"
-        )
-        seen = json.loads(listener.communicate(timeout=10)[0])
+        sent = pair.server.probe(probe, CLIENT[0], "--port", "40001", *options)
+        seen = cast("Seen", json.loads(listener.communicate(timeout=10)[0]))
+    return seen, sent
+
+
+def test_listen_receives_what_send_sends(pair: Pair) -> None:
+    seen, sent = _heard(pair, "send", "--payload", "ping")
     assert seen == {"address": SERVER[0], "port": sent["port"], "payload": "ping"}
+
+
+def test_flows_have_the_source_and_size_asked(pair: Pair) -> None:
+    once = ("--rate", "1", "--seconds", "1")
+    seen, _ = _heard(pair, "flows", *once, "--bind", SECOND[0], "--size", "100")
+    assert seen["address"] == SECOND[0]
+    assert len(str(seen["payload"])) == 100
 
 
 @pytest.mark.parametrize(("kind", "family"), [("A", 0), ("AAAA", 1)])

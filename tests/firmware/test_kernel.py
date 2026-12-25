@@ -21,11 +21,16 @@ if TYPE_CHECKING:
     from orbyt_tests.model.boards import Board
 
 CAPABILITY = "firmware/kernel"
+KERNEL_SOURCE = "BBRv3 and conntrack's counts are the only kernel source changes"
 PATCHES = REPO_DIR / "patches" / "openwrt"
 KERNEL_PATCH_DIR = re.compile(
     r"^target/linux/[^/]+/(patches|hack|pending|backport)-[0-9.]+/"
 )
-BBR3_PATCH = re.compile(r"^target/linux/generic/hack-[0-9.]+/960-bbr3-")
+# The BBRv3 set, and the fix of conntrack's counts.
+OWN_KERNEL_PATCH = re.compile(
+    r"^target/linux/generic/"
+    r"(hack-[0-9.]+/960-bbr3-|pending-[0-9.]+/709-netfilter-ctnetlink-)"
+)
 # The sources of BBRv1, as mainline has it, and of BBRv3, which the
 # BBRv3 set adds.
 BBR_SOURCE = "net/ipv4/tcp_bbr.c"
@@ -227,14 +232,14 @@ def _changed(*, nested: bool = False) -> set[str]:
     }
 
 
-@spec(CAPABILITY, "BBRv3 is the only kernel source change", "Audit kernel patches")
-def test_only_bbr3_patches_the_kernel() -> None:
+@spec(CAPABILITY, KERNEL_SOURCE, "Audit kernel patches")
+def test_only_bbr3_and_conntrack_s_fix_patch_the_kernel() -> None:
     kernel = {path for path in _changed() if KERNEL_PATCH_DIR.match(path)}
     assert kernel
-    assert {path for path in kernel if not BBR3_PATCH.match(path)} == set()
+    assert {path for path in kernel if not OWN_KERNEL_PATCH.match(path)} == set()
 
 
-@spec(CAPABILITY, "BBRv3 is the only kernel source change", "Audit BBRv1's source")
+@spec(CAPABILITY, KERNEL_SOURCE, "Audit BBRv1's source")
 def test_bbr_source_stays_mainline() -> None:
     kernel = _changed(nested=True)
     assert BBR3_SOURCE in kernel
