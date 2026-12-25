@@ -1,0 +1,49 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Fri, 25 Dec 2026 07:30:00 +0800
+Subject: [PATCH] acme-acmesh: keep the state of the last failed issuance
+
+The hook moves the state of an issuance that failed aside, to
+<domain>.failed-<time>, so that the next one starts afresh. Nothing
+removes these directories: a certificate that cannot be issued, for a
+name that is not delegated yet or a token that has expired, is tried
+every night and leaves one each time, in the directory that sysupgrade
+keeps.
+
+Remove the earlier ones before another is made. What a failure left is
+there to be looked at until the next.
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ net/acme-acmesh/Makefile      | 2 +-
+ net/acme-acmesh/files/hook.sh | 3 +++
+ 2 files changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/net/acme-acmesh/Makefile b/net/acme-acmesh/Makefile
+index 6e0341d..f6e17ab 100644
+--- a/net/acme-acmesh/Makefile
++++ b/net/acme-acmesh/Makefile
+@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=acme-acmesh
+ PKG_VERSION:=3.1.8
+-PKG_RELEASE:=3
++PKG_RELEASE:=4
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+ PKG_SOURCE_URL:=https://codeload.github.com/acmesh-official/acme.sh/tar.gz/$(PKG_VERSION)?
+diff --git a/net/acme-acmesh/files/hook.sh b/net/acme-acmesh/files/hook.sh
+index 0d71552..7b5209c 100644
+--- a/net/acme-acmesh/files/hook.sh
++++ b/net/acme-acmesh/files/hook.sh
+@@ -211,6 +211,9 @@ get)
+ 			mv "$domain_dir.staging" "$domain_dir"
+ 			log err "Staging certificate restored"
+ 		elif [ -d "$domain_dir" ]; then
++			# Every try that fails leaves its state: the last one's
++			# stays, to be looked at.
++			rm -rf "$domain_dir".failed-*
+ 			failed_dir="$domain_dir.failed-$(date +%s)"
+ 			mv "$domain_dir" "$failed_dir"
+ 			log err "State moved to $failed_dir"

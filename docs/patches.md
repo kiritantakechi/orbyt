@@ -1251,6 +1251,18 @@ What the patch does: it compares up to the separator after the port, with room f
 
 Verification log: 2026-12-24, both functions built for the host and run on a file of three leases each: TCP 4000 removed took TCP 40001 with it, and one pinhole all three; with the patch only the lease named goes.
 
+### acme-acmesh: the state of the last failed issuance alone kept
+
+Patch: `patches/packages/0063-acme-acmesh-keep-the-state-of-the-last-failed-issuan.patch`, for openwrt/packages.
+
+Problem: the hook moves the state of an issuance that failed aside, to `<domain>.failed-<time>`, so that the next one starts afresh. Nothing removes these directories.
+
+Why it matters here: cron asks for the certificate every night. One that cannot be issued, as while the name is not delegated yet or once the token has expired, left a directory a night in `/etc/acme`, on the boot disk, and every upgrade took them along.
+
+What the patch does: the earlier ones go before another is made, so what the last failure left is there to be looked at. `PKG_RELEASE` goes to 4.
+
+Verification log: 2026-12-24, the hook run three times under busybox with a client that fails: three directories without the patch, the last one with it.
+
 ## The luci series
 
 ### luci-base: the host tools built in the host build directory
