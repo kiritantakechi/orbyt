@@ -8,7 +8,7 @@ Kernel configuration comes from three sources, each responsible for one kind of 
 |---|---|---|
 | `CONFIG_KERNEL_*` in `config/kernel.seed` | Symbols for which upstream provides a `CONFIG_KERNEL_*` option (`Config-kernel.in`, `Config-build.in`): OpenWrt writes those after the other layers, so only the seed sets them | BTF, `BPF_EVENTS`, cgroup, the stack protector |
 | `config/kernel.config` | Symbols with no upstream `CONFIG_KERNEL_*` option | F2FS compression, QEMU virt drivers, netkit |
-| `patches/openwrt/` | Only BBRv3 modifies kernel source | `hack-6.18/960-bbr3-*` (patch 0061) |
+| `patches/openwrt/` | Kernel source: BBRv3, and conntrack's counts kept whole when they are read | `hack-6.18/960-bbr3-*` (patch 0061), `pending-6.18/709-netfilter-ctnetlink-*` (patch 0082) |
 
 `scripts/config.sh` links `config/kernel.config` to the tree's `env/kernel-config`. It is the last layer of `LINUX_KCONFIG_LIST` (`include/target.mk`), a mechanism upstream supports natively. After the build, `scripts/build.sh` checks it line by line: every line of the kernel config overlay must appear verbatim in the kernel's `.config`.
 

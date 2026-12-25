@@ -3,13 +3,14 @@
 What it has counted for each address, read the way LuCI's page reads
 it, the daemon as procd runs it, and a LAN client's transfers of a set
 size against the emulated internet: iperf3's for what the router
-forwards, netprobe's download for what the transparent proxy takes.
+forwards, netprobe's download for what the transparent proxy takes, and
+its flows for many connections at once.
 """
 
 import json
 import time
 from dataclasses import dataclass
-from ipaddress import ip_interface
+from ipaddress import ip_address, ip_interface
 from itertools import pairwise
 from typing import TYPE_CHECKING, cast
 
@@ -45,6 +46,12 @@ SIZE = 8 * 1024 * 1024
 HEADERS = 0.08
 # The largest share of a transfer's size that other traffic may come to.
 ELSE = 0.5
+# New connections a second, few enough that the emulated router loses no
+# packet, the payload of each one's datagram, and what its IP and UDP
+# headers add, by the version of IP.
+NEW_CONNECTIONS = 50
+DATAGRAM = 1000
+DATAGRAM_HEADERS = {4: 28, 6: 48}
 
 
 @dataclass(frozen=True, slots=True)
@@ -168,6 +175,23 @@ def download(client: Netns, target: str, source: str, *, size: int = SIZE) -> in
         timeout=TRANSFER_TIMEOUT,
     )
     return cast("int", seen["bytes"])
+
+
+def connect(client: Netns, target: str, source: str, *, connections: int) -> int:
+    """Open UDP ``connections`` from ``client`` to ``target``.
+
+    Each is one datagram from the client's address ``source``. Return
+    the bytes of their packets, headers included, as the router counts
+    them.
+    """
+    seconds = connections / NEW_CONNECTIONS
+    seen = client.probe(
+        *("flows", target, "--bind", source, "--size", str(DATAGRAM)),
+        *("--rate", str(NEW_CONNECTIONS), "--seconds", str(seconds)),
+        timeout=TRANSFER_TIMEOUT,
+    )
+    packet = DATAGRAM + DATAGRAM_HEADERS[ip_address(source).version]
+    return cast("int", seen["sent"]) * packet
 
 
 def wait_counted(

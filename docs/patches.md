@@ -773,6 +773,18 @@ What the patch does: ujail reads the word with `xread_byte()`, which tries again
 
 Verification log: 2026-12-24, ujail built for the cloud's x86-64. With the child's first mount held back and a SIGHUP sent meanwhile, both processes hang without the patch, in `wait4()` and `recvmsg()`, and a SIGTERM hangs them too; with it the program runs after the SIGHUP, and the jail ends after the SIGTERM. A SIGHUP at a random moment of the first 7 ms hung 5 of 250 jails without the patch and none of 250 with it. The failure it explains: build 51619270320, R6S `containers`, where no LAN client got a lease for the 180 s the test waits after a reboot. `tests/firmware/test_base_system.py` signals dnsmasq as it starts, on both boards.
 
+### kernel: conntrack's counts zeroed only once they are in the message
+
+Patch: `patches/openwrt/0082-kernel-lose-no-conntrack-counts-in-a-zeroing-dump.patch` (adds the kernel patch `target/linux/generic/pending-6.18/709-netfilter-ctnetlink-lose-no-counters-in-a-zeroing-dump.patch`), for netfilter's nf.git, carried by openwrt/openwrt until then.
+
+Problem: a dump of the connection table can zero each connection's counters as it returns them (`IPCTNL_MSG_CT_GET_CTRZERO`). ctnetlink zeroes them before it knows that they fit in the message it fills. Where they do not, or something after them does not, the connection's entry is taken back and dumped again in the next message, with counters that read zero by then: what they held is lost.
+
+Why it matters here: nlbwmon counts each LAN device's traffic with such a dump, every 30 s. The bytes of a connection whose entry meets a message's end are counted for no one, up to 30 s of a download. The larger the table, the more ends there are.
+
+What the patch does: the counters are zeroed only when those of both directions fit, and they come last in the entry, so that nothing after them can fail. An entry that does not fit is dumped in the next message with its counts whole. A reader finds the same attributes, the counters after the others.
+
+Verification log: 2026-12-25, Linux 6.18.68 built for user mode (`ARCH=um`), a table filled over loopback, read, and read again with zeroing into 16 KiB. With 200 to 820 new connections, half of them IPv6, 23 of 30 dumps lost the counts of one to five connections without the patch, and none of 30 with it; with 60 to 109 IPv4 ones, UDP and TCP, 36 of 98 without it and none of 98 with it. It is the likely cause of build 51687971048's failure, R4S `honk-services`, where a download of 1 MiB was not counted for its device in 120 s. `tests/services/traffic_accounting/test_counts.py` counts 800 connections at once, on both boards.
+
 ## The packages series
 
 ### ksmbd-tools: shares on a disk that is not mounted

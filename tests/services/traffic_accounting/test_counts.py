@@ -35,6 +35,10 @@ PAGE_DATA = (
 KEPT_DATABASE = re.compile(
     rf"^{accounting.DIRECTORY}/\d{{8}}\.db(\.gz)?$", re.MULTILINE
 )
+# How many connections go over each of IPv4 and IPv6. The kernel hands
+# the daemon this many in a dozen messages, and as the entries of the
+# two families differ in size, a message's end falls anywhere in one.
+CONNECTIONS = 400
 
 
 @pytest.fixture(scope="module")
@@ -83,6 +87,24 @@ def test_an_upload_is_counted(counted: Online) -> None:
     more = accounting.wait_counted(router, address, before, least=least)
     assert moved.holds(more.sent), (moved, more)
     assert more.received < moved.received * accounting.ELSE, (moved, more)
+
+
+@spec(
+    CAPABILITY,
+    "Each LAN device's forwarded traffic counted",
+    "Many connections at once",
+)
+def test_each_of_many_connections_is_counted(counted: Online) -> None:
+    router = counted.router
+    addresses = counted.addresses()
+    before = accounting.counts(router)
+    sent = [
+        accounting.connect(counted.client(), target, address, connections=CONNECTIONS)
+        for target, address in zip(DIRECT_TARGET, addresses, strict=True)
+    ]
+    # Every connection's datagram: one missing is one not counted.
+    for address, least in zip(addresses, sent, strict=True):
+        accounting.wait_counted(router, address, before, least=Count(sent=least))
 
 
 @spec(CAPABILITY, "Accounting resumes after its daemon ends", "The daemon killed")

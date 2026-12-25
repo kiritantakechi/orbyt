@@ -85,14 +85,22 @@ COMMANDS = (
     Command(
         "flows",
         lambda a: flows(
-            a.host, a.port, rate=a.rate, seconds=a.seconds, sources=a.sources
+            a.host,
+            a.port,
+            rate=a.rate,
+            seconds=a.seconds,
+            bind=a.bind,
+            sources=a.sources,
+            size=a.size,
         ),
         (
             HOST,
             OWN_PORT,
             ("--rate", {"type": float, "required": True}),
             ("--seconds", {"type": float, "required": True}),
+            BIND,
             ("--sources", {"type": int, "default": 0}),
+            ("--size", {"type": int, "default": 0}),
         ),
     ),
     Command(

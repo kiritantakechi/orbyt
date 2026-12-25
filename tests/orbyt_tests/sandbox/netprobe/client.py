@@ -132,32 +132,41 @@ def udp(host: str, port: int, *, source_port: int = 0, big: bool = False) -> See
     return _decode(data) | {"size": len(data), "from": source}
 
 
-def flows(
-    host: str, port: int, *, rate: float, seconds: float, sources: int = 0
+def flows(  # noqa: PLR0913 # a probe's options
+    host: str,
+    port: int,
+    *,
+    rate: float,
+    seconds: float,
+    bind: str = "",
+    sources: int = 0,
+    size: int = 0,
 ) -> Seen:
     """Start ``rate`` new UDP flows a second for ``seconds``.
 
-    Each flow is a datagram from a socket. Every flow starts on its
-    schedule, the flow after ``n`` of them ``n / rate`` seconds after
-    the first, and one that falls behind starts as soon as it can, so
-    their number is ``rate * seconds`` however busy the host. Each flow
-    has a fresh source port, or with ``sources`` one of that many in
-    turn, each time to the next destination port: every flow is still a
-    new five-tuple, and an endpoint-independent NAT maps no more than
-    ``sources`` ports.
+    Each flow is a datagram of at least ``size`` bytes from a socket at
+    the address ``bind``. Every flow starts on its schedule, the flow
+    after ``n`` of them ``n / rate`` seconds after the first, and one
+    that falls behind starts as soon as it can, so their number is
+    ``rate * seconds`` however busy the host. Each flow has a fresh
+    source port, or with ``sources`` one of that many in turn, each time
+    to the next destination port: every flow is still a new five-tuple,
+    and an endpoint-independent NAT maps no more than ``sources`` ports.
     """
     family = family_of(host)
+    payload = b"whoami".ljust(size)
     start = time.monotonic()
     count = round(rate * seconds)
     for sent in range(count):
         time.sleep(max(0.0, start + sent / rate - time.monotonic()))
         with socket.socket(family, socket.SOCK_DGRAM) as sock:
-            destination = port
+            source, destination = 0, port
             if sources:
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-                sock.bind(("", FLOW_SOURCE_BASE + sent % sources))
+                source = FLOW_SOURCE_BASE + sent % sources
                 destination = port + sent // sources
-            sock.sendto(b"whoami", (host, destination))
+            sock.bind((bind, source))
+            sock.sendto(payload, (host, destination))
     return {"sent": count}
 
 
