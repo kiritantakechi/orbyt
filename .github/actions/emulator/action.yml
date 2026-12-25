@@ -1,24 +1,17 @@
 # The tests' emulator, the patched QEMU and Pebble and the signing tools that no
-# binary cache holds (tooling-hygiene D3): the host stage packs it into the
-# actions cache under its key (`just emulator-key`, `just emulator-pack`), and
-# every job that emulates imports it from there into the Nix store before its dev
-# shell starts, which then neither builds them nor fetches their sources. Without
-# a cache of the key, the dev shell does both.
+# binary cache holds (tooling-hygiene D3): the host stage packs it into an
+# artifact of the run (`just emulator-pack`), and every job that emulates imports
+# it from there into the Nix store before its dev shell starts, which then
+# neither builds them nor fetches their sources.
 name: Emulator
-description: Import the run's emulator, which the host stage cached.
-inputs:
-  key:
-    description: The emulator's cache key, the host stage's output.
-    required: true
+description: Import the run's emulator, which the host stage packed.
 runs:
   using: composite
   steps:
-    - id: restore
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
-        key: ${{ inputs.key }}
+        name: emulator
         path: ${{ runner.temp }}/emulator
 
-    - if: steps.restore.outputs.cache-hit == 'true'
-      shell: bash
+    - shell: bash
       run: nix develop .#quality -c just emulator-unpack "$RUNNER_TEMP/emulator"

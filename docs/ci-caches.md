@@ -53,7 +53,7 @@ A new compiler leaves every target entry of the old one behind: left alone, each
 
 ## The emulator
 
-The emulator's QEMU and the tests' ACME server, Pebble, carry patches (`patches/qemu/`, `patches/pebble/`), so no binary cache has them. The host stage builds them once, as the flake's `emulator` package, when no cache holds it under its key, their inputs (`flake.lock` and the patches), and saves its store paths as a binary cache directory (`nix copy --to file://`); every job that emulates imports them without signatures, from this repository's own cache only, before its dev shell starts, which then builds nothing.
+The emulator's QEMU and the tests' ACME server, Pebble, carry patches (`patches/qemu/`, `patches/pebble/`), so no binary cache has them. The host stage builds them once, as the flake's `emulator` package, when no cache holds it under its key, their inputs (`flake.lock` and the patches), and saves its store paths as a binary cache directory (`nix copy --to file://`). Built or restored, that directory is also an artifact of the run, for the run's own jobs: the test jobs start hours after the host stage, when the quota may have evicted the cache. Every job that emulates imports the store paths without signatures, from its own run only, before its dev shell starts, which then builds nothing.
 
 ## The quota
 

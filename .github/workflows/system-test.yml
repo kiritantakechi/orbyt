@@ -19,10 +19,6 @@ on:
         description: The suites to run on each, a JSON list of names.
         type: string
         required: true
-      emulator:
-        description: The cache key of the tests' emulator.
-        type: string
-        required: true
       signed:
         description: Test the builds the sign job signed, with their own trust anchors.
         type: boolean
@@ -79,8 +75,6 @@ jobs:
           path: ${{ env.ORBYT_WORKDIR }}/signed
 
       - uses: ./.github/actions/emulator
-        with:
-          key: ${{ inputs.emulator }}
 
       - uses: ./.github/actions/uv-cache
 

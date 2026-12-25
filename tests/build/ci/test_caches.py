@@ -427,12 +427,20 @@ def test_main_s_run_alone_publishes_a_toolchain_it_attested(tmp_path: Path) -> N
 
 @spec(CAPABILITY, "The emulator built once per run", "A run's test jobs")
 def test_every_job_that_emulates_takes_the_run_s_emulator(tmp_path: Path) -> None:
+    jobs = all_jobs()
     packing = [
         name
-        for name, job in all_jobs().items()
+        for name, job in jobs.items()
         if any("just emulator-pack" in command for command in job.commands)
     ]
     assert packing == ["host/emulator"]
+    # Built or restored, the host stage's is an artifact of the run,
+    # which the import takes, and nothing evicts while the run goes on.
+    (handed,) = jobs["host/emulator"].using("actions/upload-artifact")
+    taken, unpacked = action_steps("emulator")
+    assert all("if" not in step for step in (handed, taken, unpacked))
+    assert taken["uses"].startswith("actions/download-artifact@")
+    assert taken["with"] == {key: handed["with"][key] for key in ("name", "path")}
     # The test environment's shell holds the emulator: a job imports the
     # run's before its first use of it.
     for run in ("build", "ubsan"):
@@ -455,14 +463,10 @@ def test_every_job_that_emulates_takes_the_run_s_emulator(tmp_path: Path) -> Non
             assert imports, name
             assert imports[0] < uses[0], name
         for caller in {name.partition("/")[0] for name in emulating}:
-            job = workflow.jobs[caller]
-            assert "host" in job.needs, caller
-            assert job.definition["with"]["emulator"] == (
-                "${{ needs.host.outputs.emulator }}"
-            )
+            assert "host" in workflow.jobs[caller].needs, caller
         assert {"firmware/firmware", "system-test/system-test"} <= emulating
     # The prune keeps the newest emulator of the run's ref, which the
-    # run's test jobs restore while it runs.
+    # next run's host stage restores.
     repository = Repository()
     repository.cache(MAIN, "toolchain-1")
     for build in ("old", "new"):
