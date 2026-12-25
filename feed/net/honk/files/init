@@ -10,12 +10,11 @@ STOP=01
 USE_PROCD=1
 
 # What every backend's service does is orbyt-proxy-backend.sh's; here is what is
-# honk's own. honk runs an entry written here around the configuration, in a
-# copy of the configuration's directory: honk resolves includes from the
-# entry's directory, so the configuration's own includes resolve as they do in
-# its directory. The entry routes the DNS of private addresses natively and
-# the router's lifelines direct, then includes the configuration and, last,
-# the firmware's settings, which honk takes over the configuration's: the
+# honk's own. honk runs an entry written here around a copy of the
+# configuration, all in one directory, as honk includes nothing from outside
+# the entry's. The entry routes the DNS of private addresses natively and the
+# router's lifelines direct, then includes the configuration and, last, the
+# firmware's settings, which honk takes over the configuration's: the
 # interfaces to bind, the data directory, honk's DNS listener and the native
 # API's token mode. Its data directory holds its state database and geodata.
 BACKEND=honk
@@ -30,9 +29,9 @@ CONFIG=/etc/honk/config.dae
 ENTRY=orbyt-entry.dae
 SETTINGS=orbyt-settings.dae
 
-# write_entry <configuration file>: the entry that includes the file.
+# write_entry: the entry that includes the configuration and the settings.
 write_entry() {
-	echo "# Written by /etc/init.d/honk; edit $1 instead."
+	echo "# Written by /etc/init.d/honk around the proxy's model, as orbyt-proxy renders it."
 	# Rules match in order, the entry's first. DNS to a private address stays
 	# native: dnsmasq answers the LAN and the VPNs' devices, and podman's
 	# resolver its containers (honk-datapath D4). The router's lifelines go
@@ -49,7 +48,7 @@ write_entry() {
 	printf '}\n'
 	# honk merges the included files in order, and takes a setting from the last
 	# that has it.
-	printf 'include {\n\t%s\n\t%s\n}\n' "${1##*/}" "${SETTINGS}"
+	printf 'include {\n\t%s\n\t%s\n}\n' "${CONFIG##*/}" "${SETTINGS}"
 }
 
 # write_settings <data directory>: the firmware's settings.
@@ -78,19 +77,12 @@ write_settings() {
 }
 
 # write_run <configuration file> <directory> <data directory>: make
-# <directory>, a copy of the file's directory with the firmware's entry and
-# settings in it.
+# <directory>, a copy of the file with the firmware's entry and settings.
 write_run() {
 	# honk refuses configuration files others can read.
 	umask 077
-	mkdir "$2" && cp -R "${1%/*}/." "$2/" || return 1
-	for name in "${ENTRY}" "${SETTINGS}"; do
-		if [ -e "$2/${name}" ]; then
-			echo "${1%/*}/${name}: the name is the firmware's; rename the file" >&2
-			return 1
-		fi
-	done
-	write_entry "$1" >"$2/${ENTRY}" && write_settings "$3" >"$2/${SETTINGS}"
+	mkdir "$2" && cp "$1" "$2/${CONFIG##*/}" &&
+		write_entry >"$2/${ENTRY}" && write_settings "$3" >"$2/${SETTINGS}"
 }
 
 # check_run <directory>: honk's check of the directory's entry.
