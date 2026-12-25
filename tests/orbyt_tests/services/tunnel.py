@@ -36,6 +36,10 @@ TOKEN_VARIABLE = "TUNNEL_TOKEN"  # noqa: S105 # the variable's name
 # The connector under emulation: its start, the edge's names looked up,
 # the first dial.
 DIAL_TIMEOUT = 120
+# As it starts, the connector also checks how the edge can be reached,
+# beside its first dial: by QUIC, which looks like the dial, and by TLS,
+# where it asks for this name.
+CHECKED_NAME = "probe.cftunnel.com"
 STOP_TIMEOUT = 30
 # The domain of the edge's names, and the router's dnsmasq told to
 # answer it itself, with nothing: no name under it resolves.
@@ -145,7 +149,7 @@ class Tunnel:
     online: Online
     root: Path
     preset: Preset
-    # The edge's contacts once the tunnel was configured.
+    # The dials of the edge once the tunnel was configured.
     dialed: tuple[Contact, ...]
 
     @property
@@ -154,16 +158,16 @@ class Tunnel:
         return self.online.router
 
     def dials(self, peer: str | None = None) -> list[Contact]:
-        """Return the edge's contacts from ``peer``, or from the WAN."""
+        """Return the dials of ``peer``, or of the WAN, at the edge."""
         source = self.online.wan_address if peer is None else peer
         return [
             contact
             for contact in cloudflare_edge.contacts(self.root)
-            if contact.peer == source
+            if contact.peer == source and contact.server_name != CHECKED_NAME
         ]
 
     def wait_dialed(self) -> None:
-        """Wait until the edge has a contact from the WAN's address."""
+        """Wait until the edge is dialed from the WAN's address."""
         until(
             self.dials,
             timeout=DIAL_TIMEOUT,
