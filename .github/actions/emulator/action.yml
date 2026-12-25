@@ -1,8 +1,9 @@
-# The tests' emulator, the patched QEMU and Pebble that no binary cache holds
-# (tooling-hygiene D3): the host stage packs it into the actions cache under its
-# key (`just emulator-key`, `just emulator-pack`), and every job that emulates
-# imports it from there into the Nix store before its dev shell starts, which
-# then builds neither. Without a cache of the key, the dev shell builds them.
+# The tests' emulator, the patched QEMU and Pebble and the signing tools that no
+# binary cache holds (tooling-hygiene D3): the host stage packs it into the
+# actions cache under its key (`just emulator-key`, `just emulator-pack`), and
+# every job that emulates imports it from there into the Nix store before its dev
+# shell starts, which then neither builds them nor fetches their sources. Without
+# a cache of the key, the dev shell does both.
 name: Emulator
 description: Import the run's emulator, which the host stage cached.
 inputs:

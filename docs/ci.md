@@ -30,7 +30,7 @@ A pull request's run ends at `system-test` and reports `upgrade-drill`; what com
 | Job | What it does |
 |---|---|
 | `supersede` | On main and `bump/*`, cancels the branch's older runs that are still going or wait for an approval, but for one that is publishing (`just runs-cancel`) |
-| `host` (`host.yml`) | What every board's jobs share, in three jobs. `plan` lists the boards (`just boards`) and the suites (`just suites`). `emulator` builds the patched QEMU and Pebble when no cache holds them. `toolchain` builds the host tools and every board-neutral toolchain, the cross toolchain, Rust's and Go's (`just toolchain-build`), when neither the cache nor the registry holds them ([ci-caches.md](ci-caches.md)) |
+| `host` (`host.yml`) | What every board's jobs share, in three jobs. `plan` lists the boards (`just boards`) and the suites (`just suites`). `emulator` builds the patched QEMU and Pebble and the tests' signing tools when no cache holds them. `toolchain` builds the host tools and every board-neutral toolchain, the cross toolchain, Rust's and Go's (`just toolchain-build`), when neither the cache nor the registry holds them ([ci-caches.md](ci-caches.md)) |
 | `toolchain-publish` | On main, attests a toolchain the registry lacks and publishes it. The one job that may write to the registry; it builds nothing |
 | `firmware` (`firmware.yml`) | Per board: builds the board's target code on the host stage's toolchain, failing if it compiled any part of one; audits the image's packages against what the datapath and the services leave in and out (`just image-audit`); runs the tests that read the build tree, which only this job has. It hands on the board's unsigned artifacts and the `manifest.json` that lists them; a failed build ends with the last 50 lines of each failed package's log and uploads every log |
 | `caches` | After the firmware jobs, prunes the ref's caches, and on main those of merged or deleted branches (`just cache-prune`) |
@@ -67,7 +67,7 @@ The steps that several jobs take are actions of this repository, in `.github/act
 - `nix` installs Nix, and prepares a runner that builds or emulates first (`scripts/runner-prepare.sh`). It runs `cachix/install-nix-action` at a commit, which names the release of Nix and the SHA-256 of its installer and checks it, so the signing job, like every build, gets a known Nix (release-chain-hardening D1).
 - `toolchain` takes the toolchain's archive from the cache, or from the registry when the cache lost it.
 - `build-caches` restores a stage's downloads and compiler cache before a build, and saves them after it.
-- `emulator` imports the run's QEMU and Pebble into the Nix store.
+- `emulator` imports the run's QEMU, Pebble and signing tools into the Nix store.
 - `uv-cache` keeps the tests' Python environment, one cache per lock.
 
 The jobs that build enter the dev shell `.#build`, which holds the build environment alone; those that emulate enter the default one, with the test environment too; the others, `.#quality`.

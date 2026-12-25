@@ -58,9 +58,9 @@ jobs:
           suites=$(nix develop .#quality -c just suites)
           printf '%s\n' "boards=$boards" "suites=$suites" >> "$GITHUB_OUTPUT"
 
-  # The patched QEMU and Pebble, which no binary cache holds: built here when
-  # their inputs changed, and taken by every job that emulates, which then
-  # builds neither (tooling-hygiene D3).
+  # The patched QEMU and Pebble and the tests' signing tools, which no binary
+  # cache holds: built here when their inputs changed, and taken by every job
+  # that emulates, which then builds none of them (tooling-hygiene D3).
   emulator:
     name: emulator
     runs-on: ubuntu-26.04

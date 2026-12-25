@@ -8,6 +8,7 @@ against a stand-in gh and oras (orbyt_tests.model.github).
 
 import hashlib
 import os
+import re
 import shutil
 from typing import TYPE_CHECKING
 
@@ -471,3 +472,36 @@ def test_every_job_that_emulates_takes_the_run_s_emulator(tmp_path: Path) -> Non
     )
     assert result.returncode == 0, result.stderr
     assert sorted(key for _, key in left) == ["emulator-new", "toolchain-1"]
+
+
+@spec(
+    CAPABILITY,
+    "The emulator built once per run",
+    "A tool that no binary cache holds",
+)
+def test_the_emulator_brings_every_tool_built_here() -> None:
+    files = {
+        path.stem: path.read_text(encoding="utf-8")
+        for path in (REPO_DIR / "nix").glob("*.nix")
+    }
+
+    def imported(text: str) -> set[str]:
+        return set(re.findall(r"import \./([\w-]+)\.nix", text))
+
+    # A package of nixpkgs changed, or one of a source of its own.
+    built = {
+        name
+        for name, text in files.items()
+        if re.search(r"\b(?:overrideAttrs|mkDerivation)\b", text)
+    }
+    own = re.search(
+        r"^  own = \[\n.*?^  \];$", files["test-tools"], re.MULTILINE | re.DOTALL
+    )
+    assert own is not None
+    packed = imported(own[0])
+    assert "qemu" in packed
+    # The quality shell, which every job enters, builds its own tools.
+    in_every_shell = imported(files["quality-tools"])
+    assert built & imported(files["test-tools"]) == packed | (built & in_every_shell)
+    flake = (REPO_DIR / "flake.nix").read_text(encoding="utf-8")
+    assert "(import ./nix/test-tools.nix { inherit pkgs unstable; }).own;" in flake

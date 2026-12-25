@@ -27,7 +27,7 @@ in
 
   orbyt-test-fhs = fhs {
     kind = "test";
-    packages = import ./test-tools.nix { inherit pkgs unstable; };
+    inherit (import ./test-tools.nix { inherit pkgs unstable; }) packages;
     # The browser's fonts (general-tests D5). The host's fontconfig looks in the
     # FHS's /usr, which holds none, and Chromium aborts on the first text it
     # finds no font for. DejaVu Sans Mono has Menlo's metrics: a page's monospace
