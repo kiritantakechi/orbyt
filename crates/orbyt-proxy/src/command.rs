@@ -30,9 +30,8 @@ const USER_AGENT: &str = concat!("orbyt-proxy/", env!("CARGO_PKG_VERSION"));
 const SELECTION: &str = "orbyt-proxy.proxy.backend";
 /// The lock fetch, update and use take, so that one runs at a time
 /// (proxy-page D4): the page's, cron's and a push's. A backend's service
-/// renders without it, as it does while one of them runs; the rendering's
-/// write takes its turn on its directory all the same
-/// ([`output::write_checked`]).
+/// renders without it, as it does while one of them runs: two renderings may
+/// be written at one time ([`output::write_checked`]).
 const LOCK: &str = "/var/lock/orbyt-proxy";
 
 /// Why a command failed.

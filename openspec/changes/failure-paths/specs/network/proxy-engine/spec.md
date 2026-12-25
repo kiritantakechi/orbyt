@@ -96,6 +96,17 @@ One backend, sing-box or honk, SHALL run the proxy at a time: the router's selec
 - **WHEN** the selected backend runs, the other starts at boot, as a switch cut short leaves it, and the engine switches to the selected one
 - **THEN** the other no longer starts at boot, and the selected one's process runs on, enabled
 
+### Requirement: One run of the engine at a time
+The engine's runs that fetch or switch SHALL run one at a time, each waiting for the one before, and the backend's service SHALL start and reload whatever the engine does meanwhile. While one runs, or the backend's service starts, stops or restarts, the proxy's page SHALL show the proxy busy and refuse to start, stop, restart, update or switch it, saying why; its start at boot SHALL stay open.
+
+#### Scenario: An operation while another runs
+- **WHEN** an update of the engine waits for the lock another run holds, and the page is asked to start, stop, restart, update and switch
+- **THEN** the page shows the proxy busy and refuses each, and once the lock is let go the waiting update runs and the page is no longer busy
+
+#### Scenario: A reload while an update runs
+- **WHEN** the model has changed, and the backend's service reloads while an update has the backend check the new configuration
+- **THEN** both end, the backend runs with the new configuration, which is all they leave in its place, and the proxied traffic goes through the proxy node
+
 ## ADDED Requirements
 
 ### Requirement: A fetch ends within a minute

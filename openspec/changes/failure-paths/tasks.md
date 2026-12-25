@@ -37,7 +37,8 @@
 - [x] 3.5 sing-box: a group's idle time not below its interval, a resolver for a DNS server given by its name, the package's empty rule-set as each remote one's start.
 - [x] 3.6 The model's check refuses what one of the backends would, by its key.
 - [x] 3.7 The switch hands over to a state, from whichever backends are on; an update has the service reload every time.
-- [x] 3.8 `docs/ops.md`: what each backend leaves out, `[dns] prefer`, a fetch and a switch; `docs/patches.md`.
+- [x] 3.8 No lock between two renderings: a temporary file for each, a killed run's removed by the next; honk's directory made of its configuration alone.
+- [x] 3.9 `docs/ops.md`: what each backend leaves out, `[dns] prefer`, a fetch and a switch; `docs/patches.md`.
 
   Verify: `cargo test`, `cargo clippy --all-targets` and `cargo fmt --check` in `crates/`; `just check`, `just unit-test`; on x86_64, the corpus passes sing-box 1.14.11's check and that of honk 0.1.0-beta.8 with its patches; in CI, `tests/build/test_upstream_pinning.py` and `tests/network/proxy_engine` with each backend.
 
