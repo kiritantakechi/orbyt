@@ -1,0 +1,81 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Fri, 25 Dec 2026 14:00:00 +0800
+Subject: [PATCH] procd: announce data that a restarted instance drops
+
+A service's instance may carry data for others, such as the firewall
+rules it needs, and procd announces when they change. It does not when
+the instance restarts with the change: rules that the service no longer
+has stay in the firewall until something else reloads it.
+
+Carry the patch that announces them in every case. It is meant for
+procd.
+
+Covered by tests/network/test_nat.py: "Inbound packet to a mapped port".
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ package/system/procd/Makefile                 |  2 +-
+ ...data-that-a-restarted-instance-drops.patch | 39 +++++++++++++++++++
+ 2 files changed, 40 insertions(+), 1 deletion(-)
+ create mode 100644 package/system/procd/patches/108-instance-announce-data-that-a-restarted-instance-drops.patch
+
+diff --git a/package/system/procd/Makefile b/package/system/procd/Makefile
+index b0792c9..e2b7a0c 100644
+--- a/package/system/procd/Makefile
++++ b/package/system/procd/Makefile
+@@ -8,7 +8,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=procd
+-PKG_RELEASE:=14
++PKG_RELEASE:=15
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/procd.git
+diff --git a/package/system/procd/patches/108-instance-announce-data-that-a-restarted-instance-drops.patch b/package/system/procd/patches/108-instance-announce-data-that-a-restarted-instance-drops.patch
+new file mode 100644
+index 0000000..af7e4ad
+--- /dev/null
++++ b/package/system/procd/patches/108-instance-announce-data-that-a-restarted-instance-drops.patch
+@@ -0,0 +1,39 @@
++From: Takechi Kiritan <kiritantakechi@gmail.com>
++Date: Fri, 25 Dec 2026 14:00:00 +0800
++Subject: [PATCH] instance: announce data that a restarted instance drops
++
++procd announces an instance's data when the instance is parsed and when
++it is freed, and an update announces the data that it changes, but only
++if the instance runs on. One that restarts for the change, or that is
++started again while it still stops, takes the new data without a word on
++the old: the firewall rules a service had, and no longer has, stay until
++something else reloads the firewall.
++
++Announce changed data whatever becomes of the process.
++
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
++---
++--- a/service/instance.c
+++++ b/service/instance.c
++@@ -2449,16 +2449,17 @@ instance_update(struct service_instance
++ 	if (in_new->notify_fd > -1)
++ 		instance_notify_set(in, &in_new->notify_fd);
++ 
+++	if (!blobmsg_list_equal(&in->data, &in_new->data)) {
+++		service_data_trigger(&in->data);
+++		service_data_trigger(&in_new->data);
+++	}
+++
++ 	if (!running || stopping) {
++ 		instance_config_move(in, in_new);
++ 		instance_start(in);
++ 	} else {
++ 		if (changed)
++ 			instance_restart(in, in_new->valid);
++-		else if (!blobmsg_list_equal(&in->data, &in_new->data)) {
++-			service_data_trigger(&in->data);
++-			service_data_trigger(&in_new->data);
++-		}
++ 		instance_config_move(in, in_new);
++ 		/* restart happens in the child callback handler */
++ 	}
