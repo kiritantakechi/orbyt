@@ -19,10 +19,6 @@ on:
         description: The cache key of the toolchain's archive.
         type: string
         required: true
-      emulator:
-        description: The cache key of the tests' emulator.
-        type: string
-        required: true
 
 permissions:
   contents: read
@@ -94,8 +90,6 @@ jobs:
         run: nix develop .#build -c just image-audit "$ORBYT_WORKDIR"/out/"$ORBYT_BOARD"/ci/targets/*-factory.img.gz
 
       - uses: ./.github/actions/emulator
-        with:
-          key: ${{ inputs.emulator }}
 
       - uses: ./.github/actions/uv-cache
 

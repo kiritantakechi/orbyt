@@ -19,9 +19,6 @@ on:
       suites:
         description: The system test suites, a JSON list of names (tests/suites.toml).
         value: ${{ jobs.plan.outputs.suites }}
-      emulator:
-        description: The cache key of the tests' emulator.
-        value: ${{ jobs.emulator.outputs.key }}
       toolchain:
         description: The cache key of the toolchain's archive.
         value: ${{ jobs.toolchain.outputs.key }}
@@ -59,14 +56,14 @@ jobs:
           printf '%s\n' "boards=$boards" "suites=$suites" >> "$GITHUB_OUTPUT"
 
   # The patched QEMU and Pebble and the tests' signing tools, which no binary
-  # cache holds: built here when their inputs changed, and taken by every job
-  # that emulates, which then builds none of them (tooling-hygiene D3).
+  # cache holds: built here when their inputs changed, and handed to every job
+  # that emulates, which then builds none of them (tooling-hygiene D3). The
+  # cache carries them from run to run; the run's own jobs, which start hours
+  # later, take them from its artifact, which nothing evicts.
   emulator:
     name: emulator
     runs-on: ubuntu-26.04
     timeout-minutes: 60
-    outputs:
-      key: ${{ steps.key.outputs.key }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -84,7 +81,6 @@ jobs:
         with:
           key: ${{ steps.key.outputs.key }}
           path: ${{ runner.temp }}/emulator
-          lookup-only: true
 
       - name: Build emulator
         if: steps.cache.outputs.cache-hit != 'true'
@@ -96,6 +92,15 @@ jobs:
         with:
           key: ${{ steps.key.outputs.key }}
           path: ${{ runner.temp }}/emulator
+
+      - name: Emulator of the run
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: emulator
+          path: ${{ runner.temp }}/emulator
+          if-no-files-found: error
+          # Nix's archives are compressed already.
+          compression-level: 0
 
   # Cached by the inputs that affect it, and kept in the registry by main's
   # runs (toolchain-registry D1): built only when neither holds it.

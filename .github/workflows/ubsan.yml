@@ -44,7 +44,6 @@ jobs:
       profile: ubsan
       boards: ${{ needs.host.outputs.boards }}
       toolchain: ${{ needs.host.outputs.toolchain }}
-      emulator: ${{ needs.host.outputs.emulator }}
 
   system-test:
     needs: [host, firmware]
@@ -54,4 +53,3 @@ jobs:
       boards: ${{ needs.host.outputs.boards }}
       suites: ${{ needs.host.outputs.suites }}
       reversed: true
-      emulator: ${{ needs.host.outputs.emulator }}

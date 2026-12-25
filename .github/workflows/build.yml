@@ -147,7 +147,6 @@ jobs:
       profile: ci
       boards: ${{ needs.host.outputs.boards }}
       toolchain: ${{ needs.host.outputs.toolchain }}
-      emulator: ${{ needs.host.outputs.emulator }}
 
   # Every run saves a compiler cache per board, holding what its build used, and,
   # whenever their inputs change, a download cache, a toolchain, an emulator and
@@ -182,7 +181,6 @@ jobs:
       profile: ci
       boards: ${{ needs.host.outputs.boards }}
       suites: ${{ needs.host.outputs.suites }}
-      emulator: ${{ needs.host.outputs.emulator }}
 
   # The keys exist only in the release-signing environment, whose reviewers
   # approve every run; this job runs nothing but the pinned signing tools on
@@ -247,7 +245,6 @@ jobs:
       profile: ci
       boards: ${{ needs.host.outputs.boards }}
       suites: '["drill"]'
-      emulator: ${{ needs.host.outputs.emulator }}
       signed: true
 
   # The check main's rules require (board-model D9): one job, as a matrix would
