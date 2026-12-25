@@ -59,6 +59,11 @@ pytestmark = EACH_BACKEND
 CAPABILITY = "network/proxy-engine"
 # The engine's hourly update.
 HOURLY_UPDATE = f"17 * * * * {PROXY_ENGINE} --syslog update"
+# What the backend runs with, its checksums: the directory its service
+# makes. The lock procd's part of an init script takes for each of its
+# commands.
+RUNNING_FILES = f"find /var/run/{BACKEND.name} -type f -exec sha256sum {{}} + | sort"
+SERVICE_LOCK = f"/var/lock/procd_{BACKEND.name}.lock"
 # A key the model does not know, in its table of general settings; a
 # model that routes to a group it does not declare.
 UNKNOWN_KEY = "lan_interface"
@@ -157,16 +162,14 @@ def test_a_subscription_is_fetched_once_an_interval(subscribed: Online) -> None:
 )
 def test_an_update_hands_over_what_was_rendered(proxy_restored: Online) -> None:
     router = proxy_restored.router
-    # The directory the backend reads, which its service makes.
-    files = f"find /var/run/{BACKEND.name} -type f -exec sha256sum {{}} + | sort"
-    running = router.run(files)
+    running = router.run(RUNNING_FILES)
     router.run(
         f"umask 077 && printf %s {shlex.quote(CHANGED_MODEL)} >{PROXY_MODEL_FILE}"
         f" && {PROXY_ENGINE} render"
     )
-    assert router.run(files) == running
+    assert router.run(RUNNING_FILES) == running
     said = proxy_update(router)
-    assert router.run(files) != running, said
+    assert router.run(RUNNING_FILES) != running, said
 
 
 @spec(CAPABILITY, "A failed fetch keeps the last good copy", "A subscription gone")
@@ -287,6 +290,29 @@ def test_a_model_that_does_not_render_leaves_the_last(proxy_restored: Online) ->
     assert router.has_logged("the proxy's model does not render", by=BACKEND.name)
     assert router.has_logged(f'"{MISSING_GROUP}" is no group', by="orbyt-proxy")
     assert online.client().probe("tcp", PROXIED_TARGET[0])["address"] == PROXY[0]
+
+
+@spec(CAPABILITY, "One run of the engine at a time", "A reload while an update runs")
+def test_a_reload_goes_on_during_an_update(proxy_restored: Online) -> None:
+    online = proxy_restored
+    router = online.router
+    running = router.run(RUNNING_FILES)
+    router.run(
+        f"umask 077 && printf %s {shlex.quote(CHANGED_MODEL)} >{PROXY_MODEL_FILE}"
+    )
+    # The service is locked from before the update's check of the new
+    # configuration to the end of the reload, which inherits the lock.
+    said = router.run(
+        f"exec 1000>{SERVICE_LOCK} && flock 1000 || exit"
+        f"; {PROXY_ENGINE} update 2>&1 1000>&- &"
+        f" until pgrep -f '{BACKEND.service} check [/]' >/dev/null; do sleep 1; done"
+        f"; {BACKEND.service} reload 2>&1 && exec 1000>&- && wait $!",
+        timeout=PROXY_TIMEOUT,
+    )
+    assert router.run(RUNNING_FILES) != running, said
+    directory, _, name = BACKEND.rendered.rpartition("/")
+    assert router.run(f"ls -A {directory}") == name, said
+    wait_proxied(online)
 
 
 @spec(CAPABILITY, "One backend at a time", "Switch the backend")

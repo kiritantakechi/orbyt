@@ -1,12 +1,16 @@
 //! Files written whole or not at all, readable by root alone: a temporary
-//! file beside the target, renamed over it. Writes into one directory take
-//! turns, as cron's update and a service's render may come together.
+//! file beside the target, renamed over it. Writes do not wait for one
+//! another, as cron's update and a service's render may come together
+//! (failure-paths D7): each has a temporary file of its own, and the one
+//! renamed last stands.
 
 use std::{
-    fs::{self, DirBuilder, File, OpenOptions},
+    fs::{self, DirBuilder, OpenOptions},
     io::{self, Write as _},
     os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _},
-    path::Path,
+    path::{Path, PathBuf},
+    process,
+    sync::atomic::{AtomicU32, Ordering},
 };
 
 /// Writes `contents` to `path` unless it holds them already, and says
@@ -23,9 +27,9 @@ pub(crate) fn write_if_changed(path: &Path, contents: &[u8]) -> io::Result<bool>
 /// Writes `contents` to `path` as [`write_if_changed`] does, once `check`
 /// has passed the new file, in its temporary place beside `path`.
 ///
-/// The write holds the directory's lock from the comparison to the rename:
-/// a second write into it waits, then compares with what the first wrote,
-/// and the temporary file is never another's.
+/// No lock is held meanwhile: a check that runs the backend's init script
+/// waits for procd's lock on the service, which a reload holds while it
+/// renders.
 ///
 /// # Errors
 ///
@@ -39,42 +43,73 @@ pub(crate) fn write_checked(
         .parent()
         .filter(|directory| !directory.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
+    let name = path
+        .file_name()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "a path with no file name"))?;
+    let prefix = format!(".{}.new.", name.to_string_lossy());
     DirBuilder::new()
         .recursive(true)
         .mode(0o700)
         .create(directory)?;
-    let turn = File::open(directory)?;
-    turn.lock()?;
+    remove_abandoned(directory, &prefix)?;
     if fs::read(path).is_ok_and(|current| current == contents) {
         return Ok(false);
     }
-    let name = path
-        .file_name()
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "a path with no file name"))?;
-    let mut temporary = name.to_owned();
-    temporary.push(".new");
-    let temporary = directory.join(format!(".{}", temporary.to_string_lossy()));
-    let written = OpenOptions::new()
+    let temporary = Temporary::new(directory, &prefix);
+    let mut file = OpenOptions::new()
         .write(true)
-        .create(true)
-        .truncate(true)
+        .create_new(true)
         .mode(0o600)
-        .open(&temporary)
-        .and_then(|mut file| {
-            file.write_all(contents)?;
-            file.sync_all()
-        })
-        .and_then(|()| check(&temporary))
-        .and_then(|()| fs::rename(&temporary, path));
-    if written.is_err() {
-        let _ = fs::remove_file(&temporary);
+        .open(&temporary.0)?;
+    file.write_all(contents)?;
+    file.sync_all()?;
+    check(&temporary.0)?;
+    fs::rename(&temporary.0, path)?;
+    Ok(true)
+}
+
+/// The path of a write's temporary file, which goes with this unless it has
+/// been renamed.
+#[derive(Debug)]
+struct Temporary(PathBuf);
+
+impl Temporary {
+    /// A path in `directory` that no other write has: `prefix`, then the
+    /// process's ID and the number of its write.
+    fn new(directory: &Path, prefix: &str) -> Self {
+        static WRITES: AtomicU32 = AtomicU32::new(0);
+        let write = WRITES.fetch_add(1, Ordering::Relaxed);
+        Self(directory.join(format!("{prefix}{}.{write}", process::id())))
     }
-    written.map(|()| true)
+}
+
+impl Drop for Temporary {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+/// Removes the temporary files that start with `prefix` in `directory` and
+/// whose process is gone, killed before it could: they hold credentials.
+fn remove_abandoned(directory: &Path, prefix: &str) -> io::Result<()> {
+    for entry in fs::read_dir(directory)? {
+        let entry = entry?;
+        let is_abandoned = entry
+            .file_name()
+            .to_str()
+            .and_then(|name| name.strip_prefix(prefix)?.split_once('.'))
+            .and_then(|(process, _)| process.parse::<u32>().ok())
+            .is_some_and(|process| !Path::new("/proc").join(process.to_string()).exists());
+        if is_abandoned {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-    use std::{os::unix::fs::PermissionsExt as _, sync::mpsc, thread, time::Duration};
+    use std::os::unix::fs::PermissionsExt as _;
 
     use super::*;
     use crate::testing::Scratch;
@@ -95,33 +130,34 @@ mod tests {
     }
 
     #[test]
-    fn a_write_waits_for_the_one_before_in_its_directory() {
-        let directory = Scratch::new("turns");
+    fn a_write_goes_on_during_the_check_of_another() {
+        let directory = Scratch::new("together");
         let path = directory.join("config.dae");
-        let (checking, checked) = mpsc::channel();
-        let (release, released) = mpsc::channel::<()>();
-        let first = thread::spawn({
-            let path = path.clone();
-            move || {
-                write_checked(&path, b"same", |_| {
-                    checking.send(()).unwrap();
-                    released.recv().unwrap();
-                    Ok(())
-                })
-            }
+        let written = write_checked(&path, b"first", |first| {
+            assert!(write_checked(&path, b"second", |_| Ok(())).unwrap());
+            assert_eq!(fs::read(&path).unwrap(), b"second");
+            assert_eq!(fs::read(first).unwrap(), b"first");
+            Ok(())
         });
-        checked.recv().unwrap();
-        let second = thread::spawn({
-            let path = path.clone();
-            move || write_checked(&path, b"same", |_| panic!("checked an unchanged file"))
-        });
-        thread::sleep(Duration::from_millis(300));
-        assert!(!second.is_finished(), "the second write did not wait");
-        release.send(()).unwrap();
-        assert!(first.join().unwrap().unwrap());
-        assert!(!second.join().unwrap().unwrap());
-        assert_eq!(fs::read(&path).unwrap(), b"same");
+        assert!(written.unwrap());
+        assert_eq!(fs::read(&path).unwrap(), b"first");
         assert_eq!(fs::read_dir(&*directory).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn what_a_killed_run_left_goes_at_the_next() {
+        let directory = Scratch::new("killed");
+        let path = directory.join("config.dae");
+        assert!(write_if_changed(&path, b"same").unwrap());
+        // Linux gives no process an ID this high.
+        let abandoned = directory.join(format!(".config.dae.new.{}.0", u32::MAX));
+        let anothers = directory.join(format!(".config.dae.new.{}.x", process::id()));
+        for file in [&abandoned, &anothers] {
+            fs::write(file, b"credentials").unwrap();
+        }
+        assert!(!write_if_changed(&path, b"same").unwrap());
+        assert!(!abandoned.exists());
+        assert!(anothers.exists());
     }
 
     #[test]
