@@ -11,7 +11,7 @@ members = ["orbyt-daemon", "orbyt-discovery", "orbyt-proxy", "orbyt-terminal"]
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.99"
-license = "GPL-2.0-only"
+license = "GPL-3.0-only"
 repository = "https://github.com/kiritantakechi/orbyt"
 publish = false
 
