@@ -833,6 +833,18 @@ What the patch does: the counters are zeroed only when those of both directions 
 
 Verification log: 2026-12-25, Linux 6.18.68 built for user mode (`ARCH=um`), a table filled over loopback, read, and read again with zeroing into 16 KiB. With 200 to 820 new connections, half of them IPv6, 23 of 30 dumps lost the counts of one to five connections without the patch, and none of 30 with it; with 60 to 109 IPv4 ones, UDP and TCP, 36 of 98 without it and none of 98 with it. It is the likely cause of build 51687971048's failure, R4S `honk-services`, where a download of 1 MiB was not counted for its device in 120 s. `tests/services/traffic_accounting/test_counts.py` counts 800 connections at once, on both boards.
 
+### procd: data that a restarted instance drops
+
+Patch: `patches/openwrt/0083-procd-announce-data-that-a-restarted-instance-drops.patch` (adds the procd patch `package/system/procd/patches/108-instance-announce-data-that-a-restarted-instance-drops.patch`), for git.openwrt.org/project/procd, carried by openwrt/openwrt until then.
+
+Problem: an instance's data, such as the firewall rules its service needs, is announced when procd parses an instance and when it frees one (`service.data.update`, on which the firewall reloads). When an instance is updated, procd announces what changed only if the process runs on. One that restarts for the change, or that is started again while it still stops, as `restart` does, takes the new data without a word on the old. A rule that the service no longer has stays in the firewall until something else reloads it.
+
+Why it matters here: einat's instance carries the rule that accepts the packets einat marks. Configured to mark nothing, einat has no rule, and the firewall kept the old one.
+
+What the patch does: changed data is announced whatever becomes of the process. `PKG_RELEASE` goes to 15.
+
+Verification log: 2026-12-25, procd and ubusd built for the host, with a service whose instance has a firewall rule or none and another that logs what a reload of the firewall reads: without the patch, a restart and a reload that drop the rule are followed by no reload; with it, by one that reads no rule. The other changes, of the data alone, a new rule, a stop, reload it as before. Found by build 51707275022, R4S `network`: `tests/network/test_nat.py` waits for the rule to go once the mark is 0.
+
 ## The packages series
 
 ### ksmbd-tools: shares on a disk that is not mounted
