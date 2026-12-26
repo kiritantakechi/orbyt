@@ -10,6 +10,7 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 from orbyt_tests import spec
+from orbyt_tests.device.ab import UPGRADE_TIMEOUT
 from orbyt_tests.device.state import (
     ADDRESSES,
     PROCESSES,
@@ -174,7 +175,7 @@ def test_upgrade_keeps_the_lan_address(router: Router, upgrade_image: Path) -> N
     previous_boot = router.boot_id()
     router.start_upgrade(upgrade_image)
     with router.moved_to("10.0.0.3"):
-        router.wait_rebooted(previous_boot)
+        router.wait_rebooted(previous_boot, timeout=UPGRADE_TIMEOUT)
         assert router.run("uci get network.lan.ipaddr") == "10.0.0.3/24"
         assert "inet 10.0.0.3/24 " in router.run("ip -4 addr show dev br-lan")
         assert router.run("uci get system.@system[0].zram_size_mb") == "512"
