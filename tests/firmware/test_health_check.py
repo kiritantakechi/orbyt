@@ -27,20 +27,18 @@ if TYPE_CHECKING:
 
 CAPABILITY = "firmware/health-check"
 FAILING = scratch("demo-fails")
-# How long one check may take. The image's own take a few times longer
-# than usual while the WAN dials again, as it does every 40 s without a
-# provider: with 3 s, einat's failed now and then (run 51057206632).
-CHECK_LIMIT = 10
 # Limits short enough for a test and long enough for a check that fails
 # at once to fail twice. A test sets them without committing them: they
 # hold for the health check it runs, which reads the changes in
 # /tmp/.uci, and the boot it reboots into checks with the image's
-# limits.
-QUICK_LIMITS = frozendict({"total": 6, "interval": 3, "timeout": CHECK_LIMIT})
+# limits. How long one check may take is the image's limit here too.
+QUICK_LIMITS = frozendict({"total": 6, "interval": 3})
 # Limits long enough for a check to fail for a few rounds and then
 # pass: a service that comes up late, a clock set forward, a switch
-# written meanwhile.
-SLOW_LIMITS = frozendict({"total": 60, "interval": 3, "timeout": CHECK_LIMIT})
+# written meanwhile, or a router that is slow while its WAN, without a
+# provider, dials again every 40 s. A healthy router ends the check at
+# the first round that passes.
+SLOW_LIMITS = frozendict({"total": 60, "interval": 3})
 DAY = 86400
 # A directory ahead of the system's on PATH, holding a U-Boot tool that
 # fails.
@@ -90,8 +88,10 @@ def _set_limits(limits: Mapping[str, int]) -> str:
     )
 
 
-def _check(router: Router, broken: str | None = None) -> dict[str, object]:
-    """Run the health check with short limits; return what it recorded.
+def _check(
+    router: Router, limits: Mapping[str, int], *, broken: str | None = None
+) -> dict[str, object]:
+    """Run the health check with ``limits``; return what it recorded.
 
     With ``broken``, that U-Boot tool fails for the health check at
     once, before it reads anything it is given.
@@ -103,7 +103,7 @@ def _check(router: Router, broken: str | None = None) -> dict[str, object]:
             f" && chmod +x {BROKEN}/{broken}"
         )
         path = f"PATH={BROKEN}:$PATH "
-    router.run(f"{_set_limits(QUICK_LIMITS)} && {path}orbyt-healthcheck", timeout=120)
+    router.run(f"{_set_limits(limits)} && {path}orbyt-healthcheck", timeout=120)
     return cast("dict[str, object]", json.loads(router.run(f"cat {HEALTH_RESULT}")))
 
 
@@ -144,7 +144,7 @@ def _register(router: Router, name: str, body: str) -> None:
 def test_wan_is_not_a_criterion(router: Router) -> None:
     router.run("ifdown wan")
     assert json.loads(router.run("ifstatus wan"))["up"] is False
-    result = _check(router)
+    result = _check(router, SLOW_LIMITS)
     assert (result["result"], result["failed"]) == ("pass", [])
 
 
@@ -152,14 +152,14 @@ def test_wan_is_not_a_criterion(router: Router) -> None:
 def test_a_proxy_without_the_wan_passes(router: Router) -> None:
     router.run("ifdown wan")
     proxy_start(router, LISTED_MODEL)
-    result = _check(router)
+    result = _check(router, SLOW_LIMITS)
     assert (result["result"], result["failed"]) == ("pass", [])
 
 
 @spec(CAPABILITY, "Built-in checks", "Web server not up")
 def test_web_server_down_fails(router: Router) -> None:
     with _stopped(router, "uhttpd", 80, 443):
-        result = _check(router)
+        result = _check(router, QUICK_LIMITS)
     assert (result["result"], result["failed"]) == ("fail", ["web"])
 
 
@@ -175,21 +175,21 @@ def test_web_server_on_moved_ports_passes(router: Router) -> None:
     # Nothing listens on port 80 any more: the web server serves the LAN
     # on the ports its configuration names.
     _wait_closed(router, 80)
-    result = _check(router)
+    result = _check(router, SLOW_LIMITS)
     assert (result["result"], result["failed"]) == ("pass", [])
 
 
 @spec(CAPABILITY, "Built-in checks", "DNS server not up")
 def test_dns_server_down_fails(router: Router) -> None:
     with _stopped(router, "dnsmasq", 53):
-        result = _check(router)
+        result = _check(router, QUICK_LIMITS)
     assert (result["result"], result["failed"]) == ("fail", ["dns"])
 
 
 @spec(CAPABILITY, "Built-in checks", "Firewall not loaded")
 def test_a_firewall_not_loaded_fails(router: Router) -> None:
     router.run("nft delete table inet fw4")
-    result = _check(router)
+    result = _check(router, QUICK_LIMITS)
     assert (result["result"], result["failed"]) == ("fail", ["firewall"])
 
 
@@ -197,7 +197,7 @@ def test_a_firewall_not_loaded_fails(router: Router) -> None:
 def test_settings_kept_in_memory_fail(router: Router) -> None:
     # The disk's filesystem stays at /overlay all the same.
     router.run(OVERLAY_IN_MEMORY)
-    result = _check(router)
+    result = _check(router, QUICK_LIMITS)
     assert (result["result"], result["failed"]) == ("fail", ["overlay"])
 
 
@@ -208,21 +208,21 @@ def test_services_turned_off_pass(router: Router) -> None:
     with _stopped(router, "dnsmasq", 53):
         router.run("/etc/init.d/uhttpd restart")
         _wait_closed(router, 80)
-        result = _check(router)
+        result = _check(router, SLOW_LIMITS)
     assert (result["result"], result["failed"]) == ("pass", [])
 
 
 @spec(CAPABILITY, "Components can register checks", "Registered check fails")
 def test_failing_registered_check(router: Router) -> None:
     _register(router, "demo", "exit 1")
-    result = _check(router)
+    result = _check(router, QUICK_LIMITS)
     assert (result["result"], result["failed"]) == ("fail", ["demo"])
 
 
 @spec(CAPABILITY, "Components can register checks", "Check times out")
 def test_slow_registered_check(router: Router) -> None:
     _register(router, "slow", "sleep 600")
-    result = _check(router)
+    result = _check(router, QUICK_LIMITS)
     assert (result["result"], result["failed"]) == ("fail", ["slow"])
 
 
@@ -234,7 +234,8 @@ def test_slow_registered_check(router: Router) -> None:
 def test_pass_confirms_the_slot(router: Router) -> None:
     running = slot(router)
     setenv(router, boot_slot=running, upgrade_available=1, bootcount=2)
-    assert _check(router)["result"] == "pass"
+    result = _check(router, SLOW_LIMITS)
+    assert (result["result"], result["failed"]) == ("pass", [])
     assert (getenv(router, "upgrade_available"), getenv(router, "bootcount")) == (
         "0",
         "0",
@@ -375,7 +376,8 @@ def test_confirmed_failure_only_records(router: Router) -> None:
     assert getenv(router, "upgrade_available") in {None, "0"}
     _register(router, "demo", "exit 1")
     previous_boot = router.boot_id()
-    assert _check(router)["result"] == "fail"
+    result = _check(router, QUICK_LIMITS)
+    assert (result["result"], result["failed"]) == ("fail", ["demo"])
     assert router.boot_id() == previous_boot
     assert router.has_logged("is unhealthy: demo", by="orbyt-healthcheck")
 
@@ -389,7 +391,7 @@ def test_an_environment_that_cannot_be_read_is_a_failure(router: Router) -> None
     running = slot(router)
     setenv(router, boot_slot=running, upgrade_available=1, bootcount=0)
     previous_boot = router.boot_id()
-    result = _check(router, broken="fw_printenv")
+    result = _check(router, QUICK_LIMITS, broken="fw_printenv")
     assert (result["result"], result["failed"]) == ("fail", ["environment"])
     assert router.boot_id() == previous_boot
     assert (getenv(router, "upgrade_available"), getenv(router, "bootcount")) == (
@@ -407,7 +409,7 @@ def test_a_confirmation_that_cannot_be_written_is_a_failure(router: Router) -> N
     running = slot(router)
     setenv(router, boot_slot=running, upgrade_available=1, bootcount=0)
     previous_boot = router.boot_id()
-    result = _check(router, broken="fw_setenv")
+    result = _check(router, SLOW_LIMITS, broken="fw_setenv")
     assert (result["result"], result["failed"]) == ("fail", ["confirm"])
     assert router.boot_id() == previous_boot
     assert getenv(router, "upgrade_available") == "1"
@@ -417,7 +419,7 @@ def test_a_confirmation_that_cannot_be_written_is_a_failure(router: Router) -> N
 @spec(CAPABILITY, "Slot status query", "Query status")
 def test_the_slot_status_names_the_slot_and_its_state(router: Router) -> None:
     _register(router, "demo", "exit 1")
-    _check(router)
+    _check(router, QUICK_LIMITS)
     shown = status(router)
     assert shown["slot"] == slot(router)
     assert shown["state"] == "confirmed"
@@ -433,7 +435,8 @@ def test_a_slot_that_did_not_boot_is_named(router: Router) -> None:
     running = slot(router)
     missing = other(running)
     setenv(router, boot_slot=missing, upgrade_available=0, bootcount=0)
-    assert _check(router)["result"] == "pass"
+    result = _check(router, SLOW_LIMITS)
+    assert (result["result"], result["failed"]) == ("pass", [])
     said = f"slot {missing}, which U-Boot tries first, did not boot"
     assert status(router)["state"] == f"fallback: {said}"
     assert page_answer(router, LUCI_ORBYT, "slots")["state"] == "fallback"
