@@ -6,9 +6,17 @@
 
   Verify: `just patch`; procd compiles; ujail with the signal held to the moment, with and without the patch (the write-up's log).
 
-## 2. The tests (design D2)
+- [x] 1.2 openwrt patch 0084 (design D3), with its write-up in `docs/patches.md`.
+
+  Verify: `just patch`; ubus compiles; a jail signalled while ubusd is stopped, with and without the patch (the write-up's log).
+
+## 2. The tests (design D2, D3)
 
 - [x] 2.1 dnsmasq signalled while it starts; dnsmasq's log and processes in the report of a failed wait for the LAN clients.
+
+  Verify: `just check`; the `system` suite on both boards.
+
+- [ ] 2.2 A jail signalled while it waits for ubusd.
 
   Verify: `just check`; the `system` suite on both boards.
 

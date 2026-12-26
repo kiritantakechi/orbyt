@@ -131,6 +131,22 @@ SIGNALS = 20
 # The signal an init script's reload sends, SIGHUP, which is procd's
 # default.
 SIGNAL_DNSMASQ = """ubus call service signal '{"name": "dnsmasq"}'"""
+# The name of the test's own jail.
+PROBE = "orbyt-tests-probe"
+# A jail that starts while ubusd holds still, and gets a signal once
+# ujail waits for ubusd's first word, in read(), AArch64's call 63. Its
+# program prints a word.
+WAITING_JAIL = f"""
+bus=$(pidof ubusd)
+trap 'kill -CONT $bus' EXIT
+kill -STOP $bus
+ujail -n {PROBE} -l -- /bin/echo ran &
+jail=$!
+while kill -0 $jail && ! grep -q '^63 ' /proc/$jail/syscall; do sleep 1; done
+kill -HUP $jail
+kill -CONT $bus
+wait $jail
+"""
 
 
 def _report(output: str) -> str:
@@ -372,6 +388,15 @@ def test_a_service_signalled_while_it_starts_serves(router: Router) -> None:
                 router.run("ps w | grep -e ujail -e dnsmasq"),
             ],
         )
+
+
+@spec(
+    CAPABILITY,
+    "Every service started again when it ends",
+    "A jail signalled while it waits for the message bus",
+)
+def test_a_jail_signalled_while_it_waits_for_the_bus_runs(router: Router) -> None:
+    assert "ran" in router.run(WAITING_JAIL).splitlines()
 
 
 def _running(router: Router, name: str) -> tuple[int, tuple[int, ...]] | None:

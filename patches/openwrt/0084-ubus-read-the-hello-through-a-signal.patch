@@ -1,0 +1,99 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Sun, 27 Dec 2026 00:30:00 +0800
+Subject: [PATCH] ubus: read the hello through a signal
+
+A signal that reaches a program while it waits for ubusd's hello made its
+connection fail. ujail, which starts each jailed service, and dnsmasq then
+end, and procd starts the service again only 5 seconds later, or not at
+all once that has happened six times. dnsmasq is reloaded several times
+while the interfaces come up after boot, and the LAN was then without DHCP
+and DNS.
+
+Carry the patch that reads the hello again. It is meant for ubus.
+
+Covered by tests/firmware/test_base_system.py: "A jail signalled while it
+waits for the bus".
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ package/system/ubus/Makefile                  |  2 +-
+ ...ubus-read-the-hello-through-a-signal.patch | 55 +++++++++++++++++++
+ 2 files changed, 56 insertions(+), 1 deletion(-)
+ create mode 100644 package/system/ubus/patches/100-libubus-read-the-hello-through-a-signal.patch
+
+diff --git a/package/system/ubus/Makefile b/package/system/ubus/Makefile
+index cb998e6..2026c85 100644
+--- a/package/system/ubus/Makefile
++++ b/package/system/ubus/Makefile
+@@ -1,7 +1,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=ubus
+-PKG_RELEASE:=1
++PKG_RELEASE:=2
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/ubus.git
+diff --git a/package/system/ubus/patches/100-libubus-read-the-hello-through-a-signal.patch b/package/system/ubus/patches/100-libubus-read-the-hello-through-a-signal.patch
+new file mode 100644
+index 0000000..83b8851
+--- /dev/null
++++ b/package/system/ubus/patches/100-libubus-read-the-hello-through-a-signal.patch
+@@ -0,0 +1,55 @@
++From: Takechi Kiritan <kiritantakechi@gmail.com>
++Date: Sun, 27 Dec 2026 00:30:00 +0800
++Subject: [PATCH] libubus: read the hello through a signal
++
++ubus_reconnect() reads ubusd's hello in a plain read(), before the socket
++is made non-blocking and polled. A signal that comes while ubusd has not
++answered yet interrupts it, and the connection counts as failed: a program
++that handles a signal as it starts ends for want of a bus that is there.
++ujail and dnsmasq both do, when their service is reloaded right after a
++start.
++
++Read the hello again after a signal, as every message after it is read.
++
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
++---
++--- a/libubus-io.c
+++++ b/libubus-io.c
++@@ -432,6 +432,19 @@ ubus_refresh_state(struct ubus_context *
++ 		ctx->pending_timer.cb(&ctx->pending_timer);
++ }
++ 
+++/* The hello comes before the socket is polled, and a signal can interrupt the
+++ * wait for it. */
+++static bool read_hello(int fd, void *buf, size_t len)
+++{
+++	ssize_t ret;
+++
+++	do {
+++		ret = read(fd, buf, len);
+++	} while (ret < 0 && errno == EINTR);
+++
+++	return ret == (ssize_t) len;
+++}
+++
++ int ubus_reconnect(struct ubus_context *ctx, const char *path)
++ {
++ 	struct {
++@@ -460,7 +473,7 @@ int ubus_reconnect(struct ubus_context *
++ 	if (ctx->sock.fd < 0)
++ 		return UBUS_STATUS_CONNECTION_FAILED;
++ 
++-	if (read(ctx->sock.fd, &hdr, sizeof(hdr)) != sizeof(hdr))
+++	if (!read_hello(ctx->sock.fd, &hdr, sizeof(hdr)))
++ 		goto out_close;
++ 
++ 	if (!ubus_validate_hdr(&hdr.hdr))
++@@ -474,7 +487,7 @@ int ubus_reconnect(struct ubus_context *
++ 		goto out_close;
++ 
++ 	memcpy(buf, &hdr.data, sizeof(hdr.data));
++-	if (read(ctx->sock.fd, blob_data(buf), blob_len(buf)) != (ssize_t) blob_len(buf))
+++	if (!read_hello(ctx->sock.fd, blob_data(buf), blob_len(buf)))
++ 		goto out_free;
++ 
++ 	ctx->local_id = be32_to_cpu(hdr.hdr.peer);
