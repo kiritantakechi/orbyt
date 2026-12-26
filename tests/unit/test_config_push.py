@@ -121,7 +121,9 @@ def _power_cut(workstation: Workstation) -> Generator[None]:
         router.write("address", "")
         os.killpg(int(router.read(f"{UPLOAD}/process")), signal.SIGKILL)
         router.release()
-        shutil.rmtree(router.root / "var/run")
+        # What is in RAM goes at once: a connection that is still open
+        # writes there to the last.
+        shutil.rmtree((router.root / "var/run").rename(router.root / "lost"))
         yield
         router.run(HOOK)
         (router.root / "var/run").mkdir()
