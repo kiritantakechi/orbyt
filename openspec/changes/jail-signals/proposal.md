@@ -7,7 +7,8 @@ On 2026-12-24 an emulated R6S came back from a reboot without DHCP: for the 180 
 ## What Changes
 
 - **ujail reads on after a signal**: a procd patch (openwrt 0076), one line.
-- **A test** that signals dnsmasq while it starts, on both boards.
+- **A program connects to ubus through a signal**: a ubus patch (openwrt 0084). Without it, a signal while ubusd's answer is awaited ends ujail and dnsmasq, and procd starts them again 5 s later.
+- **Tests** that signal dnsmasq while it starts, and a jail while it waits for ubusd, on both boards.
 - **A failed wait for the LAN clients** reports dnsmasq's log and processes too.
 
 ## Capabilities
@@ -22,5 +23,5 @@ None.
 
 ## Impact
 
-- `patches/openwrt/0076`; `docs/patches.md`.
+- `patches/openwrt/0076`, `0084`; `docs/patches.md`.
 - `tests/firmware/test_base_system.py`, `tests/orbyt_tests/services/online.py`.

@@ -845,6 +845,18 @@ What the patch does: changed data is announced whatever becomes of the process. 
 
 Verification log: 2026-12-25, procd and ubusd built for the host, with a service whose instance has a firewall rule or none and another that logs what a reload of the firewall reads: without the patch, a restart and a reload that drop the rule are followed by no reload; with it, by one that reads no rule. The other changes, of the data alone, a new rule, a stop, reload it as before. Found by build 51707275022, R4S `network`: `tests/network/test_nat.py` waits for the rule to go once the mark is 0.
 
+### ubus: the hello read through a signal
+
+Patch: `patches/openwrt/0084-ubus-read-the-hello-through-a-signal.patch` (adds the ubus patch `package/system/ubus/patches/100-libubus-read-the-hello-through-a-signal.patch`), for git.openwrt.org/project/ubus, carried by openwrt/openwrt until then.
+
+Problem: a program that connects to ubus reads ubusd's hello in a plain `read()`. A signal that comes before ubusd has answered interrupts it, and the connection fails, though the bus is there. A program that takes its signals before it connects then ends: ujail with "Connection to ubus failed", dnsmasq with "UBus error".
+
+Why it matters here: both start dnsmasq, which serves the LAN's DHCP and DNS and is reloaded several times while the interfaces come up after boot. A reload that meets the moment leaves the LAN without them until procd starts dnsmasq again 5 s later. The busier the router, the longer ubusd takes to answer and the likelier the moment.
+
+What the patch does: the hello is read again after a signal, as libubus reads every message after it. `PKG_RELEASE` goes to 2.
+
+Verification log: 2026-12-26, libubus, ubusd and ujail built for the cloud's x86-64, ubusd stopped (SIGSTOP) while a jail starts, the jail sent a SIGHUP, ubusd let go on: without the patch none of 20 jails ran its program, with it all did. `tests/firmware/test_base_system.py` does the same on both boards.
+
 ## The packages series
 
 ### ksmbd-tools: shares on a disk that is not mounted

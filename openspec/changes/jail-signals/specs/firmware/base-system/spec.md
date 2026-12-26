@@ -12,3 +12,7 @@ procd SHALL start every service that runs for good again when its process ends, 
 #### Scenario: A service signalled while it starts
 - **WHEN** dnsmasq, which runs in a jail, is restarted and signalled repeatedly while the jail is set up
 - **THEN** it listens on every port and offers every ubus object it did before
+
+#### Scenario: A jail signalled while it waits for the message bus
+- **WHEN** a jail starts while the message bus does not answer, gets a signal, and the bus then answers
+- **THEN** the jail's program runs
