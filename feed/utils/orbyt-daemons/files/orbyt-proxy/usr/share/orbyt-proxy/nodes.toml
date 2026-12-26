@@ -1,0 +1,29 @@
+# The proxy's nodes: a provider's, by subscription, and your own, by share link.
+#
+# This directory is the proxy's model (proxy-engine D2) for as long as
+# /etc/orbyt-proxy, where config-push installs yours, holds none, and what
+# config-init starts the private configuration repository with (docs/ops.md).
+# The subscriptions and nodes go there, never into the image. A model is every
+# *.toml of its directory, a file for each concern as you like: here the nodes,
+# the groups that choose among them, the routes and DNS. orbyt-proxy renders the
+# configuration of the proxy's backend, sing-box or honk, from it whenever the
+# backend starts or reloads, and every hour after fetching the subscriptions
+# that are due.
+#
+# As the model is, with no node, everything goes direct, in the kernel. The
+# commented lines split traffic for the mainland once a subscription or a node
+# is there.
+
+[general]
+# Node names and subscription hosts are resolved here, direct: dnsmasq, which
+# the router asks otherwise, asks the proxy first.
+bootstrap_resolver = "223.5.5.5"
+
+# A provider's nodes, fetched daily, under the names the provider gives them.
+# [[subscription]]
+# name = "provider"
+# url = "https://provider.example.com/subscription"
+
+# A node of your own, by its share link; the link's fragment names it.
+# [[node]]
+# link = "ss://<method:password in base64>@hk-1.example.com:8388#HK-1"

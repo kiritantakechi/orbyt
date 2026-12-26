@@ -17,9 +17,17 @@ import pytest
 
 from orbyt_tests import spec
 from orbyt_tests.model.poll import until
-from orbyt_tests.services.proxy import BACKEND, PROXY_MODEL, proxy_pid, wait_proxy
+from orbyt_tests.services.config import PROXY_FILE
+from orbyt_tests.services.proxy import (
+    BACKEND,
+    MISSING_GROUP,
+    PROXY_MODEL,
+    REFUSED_MODEL,
+    proxy_pid,
+    wait_proxy,
+)
 from orbyt_tests.services.proxy_api import PROXY_API, PROXY_API_TOKEN
-from orbyt_tests.services.pushed import PROXY_FILE, UPLOAD, Pushed
+from orbyt_tests.services.pushed import UPLOAD, Pushed
 from orbyt_tests.services.vpn import HEADSCALE_URL, wait_running
 
 if TYPE_CHECKING:
@@ -58,8 +66,6 @@ NO_DOCROOT = "/nonexistent"
 # time.
 AHEAD = "orbyt-test-ahead"
 AHEAD_SECONDS = 30
-# A group a rule of the model routes to and no group of it declares.
-MISSING_GROUP = "no-such-group"
 
 
 def _assert_put_back(result: subprocess.CompletedProcess[str], name: str) -> None:
@@ -87,7 +93,7 @@ def _refused(pushed: Pushed) -> str:
 
 def _refused_model(pushed: Pushed, model: str) -> str:
     """Push ``model`` as the proxy's; return why it was refused."""
-    pushed.repository.write_proxy(PROXY_FILE, model)
+    pushed.repository.write_proxy(model)
     return _refused(pushed)
 
 
@@ -98,7 +104,7 @@ def _refused_model(pushed: Pushed, model: str) -> str:
 )
 def test_a_proxy_syntax_error_changes_nothing(pushed: Pushed) -> None:
     said = _refused_model(pushed, PROXY_MODEL.replace("[route]", "[route", 1))
-    assert f"{PROXY_FILE}.toml is no part of a model" in said
+    assert f"{PROXY_FILE} is no part of a model" in said
     assert "TOML parse error" in said
     assert "is unchanged" in said
     assert pushed.router.returncode(f"test -e {UPLOAD}") != 0
@@ -111,8 +117,7 @@ def test_a_proxy_syntax_error_changes_nothing(pushed: Pushed) -> None:
 )
 def test_a_model_the_engine_refuses_changes_nothing(pushed: Pushed) -> None:
     # It parses, and routes to a group the model does not declare.
-    model = PROXY_MODEL.replace('to = "proxy"', f'to = "{MISSING_GROUP}"', 1)
-    said = _refused_model(pushed, model)
+    said = _refused_model(pushed, REFUSED_MODEL)
     assert f'"{MISSING_GROUP}" is no group, direct or block' in said
     assert f"the model does not render for {BACKEND.name}" in said
 
@@ -291,7 +296,7 @@ def test_a_proxy_that_was_off_is_put_back_off(pushed: Pushed) -> None:
         f" '{service} enabled || exit 0' 'exit 1' >{healthcheck}"
     )
     rendered = router.run(f"sha256sum {BACKEND.rendered}")
-    pushed.repository.write_proxy(PROXY_FILE, f"{PROXY_MODEL}# Pushed again.\n")
+    pushed.repository.write_proxy(f"{PROXY_MODEL}# Pushed again.\n")
     try:
         result = pushed.push()
         _assert_put_back(result, "proxy")
@@ -320,7 +325,7 @@ def _refused_key(pushed: Pushed, section: str, line: str) -> None:
     said = _refused_model(pushed, model.replace(header, f"{header}{line}\n", 1))
     key = line.split("=", 1)[0].strip()
     assert f"unknown field `{key}`" in said, said
-    assert f"{PROXY_FILE}.toml is no part of a model" in said
+    assert f"{PROXY_FILE} is no part of a model" in said
 
 
 @spec(CAPABILITY, FIRMWARE_SETTINGS, "User config sets lan_interface")

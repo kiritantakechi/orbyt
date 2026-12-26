@@ -1583,7 +1583,7 @@ Patch: `feed/net/honk/patches/011-fix-config-keep-the-first-of-node-entries-that
 
 Problem: honk knows a node by what it dials, whatever its name and the order of its link's settings. It refuses a whole configuration in which two entries are one node to it (`duplicate-node-id`).
 
-Why it matters here: orbyt-proxy writes the nodes of the subscriptions into honk's configuration, and providers list one server twice. The engine gives honk one node for links that differ in their names alone. What else honk leaves out of a node's identity, such as `fp` or `allowInsecure`, only honk knows.
+Why it matters here: orbyt-proxy writes the nodes of the subscriptions into honk's configuration, and providers list one server twice. The engine gives honk one entry for the links that it knows to be one node to honk (proxy-chains D3), but which those are is honk's to say, and may change with it: a difference between the two must not cost the proxy.
 
 What the patch does: the parser drops the later entry with the warning `duplicate-node-entry`, as it drops a malformed link, and keeps the first. Duplicates that it cannot settle, two chains of the same hops among them, are still refused. Unit tests cover both.
 

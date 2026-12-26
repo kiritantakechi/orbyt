@@ -71,8 +71,8 @@ def udp_answer(
         return None
 
 
-def is_proxied(online: Online) -> bool:
-    """Return whether the proxied target sees the node's address.
+def is_proxied(online: Online, node: str = PROXY[0]) -> bool:
+    """Return whether the proxied target sees the address of ``node``.
 
     False while the backend refuses the connection: its proxy group has
     no node yet.
@@ -81,16 +81,16 @@ def is_proxied(online: Online) -> bool:
         seen = online.client().probe("tcp", PROXIED_TARGET[0])
     except subprocess.CalledProcessError:
         return False
-    return seen["address"] == PROXY[0]
+    return seen["address"] == node
 
 
-def wait_proxied(online: Online) -> None:
-    """Wait until the proxied target is reached through the node.
+def wait_proxied(online: Online, node: str = PROXY[0]) -> None:
+    """Wait until the proxied target is reached through ``node``.
 
     The backend takes a reload's configuration once it has read it.
     """
     until(
-        lambda: is_proxied(online),
+        lambda: is_proxied(online, node),
         timeout=PROXY_TIMEOUT,
-        what="the proxied target through the node",
+        what=f"the proxied target through the node at {node}",
     )

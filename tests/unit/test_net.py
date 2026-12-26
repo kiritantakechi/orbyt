@@ -46,6 +46,7 @@ INTERNET = frozendict(
             ("198.51.100.53/24", "2001:db8:53::53/64"),
             ("198.51.100.1", "2001:db8:53::1"),
         ),
+        "landing": (("198.51.100.54/24",), ("198.51.100.1",)),
         "wg-peer": (
             ("203.0.113.60/24", "2001:db8:ffff::60/64"),
             ("203.0.113.1", "2001:db8:ffff::1"),
@@ -121,7 +122,7 @@ def test_internet_resolver_serves_example_test(network: Network) -> None:
     [
         ("br-lan", {"emu-lan", "v0-client-a", "v0-client-b"}),
         ("br-wan", {"emu-wan", "v0-isp"}),
-        ("br-inet", {"v1-isp", "v0-inet", "v0-proxy"}),
+        ("br-inet", {"v1-isp", "v0-inet", "v0-proxy", "v0-landing"}),
     ],
 )
 def test_bridges_join_their_ports(

@@ -4,7 +4,7 @@ use serde_json::{Map, Value};
 
 /// An object under construction. A field without a value, `null` or an empty
 /// list, is not written: sing-box's default is what it has then.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub(super) struct Object(Map<String, Value>);
 
 impl Object {

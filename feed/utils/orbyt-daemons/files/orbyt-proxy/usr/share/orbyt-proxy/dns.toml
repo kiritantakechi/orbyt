@@ -1,0 +1,21 @@
+# The proxy's DNS, which dnsmasq asks first for the names of the internet.
+
+[dns]
+# With nodes: "abroad", and the rule below.
+final = "alidns"
+
+# A resolver of the mainland, always direct.
+[[dns.server]]
+name = "alidns"
+address = "udp://223.5.5.5:53"
+
+# With nodes: a resolver abroad, through them, for the names the mainland's
+# resolvers answer falsely; the mainland's names to alidns.
+# [[dns.server]]
+# name = "abroad"
+# address = "tcp+udp://8.8.8.8:53"
+# via = "proxy"
+#
+# [[dns.rule]]
+# geosite = ["cn"]
+# to = "alidns"

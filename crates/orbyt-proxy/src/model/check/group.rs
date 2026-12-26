@@ -55,6 +55,7 @@ pub(super) fn check(
         policy,
         nodes,
         members,
+        via,
         default,
         fallback,
         tolerance,
@@ -64,14 +65,16 @@ pub(super) fn check(
     let filters = each(nodes, |filter| {
         check_filter(&place("nodes"), filter, subscriptions)
     })?;
-    let another = |key: &str, text: &str| {
-        let target = read_target(&place(key), text, groups)?;
-        if target.group() == Some(&name) {
-            return Err(invalid(&place(key), "the group itself"));
-        }
-        Ok(target)
-    };
-    let members = each(members, |member| another("members", &member))?;
+    if via.is_some() && filters.is_empty() {
+        return Err(invalid(
+            &place("via"),
+            "goes with nodes; a member that is a group has its own",
+        ));
+    }
+    let via = read_way(&place("via"), via.as_deref(), groups)?;
+    let members = each(members, |member| {
+        read_target(&place("members"), &member, groups)
+    })?;
     let mut named = HashSet::new();
     if let Some(twice) = members.iter().find(|member| !named.insert(*member)) {
         return Err(invalid(
@@ -80,7 +83,7 @@ pub(super) fn check(
         ));
     }
     let fallback = fallback
-        .map(|fallback| another("fallback", &fallback))
+        .map(|fallback| read_target(&place("fallback"), &fallback, groups))
         .transpose()?;
     // A default that is no target is a node's name, which only a rendering
     // knows.
@@ -103,6 +106,7 @@ pub(super) fn check(
         name,
         policy,
         filters,
+        via,
         members,
         default,
         fallback,
@@ -150,44 +154,9 @@ fn check_filter(
     })
 }
 
-/// Fails naming a cycle of groups through their members and fallbacks: a
-/// backend would choose nothing along one.
-pub(super) fn check_cycles(groups: &[Group]) -> Result<(), ModelError> {
-    /// Walks from `name`, along `path`, failing on a group already on it.
-    fn walk<'a>(
-        name: &'a str,
-        groups: &'a [Group],
-        path: &mut Vec<&'a str>,
-        done: &mut HashSet<&'a str>,
-    ) -> Result<(), ModelError> {
-        if let Some(start) = path.iter().position(|&on| on == name) {
-            let cycle = path.get(start..).unwrap_or_default().join(" → ");
-            return Err(invalid(&format!("groups {cycle} → {name}"), "a cycle"));
-        }
-        if !done.insert(name) {
-            return Ok(());
-        }
-        path.push(name);
-        for following in groups
-            .iter()
-            .filter(|group| group.name == name)
-            .flat_map(|group| group.members.iter().chain(&group.fallback))
-            .filter_map(Target::group)
-        {
-            walk(following, groups, path, done)?;
-        }
-        path.pop();
-        Ok(())
-    }
-    let mut done = HashSet::new();
-    groups
-        .iter()
-        .try_for_each(|group| walk(&group.name, groups, &mut Vec::new(), &mut done))
-}
-
 #[cfg(test)]
 mod tests {
-    use crate::testing::{assert_refused, refused};
+    use crate::testing::assert_refused;
 
     #[test]
     fn targets_must_exist() {
@@ -198,7 +167,7 @@ mod tests {
             ),
             (
                 "[[route.rule]]\ngeoip = [\"cn\"]\nto = \"nowhere\"\n",
-                "route.rule 1: to: \"nowhere\" is no group",
+                "0.toml:1: route.rule: to: \"nowhere\" is no group",
             ),
             ("[geodata]\nvia = \"auto\"\n", "geodata.via"),
             (
@@ -225,36 +194,6 @@ mod tests {
     }
 
     #[test]
-    fn cycles_are_refused() {
-        let error = refused(
-            r#"
-            [[group]]
-            name = "a"
-            members = ["b"]
-
-            [[group]]
-            name = "b"
-            fallback = "c"
-
-            [[group]]
-            name = "c"
-            members = ["a"]
-            "#,
-        );
-        assert_eq!(error, "groups a → b → c → a: a cycle");
-        assert_refused(&[
-            (
-                "[[group]]\nname = \"a\"\nmembers = [\"a\"]\n",
-                "members: the group itself",
-            ),
-            (
-                "[[group]]\nname = \"a\"\nfallback = \"a\"\n",
-                "fallback: the group itself",
-            ),
-        ]);
-    }
-
-    #[test]
     fn settings_are_checked() {
         assert_refused(&[
             (
@@ -268,6 +207,14 @@ mod tests {
             (
                 "[[group]]\nname = \"g\"\ntolerance = 50\n",
                 "tolerance: goes with urltest",
+            ),
+            (
+                "[[group]]\nname = \"g\"\nmembers = [\"direct\"]\nvia = \"direct\"\n",
+                "via: goes with nodes",
+            ),
+            (
+                "[[group]]\nname = \"g\"\nnodes = [{}]\nvia = \"block\"\n",
+                "via: block lets nothing through",
             ),
             (
                 "[[group]]\nname = \"g\"\npolicy = \"urltest\"\ntolerance = 70000\n",

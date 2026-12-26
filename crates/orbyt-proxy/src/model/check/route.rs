@@ -5,18 +5,23 @@ use std::collections::HashSet;
 use super::{
     group::read_target,
     matcher,
-    read::{invalid, numbered},
+    read::{invalid, placed},
 };
 use crate::model::{
     ModelError, Route, Rule,
+    files::Files,
     raw::{RawRoute, RawRule},
 };
 
 /// The model's `route`, to the `groups`, `direct` or `block`.
-pub(super) fn check(raw: RawRoute, groups: &HashSet<String>) -> Result<Route, ModelError> {
+pub(super) fn check(
+    raw: RawRoute,
+    files: Files<'_>,
+    groups: &HashSet<String>,
+) -> Result<Route, ModelError> {
     let RawRoute { last, rule } = raw;
     Ok(Route {
-        rules: numbered("route.rule", rule, |place, rule| {
+        rules: placed(files, "route.rule", rule, |place, rule| {
             check_rule(place, rule, groups)
         })?,
         last: read_target("route.final", last.as_deref().unwrap_or("direct"), groups)?,

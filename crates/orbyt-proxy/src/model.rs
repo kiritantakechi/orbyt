@@ -1,14 +1,18 @@
 //! The model: one description of the proxy for every backend
 //! (proxy-engine D2), as the files of its directory give it.
 //!
-//! Every `*.toml` of the directory is read, in name order, and the files
-//! merged: tables key by key, arrays one after the other, and a value set
-//! twice is an error. The merged model is then checked whole, so that a
-//! model that loads is one every backend can render.
+//! Every `*.toml` of the directory is read, in name order, and each may say
+//! a part of anything: the files are merged, tables key by key,
+//! subscriptions, groups and DNS servers by their names, nodes and rules one
+//! after another, and a value set twice is an error (proxy-chains D4). The
+//! merged model is then checked whole, so that a model that loads is one
+//! every backend can render.
 
 mod check;
 mod dns_address;
+mod files;
 mod load;
+mod merge;
 mod raw;
 
 use std::{fmt, net::SocketAddr, time::Duration};
@@ -45,7 +49,7 @@ pub(crate) struct General {
     /// How often the health check runs.
     pub(crate) check_interval: Option<Duration>,
     /// The resolver the backend asks for its nodes' addresses, and the
-    /// engine for its subscriptions' (D4), direct.
+    /// engine for its subscriptions' (proxy-engine D4), direct.
     pub(crate) bootstrap_resolver: Option<SocketAddr>,
 }
 
@@ -83,6 +87,9 @@ pub(crate) struct Group {
     pub(crate) policy: Policy,
     /// Which nodes are members: those any filter selects.
     pub(crate) filters: Vec<Filter>,
+    /// The way its nodes are dialed: from the router, or through whatever
+    /// another group chooses, as the next node of a chain (proxy-chains D1).
+    pub(crate) via: Target,
     /// The other members: groups, `direct` and `block`.
     pub(crate) members: Vec<Target>,
     /// A selector's member before anyone chooses: a member's name.
@@ -337,9 +344,16 @@ impl Names {
     }
 }
 
+impl Group {
+    /// Whether the group takes a node of `source` called `name`.
+    pub(crate) fn takes(&self, source: &Source, name: &str) -> bool {
+        self.filters.iter().any(|filter| filter.takes(source, name))
+    }
+}
+
 impl Filter {
     /// Whether the filter takes a node of `source` called `name`.
-    pub(crate) fn takes(&self, source: &Source, name: &str) -> bool {
+    fn takes(&self, source: &Source, name: &str) -> bool {
         self.from.as_ref().is_none_or(|from| from.contains(source))
             && self.name.as_ref().is_none_or(|regex| regex.is_match(name))
             && !self

@@ -4,13 +4,13 @@
 # The repository config-push reads ($ORBYT_CONFIG_DIR), made from config-init.d:
 # .sops.yaml naming the age recipient, secrets/secrets.enc.yaml (credentials,
 # encrypted), proxy/*.toml.enc (the proxy's model, encrypted: its subscriptions,
-# nodes and API token are secrets; proxy.toml.enc starts as the image's
-# template, PROXY_TEMPLATE), uci/*.uci.tmpl (uci batches, filled in from the
-# secrets at push time) and pods/ (Pod declarations). The age key comes from
-# where sops looks for it, and is created there if missing, post-quantum:
-# $SOPS_AGE_KEY_FILE, else sops/age/keys.txt in $XDG_CONFIG_HOME, else in
-# ~/Library/Application Support on macOS and ~/.config elsewhere. Back it up
-# offline (docs/ops.md), as nothing decrypts the secrets without it.
+# nodes and API token are secrets; it starts as the image's, PROXY_MODEL),
+# uci/*.uci.tmpl (uci batches, filled in from the secrets at push time) and
+# pods/ (Pod declarations). The age key comes from where sops looks for it, and
+# is created there if missing, post-quantum: $SOPS_AGE_KEY_FILE, else
+# sops/age/keys.txt in $XDG_CONFIG_HOME, else in ~/Library/Application Support on
+# macOS and ~/.config elsewhere. Back it up offline (docs/ops.md), as nothing
+# decrypts the secrets without it.
 # Nothing is committed in plain text.
 set -eu
 # shellcheck source=scripts/lib/core.sh
@@ -19,7 +19,7 @@ set -eu
 [ "$#" -eq 1 ] || usage
 repo=$1
 skeleton="$(dirname -- "$0")/config-init.d"
-PROXY_TEMPLATE="${REPO_DIR}/feed/utils/orbyt-daemons/files/orbyt-proxy/etc/orbyt-proxy/proxy.toml"
+PROXY_MODEL="${REPO_DIR}/feed/utils/orbyt-daemons/files/orbyt-proxy/usr/share/orbyt-proxy"
 [ ! -e "${repo}" ] || die "${repo} exists already"
 system=$(uname -s)
 if [ -n "${SOPS_AGE_KEY_FILE:-}" ]; then
@@ -45,7 +45,7 @@ recipient=$(printf '%s\n' "${recipients}" | awk '/^age1pq1/ { print; exit }')
 
 mkdir -p "${repo}/pods" "${repo}/proxy"
 cp -R "${skeleton}/secrets" "${skeleton}/uci" "${repo}/"
-cp "${PROXY_TEMPLATE}" "${repo}/proxy/proxy.toml"
+cp "${PROXY_MODEL}"/*.toml "${repo}/proxy/"
 cp "${skeleton}/gitignore" "${repo}/.gitignore"
 sed "s/@recipient@/${recipient}/" "${skeleton}/sops.yaml" >"${repo}/.sops.yaml"
 touch "${repo}/pods/.keep"
@@ -57,7 +57,10 @@ encrypt() {
 	rm "${repo}/$1"
 }
 encrypt secrets/secrets.yaml secrets/secrets.enc.yaml
-encrypt proxy/proxy.toml proxy/proxy.toml.enc
+for part in "${repo}"/proxy/*.toml; do
+	name=proxy/${part##*/}
+	encrypt "${name}" "${name}.enc"
+done
 
 git -C "${repo}" init -q
 git -C "${repo}" add -A

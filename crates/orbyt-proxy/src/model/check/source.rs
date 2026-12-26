@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use super::read::{invalid, kept, read, read_interval, read_node_name, read_url};
+use super::read::{invalid, kept, read, read_interval, read_node_name, read_url, required};
 use crate::{
     link::Link,
     model::{
@@ -27,7 +27,7 @@ pub(super) fn check_subscription(raw: RawSubscription) -> Result<Subscription, M
     } = raw;
     let place = |key: &str| format!("subscription {name:?}: {key}");
     Ok(Subscription {
-        url: read_url(&place("url"), &url)?,
+        url: read_url(&place("url"), &required(&place("url"), url)?)?,
         interval: interval.map_or(Ok(DAILY), |text| {
             read_interval(&place("interval"), &text, SHORTEST_INTERVAL)
         })?,
@@ -87,7 +87,7 @@ mod tests {
             ("[[node]]\nlink = \"not a link\"\n", "not a share link"),
             (
                 "[[node]]\nname = \"it's\"\nlink = \"ss://a@b:1\"\n",
-                "node 1: name",
+                "0.toml:1: node: name",
             ),
         ]);
     }

@@ -18,12 +18,7 @@ from orbyt_tests.sandbox import cloudflare
 from orbyt_tests.sandbox.isp import LOGIN
 from orbyt_tests.services import certs, ddns, tunnel
 from orbyt_tests.services.config import ConfigRepository
-from orbyt_tests.services.proxy import (
-    BACKEND,
-    PROXY_MODEL,
-    PROXY_MODEL_DIR,
-    PROXY_MODEL_FILE,
-)
+from orbyt_tests.services.proxy import BACKEND, PROXY_MODEL, PROXY_MODEL_DIR
 from orbyt_tests.services.vpn import HEADSCALE_URL, key_pair, preauth_key
 
 if TYPE_CHECKING:
@@ -36,9 +31,6 @@ if TYPE_CHECKING:
     from orbyt_tests.services.online import Online
 
 SHARE_USER = frozendict({"name": "pushed", "password": "pushed-secret-1"})
-# The file of the proxy's model the tests push: it replaces the
-# skeleton's template, of the same name.
-PROXY_FILE = "proxy"
 # The router's copy of a push, in a directory where root alone makes
 # entries.
 UPLOAD = "/var/run/orbyt-push"
@@ -85,7 +77,7 @@ class Pushed:
             template.write_text(
                 named(template.read_text(encoding="utf-8")), encoding="utf-8"
             )
-        repository.write_proxy(PROXY_FILE, PROXY_MODEL)
+        repository.write_proxy(PROXY_MODEL)
         repository.commit("the router's configuration")
         return pushed
 
@@ -154,8 +146,8 @@ class Pushed:
 
     def has_test_model(self) -> bool:
         """Return whether the router's proxy model is the test's."""
-        digest = self.router.run(f"sha256sum {PROXY_MODEL_FILE} | cut -d' ' -f1")
-        return digest == hashlib.sha256(PROXY_MODEL.encode()).hexdigest()
+        held = self.router.run(f"cat {PROXY_MODEL_DIR}/*.toml | sha256sum")
+        return held.split()[0] == hashlib.sha256(PROXY_MODEL.encode()).hexdigest()
 
     def wait_issued(self) -> None:
         """Wait until the pushed certificate is issued and linked.

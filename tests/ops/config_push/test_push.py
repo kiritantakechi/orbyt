@@ -27,7 +27,6 @@ from orbyt_tests.services.proxy import (
     wait_proxy,
 )
 from orbyt_tests.services.pushed import (
-    PROXY_FILE,
     PUSHED_LINE,
     SHARE_USER,
     UPLOAD,
@@ -306,7 +305,7 @@ def test_a_daemon_restarting_by_itself_fails_no_push(pushed: Pushed) -> None:
     router.run(f"ubus call service set {shlex.quote(json.dumps(service))}")
     # The proxy's push restarts it, and waits until every other daemon
     # ran on unrestarted: the flapping one never does.
-    repository.write_proxy(PROXY_FILE, f"{PROXY_MODEL}# Pushed again.\n")
+    repository.write_proxy(f"{PROXY_MODEL}# Pushed again.\n")
     try:
         result = pushed.push()
     finally:

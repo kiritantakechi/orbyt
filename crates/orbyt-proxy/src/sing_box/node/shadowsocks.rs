@@ -116,7 +116,7 @@ mod tests {
                 "ss://YWVzLTI1Ni1nY206cHc@s.example:8388/?plugin=obfs-local%3Bobfs%3Dhttp%3Bobfs-host%3Dh.example#n"
             ),
             json!({
-                "type": "shadowsocks", "tag": "n", "server": "s.example", "server_port": 8388,
+                "type": "shadowsocks", "server": "s.example", "server_port": 8388,
                 "method": "aes-256-gcm", "password": "pw",
                 "plugin": "obfs-local", "plugin_opts": "obfs=http;obfs-host=h.example",
             })
@@ -132,7 +132,7 @@ mod tests {
         assert_eq!(
             rendered("ss://YWVzLTEyOC1nY206cHdAc3MuZXhhbXBsZTo4Mzg4#n"),
             json!({
-                "type": "shadowsocks", "tag": "n", "server": "ss.example", "server_port": 8388,
+                "type": "shadowsocks", "server": "ss.example", "server_port": 8388,
                 "method": "aes-128-gcm", "password": "pw",
             })
         );
