@@ -1,6 +1,5 @@
 //! The nodes a rendering has: the model's own, then each subscription's,
-//! named one by one; the groups' members among them (proxy-engine D3), and
-//! the ones a backend dials.
+//! named one by one (proxy-engine D3), and why a backend leaves one out.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -11,7 +10,7 @@ use serde::Serialize;
 
 use crate::{
     link::Link,
-    model::{Group, Model, Source},
+    model::{Model, Source},
     text,
 };
 
@@ -23,7 +22,7 @@ pub(crate) struct Node {
     pub(crate) source: Source,
 }
 
-/// A node a backend cannot dial, and why.
+/// A node a backend cannot dial, or not the way a group has it, and why.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub(crate) struct LeftOut {
     pub(crate) node: String,
@@ -44,7 +43,7 @@ pub(crate) enum Unsupported {
 /// The names given already, whatever their case, each with the last number
 /// that told a node of the name from the one before.
 #[derive(Debug)]
-struct Taken(HashMap<String, u32>);
+pub(crate) struct Taken(HashMap<String, u32>);
 
 /// The nodes of `model` and of `cached`, each subscription's links by its
 /// name, in the model's order: the model's own first. A link listed already
@@ -53,13 +52,7 @@ struct Taken(HashMap<String, u32>);
 /// taken already, by a node or a group or as `direct` or `block`, gets ` 2`,
 /// ` 3` and so on. The names are the same whichever backend renders.
 pub(crate) fn assemble(model: &Model, cached: &[(&str, Vec<String>)]) -> Vec<Node> {
-    let mut taken = Taken::new(
-        model
-            .groups
-            .iter()
-            .map(|group| group.name.as_str())
-            .chain(["direct", "block"]),
-    );
+    let mut taken = Taken::new(model, []);
     let mut links = HashSet::new();
     let own = model
         .nodes
@@ -91,44 +84,7 @@ pub(crate) fn assemble(model: &Model, cached: &[(&str, Vec<String>)]) -> Vec<Nod
         .collect()
 }
 
-/// The names of the nodes of `nodes` that `group` takes, in their order.
-pub(crate) fn members<'a>(
-    group: &Group,
-    nodes: impl IntoIterator<Item = &'a Node>,
-) -> Vec<&'a str> {
-    nodes
-        .into_iter()
-        .filter(|node| {
-            group
-                .filters
-                .iter()
-                .any(|filter| filter.takes(&node.source, &node.name))
-        })
-        .map(|node| node.name.as_str())
-        .collect()
-}
-
-/// The nodes of `nodes` a backend dials, each with what `dial` makes of it
-/// for the backend's configuration, and the others, with `dial`'s reason.
-pub(crate) fn dialed<T>(
-    nodes: &[Node],
-    dial: impl Fn(&Node) -> Result<T, Unsupported>,
-) -> (Vec<(&Node, T)>, Vec<LeftOut>) {
-    let mut dialed = Vec::with_capacity(nodes.len());
-    let mut left_out = Vec::new();
-    for node in nodes {
-        match dial(node) {
-            Ok(made) => dialed.push((node, made)),
-            Err(reason) => left_out.push(LeftOut {
-                node: node.name.clone(),
-                reason: reason.to_string(),
-            }),
-        }
-    }
-    (dialed, left_out)
-}
-
-/// Something a link asks for that the backend does not have.
+/// Something a node asks for that the backend does not have.
 pub(crate) fn lacking<T>(feature: impl Into<String>) -> Result<T, Unsupported> {
     Err(Unsupported::Lacking(feature.into()))
 }
@@ -146,6 +102,15 @@ pub(crate) fn one_of<'a>(
     }
 }
 
+impl LeftOut {
+    pub(crate) fn new(node: &str, reason: &Unsupported) -> Self {
+        Self {
+            node: node.to_owned(),
+            reason: reason.to_string(),
+        }
+    }
+}
+
 impl fmt::Display for LeftOut {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "{} ({})", self.node, self.reason)
@@ -153,13 +118,22 @@ impl fmt::Display for LeftOut {
 }
 
 impl Taken {
-    fn new<'a>(names: impl Iterator<Item = &'a str>) -> Self {
-        Self(names.map(|name| (name.to_ascii_lowercase(), 1)).collect())
+    /// The names of `model`'s groups and of `nodes`, `direct` and `block`.
+    pub(crate) fn new<'a>(model: &'a Model, nodes: impl IntoIterator<Item = &'a Node>) -> Self {
+        let groups = model.groups.iter().map(|group| &group.name);
+        let nodes = nodes.into_iter().map(|node| &node.name);
+        let names = groups.chain(nodes).map(String::as_str);
+        Self(
+            names
+                .chain(["direct", "block"])
+                .map(|name| (name.to_ascii_lowercase(), 1))
+                .collect(),
+        )
     }
 
     /// `name`, or the first of `name 2`, `name 3` and so on that is free,
     /// which is taken from now on.
-    fn claim(&mut self, name: &str) -> String {
+    pub(crate) fn claim(&mut self, name: &str) -> String {
         let Self(taken) = self;
         let key = name.to_ascii_lowercase();
         let Some(mut number) = taken.get(&key).copied() else {
@@ -240,30 +214,6 @@ mod tests {
     }
 
     #[test]
-    fn filters_select_by_source_and_name() {
-        let model = testing::model(MODEL);
-        let nodes = assemble(
-            &model,
-            &[
-                (
-                    "a",
-                    vec![
-                        "ss://x@1.example:1#香港 01".to_owned(),
-                        "ss://x@2.example:1#香港 过期".to_owned(),
-                        "ss://x@3.example:1#JP Residential".to_owned(),
-                    ],
-                ),
-                ("b", vec!["ss://x@4.example:1#US Residential".to_owned()]),
-            ],
-        );
-        let groups = &model.groups;
-        let hk = groups.first().unwrap();
-        let isp = groups.get(1).unwrap();
-        assert_eq!(members(hk, &nodes), ["香港 01"]);
-        assert_eq!(members(isp, &nodes), ["US-ISP-01", "US Residential"]);
-    }
-
-    #[test]
     fn names_are_sanitized_and_kept_apart_from_groups() {
         let model = testing::model(MODEL);
         let nodes = assemble(
@@ -279,35 +229,5 @@ mod tests {
             )],
         );
         assert_eq!(names(&nodes), ["US-ISP-01", "its", "HK 2", "ss-node"]);
-    }
-
-    #[test]
-    fn nodes_a_backend_cannot_dial_are_left_out_with_the_reason() {
-        let nodes = assemble(
-            &testing::model(MODEL),
-            &[(
-                "a",
-                vec!["ssr://x#HK 01".to_owned(), "ss://x@y:1#HK 02".to_owned()],
-            )],
-        );
-        let (dialed, left_out) = dialed(&nodes, |node| {
-            node.link
-                .strip_prefix("ss://")
-                .map(str::to_owned)
-                .ok_or_else(|| Unsupported::Lacking("protocol but one".to_owned()))
-        });
-        let made: Vec<_> = dialed
-            .iter()
-            .map(|(node, made)| (node.name.as_str(), made.as_str()))
-            .collect();
-        assert_eq!(made, [("HK 02", "x@y:1#HK 02")]);
-        let reasons: Vec<_> = left_out.iter().map(ToString::to_string).collect();
-        assert_eq!(
-            reasons,
-            [
-                "US-ISP-01 (no protocol but one)",
-                "HK 01 (no protocol but one)"
-            ]
-        );
     }
 }

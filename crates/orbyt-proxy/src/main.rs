@@ -26,6 +26,7 @@ mod model;
 mod net;
 mod nodes;
 mod output;
+mod plan;
 mod reality;
 mod shadowsocks;
 mod sing_box;

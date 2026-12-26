@@ -5,7 +5,13 @@ use std::{collections::HashSet, fmt::Display, time::Duration};
 
 use regex::Regex;
 
-use crate::{duration, http::Url, model::ModelError, text, word::Word};
+use crate::{
+    duration,
+    http::Url,
+    model::{ModelError, files::Files, merge::Entries},
+    text,
+    word::Word,
+};
 
 /// What is wrong at `place`, as an error.
 pub(super) fn invalid(place: &str, problem: impl Display) -> ModelError {
@@ -20,16 +26,22 @@ pub(super) fn each<T, U>(
     values.into_iter().map(check).collect()
 }
 
-/// Every one of `values`, as [`each`] does, with its place: `kind` and its
-/// number, from 1.
-pub(super) fn numbered<T, U>(
+/// Every one of `entries`, as [`each`] does, with its place: the line of the
+/// file it starts at, and its `kind`.
+pub(super) fn placed<T, U>(
+    files: Files<'_>,
     kind: &str,
-    values: Vec<T>,
+    entries: Entries<T>,
     check: impl Fn(&str, T) -> Result<U, ModelError>,
 ) -> Result<Vec<U>, ModelError> {
-    each((1_usize..).zip(values), |(number, value)| {
-        check(&format!("{kind} {number}"), value)
+    each(entries.into_placed(), |(offset, entry)| {
+        check(&format!("{}: {kind}", files.place(offset)), entry)
     })
+}
+
+/// `value`, which some file has to set.
+pub(super) fn required<T>(place: &str, value: Option<T>) -> Result<T, ModelError> {
+    value.ok_or_else(|| invalid(place, "missing: no file sets it"))
 }
 
 /// `text` as `parse` reads it; `what` says what it has to be.
@@ -95,28 +107,26 @@ pub(super) fn read_node_name(place: &str, text: &str) -> Result<String, ModelErr
     read(place, what, text, kept(text::is_quotable))
 }
 
-/// The names, each a name and none twice.
-pub(super) fn unique<'a>(
+/// The `names` of the entries of a `kind`, each of which may be one.
+pub(super) fn read_names<'a>(
     kind: &str,
     names: impl Iterator<Item = &'a String>,
 ) -> Result<HashSet<String>, ModelError> {
-    let mut seen = HashSet::new();
-    for name in names {
-        let place = format!("{kind} {name:?}");
-        if !text::is_name(name) {
-            return Err(invalid(
-                &place,
-                format_args!(
-                    "a name is a letter, then letters, digits, - and _, and none of {}",
-                    text::RESERVED.join(", ")
-                ),
-            ));
-        }
-        if !seen.insert(name.clone()) {
-            return Err(invalid(&place, "declared twice"));
-        }
-    }
-    Ok(seen)
+    names
+        .map(|name| {
+            if text::is_name(name) {
+                Ok(name.clone())
+            } else {
+                Err(invalid(
+                    &format!("{kind} {name:?}"),
+                    format_args!(
+                        "a name is a letter, then letters, digits, - and _, and none of {}",
+                        text::RESERVED.join(", ")
+                    ),
+                ))
+            }
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -130,7 +140,7 @@ mod tests {
             ("[[group]]\nname = \"a b\"\n", "a name is a letter"),
             (
                 "[[group]]\nname = \"a\"\n[[group]]\nname = \"a\"\n",
-                "group \"a\": declared twice",
+                "group \"a\" is set again in 0.toml",
             ),
             (
                 "[[subscription]]\nname = \"own\"\nurl = \"https://a.example/\"\n",

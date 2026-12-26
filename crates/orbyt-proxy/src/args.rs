@@ -7,8 +7,9 @@ use orbyt_daemon::{Flags, Request};
 
 use crate::backend::{Backend, UnknownBackend};
 
-/// The model's directory on the router.
-const MODEL: &str = "/etc/orbyt-proxy";
+/// Where the model is on the router: the administrator's, else the firmware's
+/// (proxy-chains D6).
+const MODEL: [&str; 2] = ["/etc/orbyt-proxy", "/usr/share/orbyt-proxy"];
 /// The subscriptions' cache on the router.
 const CACHE: &str = "/etc/orbyt-proxy-cache";
 
@@ -39,7 +40,8 @@ names another. fetch, update and use run one at a time: each waits for the
 one before.
 
 Options:
-      --model DIR        the model's directory [default: /etc/orbyt-proxy]
+      --model DIR        the model's directory [default: /etc/orbyt-proxy,
+                         or /usr/share/orbyt-proxy while that has no model]
       --cache DIR        the subscriptions' cache
                          [default: /etc/orbyt-proxy-cache]
       --backend BACKEND  render for sing-box or honk, which check, render
@@ -61,8 +63,8 @@ failed, 2 on a usage error.
 /// What the command line asks for.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Config {
-    /// The model's directory.
-    pub(crate) model: PathBuf,
+    /// The directories the model may be in: it is in the first that has one.
+    pub(crate) model: Vec<PathBuf>,
     /// The subscriptions' cache.
     pub(crate) cache: PathBuf,
     /// The backend to render for, if not the selected one.
@@ -187,7 +189,9 @@ pub(crate) fn parse(
             return Err(misplaced("--output", "render and update"));
         }
         Ok(Config {
-            model: low.model.unwrap_or_else(|| PathBuf::from(MODEL)),
+            model: low
+                .model
+                .map_or_else(|| MODEL.map(PathBuf::from).to_vec(), |model| vec![model]),
             cache: low.cache.unwrap_or_else(|| PathBuf::from(CACHE)),
             backend: low.backend.map(backend).transpose()?,
             output: low.output,
@@ -236,7 +240,7 @@ mod tests {
     #[test]
     fn defaults_are_the_router_s_paths() {
         let config = config(&["render"]);
-        assert_eq!(config.model, PathBuf::from(MODEL));
+        assert_eq!(config.model, MODEL.map(PathBuf::from));
         assert_eq!(config.cache, PathBuf::from(CACHE));
         assert_eq!(config.backend, None);
         assert_eq!(config.output, None);
@@ -256,7 +260,7 @@ mod tests {
             "/tmp/o",
             "update",
         ]);
-        assert_eq!(config.model, PathBuf::from("/tmp/m"));
+        assert_eq!(config.model, [PathBuf::from("/tmp/m")]);
         assert_eq!(config.cache, PathBuf::from("/tmp/c"));
         assert_eq!(config.backend, Some(Backend::SingBox));
         assert_eq!(config.output, Some(PathBuf::from("/tmp/o")));

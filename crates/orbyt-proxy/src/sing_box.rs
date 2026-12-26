@@ -1,8 +1,8 @@
 //! sing-box's configuration, rendered from the model and the nodes
 //! (sing-box-backend D6).
 //!
-//! The groups name their nodes one by one, as the engine selected them, as
-//! honk's do. The firmware's part of the configuration, the TUN, the DNS
+//! The groups name their nodes one by one, as the plan has them, as honk's
+//! do. The firmware's part of the configuration, the TUN, the DNS
 //! listener, the lifelines, the log's form and the cache, is a file of its own
 //! that sing-box's service puts first (D4): what is here comes after it.
 
@@ -21,17 +21,47 @@ use self::{object::Object, rule_set::RuleSets};
 use crate::{
     backend::Rendering,
     model::{Api, Model},
-    nodes::{self, Node},
+    nodes::{Node, Unsupported},
+    plan::{Dialer, Front, Plan},
     word::Word,
 };
 
+/// How sing-box dials: by an outbound, which it has take its way through a
+/// group whatever the two are (proxy-chains D3).
+#[derive(Debug)]
+struct SingBox;
+
+impl Dialer for SingBox {
+    /// The outbound, without its tag.
+    type Dialed = Object;
+
+    fn most_relays(_: usize) -> usize {
+        usize::MAX
+    }
+
+    fn dial(link: &str) -> Result<Object, Unsupported> {
+        node::outbound(link)
+    }
+
+    fn relay(_: &Object, _: &[Front<'_, Object>]) -> Result<(), Unsupported> {
+        Ok(())
+    }
+}
+
 /// sing-box's configuration of `model`, with `nodes`.
 pub(crate) fn render(model: &Model, nodes: &[Node]) -> Rendering {
-    let (dialed, left_out) = nodes::dialed(nodes, |node| node::outbound(&node.name, &node.link));
-    let groups = group::outbounds(&model.groups, &model.general, &dialed);
+    let Plan {
+        nodes,
+        groups,
+        left_out,
+    } = Plan::new::<SingBox>(model, nodes);
+    let nodes = nodes.into_iter().map(|node| {
+        let outbound = node.dialed.with("tag", node.name).with("detour", node.via);
+        Value::from(outbound)
+    });
     let outbounds: Vec<Value> = iter::once(json!({ "type": "direct", "tag": "direct" }))
-        .chain(dialed.into_iter().map(|(_, outbound)| outbound))
-        .chain(groups)
+        .chain(nodes)
+        .chain(group::outbounds(&groups, &model.general))
         .collect();
     let mut sets = RuleSets::default();
     let dns = dns::object(&model.dns, &model.general, &mut sets);
@@ -78,7 +108,7 @@ fn api_service(api: &Api) -> Value {
 mod tests {
     use super::*;
     use crate::{
-        nodes::LeftOut,
+        nodes::{self, LeftOut},
         testing::{self, DNS},
     };
 
@@ -122,6 +152,56 @@ mod tests {
                 node: "b".to_owned(),
                 reason: "no juicity:// links".to_owned()
             }]
+        );
+    }
+
+    #[test]
+    fn a_node_through_a_group_takes_its_way() {
+        let model = format!(
+            r#"
+            [[node]]
+            link = "vless://00000000-0000-4000-8000-000000000001@land.example:443?security=tls&flow=xtls-rprx-vision#Land"
+
+            [[node]]
+            link = "socks5://us.example:1080#US 01"
+
+            [[group]]
+            name = "us"
+            nodes = [{{ name = "^US" }}]
+
+            [[group]]
+            name = "relay"
+            policy = "urltest"
+            nodes = [{{ name = "^Land" }}]
+            via = "us"
+            {DNS}"#
+        );
+        let (config, left_out) = rendered(&model);
+        assert_eq!(left_out, []);
+        assert_eq!(
+            config.get("outbounds").unwrap(),
+            &json!([
+                { "type": "direct", "tag": "direct" },
+                {
+                    "type": "vless", "tag": "Land", "server": "land.example",
+                    "server_port": 443, "uuid": "00000000-0000-4000-8000-000000000001",
+                    "flow": "xtls-rprx-vision",
+                    "tls": { "enabled": true },
+                },
+                {
+                    "type": "socks", "tag": "US 01", "server": "us.example",
+                    "server_port": 1080, "version": "5",
+                },
+                {
+                    "type": "vless", "tag": "Land via us", "server": "land.example",
+                    "server_port": 443, "uuid": "00000000-0000-4000-8000-000000000001",
+                    "flow": "xtls-rprx-vision",
+                    "tls": { "enabled": true },
+                    "detour": "us",
+                },
+                { "type": "selector", "tag": "us", "outbounds": ["US 01"], "default": "US 01" },
+                { "type": "urltest", "tag": "relay", "outbounds": ["Land via us"] },
+            ])
         );
     }
 

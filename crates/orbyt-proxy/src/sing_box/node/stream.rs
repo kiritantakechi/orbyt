@@ -162,7 +162,7 @@ mod tests {
         assert_eq!(
             ws,
             json!({
-                "type": "trojan", "tag": "n", "server": "t.example", "server_port": 443,
+                "type": "trojan", "server": "t.example", "server_port": 443,
                 "password": "pw",
                 "transport": {
                     "type": "ws", "path": "/ws", "headers": { "Host": "cdn.example" },

@@ -28,7 +28,7 @@ from orbyt_tests.sandbox.isp import LOGIN
 from orbyt_tests.sandbox.topology import PROXY
 from orbyt_tests.services.config import TIME_ZONE, ConfigRepository
 from orbyt_tests.services.drill import Drill
-from orbyt_tests.services.proxy import BACKEND, PROXY_MODEL
+from orbyt_tests.services.proxy import BACKEND, PROXY_MODEL, PROXY_MODEL_DIR
 from orbyt_tests.services.vpn import key_pair
 
 if TYPE_CHECKING:
@@ -132,7 +132,7 @@ def _configuration(workdir: Path) -> tuple[ConfigRepository, dict[str, str]]:
             "cloudflare": {"api_token": "", "tunnel_token": ""},
         }
     )
-    repository.write_proxy("proxy", PROXY_MODEL)
+    repository.write_proxy(PROXY_MODEL)
     for config, template in TEMPLATES.items():
         repository.template(config).write_text(template.lstrip(), encoding="utf-8")
     repository.commit("the drill's configuration")
@@ -147,7 +147,8 @@ def _configuration(workdir: Path) -> tuple[ConfigRepository, dict[str, str]]:
         "date +%z": offset,
         # SSH by key alone, as the skeleton has it.
         "uci get dropbear.@dropbear[0].PasswordAuth": "off",
-        "sha256sum </etc/orbyt-proxy/proxy.toml": f"{proxy_sha256}  -",
+        # The proxy's model, with no file beside the pushed one's.
+        f"cat {PROXY_MODEL_DIR}/*.toml | sha256sum": f"{proxy_sha256}  -",
         # The backend's configuration, rendered from it at every start:
         # its one node.
         f"grep -c {PROXY[0]} {BACKEND.rendered}": "1",

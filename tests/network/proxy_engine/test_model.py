@@ -1,7 +1,7 @@
 """network/proxy-engine: the proxy's model, its subscriptions and nodes.
 
-The engine, orbyt-proxy, reads the test model, in one file or two, and
-refuses one it cannot take. It fetches a subscription
+The engine, orbyt-proxy, reads the test model, in one file or several,
+and refuses one it cannot take. It fetches a subscription
 (``services.subscription``) and renders the backend's configuration
 (proxy.BACKEND) from the model with the subscription's nodes.
 ``orbyt-proxy use`` switches the proxy from the backend under test to
@@ -21,21 +21,32 @@ from orbyt_tests.model.poll import until
 from orbyt_tests.model.repository import REPO_DIR
 from orbyt_tests.sandbox import subscriptions
 from orbyt_tests.sandbox.internet import RELEASES
-from orbyt_tests.sandbox.topology import DIRECT_TARGET, PROXIED_TARGET, PROXY
+from orbyt_tests.sandbox.topology import (
+    DIRECT_TARGET,
+    LANDING,
+    PROXIED_TARGET,
+    PROXY,
+)
 from orbyt_tests.services.honk import HONK
 from orbyt_tests.services.proxy import (
     BACKEND,
     EACH_BACKEND,
+    MISSING_GROUP,
     OTHER,
     PROXIED,
     PROXY_ENGINE,
     PROXY_EXIT,
+    PROXY_LANDING,
     PROXY_MODEL,
+    PROXY_MODEL_DIR,
     PROXY_MODEL_FILE,
     PROXY_SELECTION,
     PROXY_TIMEOUT,
+    REFUSED_MODEL,
+    SHIPPED_MODEL_DIR,
     proxy_model,
     proxy_pid,
+    proxy_refused,
     proxy_rendered,
     proxy_start,
     proxy_update,
@@ -64,14 +75,11 @@ HOURLY_UPDATE = f"17 * * * * {PROXY_ENGINE} --syslog update"
 # commands.
 RUNNING_FILES = f"find /var/run/{BACKEND.name} -type f -exec sha256sum {{}} + | sort"
 SERVICE_LOCK = f"/var/lock/procd_{BACKEND.name}.lock"
-# A key the model does not know, in its table of general settings; a
-# model that routes to a group it does not declare.
+# A key the model does not know, in its table of general settings.
 UNKNOWN_KEY = "lan_interface"
 UNKNOWN_KEY_MODEL = PROXY_MODEL.replace(
     "[general]\n", f'[general]\n{UNKNOWN_KEY} = "br-lan"\n', 1
 )
-MISSING_GROUP = "no-such-group"
-REFUSED_MODEL = PROXY_MODEL.replace('to = "proxy"', f'to = "{MISSING_GROUP}"', 1)
 # The test model with another log level.
 CHANGED_MODEL = PROXY_MODEL.replace('"debug"', '"info"', 1)
 # Settings the backends must each be told in a way of their own: tests
@@ -96,6 +104,20 @@ fallback = "direct"
 ip = ["{DIRECT_TARGET[0]}"]
 to = "empty"
 """
+)
+# A group of the exit, on the way to the nodes of the groups that name
+# it, and the test model with its traffic behind it: on the node that
+# takes connections from the exit alone.
+FRONT = """
+[[group]]
+name = "front"
+nodes = [{ name = "^exit$" }]
+"""
+CHAINED_MODEL = (
+    proxy_model(nodes=(PROXY_EXIT, PROXY_LANDING)).replace(
+        "nodes = [{}]", 'nodes = [{ name = "^landing$" }]\nvia = "front"', 1
+    )
+    + FRONT
 )
 # The outbounds of sing-box's that dial no node: its groups, direct and
 # block.
@@ -225,6 +247,24 @@ def test_every_node_the_engine_dials_passes_the_check(proxy: Online) -> None:
     assert dialed <= {link.rpartition("#")[2] for link in links}
 
 
+@spec(CAPABILITY, "Nodes dialed through a group", "Every node of a list on the way")
+def test_every_node_the_engine_chains_passes_the_check(proxy: Online) -> None:
+    links = [entry.link for entry in read_toml(LINKS_FILE, "link", _Link)]
+    model = proxy_model(nodes=(PROXY_EXIT, *links)).replace(
+        "nodes = [{}]", 'nodes = [{}]\nvia = "front"', 1
+    )
+    assert " via front" in proxy_rendered(proxy.router, model + FRONT)
+
+
+@spec(CAPABILITY, "Nodes dialed through a group", "A node behind another")
+def test_a_node_is_dialed_through_another(proxy_restored: Online) -> None:
+    online = proxy_restored
+    proxy_start(online.router, CHAINED_MODEL)
+    # The target sees the group's node, which refuses whoever is not the
+    # node on the way: the router too, had it dialed the node itself.
+    wait_proxied(online, LANDING)
+
+
 @spec(CAPABILITY, "One model for the proxy", "A model in two files")
 def test_a_model_in_two_files_is_one(proxy: Online) -> None:
     # The rules in one file, the node and the API's token in another.
@@ -235,17 +275,36 @@ def test_a_model_in_two_files_is_one(proxy: Online) -> None:
     assert proxy_rendered(proxy.router, files) == whole
     # A value set in both is refused, naming the second.
     twice = {**files, "30-again.toml": '[general]\nlog_level = "info"\n'}
-    said = proxy.router.run(
-        "dir=$(mktemp -d) && umask 077"
-        + "".join(
-            f' && printf %s {shlex.quote(text)} >"$dir/{name}"'
-            for name, text in twice.items()
-        )
-        + f' && {PROXY_ENGINE} --model "$dir" check 2>&1; echo status=$?; rm -rf "$dir"'
-    )
-    assert said.endswith("status=1"), said
+    said = proxy_refused(proxy.router, twice)
     assert "general.log_level is set again in" in said, said
     assert "30-again.toml" in said, said
+
+
+@spec(CAPABILITY, "One model for the proxy", "An entry in two files")
+def test_an_entry_in_two_files_is_one(proxy: Online) -> None:
+    # The group in one file, its way in another that names it.
+    model = CHAINED_MODEL.replace('\nvia = "front"', "", 1)
+    way = '[[group]]\nname = "proxy"\nvia = "front"\n'
+    whole = proxy_rendered(proxy.router, CHAINED_MODEL)
+    assert proxy_rendered(proxy.router, {"a.toml": model, "b.toml": way}) == whole
+    # A value that none of them sets is refused, naming its entry.
+    said = proxy_refused(
+        proxy.router, {"a.toml": model, "b.toml": '[[subscription]]\nname = "a"\n'}
+    )
+    assert 'subscription "a": url: missing' in said, said
+
+
+@spec(CAPABILITY, "The firmware's model", "A router without a model")
+def test_the_firmware_s_model_stands_in_for_none(proxy_restored: Online) -> None:
+    router = proxy_restored.router
+    # The image holds none where the administrator's goes, so that an
+    # upgrade adds no file to it.
+    assert router.run(f"ls -A /rom{PROXY_MODEL_DIR}") == ""
+    router.run(f"rm {PROXY_MODEL_DIR}/*.toml && {PROXY_ENGINE} render")
+    shipped = router.run(f"cat {BACKEND.rendered}")
+    router.run(f"{PROXY_ENGINE} --model {SHIPPED_MODEL_DIR} render")
+    assert router.run(f"cat {BACKEND.rendered}") == shipped
+    assert _dialed(shipped) == set()
 
 
 @spec(CAPABILITY, "One model for the proxy", "A key the model does not know")

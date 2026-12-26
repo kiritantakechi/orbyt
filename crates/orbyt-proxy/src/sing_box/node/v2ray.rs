@@ -118,7 +118,7 @@ mod tests {
                 "vless://id@hk.example:443?encryption=none&flow=xtls-rprx-vision&security=reality&sni=www.example.com&fp=firefox&pbk=jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0&sid=ab&type=tcp&headerType=none#n"
             ),
             json!({
-                "type": "vless", "tag": "n", "server": "hk.example", "server_port": 443,
+                "type": "vless", "server": "hk.example", "server_port": 443,
                 "uuid": "id", "flow": "xtls-rprx-vision",
                 "tls": {
                     "enabled": true, "server_name": "www.example.com",
@@ -148,7 +148,7 @@ mod tests {
         assert_eq!(
             rendered(&format!("vmess://{payload}")),
             json!({
-                "type": "vmess", "tag": "n", "server": "us.example", "server_port": 443,
+                "type": "vmess", "server": "us.example", "server_port": 443,
                 "uuid": "x", "security": "auto",
                 "transport": { "type": "ws", "path": "/v", "headers": { "Host": "cdn.example" } },
                 "tls": { "enabled": true, "server_name": "cdn.example" },

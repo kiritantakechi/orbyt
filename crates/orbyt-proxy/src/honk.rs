@@ -1,43 +1,69 @@
 //! honk's configuration, rendered from the model and the nodes
 //! (proxy-engine D5).
 //!
-//! The groups name their nodes one by one, as the engine selected them: honk
-//! gets no subscription of its own. The firmware's entry stays around the
+//! The groups name their nodes one by one, as the plan has them: honk gets no
+//! subscription of its own. The firmware's entry stays around the
 //! file: the lifelines' rules before it, the interfaces, data directory, DNS
 //! listener and the API's token mode after it (honk-router-traffic D2).
 
-mod dialed;
 mod dns;
+mod entry;
 mod group;
 mod node;
+mod relay;
 mod route;
 mod section;
 
 use self::{
-    dialed::Dialed,
+    entry::Entry,
     section::{Section, quoted},
 };
 use crate::{
     backend::Rendering,
     model::{Api, General, Geodata, Model},
-    nodes::{self, Node},
+    nodes::{Node, Unsupported},
+    plan::{Dialer, Front, Plan},
     word::Word,
 };
 
 /// What the configuration says of itself.
 const HEADER: &str = "\
-# Written by orbyt-proxy from the model in /etc/orbyt-proxy and the
-# subscriptions it fetched: edit the model instead (proxy-engine D5).
+# Written by orbyt-proxy from the proxy's model and the subscriptions it
+# fetched: edit the model, in /etc/orbyt-proxy, instead (proxy-engine D5).
 ";
+
+/// The most groups honk has in a configuration, which it refuses with more.
+const MOST_GROUPS: usize = 250;
+
+/// How honk dials: by a share link, and through a group as that group's exit
+/// (proxy-chains D3).
+#[derive(Debug)]
+struct Honk;
+
+impl Dialer for Honk {
+    type Dialed = Entry;
+
+    /// Each has a group of its own.
+    fn most_relays(groups: usize) -> usize {
+        MOST_GROUPS.saturating_sub(groups)
+    }
+
+    fn dial(link: &str) -> Result<Entry, Unsupported> {
+        Entry::new(link)
+    }
+
+    fn relay(node: &Entry, fronts: &[Front<'_, Entry>]) -> Result<(), Unsupported> {
+        relay::check(node, fronts)
+    }
+}
 
 /// honk's configuration of `model`, with `nodes`.
 pub(crate) fn render(model: &Model, nodes: &[Node]) -> Rendering {
-    let (dialed, left_out) = nodes::dialed(nodes, |node| node::dialable(&node.link));
-    let dialed = Dialed::new(&dialed);
+    let plan = Plan::new::<Honk>(model, nodes);
     let sections = [
         global(&model.general),
-        node::section(&dialed),
-        group::section(&model.groups, &dialed),
+        node::section(&plan),
+        group::section(&plan),
         dns::section(&model.dns),
         route::section(&model.route),
         assets(&model.geodata),
@@ -49,7 +75,10 @@ pub(crate) fn render(model: &Model, nodes: &[Node]) -> Rendering {
         .fold(HEADER.to_owned(), |text, section| {
             format!("{text}\n{section}")
         });
-    Rendering { text, left_out }
+    Rendering {
+        text,
+        left_out: plan.left_out,
+    }
 }
 
 fn global(general: &General) -> Section {

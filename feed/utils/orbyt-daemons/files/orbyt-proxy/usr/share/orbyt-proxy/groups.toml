@@ -1,0 +1,26 @@
+# The proxy's groups: what the routes and the DNS servers name, each choosing
+# one of its nodes.
+
+[general]
+# How often each node's health is checked.
+check_interval = "30s"
+
+# Every node, the one of the lowest latency chosen. While no node answers,
+# the new connections it would carry are dropped; fallback = "direct" sends
+# them direct instead.
+[[group]]
+name = "proxy"
+policy = "urltest"
+nodes = [{}]
+
+# A chain: the nodes of these names, dialed through the node that "hk" chooses
+# rather than from the router. A server sees the address of the last.
+# [[group]]
+# name = "hk"
+# policy = "urltest"
+# nodes = [{ name = "HK|香港" }]
+#
+# [[group]]
+# name = "us-isp"
+# nodes = [{ name = "^US-ISP" }]
+# via = "hk"

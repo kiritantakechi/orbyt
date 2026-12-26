@@ -355,7 +355,7 @@ by = "crates/orbyt-terminal/src/ubus: message.rs arguments_that_cannot_be_read_l
 capability = "network/proxy-engine"
 requirement = "Groups select their nodes by name"
 scenario = "A group of one region's nodes"
-by = "crates/orbyt-proxy/src/nodes.rs filters_select_by_source_and_name: of two subscriptions' nodes, the group hk (HK|香港, excluding 过期) takes 香港 01 alone, and us-isp its own node US-ISP-01, then subscription b's US Residential by (?i)residential; own_nodes_come_first_then_each_subscription and names_are_sanitized_and_kept_apart_from_groups cover the order and the names"
+by = "crates/orbyt-proxy/src/plan.rs groups_take_nodes_by_source_and_name: of a subscription's nodes, the group hk (HK|香港, excluding 过期) takes 香港 01 alone, and isp the own node US-ISP-01, then the subscription's US Residential by (?i)residential; own_nodes_come_first_then_each_subscription and names_are_sanitized_and_kept_apart_from_groups cover the order and the names"
 
 [[scenario]]
 capability = "network/proxy-engine"
@@ -391,7 +391,25 @@ by = "crates/orbyt-proxy/src/backend.rs a_node_is_dialed_or_left_out_with_the_re
 capability = "network/proxy-engine"
 requirement = "Nodes the backend cannot dial left out, named"
 scenario = "A server under two names"
-by = "crates/orbyt-proxy/src/honk/dialed.rs nodes_of_one_link_are_one_by_the_last_name: a note on the traffic left and the node after it, of one link, are the node, in the group of all and in the node's own"
+by = "crates/orbyt-proxy/src: plan.rs nodes_that_are_one_to_the_backend_are_one, a note on the traffic left and the node after it are the node, in the group of all and behind it; honk/entry.rs a_node_is_known_by_its_server_and_its_connection, which links are one node to honk"
+
+[[scenario]]
+capability = "network/proxy-engine"
+requirement = "Nodes dialed through a group"
+scenario = "A node in groups of different ways"
+by = "crates/orbyt-proxy/src: plan.rs a_node_is_dialed_once_for_each_group_on_the_way; honk/group.rs a_node_through_a_group_is_that_group_s_exit and sing_box.rs a_node_through_a_group_takes_its_way, how each backend is told"
+
+[[scenario]]
+capability = "network/proxy-engine"
+requirement = "Nodes dialed through a group"
+scenario = "A chain that no backend follows"
+by = "crates/orbyt-proxy/src/model/check/reach.rs cycles_are_refused and chains_and_nestings_end_where_a_backend_stops_following: a cycle through a member, a fallback and a way, a fifth node and a ninth group"
+
+[[scenario]]
+capability = "network/proxy-engine"
+requirement = "Nodes that cannot be behind another left out"
+scenario = "A node that goes behind no other"
+by = "crates/orbyt-proxy/src: honk/relay.rs a_node_over_one_connection_goes_behind_any and quic_goes_behind_what_carries_packets, each protocol and setting with its reason; plan.rs nodes_a_backend_cannot_dial_are_left_out_with_the_reason, in the group and in what the engine names; sing_box.rs a_node_through_a_group_takes_its_way, a VLESS flow behind another node"
 
 [[scenario]]
 capability = "network/proxy-engine"

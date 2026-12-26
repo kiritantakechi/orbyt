@@ -1,0 +1,21 @@
+# The proxy's routes. The firmware's own come before them: what sends DNS to a
+# private address to its server, and the router's lifelines direct.
+
+[route]
+# With nodes: "proxy", after the mainland's rules below.
+final = "direct"
+
+# The router's own networks (the LAN, the containers, WireGuard, the tailnet)
+# and every other private address stay direct.
+[[route.rule]]
+geoip = ["private"]
+to = "direct"
+
+# With nodes: the mainland direct, the rest through them.
+# [[route.rule]]
+# geosite = ["cn"]
+# to = "direct"
+#
+# [[route.rule]]
+# geoip = ["cn"]
+# to = "direct"

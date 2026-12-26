@@ -113,7 +113,7 @@ mod tests {
                 "hysteria2://a%3Ab@h.example:443/?sni=s.example&insecure=1&obfs=salamander&obfs-password=o#n"
             ),
             json!({
-                "type": "hysteria2", "tag": "n", "server": "h.example", "server_port": 443,
+                "type": "hysteria2", "server": "h.example", "server_port": 443,
                 "password": "a:b",
                 "obfs": { "type": "salamander", "password": "o" },
                 "tls": { "enabled": true, "server_name": "s.example", "insecure": true },
@@ -133,7 +133,7 @@ mod tests {
                 "tuic://{ID}:p@t.example:443?congestion_control=bbr&udp_relay_mode=native&alpn=h3&sni=s.example&allow_insecure=1"
             )),
             json!({
-                "type": "tuic", "tag": "n", "server": "t.example", "server_port": 443,
+                "type": "tuic", "server": "t.example", "server_port": 443,
                 "uuid": ID, "password": "p", "congestion_control": "bbr",
                 "udp_relay_mode": "native",
                 "tls": { "enabled": true, "server_name": "s.example", "insecure": true, "alpn": ["h3"] },
@@ -144,7 +144,7 @@ mod tests {
                 "hysteria://h.example:443?protocol=udp&auth=a&peer=s.example&upmbps=50&downmbps=100&obfsParam=o"
             ),
             json!({
-                "type": "hysteria", "tag": "n", "server": "h.example", "server_port": 443,
+                "type": "hysteria", "server": "h.example", "server_port": 443,
                 "up_mbps": 50, "down_mbps": 100, "auth_str": "a", "obfs": "o",
                 "tls": { "enabled": true, "server_name": "s.example" },
             })

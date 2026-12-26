@@ -161,9 +161,8 @@ fn render(model: &Model, cache: &Cache, backend: Backend) -> Result<String, Fail
     let rendering = backend.render(model, &nodes);
     if !rendering.left_out.is_empty() {
         log::warn!(
-            "{} of {} nodes left out, as {backend} cannot dial them: {}",
+            "{} left out, as {backend} cannot dial them: {}",
             rendering.left_out.len(),
-            nodes.len(),
             rendering
                 .left_out
                 .iter()
