@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from orbyt_tests.device.pages import LUCI_ORBYT_PROXY, page_answer
 from orbyt_tests.device.paths import scratch
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox.internet import RELEASES
@@ -31,6 +32,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
     from orbyt_tests.device.router import Router
+    from orbyt_tests.model.data import JSONObject
     from orbyt_tests.services.backend import Backend
 
 # How long the backend may take to end, whose stop returns once it has,
@@ -364,3 +366,24 @@ def proxy_update(router: Router) -> str:
 def proxy_use(router: Router, name: str) -> str:
     """Switch the proxy to the backend ``name``; return what it said."""
     return router.run(f"{PROXY_ENGINE} use {name} 2>&1", timeout=PROXY_TIMEOUT)
+
+
+def proxy_acted(
+    router: Router, operation: str, arguments: Mapping[str, object] | None = None
+) -> JSONObject:
+    """Return the answer of the proxy's page to ``operation``.
+
+    The page refuses one while a run of the engine or an action of a
+    backend's service goes on, and cron's hourly update may begin at any
+    moment: the operation is called until none is in its way.
+    """
+
+    def answer() -> JSONObject | None:
+        answered = page_answer(router, LUCI_ORBYT_PROXY, operation, arguments)
+        return None if answered == {"error": "busy"} else answered
+
+    return until(
+        answer,
+        timeout=PROXY_TIMEOUT,
+        what=f"the proxy's page taking {operation}",
+    )
