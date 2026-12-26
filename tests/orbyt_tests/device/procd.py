@@ -1,7 +1,8 @@
 """What procd holds of the router's services: instances and triggers.
 
-``Router`` lists them; ``triggers_held`` holds the triggers' commands
-back for a test.
+``Router`` lists them; ``set_service`` gives procd a service of the
+harness's own, and ``triggers_held`` holds the triggers' commands back
+for a test.
 """
 
 import json
@@ -57,6 +58,19 @@ def instance_of(state: JSONObject) -> Instance:
     )
 
 
+def set_service(router: Router, service: JSONObject) -> None:
+    """Give procd ``service``, as an init script does.
+
+    Its instances start, or run again if they changed.
+    """
+    router.run(f"ubus call service set {shlex.quote(json.dumps(service))}")
+
+
+def delete_service(router: Router, name: str) -> None:
+    """Have procd end the service ``name`` and forget it."""
+    router.run(f"ubus call service delete {shlex.quote(json.dumps({'name': name}))}")
+
+
 @contextmanager
 def triggers_held(router: Router) -> Generator[None]:
     """Hold the commands of procd's triggers inside the block.
@@ -73,11 +87,9 @@ def triggers_held(router: Router) -> Generator[None]:
         "triggers": [[HOLD_EVENT, [["run_script", "/bin/sh", "-c", wait]], 0]],
     }
     event = {"type": HOLD_EVENT, "data": {}}
-    router.run(
-        f"touch {HOLD}"
-        f" && ubus call service set {shlex.quote(json.dumps(service))}"
-        f" && ubus call service event {shlex.quote(json.dumps(event))}"
-    )
+    router.run(f"touch {HOLD}")
+    set_service(router, service)
+    router.run(f"ubus call service event {shlex.quote(json.dumps(event))}")
     until(
         lambda: "running" in router.triggered(wait),
         timeout=HOLD_TIMEOUT,
@@ -92,6 +104,4 @@ def triggers_held(router: Router) -> Generator[None]:
             timeout=HOLD_TIMEOUT,
             what="the command holding procd's trigger commands ended",
         )
-        router.run(
-            f"ubus call service delete {shlex.quote(json.dumps({'name': HOLDER}))}"
-        )
+        delete_service(router, HOLDER)

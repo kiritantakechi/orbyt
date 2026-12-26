@@ -1,0 +1,73 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Sun, 27 Dec 2026 00:30:00 +0800
+Subject: [PATCH] procd: see a change at the end of a value
+
+procd left the last 4 bytes of a value out when it compared a service's
+new configuration with the old: a variable that went from 71 to 72, or a
+mount from read-only to writable, did not restart the service, which ran
+on as it was.
+
+Carry the procd patch that compares all of it. It is meant for procd.
+
+Covered by tests/firmware/test_base_system.py: "A change of a value's last
+character".
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ package/system/procd/Makefile                 |  2 +-
+ ...are-the-whole-of-a-list-s-attributes.patch | 31 +++++++++++++++++++
+ 2 files changed, 32 insertions(+), 1 deletion(-)
+ create mode 100644 package/system/procd/patches/109-utils-compare-the-whole-of-a-list-s-attributes.patch
+
+diff --git a/package/system/procd/Makefile b/package/system/procd/Makefile
+index e2b7a0c..63deed3 100644
+--- a/package/system/procd/Makefile
++++ b/package/system/procd/Makefile
+@@ -8,7 +8,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=procd
+-PKG_RELEASE:=15
++PKG_RELEASE:=16
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/procd.git
+diff --git a/package/system/procd/patches/109-utils-compare-the-whole-of-a-list-s-attributes.patch b/package/system/procd/patches/109-utils-compare-the-whole-of-a-list-s-attributes.patch
+new file mode 100644
+index 0000000..f5c240d
+--- /dev/null
++++ b/package/system/procd/patches/109-utils-compare-the-whole-of-a-list-s-attributes.patch
+@@ -0,0 +1,31 @@
++From: Takechi Kiritan <kiritantakechi@gmail.com>
++Date: Sun, 27 Dec 2026 00:30:00 +0800
++Subject: [PATCH] utils: compare the whole of a list's attributes
++
++blobmsg_list_equal() compares as many bytes of two attributes as their
++data has, but from their headers on, so that the last 4 bytes, the size of
++a header, are never compared. An instance whose environment, limits, jail
++mounts or data change within the last characters of a value, its length
++the same, counts as unchanged and runs on with the old ones.
++
++Compare them with blob_attr_equal(), as the command is compared.
++
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
++---
++--- a/utils/utils.c
+++++ b/utils/utils.c
++@@ -119,13 +119,7 @@ blobmsg_list_equal(struct blobmsg_list *
++ 	n2 = avl_first_element(&l2->avl, n2, avl);
++ 
++ 	while (count-- > 0) {
++-		int len;
++-
++-		len = blob_len(n1->data);
++-		if (len != blob_len(n2->data))
++-			return false;
++-
++-		if (memcmp(n1->data, n2->data, len) != 0)
+++		if (!blob_attr_equal(n1->data, n2->data))
++ 			return false;
++ 
++ 		if (l1->cmp && !l1->cmp(n1, n2))
