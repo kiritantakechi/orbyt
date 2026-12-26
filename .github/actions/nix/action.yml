@@ -24,3 +24,8 @@ runs:
       with:
         # The boards' emulator has no use for KVM.
         enable_kvm: false
+        # Nix does without a binary cache whose connection timed out, after 15 s
+        # by default, and builds what the cache holds from source, the compiler
+        # first. A runner's network can be away for longer than that.
+        extra_nix_config: |
+          connect-timeout = 120
