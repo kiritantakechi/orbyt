@@ -7,7 +7,7 @@ The router's own configuration and secrets live in a private repository of their
 1. Write the factory image to the board's boot disk ([install.md](install.md)) and boot it. It answers at 10.0.0.1, `orbyt.internal` by name, and hands the LAN 10.0.0.100 to 10.0.0.249, each host named `<host>.internal` by the name it gives with its lease; the WAN has no PPPoE account until the push brings one.
 2. From a computer on a LAN port, open `http://10.0.0.1`. root has no password yet: set one under System → Administration → Router Password, and add the public half of the key the push logs in with under SSH-Keys on the same page. Once the push is through, SSH takes that key alone (`uci/dropbear.uci.tmpl`).
 3. Plug in the USB SSD and set it up as the data disk under Services → Data disk, or with `orbyt-data init` ([services.md](services.md)).
-4. Make the private repository (below) and put the router's own settings in it: the PPPoE account and the other secrets, the upload rate in `uci/qosify.uci.tmpl`, the proxy's subscriptions and nodes in `proxy/proxy.toml.enc`.
+4. Make the private repository (below) and put the router's own settings in it: the PPPoE account and the other secrets, the upload rate in `uci/qosify.uci.tmpl`, the proxy's subscriptions and nodes in `proxy/nodes.toml.enc`.
 5. Pin the router's host key (Pushing, below), then push. The WAN dials, and the proxy starts, now and at every boot.
 
 Back up the age key (below) as soon as `config-init` has made it.
@@ -29,7 +29,7 @@ The variable is spelled with `$HOME` so that the line works in fish as in a POSI
 | `.sops.yaml` | the age recipient every file is encrypted for |
 | `known_hosts` | the router's SSH host key, which every push checks (`just config-trust`, below) |
 | `secrets/secrets.enc.yaml` | the credentials, encrypted: `pppoe.username`, `pppoe.password`, `wireguard.private_key`, `tailscale.auth_key`, `tailscale.login_server`, `smb.users` (a list of `name` and `password`), `cloudflare.api_token`, `cloudflare.tunnel_token` |
-| `proxy/*.toml.enc` | the proxy's model, encrypted, since its subscriptions, nodes and API token are secrets: every file, read in name order and merged into one model, so that the rules can live apart from the secrets (`config.toml.enc` and `secrets.toml.enc`, say). It starts as the image's template, `proxy.toml.enc` (below). It has no key for what the firmware sets: a key it does not know stops the push, naming its file and line. A plain `proxy/*.toml` stops the push too |
+| `proxy/*.toml.enc` | the proxy's model, encrypted, since its subscriptions, nodes and API token are secrets: every file, whatever its name, is a part of one model (below). It starts as the firmware's, a file for each concern: `nodes.toml.enc`, `groups.toml.enc`, `route.toml.enc` and `dns.toml.enc`. It has no key for what the firmware sets: a key it does not know stops the push, naming its file and line. A plain `proxy/*.toml` stops the push too |
 | `uci/<config>.uci.tmpl` | uci batches; `@path@` is the secret at that path, e.g. `set network.wan.password='@pppoe.password@'`. `network.uci.tmpl` holds the PPPoE account and WireGuard's key, `ddns.uci.tmpl` the two dynamic DNS services, off until their records are named, `acme.uci.tmpl` the router's certificate, off until it is named, `cloudflared.uci.tmpl` the connector to a Cloudflare Tunnel, off until the tunnel is made (`docs/services.md`), `dropbear.uci.tmpl` SSH by key alone, `qosify.uci.tmpl` the upload rate cake shapes the WAN to, qosify's 100mbit until it is set to about 90 % of the line's measured upload, `system.uci.tmpl` the time zone, Asia/Taipei, which the log's times and the daily jobs follow (without it the router keeps UTC) |
 | `pods/*.yaml.enc` | Pod declarations, encrypted, as a Pod's environment often holds a secret; a `<pod>.options` beside one where it needs them. A plain `pods/*.yaml` stops the push |
 
@@ -37,7 +37,7 @@ Edit an encrypted file with sops, which decrypts it into a temporary file for th
 
 ```sh
 sops ~/Projects/orbyt-config/secrets/secrets.enc.yaml
-sops ~/Projects/orbyt-config/proxy/proxy.toml.enc
+sops ~/Projects/orbyt-config/proxy/nodes.toml.enc
 sops ~/Projects/orbyt-config/pods/torrent.yaml.enc
 ```
 
@@ -52,24 +52,26 @@ Nothing goes in as plain text: the `.gitignore` admits only the paths above, and
 
 ### The proxy's model
 
-The proxy is described once, for every backend it may run on, in TOML: `orbyt-proxy`, the proxy's engine, renders the selected backend's configuration from it whenever the backend starts or reloads, and every hour after fetching the subscriptions that are due (proxy-engine). A running backend takes the configuration only when it differs from the one it runs. On the router the model is `/etc/orbyt-proxy/*.toml`, the push's copy; honk's `/etc/honk/config.dae` and sing-box's `/etc/sing-box/config.json` are what the engine rendered, rewritten at the next start: edit the model, never those files. `orbyt-proxy check` checks the model on the router without changing anything, and `orbyt-proxy render` writes the backend's configuration once the backend's own check passes it (`--backend` names another than the selected one). The files of a model are merged: tables key by key, lists one after the other, and a value set in two files is refused, naming the second.
+The proxy is described once, for every backend it may run on, in TOML: `orbyt-proxy`, the proxy's engine, renders the selected backend's configuration from it whenever the backend starts or reloads, and every hour after fetching the subscriptions that are due (proxy-engine). A running backend takes the configuration only when it differs from the one it runs. On the router the model is `/etc/orbyt-proxy/*.toml`, the push's copy, or the firmware's while there is none (below); honk's `/etc/honk/config.dae` and sing-box's `/etc/sing-box/config.json` are what the engine rendered, rewritten at the next start: edit the model, never those files. `orbyt-proxy check` checks the model on the router without changing anything, and `orbyt-proxy render` writes the backend's configuration once the backend's own check passes it (`--backend` names another than the selected one).
+
+A model may be one file or as many as you like, split as you like: a file for each concern, one for the secrets, one for each provider (proxy-chains D4). They are merged in the order of their names. A table is merged key by key, so `[general]` may be in each file that has something general to say. A `[[subscription]]`, a `[[group]]` or a `[[dns.server]]` is known by its `name`: one named in two files is one, each file giving the keys it knows. `[[node]]`s and rules are taken one after the other, so where a rule stands follows from its file's name and its place there. Every key can be in any file, and only the whole has to be complete: a value that two files set is refused, naming the second, and one that no file sets, naming its entry. Any other mistake names its entry, or the file and the line of one without a name.
 
 | Table | Keys |
 |---|---|
 | `[general]` | `log_level` (error, warn, info, debug, trace; info), `check_url` (the URL each node's health check asks), `check_interval` (`30s`, `10m`, `1h`), `bootstrap_resolver` (an address, port 53 unless named: where the engine resolves the subscriptions' hosts and the backend its nodes' names, direct) |
 | `[[subscription]]` | `name`, `url` (http or https), `interval` (how often it is fetched: `24h` unless set, `1m` at least), `user_agent` (for a provider that answers by client) |
 | `[[node]]` | `link`, a share link (ss, vmess, vless, trojan, anytls, hysteria2 or hy2, hysteria, tuic, juicity, socks5, socks4 or socks4a; what each backend dials of them is below), and `name`, which the link's fragment gives otherwise |
-| `[[group]]` | `name`; `policy`, `urltest` (the node of the lowest latency, within `tolerance` ms of the one chosen) or `selector` (the `default`, until someone picks another), `selector` unless set; `nodes`, filters of nodes; `members`, other groups, `direct` and `block`, after the nodes; `default`; `fallback`, the group, `direct` or `block` that takes the traffic while the group has nothing to choose |
+| `[[group]]` | `name`; `policy`, `urltest` (the node of the lowest latency, within `tolerance` ms of the one chosen) or `selector` (the `default`, until someone picks another), `selector` unless set; `nodes`, filters of nodes; `via`, the group those nodes are dialed through (`direct`, from the router, unless set; Chains, below); `members`, other groups, `direct` and `block`, after the nodes; `default`; `fallback`, the group, `direct` or `block` that takes the traffic while the group has nothing to choose |
 | `[route]` | `final`, where what no rule takes goes (`direct` unless set), and `[[route.rule]]`s, in order |
 | `[dns]` | `prefer` (`ipv4` or `ipv6`: honk answers the LAN's queries for the other family with no address when the name has one of the preferred; sing-box answers both, and only orders the addresses it dials itself), `final` (the server of a name no rule takes; the first server unless set), `[[dns.server]]`s (`name`, `address` as `udp://`, `tcp://`, `tcp+udp://`, `tls://`, `https://`, `h3://` or `quic://`, `via`, the group a server is asked through, `direct` unless set) and `[[dns.rule]]`s (names as a route rule's, `type`, the query types, and `to`, a server or `reject`) |
 | `[api]` | the backend's API, off without it: `listen`, `secret` (16 characters at least, the token every request needs), `ui` (true serves the backend's web UI: honk's doona, sing-box's dashboard), `allowed_hosts` (the names a TLS proxy, such as a tunnel's public hostname, serves the API under) |
 | `[geodata]` | `via`, the group the backend fetches `geoip` and `geosite` data through (`direct` unless set) |
 
-A filter of `nodes` takes the nodes `from` the subscriptions it names and `own` (the `[[node]]`s), all of them unless set, whose name matches the regular expression `name` and not `exclude`; a node a group's filters take more than once counts once. The engine selects them itself, and names each in the backend's configuration: nodes are named as their links name them, a name taken already gets ` 2`, ` 3` after it, and a node whose link is another's, name and all, is dropped. A group that nothing is left for sends its traffic to its `fallback`, `block` unless set. honk knows a node by what it dials: of nodes whose links differ in their names alone, as a provider's notes copy a node's link, it gets one, by the last name, and of others that dial the same server alike it keeps the first and says so in its log.
+A filter of `nodes` takes the nodes `from` the subscriptions it names and `own` (the `[[node]]`s), all of them unless set, whose name matches the regular expression `name` and not `exclude`; a node a group's filters take more than once counts once. The engine selects them itself, and names each in the backend's configuration: nodes are named as their links name them, a name taken already gets ` 2`, ` 3` after it, and a node whose link is another's, name and all, is dropped. A group that nothing is left for sends its traffic to its `fallback`, `block` unless set. Nodes that a backend cannot tell apart are one there, by the last name, in every group that takes any of them, as a provider's notes copy the link of a node that follows them: to sing-box those whose outbounds are the same, to honk those of one server, user and transport, though they may differ in `fp`, `allowInsecure`, `ech`, the ports a Hysteria 2 server hops to or its congestion control.
 
 A rule's keys are `domain` (the name), `domain_suffix` (the name and every name below it), `domain_keyword`, `domain_regex`, `geosite`, `ip` (addresses and prefixes), `geoip`, `port` (numbers and ranges, `"8000-8999"`), `source_ip`, `source_port`, `network` (`tcp` or `udp`), `process` (the router's own processes by name), and `unless`, a table of the same keys. A rule matches when each of its keys matches, a key when any of its values does, and not when anything in `unless` does; `to` is a group, `direct` or `block`. A rule decided by addresses, ports and processes alone that sends direct keeps the connection in the kernel, unsniffed, as long as no rule before it needs a name.
 
-The image's `/etc/orbyt-proxy/proxy.toml` and the private repository's first `proxy/proxy.toml.enc` are one file, `feed/utils/orbyt-daemons/files/orbyt-proxy/etc/orbyt-proxy/proxy.toml`. Without a node it sends everything direct, in the kernel, as the router does without the proxy. It holds what a model needs on this router: `bootstrap_resolver`, since the router's own resolver, dnsmasq, asks the proxy first; a resolver of the mainland, `alidns`, always direct; the private addresses (the LAN, the containers, WireGuard, the tailnet) direct as the first rule; and a group `proxy` of every node, which drops a new connection while no node answers (`fallback = "direct"` sends it direct instead). The lines under "With nodes", commented, split traffic for the mainland. `geoip` and `geosite` codes are MetaCubeX's meta-rules-dat, which the image does not ship: the backend starts without the lists, and a rule on a code matches nothing until its list is there. honk fetches its `.dat` files only while its API is on (below). sing-box fetches each code's rule-set from the `sing` branch through `[geodata] via` as it starts, again a minute after a fetch that failed, and keeps them in its cache.
+The firmware has a model of its own in `/usr/share/orbyt-proxy`, which the engine takes while `/etc/orbyt-proxy` has no file of one, and which the private repository starts with (`feed/utils/orbyt-daemons/files/orbyt-proxy/usr/share/orbyt-proxy`). The two are never merged, and the image puts nothing in `/etc/orbyt-proxy`, so an upgrade leaves your model as it was, whatever its files are called (proxy-chains D6). Without a node the firmware's sends everything direct, in the kernel, as the router does without the proxy. It holds what a model needs on this router: `bootstrap_resolver`, since the router's own resolver, dnsmasq, asks the proxy first; a resolver of the mainland, `alidns`, always direct; the private addresses (the LAN, the containers, WireGuard, the tailnet) direct as the first rule; and a group `proxy` of every node, which drops a new connection while no node answers (`fallback = "direct"` sends it direct instead). The lines under "With nodes", commented, split traffic for the mainland. `geoip` and `geosite` codes are MetaCubeX's meta-rules-dat, which the image does not ship: the backend starts without the lists, and a rule on a code matches nothing until its list is there. honk fetches its `.dat` files only while its API is on (below). sing-box fetches each code's rule-set from the `sing` branch through `[geodata] via` as it starts, again a minute after a fetch that failed, and keeps them in its cache.
 
 A subscription is fetched direct, whatever the rules say: the engine resolves its host itself, at `bootstrap_resolver` or the WAN's resolvers, tries its IPv4 addresses and then its IPv6 ones, and its connections carry the proxy's bypass mark. A fetch has a minute, its redirects included. The engine keeps each subscription's last good list of links in `/etc/orbyt-proxy-cache`: a fetch that fails, whose answer breaks off, or whose answer lists no share link (the format of another client: set a `user_agent` the provider answers with links), leaves it as it is, and cron tries again within the hour. A push fetches every subscription anew. A node the selected backend cannot dial is left out, and named in the log with why (`logread -e orbyt-proxy`), and so is one with a part that cannot be read, such as a REALITY key that is none, since a backend refuses its whole configuration for some of them:
 
@@ -77,6 +79,41 @@ A subscription is fetched direct, whatever the rules say: the engine resolves it
 |---|---|
 | sing-box | Juicity, VLESS encryption, ECH, the XHTTP, mKCP and QUIC transports, an HTTP header over TCP, every Shadowsocks plugin but obfs and v2ray's |
 | honk | Hysteria 1, SOCKS 4, every transport but TCP, WebSocket, gRPC and XHTTP, an HTTP header over TCP, VMess with its certificate unchecked, every Shadowsocks plugin, and every Shadowsocks cipher but AES-GCM, ChaCha20-Poly1305 and those of 2022 |
+
+### Chains
+
+A group with `via` has its nodes dialed through another group (proxy-chains D1): the router reaches the node that the other group chooses, that one reaches this group's, and a server sees the address of the last.
+
+```toml
+[[group]]
+name = "hk"
+policy = "urltest"
+nodes = [{ name = "HK|香港" }]
+
+# The own nodes of these names, each through the node that hk chooses.
+[[group]]
+name = "us-isp"
+nodes = [{ from = ["own"], name = "^US-ISP" }]
+via = "hk"
+```
+
+The nodes of either group may be a subscription's or your own, and rules, DNS servers and other groups name `us-isp` as they name any group. `via` is for the group's own `nodes`: its `members` go their own way, so a group may choose between a chain and a node dialed from the router. The group on the way may have a `via` itself, for a chain of three nodes or four. A model whose groups reach themselves, whose chains are longer than four nodes or whose groups nest more than eight deep is refused with either backend, since honk goes no further. In the backend's configuration, its web UI and the log, a node behind a group is `<node> via <group>`.
+
+sing-box dials any node it knows behind any other. honk does not, and refuses its whole configuration for one that it cannot; the engine leaves such a node out of the group with `via`, and names it in the log and on the page with the reason, as `US-ISP-01 via hk (no VLESS flow behind another node)`. It never dials it from the router in place of the chain. On honk these do not go behind another node:
+
+- AnyTLS;
+- VLESS with a flow (XTLS Vision), encryption or multiplexing;
+- XHTTP, with any protocol;
+- a node whose ECH configuration honk has to look up, and a VMess or VLESS link of the old form, in base64 as a whole;
+- Hysteria 2, TUIC and Juicity, unless every node that may be before them carries UDP: VMess and VLESS with `udp=0` do not, and Shadowsocks, SOCKS5 and AnyTLS do only as the first of the chain.
+
+Where the two differ besides:
+
+| | sing-box | honk |
+|---|---|---|
+| A `urltest` group with `via` | measures each node through the whole chain | measures the way as far as the node before, and so cannot tell nodes behind one group apart |
+| UDP | goes through when each node on the way carries it | goes through when the last node is Trojan, VLESS or one over QUIC; behind another node, Shadowsocks, SOCKS5 and VMess carry TCP alone |
+| A node that a group has the router dial too | is reached either way by itself | is tested from the router; while that fails, honk takes the node for down behind another too, so keep a node that the router cannot reach out of the groups without `via` |
 
 ### What the proxy's rules route
 

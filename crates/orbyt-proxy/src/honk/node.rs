@@ -6,12 +6,13 @@
 use orbyt_daemon::Base64;
 
 use super::{
-    dialed::Dialed,
+    entry::Entry,
     section::{Section, quoted},
 };
 use crate::{
     model::Ports,
     nodes::{Unsupported, lacking, one_of},
+    plan::Plan,
     reality::Reality,
     shadowsocks::Shadowsocks,
     stream::Stream,
@@ -21,7 +22,7 @@ use crate::{
 };
 
 /// The transports a link may name.
-const TRANSPORTS: [&str; 5] = ["tcp", "ws", "grpc", "xhttp", "splithttp"];
+const TRANSPORTS: [&str; 4] = ["tcp", "ws", "grpc", "xhttp"];
 /// The Shadowsocks ciphers: honk checks one, and its key, as it first dials.
 const CIPHERS: [&str; 6] = [
     "aes-128-gcm",
@@ -38,12 +39,12 @@ const PACKET_ENCODINGS: [&str; 4] = ["auto", "none", "xudp", "uot-v2"];
 /// What VLESS's encryption starts with, before its settings and its keys.
 const ENCRYPTION: &str = "mlkem768x25519plus.";
 
-/// The section of the nodes `dialed`, each by its name with its link.
-pub(super) fn section(dialed: &Dialed<'_>) -> Section {
+/// The section of the nodes, each by its name with its link. One that is
+/// dialed through a group is a group (`group::section`).
+pub(super) fn section(plan: &Plan<'_, Entry>) -> Section {
+    let nodes = plan.nodes.iter().filter(|node| node.via.is_none());
     Section::new("node").with_lines(
-        dialed
-            .nodes()
-            .map(|(name, link)| format!("{}: {}", quoted(name), quoted(link))),
+        nodes.map(|node| format!("{}: {}", quoted(&node.name), quoted(node.dialed.link()))),
     )
 }
 
@@ -312,9 +313,7 @@ fn transport(stream: &Stream) -> Result<(), Unsupported> {
     stream.check_header()?;
     match (stream.network.as_str(), stream.alpn.as_deref()) {
         (name, _) if !TRANSPORTS.contains(&name) => lacking(format!("{name} transport")),
-        (name @ ("xhttp" | "splithttp"), Some(alpn)) if alpn != "h2" => {
-            lacking(format!("{name} with ALPN {alpn}"))
-        }
+        ("xhttp", Some(alpn)) if alpn != "h2" => lacking(format!("xhttp with ALPN {alpn}")),
         _ => Ok(()),
     }
 }

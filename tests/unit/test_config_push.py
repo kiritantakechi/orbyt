@@ -137,7 +137,7 @@ def test_every_service_is_pushed_once(workstation: Workstation) -> None:
     router, repository = workstation.router, workstation.repository
     workstation.configure("app", "set app.main.setting='1'")
     workstation.configure("network", "set network.guest=interface")
-    repository.write_proxy("proxy", "[route]\n")
+    repository.write_proxy("[route]\n")
     repository.write_pod("web", POD)
     repository.write_secrets(
         {
@@ -171,7 +171,7 @@ def test_every_service_is_pushed_once(workstation: Workstation) -> None:
 def test_a_push_checks_before_it_changes(workstation: Workstation) -> None:
     router = workstation.router
     workstation.configure("app", "set app.main.token='kept secret'")
-    workstation.repository.write_proxy("proxy", BROKEN)
+    workstation.repository.write_proxy(BROKEN)
     status, said = workstation.push()
     assert status == 1
     assert "the model does not render for sing-box" in said
@@ -327,7 +327,7 @@ def test_a_push_left_before_it_changes_anything_goes(
     workstation: Workstation,
 ) -> None:
     router = workstation.router
-    workstation.repository.write_proxy("proxy", "[route]\n")
+    workstation.repository.write_proxy("[route]\n")
     router.hold()
     with workstation.start() as pushing:
         router.wait_held()

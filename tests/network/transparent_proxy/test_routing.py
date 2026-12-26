@@ -36,9 +36,10 @@ from orbyt_tests.services.proxy import (
     PROXIED,
     PROXIED_DOMAIN,
     PROXY_ENGINE,
-    PROXY_MODEL_DIR,
     PROXY_MODEL_FILE,
     PROXY_TIMEOUT,
+    REFUSED_MODEL,
+    SHIPPED_MODEL_DIR,
     as_lifeline,
     proxy_acted,
     proxy_model,
@@ -60,9 +61,6 @@ if TYPE_CHECKING:
 pytestmark = EACH_BACKEND
 
 CAPABILITY = "network/transparent-proxy"
-# The proxy's model as the image installs it: a template.
-TEMPLATE_DIR = "/rom/etc/orbyt-proxy"
-TEMPLATE = f"{TEMPLATE_DIR}/proxy.toml"
 # The requirement on the backend's configuration, and on sing-box's TUN.
 CONFIGURATION = "Configuration from the proxy's model"
 RELOAD = "A reload hands over what changed"
@@ -314,9 +312,10 @@ def test_a_refused_configuration_leaves_the_backend_running(
 ) -> None:
     router = proxy_restored.router
     pid = proxy_pid(router)
-    # Without a model the engine renders nothing over the configuration.
+    # The engine renders nothing over it from a model that is refused.
     said = router.run(
-        f"rm -f {PROXY_MODEL_DIR}/*.toml && echo '{{' >{BACKEND.rendered}"
+        f"umask 077 && printf %s {shlex.quote(REFUSED_MODEL)} >{PROXY_MODEL_FILE}"
+        f" && echo '{{' >{BACKEND.rendered}"
         f" && {BACKEND.service} reload 2>&1; echo status=$?"
     )
     assert not said.endswith("status=0"), said
@@ -362,13 +361,16 @@ def test_image_carries_only_a_template(proxy: Online) -> None:
     assert BACKEND.release in router.run(BACKEND.version)
     # Its comments hold the examples, a node's share link and a
     # subscription among them: TOML reads none of them.
-    template = tomllib.loads(router.run(f"cat {TEMPLATE}"))
-    assert not {"subscription", "node", "api"} & template.keys(), template
-    assert router.run(f"ls {TEMPLATE_DIR}").split() == ["proxy.toml"]
+    template = {
+        name: router.run(f"cat /rom{SHIPPED_MODEL_DIR}/{name}")
+        for name in router.run(f"ls /rom{SHIPPED_MODEL_DIR}").split()
+    }
+    for name, text in template.items():
+        assert not {"subscription", "node", "api"} & tomllib.loads(text).keys(), name
     # The engine renders it, with no subscription fetched, into a
     # configuration the backend's check takes as the service would run
     # it.
-    rendered = proxy_rendered(router, router.run(f"cat {TEMPLATE}"))
+    rendered = proxy_rendered(router, template)
     assert "native_api" not in rendered
     assert '"api"' not in rendered
     assert "secret" not in rendered

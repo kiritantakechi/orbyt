@@ -53,6 +53,12 @@ pub(crate) fn breaks_quotes(character: char) -> bool {
     character.is_control() || "'\"\\".contains(character)
 }
 
+/// Whether `character` ends a group's name in honk's configuration, which has
+/// the name without quotes and in lists.
+pub(crate) fn breaks_group_names(character: char) -> bool {
+    "#{},|".contains(character)
+}
+
 /// Whether `text` goes between a backend's quotes as it is, and is not
 /// blank.
 pub(crate) fn is_quotable(text: &str) -> bool {

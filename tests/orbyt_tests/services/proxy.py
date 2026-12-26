@@ -8,6 +8,8 @@ the proxy's model (``proxy_model``), which ``proxy_start`` installs.
 import json
 import os
 import shlex
+import tempfile
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -21,6 +23,7 @@ from orbyt_tests.sandbox.netprobe import HTTP_PORT
 from orbyt_tests.sandbox.topology import (
     DIRECT_TARGET,
     DNS_PORT,
+    LANDING,
     PROXIED_TARGET,
     PROXY,
     PROXY_PORT,
@@ -66,14 +69,18 @@ PROXIED = (*PROXIED_TARGET, RELEASES[1])
 # routes by domain.
 PROXIED_DOMAIN = "example.org"
 # The proxy's model on the router (proxy-engine D2), the file the tests
-# write it to, its engine, and the backend the engine renders for
+# write it to, the firmware's, which is the model while there is none
+# (proxy-chains D6), its engine, and the backend the engine renders for
 # (/etc/config/orbyt-proxy, sing-box-backend D2).
 PROXY_MODEL_DIR = "/etc/orbyt-proxy"
+SHIPPED_MODEL_DIR = "/usr/share/orbyt-proxy"
 PROXY_MODEL_FILE = f"{PROXY_MODEL_DIR}/proxy.toml"
 PROXY_ENGINE = "/usr/bin/orbyt-proxy"
 PROXY_SELECTION = "orbyt-proxy.proxy.backend"
-# The model's own node: the socks5 exit.
+# The model's own node, the socks5 exit, and the one that takes
+# connections from that exit alone.
 PROXY_EXIT = f"socks5://{PROXY[0]}:{PROXY_PORT}#exit"
+PROXY_LANDING = f"socks5://{LANDING}:{PROXY_PORT}#landing"
 BACKENDS = frozendict({backend.name: backend for backend in (SING_BOX, HONK)})
 # The variable that names the backend under test (a suite's backend).
 BACKEND_ENV = "ORBYT_PROXY_BACKEND"
@@ -153,6 +160,10 @@ address = "udp://{RESOLVER[0]}:{DNS_PORT}"
 
 
 PROXY_MODEL = proxy_model()
+# The test's model with a rule to a group it does not declare, which the
+# engine refuses: a backend runs the configuration that is there.
+MISSING_GROUP = "no-such-group"
+REFUSED_MODEL = PROXY_MODEL.replace('to = "proxy"', f'to = "{MISSING_GROUP}"', 1)
 # The test's model with a rule for a list that the backend fetches.
 LISTED_MODEL = f"""{PROXY_MODEL}
 [[route.rule]]
@@ -302,6 +313,25 @@ def proxy_restart(router: Router) -> None:
     wait_proxy(router, replacing=running)
 
 
+def _with_model(router: Router, files: Mapping[str, str], command: str) -> str:
+    """Return the output of ``command``, with ``files`` in ``$dir``.
+
+    ``files`` are texts by the files' names, a model of the proxy's.
+    They are copied, as dropbear takes no command over 9000 bytes and a
+    model may be longer.
+    """
+    directory = router.run("mktemp -d")
+    try:
+        with tempfile.TemporaryDirectory() as local:
+            for name, text in files.items():
+                file = Path(local, name)
+                file.write_text(text, encoding="utf-8")
+                router.put(file, f"{directory}/{name}")
+        return router.run(f"dir={directory}; {command}")
+    finally:
+        router.run(f"rm -rf {directory}")
+
+
 def proxy_rendered(router: Router, model: str | Mapping[str, str]) -> str:
     """Return the backend's configuration rendered from ``model``.
 
@@ -310,30 +340,35 @@ def proxy_rendered(router: Router, model: str | Mapping[str, str]) -> str:
     check, and leaves the router's model and configuration as they are.
     """
     files = {"proxy.toml": model} if isinstance(model, str) else model
-    written = "".join(
-        f' && printf %s {shlex.quote(text)} >"$dir/{name}"'
-        for name, text in files.items()
-    )
     output = f'"$dir/out/{BACKEND.rendered.rpartition("/")[2]}"'
-    return router.run(
-        f"dir=$(mktemp -d) && umask 077{written}"
-        f' && {PROXY_ENGINE} --model "$dir" --backend {BACKEND.name}'
-        f" --output {output} render"
-        f' && cat {output}; status=$?; rm -rf "$dir"; exit $status'
+    return _with_model(
+        router,
+        files,
+        f'{PROXY_ENGINE} --model "$dir" --backend {BACKEND.name}'
+        f" --output {output} render && cat {output}",
     )
+
+
+def proxy_refused(router: Router, files: Mapping[str, str]) -> str:
+    """Return why the engine refuses the model of ``files``.
+
+    ``files`` are texts by the files' names. The router's own model
+    stays as it is. A model that the engine takes fails.
+    """
+    return _with_model(router, files, f'! {PROXY_ENGINE} --model "$dir" check 2>&1')
 
 
 def honk_start_raw(router: Router, config: str) -> None:
-    """Run honk with ``config``, written on the router, and no model.
+    """Run honk with ``config``, written on the router.
 
-    Without a model honk's start renders nothing, and honk runs the
-    configuration that is there. Enable and restart honk, and wait for
-    the restarted honk.
+    honk's start renders nothing from a model that is refused, and honk
+    runs the configuration that is there. Enable and restart honk, and
+    wait for the restarted honk.
     """
     running = proxy_pid(router)
     router.run(
-        f"rm -f {PROXY_MODEL_DIR}/*.toml"
-        f" && umask 077 && printf %s {shlex.quote(config)} >{HONK.rendered}"
+        f"umask 077 && printf %s {shlex.quote(REFUSED_MODEL)} >{PROXY_MODEL_FILE}"
+        f" && printf %s {shlex.quote(config)} >{HONK.rendered}"
         f" && {HONK.service} enable && {HONK.service} restart",
         timeout=PROXY_TIMEOUT,
     )

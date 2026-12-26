@@ -29,6 +29,8 @@ if TYPE_CHECKING:
 
 # The uci templates of the private repository's skeleton.
 TEMPLATES = SCRIPTS_DIR / "config-init.d" / "uci"
+# The one file of the proxy's model that the tests push.
+PROXY_FILE = "proxy.toml"
 # What the push takes of a template, as scripts/config-push.sh reads it:
 # a line it drops (a comment, or blank), and a secret's placeholder.
 DROPPED = re.compile(r"\s*(#|$)")
@@ -143,9 +145,11 @@ class ConfigRepository:
             ),
         )
 
-    def write_proxy(self, name: str, text: str) -> None:
-        """Replace a file of the proxy's model, ``name``.toml."""
-        self._encrypt(f"proxy/{name}.toml.enc", text.encode())
+    def write_proxy(self, model: str) -> None:
+        """Replace the proxy's model, all its files, with one."""
+        for path in (self.directory / "proxy").iterdir():
+            path.unlink()
+        self._encrypt(f"proxy/{PROXY_FILE}.enc", model.encode())
 
     def write_pod(self, name: str, declaration: str) -> None:
         """Replace the Pod ``name``'s declaration."""

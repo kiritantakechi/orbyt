@@ -11,7 +11,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=orbyt-daemons
 PKG_VERSION:=0.1.0
-PKG_RELEASE:=15
+PKG_RELEASE:=16
 
 PKG_MAINTAINER:=Takechi Kiritan <kiritantakechi@gmail.com>
 PKG_LICENSE:=GPL-3.0-only GPL-2.0-only MIT
@@ -94,7 +94,6 @@ endef
 
 define Package/orbyt-proxy/conffiles
 /etc/config/orbyt-proxy
-/etc/orbyt-proxy/proxy.toml
 endef
 
 # The workspace without a local build's target directory, and the files of
@@ -133,18 +132,18 @@ define Package/orbyt-discovery/install
 	$(CP) ./files/orbyt-discovery/* $(1)/
 endef
 
-# The model's template, root's alone: the model it is replaced with holds
-# subscriptions and tokens.
+# The firmware's model (proxy-chains D6), and the directory of the one that
+# takes its place, root's alone: its subscriptions and nodes are secrets.
 define Package/orbyt-proxy/install
 	$(INSTALL_DIR) $(1)/usr/bin $(1)/etc/config $(1)/etc/orbyt-proxy $(1)/etc/uci-defaults \
-		$(1)/lib/functions $(1)/lib/upgrade/keep.d
+		$(1)/lib/functions $(1)/lib/upgrade/keep.d $(1)/usr/share/orbyt-proxy
 	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/bin/orbyt-proxy $(1)/usr/bin/
 	$(INSTALL_CONF) ./files/orbyt-proxy/etc/config/orbyt-proxy $(1)/etc/config/
 	chmod 0700 $(1)/etc/orbyt-proxy
-	$(INSTALL_CONF) ./files/orbyt-proxy/etc/orbyt-proxy/proxy.toml $(1)/etc/orbyt-proxy/
 	$(INSTALL_BIN) ./files/orbyt-proxy/etc/uci-defaults/83-orbyt-proxy $(1)/etc/uci-defaults/
 	$(INSTALL_DATA) ./files/orbyt-proxy/lib/functions/*.sh $(1)/lib/functions/
 	$(INSTALL_DATA) ./files/orbyt-proxy/lib/upgrade/keep.d/orbyt-proxy $(1)/lib/upgrade/keep.d/
+	$(INSTALL_DATA) ./files/orbyt-proxy/usr/share/orbyt-proxy/*.toml $(1)/usr/share/orbyt-proxy/
 endef
 
 $(eval $(call BuildPackage,orbyt-terminal))

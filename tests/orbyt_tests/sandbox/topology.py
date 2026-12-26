@@ -13,7 +13,8 @@ runner   ─┘ 10.0.0.0/24   │ (QEMU) │  PPPoE        (BRAS)        └ pro
 client-c ── br-lan2 ─ LAN │        │   (a second LAN port)
 ```
 
-``inet`` runs netprobe, dns and iperf3; ``proxy`` is the socks5 exit.
+``inet`` runs netprobe, dns and iperf3; ``proxy`` is the socks5 exit,
+and ``landing`` one beside it that takes its connections alone.
 """
 
 import itertools
@@ -35,8 +36,8 @@ RUNNER_ADDRESS = "10.0.0.2"
 # The router's PPPoE session with the ISP.
 WAN_DEVICE = "pppoe-wan"
 # The emulated internet: probe targets the tests route differently
-# (direct or through the proxy), the ISP's resolver, and the socks5
-# exit.
+# (direct or through the proxy), the ISP's resolver, the socks5 exit,
+# and the one behind it, which refuses everyone else.
 INET_GATEWAY = ("203.0.113.1", "2001:db8:ffff::1")
 DIRECT_TARGET = ("203.0.113.10", "2001:db8:ffff::10")
 # The name the internet's DNS gives DIRECT_TARGET.
@@ -44,6 +45,7 @@ DIRECT_NAME = "direct.example.net"
 PROXIED_TARGET = ("203.0.113.20", "2001:db8:ffff::20")
 PROXY_GATEWAY = ("198.51.100.1", "2001:db8:53::1")
 PROXY = ("198.51.100.53", "2001:db8:53::53")
+LANDING = "198.51.100.54"
 PROXY_PORT = 1080
 # The ports of the internet's DNS and HTTPS servers.
 DNS_PORT = 53
@@ -360,6 +362,22 @@ UPSTREAM = (
             Daemon(
                 ("microsocks", "-i", "::", "-p", str(PROXY_PORT)),
                 listening=_tcp(PROXY_PORT),
+            ),
+        ),
+    ),
+    Namespace(
+        "landing",
+        ports=(Port("br-inet", addresses=(f"{LANDING}/24",)),),
+        routes=(f"default via {PROXY_GATEWAY[0]}",),
+        daemons=(
+            Daemon(
+                (
+                    *("microsocks", "-i", LANDING, "-p", str(PROXY_PORT)),
+                    # The one address that needs no password, which
+                    # nobody is given.
+                    *("-w", PROXY[0], "-u", "nobody", "-P", "nobody"),
+                ),
+                listening=_tcp(PROXY_PORT, LANDING),
             ),
         ),
     ),

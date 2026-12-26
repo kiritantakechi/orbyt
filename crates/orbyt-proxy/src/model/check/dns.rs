@@ -5,10 +5,11 @@ use std::collections::HashSet;
 use super::{
     group::read_way,
     matcher,
-    read::{each, invalid, kept, numbered, read, read_all, read_word, unique},
+    read::{each, invalid, kept, placed, read, read_all, read_names, read_word, required},
 };
 use crate::model::{
     Dns, DnsAddress, DnsRule, DnsTarget, ModelError, Names, Server,
+    files::Files,
     raw::{RawDns, RawDnsRule, RawServer},
 };
 
@@ -18,14 +19,19 @@ const QUERY_TYPES: [&str; 12] = [
 ];
 
 /// The model's `dns`; its servers may go through the `groups`.
-pub(super) fn check(raw: RawDns, groups: &HashSet<String>) -> Result<Dns, ModelError> {
+pub(super) fn check(
+    raw: RawDns,
+    files: Files<'_>,
+    groups: &HashSet<String>,
+) -> Result<Dns, ModelError> {
     let RawDns {
         prefer,
         last,
         server,
         rule,
     } = raw;
-    let names = unique("dns.server", server.iter().map(|raw| &raw.name))?;
+    let server = server.into_inner();
+    let names = read_names("dns.server", server.iter().map(|raw| &raw.name))?;
     let first = server
         .first()
         .map(|server| server.name.clone())
@@ -35,7 +41,7 @@ pub(super) fn check(raw: RawDns, groups: &HashSet<String>) -> Result<Dns, ModelE
             .map(|text| read_word("dns.prefer", &text))
             .transpose()?,
         servers: each(server, |server| check_server(server, groups))?,
-        rules: numbered("dns.rule", rule, |place, rule| {
+        rules: placed(files, "dns.rule", rule, |place, rule| {
             check_rule(place, rule, &names)
         })?,
         last: last.map_or(Ok(first), |last| read_server("dns.final", &last, &names))?,
@@ -45,6 +51,7 @@ pub(super) fn check(raw: RawDns, groups: &HashSet<String>) -> Result<Dns, ModelE
 fn check_server(raw: RawServer, groups: &HashSet<String>) -> Result<Server, ModelError> {
     let RawServer { name, address, via } = raw;
     let place = |key: &str| format!("dns.server {name:?}: {key}");
+    let address = required(&place("address"), address)?;
     Ok(Server {
         address: DnsAddress::parse(&address)
             .map_err(|error| invalid(&place("address"), format_args!("{address:?}: {error}")))?,

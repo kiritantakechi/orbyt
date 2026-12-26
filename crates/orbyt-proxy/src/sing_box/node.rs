@@ -8,34 +8,31 @@ mod shadowsocks;
 mod stream;
 mod v2ray;
 
-use serde_json::Value;
-
 use super::object::Object;
 use crate::{
     nodes::{Unsupported, lacking},
     uri::Uri,
 };
 
-/// sing-box's outbound `tag` for the node of `link`.
+/// sing-box's outbound for the node of `link`, without a tag.
 ///
 /// # Errors
 ///
 /// When sing-box cannot dial the link as it is written.
-pub(super) fn outbound(tag: &str, link: &str) -> Result<Value, Unsupported> {
+pub(super) fn outbound(link: &str) -> Result<Object, Unsupported> {
     let uri = Uri::parse(link).ok_or(Unsupported::Malformed("no scheme"))?;
-    let outbound = match uri.scheme() {
-        "ss" => shadowsocks::outbound(&uri)?,
-        "vmess" => v2ray::vmess(&uri)?,
-        "vless" => v2ray::vless(&uri)?,
-        "trojan" => v2ray::trojan(&uri)?,
-        "hysteria2" | "hy2" => quic::hysteria2(&uri)?,
-        "hysteria" => quic::hysteria(&uri)?,
-        "tuic" => quic::tuic(&uri)?,
-        "anytls" => v2ray::anytls(&uri)?,
-        "socks" | "socks5" | "socks4" | "socks4a" => socks(&uri)?,
-        other => return lacking(format!("{other}:// links")),
-    };
-    Ok(outbound.with("tag", tag).into())
+    match uri.scheme() {
+        "ss" => shadowsocks::outbound(&uri),
+        "vmess" => v2ray::vmess(&uri),
+        "vless" => v2ray::vless(&uri),
+        "trojan" => v2ray::trojan(&uri),
+        "hysteria2" | "hy2" => quic::hysteria2(&uri),
+        "hysteria" => quic::hysteria(&uri),
+        "tuic" => quic::tuic(&uri),
+        "anytls" => v2ray::anytls(&uri),
+        "socks" | "socks5" | "socks4" | "socks4a" => socks(&uri),
+        other => lacking(format!("{other}:// links")),
+    }
 }
 
 /// An outbound of `kind`, to `host`.
@@ -85,16 +82,16 @@ fn socks(uri: &Uri<'_>) -> Result<Object, Unsupported> {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
+    use serde_json::{Value, json};
 
     use super::*;
 
     /// The ID of the tests' users.
     pub(super) const ID: &str = "00000000-0000-4000-8000-000000000001";
 
-    /// The outbound `n` of `link`.
+    /// The outbound of `link`.
     pub(super) fn rendered(link: &str) -> Value {
-        outbound("n", link).unwrap()
+        outbound(link).unwrap().into()
     }
 
     #[test]
@@ -102,7 +99,7 @@ mod tests {
         assert_eq!(
             rendered("anytls://pw@a.example:443?sni=s.example&fp=chrome"),
             json!({
-                "type": "anytls", "tag": "n", "server": "a.example", "server_port": 443,
+                "type": "anytls", "server": "a.example", "server_port": 443,
                 "password": "pw",
                 "tls": {
                     "enabled": true, "server_name": "s.example",
@@ -113,7 +110,7 @@ mod tests {
         assert_eq!(
             rendered("socks5://198.51.100.53:1080"),
             json!({
-                "type": "socks", "tag": "n", "server": "198.51.100.53", "server_port": 1080,
+                "type": "socks", "server": "198.51.100.53", "server_port": 1080,
                 "version": "5",
             })
         );

@@ -104,6 +104,7 @@ fn transport(name: Option<&str>) -> &str {
         Some("websocket") => "ws",
         Some("gun") => "grpc",
         Some("h2") => "http",
+        Some("splithttp") => "xhttp",
         Some(name) => name,
     }
 }
@@ -122,7 +123,7 @@ mod tests {
             ("vless://id@l.example:443?type=websocket", "ws"),
             ("vless://id@l.example:443?type=gun", "grpc"),
             ("vless://id@l.example:443?type=h2", "http"),
-            ("vless://id@l.example:443?type=xhttp", "xhttp"),
+            ("vless://id@l.example:443?type=splithttp", "xhttp"),
         ] {
             let stream = Stream::of(&Uri::parse(link).unwrap());
             assert_eq!(stream.network, network, "{link}");

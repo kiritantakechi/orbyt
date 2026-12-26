@@ -4,6 +4,7 @@
 mod dns;
 mod group;
 mod matcher;
+mod reach;
 mod read;
 mod route;
 mod source;
@@ -11,10 +12,12 @@ mod source;
 use std::{net::SocketAddr, time::Duration};
 
 use self::read::{
-    each, invalid, kept, numbered, read, read_all, read_interval, read_url, read_word, unique,
+    each, invalid, kept, placed, read, read_all, read_interval, read_names, read_url, read_word,
+    required,
 };
 use super::{
     Api, General, Geodata, Model, ModelError,
+    files::Files,
     raw::{RawApi, RawGeneral, RawModel},
 };
 use crate::text;
@@ -24,8 +27,8 @@ const SHORTEST_CHECK_INTERVAL: Duration = Duration::from_secs(1);
 /// The DNS port, which a resolver without one has.
 const DNS_PORT: u16 = 53;
 
-/// The merged model, checked whole.
-pub(super) fn check(raw: RawModel) -> Result<Model, ModelError> {
+/// The model merged of `files`, checked whole.
+pub(super) fn check(raw: RawModel, files: Files<'_>) -> Result<Model, ModelError> {
     let RawModel {
         general,
         subscription,
@@ -37,20 +40,22 @@ pub(super) fn check(raw: RawModel) -> Result<Model, ModelError> {
         geodata,
     } = raw;
     let general = check_general(general)?;
-    unique("subscription", subscription.iter().map(|raw| &raw.name))?;
+    let subscription = subscription.into_inner();
+    read_names("subscription", subscription.iter().map(|raw| &raw.name))?;
     let subscriptions = each(subscription, source::check_subscription)?;
-    let nodes = numbered("node", node, source::check_node)?;
-    let names = unique("group", group.iter().map(|raw| &raw.name))?;
+    let nodes = placed(files, "node", node, source::check_node)?;
+    let group = group.into_inner();
+    let names = read_names("group", group.iter().map(|raw| &raw.name))?;
     let groups = each(group, |group| group::check(group, &names, &subscriptions))?;
-    group::check_cycles(&groups)?;
+    reach::check(&groups)?;
     Ok(Model {
         general,
         subscriptions,
         nodes,
         groups,
-        route: route::check(route, &names)?,
-        dns: dns::check(dns, &names)?,
-        api: api.map(check_api).transpose()?,
+        route: route::check(route, files, &names)?,
+        dns: dns::check(dns, files, &names)?,
+        api: check_api(api)?,
         geodata: Geodata {
             via: group::read_way("geodata.via", geodata.via.as_deref(), &names)?,
         },
@@ -95,16 +100,24 @@ fn resolver(text: &str) -> Option<SocketAddr> {
     })
 }
 
-fn check_api(raw: RawApi) -> Result<Api, ModelError> {
+/// The API, unless no file says anything of it.
+fn check_api(raw: RawApi) -> Result<Option<Api>, ModelError> {
+    if raw == RawApi::default() {
+        return Ok(None);
+    }
     let RawApi {
         listen,
         secret,
         ui,
         allowed_hosts,
     } = raw;
-    let listen = read("api.listen", "address and port", &listen, |text| {
-        text.parse().ok()
-    })?;
+    let listen = read(
+        "api.listen",
+        "address and port",
+        &required("api.listen", listen)?,
+        |text| text.parse().ok(),
+    )?;
+    let secret = required("api.secret", secret)?;
     if !text::is_secret(&secret) {
         return Err(invalid(
             "api.secret",
@@ -120,12 +133,12 @@ fn check_api(raw: RawApi) -> Result<Api, ModelError> {
         allowed_hosts,
         kept(text::is_authority),
     )?;
-    Ok(Api {
+    Ok(Some(Api {
         listen,
         secret,
-        ui,
+        ui: ui.unwrap_or(false),
         allowed_hosts,
-    })
+    }))
 }
 
 #[cfg(test)]

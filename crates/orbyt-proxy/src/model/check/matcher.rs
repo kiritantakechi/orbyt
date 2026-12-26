@@ -219,7 +219,7 @@ mod tests {
             ),
             (
                 "[[route.rule]]\nport = [1]\nunless = { ip = [\"x\"] }\nto = \"direct\"\n",
-                "route.rule 1: unless: ip",
+                "0.toml:1: route.rule: unless: ip",
             ),
         ]);
     }

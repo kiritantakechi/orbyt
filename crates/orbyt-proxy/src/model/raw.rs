@@ -1,5 +1,7 @@
 //! The model as its files write it, before it is checked: one field per
-//! key, and no key the model does not know.
+//! key, and no key the model does not know. A key that a table or a named
+//! entry cannot do without is one the merged model is checked for: another
+//! file may have it.
 //!
 //! A rule and its `unless` list the matcher's keys each for itself: serde
 //! cannot both flatten one struct into another and refuse unknown keys.
@@ -8,17 +10,19 @@ use std::fmt;
 
 use serde::Deserialize;
 
-/// A file of the model, or the merged model.
+use super::merge::{ByName, Entries};
+
+/// A file of the model, or several merged.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub(super) struct RawModel {
     pub(super) general: RawGeneral,
-    pub(super) subscription: Vec<RawSubscription>,
-    pub(super) node: Vec<RawNode>,
-    pub(super) group: Vec<RawGroup>,
+    pub(super) subscription: ByName<RawSubscription>,
+    pub(super) node: Entries<RawNode>,
+    pub(super) group: ByName<RawGroup>,
     pub(super) route: RawRoute,
     pub(super) dns: RawDns,
-    pub(super) api: Option<RawApi>,
+    pub(super) api: RawApi,
     pub(super) geodata: RawGeodata,
 }
 
@@ -35,7 +39,7 @@ pub(super) struct RawGeneral {
 #[serde(deny_unknown_fields)]
 pub(super) struct RawSubscription {
     pub(super) name: String,
-    pub(super) url: String,
+    pub(super) url: Option<String>,
     pub(super) interval: Option<String>,
     pub(super) user_agent: Option<String>,
 }
@@ -56,6 +60,7 @@ pub(super) struct RawGroup {
     pub(super) nodes: Vec<RawFilter>,
     #[serde(default)]
     pub(super) members: Vec<String>,
+    pub(super) via: Option<String>,
     pub(super) default: Option<String>,
     pub(super) fallback: Option<String>,
     pub(super) tolerance: Option<u16>,
@@ -74,7 +79,7 @@ pub(super) struct RawFilter {
 pub(super) struct RawRoute {
     #[serde(rename = "final")]
     pub(super) last: Option<String>,
-    pub(super) rule: Vec<RawRule>,
+    pub(super) rule: Entries<RawRule>,
 }
 
 /// A rule: the matcher's keys, `unless` and `to`.
@@ -140,15 +145,15 @@ pub(super) struct RawDns {
     pub(super) prefer: Option<String>,
     #[serde(rename = "final")]
     pub(super) last: Option<String>,
-    pub(super) server: Vec<RawServer>,
-    pub(super) rule: Vec<RawDnsRule>,
+    pub(super) server: ByName<RawServer>,
+    pub(super) rule: Entries<RawDnsRule>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct RawServer {
     pub(super) name: String,
-    pub(super) address: String,
+    pub(super) address: Option<String>,
     pub(super) via: Option<String>,
 }
 
@@ -170,14 +175,12 @@ pub(super) struct RawDnsRule {
     pub(super) to: String,
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub(super) struct RawApi {
-    pub(super) listen: String,
-    pub(super) secret: String,
-    #[serde(default)]
-    pub(super) ui: bool,
-    #[serde(default)]
+    pub(super) listen: Option<String>,
+    pub(super) secret: Option<String>,
+    pub(super) ui: Option<bool>,
     pub(super) allowed_hosts: Vec<String>,
 }
 
