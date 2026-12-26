@@ -40,6 +40,7 @@ from orbyt_tests.services.proxy import (
     PROXY_MODEL_FILE,
     PROXY_TIMEOUT,
     as_lifeline,
+    proxy_acted,
     proxy_model,
     proxy_pid,
     proxy_rendered,
@@ -381,7 +382,7 @@ def test_image_carries_only_a_template(proxy: Online) -> None:
 def test_turning_the_proxy_off_stops_it(proxy_restored: Online) -> None:
     router = proxy_restored.router
     # The proxy's page's Stop button, then its Start at boot switch.
-    assert page_answer(router, LUCI_ORBYT_PROXY, "stop") == {"ok": True}
+    assert proxy_acted(router, "stop") == {"ok": True}
     assert page_answer(router, LUCI_ORBYT_PROXY, "disable") == {"ok": True}
     wait_proxy_gone(router)
     assert router.returncode(f"{BACKEND.service} enabled") != 0
