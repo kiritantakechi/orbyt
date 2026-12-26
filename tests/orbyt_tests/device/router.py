@@ -14,6 +14,7 @@ from contextlib import contextmanager
 from http import HTTPStatus
 from typing import TYPE_CHECKING, cast
 
+from orbyt_tests.device.ab import UPGRADE_TIMEOUT
 from orbyt_tests.device.clock import set_clock
 from orbyt_tests.device.paths import UPGRADE_IMAGE
 from orbyt_tests.device.procd import Instance, instance_of
@@ -313,7 +314,7 @@ class Router(Shell):
         """
         previous_boot = self.boot_id()
         self.start_upgrade(image, *options)
-        self.wait_rebooted(previous_boot)
+        self.wait_rebooted(previous_boot, timeout=UPGRADE_TIMEOUT)
 
     def reboot(
         self, command: str = "reboot", *, while_off: Callable[[], object] | None = None
