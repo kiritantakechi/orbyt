@@ -8,8 +8,10 @@ CA, and the test app's Pod build on that session.
 """
 
 from collections.abc import (
-    Generator,  # noqa: TC003 # pluggy reads the hook's annotations
+    Callable,
+    Generator,
 )
+from functools import partial
 from typing import TYPE_CHECKING
 
 import pytest
@@ -18,6 +20,7 @@ from orbyt_tests.device.trust import trust_ca
 from orbyt_tests.services import app
 from orbyt_tests.services.online import Online
 from orbyt_tests.services.proxy import BACKEND, proxy_start, proxy_stop
+from orbyt_tests.services.report import datapath_state
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -26,6 +29,10 @@ if TYPE_CHECKING:
     from orbyt_tests.device.storage import Disk
     from orbyt_tests.sandbox.isp import ISP
     from orbyt_tests.sandbox.net import Network
+
+
+# What reads the datapath's state, kept with the module that dials in.
+DATAPATH = pytest.StashKey[Callable[[], str]]()
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
@@ -47,28 +54,25 @@ def pytest_runtest_makereport(
 ) -> Generator[None, pytest.TestReport, pytest.TestReport]:
     """Add the datapath's state to the report of a failed test.
 
-    The test failed with the router online.
-
-    ``funcargs`` holds the values of the test's whole fixture closure,
-    so a test on a fixture built on ``online`` has it too
-    (failure-diagnostics D3). A teardown that fails, putting the router
-    back, is such a failure as well.
+    The test's module had dialled in at the ISP, or was dialling in
+    (failure-diagnostics D3). A fixture that fails setting the router up
+    or putting it back is such a failure as well.
     """
     del call
     report = yield
-    if report.when in {"call", "teardown"} and report.failed:
-        funcargs = getattr(item, "funcargs", {})
-        online = next(
-            (value for value in funcargs.values() if isinstance(value, Online)), None
-        )
-        if online is not None:
-            report.sections.append(("datapath", online.state()))
+    if report.failed:
+        for node in item.listchain():
+            if (state := node.stash.get(DATAPATH, None)) is not None:
+                report.sections.append(("datapath", state()))
     return report
 
 
 @pytest.fixture(scope="module")
-def online(module_router: Router, isp: ISP, network: Network) -> Online:
+def online(
+    request: pytest.FixtureRequest, module_router: Router, isp: ISP, network: Network
+) -> Online:
     """Dial in at the ISP for the module."""
+    request.node.stash[DATAPATH] = partial(datapath_state, module_router, isp, network)
     return Online.dial(module_router, isp, network)
 
 

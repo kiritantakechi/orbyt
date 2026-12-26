@@ -14,6 +14,7 @@ from orbyt_tests.device.fixtures import claim
 from orbyt_tests.device.shell import SSH_PORT
 from orbyt_tests.sandbox.topology import LAN_PREFIX
 from orbyt_tests.services.fixtures import pytest_runtest_makereport
+from orbyt_tests.services.report import DNSMASQ_WAITS
 from orbyt_tests.services.vpn import WireGuard
 
 if TYPE_CHECKING:
@@ -25,16 +26,18 @@ CAPABILITY = "testing/harness"
 SECTION = re.compile(r"(?ms)^--- (.+?)\n(.*?)(?=^--- |\Z)")
 
 
-def _call_report(
-    item: object, outcome: Literal["passed", "failed"]
+def _report(
+    item: pytest.Item,
+    outcome: Literal["passed", "failed"],
+    when: Literal["setup", "call", "teardown"] = "call",
 ) -> pytest.TestReport:
     """Return what the services layer's report hook makes of a report.
 
-    The report is a call's report on ``item``.
+    The report is on ``item``, whose module is online.
     """
-    report = pytest.TestReport("demo", ("demo", 0, "demo"), {}, outcome, None, "call")
-    call = pytest.CallInfo.from_call(lambda: None, "call")
-    hook = pytest_runtest_makereport(cast("pytest.Item", item), call)
+    report = pytest.TestReport("demo", ("demo", 0, "demo"), {}, outcome, None, when)
+    call = pytest.CallInfo.from_call(lambda: None, when)
+    hook = pytest_runtest_makereport(item, call)
     next(hook)
     try:
         hook.send(report)
@@ -49,15 +52,19 @@ def _call_report(
     "A failing test shows the router's state",
     "A failing test with the router online",
 )
-def test_a_failing_online_test_names_the_datapath(online: Online) -> None:
-    item = SimpleNamespace(funcargs={"online": online})
-    sections = dict(_call_report(item, "failed").sections)
+def test_a_failing_online_test_names_the_datapath(
+    online: Online, request: pytest.FixtureRequest
+) -> None:
+    sections = dict(_report(request.node, "failed").sections)
     parts = dict(SECTION.findall(sections["datapath"]))
     assert "default via " in parts["client-a$ ip -6 route"]
     assert '"up": true' in parts["router$ ifstatus wan"]
+    assert "/usr/sbin/dnsmasq" in parts[f"router$ {DNSMASQ_WAITS}"]
     assert online.session.interface in parts["ISP sessions"]
     assert parts["ISP pppd log"].strip()
-    assert _call_report(item, "passed").sections == []
+    setup = dict(_report(request.node, "failed", "setup").sections)
+    assert setup.keys() == sections.keys()
+    assert _report(request.node, "passed").sections == []
 
 
 # A table of the test's own on the router, which drops new connections
@@ -72,7 +79,9 @@ REPORT_SECONDS = 20.0
     "A failing test shows the router's state",
     "A failing test with the router unreachable",
 )
-def test_a_report_of_an_unreachable_router_is_quick(online: Online) -> None:
+def test_a_report_of_an_unreachable_router_is_quick(
+    online: Online, request: pytest.FixtureRequest
+) -> None:
     router = online.router
     hook = "{ type filter hook input priority -10; }"
     router.run(
@@ -82,9 +91,8 @@ def test_a_report_of_an_unreachable_router_is_quick(online: Online) -> None:
         " ct state new drop"
     )
     try:
-        item = SimpleNamespace(funcargs={"online": online})
         started = time.monotonic()
-        sections = dict(_call_report(item, "failed").sections)
+        sections = dict(_report(request.node, "failed").sections)
         took = time.monotonic() - started
     finally:
         router.run(f"nft delete table inet {NO_NEW_SSH}")
