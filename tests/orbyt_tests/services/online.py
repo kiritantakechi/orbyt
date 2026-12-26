@@ -2,8 +2,7 @@
 
 ``Online`` is the router with its dial-up credentials pushed: its PPP
 session at the ISP, its WAN address, the LAN clients with their
-addresses, a redial, and the datapath's state for a failed test's
-report.
+addresses, and a redial.
 """
 
 import ipaddress
@@ -12,11 +11,9 @@ import shlex
 import subprocess
 import time
 from dataclasses import dataclass, field
-from functools import partial
 from typing import TYPE_CHECKING, Self, cast
 
 from orbyt_tests.device.arguments import command_lines
-from orbyt_tests.device.shell import REACHABLE_TIMEOUT
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox.internet import CLOUDFLARE_EDGE, SERVERS
 from orbyt_tests.sandbox.isp import DELEGATED_PREFIX, LOGIN, WAN_PREFIX
@@ -35,25 +32,6 @@ if TYPE_CHECKING:
 
 ONLINE_TIMEOUT = 180
 LAN_CLIENTS = ("client-a", "client-b")
-# What a failure's report shows of the datapath (failure-diagnostics
-# D3): each LAN client's addresses and routes, the router's WAN and its
-# log with the firewall's reloads, dnsmasq's log and processes, which
-# serve the clients' leases, the kernel's storage messages (a full or
-# failing overlay shows there), the backend's log (Backend.log), the
-# ISP's log.
-CLIENT_STATE = (
-    ("ip", "addr", "show", "dev", "eth0"),
-    ("ip", "-4", "route"),
-    ("ip", "-6", "route"),
-)
-ROUTER_STATE = (
-    "ifstatus wan",
-    "ifstatus wan6",
-    "logread | grep -e pppd -e odhcp6c -e odhcpd -e netifd -e firewall | tail -n 60",
-    "logread -e dnsmasq | tail -n 20; ps w | grep dnsmasq",
-    "dmesg | grep -iE 'f2fs|mmc|I/O error|no space' | tail -n 20",
-)
-ISP_LOG_LINES = 40
 # What a wait for the datapath on pppoe-wan reports when it times out:
 # which device qosify took for each of its interfaces and whether it set
 # it up, the device as it is now, what tc holds on it, and the end of
@@ -225,20 +203,6 @@ def _dial_in(router: Router, network: Network) -> tuple[dict[str, int], float]:
     for name in LAN_CLIENTS:
         network.renew(name)
     return stale, asked
-
-
-def _part(title: str, read: Callable[[], str | None]) -> str:
-    """Return ``title`` and what ``read`` returns.
-
-    If it returned nothing, say why.
-    """
-    try:
-        shown = read()
-    # A report of a failure must not fail itself: any error is shown
-    # instead.
-    except Exception as error:  # noqa: BLE001
-        shown = f"({type(error).__name__}: {error})"
-    return f"--- {title}\n{'(no answer)' if shown is None else shown}"
 
 
 @dataclass(slots=True)
@@ -470,35 +434,3 @@ class Online:
             self.network.renew(name)
             self.asked[name] = time.monotonic()
         return False
-
-    def state(self) -> str:
-        """Return the datapath's state as text (failure-diagnostics D3).
-
-        It goes into a failure's report.
-
-        Each part is read on its own, and one that cannot be read says
-        why. The router is asked first whether it answers at all, so
-        that a router that does not costs seconds, not a connection's
-        wait for each of its parts (test-fidelity D10).
-        """
-        parts = [
-            _part(
-                f"{name}$ {' '.join(command)}", partial(self.client(name).run, *command)
-            )
-            for name in LAN_CLIENTS
-            for command in CLIENT_STATE
-        ]
-        if self.router.is_reachable():
-            parts += [
-                _part(f"router$ {command}", partial(self.router.try_run, command))
-                for command in (*ROUTER_STATE, BACKEND.log)
-            ]
-        else:
-            parts.append(
-                f"--- router\n(no new connection within {REACHABLE_TIMEOUT} s)"
-            )
-        parts += [
-            _part("ISP sessions", lambda: "\n".join(map(str, self.isp.sessions()))),
-            _part("ISP pppd log", partial(self.isp.log, ISP_LOG_LINES)),
-        ]
-        return "\n".join(parts)
