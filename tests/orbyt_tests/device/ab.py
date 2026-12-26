@@ -9,6 +9,7 @@ booted and what an upgrade wrote without stopping the emulator.
 import shlex
 from typing import TYPE_CHECKING
 
+from orbyt_tests.device.shell import BOOT_TIMEOUT
 from orbyt_tests.model import erofs
 from orbyt_tests.model.image import SLOT_PARTITIONS
 
@@ -39,6 +40,10 @@ BOOT_LIMIT = 3
 # byte it reads for the signature, the metadata and the members in turn:
 # on a slow runner over 120 s (run 50963084081, r4s).
 VALIDATION_LIMIT = 300
+# How long an upgrade may take until the router is back: sysupgrade
+# checks the image and procd checks it once more, and the slot is
+# written and booted within the time any boot has.
+UPGRADE_TIMEOUT = 2 * VALIDATION_LIMIT + BOOT_TIMEOUT
 # How long a trial boot may take until the health check confirms it.
 CONFIRM_TIMEOUT = 400
 
