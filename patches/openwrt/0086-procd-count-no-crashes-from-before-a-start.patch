@@ -1,0 +1,71 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Sun, 27 Dec 2026 00:30:00 +0800
+Subject: [PATCH] procd: count no crashes from before a start
+
+A service that procd gave up after repeated crashes, and that was then
+started again, was given up for good at its next crash, and one restarted
+with a new configuration kept the crashes of the old. A service that is
+reloaded often, as dnsmasq is with the interfaces, collected them over an
+hour.
+
+Carry the procd patch that counts anew. It is meant for procd.
+
+Covered by tests/firmware/test_base_system.py: "A service started again
+after its crashes".
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ package/system/procd/Makefile                 |  2 +-
+ ...count-no-crashes-from-before-a-start.patch | 28 +++++++++++++++++++
+ 2 files changed, 29 insertions(+), 1 deletion(-)
+ create mode 100644 package/system/procd/patches/110-instance-count-no-crashes-from-before-a-start.patch
+
+diff --git a/package/system/procd/Makefile b/package/system/procd/Makefile
+index 63deed3..aacba78 100644
+--- a/package/system/procd/Makefile
++++ b/package/system/procd/Makefile
+@@ -8,7 +8,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=procd
+-PKG_RELEASE:=16
++PKG_RELEASE:=17
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/procd.git
+diff --git a/package/system/procd/patches/110-instance-count-no-crashes-from-before-a-start.patch b/package/system/procd/patches/110-instance-count-no-crashes-from-before-a-start.patch
+new file mode 100644
+index 0000000..c9dacc3
+--- /dev/null
++++ b/package/system/procd/patches/110-instance-count-no-crashes-from-before-a-start.patch
+@@ -0,0 +1,28 @@
++From: Takechi Kiritan <kiritantakechi@gmail.com>
++Date: Sun, 27 Dec 2026 00:30:00 +0800
++Subject: [PATCH] instance: count no crashes from before a start
++
++procd gives an instance up once it has crashed more often than its retries
++allow, with no run in between that lasted for its threshold, an hour by
++default. The count outlives what procd is asked for meanwhile: an instance
++given up and started again by its init script is given up at its next crash,
++and one that is restarted with a new configuration takes the crashes of
++every one before along.
++
++Count from nothing when an instance is started or restarted by request.
++
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
++---
++--- a/service/instance.c
+++++ b/service/instance.c
++@@ -2454,6 +2454,10 @@ instance_update(struct service_instance
++ 		service_data_trigger(&in_new->data);
++ 	}
++ 
+++	/* The crashes so far say nothing of the start asked for now. */
+++	if (changed || !running || stopping)
+++		in->respawn_count = 0;
+++
++ 	if (!running || stopping) {
++ 		instance_config_move(in, in_new);
++ 		instance_start(in);

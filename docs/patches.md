@@ -857,6 +857,30 @@ What the patch does: the hello is read again after a signal, as libubus reads ev
 
 Verification log: 2026-12-26, libubus, ubusd and ujail built for the cloud's x86-64, ubusd stopped (SIGSTOP) while a jail starts, the jail sent a SIGHUP, ubusd let go on: without the patch none of 20 jails ran its program, with it all did. `tests/firmware/test_base_system.py` does the same on both boards.
 
+### procd: a change at the end of a value
+
+Patch: `patches/openwrt/0085-procd-see-a-change-at-the-end-of-a-value.patch` (adds the procd patch `package/system/procd/patches/109-utils-compare-the-whole-of-a-list-s-attributes.patch`), for git.openwrt.org/project/procd, carried by openwrt/openwrt until then.
+
+Problem: procd restarts an instance whose configuration changed. `blobmsg_list_equal()`, which compares its environment, limits, jail mounts, network devices and data, takes the length of an attribute's data but compares from the attribute's header on, and so never looks at the last 4 bytes. A value that changes within its last characters, its length the same, counts as unchanged: the instance runs on with the old one, and procd lists the new.
+
+Why it matters here: a mount that goes from read-only to writable, a limit, or a port in a variable is such a change. The service looks configured and is not, until something restarts it.
+
+What the patch does: the attributes are compared whole, with `blob_attr_equal()`, as the command is. `PKG_RELEASE` goes to 16.
+
+Verification log: 2026-12-26, procd built for the cloud's x86-64, an instance whose variable goes from 71 to 72: without the patch its process runs on with 71, with it a new one runs with 72; the same configuration given again leaves the process alone in both. `tests/firmware/test_base_system.py` checks it on both boards.
+
+### procd: crashes from before a start
+
+Patch: `patches/openwrt/0086-procd-count-no-crashes-from-before-a-start.patch` (adds the procd patch `package/system/procd/patches/110-instance-count-no-crashes-from-before-a-start.patch`), for git.openwrt.org/project/procd, carried by openwrt/openwrt until then.
+
+Problem: procd gives an instance up once it has crashed more often than its retries allow, 5 by default, with no run of an hour in between. The count stays when the instance is started again or restarted with a new configuration. One that was given up, repaired and started again is given up at its next crash, and one that is restarted often collects the crashes of an hour, however far apart.
+
+Why it matters here: a service that is given up stays ended until the next boot or until someone starts it. dnsmasq is reloaded with every change of the interfaces.
+
+What the patch does: a start or a restart that procd is asked for counts from nothing. An unchanged instance that runs on keeps its count, so that a service that keeps crashing is still given up. `PKG_RELEASE` goes to 17.
+
+Verification log: 2026-12-26, procd built for the cloud's x86-64, an instance that ends at once: it is given up after 6 crashes; started again, it is given up at its first crash without the patch and tried 5 times more with it. `tests/firmware/test_base_system.py` checks it on both boards.
+
 ## The packages series
 
 ### ksmbd-tools: shares on a disk that is not mounted

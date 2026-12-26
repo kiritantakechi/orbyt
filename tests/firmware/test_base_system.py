@@ -1,7 +1,8 @@
 """firmware/base-system: what the image's base system provides.
 
 LAN address, LuCI, shells, zram and what the image leaves out, and
-every service started again when it ends and through a signal.
+every service started again when it ends and through a signal, and run
+as it was last configured.
 """
 
 import re
@@ -11,6 +12,7 @@ from typing import TYPE_CHECKING
 
 from orbyt_tests import spec
 from orbyt_tests.device.ab import UPGRADE_TIMEOUT
+from orbyt_tests.device.procd import delete_service, set_service
 from orbyt_tests.device.state import (
     ADDRESSES,
     PROCESSES,
@@ -23,7 +25,7 @@ from orbyt_tests.device.state import (
     sockets,
 )
 from orbyt_tests.model.image import DEFAULT_HOSTNAME
-from orbyt_tests.model.poll import until
+from orbyt_tests.model.poll import holds, until
 from orbyt_tests.sandbox.oci import extract_root
 from orbyt_tests.sandbox.topology import ROUTER_ADDRESS
 from orbyt_tests.services.proxy import BACKEND
@@ -36,6 +38,7 @@ if TYPE_CHECKING:
 
     from orbyt_tests.device.procd import Instance
     from orbyt_tests.device.router import Router
+    from orbyt_tests.model.data import JSONObject
     from orbyt_tests.services.online import Online
 
 CAPABILITY = "firmware/base-system"
@@ -131,8 +134,12 @@ SIGNALS = 20
 # The signal an init script's reload sends, SIGHUP, which is procd's
 # default.
 SIGNAL_DNSMASQ = """ubus call service signal '{"name": "dnsmasq"}'"""
-# The name of the test's own jail.
+# The service of the tests' own, which procd starts again a second after
+# it ends, so many times until it gives it up.
 PROBE = "orbyt-tests-probe"
+PROBE_RETRIES = 2
+# How long an unchanged service keeps its process.
+UNCHANGED = 5
 # A jail that starts while ubusd holds still, and gets a signal once
 # ujail waits for ubusd's first word, in read(), AArch64's call 63. Its
 # program prints a word.
@@ -397,6 +404,80 @@ def test_a_service_signalled_while_it_starts_serves(router: Router) -> None:
 )
 def test_a_jail_signalled_while_it_waits_for_the_bus_runs(router: Router) -> None:
     assert "ran" in router.run(WAITING_JAIL).splitlines()
+
+
+def _probe(command: str, value: str = "") -> JSONObject:
+    """Return a service running ``command``, $VALUE being ``value``."""
+    instance = {
+        "command": ["/bin/sh", "-c", command],
+        "env": {"VALUE": value},
+        "respawn": ["3600", "1", str(PROBE_RETRIES)],
+    }
+    return {"name": PROBE, "instances": {PROBE: instance}}
+
+
+def _runs_with(router: Router, value: str) -> int | None:
+    """Return the probe's process while it runs with ``value``."""
+    pid = router.pids(PROBE).get(PROBE)
+    if pid is None:
+        return None
+    environment = router.try_run(f"tr '\\0' '\\n' </proc/{pid}/environ") or ""
+    return pid if f"VALUE={value}" in environment.splitlines() else None
+
+
+@spec(
+    CAPABILITY,
+    "A service runs as it was last configured",
+    "A change of a value's last character",
+)
+def test_a_service_runs_as_last_configured(router: Router) -> None:
+    command = "exec sleep 3600"
+    try:
+        set_service(router, _probe(command, "port 8071"))
+        first = until(
+            lambda: _runs_with(router, "port 8071"),
+            timeout=RESPAWN_TIMEOUT,
+            what="the probe's process",
+        )
+        set_service(router, _probe(command, "port 8071"))
+        holds(
+            lambda: _runs_with(router, "port 8071") == first,
+            during=UNCHANGED,
+            what="the unchanged probe's process",
+        )
+        set_service(router, _probe(command, "port 8072"))
+        until(
+            lambda: _runs_with(router, "port 8072"),
+            timeout=RESPAWN_TIMEOUT,
+            what="the probe's process with the new value",
+        )
+    finally:
+        delete_service(router, PROBE)
+
+
+def _crashes(router: Router) -> int | None:
+    """Return the probe's crashes once procd has given it up."""
+    probe = router.instances(PROBE)[PROBE]
+    return None if probe.respawning else probe.respawns
+
+
+@spec(
+    CAPABILITY,
+    "A service runs as it was last configured",
+    "A service started again after its crashes",
+)
+def test_a_service_started_again_has_every_retry(router: Router) -> None:
+    try:
+        for _ in range(2):
+            set_service(router, _probe("exit 1"))
+            crashes = until(
+                lambda: _crashes(router),
+                timeout=RESPAWN_TIMEOUT,
+                what="the crashing probe given up",
+            )
+            assert crashes == PROBE_RETRIES + 1
+    finally:
+        delete_service(router, PROBE)
 
 
 def _running(router: Router, name: str) -> tuple[int, tuple[int, ...]] | None:
