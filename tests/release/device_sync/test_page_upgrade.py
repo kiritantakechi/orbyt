@@ -7,7 +7,7 @@ CA, so no other test shares its router.
 from typing import TYPE_CHECKING
 
 from orbyt_tests import spec
-from orbyt_tests.device.ab import other, slot, wait_confirmed
+from orbyt_tests.device.ab import UPGRADE_TIMEOUT, other, slot, wait_confirmed
 from orbyt_tests.device.pages import LUCI_ORBYT, page_answer
 from orbyt_tests.device.storage import wait_mounted
 
@@ -15,9 +15,6 @@ if TYPE_CHECKING:
     from orbyt_tests.services.sync import Releases
 
 CAPABILITY = "release/device-sync"
-# How long an upgrade from the page may take to write the slot and boot
-# it.
-UPGRADE_TIMEOUT = 900
 
 
 @spec(CAPABILITY, "The local repository in the web interface", "Upgrade from the page")
