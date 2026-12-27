@@ -15,3 +15,5 @@
 ## 3. Verification
 
 - [x] 3.1 CI on the branch: every suite passes on both boards.
+
+  Seen: build 51738435461 on 64bf46a (2026-12-25), every suite and both drills, each job on its first attempt.

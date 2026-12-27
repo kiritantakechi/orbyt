@@ -16,10 +16,12 @@
 
   Verify: `just check`; the `system` suite on both boards.
 
-- [ ] 2.2 A jail signalled while it waits for ubusd.
+- [x] 2.2 A jail signalled while it waits for ubusd.
 
   Verify: `just check`; the `system` suite on both boards.
 
 ## 3. Verification
 
 - [x] 3.1 CI on the branch: every suite passes on both boards.
+
+  Seen: build 51738435461 on 64bf46a (2026-12-25), every suite and both drills, each job on its first attempt; and with tasks 1.2 and 2.2, which came after it, build 52013737766 on 9dd6f8b3 (2026-12-26), every suite and both drills, each job on its first attempt.

@@ -54,4 +54,6 @@
 - [x] 8.1 CI on the branch: every suite passes on both boards; the times of `upgrade`, `slots` and `boot` in `docs/ci.md`.
 
   Seen: build 51057206632 on 23abee7 (2026-12-22), every suite and both drills. Two jobs passed on their second attempt, each failed first by a cause outside this change: `storage` on the R4S (containers-follow-data-disk) and `slots` on the R6S (sing-box-default, task 3.5).
-- [ ] 8.2 The next weekly UBSan run traps nowhere but in its probe.
+- [x] 8.2 The next weekly UBSan run traps nowhere but in its probe.
+
+  Seen: run 52010708937 on 4c0dcbb3 (2026-12-26): no program trapped. 17 of its 40 suites failed all the same, for the tests' own faults: they met what an earlier test had left, as the run takes each module's tests last first, met cron at work, or waited too short for an upgrade.

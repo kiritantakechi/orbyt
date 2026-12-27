@@ -86,8 +86,27 @@ The image SHALL present itself as Orbyt: Orbyt as its distribution name in its r
 - **THEN** its hostname is `orbyt`, its SMB server's description is Orbyt, `/etc/os-release` and `/etc/openwrt_release` name Orbyt as the distribution, and the banner shows Orbyt
 
 ### Requirement: Every service started again when it ends
-procd SHALL start every service that runs for good again when its process ends, and the service SHALL then listen on every port and offer every ubus object it did before. The message bus itself is left out: its clients connect to it once. A service that ends by design, a sync or a check, MAY stay ended.
+procd SHALL start every service that runs for good again when its process ends, and the service SHALL then listen on every port and offer every ubus object it did before. The message bus itself is left out: its clients connect to it once. A service that ends by design, a sync or a check, MAY stay ended. A signal that reaches a service while it starts, as a reload sends, SHALL NOT keep it from running.
 
 #### Scenario: Every running service killed
 - **WHEN** each running instance of every service that runs for good is killed with SIGKILL, one at a time, on a router online with the transparent proxy, the data disk and a Pod
 - **THEN** procd starts each again, and each listens on every port and offers every ubus object it did before
+
+#### Scenario: A service signalled while it starts
+- **WHEN** dnsmasq, which runs in a jail, is restarted and signalled repeatedly while the jail is set up
+- **THEN** it listens on every port and offers every ubus object it did before
+
+#### Scenario: A jail signalled while it waits for the message bus
+- **WHEN** a jail starts while the message bus does not answer, gets a signal, and the bus then answers
+- **THEN** the jail's program runs
+
+### Requirement: A service runs as it was last configured
+procd SHALL run a service with the configuration it was last given: an instance whose configuration changed, in any part and by however little, SHALL run again with the new one, and one whose configuration did not change SHALL run on. A service that procd gave up after repeated crashes and that is then started again SHALL be started again after a crash as often as one started for the first time.
+
+#### Scenario: A change of a value's last character
+- **WHEN** a service is given again with the same configuration, and then with one whose environment differs in the last character of a value
+- **THEN** its process runs on the first time, and a new process runs with the new value the second time
+
+#### Scenario: A service started again after its crashes
+- **WHEN** a service that ends at once is given up, and is then started again
+- **THEN** procd starts it again as often as it did the first time before it gives it up

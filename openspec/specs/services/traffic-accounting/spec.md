@@ -7,7 +7,7 @@ Defines the router's accounting of each LAN device's traffic: what is counted of
 ## Requirements
 
 ### Requirement: Each LAN device's forwarded traffic counted
-The router SHALL count, for each device of the LAN's subnets, the bytes it sends and receives over the connections the router forwards itself, over IPv4 and IPv6, offloaded and translated ones among them, with the transparent proxy running or not. A connection SHALL be counted once, for the LAN device at its end.
+The router SHALL count, for each device of the LAN's subnets, the bytes it sends and receives over the connections the router forwards itself, over IPv4 and IPv6, offloaded and translated ones among them, with the transparent proxy running or not. A connection SHALL be counted once, for the LAN device at its end, however many there are at the time.
 
 #### Scenario: A download over IPv4
 - **WHEN** a LAN device downloads a file of known size from the internet over IPv4 and the counts are read
@@ -21,11 +21,19 @@ The router SHALL count, for each device of the LAN's subnets, the bytes it sends
 - **WHEN** a LAN device uploads data of known size to the internet and the counts are read
 - **THEN** the device's sent bytes have grown by that size and by no more than its packets' headers add
 
-### Requirement: What the proxy takes counted for no one
-A connection the transparent proxy takes is not counted, which makes a device's counts a lower bound of its traffic while the proxy runs. This is a mitigation: it stands until the router counts at the LAN's edge, ahead of the proxy, in a change of its own. Meanwhile the bytes of such a connection SHALL NOT be counted as another device's or as the router's own: the LAN's subnets alone SHALL be counted as devices.
+#### Scenario: Many connections at once
+- **WHEN** a LAN device opens hundreds of connections to the internet at once, over IPv4 and IPv6, sends data of known size over each, and the counts are read
+- **THEN** the device's sent bytes over each family have grown by the size of all of its connections' packets
 
-#### Scenario: A download through the proxy
-- **WHEN** a LAN device downloads a file of known size through a connection the transparent proxy takes, and the counts are read once the accounting has refreshed them
+### Requirement: What the proxy takes counted for no other device
+A connection sing-box takes SHALL be counted once, for the LAN device at its end. One honk takes is not counted, which makes a device's counts a lower bound of its traffic while honk runs: a mitigation, until the router counts at the LAN's edge, ahead of the proxy, in a change of its own. With either, its bytes SHALL NOT be counted as another device's or as the router's own: the LAN's subnets alone SHALL be counted as devices.
+
+#### Scenario: A download through sing-box
+- **WHEN** a LAN device downloads a file of known size through a connection sing-box takes, and the counts are read
+- **THEN** the device's received bytes have grown by the file's size and by no more than its packets' headers add, no other entry has grown by it, and the subnets counted are the LAN's alone
+
+#### Scenario: A download through honk
+- **WHEN** a LAN device downloads a file of known size through a connection honk takes, and the counts are read once the accounting has refreshed them
 - **THEN** no entry has grown by the file's size, the device's own among them, and the subnets counted are the LAN's alone
 
 ### Requirement: Counts kept through restarts and upgrades

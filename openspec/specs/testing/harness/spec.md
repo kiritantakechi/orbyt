@@ -16,6 +16,13 @@ Every spec scenario that can be tested at the system level SHALL have exactly on
 - **WHEN** a test is marked with a scenario that does not exist in the specs
 - **THEN** the coverage check fails and names that test
 
+### Requirement: A scenario's test in its capability's place
+The test of a scenario SHALL live in the module of its capability, `tests/<domain>/test_<capability>.py`, or, where the capability's tests are several modules, in the one for its topic, `tests/<domain>/<capability>/test_<topic>.py`. A capability's tests SHALL be one module or a directory of them, not both.
+
+#### Scenario: A test in another capability's module
+- **WHEN** a test names a scenario of a capability other than its module's, or a capability has both a module and a directory
+- **THEN** the coverage check fails and names the test or the capability
+
 ### Requirement: Python toolchain locked by uv
 The test suite's Python environment SHALL be fully defined by `pyproject.toml` and `uv.lock`, including the Python interpreter version. Formatting and static checks use ruff and type checking uses ty, and both MUST pass.
 
@@ -132,11 +139,19 @@ A daemon the sandbox starts SHALL be ready, by a probe of the service it offers,
 - **THEN** the setup fails at once, naming the daemon and its exit status, and leaves neither the namespace nor its links behind
 
 ### Requirement: Tests independent of their order
-Each test SHALL leave what its module shares, the router's state, its disks, its containers and the network, as it found it, so that any test passes when it runs alone or in another order. Nothing a test needs SHALL depend on a test that ran before it.
+Each test SHALL leave what its module shares, the router's state, its disks, its containers and the network, as it found it, so that any test passes when it runs alone or in another order. Nothing a test needs SHALL depend on a test that ran before it. CI SHALL run every suite in both orders: each module's tests first to last in a build's run, and last to first in the weekly one. In both, the tests that keep the router for their module SHALL come after the module's others, which may reset it.
 
 #### Scenario: A test run alone
 - **WHEN** any single test of a module is selected and run on its own
 - **THEN** it passes as it does in the module's full run
+
+#### Scenario: The weekly run's order
+- **WHEN** the weekly run runs a suite
+- **THEN** each module's tests run last to first, those that keep the router after the others
+
+#### Scenario: A test that resets the router, behind one that keeps it
+- **WHEN** a module has a test that keeps the router before one that resets it
+- **THEN** the second runs first
 
 ### Requirement: Tests that need the build tree
 A test that reads the build tree, rather than the build's outputs, SHALL be marked as such, and SHALL run where the tree is: on the build host, and in CI's firmware job once the board is built. The suites that run without the tree SHALL deselect those tests by their mark; no test SHALL skip itself for want of the tree.

@@ -12,16 +12,12 @@ DHCP SHALL hand out the router's LAN address to clients as the DNS server. Queri
 - **WHEN** a LAN client queries another client's `<hostname>.internal`
 - **THEN** it gets the other client's LAN address, and the query does not go through the proxy's backend
 
-### Requirement: The LAN's names under internal
-The LAN's domain SHALL be `internal`, the top-level domain ICANN reserved for private use: dnsmasq SHALL answer every name under it itself, a name no host holds with NXDOMAIN, and ask neither the proxy's backend nor the WAN's resolvers. A configuration that holds dnsmasq's default domain `lan` SHALL take `internal` at the image's first boot, an upgraded one as a fresh one; a domain an administrator chose SHALL stay.
+### Requirement: The LAN's own domain
+The LAN's domain SHALL be `internal`, the top-level domain ICANN reserved for private use, until an administrator chooses another: dnsmasq SHALL answer every name under it itself, a name no host holds with NXDOMAIN, and ask neither the proxy's backend nor the WAN's resolvers.
 
 #### Scenario: Query a name under internal that no host holds
 - **WHEN** a LAN client queries a name under `internal` that no host holds
 - **THEN** dnsmasq answers NXDOMAIN, and the backend did not resolve the name
-
-#### Scenario: An upgrade from the domain lan
-- **WHEN** the image's defaults run over a configuration that holds dnsmasq's default domain `lan`, as an earlier release left it, and over one whose domain an administrator chose
-- **THEN** the first's domain, and the one dnsmasq answers alone, become `internal`, and the second's stay as chosen
 
 ### Requirement: External domains resolved by the proxy
 dnsmasq SHALL forward all non-local queries to the proxy's DNS listener on the loopback address, over UDP and over TCP alike, and the backend resolves them according to the model's DNS rules.
@@ -35,11 +31,15 @@ dnsmasq SHALL forward all non-local queries to the proxy's DNS listener on the l
 - **THEN** dnsmasq forwards the query to the backend over TCP, the backend resolved the name, and the client gets a result
 
 ### Requirement: Fall back to upstream DNS without the proxy
-When the proxy's DNS listener is unavailable, dnsmasq SHALL keep resolving with the upstream DNS obtained on WAN, so the LAN is not cut off.
+When the proxy's DNS listener is unavailable, or answers that it cannot resolve a name, dnsmasq SHALL resolve with the upstream DNS obtained on WAN, at the client's first query, so the LAN is neither cut off nor made to wait for its clients' timeouts.
 
 #### Scenario: Resolve after the proxy stops
-- **WHEN** a LAN client queries an external domain after the backend is stopped
+- **WHEN** a LAN client queries an external domain, once, after the backend is stopped
 - **THEN** it still gets a result
+
+#### Scenario: Resolve while the proxy's servers refuse
+- **WHEN** the backend runs with a DNS server that nothing listens on, and a LAN client queries an external domain, once
+- **THEN** it gets a result
 
 ### Requirement: Proxy DNS port not exposed
 The proxy's DNS listener MUST bind only to the loopback address, and it MUST NOT be reachable from LAN or WAN.

@@ -7,7 +7,7 @@ Defines the ports the router opens on a LAN host's request, by UPnP IGD, NAT-PMP
 ## Requirements
 
 ### Requirement: No port mapping until enabled
-The image SHALL start with port mapping off, on a fresh install and after an upgrade that brings it: the router SHALL answer no UPnP, NAT-PMP or PCP request and open no port on one until the administrator enables it.
+The image SHALL start with port mapping off: the router SHALL answer no UPnP, NAT-PMP or PCP request and open no port on one until the administrator enables it.
 
 #### Scenario: A fresh install
 - **WHEN** a freshly installed router has booted and dialed in, and a LAN host looks for an IGD and asks for a port by NAT-PMP
@@ -80,8 +80,12 @@ The router SHALL start the mapping daemon again when it ends unexpectedly while 
 - **THEN** a daemon runs again, and a host on the internet still reaches the LAN host at the mapped port
 
 ### Requirement: Port mapping in the web interface
-The web interface SHALL offer a page for port mapping, in Simplified Chinese when that is the interface's language, with its configuration and the mappings in force.
+The web interface SHALL offer a page for port mapping, in Simplified Chinese when that is the interface's language, with its configuration and the mappings in force. Deleting one of them there SHALL close its port and leave every other mapping, whatever hosts have renewed since.
 
 #### Scenario: The page and its mappings
 - **WHEN** a logged-in administrator opens the page while a mapping exists
 - **THEN** the page is there, and its source lists the mapping with its ports and the host's address
+
+#### Scenario: A mapping deleted
+- **WHEN** a LAN host has mapped two ports and then renewed the first, and the administrator deletes the first
+- **THEN** a host on the internet still reaches the LAN host at the second port, and no longer at the first

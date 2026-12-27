@@ -52,4 +52,6 @@
 
 ## 8. Verification
 
-- [ ] 8.1 CI on the branch: every suite passes on both boards, with the host stage built anew.
+- [x] 8.1 CI on the branch: every suite passes on both boards, with the host stage built anew.
+
+  Seen: build 51483322192 on d81f6ac (2026-12-24), every suite and both drills, each job on its first attempt. The host stage was built anew in build 51415604595 on 2fb54aa (2026-12-23), whose toolchain it took.

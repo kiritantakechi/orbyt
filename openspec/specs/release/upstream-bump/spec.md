@@ -5,8 +5,8 @@ Defines the weekly cadence for tracking upstream main: a bot opens a PR to updat
 
 ## Requirements
 
-### Requirement: A weekly PR when upstream has updates
-The bot SHALL check the main branches of the sources `upstream.lock` marks weekly (openwrt, packages and luci) once a week. When they have updates, it SHALL open a PR that updates the lock, with the old and new SHAs and a summary of the upstream commits; with none, it MUST NOT open a PR. A run on a day whose branch exists MUST NOT change the branch, and SHALL open the PR it lacks. A source marked reviewed SHALL move only when named.
+### Requirement: A weekly PR that moves the lock
+The bot SHALL check the main branches of `upstream.lock`'s sources once a week. When they have updates, it SHALL open a PR that updates the lock, with the old and new SHAs and a summary of the upstream commits; with none, it MUST NOT open a PR. A run on a day whose branch exists MUST NOT change the branch, and SHALL open the PR it lacks.
 
 #### Scenario: Upstream has updates
 - **WHEN** the weekly check runs and upstream has new commits
@@ -20,12 +20,12 @@ The bot SHALL check the main branches of the sources `upstream.lock` marks weekl
 - **WHEN** the bot runs again on a day whose bump branch exists, with commits on it the bot did not make
 - **THEN** the branch keeps its commits, and the bot opens its PR if it has none
 
-#### Scenario: A source that moves after a review alone
-- **WHEN** the weekly check runs and a source marked reviewed has new commits
-- **THEN** the bump leaves it where it is, and it moves when the bump is run for that source by name
+#### Scenario: A source that cannot be read
+- **WHEN** one of the sources cannot be read while others have new commits
+- **THEN** the bot's run fails and names it, the lock stays as it was, and no PR is opened
 
 ### Requirement: A weekly report of the other pins
-Each week the bump SHALL report each pin outside upstream.lock against upstream's: a feed source against its newest tag of its form, or its branch's head when pinned to a commit; a follower (of honk's pins, a submodule, a `packageManager`) against its leader; Rust against its newest release; a reviewed source against its head. The report SHALL be in the run's summary, and below the bump's pull request text when upstream moved. A repository not read SHALL be reported as such and fail nothing.
+Each week the bump SHALL report each pin that neither upstream.lock holds nor Dependabot proposes against upstream's: a feed source against its newest tag of its form, its branch's head if pinned to a commit, or npm's latest version; a follower (of honk's pins, a submodule, a `packageManager`, OpenWrt's package of a tool) against its leader. The report SHALL be in the run's summary, and below the bump's pull request text when upstream moved. What is not read SHALL be named and fail nothing.
 
 #### Scenario: A pin behind upstream
 - **WHEN** a pinned source has a newer tag of its form
@@ -42,6 +42,14 @@ Each week the bump SHALL report each pin outside upstream.lock against upstream'
 #### Scenario: A pin that follows a submodule
 - **WHEN** a source that is a submodule of its package's first differs from the commit that source names for it
 - **THEN** the report marks it as differing from that commit, whatever the submodule's head is
+
+#### Scenario: A package of npm's
+- **WHEN** npm's registry names a newer latest version of a package a feed source takes from it
+- **THEN** the report marks the pin behind and names that version
+
+#### Scenario: A tool of OpenWrt's
+- **WHEN** a tool the host takes is pinned to another revision than the package of it in the pinned OpenWrt fetches
+- **THEN** the report marks it as differing from that package
 
 #### Scenario: The report in the bump's pull request
 - **WHEN** the weekly bump runs
@@ -107,8 +115,8 @@ Every commit pushed to a bump branch SHALL start the bump branch's own run, whic
 - **THEN** the bump branch's own build runs on that commit without being started by hand, and its upgrade-drill check is the PR's
 
 ### Requirement: Every pull request drilled
-Every pull request SHALL run the upgrade drill of every board, from the latest stable release to the pull request's build, signed with the run's own test keys, which the drill base trusts for the drill. The drill check SHALL require each to pass.
+Every pull request SHALL run the upgrade drill of every board, as a suite of its system tests: from the latest stable release to the pull request's build, signed with the run's own test keys, which the drill base trusts for the drill. The drill check SHALL require each to pass.
 
 #### Scenario: A pull request's drill
-- **WHEN** a pull request's run has built and tested its boards
+- **WHEN** a pull request's run has built its boards
 - **THEN** each board's drill upgrades the drill base to the pull request's build, signed with the run's test keys, and the drill check requires it to pass

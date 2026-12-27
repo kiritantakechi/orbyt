@@ -98,4 +98,6 @@
 
 ## 8. Verification
 
-- [ ] 8.1 CI on the branch: every suite on both boards, both drills.
+- [x] 8.1 CI on the branch: every suite on both boards, both drills.
+
+  Seen: build 51768304210 on c3bb5cf (2026-12-25), every suite and both drills, each job on its first attempt; and with task 3.8, which came after it, build 51908352068 on 3d7fb82 (2026-12-26), every suite and both drills. One job of that one passed on its second attempt: `ab-upgrade` on the R6S, whose runner had not reached Nix's binary cache.

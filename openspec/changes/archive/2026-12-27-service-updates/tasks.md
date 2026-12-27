@@ -8,10 +8,12 @@
 
 ## 2. The tests (design D3)
 
-- [ ] 2.1 A service whose variable changes in its last character, and one started again after its crashes.
+- [x] 2.1 A service whose variable changes in its last character, and one started again after its crashes.
 
   Verify: `just check`; the `system` suite on both boards.
 
 ## 3. Verification
 
-- [ ] 3.1 CI on the branch: every suite passes on both boards.
+- [x] 3.1 CI on the branch: every suite passes on both boards.
+
+  Seen: build 52013737766 on 9dd6f8b3 (2026-12-26), every suite and both drills, each job on its first attempt.

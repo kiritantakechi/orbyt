@@ -28,7 +28,7 @@ Each signing SHALL require explicit approval from a repository maintainer. Witho
 - **THEN** the signing job stays in the waiting state and produces no signed artifacts
 
 ### Requirement: Indexes and images signed once verified
-For every board's build, the signing job SHALL sign all package indexes with the release apk key, and the factory image and the upgrade image with the release firmware key. Before signing, it MUST verify that every file its board's build manifest lists, these artifacts among them, matches the checksum recorded there.
+For every board's build, the signing job SHALL sign all package indexes with the release apk key, and the upgrade image with the release firmware key. The signed manifest SHALL vouch for the factory image, in which no router reads a signature. Before signing, the job MUST verify that every file the build's manifest lists matches its checksum there, and that the upgrade image carries metadata, without which no router takes it.
 
 #### Scenario: Artifact does not match the manifest
 - **WHEN** the checksum of an artifact to be signed differs from the record in the build manifest
@@ -37,6 +37,14 @@ For every board's build, the signing job SHALL sign all package indexes with the
 #### Scenario: Signed package index
 - **WHEN** a device with only the release public key installed reads the signed package index
 - **THEN** the index signature verifies
+
+#### Scenario: An upgrade image without metadata
+- **WHEN** the upgrade image a build's manifest lists carries no metadata
+- **THEN** signing aborts, naming the image, and produces no signed artifacts
+
+#### Scenario: The factory image
+- **WHEN** a build is signed
+- **THEN** its factory image is passed on unchanged, and the signed manifest lists its checksum
 
 ### Requirement: Only its board's listed files signed
 The signing job SHALL take each build as the build of the board its artifact is named after, refuse a manifest that names another board, a malformed checksum line or a file that is no plain path inside the build, and pass on only the files the manifest lists.
@@ -52,6 +60,13 @@ The signing job SHALL take each build as the build of the board its artifact is 
 #### Scenario: A file the manifest does not list
 - **WHEN** a build holds a file its manifest does not list
 - **THEN** the signed build does not hold it
+
+### Requirement: Signed by the tools the tree packages
+The pinned signing tools (usign, ucert, fwtool and apk) SHALL be of the revisions that the packages of them in the pinned OpenWrt build, and apk of the same source archive with the same patches, so that a package index is signed by the apk that wrote it.
+
+#### Scenario: The tools' pins against the tree
+- **WHEN** a build's tree packages another revision, archive or patch of a signing tool than the repository pins for the signing job
+- **THEN** the build's checks fail and name the tool
 
 ### Requirement: Each build signed as a release
 Every board's manifest SHALL be signed with the release it belongs to: its channel, stable on main and candidate on any other branch, and its sequence, the build workflow's run number, which grows with every run. Signing MUST refuse to sign a build as no release.
