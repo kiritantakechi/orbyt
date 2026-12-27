@@ -50,6 +50,10 @@ WG_FORWARDED = "nft list chain inet fw4 forward | grep -qF 'jump forward_wg '"
 # A table in nft's listing of a ruleset: its name with its family, and
 # its rules.
 TABLE = re.compile(r"^(table \S+ \S+) \{(.*?)^\}", re.MULTILINE | re.DOTALL)
+# The tables whose rules carry tailscaled's marks over to a connection's
+# replies (its AddConnmarkSaveRule). Nothing else on the router has a
+# table of these names, and no chain in them has one of tailscaled's.
+CONNMARK_TABLES = frozenset({"table ip mangle", "table ip6 mangle"})
 
 
 def _wg(*args: str, key: str | None = None) -> str:
@@ -259,12 +263,15 @@ def preauth_key(network: Network) -> str:
 def tailscale_tables(ruleset: str) -> dict[str, str]:
     """Return tailscaled's tables of an nftables ruleset, by name.
 
-    They are the ones that hold its chains, named ts-*.
+    They are the ones that hold its chains, named ts-*, and the ones of
+    its connection marks, which stay once it has left the tailnet, their
+    chains empty.
     """
     return {
         name: rules
         for name, rules in TABLE.findall(ruleset)
-        if re.search(r"^\tchain ts-", rules, flags=re.MULTILINE)
+        if name in CONNMARK_TABLES
+        or re.search(r"^\tchain ts-", rules, flags=re.MULTILINE)
     }
 
 

@@ -3,8 +3,8 @@
 from orbyt_tests.services.vpn import tailscale_tables
 
 # As nft lists a ruleset, indented by tabs: fw4's table with a set and a
-# chain, one of tailscaled's with its warning before it, and one more
-# after them.
+# chain, tailscaled's with its chains, a warning before it, and with its
+# connection marks, and one more after them.
 RULESET = """\
 table inet fw4 {
     set wan_devices {
@@ -27,6 +27,11 @@ table ip filter {
         iifname "tailscale0*" meta mark set meta mark & 0xffff00ff | 0x00000400
     }
 }
+table ip mangle {
+    chain OUTPUT {
+        type filter hook output priority mangle; policy accept;
+    }
+}
 table inet other {
     chain input {
         jump ts-input
@@ -35,9 +40,9 @@ table inet other {
 """.replace("    ", "\t")
 
 
-def test_tailscaled_s_tables_are_told_by_their_chains() -> None:
+def test_tailscaled_s_tables_are_told_from_the_others() -> None:
     tables = tailscale_tables(RULESET)
-    assert list(tables) == ["table ip filter"]
+    assert list(tables) == ["table ip filter", "table ip mangle"]
     rules = tables["table ip filter"]
     assert "0x00000400" in rules
     # The table's own rules alone.
