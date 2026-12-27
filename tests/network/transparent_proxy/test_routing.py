@@ -147,8 +147,9 @@ def test_a_changed_wireguard_port_goes_direct(proxy_everything: Online) -> None:
     online = proxy_everything
     # The mark goes with the interface, whatever its port: the backend
     # is not told of the change.
-    online.router.uci(f"set network.wg0.listen_port='{MOVED_PORT}'", "network")
-    with WireGuard.connect(online, (), router_dials=True) as tunnel:
+    with WireGuard.connect(
+        online, (), router_dials=True, router_port=MOVED_PORT
+    ) as tunnel:
         assert tunnel.router_endpoint() == f"{online.wan_address}:{MOVED_PORT}"
 
 

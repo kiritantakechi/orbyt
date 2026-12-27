@@ -54,13 +54,7 @@ def mounted(module_router: Router, data_disk: Disk) -> Router:
 
 
 def _kept(router: Router) -> dict[str, list[str]]:
-    """Return the days of each snapshotted subvolume's snapshots.
-
-    The days are read once cron's job is done. The job runs as a child
-    of crond, both of its commands.
-    """
-    if router.returncode('pgrep -P "$(pidof crond)" >/dev/null') == 0:
-        return {}
+    """Return the days of each snapshotted subvolume's snapshots."""
     return {
         subvolume: [
             path.rsplit("/", 1)[1][:8]
@@ -68,6 +62,11 @@ def _kept(router: Router) -> dict[str, list[str]]:
         ]
         for subvolume in SNAPSHOTTED
     }
+
+
+def _is_cron_at_work(router: Router) -> bool:
+    """Return whether a job of cron's runs, a child of crond."""
+    return router.returncode('pgrep -P "$(pidof crond)" >/dev/null') == 0
 
 
 @spec(CAPABILITY, "Periodic read-only snapshots", "Manual snapshot")
@@ -123,9 +122,12 @@ def test_expired_snapshots_are_pruned(mounted: Router) -> None:
                 f"date -u -s '{date} 03:16:30' >/dev/null && /etc/init.d/cron restart"
             )
             until(
-                lambda d=day: d in _kept(mounted).get("shares", []),
+                # Both of the job's commands: taken, and then pruned.
+                lambda d=day: (
+                    d in _kept(mounted)["shares"] and not _is_cron_at_work(mounted)
+                ),
                 timeout=CRON_TIMEOUT,
-                what=f"the daily job of {date}",
+                what=f"the daily job of {date} done",
             )
     finally:
         mounted.run(

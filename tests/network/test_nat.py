@@ -141,10 +141,13 @@ def _einat_attached(online: Online) -> None:
 
 @pytest.fixture
 def einat_restored(online: Online) -> Iterator[Online]:
-    """Restore einat after a test stops, detaches or reconfigures it."""
+    """Restore einat after a test stops, detaches or reconfigures it.
+
+    The next test finds its programs attached and its firewall rule in.
+    """
     yield online
     online.router.run("/etc/init.d/einat restart")
-    _einat_attached(online)
+    online.wait_datapath()
 
 
 @spec(CAPABILITY, "The NAT in the web interface", "The NAT's page")

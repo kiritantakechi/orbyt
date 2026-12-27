@@ -405,7 +405,7 @@ def _refused_with_pin(
     known_hosts = pushed.repository.directory / "known_hosts"
     before = pushed.state()
     if key is None:
-        known_hosts.unlink()
+        known_hosts.unlink(missing_ok=True)
     else:
         public = key.with_name(f"{key.name}.pub").read_text(encoding="utf-8")
         kind, value, *_ = public.split()
