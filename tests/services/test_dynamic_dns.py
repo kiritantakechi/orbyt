@@ -222,6 +222,10 @@ def test_the_page_s_backend_lists_the_services(services: DDNS) -> None:
     router: Router = services.router
     assert "admin/services/ddns" in json.loads(router.run(f"cat {MENU}"))
     assert router.returncode(f"[ -s {CATALOGUE} ]") == 0
+    # The page shows a record as its updater last read it: when it
+    # started, or at a check. One that has just written its record reads
+    # it at the next check, minutes later.
+    services.restart()
     addresses = ddns.wan_addresses(services.online)
 
     def is_listed() -> bool:

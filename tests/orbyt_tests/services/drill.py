@@ -45,14 +45,13 @@ REPOSITORY = "orbyt/drill"
 FAILING_CHECK = health_check("99-drill-fails")
 # The administrator's list of files an upgrade keeps.
 KEPT_FILES = "/etc/sysupgrade.conf"
-# A health check quick enough for a drill that fails (r4s-ab-rollback
-# D4). A drill that is to pass keeps the image's own limits, as a router
-# upgrades with them: shortened, honk's start on CI's runners outlasted
-# them, and the trial rolled back although nothing was wrong (the false
-# rollback D5 warns of).
+# The health check's time limits, and ones short enough for a drill that
+# fails (r4s-ab-rollback D4). A drill that is to pass keeps the image's
+# own, as a router upgrades with them: shortened, honk's start on CI's
+# runners outlasted them, and the trial rolled back although nothing was
+# wrong (the false rollback D5 warns of).
+HEALTH_LIMITS = "/etc/config/orbyt-ab"
 FAILING_HEALTH_LIMITS = frozendict({"total": 20, "interval": 5, "timeout": 5})
-# A limit as the image sets it.
-IMAGE_HEALTH_LIMIT = "$(uci -c /rom/etc/config get orbyt-ab.healthcheck.{name})"
 SYNC_TIMEOUT = 600
 DRILL_TIMEOUT = 3600
 # A fresh install of the running slot: its overlay erased, then a boot
@@ -126,7 +125,6 @@ class Drill:
     repository: ConfigRepository | None = None
     pushed: dict[str, str] = field(default_factory=dict)
     published: str | None = None
-    failing: bool = False
 
     def publish(self, workdir: Path) -> str:
         """Assemble the candidate and put it at the Releases stand-in.
@@ -177,22 +175,27 @@ class Drill:
     def failing_check(self) -> Generator[None]:
         """Have the candidate's health check fail within the context.
 
-        It fails on every boot: the registration is kept through the
-        upgrade. The slot the router rolled back to loses it again.
+        It fails on every boot, and soon: the registration and the short
+        limits are kept through the upgrade. The slot the router rolled
+        back to loses both again.
         """
         router = self.online.router
+        limits = " && ".join(
+            f"uci set orbyt-ab.healthcheck.{name}={value}"
+            for name, value in FAILING_HEALTH_LIMITS.items()
+        )
         router.run(
             f"printf '#!/bin/sh\\nexit 1\\n' >{FAILING_CHECK}"
             f" && chmod +x {FAILING_CHECK}"
             f" && echo {FAILING_CHECK} >>{KEPT_FILES}"
+            f" && {limits} && uci commit orbyt-ab"
         )
-        self.failing = True
         try:
             yield
         finally:
-            self.failing = False
             router.run(
                 f"rm {FAILING_CHECK} && sed -i '\\#^{FAILING_CHECK}$#d' {KEPT_FILES}"
+                f" && cp /rom{HEALTH_LIMITS} {HEALTH_LIMITS}"
             )
 
     def state(self) -> State:
@@ -209,21 +212,16 @@ class Drill:
         earlier drill's upgrade kept none of it. The slot booted from an
         image of this build, which trusts the build's own keys: in their
         place the test's release keys, as a release image trusts the
-        release keys. Then the health check's limits, and the Releases
-        stand-in as orbyt-sync's source.
+        release keys. Then the Releases stand-in as orbyt-sync's source.
         """
         router = self.online.router
         trust_ca(router, self.online.network.layout.pki)
         if self.keys is not None:
             trust_keys(router, self.keys)
-        limits = " && ".join(
-            f"uci set orbyt-ab.healthcheck.{name}="
-            + (str(value) if self.failing else IMAGE_HEALTH_LIMIT.format(name=name))
-            for name, value in FAILING_HEALTH_LIMITS.items()
-        )
         router.run(
-            f"{limits} && uci set orbyt-sync.main.api=https://{RELEASES[0]}"
-            f" && uci set orbyt-sync.main.repository={REPOSITORY} && uci commit"
+            f"uci set orbyt-sync.main.api=https://{RELEASES[0]}"
+            f" && uci set orbyt-sync.main.repository={REPOSITORY}"
+            " && uci commit orbyt-sync"
         )
 
     def install_fresh(self) -> None:

@@ -71,15 +71,20 @@ class WireGuard:
     @classmethod
     @contextmanager
     def connect(
-        cls, online: Online, routes: Sequence[str], *, router_dials: bool = False
+        cls,
+        online: Online,
+        routes: Sequence[str],
+        *,
+        router_dials: bool = False,
+        router_port: int = WG_PORT,
     ) -> Generator[Self]:
         """Key both ends and bring the tunnel up for the context.
 
         wg-peer routes ``routes`` through it. wg-peer dials the router,
         as a remote device does; with ``router_dials`` the router dials
         wg-peer, as one end of a link between sites does, from its
-        listen port, and wg-peer learns where the router is from the
-        handshake.
+        listen port, ``router_port``, and wg-peer learns where the
+        router is from the handshake.
 
         The context starts once the router's firewall forwards what
         comes through the tunnel.
@@ -98,6 +103,7 @@ class WireGuard:
         )
         online.router.uci(
             f"set network.wg0.private_key='{router_private}'\n"
+            f"set network.wg0.listen_port='{router_port}'\n"
             "set network.wg0.disabled='0'\n"
             "set network.wg_peer=wireguard_wg0\n"
             "set network.wg_peer.description='wg-peer'\n"
@@ -118,7 +124,7 @@ class WireGuard:
             # dialing end keeps the tunnel alive.
             listen: tuple[str, ...] = ("listen-port", str(WG_PORT))
             dial: tuple[str, ...] = (
-                *("endpoint", f"{online.wan_address}:{WG_PORT}"),
+                *("endpoint", f"{online.wan_address}:{router_port}"),
                 *("persistent-keepalive", "5"),
             )
             if router_dials:
