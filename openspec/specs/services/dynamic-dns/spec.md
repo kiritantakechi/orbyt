@@ -13,16 +13,12 @@ For each enabled dynamic DNS service, the router SHALL keep the service's record
 - **WHEN** the router dials in with an IPv4 and an IPv6 service enabled
 - **THEN** the A record holds the WAN's IPv4 address and the AAAA record its global IPv6 address, and both services keep running
 
-### Requirement: No service until configured
-The image SHALL start with no dynamic DNS service, on a fresh install and after an upgrade that brings dynamic DNS: the examples its package ships SHALL be gone, and a service the operator configured SHALL stay.
+### Requirement: No dynamic DNS until configured
+The image SHALL start with no dynamic DNS service: the examples its package ships SHALL be gone.
 
 #### Scenario: A fresh install
 - **WHEN** a freshly installed router has booted
 - **THEN** its dynamic DNS configuration holds no service
-
-#### Scenario: An upgrade that brings dynamic DNS
-- **WHEN** a router upgrades to the first image with dynamic DNS, or to a later one with a service of its own configured under an example's name
-- **THEN** the package's examples are gone, and the configured service is kept
 
 ### Requirement: Updates when the address changes
 The router SHALL update a service's record when the WAN interface comes up and when its address changes, without waiting for the service's check interval, whether or not the interface's going down reached the router's hotplug scripts before its coming up. It SHALL read the address the record holds from Cloudflare's API rather than from DNS, and SHALL NOT write a record that already holds the current address.

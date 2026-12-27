@@ -43,4 +43,6 @@
 
 ## 7. Verification
 
-- [ ] 7.1 CI on the branch: every suite passes on both boards, with the host stage built anew.
+- [x] 7.1 CI on the branch: every suite passes on both boards, with the host stage built anew.
+
+  Seen: build 51315812145 on 3d4ed4e (2026-12-23), every suite and both drills, each job on its first attempt. The host stage was built anew in build 51227339648 on 1e22078 (2026-12-23), whose toolchain it took.

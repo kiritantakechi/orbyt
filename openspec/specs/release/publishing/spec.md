@@ -7,10 +7,10 @@ Defines what each release contains, where it is stored, and how it is organized;
 
 ### Requirement: Publish after signing and drill
 After each signing completes and every board passes the upgrade drill, a Release SHALL be created on GitHub. When the drill fails on any board, a Release MUST NOT be created. For each board, the Release SHALL contain that board's:
-- signed factory image;
+- factory image;
 - signed single-slot upgrade image;
 - repository archive, containing all packages and kmods from the same build;
-- build manifest.
+- signed build manifest.
 
 Each of these is named after the board's OpenWrt device. One checksum file SHALL cover every asset.
 
@@ -69,6 +69,21 @@ A Release SHALL be published only from a commit that is current for its branch w
 #### Scenario: Tag of a Release
 - **WHEN** a Release is published
 - **THEN** its tag points at the commit that was built
+
+### Requirement: One Release of a run
+A run of the build workflow SHALL publish at most one Release, however often its publishing runs. The Release's tag SHALL come from the builds alone: the day of the commit they were built from, OpenWrt's commit and their sequence. Publishing SHALL remove a draft of that tag, which a try cut short left, before it creates the Release, and SHALL leave a Release that is published as it is.
+
+#### Scenario: A publish cut short
+- **WHEN** publishing runs again after a try that left a draft of the Release
+- **THEN** the draft is gone and the Release is published
+
+#### Scenario: Published already
+- **WHEN** publishing runs again after a try that published the Release
+- **THEN** it succeeds, and the repository holds that one Release
+
+#### Scenario: The tag of the builds
+- **WHEN** the same signed builds are assembled on two different days
+- **THEN** both releases bear the same tag, whose date is that of the commit built
 
 ### Requirement: Artifacts come from one build
 Each board's images and repository archive SHALL come from one build of that board: if their run identifiers in the build manifest do not match, publishing MUST fail. The builds of all boards in a Release SHALL come from the same sources: if their manifests differ in the `upstream.lock` hash, the patch queue hash, the upstream commit or the commit of this repository they were built from, publishing MUST fail.

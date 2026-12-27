@@ -37,5 +37,7 @@
 
 ## 6. Verification
 
-- [ ] 6.1 CI on the branch: every suite passes on both boards.
-- [ ] 6.2 The run recorded here.
+- [x] 6.1 CI on the branch: every suite passes on both boards.
+- [x] 6.2 The run recorded here.
+
+  Seen: build 51988291824 on a6a2aa02 (2026-12-26), every suite and both drills, each job on its first attempt.

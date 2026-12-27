@@ -46,7 +46,7 @@ The router SHALL run tailscaled as root with the network's administration, raw s
 - **THEN** tailscaled runs as root with CAP_NET_ADMIN, CAP_NET_RAW and CAP_NET_BIND_SERVICE alone in its effective, permitted and bounding sets, and has no_new_privs set
 
 ### Requirement: Relation to the transparent proxy
-Traffic entering through Tailscale or through WireGuard SHALL be split by honk according to the rules, the same as LAN traffic.
+Traffic entering through Tailscale or through WireGuard SHALL be split by the proxy according to the rules, the same as LAN traffic, whichever backend runs it.
 
 #### Scenario: Tailnet device reaches a proxied target
 - **WHEN** a tailnet device uses this router as its exit node and accesses a target that the rules send through the proxy

@@ -39,6 +39,21 @@ Code in the repository SHALL pass all of the following static checks:
 - **WHEN** a requirement's text grows past 500 characters
 - **THEN** the openspec check fails and names the spec
 
+### Requirement: No secret in what is committed
+`just check` SHALL scan the repository's history, and every file about to be committed, for secrets. It SHALL fail when it finds one, and when it could not scan them all.
+
+#### Scenario: A secret in a new file
+- **WHEN** a file that is neither committed nor ignored holds a secret
+- **THEN** `just check` fails and names the file, without printing the secret
+
+#### Scenario: Files that cannot be scanned
+- **WHEN** the files about to be committed cannot be read or copied for the scan
+- **THEN** `just check` fails
+
+#### Scenario: A history that cannot be read
+- **WHEN** a commit of the history is missing from the repository
+- **THEN** `just check` fails
+
 ### Requirement: LuCI JavaScript linted as LuCI loads it
 The JavaScript of the LuCI apps and the theme SHALL pass every rule of ESLint's recommended set, each an error. Each file SHALL be linted inside the function LuCI wraps it in, so that a `require` directive declares the name it binds and a name that no directive or LuCI global declares is undefined.
 
@@ -132,6 +147,13 @@ Every function of the shell library SHALL be called by a script, another library
 #### Scenario: Harness module that nothing imports
 - **WHEN** a module of the test harness is imported neither by the harness nor by a test, nor named as an entry point
 - **THEN** `just check` fails and names the module
+
+### Requirement: Documents name files that exist
+A file of the repository that the README, the documents, the specs or the register of scenarios verified elsewhere name SHALL be in the repository. `just check` SHALL fail on one that is not. The supply-chain reviews, which name their upstreams' files, are exempt.
+
+#### Scenario: A document that names a file that is gone
+- **WHEN** a document names a test module that has been split into others
+- **THEN** `just check` fails and names the document, the line and the path
 
 ### Requirement: Device code handles structured data in ucode
 The device code of this project SHALL handle JSON, ubus and uci data in ucode: the files of the feed's packages, the image's own files, and the device side of config-push. It MUST NOT use jshn or jsonfilter, nor name `/etc/opkg`. Scripts whose callers expect a shell script stay POSIX sh: init scripts, uci-defaults and sysupgrade hooks.

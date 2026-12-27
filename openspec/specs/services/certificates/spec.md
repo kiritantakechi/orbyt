@@ -42,16 +42,12 @@ The router SHALL check each certificate nightly and renew one that is due by the
 - **WHEN** the nightly check runs with no certificate due
 - **THEN** Cloudflare is asked for nothing and the certificate stays as it is
 
-### Requirement: No certificate until configured
-The image SHALL start with no certificate configured, on a fresh install and after an upgrade that brings certificates: the examples its package ships SHALL be gone, a certificate the operator configured SHALL stay, and the router SHALL ask no certificate authority for anything until one is configured.
+### Requirement: No certificate asked for until configured
+The image SHALL start with no certificate configured: the examples its package ships SHALL be gone, and the router SHALL ask no certificate authority for anything until one is configured.
 
 #### Scenario: A fresh install
 - **WHEN** a freshly installed router has booted
 - **THEN** its certificate configuration holds no certificate
-
-#### Scenario: An upgrade that brings certificates
-- **WHEN** a router upgrades to the first image with certificates, or to a later one with a certificate of its own configured under an example's name
-- **THEN** the package's examples are gone, and the configured certificate is kept
 
 ### Requirement: The API token kept secret
 The image SHALL carry no Cloudflare API token. On the router every file that holds the token SHALL be readable by root alone, and the token MUST NOT appear in any process's arguments or in the system log, with the certificates' logging at its most detailed.

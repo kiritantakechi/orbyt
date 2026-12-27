@@ -1,7 +1,7 @@
 # firmware/boot-rollback Specification
 
 ## Purpose
-Decides which slot each boot uses; falls back to the other slot automatically when a new system boots repeatedly without being confirmed; and turns kernel hangs and kernel panics into reboots that can be counted.
+Decides which slot each boot uses; falls back to the other slot automatically when a new system boots repeatedly without being confirmed; and turns kernel hangs, oopses and panics into reboots that can be counted.
 
 ## Requirements
 
@@ -56,6 +56,13 @@ The hardware watchdog SHALL start before the kernel begins running and stay acti
 #### Scenario: Watchdog armed before the kernel
 - **WHEN** the configuration of the shipped bootloader and kernel is inspected
 - **THEN** the bootloader starts the DesignWare watchdog with a 60-second timeout, the kernel has the DesignWare driver built in and keeps a watchdog that is already running fed, and the kernel command line limits that to 90 seconds (`watchdog.open_timeout=90`)
+
+### Requirement: An oops restarts the device
+Once the system has set its kernel parameters at boot, a kernel oops SHALL be a kernel panic, so that the device reboots instead of running on without the task that the oops ended and with the locks it held. An oops before that, which a driver may survive as it probes, MUST NOT keep a board from booting.
+
+#### Scenario: Kernel parameters of a running system
+- **WHEN** the system has booted
+- **THEN** the kernel panics on an oops, and reboots within 10 seconds of a panic
 
 ### Requirement: A deadline for every trial boot
 A trial boot that the health check has not decided by its deadline, a configured time counted from the kernel's start on a clock that setting the time of day does not move, SHALL reboot, whatever the boot is still waiting for: no boot script, however long it runs, may hold the deadline off. Every such reboot SHALL count toward rollback.

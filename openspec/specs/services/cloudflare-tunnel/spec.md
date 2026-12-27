@@ -29,7 +29,7 @@ While the tunnel is enabled and the names of Cloudflare's edge cannot be resolve
 - **THEN** Cloudflare's edge is dialed, with no restart by hand
 
 ### Requirement: No tunnel until configured
-The image SHALL start with no tunnel, on a fresh install and after an upgrade that brings the connector: the connector SHALL NOT run and the router SHALL ask Cloudflare's edge for nothing until a tunnel is configured and enabled.
+The image SHALL start with no tunnel: the connector SHALL NOT run and the router SHALL ask Cloudflare's edge for nothing until a tunnel is configured and enabled.
 
 #### Scenario: A fresh install
 - **WHEN** a freshly installed router has booted and dialed in

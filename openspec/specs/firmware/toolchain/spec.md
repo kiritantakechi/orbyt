@@ -20,7 +20,7 @@ Target userspace packages SHALL be compiled with `-O3` and the `-mcpu` of the bo
 - **THEN** the command contains `-O3` and the `-mcpu` of the board it is built for, positioned after `-Os`
 
 ### Requirement: Rust packages compiled as the C packages
-Target Rust packages SHALL be compiled at the optimization level of the target C packages, and for the board's CPU: the LITTLE core of its `-mcpu`, `cortex-a53` for the NanoPi R4S and `cortex-a55` for the NanoPi R6S, whose instructions the big core runs as well. A package that lowers its C's level lowers its Rust's with it.
+Target Rust packages, and the standard library they link, SHALL be compiled at the optimization level of the target C packages, and for the board's CPU: the LITTLE core of its `-mcpu`, `cortex-a53` for the NanoPi R4S and `cortex-a55` for the NanoPi R6S, whose instructions the big core runs as well.
 
 #### Scenario: Check a Rust package's flags
 - **WHEN** the release profile and the compiler flags a target Rust package's build hands to cargo are inspected

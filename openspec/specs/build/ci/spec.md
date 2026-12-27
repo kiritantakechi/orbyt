@@ -6,7 +6,7 @@ Run the full build automatically, in stages, on GitHub-hosted runners for the pu
 ## Requirements
 
 ### Requirement: Staged build within job time limits
-CI SHALL split the build into two stages. The host stage SHALL build, once for every board, the host tools and every toolchain the firmware needs: the cross toolchain, and the Go and Rust host toolchains. The firmware stage SHALL build a board's target code on them, once per board, and MUST NOT compile any of them. Each job MUST finish within the 6-hour limit of GitHub-hosted runners, with 5 hours as an internal target to leave headroom.
+CI SHALL split the build into two stages. The host stage SHALL build, once for every board, the host tools and every toolchain the firmware needs: the cross toolchain, Rust's and Go's. The firmware stage SHALL build a board's target code on them, once per board, and MUST NOT compile any of them. Each job MUST finish within the 6-hour limit of GitHub-hosted runners, with 5 hours as an internal target to leave headroom.
 
 #### Scenario: Cold-cache build
 - **WHEN** CI runs with no cache at all
@@ -20,15 +20,15 @@ CI SHALL split the build into two stages. The host stage SHALL build, once for e
 The host stage's cache key SHALL be determined only by the inputs that affect what it builds. Of the sources, these are the contents, as patched, of:
 - the tools and toolchain directories of the openwrt repository;
 - its generic kernel files, from which the toolchain's kernel headers come;
-- its build files and build scripts (`rules.mk`, `include/` and `scripts/`), which the host tools' and the toolchain's makefiles include and run;
-- the Go and Rust directories of the packages feed.
+- its build files and build scripts (`rules.mk`, `include/` and `scripts/`), which the host tools' and the toolchain's makefiles include and run, and which pin Rust;
+- the Go directory of the packages feed.
 
 #### Scenario: Only the packages feed updated
-- **WHEN** the packages feed's SHA in `upstream.lock` changes, but not its Go or Rust directories
+- **WHEN** the packages feed's SHA in `upstream.lock` changes, but not its Go directory
 - **THEN** the host stage's cache still hits
 
 #### Scenario: Toolchain inputs change
-- **WHEN** the tools or toolchain directories of the openwrt repository, its generic kernel files, or the Go or Rust directories of the packages feed, change
+- **WHEN** the tools or toolchain directories of the openwrt repository, its generic kernel files, or the Go directory of the packages feed, change
 - **THEN** the host stage's cache is invalidated and rebuilt
 
 #### Scenario: A build file of OpenWrt changes
@@ -91,6 +91,13 @@ Every stage SHALL keep a compiler cache for each language it compiles: C and C++
 - **WHEN** a ref holds compiler caches of the stages `r6s` and `r6s-plus`, and its caches are pruned
 - **THEN** the newest compiler cache of each stage stays
 
+### Requirement: Every file that names a source in the key
+The download cache's key SHALL cover every file of the repository that names a source the build fetches: `upstream.lock`, the patches to its trees, the feed's makefiles and patches, and the crates' lockfile, so that no run finds, under the key of its sources, a cache without them.
+
+#### Scenario: A source moved
+- **WHEN** a commit changes a file that names a source the build fetches
+- **THEN** the download cache's key changes; a change of the feed's other files keeps it
+
 ### Requirement: Caches deleted by a current run alone
 Only a run whose commit is current for its ref, as publishing reads it (release/publishing), SHALL delete the ref's caches: a run of a commit its ref has moved past by a change to a file the build workflow runs for, a re-run among them, MUST NOT delete any cache.
 
@@ -99,30 +106,34 @@ Only a run whose commit is current for its ref, as publishing reads it (release/
 - **THEN** every cache the newer run left is still there, and the re-run says that the newer run prunes
 
 ### Requirement: Build all kmods
-The firmware stage SHALL build all kernel module packages and place them in the package repository produced by the same build.
+The firmware stage SHALL build all kernel module packages and place them in the package repository produced by the same build, but for the modules of which the built kernel has nothing, none of their symbols being on: OpenWrt packs these empty. An empty one SHALL NOT be in the repository, and one that the image selects SHALL fail the build.
 
 #### Scenario: Repository contains all kmods
 - **WHEN** the firmware stage completes
 - **THEN** the package repository contains every `kmod-*` package this build can produce, and the kernel version identifier they depend on matches the image kernel
 
+#### Scenario: A module the kernel lacks
+- **WHEN** a build selects a kernel module of which the built kernel has nothing
+- **THEN** the build fails and names it when it is the image's, and leaves its package out of the repository and its index when it is the repository's alone
+
 ### Requirement: A weekly build under UBSan
-Every week CI SHALL build every board from main with the `ubsan` profile, on the toolchain of the `ci` profile, and run every system test suite on each build. Such a run SHALL save no compiler cache, prune no cache, audit no image, sign, drill and publish nothing, and report its drill check under a name other than the check main's rules require, and it SHALL neither cancel a run of the `ci` profile nor be cancelled by one.
+Every week CI SHALL build every board from main with the `ubsan` profile, on the `ci` profile's toolchain, and run every system test suite on each build, in a workflow of its own that calls the build workflow's stages. It SHALL go no further: it SHALL save no compiler cache, prune no cache, audit no image, sign and publish nothing, and report none of the checks main's rules require. It SHALL neither cancel a run of the `ci` profile nor be cancelled by one.
 
 #### Scenario: The weekly run
-- **WHEN** the build workflow's schedule starts a run
+- **WHEN** the UBSan workflow's schedule starts a run
 - **THEN** every board is built with the `ubsan` profile on the `ci` profile's toolchain, and every system test suite runs on its build
 
 #### Scenario: Nothing kept from a ubsan run
 - **WHEN** a run builds the `ubsan` profile
-- **THEN** it saves no compiler cache, prunes no cache, audits no image, and signs, drills and publishes nothing
+- **THEN** it saves no compiler cache, prunes no cache, audits no image, and signs and publishes nothing
 
 #### Scenario: The weekly run and a push to main
 - **WHEN** main is pushed while the weekly run builds
 - **THEN** neither run cancels the other
 
 #### Scenario: A ubsan run on a pull request's branch
-- **WHEN** a run of the `ubsan` profile is dispatched on the branch of a pull request
-- **THEN** its drill check bears a name of its own, and the pull request's `upgrade-drill` is reported by the pull request's own run alone
+- **WHEN** a run of the UBSan workflow is dispatched on the branch of a pull request
+- **THEN** none of its jobs bears the name `upgrade-drill`, which the pull request's own run alone reports
 
 ### Requirement: Image and kmods under one manifest
 Each build SHALL output a manifest that records at least: the board it was built for and its OpenWrt device, the build run identifier, the hash of `upstream.lock`, the commit of this repository it was built from, the kernel version identifier (vermagic), and the checksum of every file it hands on, each named by its path in the build: the images, the package indexes and the packages among them. The image and the package repository MUST be handed to the downstream release process as one unit.
@@ -172,26 +183,30 @@ A run on the default branch SHALL delete the caches of every branch that is merg
 - **THEN** the repository holds no cache of that pull request
 
 ### Requirement: System tests within job time limits
-CI SHALL run every system test of a board exactly once per run, and the proxy's tests, those of the transparent proxy, its DNS, its engine and its state on the data disk, once more against the backend the others do not run against, split into jobs that each finish within their time limit on a usual runner with room for one at least 1.8 times slower.
+CI SHALL run every system test of a board once per run against each proxy backend it is for: sing-box for all but honk's own, and honk as well for those of the proxy's datapath, DNS and engine and of what the services and the data disk have to do with it. The tests SHALL be split into suites, written once for CI and for a run by hand, each of which finishes in a job of its own within the job's time limit on a usual runner, with room for one at least 1.8 times slower.
 
 #### Scenario: Every test in one job
-- **WHEN** the paths of a board's system test jobs are taken together
-- **THEN** each test module of the suite is selected by exactly one of them against honk, and by none twice against the same backend
+- **WHEN** the suites, which each run in a job of their own, are taken together
+- **THEN** each test module is in exactly one of them for each backend it is for, and in none for another
 
 #### Scenario: The proxy's tests against each backend
-- **WHEN** the paths of the system test jobs that run against sing-box are taken together
-- **THEN** they select the proxy's test modules alone, and the job hands each suite's backend to its tests
+- **WHEN** the suites that run against honk are compared with those that run against sing-box
+- **THEN** every test module that is for both backends is in a suite of each
 
 ### Requirement: Workflows cancel only their own superseded runs
-A run of a workflow SHALL cancel only the runs of the same workflow on the same ref that a newer commit superseded. A re-run of an older run MUST NOT cancel a newer one, and the weekly audit and a run for a push MUST NOT cancel each other.
+A run of a workflow SHALL cancel only the runs of the same workflow on the same ref that a newer commit superseded, those that wait for an approval among them, but not one that is publishing its Release. A re-run of an older run MUST NOT cancel a newer one, and the weekly audit and a run for a push MUST NOT cancel each other.
 
 #### Scenario: Re-run of an older run
 - **WHEN** a job of an older run of the build workflow is re-run while a newer run of the same ref is in progress
-- **THEN** the newer run goes on, and the re-run waits for it
+- **THEN** the newer run goes on
 
 #### Scenario: Weekly audit and a push
 - **WHEN** a push to the default branch comes while the weekly audit runs
 - **THEN** both runs go on
+
+#### Scenario: A run that publishes
+- **WHEN** a push to the default branch comes while one older run of it publishes its Release and another waits for its signing to be approved
+- **THEN** the one that publishes goes on, and the other is cancelled
 
 ### Requirement: Documents that tests read run the tests
 A change to a document that a system test reads SHALL run the build workflow, whose system tests read it; other changes to documentation alone SHALL NOT.
@@ -219,11 +234,11 @@ Every action that the workflows and the repository's own actions use SHALL be na
 - **THEN** every action from outside the repository is named by a 40-character commit SHA with its release as a comment, and Dependabot watches the workflows and every local action with a cooldown of at least seven days
 
 ### Requirement: The locks proposed weekly
-Dependabot SHALL propose, once a week and each in one pull request, newer inputs of the flake (`flake.lock`) and newer packages of the tests (`tests/uv.lock`), as for the actions, each at least seven days old. `upstream.lock` SHALL move by the weekly bump alone (release/upstream-bump).
+Dependabot SHALL propose, once a week and each in one pull request, newer inputs of the flake (`flake.lock`), newer packages of the tests (`tests/uv.lock`) and newer crates of the daemons (`crates/Cargo.lock`), as for the actions, each at least seven days old. `upstream.lock` SHALL move by the weekly bump alone (release/upstream-bump).
 
 #### Scenario: Dependabot's updates of the locks
 - **WHEN** Dependabot's configuration is inspected
-- **THEN** it watches the flake at the repository's root and the tests' project in `tests/`, weekly, every dependency of each in one group, with a cooldown of at least seven days
+- **THEN** it watches the flake at the repository's root, the tests' project in `tests/` and the workspace in `crates/`, weekly, every dependency of each in one group, with a cooldown of at least seven days
 
 ### Requirement: No credential left in a checkout
 Every checkout of the workflows SHALL leave no credential in the repository's git configuration, so that no later step, build script or test reads a token from it. A step that pushes SHALL be the only step given its token.
@@ -239,19 +254,30 @@ Every step of the workflows SHALL run a `just` recipe or a pinned action, but fo
 - **WHEN** the tests run the drill check's script with each combination of the system tests', the signing's and the drills' results, for a push and for a pull request
 - **THEN** it passes exactly when the system tests passed and every drill passed, or, on a push alone, when signing and with it every drill did not run
 
-### Requirement: The build workflow's variables named for the project
-The build workflow SHALL name every variable it gives all its steps, the run's profile among them, for the project (`ORBYT_`), so that no build tool those steps run takes one for a variable of its own.
+### Requirement: The workflows' variables named for the project
+The workflows SHALL name every variable they give all the steps of a run or of a job, the run's profile among them, for the project (`ORBYT_`), so that no build tool those steps run takes one for a variable of its own.
 
 #### Scenario: The run's profile in a variable of its own
-- **WHEN** the workflow gives its steps the run's profile
+- **WHEN** a workflow gives a job's steps the run's profile
 - **THEN** the variable is named for the project, and OpenWrt's build, which takes `PROFILE` from the environment, builds the boards' devices
 
 ### Requirement: The emulator built once per run
-The tests' emulator, which no public binary cache holds, SHALL be built at most once per run, in its host stage, and not at all when the repository's cache already holds the build of the same inputs. Every job that tests in the emulator SHALL take that build instead of building it again.
+The tests' emulator, and with it every other tool of theirs that no public binary cache holds, SHALL be built at most once per run, in its host stage, and not at all when the repository's cache already holds the build of the same inputs. Every job that tests in the emulator SHALL take that build instead of building it again, and SHALL fetch no source of it.
 
 #### Scenario: A run's test jobs
 - **WHEN** a run's system-test and drill jobs start
 - **THEN** each gets the emulator the host stage built or restored, and none compiles it
+
+#### Scenario: A tool that no binary cache holds
+- **WHEN** the test environment takes a tool that this repository builds from a source or a patch of its own choice
+- **THEN** the emulator that the host stage packs has it, unless the shell of every job has it already
+
+### Requirement: The tests' environment cached whole
+A job that finds no cache of the tests' Python environment under its lock's key SHALL build the environment and save the cache before it does anything else with it. It SHALL save none when the environment did not build, as a cache under a key is never written again.
+
+#### Scenario: An environment that does not build
+- **WHEN** a job that found no cache cannot build the environment of the tests' lock
+- **THEN** it fails there, and saves no cache under the lock's key
 
 ### Requirement: The work volume only where a job makes it
 A job of the workflows SHALL name the work volume (`ORBYT_WORKDIR`, `ORBYT_TESTDIR`) only when it prepares its runner, which makes the volume. A job that does not, such as signing and publishing, SHALL keep its scripts' scratch files in the runner's temporary directory.

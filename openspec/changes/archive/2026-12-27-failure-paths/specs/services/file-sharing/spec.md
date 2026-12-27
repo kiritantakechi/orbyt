@@ -1,13 +1,5 @@
 # Spec Delta
 
-## ADDED Requirements
-
-### Requirement: Sessions that outlast a reload
-A change of the router's configuration that leaves the SMB service's own as it was, and a LAN link lost for a moment, SHALL NOT end a client's session or a copy under way.
-
-#### Scenario: A copy through a change of the router's configuration
-- **WHEN** a LAN client copies a file into a share, and the router's system configuration is changed and applied meanwhile
-- **THEN** the copy ends well, and the file is whole
 ## MODIFIED Requirements
 
 ### Requirement: Shares on the data disk
@@ -28,6 +20,16 @@ All shares SHALL be directories of the `shares` subvolume. When the data disk is
 #### Scenario: Share within a disk within another
 - **WHEN** a share lies under a mount point that lies under another, and only the outer one is mounted, and the SMB service is reloaded
 - **THEN** that share is not offered
+
+## ADDED Requirements
+
+### Requirement: Sessions that outlast a reload
+A change of the router's configuration that leaves the SMB service's own as it was, and a LAN link lost for a moment, SHALL NOT end a client's session or a copy under way.
+
+#### Scenario: A copy through a change of the router's configuration
+- **WHEN** a LAN client copies a file into a share, and the router's system configuration is changed and applied meanwhile
+- **THEN** the copy ends well, and the file is whole
+
 ### Requirement: Announced addresses that stay
 The router SHALL announce its shares at its LAN's IPv4 and unique local addresses alone, never at an address of the provider's prefix, which the provider may take back and give to another host.
 
