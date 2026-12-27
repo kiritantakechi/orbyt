@@ -1,4 +1,4 @@
-"""Fixtures of the proxy's tests (r4s-ebpf-datapath D11)."""
+"""Fixtures for network and transparent-proxy tests."""
 
 from typing import TYPE_CHECKING
 

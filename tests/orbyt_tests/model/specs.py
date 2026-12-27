@@ -6,8 +6,9 @@ under ``openspec/specs``, and while in flight as a delta under
 Requirement:`` headings and scenarios are ``#### Scenario:`` headings
 below them. Deltas group requirements under ``##
 ADDED|MODIFIED|REMOVED|RENAMED Requirements``; a removed requirement
-has no scenarios to verify, in the delta or archived, and a renamed
-requirement is the archived one under its new name.
+has no scenarios to verify, a modified requirement replaces the
+archived requirement's scenarios, and a renamed requirement carries the
+archived scenarios under its new name unless also modified.
 """
 
 import re
@@ -52,6 +53,18 @@ def _capability(spec_file: Path, specs_dir: Path) -> str:
     return spec_file.parent.relative_to(specs_dir).as_posix()
 
 
+def _parse_section_requirements(spec_file: Path, kind: str) -> set[str]:
+    """Return the requirement names under ``## <kind> Requirements``."""
+    found: set[str] = set()
+    active = False
+    for line in spec_file.read_text(encoding="utf-8").splitlines():
+        if section := _SECTION.match(line):
+            active = section["kind"] == kind
+        elif active and (heading := _REQUIREMENT.match(line)):
+            found.add(str(heading["name"]))
+    return found
+
+
 def parse_spec(spec_file: Path, capability: str, change: str | None) -> list[Scenario]:
     """Return a spec file's scenarios, skipping removed requirements."""
     scenarios: list[Scenario] = []
@@ -69,16 +82,14 @@ def parse_spec(spec_file: Path, capability: str, change: str | None) -> list[Sce
     return scenarios
 
 
+def parse_modifications(spec_file: Path) -> set[str]:
+    """Return the requirements a delta modifies."""
+    return _parse_section_requirements(spec_file, "MODIFIED")
+
+
 def parse_removals(spec_file: Path) -> set[str]:
     """Return the requirements a delta removes."""
-    removals: set[str] = set()
-    removed = False
-    for line in spec_file.read_text(encoding="utf-8").splitlines():
-        if section := _SECTION.match(line):
-            removed = section["kind"] == "REMOVED"
-        elif removed and (heading := _REQUIREMENT.match(line)):
-            removals.add(str(heading["name"]))
-    return removals
+    return _parse_section_requirements(spec_file, "REMOVED")
 
 
 def parse_renames(spec_file: Path) -> dict[str, str]:
@@ -99,22 +110,26 @@ def parse_renames(spec_file: Path) -> dict[str, str]:
 
 
 def load_scenarios(openspec_dir: Path) -> list[Scenario]:
-    """Return every scenario of archived specs and in-flight changes.
+    """Return every scenario of archived specs and active changes.
 
-    An archived requirement that a change in flight renames keeps its
-    scenarios, under the new name: the system still has to meet them,
-    and its tests follow the change. One that a change in flight
-    removes has none: the change stops meeting it, and its tests go
-    with it.
+    An active change's ``MODIFIED`` requirement supersedes the archived
+    requirement's scenarios so scenarios added, renamed or dropped by
+    the delta take effect without double-counting. A ``RENAMED``
+    requirement keeps its archived scenarios under the new name unless
+    also modified, and a ``REMOVED`` requirement has none.
     """
     changes = openspec_dir / "changes"
-    deltas = [
-        (change_dir.name, _capability(spec_file, change_dir / "specs"), spec_file)
-        for change_dir in sorted(
-            p for p in changes.iterdir() if p.is_dir() and p.name != "archive"
-        )
-        for spec_file in sorted((change_dir / "specs").glob("*/*/spec.md"))
-    ]
+    deltas = (
+        [
+            (change_dir.name, _capability(spec_file, change_dir / "specs"), spec_file)
+            for change_dir in sorted(
+                p for p in changes.iterdir() if p.is_dir() and p.name != "archive"
+            )
+            for spec_file in sorted((change_dir / "specs").glob("*/*/spec.md"))
+        ]
+        if changes.is_dir()
+        else []
+    )
     renamed = {
         (capability, old): new
         for _, capability, spec_file in deltas
@@ -125,24 +140,39 @@ def load_scenarios(openspec_dir: Path) -> list[Scenario]:
         for _, capability, spec_file in deltas
         for name in parse_removals(spec_file)
     }
+    modified = {
+        (capability, name)
+        for _, capability, spec_file in deltas
+        for name in parse_modifications(spec_file)
+    }
+    delta_scenarios = [
+        scenario
+        for change, capability, spec_file in deltas
+        for scenario in parse_spec(spec_file, capability, change=change)
+    ]
+    superseded = (
+        removed
+        | modified
+        | {(s.id.capability, s.id.requirement) for s in delta_scenarios}
+    )
     scenarios: list[Scenario] = []
     archived = openspec_dir / "specs"
     for spec_file in sorted(archived.glob("*/*/spec.md")):
         for scenario in parse_spec(
             spec_file, _capability(spec_file, archived), change=None
         ):
-            if (scenario.id.capability, scenario.id.requirement) in removed:
+            key = (scenario.id.capability, scenario.id.requirement)
+            if key in superseded:
                 continue
-            if (
-                new := renamed.get((scenario.id.capability, scenario.id.requirement))
-            ) is not None:
+            if (new := renamed.get(key)) is not None:
+                if (scenario.id.capability, new) in superseded:
+                    continue
                 scenarios.append(
                     replace(scenario, id=replace(scenario.id, requirement=new))
                 )
             else:
                 scenarios.append(scenario)
-    for change, capability, spec_file in deltas:
-        scenarios += parse_spec(spec_file, capability, change=change)
+    scenarios.extend(delta_scenarios)
     return scenarios
 
 

@@ -1,4 +1,4 @@
-# suites: the system tests' suites (tests/suites.toml, clear-structure D3).
+# suites: system test suite definitions from tests/suites.toml.
 # Usage: use suites   (POSIX sh; sourced)
 # shellcheck shell=sh
 : "${REPO_DIR:?load scripts/lib/core.sh first}"

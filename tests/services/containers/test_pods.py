@@ -187,10 +187,9 @@ def test_unchanged_declaration_is_not_rebuilt(pod: Online) -> None:
     router = pod.router
     before = app.wait_running(router)
     since = app.started(router)
-    # What a mount of the data disk triggers: it stops the Pods, then
-    # starts the startup flow, which procd runs after the script
-    # returned. A new start shows the flow ran; the same container, that
-    # it rebuilt nothing (test-fidelity D7).
+    # Restarting the service stops active Pods and re-runs the startup
+    # flow asynchronously via procd; an updated start timestamp with the
+    # same container ID confirms the Pod restarted without rebuilding.
     router.run(f"{app.SERVICE} restart")
     until(
         lambda: app.started(router) != since and app.running(router),
@@ -216,7 +215,7 @@ def test_a_stop_leaves_no_pod_the_service_was_starting(pod: Online) -> None:
         assert app.running(router) is None
     finally:
         router.run(f"{app.SERVICE} start")
-    app.wait_running(router)
+        app.wait_running(router)
 
 
 @spec(
@@ -227,8 +226,8 @@ def test_a_stop_leaves_no_pod_the_service_was_starting(pod: Online) -> None:
 def test_a_declaration_that_cannot_start_keeps_no_other_down(pod: Online) -> None:
     router = pod.router
     app.wait_running(router)
-    # Before the app's by name, a Pod of an image no registry has:
-    # nothing listens at its registry's port.
+    # Place a Pod referencing an unreachable registry port ahead of the
+    # app Pod in lexical order.
     missing = "a-missing"
     declared = f"{app.PODS}/{missing}.yaml"
     router.run(
@@ -239,12 +238,15 @@ def test_a_declaration_that_cannot_start_keeps_no_other_down(pod: Online) -> Non
     try:
         router.run(f"podman pod stop {app.POD} >/dev/null", timeout=120)
         said = router.run("orbyt-containers apply 2>&1; echo exit=$?", timeout=300)
+        assert said.endswith("exit=1"), said
+        assert f"orbyt-containers: {missing} did not come up" in said, said
+        assert f"orbyt-containers: {app.POD} is up" in said, said
+        assert app.running(router) is not None
     finally:
         router.run(f"rm -f {declared}")
-    assert said.endswith("exit=1"), said
-    assert f"orbyt-containers: {missing} did not come up" in said, said
-    assert f"orbyt-containers: {app.POD} is up" in said, said
-    assert app.running(router) is not None
+        if app.running(router) is None:
+            router.run(f"podman pod start {app.POD} >/dev/null", timeout=120)
+            app.wait_running(router)
 
 
 @spec(
@@ -261,16 +263,25 @@ def test_a_pod_pushed_leaves_the_other_running(
     repository = ConfigRepository.create(tmp_path)
     repository.clear()
     repository.write_pod(PUSHED_POD, app.declaration(fresh_image, PUSHED_POD))
-    made = repository.push(router.address, harness_key)
-    assert made.returncode == 0, made.stderr
-    state = f"podman pod inspect --format '{{{{.State}}}}' {PUSHED_POD}"
-    assert router.run(state) == "Running"
-    (repository.directory / "pods" / f"{PUSHED_POD}.yaml.enc").unlink()
-    taken = repository.push(router.address, harness_key)
-    assert taken.returncode == 0, taken.stderr
-    assert router.returncode(f"podman pod exists {PUSHED_POD}") != 0
-    assert router.returncode(f"[ -e {app.PODS}/{PUSHED_POD}.yaml ]") != 0
-    assert app.started(router) == started
+    encrypted = repository.directory / "pods" / f"{PUSHED_POD}.yaml.enc"
+    try:
+        made = repository.push(router.address, harness_key)
+        assert made.returncode == 0, made.stderr
+        state = f"podman pod inspect --format '{{{{.State}}}}' {PUSHED_POD}"
+        assert router.run(state) == "Running"
+        encrypted.unlink()
+        taken = repository.push(router.address, harness_key)
+        assert taken.returncode == 0, taken.stderr
+        assert router.returncode(f"podman pod exists {PUSHED_POD}") != 0
+        assert router.returncode(f"[ -e {app.PODS}/{PUSHED_POD}.yaml ]") != 0
+        assert app.started(router) == started
+    finally:
+        if (
+            encrypted.exists()
+            or router.returncode(f"podman pod exists {PUSHED_POD}") == 0
+        ):
+            encrypted.unlink(missing_ok=True)
+            repository.push(router.address, harness_key)
 
 
 @spec(
@@ -335,17 +346,22 @@ def test_a_pod_stopped_and_started_from_the_page(pod: Online) -> None:
     router = pod.router
     app.wait_running(router)
     named = {"name": app.POD}
-    assert page_answer(router, LUCI_ORBYT, "pod_stop", named) == {"ok": True}
-    until(
-        lambda: app.running(router) is None,
-        timeout=app.START_TIMEOUT,
-        what=f"{app.CONTAINER} stopped",
-    )
-    stopped = _shown(router)
-    assert stopped["state"] != "Running"
-    assert [container["state"] for container in stopped["containers"]] == ["exited"]
-    assert page_answer(router, LUCI_ORBYT, "pod_start", named) == {"ok": True}
-    app.wait_running(router)
+    try:
+        assert page_answer(router, LUCI_ORBYT, "pod_stop", named) == {"ok": True}
+        until(
+            lambda: app.running(router) is None,
+            timeout=app.START_TIMEOUT,
+            what=f"{app.CONTAINER} stopped",
+        )
+        stopped = _shown(router)
+        assert stopped["state"] != "Running"
+        assert [container["state"] for container in stopped["containers"]] == ["exited"]
+        assert page_answer(router, LUCI_ORBYT, "pod_start", named) == {"ok": True}
+        app.wait_running(router)
+    finally:
+        if app.running(router) is None:
+            router.run(f"podman pod start {app.POD} >/dev/null", timeout=120)
+            app.wait_running(router)
     assert _fetch(pod.client(), f"http://{app.ADDRESS}/") == f"{app.POD}\n"
     # A Pod neither declared nor known to podman is refused, a path too.
     for operation in ("pod_start", "pod_stop", "pod_restart"):
@@ -379,15 +395,20 @@ def test_a_pod_restarted_from_the_page(pod: Online) -> None:
 def test_the_declarations_played_again_from_the_page(pod: Online) -> None:
     router = pod.router
     app.wait_running(router)
-    router.run(f"podman pod stop {app.POD} >/dev/null")
-    assert app.running(router) is None
-    assert page_answer(router, LUCI_ORBYT, "pods_apply") == {"ok": True}
-    until(
-        lambda: not page_answer(router, LUCI_ORBYT, "pods")["applying"],
-        timeout=APPLY_TIMEOUT,
-        what="the declarations played",
-    )
-    app.wait_running(router)
+    try:
+        router.run(f"podman pod stop {app.POD} >/dev/null")
+        assert app.running(router) is None
+        assert page_answer(router, LUCI_ORBYT, "pods_apply") == {"ok": True}
+        until(
+            lambda: not page_answer(router, LUCI_ORBYT, "pods")["applying"],
+            timeout=APPLY_TIMEOUT,
+            what="the declarations played",
+        )
+        app.wait_running(router)
+    finally:
+        if app.running(router) is None:
+            router.run(f"podman pod start {app.POD} >/dev/null", timeout=120)
+            app.wait_running(router)
     assert _fetch(pod.client(), f"http://{app.ADDRESS}/") == f"{app.POD}\n"
 
 

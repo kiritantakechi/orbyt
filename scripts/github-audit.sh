@@ -1,23 +1,16 @@
 #!/bin/sh
-# github-audit: check the GitHub settings the release pipeline relies on (r4s-release-pipeline D7).
+# github-audit: check the GitHub repository settings required by the release pipeline.
 # Usage: scripts/github-audit.sh [owner/repository]
-# Settings, not code, so they are read back from GitHub (gh api):
-#  - the release-signing environment waits for a reviewer's approval before any
-#    job that uses it runs, which no administrator may bypass, and only main and
-#    bump/* may deploy to it;
-#  - main's rules require the checks check and upgrade-drill, so no bump is
-#    merged unless its candidate passed the drill, and forbid deleting main and
-#    every push to it that is not a fast-forward;
-#  - an active tag ruleset forbids moving or deleting the release tags, r*
-#    (release-chain-hardening D8);
-#  - published releases are immutable: their assets, like their tags, never
-#    change (release-provenance D3);
-#  - the secret BUMP_PUSH_TOKEN exists, the token the weekly bump pushes and
-#    opens its pull request with, so that the branch's build runs (its name only:
-#    no one reads a secret's value).
-# Reading the secrets and the releases' immutability needs administration
-# access, which a workflow's token cannot have: then the audit says it could
-# not read them (bump-branch-runs D4).
+# Verifies live repository settings via the GitHub API (gh api):
+#  - the release-signing environment requires reviewer approval with no
+#    administrator bypass and restricts deployments to main and bump/*;
+#  - main's branch rules require the `check` and `upgrade-drill` status checks
+#    and forbid branch deletion and non-fast-forward pushes;
+#  - an active tag ruleset protects release tags (r*) against updates and deletion;
+#  - published releases are immutable;
+#  - the BUMP_PUSH_TOKEN repository secret exists (checked by name only).
+# Endpoints requiring repository administration access (release immutability and
+# repository secrets) emit informational notes when queried with a read-only token.
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
@@ -52,7 +45,7 @@ else
 		jq '[.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]?] | length')
 	bypass=$(printf '%s\n' "${environment}" | jq .can_admins_bypass)
 	branches=$(setting "environments/${ENVIRONMENT}/deployment-branch-policies" \
-		--jq '[.branch_policies[].name] | sort | join(" ")')
+		--jq '[.branch_policies[]?.name] | sort | join(" ")')
 	audit_expect "${ENVIRONMENT} waits for one of ${reviewers} reviewer(s)" \
 		"${ENVIRONMENT} runs without a reviewer's approval" [ "${reviewers}" -gt 0 ]
 	audit_expect "${ENVIRONMENT}'s approval is bypassed by no administrator" \
@@ -63,9 +56,9 @@ fi
 
 scratch_dir orbyt-audit
 setting rules/branches/main >"${scratch}/rules.json"
-jq -r '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context' \
+jq -r '.[]? | select(.type == "required_status_checks") | .parameters.required_status_checks[]?.context // empty' \
 	"${scratch}/rules.json" >"${scratch}/checks"
-jq -r '.[].type' "${scratch}/rules.json" >"${scratch}/types"
+jq -r '.[]?.type // empty' "${scratch}/rules.json" >"${scratch}/types"
 for check in ${CHECKS}; do
 	audit_expect "main requires ${check}" "main does not require ${check}" \
 		grep -Fqx -- "${check}" "${scratch}/checks"
@@ -77,14 +70,15 @@ done
 
 # The release tags: an active tag ruleset that names them, excludes nothing,
 # and forbids both moving (update) and deleting them.
-rulesets=$(setting rulesets --jq '.[] | select(.target == "tag" and .enforcement == "active") | .id')
+rulesets=$(setting rulesets --jq '.[]? | select(.target == "tag" and .enforcement == "active") | .id')
 protected=
 for id in ${rulesets}; do
 	ruleset=$(setting "rulesets/${id}")
+	[ -n "${ruleset}" ] || continue
 	protected=$(printf '%s\n' "${ruleset}" | jq -r --arg tags "${RELEASE_TAGS}" '
-		select((.conditions.ref_name.include | any(. == $tags or . == "~ALL"))
+		select((.conditions.ref_name.include // [] | any(. == $tags or . == "~ALL"))
 			and (.conditions.ref_name.exclude // [] | length == 0)
-			and ([.rules[].type] as $types | all("deletion", "update"; IN($types[]))))
+			and ([.rules[]?.type] as $types | all("deletion", "update"; IN($types[]))))
 		| .name')
 	[ -z "${protected}" ] || break
 done

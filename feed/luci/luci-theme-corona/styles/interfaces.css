@@ -186,9 +186,9 @@
 	white-space: nowrap;
 }
 
-/* A firewall zone is a neutral chip with a dot of its color (LuCI's
- * --zone-color-rgb, set inline; orbyt-theme D3, D10). A zone's bar in the port
- * status, and an empty badge, keep the color whole. */
+/* Render labelled firewall zones as neutral pills with a colored indicator dot
+ * derived from LuCI's inline --zone-color-rgb; empty swatches and port-status
+ * headers retain the solid zone fill. */
 .zonebadge[style*="--zone-color-rgb"]:not(:empty) {
 	display: inline-flex;
 	align-items: center;

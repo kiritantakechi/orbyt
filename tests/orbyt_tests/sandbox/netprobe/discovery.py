@@ -21,8 +21,7 @@ from orbyt_tests.sandbox.netprobe.dns import dns_answers, dns_query
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-# WS-Discovery (rust-daemons D4): its group and port, its namespaces,
-# and what a probe and a metadata request say.
+# WS-Discovery multicast group, port, XML namespaces, and SOAP actions.
 WSD_GROUP = "239.255.255.250"
 WSD_PORT = 3702
 WSD_NAMESPACES = frozendict(
@@ -38,17 +37,17 @@ WSD_DISCOVERY = "urn:schemas-xmlsoap-org:ws:2005:04:discovery"
 WSD_ACTION = "http://schemas.xmlsoap.org/ws/2005/04/discovery/"
 WSD_GET = "http://schemas.xmlsoap.org/ws/2004/09/transfer/Get"
 WSD_ANONYMOUS = "http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous"
-# WS-Discovery's datagrams go no further than the link; mDNS's carry
-# its hop limit (RFC 6762 section 11).
+# WS-Discovery stays link-local (TTL 1); mDNS uses hop limit 255
+# per RFC 6762 section 11.
 WSD_HOPS = 1
-# mDNS (rust-daemons D4): its group and port.
+# mDNS multicast group and port.
 MDNS_GROUP = "224.0.0.251"
 MDNS_PORT = 5353
 MDNS_HOPS = 255
 
 
 def _wsd_envelope(action: str, to: str, body: str) -> bytes:
-    """Return a SOAP envelope of WS-Discovery's, with a new id."""
+    """Return a WS-Discovery SOAP envelope with a fresh message ID."""
     namespaces = " ".join(
         f'xmlns:{prefix}="{uri}"' for prefix, uri in WSD_NAMESPACES.items()
     )
@@ -62,7 +61,7 @@ def _wsd_envelope(action: str, to: str, body: str) -> bytes:
 
 
 def _wsd_metadata(xaddr: str, address: str) -> str | None:
-    """Return the computer a WS-Discovery endpoint's metadata names."""
+    """Return the computer name advertised by WS-Discovery metadata."""
     url = urllib.parse.urlsplit(xaddr)
     connection = http.client.HTTPConnection(
         url.hostname or "", url.port or 80, timeout=TIMEOUT
@@ -75,7 +74,7 @@ def _wsd_metadata(xaddr: str, address: str) -> str | None:
             headers={"Content-Type": "application/soap+xml"},
         )
         answer = connection.getresponse()
-        # The router under test's answer, read in the sandbox.
+        # Trusted sandbox response from the router under test.
         root = ET.fromstring(answer.read())  # noqa: S314
     finally:
         connection.close()
@@ -84,14 +83,19 @@ def _wsd_metadata(xaddr: str, address: str) -> str | None:
 
 
 def _multicast(interface: str, hops: int) -> socket.socket:
-    """Return a UDP socket that sends to groups on ``interface``."""
+    """Return a UDP socket configured for multicast on ``interface``."""
+    index = socket.if_nametoindex(interface)
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    sock.setsockopt(
-        socket.IPPROTO_IP,
-        socket.IP_MULTICAST_IF,
-        struct.pack("@iii", 0, 0, socket.if_nametoindex(interface)),
-    )
-    sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, hops)
+    try:
+        sock.setsockopt(
+            socket.IPPROTO_IP,
+            socket.IP_MULTICAST_IF,
+            struct.pack("@iii", 0, 0, index),
+        )
+        sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, hops)
+    except BaseException:
+        sock.close()
+        raise
     return sock
 
 

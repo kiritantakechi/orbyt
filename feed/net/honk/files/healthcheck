@@ -1,19 +1,31 @@
 #!/bin/sh
-# honk's check for orbyt-healthcheck (honk-datapath D6): while honk is the
-# proxy's backend and starts at boot, it runs, its LAN programs sit on every
-# LAN-side interface that exists, and its WAN programs on the default route's
-# interface, if there is one (honk-router-traffic D6). Otherwise, as the image
-# ships it, there is nothing to check.
+# Health check for honk: when honk is the active enabled proxy backend, verify
+# that honk-core is running, its LAN tcx programs are attached to all present
+# LAN-side interfaces, and its WAN tcx programs are attached to the default
+# route interface (if present).
+set -eu
+
 # shellcheck source=feed/utils/orbyt-daemons/files/orbyt-proxy/lib/functions/orbyt-proxy.sh
 . /lib/functions/orbyt-proxy.sh
 # shellcheck source=feed/net/honk/files/honk.sh
 . /lib/functions/honk.sh
+
 backend=$(orbyt_proxy_backend)
-[ "${backend}" = honk ] && orbyt_proxy_enabled || exit 0
+[ "${backend}" = honk ] || exit 0
+# shellcheck disable=SC2310 # predicate status decides whether the proxy is enabled
+orbyt_proxy_enabled || exit 0
 pidof honk-core >/dev/null || exit 1
 for interface in ${ORBYT_PROXY_LAN}; do
 	[ -e "/sys/class/net/${interface}" ] || continue
-	honk_holds "${interface}" || exit 1
+	# shellcheck disable=SC2310 # predicate status checks program attachment
+	if ! honk_holds "${interface}"; then
+		[ ! -e "/sys/class/net/${interface}" ] || exit 1
+	fi
 done
 wan=$(honk_wan)
-[ -z "${wan}" ] || honk_holds "${wan}" wan
+if [ -n "${wan}" ]; then
+	# shellcheck disable=SC2310 # predicate status checks program attachment
+	if ! honk_holds "${wan}" wan; then
+		[ ! -e "/sys/class/net/${wan}" ] || exit 1
+	fi
+fi

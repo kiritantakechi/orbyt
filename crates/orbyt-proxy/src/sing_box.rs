@@ -1,10 +1,10 @@
-//! sing-box's configuration, rendered from the model and the nodes
-//! (sing-box-backend D6).
+//! `sing-box` JSON configuration renderer from the validated proxy model and
+//! assembled nodes.
 //!
-//! The groups name their nodes one by one, as the plan has them, as honk's
-//! do. The firmware's part of the configuration, the TUN, the DNS
-//! listener, the lifelines, the log's form and the cache, is a file of its own
-//! that sing-box's service puts first (D4): what is here comes after it.
+//! Groups list their resolved outbound tags explicitly, matching `honk`. The
+//! `sing-box` init service merges its own firmware base file (TUN inbound, DNS
+//! listener, lifeline rules, log formatting, and cache file) ahead of this
+//! rendered configuration.
 
 mod dns;
 mod group;
@@ -26,13 +26,12 @@ use crate::{
     word::Word,
 };
 
-/// How sing-box dials: by an outbound, which it has take its way through a
-/// group whatever the two are (proxy-chains D3).
+/// `sing-box` dialer implementation: typed JSON outbounds chained via `detour`.
 #[derive(Debug)]
 struct SingBox;
 
 impl Dialer for SingBox {
-    /// The outbound, without its tag.
+    /// Outbound object prior to assigning `tag` and `detour`.
     type Dialed = Object;
 
     fn most_relays(_: usize) -> usize {
@@ -48,7 +47,7 @@ impl Dialer for SingBox {
     }
 }
 
-/// sing-box's configuration of `model`, with `nodes`.
+/// Renders `sing-box`'s configuration JSON and omitted-node report for `model` and `nodes`.
 pub(crate) fn render(model: &Model, nodes: &[Node]) -> Rendering {
     let Plan {
         nodes,
@@ -85,11 +84,10 @@ pub(crate) fn render(model: &Model, nodes: &[Node]) -> Rendering {
     }
 }
 
-/// sing-box's own API (D8), gRPC and gRPC-Web, at the model's address and
-/// with its token. Pages call it from the origins honk takes calls from: its
-/// listener's, and each allowed host's through its TLS proxy; never from none,
-/// which sing-box takes for every origin. Its dashboard is the firmware's copy
-/// (D10), when the model asks for a web UI.
+/// Builds `sing-box`'s native gRPC / gRPC-Web API service object with explicit
+/// CORS origins (the listener's plain-HTTP origin plus each `https://` allowed
+/// host, never an empty list which `sing-box` treats as wildcard) and optional
+/// bundled web dashboard.
 fn api_service(api: &Api) -> Value {
     let origins: Vec<String> = iter::once(format!("http://{}", api.listen))
         .chain(api.proxied_origins())

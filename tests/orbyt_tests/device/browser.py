@@ -1,10 +1,10 @@
-"""The router's web pages in a browser (general-tests D5).
+"""Headless Chromium driver for router LuCI web interface tests.
 
-Playwright drives the test environment's Chromium by its path, without
-Chromium's own sandbox, which refuses the namespace's root the tests run
-as. A session logs in as LuCI's login page does, with the router's empty
-password, and reads the menu as the pages do; a test drives a page in a
-window of its own, or visits one, which says what went wrong in it.
+Drives Chromium via Playwright with ``--no-sandbox`` inside the rootless
+test user namespace. ``Session`` authenticates against LuCI with the
+default empty ``root`` password, enumerates menu views, and checks
+rendered pages for uncaught errors, console errors, horizontal overflow,
+and clipped action buttons.
 """
 
 import os
@@ -24,22 +24,23 @@ if TYPE_CHECKING:
     from orbyt_tests.model.data import JSONObject
 
 CHROMIUM = "chromium"
-# The driver's log of the browser's own output, in its environment.
+# Environment variable enabling Playwright browser stderr forwarding.
 DEBUG = "DEBUG"
 BROWSER_OUTPUT = "pw:browser"
 LUCI = "/cgi-bin/luci/"
 MENU = f"{LUCI}admin/menu"
-# Where the pages call ubus: one call, or several in a list.
+# JSON-RPC ubus endpoint (single call or batched array).
 UBUS = re.compile(r"/ubus/")
-# What ubus answers a call that rpcd gave up on after its 30 s, and one
-# of a session it does not know, as every session is after a reboot.
-TIMED_OUT = {"result": [7]}
-NO_SESSION = {"error": {"code": -32002, "message": "Access denied"}}
-# The actions of a menu entry that draw a page: a view, a template, a
-# form.
+# ubus JSON-RPC payloads for an rpcd 30 s call timeout and an unknown
+# session (such as a pre-reboot session token).
+TIMED_OUT: Mapping[str, object] = frozendict({"result": (7,)})
+NO_SESSION: Mapping[str, object] = frozendict(
+    {"error": frozendict({"code": -32002, "message": "Access denied"})}
+)
+# Menu action types that render a page in the browser.
 DRAWING = frozenset({"view", "template", "cbi", "form"})
-# What a page has drawn: the view in #view without its spinner, or a
-# template's content in #maincontent.
+# Predicate satisfied once a LuCI view (#view without .spinning) or
+# server-rendered template (#maincontent) finishes rendering.
 DRAWN = """() => {
     const view = document.querySelector('#view');
     if (view)
@@ -47,11 +48,10 @@ DRAWN = """() => {
     const main = document.querySelector('#maincontent');
     return !!main && main.children.length > 0;
 }"""
-# How wide the page is drawn, and the window.
+# Document scroll width paired with viewport width.
 WIDTHS = "() => [document.documentElement.scrollWidth, window.innerWidth]"
-# The buttons drawn outside their card, but those that it, or a part of
-# it, scrolls to, and those of a page's last line whose label is cut, by
-# their text.
+# Visible buttons protruding past their enclosing card (excluding
+# horizontally scrollable containers) or clipped in .cbi-page-actions.
 CUT_BUTTONS = """() => {
     const cards = '.alert-message, .cbi-section, .modal, .page-card';
     const shown = (button) => button.offsetParent && button.clientWidth;
@@ -78,13 +78,10 @@ CUT_BUTTONS = """() => {
     ].map((button) => button.innerText);
 }"""
 WINDOW_HEIGHT = 800
-# How long a page may take to draw, in seconds.
+# Maximum page render time in seconds under software emulation.
 DRAW_TIMEOUT = 90
-# LuCI gives each call a page makes to the router 20 s (rpc.js), the
-# board's measure. The emulated router answers an order slower: the
-# startup page's list of the init scripts outlasted it on the R4S. Here
-# a call gets as long as the page's draw, set on LuCI's object as the
-# page makes it.
+# Override LuCI's 20 s hardware RPC timeout (rpc.js) to match
+# DRAW_TIMEOUT for slower TCG-emulated ubus calls.
 LONGER_CALLS = f"""(() => {{
     let luci;
     Object.defineProperty(window, 'L', {{
@@ -100,29 +97,28 @@ LONGER_CALLS = f"""(() => {{
 
 @dataclass(frozen=True, slots=True)
 class Window:
-    """A browser window: its width in pixels and its colour scheme."""
+    """Browser viewport width in pixels and preferred color scheme."""
 
     width: int
     scheme: Literal["light", "dark"]
 
     @override
     def __str__(self) -> str:
-        """Return the window as a test names it."""
+        """Format viewport dimensions and color scheme for test IDs."""
         return f"{self.width} px, {self.scheme}"
 
 
 DESKTOP = Window(1280, "light")
 PHONE = Window(375, "dark")
-# The windows each page is visited in.
+# Standard desktop and mobile viewports exercised across all pages.
 WINDOWS = (DESKTOP, PHONE)
 
 
 def menu_pages(menu: JSONObject, path: tuple[str, ...] = ()) -> list[str]:
-    """Return the paths of the pages ``menu`` offers, in its order.
+    """Return renderable leaf paths from LuCI ``menu`` in sort order.
 
-    A page is an entry with no entries below it, a title and an action
-    that draws it; an entry whose dependencies fail (``satisfied``
-    false) is no page, nor anything below it.
+    Includes titled leaf entries whose dependencies are satisfied and
+    whose action renders a view, template, or form.
     """
     if menu.get("satisfied") is False or (path and "title" not in menu):
         return []
@@ -138,18 +134,20 @@ def menu_pages(menu: JSONObject, path: tuple[str, ...] = ()) -> list[str]:
     ]
 
 
-def answered(data: JSONObject) -> JSONObject:
-    """Return the answer to a call that succeeded with ``data``."""
-    return {"result": [0, data]}
+def answered(data: Mapping[str, object]) -> Mapping[str, object]:
+    """Return a successful ubus JSON-RPC result wrapping ``data``."""
+    return frozendict({"result": (0, data)})
 
 
 @contextmanager
-def stand_in(page: Page, answers: Mapping[str, JSONObject]) -> Generator[None]:
-    """Answer calls of ``page`` with ``answers`` in the router's place.
+def stand_in(
+    page: Page, answers: Mapping[str, Mapping[str, object]]
+) -> Generator[None]:
+    """Intercept ubus calls on ``page`` matching keys in ``answers``.
 
-    They are by the object and the operation, ``luci.orbyt slots``, as
-    they stand at each call; every other call goes to the router. A call
-    still on its way on leaving goes unanswered.
+    Keys take the form ``"<object> <method>"`` (such as
+    ``"luci.orbyt slots"``) and are evaluated per request; unmatched
+    calls pass through to the router.
     """
 
     def answer(route: Route) -> None:
@@ -169,45 +167,37 @@ def stand_in(page: Page, answers: Mapping[str, JSONObject]) -> Generator[None]:
         page.unroute_all(behavior="ignoreErrors")
 
 
+# Mutable: replaces context in place if the browser disconnects.
 @dataclass(slots=True)
 class Session:
-    """A browser logged in to the router's web interface.
-
-    ``start`` launches a browser and logs it in. Each window is a page
-    of its own, so that one page's end is no other's, and a browser that
-    has gone is started again for the next one.
-    """
+    """Authenticated Chromium session against the router's LuCI UI."""
 
     base: str
     start: Callable[[], BrowserContext]
     context: BrowserContext
 
     def pages(self) -> list[str]:
-        """Return the paths of the pages the session's menu offers."""
+        """Fetch LuCI's menu JSON and return renderable page paths."""
         menu = self.context.request.get(f"{self.base}{MENU}")
         return menu_pages(cast("JSONObject", menu.json()))
 
     @contextmanager
     def window(self, window: Window) -> Generator[Page]:
-        """Open an empty page in ``window``, closed on leaving.
-
-        Whatever a test waits for in it gets the time a page's drawing
-        does, as the menu and a page opened from it take as long.
-        """
+        """Open a page sized to ``window`` and close it on exit."""
         if not self.context.browser or not self.context.browser.is_connected():
             self.context = self.start()
         page = self.context.new_page()
-        page.set_viewport_size({"width": window.width, "height": WINDOW_HEIGHT})
-        page.emulate_media(color_scheme=window.scheme)
-        page.set_default_timeout(DRAW_TIMEOUT * 1000)
         try:
+            page.set_viewport_size({"width": window.width, "height": WINDOW_HEIGHT})
+            page.emulate_media(color_scheme=window.scheme)
+            page.set_default_timeout(DRAW_TIMEOUT * 1000)
             yield page
         finally:
             if not page.is_closed():
                 page.close()
 
     def draw(self, page: Page, path: str) -> None:
-        """Load the page at ``path`` in ``page``; wait until drawn."""
+        """Load LuCI ``path`` in ``page`` and wait until rendered."""
         page.goto(f"{self.base}{LUCI}{path}", wait_until="load")
         page.wait_for_function(DRAWN)
 

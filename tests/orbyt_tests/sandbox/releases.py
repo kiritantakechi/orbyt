@@ -67,15 +67,14 @@ def rename(root: Path, repository: str, tag: str, name: str) -> None:
 
 
 def cut(root: Path, repository: str, tag: str, size: int | None) -> None:
-    """Cut downloads of ``tag`` after ``size`` bytes.
-
-    With None, they run whole again.
-    """
+    """Truncate downloads of ``tag`` after ``size`` bytes, or clear."""
     marker = root / repository / tag / CUT
     if size is None:
         marker.unlink(missing_ok=True)
     else:
-        marker.write_text(str(size), encoding="utf-8")
+        staged = marker.with_name(f".{CUT}.new")
+        staged.write_text(str(size), encoding="utf-8")
+        staged.replace(marker)
 
 
 def downloads(root: Path, repository: str, tag: str) -> list[str]:

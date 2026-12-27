@@ -22,6 +22,8 @@ from orbyt_tests.model.publishing import BUILT, BUMP_REF, MAIN_REF, NEWER, Branc
 from orbyt_tests.model.workflows import Workflow
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
     from orbyt_tests.model.boards import Board
     from orbyt_tests.model.publishing import Publisher
 
@@ -33,10 +35,12 @@ CANDIDATE = Stamp(channel="candidate", sequence=RELEASE.sequence)
 # Files of commits that run no build (build.yml's paths): documentation,
 # a document renamed among them.
 DOCUMENTATION = (
-    {"filename": "docs/ci.md"},
-    {"filename": "openspec/changes/a-change/tasks.md"},
-    {"filename": "README.md"},
-    {"filename": "docs/release-flow.md", "previous_filename": "docs/releases.md"},
+    frozendict({"filename": "docs/ci.md"}),
+    frozendict({"filename": "openspec/changes/a-change/tasks.md"}),
+    frozendict({"filename": "README.md"}),
+    frozendict(
+        {"filename": "docs/release-flow.md", "previous_filename": "docs/releases.md"}
+    ),
 )
 
 
@@ -161,7 +165,7 @@ def test_a_run_its_branch_moved_past_does_not_publish(
     tmp_path: Path,
     publisher: Publisher,
     status: str,
-    files: list[dict[str, str]],
+    files: Sequence[Mapping[str, str]],
 ) -> None:
     signed = built(signed_boards, tmp_path / "signed")
     result = publisher.run(signed, Branch(MAIN_REF, NEWER, status, tuple(files)))

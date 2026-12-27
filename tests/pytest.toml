@@ -1,14 +1,13 @@
-# pytest configuration of the system tests (r4s-build-foundation D13).
+# Pytest configuration for the system and unit test suites.
 [pytest]
 minversion = "9.2"
 addopts = [
     "--import-mode=importlib",
-    # pytest loads the plugins named here and no installed package's by
-    # itself. labgrid's would load its coordinator's client, and with it grpc,
-    # which the tests' environment leaves out (pyproject.toml): the tests take
-    # labgrid's drivers alone and their target from the device layer
-    # (python-style D1). tach's picks tests by the files a branch changed,
-    # which no suite asks for, and runs git at every start.
+    # Load only explicitly listed plugins. labgrid's autoloaded plugin
+    # pulls in its coordinator client and grpc, which the test environment
+    # excludes (pyproject.toml): tests construct labgrid drivers directly
+    # through the device layer. tach's plugin runs git on startup to pick
+    # changed-file tests, which no suite uses.
     "--disable-plugin-autoload",
     "-p", "orbyt_tests.model.markers",
 ]

@@ -1,33 +1,37 @@
-//! Reading a message: names with their compression, and the records of the
-//! types the responder knows.
+//! DNS wire-format parser with pointer-loop and RDATA bounds validation.
 
 use std::net::{Ipv4Addr, Ipv6Addr};
 
 use super::{CLASS_IN, Data, Label, Message, Name, Question, Record, TOP_BIT, kind};
 
-/// The longest a name may be, in wire form.
+/// Maximum uncompressed wire length of a DNS domain name (RFC 1035 §2.3.4).
 const MAX_NAME: usize = 255;
-/// How many compression pointers one name may follow.
+/// Maximum number of compression pointers followed while decoding a single name.
 const MAX_POINTERS: usize = 16;
 
-/// Why bytes are not a DNS message.
+/// Wire-format decoding failure for an incoming DNS packet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub(crate) enum DnsError {
-    /// The bytes end inside the message.
+    /// Packet or RDATA ended prematurely.
     #[error("the message ends early")]
     Truncated,
-    /// A name is too long, points forward, or points too often.
+    /// Domain name exceeded 255 octets, used reserved label bits, pointed
+    /// forward, or exceeded [`MAX_POINTERS`].
     #[error("a name is malformed")]
     Name,
+    /// Resource record RDATA length did not match its record type's wire layout.
+    #[error("a resource record payload is malformed")]
+    Record,
 }
 
 impl Message {
-    /// Reads a message from `bytes`. Records not of the Internet class are
-    /// skipped.
+    /// Decodes a DNS message from `bytes`, skipping questions and records
+    /// outside the Internet (`IN`) class.
     ///
     /// # Errors
     ///
-    /// When `bytes` are not a message.
+    /// Returns [`DnsError`] if the header, names, or record payloads are
+    /// truncated or malformed.
     pub(crate) fn read(bytes: &[u8]) -> Result<Self, DnsError> {
         let mut reader = Reader { bytes, at: 0 };
         let id = reader.u16()?;
@@ -57,7 +61,7 @@ impl Message {
     }
 }
 
-/// A message, and how far it is read.
+/// Cursor over a DNS packet slice.
 #[derive(Debug)]
 struct Reader<'a> {
     bytes: &'a [u8],
@@ -90,7 +94,7 @@ impl Reader<'_> {
         Ok(name)
     }
 
-    /// A question; `None` when it is not of the Internet class.
+    /// Reads one question, returning `None` if its class is not `IN`.
     fn question(&mut self) -> Result<Option<Question>, DnsError> {
         let name = self.name()?;
         let kind = self.u16()?;
@@ -102,7 +106,7 @@ impl Reader<'_> {
         }))
     }
 
-    /// A record; `None` when it is not of the Internet class.
+    /// Reads one resource record, returning `None` if its class is not `IN`.
     fn record(&mut self) -> Result<Option<Record>, DnsError> {
         let name = self.name()?;
         let kind = self.u16()?;
@@ -110,28 +114,25 @@ impl Reader<'_> {
         let ttl = self.u32()?;
         let len = usize::from(self.u16()?);
         let start = self.at;
-        let end = start + len;
+        let end = start.checked_add(len).ok_or(DnsError::Truncated)?;
         let bytes = self.bytes.get(start..end).ok_or(DnsError::Truncated)?;
+        let prefix = self.bytes.get(..end).ok_or(DnsError::Truncated)?;
         self.at = end;
         if class & !TOP_BIT != CLASS_IN {
             return Ok(None);
         }
         let data = match kind {
-            kind::A => Data::A(Ipv4Addr::from(
-                *bytes.first_chunk::<4>().ok_or(DnsError::Truncated)?,
-            )),
-            kind::AAAA => Data::Aaaa(Ipv6Addr::from(
-                *bytes.first_chunk::<16>().ok_or(DnsError::Truncated)?,
-            )),
-            kind::PTR => Data::Ptr(read_name(self.bytes, start)?.0),
+            kind::A => Data::A(Ipv4Addr::from(exact_array::<4>(bytes)?)),
+            kind::AAAA => Data::Aaaa(Ipv6Addr::from(exact_array::<16>(bytes)?)),
+            kind::PTR => Data::Ptr(read_rdata_name(prefix, start, end)?),
             kind::SRV => {
-                let port = bytes
-                    .get(4..6)
-                    .and_then(|port| port.first_chunk::<2>())
-                    .ok_or(DnsError::Truncated)?;
+                let header = bytes.first_chunk::<6>().ok_or(DnsError::Truncated)?;
+                let [p0, p1, w0, w1, port0, port1] = *header;
                 Data::Srv {
-                    target: read_name(self.bytes, start + 6)?.0,
-                    port: u16::from_be_bytes(*port),
+                    priority: u16::from_be_bytes([p0, p1]),
+                    weight: u16::from_be_bytes([w0, w1]),
+                    port: u16::from_be_bytes([port0, port1]),
+                    target: read_rdata_name(prefix, start + 6, end)?,
                 }
             }
             kind::TXT => Data::Txt(read_strings(bytes)?),
@@ -146,8 +147,28 @@ impl Reader<'_> {
     }
 }
 
-/// Reads the name at `at` of `message`: the name, and where the bytes after
-/// it start. A pointer must point back, and only [`MAX_POINTERS`] times.
+fn exact_array<const N: usize>(bytes: &[u8]) -> Result<[u8; N], DnsError> {
+    if bytes.len() < N {
+        return Err(DnsError::Truncated);
+    }
+    <[u8; N]>::try_from(bytes).map_err(|_| DnsError::Record)
+}
+
+/// Reads a domain name inside RDATA bounded by `end`, verifying that the
+/// inline representation ends at `end` with no trailing bytes.
+fn read_rdata_name(prefix: &[u8], start: usize, end: usize) -> Result<Name, DnsError> {
+    let (name, name_end) = read_name(prefix, start)?;
+    if name_end != end {
+        return Err(DnsError::Record);
+    }
+    Ok(name)
+}
+
+/// Decodes the domain name starting at `at` in `message`, returning the parsed
+/// [`Name`] and the offset immediately following its inline representation.
+///
+/// Compression pointers must point strictly backward and may be followed at
+/// most [`MAX_POINTERS`] times.
 fn read_name(message: &[u8], at: usize) -> Result<(Name, usize), DnsError> {
     let mut labels = Vec::new();
     let mut position = at;
@@ -185,7 +206,7 @@ fn read_name(message: &[u8], at: usize) -> Result<(Name, usize), DnsError> {
     Ok((Name { labels }, end.unwrap_or(position + 1)))
 }
 
-/// Reads the strings of a TXT record, each after its length.
+/// Decodes length-prefixed character strings from a `TXT` record payload.
 fn read_strings(mut bytes: &[u8]) -> Result<Vec<Vec<u8>>, DnsError> {
     let mut strings = Vec::new();
     while let Some((&len, rest)) = bytes.split_first() {
@@ -204,7 +225,7 @@ mod tests {
 
     #[test]
     fn compressed_name_reads_through_its_pointer() {
-        // "local" at 0, then "orbyt" + pointer to 0 at 7.
+        // "local" at offset 0, followed by "orbyt" + pointer to offset 0 at offset 7.
         let bytes = [
             5, b'l', b'o', b'c', b'a', b'l', 0, 5, b'o', b'r', b'b', b'y', b't', 0xc0, 0,
         ];
@@ -226,5 +247,31 @@ mod tests {
         assert_eq!(Message::read(&[0, 0, 0]), Err(DnsError::Truncated));
         let one_question = [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 3, b'a'];
         assert_eq!(Message::read(&one_question), Err(DnsError::Truncated));
+    }
+
+    #[test]
+    fn rdata_overrun_and_extra_trailing_bytes_are_refused() {
+        // 1 answer: root name (0), type A (1), class IN (1), ttl 60, rdlength 5 (invalid for A).
+        let oversized_a = [
+            0, 0, 0x84, 0, 0, 0, 0, 1, 0, 0, 0, 0, // header
+            0, 0, 1, 0, 1, 0, 0, 0, 60, 0, 5, 10, 0, 0, 1, 99,
+        ];
+        assert_eq!(Message::read(&oversized_a), Err(DnsError::Record));
+
+        // 2 answers where first PTR has rdlength=2 (`\x01a` without NUL), attempting to
+        // spill into the second record's bytes.
+        let ptr_overrun = [
+            0, 0, 0x84, 0, 0, 0, 0, 2, 0, 0, 0, 0, // header
+            0, 0, 12, 0, 1, 0, 0, 0, 60, 0, 2, 1, b'a', // PTR truncated inside RDATA
+            0, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 10, 0, 0, 1, // next record
+        ];
+        assert_eq!(Message::read(&ptr_overrun), Err(DnsError::Truncated));
+
+        // PTR with trailing garbage after the NUL terminator inside RDATA.
+        let ptr_trailing = [
+            0, 0, 0x84, 0, 0, 0, 0, 1, 0, 0, 0, 0, // header
+            0, 0, 12, 0, 1, 0, 0, 0, 60, 0, 4, 1, b'a', 0, 0xff,
+        ];
+        assert_eq!(Message::read(&ptr_trailing), Err(DnsError::Record));
     }
 }

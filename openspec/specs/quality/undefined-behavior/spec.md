@@ -1,46 +1,46 @@
 # quality/undefined-behavior Specification
 
 ## Purpose
-Find the undefined behavior in the C and C++ code the image ships, which aggressive optimization turns into wrong code, and keep it fixed in the code rather than masked by compiler flags.
+Detect and eliminate C/C++ undefined behavior across shipped firmware packages so aggressive compiler optimizations cannot silently miscompile code, fixing defects at their source rather than masking them globally with permissive compiler flags.
 
 ## Requirements
 
 ### Requirement: UB-indicative warnings fixed or reviewed
-Every warning that the build of a package the image ships emits for one of the UB-indicative options SHALL either be fixed by a patch, or be reviewed in the register as not undefined behavior, with the reason. The register MUST NOT keep an entry that no warning of the build matches.
+Every compiler diagnostic emitted under a UB-indicative warning flag while building a shipped target package SHALL either be fixed via a source patch or carry an explicit false-positive justification in the reviewed-warnings register. The register MUST NOT retain stale entries matching zero warnings in the current build.
 
 #### Scenario: Unreviewed warning
-- **WHEN** a package the image ships emits a UB-indicative warning that the register does not review
-- **THEN** the check fails, and names the package, the option and the source location of the warning
+- **WHEN** a shipped package emits a UB-indicative compiler warning absent from the review register
+- **THEN** the warning audit fails and reports the package name, warning flag, and source file/line
 
 #### Scenario: Stale review
-- **WHEN** an entry of the register matches no warning of the build
-- **THEN** the check fails, and names the entry
+- **WHEN** an entry in the warning review register matches no diagnostic produced by the build
+- **THEN** the warning audit fails and identifies the stale register entry
 
 #### Scenario: Package packed again without a compile
-- **WHEN** an incremental build packs a package again without compiling it, as when its package is gone from the output directory or OpenWrt's packaging rules changed
-- **THEN** the warnings of the package's last compile still count in the check
+- **WHEN** an incremental build repackages a target without recompiling its C/C++ sources (for example, after `.ipk` removal or packaging rule updates)
+- **THEN** diagnostics recorded during that package's most recent compilation are still evaluated by the audit
 
 ### Requirement: The UB-indicative options
-The warnings that count as UB-indicative SHALL be those of these options, and of no other: `-Waggressive-loop-optimizations`, `-Warray-bounds`, `-Wstringop-overflow`, `-Wstringop-overread`, `-Wuse-after-free`, `-Wdangling-pointer`, `-Wfree-nonheap-object`, `-Wuninitialized`, `-Wmaybe-uninitialized`, `-Wshift-count-overflow`, `-Wshift-count-negative`, `-Wshift-negative-value`, `-Wstrict-aliasing` and `-Waddress-of-packed-member`.
+The UB-indicative warning set SHALL consist strictly of: `-Waggressive-loop-optimizations`, `-Warray-bounds`, `-Wstringop-overflow`, `-Wstringop-overread`, `-Wuse-after-free`, `-Wdangling-pointer`, `-Wfree-nonheap-object`, `-Wuninitialized`, `-Wmaybe-uninitialized`, `-Wshift-count-overflow`, `-Wshift-count-negative`, `-Wshift-negative-value`, `-Wstrict-aliasing`, and `-Waddress-of-packed-member`.
 
 #### Scenario: A warning of another option
-- **WHEN** a build's log holds a warning of another option beside a UB-indicative one
-- **THEN** the UB-indicative warning alone is collected for the check
+- **WHEN** a build log contains an unrelated compiler warning alongside a UB-indicative warning
+- **THEN** only the UB-indicative warning is collected and checked against the review register
 
 ### Requirement: Undefined behavior traps under UBSan
-A build of the `ubsan` profile SHALL instrument every target package with UBSan in trap mode, except the toolchain's libraries and the kernel, and keep its files' symbols. A trap during the system tests SHALL fail a test and name the process and the function it trapped in: the test it trapped during, or, for a trap in a fixture outside every test, the last test that used the fixture. A trap SHALL be reported whatever then happens to the router: a reboot, a power cut or a return to the snapshot.
+Under the `ubsan` build profile, every target package—excluding core toolchain libraries and the Linux kernel—SHALL be compiled with UndefinedBehaviorSanitizer in trap mode while retaining debug symbols. Any UBSan trap during emulator system tests SHALL fail the active test (or, if triggered in fixture teardown outside a test body, the last test using that fixture), reporting the trapping binary and function even across router reboots, power cuts, or VM snapshot rollbacks.
 
 #### Scenario: Trap during a system test
-- **WHEN** a process of a `ubsan` build traps on undefined behavior while a system test runs
-- **THEN** that test fails, and names the process and the function it trapped in
+- **WHEN** a target process compiled under `ubsan` hits an undefined-behavior trap during a system test
+- **THEN** that test fails and reports both the process name and the symbol/function where the trap occurred
 
 #### Scenario: A trap before a reboot
-- **WHEN** a process of a `ubsan` build traps during a system test, and the test then reboots the router
-- **THEN** that test fails, and names the process and the function it trapped in
+- **WHEN** a `ubsan`-instrumented process traps during a system test that subsequently reboots the emulated router
+- **THEN** the trap record survives the reboot and fails the test, naming the trapping process and function
 
 ### Requirement: No global masking of undefined behavior
-The compiler flags shared by all target packages and the kernel SHALL NOT contain an option that defines away a class of undefined behavior instead of fixing it: `-fwrapv`, `-fno-strict-overflow`, `-fno-strict-aliasing`, `-fno-delete-null-pointer-checks` or `-fno-aggressive-loop-optimizations`. A package keeps such an option only where its own build adds it.
+Global compiler flags shared across target packages or injected into the kernel build MUST NOT include flags that paper over classes of undefined behavior instead of fixing them: `-fwrapv`, `-fno-strict-overflow`, `-fno-strict-aliasing`, `-fno-delete-null-pointer-checks`, or `-fno-aggressive-loop-optimizations`. Individual packages MAY retain such flags only when their own upstream build systems explicitly add them.
 
 #### Scenario: Check the shared flags
-- **WHEN** the compiler flags a board's build shares across the target packages and adds to the kernel are inspected
-- **THEN** none of the masking options is among them
+- **WHEN** board-wide target package `CFLAGS`/`CXXFLAGS` and project-injected kernel flags are inspected
+- **THEN** none of the prohibited UB-masking compiler flags is present

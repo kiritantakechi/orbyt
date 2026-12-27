@@ -1,8 +1,7 @@
-# luci-app-tailscale: Tailscale's page in the web interface (luci-apps D1,
-# web-pages D9): the node and its peers, a login and a logout, a connect and a
-# disconnect, and the node's settings, through Tailscale's own CLI and an rpcd
-# backend of fixed operations. It leaves the firewall and dnsmasq as the image
-# has them. Builds on LuCI's luci.mk from the luci feed, as LuCI's own apps do.
+# luci-app-tailscale: web interface page for Tailscale: node status, tailnet
+# peers, interactive or auth-key login, logout, connect/disconnect controls, and
+# node settings backed by the tailscale CLI and an rpcd backend of fixed
+# operations. Leaves firewall and DNS settings under the firmware's control.
 
 include $(TOPDIR)/rules.mk
 

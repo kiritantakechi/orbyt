@@ -74,9 +74,9 @@ OVERLAY_IN_MEMORY = (
     " overlayfs:/tmp/root /"
 )
 WAN_GONE_TIMEOUT = 30
-# The marks the module test gives its commands: the daemons that the WAN
-# going down restarts ask for its device too (run 49570341576, R6S).
-# A command that surely asks shows that the record names who asked.
+# Command markers for module-request tracing: daemons restarted when
+# the WAN goes down also request its device, so markers isolate the
+# health checks from background activity.
 CHECKS = "checks"
 SURELY_ASKS = "surely-asks"
 

@@ -1,6 +1,5 @@
 #!/bin/sh /etc/rc.common
-# honk: the proxy, bound to the LAN side and the WAN (honk-datapath D4, D5;
-# honk-router-traffic D1, D2).
+# honk: eBPF transparent proxy for the LAN side and the router.
 
 # shellcheck disable=SC2034 # read by /etc/rc.common
 START=99
@@ -9,14 +8,12 @@ STOP=01
 # shellcheck disable=SC2034
 USE_PROCD=1
 
-# What every backend's service does is orbyt-proxy-backend.sh's; here is what is
-# honk's own. honk runs an entry written here around a copy of the
-# configuration, all in one directory, as honk includes nothing from outside
-# the entry's. The entry routes the DNS of private addresses natively and the
-# router's lifelines direct, then includes the configuration and, last, the
-# firmware's settings, which honk takes over the configuration's: the
-# interfaces to bind, the data directory, honk's DNS listener and the native
-# API's token mode. Its data directory holds its state database and geodata.
+# Shared proxy lifecycle comes from orbyt-proxy-backend.sh. honk runs from an
+# isolated directory containing a copy of the rendered model alongside a
+# firmware entry point (routing private DNS natively and router lifeline
+# processes direct) and a trailing firmware settings override (bound
+# interfaces, state directory, local DNS listener, and token-only read-only
+# native API).
 BACKEND=honk
 # shellcheck disable=SC2034 # read by orbyt-proxy-backend.sh
 CONFIG=/etc/honk/config.dae
@@ -25,50 +22,38 @@ CONFIG=/etc/honk/config.dae
 # shellcheck source=feed/net/honk/files/honk.sh
 . /lib/functions/honk.sh
 
-# The firmware's two files in the directory: the entry, and its settings.
 ENTRY=orbyt-entry.dae
 SETTINGS=orbyt-settings.dae
 
-# write_entry: the entry that includes the configuration and the settings.
+# write_entry: emit the top-level entry file prepending lifeline bypass rules
+# before including the rendered configuration and firmware overrides.
 write_entry() {
-	echo "# Written by /etc/init.d/honk around the proxy's model, as orbyt-proxy renders it."
-	# Rules match in order, the entry's first. DNS to a private address stays
-	# native: dnsmasq answers the LAN and the VPNs' devices, and podman's
-	# resolver its containers (honk-datapath D4). The router's lifelines go
-	# direct whatever the configuration says (honk-router-traffic D2): its DHCP
-	# clients and its time sync keep it online and on time, and dnsmasq's
-	# queries to the WAN's resolvers are its DNS while honk's does not answer;
-	# the Tailscale daemon and the tunnel's connector keep it reachable while
-	# the proxy is not. WireGuard, the kernel's, has no process to name: its
-	# packets carry the proxy's bypass mark instead (wg0's fwmark,
-	# ORBYT_PROXY_BYPASS_MARK), which honk lets leave before any rule.
+	echo "# Written by /etc/init.d/honk around the rendered proxy configuration."
+	# Routing rules match in order. Private-IP DNS stays local (dnsmasq on LAN
+	# and VPNs, aardvark-dns on Podman), and essential router control-plane
+	# daemons always egress direct. Kernel WireGuard packets carry
+	# ORBYT_PROXY_BYPASS_MARK (wg0 fwmark), which honk bypasses ahead of rules.
 	printf 'routing {\n\tdip(geoip: private) && dport(53) -> direct(must)\n'
 	printf '\tpname(udhcpc, odhcp6c, ntpd, dnsmasq) -> direct(must)\n'
 	printf '\tpname(tailscaled, cloudflared) -> direct(must)\n'
 	printf '}\n'
-	# honk merges the included files in order, and takes a setting from the last
-	# that has it.
+	# honk merges included files in order; later scalar settings win.
 	printf 'include {\n\t%s\n\t%s\n}\n' "${CONFIG##*/}" "${SETTINGS}"
 }
 
-# write_settings <data directory>: the firmware's settings.
+# write_settings <data directory>: emit firmware-enforced global, DNS, and API settings.
 write_settings() {
-	echo "# Written by /etc/init.d/honk: the firmware's settings."
+	echo "# Written by /etc/init.d/honk: firmware settings."
 	lan=$(printf '%s' "${ORBYT_PROXY_LAN}" | sed 's/ /, /g')
+	escaped_dir=$(printf '%s' "$1" | sed "s/'/\\\\'/g")
 	printf 'global {\n'
 	printf '\tlan_interface: %s\n' "${lan}"
-	# The WAN is the default route's interface: the router's own traffic goes by
-	# the rules too.
 	printf '\twan_interface: auto\n'
-	printf "\tdata_dir: '%s'\n" "$1"
+	printf "\tdata_dir: '%s'\n" "${escaped_dir}"
 	printf '}\n'
-	# DNS over UDP and over TCP alike: dnsmasq asks again over TCP for an answer
-	# too long for UDP.
 	printf "dns {\n\tbind: 'tcp+udp://127.0.0.1:5353'\n}\n"
-	# The native API, if the configuration enables it, in token mode alone and
-	# never writing the configuration (honk-datapath D8): honk takes each of
-	# these from the last file that sets it, and then refuses an API without a
-	# token (secret).
+	# Enforce secret-token authentication and read-only configuration when the
+	# model enables the native API.
 	printf 'experimental {\n\tnative_api {\n'
 	printf '\t\tpassword_auth: false\n'
 	printf '\t\tallow_anonymous_loopback: false\n'
@@ -76,50 +61,49 @@ write_settings() {
 	printf '\t}\n}\n'
 }
 
-# write_run <configuration file> <directory> <data directory>: make
-# <directory>, a copy of the file with the firmware's entry and settings.
-write_run() {
-	# honk refuses configuration files others can read.
+# write_run <configuration file> <directory> <data directory>: populate <directory>
+# with 0700/0600 permissions required by honk's permission check.
+write_run() (
 	umask 077
 	mkdir "$2" && cp "$1" "$2/${CONFIG##*/}" &&
 		write_entry >"$2/${ENTRY}" && write_settings "$3" >"$2/${SETTINGS}"
-}
+)
 
-# check_run <directory>: honk's check of the directory's entry.
+# check_run <directory>: run honk's offline configuration admission check.
 check_run() {
 	/usr/bin/honk-core --config "$1/${ENTRY}" check
 }
 
-# holds: whether honk's programs sit on the WAN, the default route's device, so
-# that the router's own traffic goes by the rules; honk binds it once the
-# default route is there (honk-router-traffic D1).
+# holds: check whether honk's WAN tcx programs are attached to the default route interface.
 holds() {
 	wan=$(honk_wan)
 	honk_holds "${wan}" wan
 }
 
-# set_instance <data directory>: honk in its service cgroup, which the instance
-# sets up itself (honk-start). The settings name the data directory. honk stays
-# root with the capabilities its datapath takes: its eBPF programs and their
-# events, the network's administration, raw and low-port sockets, and the
-# mounts and namespace of its own netns.
-set_instance() {
-	# aya pins its maps below /sys/fs/bpf, which OpenWrt does not mount by
-	# itself. It stays mounted on stop: other tools may share it.
-	grep -qs ' /sys/fs/bpf bpf ' /proc/mounts || mount -t bpf bpf /sys/fs/bpf
+# prepare_instance <data directory>: mount bpffs for Aya map pinning before
+# registering the procd instance; leave it mounted on stop because other eBPF
+# tools may share /sys/fs/bpf.
+prepare_instance() {
+	if ! grep -qs ' /sys/fs/bpf bpf ' /proc/mounts; then
+		mkdir -p /sys/fs/bpf
+		mount -t bpf bpf /sys/fs/bpf || {
+			logger -t honk "cannot mount bpffs on /sys/fs/bpf"
+			return 1
+		}
+	fi
+}
 
+# set_instance <data directory>: configure honk's procd instance parameters.
+set_instance() {
 	procd_set_param command /usr/libexec/honk-start --config "${RUN}/${ENTRY}" --disable-timestamp
-	# honk keeps the time zone (its geodata update schedule) TZ names, and
-	# OpenWrt keeps it in /etc/TZ only. A change takes a restart.
+	# Pass /etc/TZ into honk's environment for scheduled geodata updates.
 	if [ -s /etc/TZ ]; then
 		zone=$(cat /etc/TZ)
 		procd_set_param env TZ="${zone}"
 	fi
 }
 
-# reloading: a running honk pinned anew, as its option says now. What honk then
-# rereads it applies or, for a field that needs a restart, refuses (config-push
-# restarts).
+# reloading: re-apply CPU pinning immediately on reload before sending SIGHUP.
 reloading() {
 	config_load honk
 	config_get_bool cpu_pinning config cpu_pinning 0

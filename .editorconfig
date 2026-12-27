@@ -1,5 +1,5 @@
-# Text style for every file in the repository (r4s-build-foundation D12). Checked by
-# editorconfig-checker; shell formatting options are read by shfmt.
+# Text style for every file in the repository. Checked by editorconfig-checker;
+# shfmt reads the shell formatting options.
 root = true
 
 # UTF-8, LF, final newline, no trailing whitespace. Tabs, as OpenWrt uses for

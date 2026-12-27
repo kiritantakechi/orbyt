@@ -1,12 +1,11 @@
 #!/bin/sh
-# upstream-bump: move upstream.lock to the heads of the upstream branches (r4s-release-pipeline D5).
+# upstream-bump: move upstream.lock to the heads of the upstream branches.
 # Usage: scripts/upstream-bump.sh <description> [--lock <file>]
-# For each repository of the lock (upstream.lock unless --lock), finds the head of
-# its default branch and, when any moved, rewrites the lock (SHA and commit time
-# of each) and writes the pull request to <description>: the title, a blank line,
-# then the old and new SHAs and the newest 50 commits of each repository, with a
-# link to all of them on GitHub. When none moved, or one cannot be read, the lock
-# stays as it is and <description> is not written.
+# For each repository in upstream.lock (or --lock <file>), resolves the default
+# branch HEAD and, when any moved, updates its SHA and commit timestamp in the
+# lockfile and writes the pull request title, comparison table, and up to 50
+# recent commits per repository to <description>. Leaves both files untouched
+# when no upstream repository moved.
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
@@ -15,6 +14,10 @@ use upstream
 SUMMARY=50
 
 [ "$#" -ge 1 ] || usage
+case "$1" in
+	-* | '') usage ;;
+	*) ;;
+esac
 description=$1
 shift
 while [ "$#" -gt 0 ]; do
@@ -31,20 +34,22 @@ scratch_dir orbyt-bump
 cp "${LOCK_FILE}" "${scratch}/lock"
 moved=
 
-for name in $(lock_names); do
+names=$(lock_names)
+for name in ${names}; do
 	url=$(lock_field "${name}" url)
 	old=$(lock_field "${name}" sha)
 	epoch=$(lock_field "${name}" epoch)
-	head=$(git ls-remote "${url}" HEAD | cut -f1)
+	remote_head=$(git ls-remote "${url}" HEAD) || die "cannot read the head of ${url}"
+	head=$(printf '%s\n' "${remote_head}" | cut -f1)
 	[ -n "${head}" ] || die "cannot read the head of ${url}"
 	[ "${head}" != "${old}" ] || continue
-	# The commits since the pinned one: a shallow fetch back to its time.
+	# Shallow-fetch commits back to the previously pinned timestamp.
 	git init -q --bare "${scratch}/${name}"
 	git -C "${scratch}/${name}" fetch -q --shallow-since="$((epoch - 1))" "${url}" "${head}" ||
 		die "cannot fetch ${url}"
 	new_epoch=$(git -C "${scratch}/${name}" log -1 --format=%ct "${head}")
 	awk -v name="${name}" -v sha="${head}" -v epoch="${new_epoch}" '
-		$1 == name && !/^[[:space:]]*#/ { sub($3 " " $4, sha " " epoch) }
+		$1 == name && !/^[[:space:]]*#/ { sub($3 "[[:space:]]+" $4, sha " " epoch) }
 		{ print }
 	' "${scratch}/lock" >"${scratch}/lock.moved"
 	mv "${scratch}/lock.moved" "${scratch}/lock"

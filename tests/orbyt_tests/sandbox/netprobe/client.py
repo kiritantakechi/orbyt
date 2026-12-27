@@ -41,29 +41,32 @@ def _decode(data: bytes | str) -> Seen:
 
 
 def tcp(host: str, port: int) -> Seen:
-    """Connect and return what the server saw."""
-    with socket.create_connection((host, port), timeout=TIMEOUT) as sock:
-        return _decode(sock.makefile().readline())
+    """Connect over TCP and return the server's flow observation."""
+    with (
+        socket.create_connection((host, port), timeout=TIMEOUT) as sock,
+        sock.makefile(encoding="utf-8") as stream,
+    ):
+        return _decode(stream.readline())
 
 
 def mptcp(host: str, port: int) -> Seen:
-    """Connect asking for Multipath TCP; return what the server saw.
+    """Connect using Multipath TCP and return the flow observation.
 
-    With it, the ``seconds`` the connection took to be made.
+    Include elapsed connection setup ``seconds``.
     """
     with socket.socket(family_of(host), socket.SOCK_STREAM, IPPROTO_MPTCP) as sock:
         sock.settimeout(TIMEOUT)
         start = time.monotonic()
         sock.connect((host, port))
         seconds = time.monotonic() - start
-        return {**_decode(sock.makefile().readline()), "seconds": seconds}
+        with sock.makefile(encoding="utf-8") as stream:
+            return {**_decode(stream.readline()), "seconds": seconds}
 
 
 def download(host: str, size: int, *, bind: str = "") -> Seen:
-    """Ask the server for ``size`` bytes; return how many came.
+    """Request ``size`` bytes from the bulk server and count bytes.
 
-    One connection carries them, from the address ``bind`` where one is
-    given.
+    Uses a single TCP connection bound to ``bind`` when specified.
     """
     source = (bind, 0) if bind else None
     with socket.create_connection(
@@ -78,7 +81,7 @@ def download(host: str, size: int, *, bind: str = "") -> Seen:
 
 
 def connect(host: str, port: int) -> Seen:
-    """Connect to any TCP server; return whether it connected."""
+    """Probe TCP ``port``: accepted, refused, or unanswered."""
     try:
         with socket.create_connection((host, port), timeout=TIMEOUT):
             return {"connection": "accepted"}
@@ -89,33 +92,33 @@ def connect(host: str, port: int) -> Seen:
 
 
 def greeting(host: str, port: int) -> Seen:
-    """Connect and return the first line the server sends.
-
-    That is how a server that speaks first (SSH) behaves.
-    """
-    with socket.create_connection((host, port), timeout=TIMEOUT) as sock:
-        line = sock.makefile(encoding="utf-8", errors="replace").readline()
+    """Connect and return the initial banner line sent by the server."""
+    with (
+        socket.create_connection((host, port), timeout=TIMEOUT) as sock,
+        sock.makefile(encoding="utf-8", errors="replace") as stream,
+    ):
+        line = stream.readline()
         return {"greeting": line.rstrip("\r\n")}
 
 
 def tls(host: str, port: int, *, name: str, root: str, path: str = "/") -> Seen:
-    """Reach an HTTPS server at ``host`` by ``name``, as a browser does.
+    """Verify an HTTPS server at ``host`` for ``name`` against ``root``.
 
-    The certificate is verified against the roots of the file ``root``
-    alone, and for ``name``. Return whether it verified, and if so its
-    serial, the names it holds and the status of a ``GET`` of ``path``;
-    if not, or if no server answered, why.
+    Return verification status, certificate serial, DNS SANs, and HTTP
+    status of ``GET path``, or the failure reason when verification or
+    connection fails.
     """
     context = ssl.create_default_context(cafile=root)
     try:
         with (
             socket.create_connection((host, port), timeout=TIMEOUT) as connection,
             context.wrap_socket(connection, server_hostname=name) as secured,
+            secured.makefile("rb") as stream,
         ):
             certificate = secured.getpeercert() or {}
             request = f"GET {path} HTTP/1.0\r\nHost: {name}\r\n\r\n"
             secured.sendall(request.encode())
-            answer = secured.makefile("rb").readline()
+            answer = stream.readline()
     except OSError as error:
         # A certificate that does not verify, or no server to ask.
         reason = getattr(error, "verify_message", "") or str(error)

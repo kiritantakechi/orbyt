@@ -1,10 +1,10 @@
-"""The sandbox's topology, as data.
+"""Declarative network topology of the test sandbox.
 
-Bridges, with the emulator's taps and the test runner's address, and
-network namespaces, whose ports are veth pairs to the bridges, each port
-with static addresses or a DHCP client, plus routes and daemons.
-``topology`` makes it for a board: a segment per port of the board
-(board-model D7), and the ISP and internet of ``UPSTREAM``.
+Models bridges (with emulator TAP devices and the test runner's LAN IP)
+and network namespaces (with veth ports, static addresses or DHCP
+clients, routes, and background daemons). ``topology`` constructs the
+layout for a given board: one bridge segment per board port plus the
+shared ``UPSTREAM`` ISP and emulated internet namespaces.
 
 ```
 client-a ─┐                                                      ┌ inet
@@ -13,8 +13,9 @@ runner   ─┘ 10.0.0.0/24   │ (QEMU) │  PPPoE        (BRAS)        └ pro
 client-c ── br-lan2 ─ LAN │        │   (a second LAN port)
 ```
 
-``inet`` runs netprobe, dns and iperf3; ``proxy`` is the socks5 exit,
-and ``landing`` one beside it that takes its connections alone.
+``inet`` hosts ``netprobe``, DNS, ``iperf3``, and upstream stand-ins;
+``proxy`` provides the SOCKS5 exit, and ``landing`` accepts connections
+exclusively from ``proxy``.
 """
 
 import itertools
@@ -28,26 +29,24 @@ from orbyt_tests.sandbox import internet, isp, netprobe
 if TYPE_CHECKING:
     from orbyt_tests.model.boards import Board
 
-# The LAN, the router's address on it (its default, which the harness
-# logs in to) and the runner's.
+# LAN subnet, default router LAN IP, and runner bridge IP.
 LAN_PREFIX = "10.0.0.0/24"
 ROUTER_ADDRESS = "10.0.0.1"
 RUNNER_ADDRESS = "10.0.0.2"
-# The router's PPPoE session with the ISP.
+# Router PPPoE interface name for the WAN session.
 WAN_DEVICE = "pppoe-wan"
-# The emulated internet: probe targets the tests route differently
-# (direct or through the proxy), the ISP's resolver, the socks5 exit,
-# and the one behind it, which refuses everyone else.
+# Emulated internet endpoints: direct and proxied probe targets, ISP
+# resolver, SOCKS5 exit, and landing proxy behind that exit.
 INET_GATEWAY = ("203.0.113.1", "2001:db8:ffff::1")
 DIRECT_TARGET = ("203.0.113.10", "2001:db8:ffff::10")
-# The name the internet's DNS gives DIRECT_TARGET.
+# Hostname resolved to DIRECT_TARGET by the emulated internet's DNS.
 DIRECT_NAME = "direct.example.net"
 PROXIED_TARGET = ("203.0.113.20", "2001:db8:ffff::20")
 PROXY_GATEWAY = ("198.51.100.1", "2001:db8:53::1")
 PROXY = ("198.51.100.53", "2001:db8:53::53")
 LANDING = "198.51.100.54"
 PROXY_PORT = 1080
-# The ports of the internet's DNS and HTTPS servers.
+# Standard ports on the emulated internet.
 DNS_PORT = 53
 HTTPS_PORT = 443
 IPERF_PORTS = (5201, 5202)
@@ -55,10 +54,7 @@ IPERF_PORTS = (5201, 5202)
 
 @dataclass(frozen=True, slots=True)
 class Bridge:
-    """A bridge in the sandbox.
-
-    ``tap`` is the emulator's port on it, if any.
-    """
+    """Bridge segment in the sandbox, optionally wired to a QEMU TAP."""
 
     name: str
     tap: str | None = None
@@ -67,10 +63,7 @@ class Bridge:
 
 @dataclass(frozen=True, slots=True)
 class Port:
-    """A namespace's veth to a bridge.
-
-    The port has static ``addresses``, a DHCP client, or neither.
-    """
+    """Namespace veth attachment to a bridge with static IPs or DHCP."""
 
     bridge: str
     addresses: tuple[str, ...] = ()
@@ -79,15 +72,13 @@ class Port:
 
 @dataclass(frozen=True, slots=True)
 class Daemon:
-    """A daemon of a namespace, and how it shows that it is ready.
+    """Background process in a namespace and its readiness condition.
 
-    ``listening`` are the ``ss`` arguments that list the socket it
-    serves on, ``makes`` a file it makes. In either, and in the
-    command, ``{workdir}`` is replaced with the namespace's directory,
-    and ``{pki}`` with the sandbox's test CA (a ``PKI``). With neither,
-    the tests wait for its service themselves (the ISP's sessions), and
-    the sandbox sees only that it does not exit at once (test-hygiene
-    D3).
+    ``listening`` gives ``ss`` filter arguments for its bound socket;
+    ``makes`` names a path it creates once ready. ``{workdir}`` expands
+    to the namespace directory and ``{pki}`` to the sandbox ``PKI``.
+    When neither is set, startup checks only that the process survives
+    its initial settle window.
     """
 
     command: tuple[str, ...]
@@ -430,12 +421,9 @@ UPSTREAM = (
 
 
 def segments(board: Board) -> tuple[str, ...]:
-    """Return the segment each of the board's ports joins.
+    """Return the bridge segment name for each port of ``board``.
 
-    The segments follow the board's order (board-model D7).
-
-    The WAN port's segment is ``wan``, the LAN ports' are ``lan``,
-    ``lan2``, ...
+    The WAN port joins ``wan``; LAN ports join ``lan``, ``lan2``, etc.
     """
     lans = itertools.chain(("lan",), (f"lan{number}" for number in itertools.count(2)))
     return tuple("wan" if port.role == "wan" else next(lans) for port in board.ports)

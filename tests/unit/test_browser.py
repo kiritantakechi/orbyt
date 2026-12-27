@@ -1,94 +1,97 @@
-"""The pages of LuCI's menu, read from its JSON.
+"""Unit tests of LuCI menu leaf page extraction.
 
-(orbyt_tests.device.browser)
-
-A page is a leaf that is satisfied, titled and drawn; the menu's order
-decides, then the name.
+Renderable pages are satisfied, titled leaf nodes whose action draws a
+view, template or form, sorted by ``order`` and then entry name.
 """
+
+from typing import Any
 
 from orbyt_tests.device.browser import menu_pages
 
-# LuCI's admin/menu, cut down to the kinds of entries an image of
-# 2026-12-11 served: firstchild parents, a template, views, an entry
-# without a title (the menu's own JSON), one whose dependency fails, and
-# an action that draws nothing.
-MENU = {
-    "action": {"type": "firstchild"},
-    "children": {
-        "admin": {
-            "title": "Administration",
-            "order": 10,
-            "satisfied": True,
-            "action": {"type": "firstchild", "recurse": True},
-            "children": {
-                "system": {
-                    "title": "System",
-                    "order": 20,
-                    "action": {"type": "firstchild"},
-                    "children": {
-                        "reboot": {
-                            "title": "Reboot",
-                            "order": 90,
-                            "action": {"type": "view", "path": "system/reboot"},
-                        },
-                        "flash": {
-                            "title": "Backup / Flash Firmware",
-                            "order": 70,
-                            "action": {"type": "view", "path": "system/flash"},
-                        },
-                        "leds": {
-                            "title": "LED Configuration",
-                            "order": 60,
-                            "satisfied": False,
-                            "action": {"type": "view", "path": "system/leds"},
-                        },
-                        "crontab": {
-                            "title": "Scheduled Tasks",
-                            "order": 70,
-                            "action": {"type": "view", "path": "system/crontab"},
-                        },
-                    },
-                },
-                "status": {
-                    "title": "Status",
-                    "order": 10,
-                    "action": {"type": "firstchild"},
-                    "children": {
-                        "overview": {
-                            "title": "Overview",
-                            "order": 1,
-                            "action": {
-                                "type": "template",
-                                "path": "admin_status/index",
+# Representative LuCI admin/menu tree: firstchild containers, a
+# template, views, an untitled JSON endpoint, an unsatisfied entry, and
+# a non-rendering dispatcher function.
+MENU: frozendict[str, Any] = frozendict(
+    {
+        "action": {"type": "firstchild"},
+        "children": {
+            "admin": {
+                "title": "Administration",
+                "order": 10,
+                "satisfied": True,
+                "action": {"type": "firstchild", "recurse": True},
+                "children": {
+                    "system": {
+                        "title": "System",
+                        "order": 20,
+                        "action": {"type": "firstchild"},
+                        "children": {
+                            "reboot": {
+                                "title": "Reboot",
+                                "order": 90,
+                                "action": {"type": "view", "path": "system/reboot"},
                             },
-                        },
-                        "logs": {
-                            "title": "System Log",
-                            "order": 2,
-                            "satisfied": False,
-                            "children": {
-                                "syslog": {
-                                    "title": "System Log",
-                                    "action": {"type": "view"},
-                                }
+                            "flash": {
+                                "title": "Backup / Flash Firmware",
+                                "order": 70,
+                                "action": {"type": "view", "path": "system/flash"},
+                            },
+                            "leds": {
+                                "title": "LED Configuration",
+                                "order": 60,
+                                "satisfied": False,
+                                "action": {"type": "view", "path": "system/leds"},
+                            },
+                            "crontab": {
+                                "title": "Scheduled Tasks",
+                                "order": 70,
+                                "action": {"type": "view", "path": "system/crontab"},
                             },
                         },
                     },
-                },
-                "menu": {"action": {"type": "function", "module": "luci.dispatcher"}},
-                "logout": {
-                    "title": "Log out",
-                    "order": 999,
-                    "action": {"type": "function", "module": "luci.dispatcher"},
+                    "status": {
+                        "title": "Status",
+                        "order": 10,
+                        "action": {"type": "firstchild"},
+                        "children": {
+                            "overview": {
+                                "title": "Overview",
+                                "order": 1,
+                                "action": {
+                                    "type": "template",
+                                    "path": "admin_status/index",
+                                },
+                            },
+                            "logs": {
+                                "title": "System Log",
+                                "order": 2,
+                                "satisfied": False,
+                                "children": {
+                                    "syslog": {
+                                        "title": "System Log",
+                                        "action": {"type": "view"},
+                                    }
+                                },
+                            },
+                        },
+                    },
+                    "menu": {
+                        "action": {"type": "function", "module": "luci.dispatcher"}
+                    },
+                    "logout": {
+                        "title": "Log out",
+                        "order": 999,
+                        "action": {"type": "function", "module": "luci.dispatcher"},
+                    },
                 },
             },
         },
-    },
-}
+    }
+)
 
 
 def test_the_menu_s_pages_are_its_drawn_leaves_in_its_order() -> None:
-    assert menu_pages(MENU) == [
+    assert menu_pages(dict(MENU)) == [
         "admin/status/overview",
         "admin/system/crontab",
         "admin/system/flash",

@@ -1,4 +1,4 @@
-/* Buttons: pills by role (orbyt-theme D3). */
+/* Buttons: role-toned pill controls. */
 
 button,
 .btn,
@@ -7,10 +7,8 @@ button,
 	font: inherit;
 }
 
-/* A button is the secondary by default, an outline of the text at 26%, and so are
- * LuCI's edit, add, save, action and neutral buttons; the roles below set the
- * same six properties: the ink, the line and fill, and the line, fill and ink on
- * hover. */
+/* Default secondary outline button shared by edit, add, save, action, and
+ * neutral roles; specialized roles override the same six color tokens. */
 .btn,
 .cbi-button,
 .cbi-button-positive,
@@ -60,6 +58,12 @@ button,
 	text-decoration: none;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+	:is(.btn, .cbi-button):active:not(.disabled, [disabled]) {
+		transform: scale(.985);
+	}
+}
+
 .btn.active {
 	border-color: var(--accent);
 	background: var(--accent-soft);
@@ -105,13 +109,13 @@ button,
 	--btn-on-hover: var(--crit);
 }
 
-/* A confirmation that destroys something (the reset's "Erase") fills with the ink. */
+/* Filled destructive confirmation button (e.g., reset or disk erase). */
 .cbi-button-negative.important {
 	--on-color: var(--crit-ink);
 	--btn-line: var(--crit);
 	--btn-fill: var(--crit);
 	--btn-line-hover: var(--crit);
-	--btn-fill-hover: color-mix(in srgb, var(--crit) 85%, var(--ink));
+	--btn-fill-hover: color-mix(in oklab, var(--crit) 85%, var(--ink));
 	--btn-on-hover: var(--crit-ink);
 }
 
@@ -120,7 +124,7 @@ button,
 	--btn-line: var(--info);
 	--btn-fill: var(--info);
 	--btn-line-hover: var(--info);
-	--btn-fill-hover: color-mix(in srgb, var(--info) 85%, var(--ink));
+	--btn-fill-hover: color-mix(in oklab, var(--info) 85%, var(--ink));
 	--btn-on-hover: var(--accent-ink);
 }
 

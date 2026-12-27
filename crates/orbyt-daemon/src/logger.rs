@@ -1,4 +1,4 @@
-//! The one logger a daemon installs: one line per record, to the system log
+//! Process logger writing single-line records to OpenWrt's `logd` (`/dev/log`)
 //! or to standard error.
 
 use std::{
@@ -12,14 +12,13 @@ use log::{Level, LevelFilter, Log, Metadata, Record};
 
 use crate::flags::Logging;
 
-/// The socket syslog(3) writes to, which logd reads on OpenWrt.
+/// Unix domain datagram socket read by `logd` (`syslog(3)`).
 const SYSLOG_SOCKET: &str = "/dev/log";
 
-/// The syslog facility of a daemon (`LOG_DAEMON`), shifted into place.
+/// Syslog facility code for system daemons (`LOG_DAEMON`), pre-shifted.
 const FACILITY_DAEMON: u8 = 3 << 3;
 
-/// What a send fails with once the logd its socket was connected to is gone,
-/// as syslog(3) tells it.
+/// Socket error kinds indicating that `logd` restarted and rebound `/dev/log`.
 const GONE: [io::ErrorKind; 4] = [
     io::ErrorKind::ConnectionRefused,
     io::ErrorKind::ConnectionReset,
@@ -27,23 +26,23 @@ const GONE: [io::ErrorKind; 4] = [
     io::ErrorKind::BrokenPipe,
 ];
 
-/// Where a daemon's records go.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Output destination for log records.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Sink {
-    /// The system log, each record at its own priority, as `logread` shows
-    /// it. The init script asks for it.
+    /// System log socket (`/dev/log`) with RFC 3164 priority prefixes, used
+    /// under `procd` init scripts.
     Syslog,
-    /// Standard error, for a daemon run by hand or by a test.
+    /// Standard error stream, used for interactive CLI runs and tests.
     Stderr,
 }
 
-/// Why the logger could not be installed.
+/// Reason installing the process logger failed.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum InstallError {
-    /// The system log's socket refused the connection.
+    /// Connecting to `/dev/log` failed.
     #[error("cannot reach the system log at {SYSLOG_SOCKET}")]
     Syslog(#[source] io::Error),
-    /// Another logger was installed first.
+    /// A global `log` logger was already registered in this process.
     #[error("a logger is already installed")]
     Installed(#[source] log::SetLoggerError),
 }
@@ -51,16 +50,14 @@ pub(crate) enum InstallError {
 fn connect_syslog(path: &Path) -> io::Result<UnixDatagram> {
     let socket = UnixDatagram::unbound()?;
     socket.connect(path)?;
-    // A logd that falls behind drops this daemon's records rather than
-    // stopping the daemon.
+    // Non-blocking mode drops log records if logd stalls rather than blocking
+    // the daemon's event loop.
     socket.set_nonblocking(true)?;
     Ok(socket)
 }
 
-/// Sends `line` through `socket`, which was connected to the system log's
-/// socket at `path`. A logd that was restarted reads a new socket there: the
-/// record that finds the old one gone connects to the new one and is sent
-/// again, as syslog(3) does, so the daemon's later records are not lost.
+/// Sends `line` to `socket` connected to `path`, reconnecting once if `logd`
+/// restarted and replaced the socket file.
 fn send_syslog(socket: &UnixDatagram, path: &Path, line: &[u8]) -> io::Result<()> {
     socket
         .send(line)
@@ -80,7 +77,7 @@ enum Target {
     Stderr,
 }
 
-/// The process's logger.
+/// Global logger installed for the lifetime of the process.
 #[derive(Debug)]
 pub(crate) struct Logger {
     ident: &'static str,
@@ -90,14 +87,13 @@ pub(crate) struct Logger {
 }
 
 impl Logger {
-    /// Installs the process's logger: `ident` names the daemon in every
-    /// record, and `logging` says where records go and which are kept.
+    /// Installs the global logger for `ident` with `logging`.
     ///
     /// # Errors
     ///
-    /// [`InstallError::Syslog`] when the records go to the system log and
-    /// its socket cannot be reached; [`InstallError::Installed`] when this is
-    /// not the first logger of the process.
+    /// Returns [`InstallError::Syslog`] if `logging` selects syslog and
+    /// `/dev/log` cannot be connected, or [`InstallError::Installed`] if a
+    /// global logger is already set.
     pub(crate) fn install(ident: &'static str, logging: Logging) -> Result<(), InstallError> {
         let Logging { sink, level } = logging;
         let target = match sink {
@@ -127,8 +123,8 @@ impl Log for Logger {
         if !self.enabled(record.metadata()) {
             return;
         }
-        // A record the log cannot take is lost: there is nowhere left to
-        // report that, and the daemon must go on serving.
+        // Best effort: if the log sink is unavailable or full, there is no
+        // fallback channel and the daemon must keep serving.
         let _lost = match &self.target {
             Target::Syslog(socket) => send_syslog(
                 socket,
@@ -144,7 +140,7 @@ impl Log for Logger {
     fn flush(&self) {}
 }
 
-/// A record as syslog(3) sends it, without the timestamp logd adds.
+/// Formats a syslog datagram payload without a timestamp (`logd` timestamps on receipt).
 fn syslog_line(ident: &str, pid: u32, level: Level, message: &std::fmt::Arguments<'_>) -> String {
     format!(
         "<{}>{ident}[{pid}]: {message}",
@@ -152,7 +148,7 @@ fn syslog_line(ident: &str, pid: u32, level: Level, message: &std::fmt::Argument
     )
 }
 
-/// A record as a person reads it on a terminal: one line, written at once.
+/// Formats a single-line human-readable record for standard error.
 fn stderr_line(ident: &str, level: Level, message: &std::fmt::Arguments<'_>) -> String {
     format!(
         "{ident}: {}: {message}\n",
@@ -160,7 +156,7 @@ fn stderr_line(ident: &str, level: Level, message: &std::fmt::Arguments<'_>) -> 
     )
 }
 
-/// The syslog severity of a level: err, warning, info, debug.
+/// Maps `log::Level` to its RFC 5424 / `syslog(3)` severity code.
 fn severity(level: Level) -> u8 {
     match level {
         Level::Error => 3,
@@ -172,7 +168,34 @@ fn severity(level: Level) -> u8 {
 
 #[cfg(test)]
 mod tests {
+    use std::{
+        fs,
+        path::PathBuf,
+        sync::atomic::{AtomicU32, Ordering},
+    };
+
     use super::*;
+
+    struct TempSocket(PathBuf);
+
+    impl TempSocket {
+        fn new(label: &str) -> Self {
+            static NEXT: AtomicU32 = AtomicU32::new(0);
+            let id = NEXT.fetch_add(1, Ordering::Relaxed);
+            let path = std::env::temp_dir().join(format!(
+                "orbyt-daemon-logger-{label}-{}-{id}",
+                process::id()
+            ));
+            let _ = fs::remove_file(&path);
+            Self(path)
+        }
+    }
+
+    impl Drop for TempSocket {
+        fn drop(&mut self) {
+            let _ = fs::remove_file(&self.0);
+        }
+    }
 
     #[test]
     fn syslog_line_carries_the_priority_of_a_daemon() {
@@ -188,23 +211,21 @@ mod tests {
 
     #[test]
     fn a_record_after_logd_restarted_reaches_its_new_socket() {
-        let path = std::env::temp_dir().join(format!("orbyt-daemon-logger-{}", process::id()));
-        let logd = UnixDatagram::bind(&path).unwrap();
-        let socket = connect_syslog(&path).unwrap();
+        let path = TempSocket::new("restart");
+        let logd = UnixDatagram::bind(&path.0).unwrap();
+        let socket = connect_syslog(&path.0).unwrap();
         let mut record = [0; 16];
 
-        send_syslog(&socket, &path, b"before").unwrap();
+        send_syslog(&socket, &path.0, b"before").unwrap();
         let length = logd.recv(&mut record).unwrap();
         assert_eq!(record.get(..length), Some(b"before".as_slice()));
 
         drop(logd);
-        std::fs::remove_file(&path).unwrap();
-        let logd = UnixDatagram::bind(&path).unwrap();
+        fs::remove_file(&path.0).unwrap();
+        let logd = UnixDatagram::bind(&path.0).unwrap();
 
-        send_syslog(&socket, &path, b"after").unwrap();
+        send_syslog(&socket, &path.0, b"after").unwrap();
         let length = logd.recv(&mut record).unwrap();
         assert_eq!(record.get(..length), Some(b"after".as_slice()));
-
-        std::fs::remove_file(&path).unwrap();
     }
 }

@@ -1,79 +1,78 @@
 # services/cloudflare-tunnel Specification
 
 ## Purpose
-
-Defines the router's connector to a Cloudflare Tunnel: its dial out to Cloudflare's edge once a tunnel is configured and after the WAN dials in anew, its restart through an outage, the image starting with no tunnel, the secrecy of the tunnel's token, a changed configuration taking effect, the connector's log, and the tunnel in the web interface.
+Define outbound Cloudflare Tunnel (`cloudflared`) integration: outbound-only WAN connections recovering across PPPoE redials and prolonged DNS outages, disabled factory defaults, strict token confidentiality, unprivileged capability-free execution, live configuration reloads, bounded syslog logging, and LuCI management.
 
 ## Requirements
 
 ### Requirement: A tunnel dialed out once configured
-With a tunnel's token configured and the tunnel enabled, the router SHALL run Cloudflare's connector, which finds Cloudflare's edge by DNS and dials it outward from the WAN, and SHALL do so again once the WAN has dialed in anew. It SHALL offer no service to the internet for the tunnel. With the tunnel disabled again, the connector SHALL no longer run.
+When a tunnel token is configured and enabled, the router SHALL run `cloudflared` to resolve and dial Cloudflare's edge outbound over WAN—reconnecting from the updated public IP after PPPoE redials—without opening any inbound WAN ports. Disabling the tunnel and reloading SHALL terminate the connector process.
 
 #### Scenario: Dialed once configured
-- **WHEN** a tunnel's token is configured, the tunnel enabled, and the configuration reloaded
-- **THEN** the connector runs, Cloudflare's edge is dialed from the WAN's address at the address and port its DNS names, and the router accepts no connection from the internet that it refused before
+- **WHEN** a tunnel token is configured, enabled, and reloaded
+- **THEN** `cloudflared` starts, dials Cloudflare's DNS-resolved edge endpoint from the router's WAN IP, and opens zero new inbound WAN listeners
 
 #### Scenario: Dialed again after a redial
-- **WHEN** the WAN dials in anew and gets another address while the tunnel is enabled
-- **THEN** Cloudflare's edge is dialed from the new address
+- **WHEN** WAN PPPoE redials onto a new public IPv4 address while the tunnel is enabled
+- **THEN** `cloudflared` re-establishes its outbound tunnel session from the new WAN IP
 
 #### Scenario: Disabled again
-- **WHEN** the tunnel is disabled and the configuration reloaded
-- **THEN** the connector no longer runs
+- **WHEN** an active tunnel is disabled in configuration and reloaded
+- **THEN** the `cloudflared` connector stops completely
 
 ### Requirement: The connector kept started through an outage
-While the tunnel is enabled and the names of Cloudflare's edge cannot be resolved, for however long, the router SHALL keep starting the connector, so that the edge is dialed once they can be again, without a restart by hand.
+While the tunnel is enabled, `procd` SHALL continue supervising and retrying `cloudflared` indefinitely across arbitrarily long WAN or DNS outages so the tunnel reconnects automatically once Cloudflare edge hostnames become resolvable again without manual intervention.
 
 #### Scenario: Dialed after its names could not be resolved
-- **WHEN** the names of Cloudflare's edge cannot be resolved for longer than a service that keeps ending is restarted by default, and then can be again
-- **THEN** Cloudflare's edge is dialed, with no restart by hand
+- **WHEN** Cloudflare edge DNS names remain unresolvable past `procd`'s default crash-giveup window and subsequently recover
+- **THEN** `cloudflared` reconnects to Cloudflare's edge automatically without a manual service restart
 
 ### Requirement: No tunnel until configured
-The image SHALL start with no tunnel: the connector SHALL NOT run and the router SHALL ask Cloudflare's edge for nothing until a tunnel is configured and enabled.
+Firmware images SHALL ship with Cloudflare Tunnel disabled and unconfigured: `cloudflared` MUST NOT start or send network traffic until an administrator configures a token and enables the service.
 
 #### Scenario: A fresh install
-- **WHEN** a freshly installed router has booted and dialed in
-- **THEN** its tunnel configuration is off and holds no token, no connector runs, and Cloudflare's edge has been dialed by no one
+- **WHEN** a freshly flashed router boots with WAN connected
+- **THEN** tunnel configuration is disabled with no token, no `cloudflared` process runs, and zero connections target Cloudflare's edge
 
 ### Requirement: The tunnel token kept secret
-The image SHALL carry no tunnel token. On the router every file that holds the token SHALL be readable by root alone, and the token MUST NOT appear in any process's arguments or in a log, with the connector's logging at its most detailed.
+Firmware images MUST NOT include any tunnel token. On a configured router, every file containing the tunnel token SHALL be readable strictly by `root`, and the token MUST NOT appear in process command-line arguments (`argv`), syslog, or any log file even at maximum connector log verbosity.
 
 #### Scenario: Readable by root alone
-- **WHEN** a tunnel has been configured with its token and the connector runs
-- **THEN** every file on the router that holds the token is root's and readable by root alone
+- **WHEN** a tunnel token is configured and `cloudflared` is running
+- **THEN** every file containing the token is owned and readable solely by `root`
 
 #### Scenario: No process's arguments
-- **WHEN** the connector runs with its token
-- **THEN** no process has the token among its arguments, and the connector holds it
+- **WHEN** `cloudflared` runs authenticated with its tunnel token
+- **THEN** zero running processes expose the tunnel token in `argv`
 
 #### Scenario: Not in the logs
-- **WHEN** the connector has started with its logging at the most detailed level
-- **THEN** neither the system log nor any file under the router's log directory holds the token
+- **WHEN** `cloudflared` starts at its most verbose debug log level
+- **THEN** neither syslog nor any file under `/var/log` contains the tunnel token
 
 ### Requirement: The connector without privileges
-The router SHALL run the connector as a user and group of its own, not root's, with no capability in any of its sets, and SHALL keep it from gaining a privilege through a program it runs (no_new_privs).
+`cloudflared` SHALL run under a dedicated non-root user and group holding zero Linux capabilities across effective, permitted, and bounding sets, with `no_new_privs` enabled to block privilege escalation.
 
 #### Scenario: The connector's user
-- **WHEN** the connector runs with its token
-- **THEN** its process runs as the connector's own user, which is not root, holds no capability, effective, permitted or bounding, and has no_new_privs set
+- **WHEN** `/proc/<pid>/status` of a running `cloudflared` connector is inspected
+- **THEN** it runs under its dedicated non-root UID/GID with empty effective, permitted, and bounding capability masks and `NoNewPrivs` set to `1`
 
 ### Requirement: A changed configuration takes effect
-A change to the tunnel's configuration SHALL take effect once the configuration is reloaded, without a restart by hand: a connector that runs with another token SHALL be replaced by one that runs with the new one.
+Reloading tunnel configuration SHALL apply updates immediately without requiring a manual stop/start: changing the tunnel token while running SHALL terminate the old connector instance and launch a new instance authenticating with the updated token.
 
 #### Scenario: A new token
-- **WHEN** the tunnel's token is changed while the connector runs, and the configuration reloaded
-- **THEN** the connector that ran is gone and one runs with the new token
+- **WHEN** the configured tunnel token is replaced and the service reloads
+- **THEN** the previous `cloudflared` PID exits and a new `cloudflared` process connects using the updated token
 
 ### Requirement: The connector's log in the system log
-The connector SHALL log to the system log, which is bounded, and as the image configures it SHALL write no log file of its own: nothing the connector writes while it runs SHALL grow without bound in the router's memory.
+Under default firmware configuration, `cloudflared` SHALL emit logs strictly to the bounded system log (`syslog`) and write zero standalone log files so long-running operation cannot exhaust router RAM or `/var/log`.
 
 #### Scenario: Logged to the system log
-- **WHEN** the connector has started and dialed Cloudflare's edge
-- **THEN** the system log holds the connector's lines, and the router's log directory holds no file of the connector's
+- **WHEN** `cloudflared` starts and connects to Cloudflare's edge
+- **THEN** connector log entries appear in `logread` and zero `cloudflared` files exist under `/var/log`
 
 ### Requirement: The tunnel in the web interface
-The web interface SHALL offer a page for the tunnel, in Simplified Chinese when that is the interface's language, with the tunnel's configuration and the connector's log as the system log holds it.
+LuCI SHALL provide a localized Cloudflare Tunnel page (including Simplified Chinese translations) exposing tunnel settings alongside live connector log entries read from syslog.
 
 #### Scenario: The page and its log
-- **WHEN** a logged-in administrator opens the tunnel's pages while the connector runs
-- **THEN** the pages are there, and the log page's source gives the connector's lines of the system log
+- **WHEN** an authenticated administrator opens the LuCI Cloudflare Tunnel config and log views while `cloudflared` is running
+- **THEN** both views render cleanly and the log tab displays `cloudflared`'s syslog output

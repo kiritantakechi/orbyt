@@ -1,97 +1,97 @@
 # firmware/boot-rollback Specification
 
 ## Purpose
-Decides which slot each boot uses; falls back to the other slot automatically when a new system boots repeatedly without being confirmed; and turns kernel hangs, oopses and panics into reboots that can be counted.
+Control bootloader slot selection, count unconfirmed trial boots toward automatic fallback to the previous slot, and convert kernel hangs, oopses, and panics into counted hardware resets.
 
 ## Requirements
 
 ### Requirement: Slot selection from a persistent variable
-The bootloader SHALL boot the slot named by the persistently stored `boot_slot` variable. When this variable is missing or has an invalid value, the bootloader SHALL boot slot A. The current slot SHALL be passed to Linux on the kernel command line. The stored environment SHALL be kept in two copies, each write replacing the older one, so that a write cut short leaves the previous state in effect.
+U-Boot SHALL boot the slot designated by `boot_slot` in its persistent environment, defaulting to slot A whenever `boot_slot` is absent or invalid, and SHALL pass the active slot identifier on the Linux kernel command line. The persistent environment SHALL use two redundant copies on disk, alternating updates so an interrupted write leaves the prior valid copy intact.
 
 #### Scenario: Select slot B
-- **WHEN** the device boots with `boot_slot` set to `b`
-- **THEN** the root filesystem comes from root-B, and the kernel command line identifies the current slot as b
+- **WHEN** the router boots with `boot_slot` set to `b`
+- **THEN** Linux mounts `root-B` as its root filesystem and receives `b` as the active slot on the kernel command line
 
 #### Scenario: Persistent variable missing or corrupted
-- **WHEN** the persistent environment has no `boot_slot`, or both copies of the environment are corrupted
-- **THEN** the system boots from slot A
+- **WHEN** `boot_slot` is unset or both redundant copies of the U-Boot environment fail CRC verification
+- **THEN** U-Boot falls back to booting slot A
 
 #### Scenario: Environment write cut short
-- **WHEN** a slot is on trial, and the copy that a later write of the environment went to is corrupted, as a reset in the middle of that write leaves it
-- **THEN** the bootloader boots by the other copy: the trial slot again, with `bootcount` counting on
+- **WHEN** a slot is in trial mode and a power reset corrupts the environment copy targeted by an in-flight write
+- **THEN** U-Boot loads the intact redundant copy, continues booting the trial slot, and preserves the advancing `bootcount`
 
 ### Requirement: Persistent environment cannot override boot logic
-Only the runtime variables `boot_slot`, `bootcount`, and `upgrade_available` SHALL be read from the persistent environment. The slot selection and rollback logic MUST come from the bootloader itself and cannot be replaced by same-named variables in the persistent environment.
+U-Boot SHALL import strictly the three state variables `boot_slot`, `bootcount`, and `upgrade_available` from persistent storage. Slot-selection and rollback commands MUST execute from U-Boot's compiled-in environment so persisted variables with command names cannot hijack boot flow.
 
 #### Scenario: Custom boot command in persistent environment
-- **WHEN** someone writes a custom boot command into the persistent environment and reboots
-- **THEN** the bootloader still uses its own built-in slot selection logic
+- **WHEN** an arbitrary `bootcmd` or slot-selection script is injected into the persistent U-Boot environment on disk and the device reboots
+- **THEN** U-Boot ignores the injected script and executes its compiled-in slot-selection logic
 
 ### Requirement: Trial boot counting and automatic rollback
-When `upgrade_available` is 1, every boot SHALL increment `bootcount`. When `bootcount` exceeds 3, the bootloader SHALL switch `boot_slot` to the other slot, clear `upgrade_available` and `bootcount`, and then boot that slot. When `upgrade_available` is 0, the bootloader MUST NOT increment `bootcount` and MUST NOT write to the boot disk for counting.
+While `upgrade_available` equals `1`, each boot SHALL increment `bootcount`; once `bootcount` exceeds `3`, U-Boot SHALL flip `boot_slot` to the alternate slot, reset `upgrade_available` and `bootcount` to `0`, and boot that fallback slot. While `upgrade_available` equals `0`, U-Boot MUST neither increment `bootcount` nor write to boot storage during normal startup.
 
 #### Scenario: New slot fails repeatedly
-- **WHEN** the new slot is in the trial boot state and three consecutive boots go unconfirmed
-- **THEN** on the fourth boot the bootloader switches back to the original slot, and `upgrade_available` is cleared to 0
+- **WHEN** a newly upgraded slot enters trial mode and three consecutive boots fail to confirm
+- **THEN** on the fourth boot U-Boot switches `boot_slot` back to the prior slot and clears `upgrade_available` to `0`
 
 #### Scenario: No counting during normal operation
-- **WHEN** the device reboots with `upgrade_available` at 0
-- **THEN** `bootcount` stays the same, and the bootloader does not write the environment
+- **WHEN** the router reboots normally with `upgrade_available` set to `0`
+- **THEN** `bootcount` remains unchanged and U-Boot performs zero environment writes to the boot disk
 
 #### Scenario: Current slot fails to load
-- **WHEN** the current slot's kernel cannot be loaded
-- **THEN** the bootloader tries the other slot within the same power cycle; if both slots fail, it stops in the bootloader instead of looping forever
+- **WHEN** the selected slot's kernel FIT image fails to load or verify
+- **THEN** U-Boot immediately attempts the alternate slot within the same boot cycle, halting at the bootloader if both slots fail rather than reboot-looping indefinitely
 
 ### Requirement: Hangs and panics reset the device
-The hardware watchdog SHALL start before the kernel begins running and stay active until userspace takes over: the bootloader SHALL start it with a 60-second timeout, and the kernel SHALL keep a running watchdog fed for at most 90 seconds until userspace opens it. Once userspace feeds the watchdog, a hang that stops the feeding SHALL reset the device. After a kernel panic, the device SHALL reboot automatically within 10 seconds. Every such reboot during a trial boot SHALL count toward rollback.
+U-Boot SHALL arm the hardware watchdog with a 60-second timeout before jumping to Linux, and the built-in kernel driver SHALL service that running watchdog for at most 90 seconds (`watchdog.open_timeout=90`) until userspace opens `/dev/watchdog`. Thereafter, any userspace hang halting watchdog pings SHALL trigger a hardware reset, and any kernel panic SHALL trigger an automatic reboot within 10 seconds—each counting toward trial-boot rollback.
 
 #### Scenario: Kernel panic
-- **WHEN** a kernel panic occurs while the system is running
-- **THEN** the device reboots within 10 seconds, and `bootcount` is incremented if it was in the trial boot state
+- **WHEN** a kernel panic occurs on a running router
+- **THEN** the router reboots automatically within 10 seconds and increments `bootcount` if booting in trial mode
 
 #### Scenario: Userspace stops feeding the watchdog
-- **WHEN** the process that feeds the watchdog stops feeding it during a trial boot
-- **THEN** the device resets after the watchdog times out, and `bootcount` is incremented
+- **WHEN** `procd` stops servicing the hardware watchdog during a trial boot
+- **THEN** the hardware watchdog resets the SoC upon timeout and U-Boot increments `bootcount`
 
 #### Scenario: Watchdog armed before the kernel
-- **WHEN** the configuration of the shipped bootloader and kernel is inspected
-- **THEN** the bootloader starts the DesignWare watchdog with a 60-second timeout, the kernel has the DesignWare driver built in and keeps a watchdog that is already running fed, and the kernel command line limits that to 90 seconds (`watchdog.open_timeout=90`)
+- **WHEN** shipped U-Boot and kernel configurations are inspected
+- **THEN** U-Boot enables the DesignWare watchdog at 60 seconds, Linux builds in the DesignWare driver with early keepalive enabled, and the kernel command line sets `watchdog.open_timeout=90`
 
 ### Requirement: An oops restarts the device
-Once the system has set its kernel parameters at boot, a kernel oops SHALL be a kernel panic, so that the device reboots instead of running on without the task that the oops ended and with the locks it held. An oops before that, which a driver may survive as it probes, MUST NOT keep a board from booting.
+Once userspace `sysctl` initialization completes during boot, `kernel.panic_on_oops` SHALL be enabled so any runtime kernel oops immediately triggers a kernel panic and clean reboot rather than leaving the kernel running with dead tasks or held locks. Earlier driver-probe warnings or recoverable early-boot oopses prior to `sysctl` setup MUST NOT block booting.
 
 #### Scenario: Kernel parameters of a running system
-- **WHEN** the system has booted
-- **THEN** the kernel panics on an oops, and reboots within 10 seconds of a panic
+- **WHEN** a booted router's live `sysctl` parameters are inspected
+- **THEN** `kernel.panic_on_oops` is enabled and panic auto-reboot is set to at most 10 seconds
 
 ### Requirement: A deadline for every trial boot
-A trial boot that the health check has not decided by its deadline, a configured time counted from the kernel's start on a clock that setting the time of day does not move, SHALL reboot, whatever the boot is still waiting for: no boot script, however long it runs, may hold the deadline off. Every such reboot SHALL count toward rollback.
+Every trial boot SHALL enforce a configurable monotonic-clock deadline measured from kernel start (immune to wall-clock adjustments). If `orbyt-health` has not confirmed the slot before that deadline expires—even if an earlier init script hangs indefinitely—the trial watchdog SHALL log a console message and force an immediate reboot counted toward rollback.
 
 #### Scenario: A boot script hangs during a trial boot
-- **WHEN** a boot script that runs before the health check never returns, on every boot of a trial slot
-- **THEN** each of those boots reboots at the trial deadline, saying so on the console, and after three of them the bootloader switches back to the original slot
+- **WHEN** an init script ordered ahead of the health check blocks forever across consecutive boots of a trial slot
+- **THEN** each boot logs a deadline timeout and reboots when the monotonic deadline expires, rolling back to the previous slot after three failed trial boots
 
 ### Requirement: Same slot logic on the device and in the emulator
-Every board's bootloader and the emulator's SHALL be built from one U-Boot source, with the same slot selection and rollback logic. They SHALL differ only in three board constants: the boot disk's MMC device number, the console arguments, and the command that starts the kernel in a slot's FIT. Every board's bootloader SHALL keep the two copies of its environment on its boot disk, at the same two offsets, and its device tree SHALL number that disk's controller as the MMC device of its constants.
+All target boards and the QEMU emulator SHALL build U-Boot from one shared upstream source and common A/B slot script, differing solely in three board constants: boot-disk MMC controller index, serial console arguments, and FIT kernel boot command. Every board SHALL store both redundant environment copies at identical byte offsets on its boot MMC device, with its U-Boot device tree aliasing the boot controller to that MMC index.
 
 #### Scenario: Compare the two bootloaders
-- **WHEN** the built-in environments of a board's shipped bootloader and of the emulator's bootloader are compared
+- **WHEN** the compiled-in U-Boot environment of a physical board is compared against the QEMU bootloader's environment
 - **THEN**:
-  - they are identical apart from the three board constants;
-  - the board's bootloader keeps the copies of its environment at the shared offsets of the MMC device its constants name;
-  - its device tree names the boot disk's controller as that MMC device
+  - all slot-selection and rollback scripts match identically outside the three board constants;
+  - redundant environment offsets match the shared layout on the board's configured MMC index;
+  - the board's U-Boot device tree aliases its boot storage controller to that exact MMC index
 
 ### Requirement: The system writes the environment where the bootloader reads it
-The bootloader SHALL pass the size and offset of each copy of its environment to Linux on the kernel command line. The system SHALL read and write the environment at those places only, in the layout their number implies, and SHALL be able to do so on every boot before its first boot script starts, whether or not an upgrade kept the configuration. A system started by a bootloader that names no places MUST NOT write the environment, and an upgrade MUST refuse to start before it writes anything.
+U-Boot SHALL pass the byte offset and size of each redundant environment copy on the kernel command line. Userspace SHALL configure environment access strictly from those command-line coordinates during early boot—before the first `init.d` script runs and regardless of whether config was preserved. If the kernel command line lacks environment coordinates, userspace MUST NOT write the environment and `sysupgrade` MUST refuse before writing any slot.
 
 #### Scenario: The environment where the bootloader names it
-- **WHEN** the system boots and its access to the environment is configured
-- **THEN** it reads and writes the copies at the sizes and offsets on the kernel command line, and nowhere else
+- **WHEN** Linux finishes early boot initialization
+- **THEN** userspace reads and writes U-Boot environment copies exclusively at the exact offsets and sizes supplied on the kernel command line
 
 #### Scenario: A bootloader that names no environment
-- **WHEN** the bootloader that started the system named no places for its environment, and an upgrade is started
-- **THEN** the upgrade refuses before writing a slot, and says why
+- **WHEN** Linux boots without U-Boot environment coordinates on its command line and an upgrade is invoked
+- **THEN** `sysupgrade` aborts before modifying either slot and explains that the U-Boot environment location is unknown
 
 #### Scenario: The environment at the first boot script
-- **WHEN** a slot boots for the first time after an upgrade that kept no configuration
-- **THEN** its first boot script reads the environment, and finds the slot on trial
+- **WHEN** a freshly flashed slot boots for the first time without preserved configuration
+- **THEN** the very first `init.d` boot script can already query the U-Boot environment and detect trial-boot mode

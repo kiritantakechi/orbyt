@@ -1,6 +1,5 @@
-// Temperatures of the hwmon devices, named as node_exporter names them
-// (r4s-services D8). On every board, rockchip-thermal registers the SoC's thermal
-// zones there; a system without sensors has no series, which is no failure.
+// Hardware thermal sensor metrics from /sys/class/hwmon under standard
+// node_exporter metric names. A host without registered sensors emits no series.
 const ROOT = '/sys/class/hwmon/';
 let chips = fs.lsdir(ROOT);
 
@@ -14,10 +13,12 @@ let m_max = gauge('node_hwmon_temp_max_celsius');
 
 for (let chip in chips) {
 	let dir = ROOT + chip + '/';
+	let chip_name = oneline(dir + 'name');
 
-	m_chip({ chip, chip_name: oneline(dir + 'name') }, 1);
+	if (chip_name != null)
+		m_chip({ chip, chip_name }, 1);
 
-	for (let input in fs.lsdir(dir, 'temp*_input')) {
+	for (let input in (fs.lsdir(dir, 'temp*_input') ?? [])) {
 		let sensor = substr(input, 0, -6);
 
 		let temp = oneline(dir + input);

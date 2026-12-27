@@ -5,52 +5,42 @@ CONFIG_GCC_USE_VERSION_15=y
 CONFIG_USE_LTO=y
 CONFIG_USE_GC_SECTIONS=y
 CONFIG_USE_MOLD=y
-# Target packages bind the calls their shared libraries make to their own
-# exported functions at build time (-fno-semantic-interposition, openwrt patch
-# 0060), as GCC does in a program; the toolchain's libraries keep them
-# replaceable (package-tuning D2).
+# Bind intra-library calls to exported functions at build time
+# (-fno-semantic-interposition) for target packages, while keeping toolchain
+# libraries interposable.
 CONFIG_USE_NO_SEMANTIC_INTERPOSITION=y
-# Every package hardened as far as OpenWrt's options go (hardening-baseline
-# D2): the strong stack protector, position-independent executables, and
-# _FORTIFY_SOURCE=3 through fortify-headers 3 (openwrt patches 0066 and 0068),
-# which also checks buffers sized at run time. Full RELRO and RELR are upstream's
-# defaults. A package opts out by its own Makefile (PKG_SSP, PKG_ASLR_PIE,
-# PKG_FORTIFY_SOURCE), as upstream allows.
+# Full user-space hardening: strong stack protector, PIE across all executables,
+# and _FORTIFY_SOURCE=3 via fortify-headers 3 (including dynamic buffer bounds).
+# Full RELRO and RELR are enabled by default; individual packages can opt out in
+# their Makefiles (PKG_SSP, PKG_ASLR_PIE, PKG_FORTIFY_SOURCE).
 CONFIG_PKG_CC_STACKPROTECTOR_STRONG=y
 CONFIG_PKG_ASLR_PIE_ALL=y
 CONFIG_PKG_FORTIFY_SOURCE_3=y
-# Target packages build at -O3 (docs/optimization.md). TARGET_CFLAGS is
-# TARGET_OPTIMIZATION, then EXTRA_OPTIMIZATION (rules.mk), so the -O3 here wins
-# over the target's default -Os. Each board's seed puts its big.LITTLE -mcpu
-# after it; the toolchain every board shares is built without one (board-model
-# D2). Never -Ofast or -ffast-math: ucode's numbers and the shaping arithmetic
-# of qosify and cake rely on IEEE semantics (toolchain-o3 D2).
+# Build target packages at -O3 (docs/optimization.md). TARGET_CFLAGS places
+# EXTRA_OPTIMIZATION after TARGET_OPTIMIZATION (rules.mk), overriding the
+# target's default -Os. Each board's seed appends its big.LITTLE -mcpu flag; the
+# shared toolchain is built without one. Never enable -Ofast or -ffast-math:
+# ucode, qosify, and CAKE rely on strict IEEE floating-point semantics.
 CONFIG_EXTRA_OPTIMIZATION="-fno-caller-saves -fno-plt -O3"
-# The target's default, plus the UB-indicative warnings that packages without
-# -Wall would miss, and -Wshift-negative-value, which not even -Wall enables
-# (docs/undefined-behavior.md). This variable reaches the
-# target packages only, never the kernel. TARGET_OPTIONS makes it settable; on
-# aarch64 that menu holds nothing else.
+# Target base flags plus UB-indicative diagnostics for packages compiled without
+# -Wall, including -Wshift-negative-value (docs/undefined-behavior.md). Reaches
+# target packages only, never the kernel.
 CONFIG_TARGET_OPTIONS=y
 CONFIG_TARGET_OPTIMIZATION="-Os -pipe -mcpu=generic -Warray-bounds -Wuninitialized -Wmaybe-uninitialized -Wstrict-aliasing -Wuse-after-free -Wdangling-pointer -Wshift-negative-value"
-# The kernel and its modules stay at -O2, which is all upstream Linux supports:
-# KCFLAGS are EXTRA_OPTIMIZATION without -fno-plt, then KERNEL_CFLAGS
-# (include/kernel.mk), so this -O2 comes last and wins.
+# Keep the kernel and out-of-tree modules at -O2, the highest level upstream
+# Linux supports: KCFLAGS appends KERNEL_CFLAGS after EXTRA_OPTIMIZATION
+# (minus -fno-plt), so -O2 wins.
 CONFIG_KERNEL_CFLAGS="-O2"
-# BPF objects are compiled with the clang pinned by flake.nix instead of
+# Compile BPF objects with the host clang pinned by flake.nix instead of
 # building llvm-bpf.
 CONFIG_BPF_TOOLCHAIN_HOST=y
-# Host Go (for podman and tailscale) builds with the Go that flake.nix pins,
-# rather than with a downloaded bootstrap, which OpenWrt does not offer for
-# arm64 hosts.
+# Bootstrap host Go (for podman and tailscale) from the Go toolchain pinned by
+# flake.nix rather than downloading a prebuilt bootstrap archive.
 CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT="/usr/share/go"
 # CONFIG_GOLANG_BUILD_BOOTSTRAP is not set
-# Rust: rust-lang.org's rustc and cargo, OpenWrt's default, and the standard
-# library built for each board (upstream-rust D1). A panic unwinds, as Rust
-# programs expect (openwrt patch 0075): honk catches one at a connection's edge.
-# Each program links the parts of the library it uses, without the unstable LTO
-# of a shared one (upstream-rust D2). Nothing here needs bindgen, cbindgen or
-# corrosion, which OpenWrt builds by default.
+# Rust toolchain: build std per board with unwinding panics (required by honk's
+# connection boundary guards) and static stdlib linking. Disable unused host
+# Rust helpers (bindgen, cbindgen, corrosion) and cache builds via sccache.
 CONFIG_RUST_TOOLCHAINOPTS=y
 # CONFIG_RUST_PANIC_IMMEDIATE_ABORT is not set
 CONFIG_RUST_PANIC_UNWIND=y
@@ -58,6 +48,4 @@ CONFIG_RUST_PANIC_UNWIND=y
 # CONFIG_BUILD_BINDGEN is not set
 # CONFIG_USE_CBINDGEN is not set
 # CONFIG_USE_CORROSION is not set
-# Rust packages compile through sccache, the Rust counterpart of ccache, whose
-# cache lives beside the tree with ccache's and Go's (build-acceleration D6).
 CONFIG_RUST_SCCACHE=y

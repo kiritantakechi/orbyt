@@ -1,29 +1,26 @@
-"""The emulated ISP between the router's WAN and the emulated internet.
+"""Emulated PPPoE ISP between the router WAN and the emulated internet.
 
-(r4s-ebpf-datapath D11)
+The ``isp`` namespace acts as the BRAS. ``rp-pppoe``'s ``pppoe-server``
+runs in user-space PTY mode (requiring only ``ppp_generic`` and
+``ppp_async`` on the host, never ``pppoe.ko``) and assigns each session
+the next IPv4 address from its pool so every redial receives a distinct
+address. ``pppd`` invokes four hook scripts (``isp-*.sh`` beside this
+module) per session:
 
-The ``isp`` namespace is the BRAS. rp-pppoe's pppoe-server runs in user
-mode (a pty per session, so the host needs only ppp_generic and
-ppp_async, never pppoe.ko) and hands each session the next address of
-its pool: every redial gets a new address. pppd runs four scripts per
-session, the isp-*.sh files beside this module:
+- ``ip-up`` and ``ip-down`` maintain a session registry with one file
+  per ``pppd`` PID recording the PPP interface and assigned peer IP;
+- ``ipv6-up`` starts ``radvd`` (WAN SLAAC prefix) and ``kea-dhcp6``
+  (DHCPv6-PD delegated prefix), and ``ipv6-down`` stops both. IPv6
+  prefixes stay fixed across redials while IPv4 addresses rotate.
 
-- ``ip-up`` and ``ip-down`` keep a registry for the tests, one file per
-  session (named after its pppd) with its PPP interface and the address
-  the peer got;
-- ``ipv6-up`` gives the session the WAN prefix for SLAAC (radvd) and a
-  delegated prefix (kea-dhcp6), and ``ipv6-down`` stops both. The
-  prefixes stay the same across redials, so only the IPv4 address moves.
+Session state is keyed by ``pppd`` PID rather than interface name
+because a redial can reuse an interface name while the prior session is
+still tearing down.
 
-Everything is keyed by the session's pppd, never by its interface: a
-redial may get the same interface name while the previous session is
-still going down.
-
-pppd reads its options and secrets from fixed paths under /etc/ppp, and
-looks up root's home for ``~/.ppprc``; the sandbox mounts what
-``configure`` writes there (``orbyt_tests.sandbox.net``). The server
-options name the scripts, so that a pppd dialing from a test runs none
-of them.
+``configure`` populates ``/etc/ppp`` and session environment settings,
+which ``orbyt_tests.sandbox.net`` bind-mounts into the sandbox. Hook
+scripts are configured only in ``pppoe-server-options`` so test-side
+``pppd`` clients do not trigger them.
 """
 
 import ipaddress

@@ -1,6 +1,5 @@
-//! A client of ubusd, written from ubus's and libubox's sources rather than
-//! linked to libubus: the blob and blobmsg formats, the messages, and the
-//! connection.
+//! Pure-Rust `ubusd` wire client implementing `libubox`'s `blob` and `blobmsg`
+//! binary encodings and the `ubus` Unix-socket protocol.
 
 mod blob;
 mod blobmsg;
@@ -13,32 +12,31 @@ pub(crate) use self::{
     message::{Incoming, Invocation, Method, Status, add_object, remove_object},
 };
 
-/// Why bytes are not a well-formed message, or a message cannot be written.
+/// Wire-format encoding or decoding error for `ubus`, `blob`, or `blobmsg` packets.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub(crate) enum FormatError {
-    /// The bytes end inside a header or a value.
+    /// Buffer ended mid-header or mid-value.
     #[error("the message ends inside a header or a value")]
     Truncated,
-    /// A length is shorter than its header or longer than what holds it, or
-    /// a message is longer than ubusd takes.
+    /// Attribute or packet length is invalid or exceeds `UBUS_MAX_MSGLEN`.
     #[error("length {0} does not fit")]
     Length(usize),
-    /// An argument has no name.
+    /// Table or array entry lacked the extended `blobmsg` header flag.
     #[error("an argument is not blobmsg")]
     NotBlobmsg,
-    /// A name or a string is not UTF-8.
+    /// Field name or string value contained invalid UTF-8.
     #[error("a string is not UTF-8")]
     Utf8,
-    /// Tables and arrays nest deeper than is read.
+    /// Nested tables or arrays exceeded the maximum recursion depth.
     #[error("arguments nest too deep")]
     TooDeep,
-    /// A blobmsg type libubox does not define.
+    /// Unrecognized `blobmsg` type tag.
     #[error("unknown blobmsg type {0}")]
     UnknownType(u8),
-    /// A protocol version other than ubus's 0.
+    /// `ubus` wire header version other than `0`.
     #[error("unknown protocol version {0}")]
     Version(u8),
-    /// An attribute the message needs is missing or too short.
+    /// Required `ubus` message attribute omitted or shorter than its fixed width.
     #[error("attribute {0} is missing")]
     Missing(u8),
 }

@@ -18,6 +18,7 @@ import functools
 import json
 import threading
 import time
+from dataclasses import dataclass
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
@@ -35,12 +36,15 @@ if TYPE_CHECKING:
 
 PORT = 443
 CHUNK = 1 << 16
-# How long a subscription's answer takes, in seconds: a provider is far
-# away, and its answer never there at once.
+# Simulated upstream latency on subscription responses.
 PROVIDER_DELAY = 0.1
-# Each request is a thread of its own: two downloads that end at once
-# append to a record one after the other.
-_RECORDING = threading.Lock()
+
+
+@dataclass(frozen=True, slots=True)
+class _Store:
+    root: Path
+    base: str
+    lock: threading.Lock
 
 
 def _releases(directory: Path, base: str) -> list[JSONObject]:
@@ -81,20 +85,15 @@ class _Handler(BaseHTTPRequestHandler):
         client_address: tuple[str, int],
         server: socketserver.BaseServer,
         *,
-        root: Path,
-        base: str,
+        store: _Store,
     ) -> None:
-        """Answer ``request`` from the store under ``root``.
-
-        The store's URLs start with ``base``.
-        """
-        self.root = root
-        self.base = base
+        """Serve ``request`` against ``store``."""
+        self.store = store
         super().__init__(request, client_address, server)
 
     @override
     def log_message(self, format: str, *args: object) -> None:
-        """Keep the test output free of access logs."""
+        """Suppress HTTP access logs in test output."""
 
     def _json(self, value: object) -> None:
         body = json.dumps(value).encode()
@@ -106,11 +105,13 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _listed(self, owner: str, name: str) -> list[JSONObject]:
         return _releases(
-            self.root / owner / name, f"{self.base}/{owner}/{name}/releases"
+            self.store.root / owner / name,
+            f"{self.store.base}/{owner}/{name}/releases",
         )
 
     def do_GET(self) -> None:
-        """Answer the API's requests and the downloads."""
+        """Handle Releases API queries, downloads, and subscriptions."""
+        root = self.store.root
         path = self.path.split("?", 1)[0].strip("/").split("/")
         match path:
             case ["repos", owner, name, "releases"]:
@@ -122,27 +123,29 @@ class _Handler(BaseHTTPRequestHandler):
                 else:
                     self.send_error(HTTPStatus.NOT_FOUND)
             case [owner, name, "releases", "download", tag, asset] if (
-                self.root / owner / name / tag / asset
+                root / owner / name / tag / asset
             ).is_file():
-                release = self.root / owner / name / tag
+                release = root / owner / name / tag
                 self._download(release / asset, release / CUT)
-            case ["subscriptions", name] if (
-                self.root / SUBSCRIPTIONS / name
-            ).is_file():
-                self._subscription(self.root / SUBSCRIPTIONS / name)
+            case ["subscriptions", name]:
+                self._subscription(root / SUBSCRIPTIONS / name)
             case _:
                 self.send_error(HTTPStatus.NOT_FOUND)
 
     def _subscription(self, file: Path) -> None:
-        """Answer with a subscription, recording whom from."""
+        """Serve subscription ``file`` and record the client address."""
+        try:
+            body = file.read_bytes()
+        except FileNotFoundError:
+            self.send_error(HTTPStatus.NOT_FOUND)
+            return
         with (
-            _RECORDING,
+            self.store.lock,
             file.with_name(f"{file.name}{FETCHED_FROM}").open(
                 "a", encoding="utf-8"
             ) as record,
         ):
             record.write(f"{self.client_address[0]}\n")
-        body = file.read_bytes()
         time.sleep(PROVIDER_DELAY)
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", "text/plain; charset=utf-8")
@@ -152,14 +155,15 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _download(self, file: Path, cut_file: Path) -> None:
         with (
-            _RECORDING,
+            self.store.lock,
             (file.parent / DOWNLOADS).open("a", encoding="utf-8") as record,
         ):
             record.write(f"{file.name}\n")
         size = file.stat().st_size
-        limit = (
-            int(cut_file.read_text(encoding="utf-8")) if cut_file.is_file() else size
-        )
+        try:
+            limit = int(cut_file.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            limit = size
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", "application/octet-stream")
         self.send_header("Content-Length", str(size))
@@ -176,10 +180,13 @@ class _Handler(BaseHTTPRequestHandler):
 
 
 def serve(root: Path, address: str, name: str, certificate: Path, key: Path) -> None:
-    """Serve the releases under ``root`` on ``address`` as https://``name``."""
+    """Serve the releases under ``root`` on ``address`` as ``name``."""
     root.mkdir(parents=True, exist_ok=True)
-    handler = functools.partial(_Handler, root=root, base=f"https://{name}")
-    serve_https((address, PORT), handler, certificate, key)
+    lock = threading.Lock()  # guards: DOWNLOADS and FETCHED_FROM log appends
+    store = _Store(root=root, base=f"https://{name}", lock=lock)
+    serve_https(
+        (address, PORT), functools.partial(_Handler, store=store), certificate, key
+    )
 
 
 def main() -> None:

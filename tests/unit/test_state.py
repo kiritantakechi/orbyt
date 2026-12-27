@@ -1,11 +1,4 @@
-"""What the router is, read from what its tools print.
-
-(orbyt_tests.device.state)
-
-netstat's listening sockets with their processes, the processes' tree
-from their stat lines, the accounts, uci's options with the values a
-first boot generates masked, and the lines that tell two states apart.
-"""
+"""Unit tests of router socket, process, account and UCI parsers."""
 
 from orbyt_tests.device.state import (
     GENERATED_VALUE,
@@ -21,7 +14,7 @@ from orbyt_tests.device.state import (
     placed,
 )
 
-# busybox's netstat -lntupW, as an image of 2026-12-11 printed it.
+# Representative busybox `netstat -lntupW` server listing.
 NETSTAT = """\
 Active Internet connections (only servers)
 Proto Recv-Q Send-Q Local Address           Foreign Address         State       \
@@ -41,6 +34,16 @@ udp        0      0 :::547                  :::*                                
 1954/odhcpd
 """
 EPHEMERAL = (32768, 60999)
+# Representative `ip -o addr show` interface address listing.
+ADDRESSES = """\
+1: lo    inet 127.0.0.1/8 scope host lo\\       valid_lft forever preferred_lft forever
+5: br-lan    inet 10.0.0.1/24 brd 10.0.0.255 scope global br-lan\\       \
+valid_lft forever
+5: br-lan    inet6 fe80::5054:ff:fe12:3456/64 scope link proto kernel_ll \\       \
+valid_lft
+9: pppoe-wan    inet 100.64.0.2 peer 100.64.0.1/32 scope global pppoe-wan\\       \
+valid_lft
+"""
 
 
 def test_netstat_s_sockets_are_those_on_fixed_ports() -> None:
@@ -54,18 +57,6 @@ def test_netstat_s_sockets_are_those_on_fixed_ports() -> None:
 
 def test_a_socket_reads_as_netstat_names_it() -> None:
     assert str(Socket("udp", "::", 547, 1954)) == "udp :::547"
-
-
-# ip -o addr show, as the same image printed it.
-ADDRESSES = """\
-1: lo    inet 127.0.0.1/8 scope host lo\\       valid_lft forever preferred_lft forever
-5: br-lan    inet 10.0.0.1/24 brd 10.0.0.255 scope global br-lan\\       \
-valid_lft forever
-5: br-lan    inet6 fe80::5054:ff:fe12:3456/64 scope link proto kernel_ll \\       \
-valid_lft
-9: pppoe-wan    inet 100.64.0.2 peer 100.64.0.1/32 scope global pppoe-wan\\       \
-valid_lft
-"""
 
 
 def test_each_address_has_its_device() -> None:

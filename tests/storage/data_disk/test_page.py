@@ -5,7 +5,6 @@ taken, a disk set up and an existing one taken in.
 """
 
 import re
-import time
 from typing import TYPE_CHECKING
 
 from orbyt_tests import spec
@@ -66,8 +65,15 @@ def test_the_data_disk_page(pod: Online) -> None:
 def test_a_snapshot_from_the_page(pod: Online) -> None:
     router = pod.router
     before = page_answer(router, LUCI_ORBYT, "disk")["snapshots"]
-    # A snapshot's name is its second.
-    time.sleep(1)
+    existing = {name for names in before.values() for name in names}
+    # Snapshots are named by their UTC second on the router; wait only
+    # if an existing snapshot already occupies the current second.
+    until(
+        lambda: router.run("date -u +%Y%m%dT%H%M%SZ") not in existing,
+        timeout=10,
+        every=0.2,
+        what="a distinct UTC second on the router's clock",
+    )
     assert page_answer(router, LUCI_ORBYT, "disk_snapshot")["ok"] is True
     after = page_answer(router, LUCI_ORBYT, "disk")["snapshots"]
     for subvolume in SNAPSHOTTED:
@@ -170,26 +176,34 @@ def test_an_existing_data_disk_taken_in_from_the_page(
 ) -> None:
     router = without_disk.router
     named = router.run("uci get fstab.orbytdata.uuid")
-    # A router that names no data disk, as a new or reset one.
+    # Simulate a fresh or factory-reset router with no configured data
+    # disk UUID.
     router.uci("delete fstab.orbytdata.uuid\nset fstab.orbytdata.enabled=0", "fstab")
-    data_disk.plug(1)
-    path = device(router, data_disk)
-    until(
-        lambda: path in router.run("block info"),
-        timeout=PLUG_TIMEOUT,
-        what=f"{path} probed",
-    )
-    assert mount_options(router) is None
-    listed = {
-        disk["device"]: disk
-        for disk in page_answer(router, LUCI_ORBYT, "disk")["disks"]
-    }
-    assert listed[path]["adoptable"] is True, listed
-    answer = page_answer(router, LUCI_ORBYT, "disk_adopt", {"device": path})
-    assert answer == {"ok": True}
-    wait_mounted(router)
-    assert router.run("uci get fstab.orbytdata.uuid") == named
-    assert router.run("uci get fstab.orbytdata.enabled") == "1"
-    # What it held, the app Pod's declaration, is there and starts.
-    assert router.returncode(f"test -s {app.PODS}/{app.POD}.yaml") == 0
-    app.wait_running(router)
+    try:
+        data_disk.plug(1)
+        path = device(router, data_disk)
+        until(
+            lambda: path in router.run("block info"),
+            timeout=PLUG_TIMEOUT,
+            what=f"{path} probed",
+        )
+        assert mount_options(router) is None
+        listed = {
+            disk["device"]: disk
+            for disk in page_answer(router, LUCI_ORBYT, "disk")["disks"]
+        }
+        assert listed[path]["adoptable"] is True, listed
+        answer = page_answer(router, LUCI_ORBYT, "disk_adopt", {"device": path})
+        assert answer == {"ok": True}
+        wait_mounted(router)
+        assert router.run("uci get fstab.orbytdata.uuid") == named
+        assert router.run("uci get fstab.orbytdata.enabled") == "1"
+        # What it held, the app Pod's declaration, is there and starts.
+        assert router.returncode(f"test -s {app.PODS}/{app.POD}.yaml") == 0
+        app.wait_running(router)
+    finally:
+        if router.try_run("uci -q get fstab.orbytdata.uuid") != named:
+            router.uci(
+                f"set fstab.orbytdata.uuid={named}\nset fstab.orbytdata.enabled=1",
+                "fstab",
+            )

@@ -1,12 +1,9 @@
-"""The USB data disk in the emulator (r4s-services D1, D10).
+"""Emulated USB UAS data disk management on the router.
 
-A disk is a sparse raw image on the runner that the tests plug into the
-emulator's xHCI controller as a UAS device. The router shows its SCSI
-product name as the disk's model, which is how the tests find its block
-device. ``initialize`` runs ``orbyt-data init`` as an administrator
-would: the device, then its name typed again to confirm. ``announce``
-has the kernel announce the disk's block device again, added or removed,
-as a plug or an unplug does, while the disk stays attached.
+Represents a sparse raw disk image attached to QEMU's xHCI controller as
+a UAS SCSI device identified by its SCSI product string. ``initialize``
+drives interactive ``orbyt-data init``, while ``announce`` synthesizes
+``add``/``remove`` block uevents without detaching the virtual USB port.
 """
 
 import shlex
@@ -23,24 +20,24 @@ if TYPE_CHECKING:
     from orbyt_tests.device.router import Router
 
 MOUNT = "/mnt/data"
-# The boot disk's own directory under the mount point: the overlay's
-# upper layer.
+# Overlay upper-layer directory underlying the /mnt/data mount point.
 BOOT_DISK = f"/overlay/upper{MOUNT}"
 SUBVOLUMES = ("containers", "downloads", "shares", "logs")
-# The subvolumes whose snapshots orbyt-snap keeps, and where.
+# Subvolumes snapshotted by orbyt-snap and their snapshot root.
 SNAPSHOTTED = ("containers", "shares")
 SNAPSHOTS = f"{MOUNT}/.snapshots"
-# Sparse: only what the router writes takes space on the runner.
+# Sparse image capacity; only written blocks allocate host storage.
 SIZE = 8 << 30
 PLUG_TIMEOUT = 60
 INIT_TIMEOUT = 120
-# What a btrfs that fails says.
+# Diagnostic stderr message emitted by the failing-btrfs test shim.
 BTRFS_FAILS = "btrfs fails for the test"
 
 
+# Mutable: plug() and unplug() update port in place.
 @dataclass(slots=True)
 class Disk:
-    """A USB SSD of the emulator: a sparse image, plugged in or not."""
+    """Sparse USB SSD image hot-plugged into the emulator."""
 
     emulator: Emulator
     name: str
@@ -49,48 +46,38 @@ class Disk:
 
     @classmethod
     def blank(cls, emulator: Emulator, directory: Path, name: str) -> Self:
-        """Create a blank disk named ``name``.
-
-        The name has at most 16 characters: it is a SCSI product.
-        """
+        """Create a sparse blank disk image with product ``name``."""
         image = directory / f"{name}.raw"
         with image.open("xb") as file:
             file.truncate(SIZE)
         return cls(emulator, name, image)
 
     def plug(self, port: int) -> None:
-        """Plug the disk in on xHCI port ``port``."""
+        """Hot-plug the disk into xHCI ``port``."""
         self.emulator.plug_disk(self.name, self.image, port)
         self.port = port
 
     def unplug(self) -> None:
-        """Pull the disk out, if it is plugged in."""
+        """Unplug the disk if currently attached."""
         if self.port is not None:
             self.emulator.unplug_disk(self.name)
             self.port = None
 
     @property
     def blank_still(self) -> bool:
-        """Whether nothing was ever written to the disk.
-
-        Its image has no blocks yet.
-        """
+        """Return whether zero blocks are allocated in ``image``."""
         return self.image.stat().st_blocks == 0
 
 
 def _models(disk: Disk) -> str:
-    """Return the command that lists ``disk``'s model files.
-
-    They are the model files of the disk's block devices.
-    """
-    # The SCSI model is padded with spaces.
+    """Return the command matching ``disk``'s sysfs SCSI model file."""
     return (
         f"grep -l {shlex.quote(f'^{disk.name} *$')} /sys/block/sd*/device/model || true"
     )
 
 
 def device(router: Router, disk: Disk) -> str:
-    """Wait for ``disk``'s block device on the router; return it."""
+    """Wait for ``disk``'s block device on ``router`` and return it."""
     model = until(
         lambda: router.run(_models(disk)),
         timeout=PLUG_TIMEOUT,
@@ -100,13 +87,10 @@ def device(router: Router, disk: Disk) -> str:
 
 
 def removed(router: Router, disk: Disk) -> None:
-    """Wait until ``disk``'s block device is gone from the router.
+    """Wait until the guest kernel removes ``disk``'s block device node.
 
-    The disk was pulled out first.
-
-    The kernel lets a USB disk go a little after QEMU has: until then,
-    device() could take the old block device for the one of the next
-    plug (test-fidelity D8).
+    Guest sysfs teardown lags QMP unplug slightly; waiting prevents a
+    subsequent ``device()`` call from observing the stale node.
     """
     until(
         lambda: router.run(_models(disk)) == "",

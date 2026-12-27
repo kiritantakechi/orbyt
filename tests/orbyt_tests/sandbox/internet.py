@@ -1,18 +1,15 @@
-"""The emulated internet's servers.
+"""Emulated internet services and their configuration.
 
-(r4s-services D10, r4s-release-pipeline D7)
-
-inet also serves a container registry (distribution), a tailnet's
-control server (headscale, with its embedded DERP relay), an ACME
-certificate authority (Pebble) and stand-ins for GitHub's Releases API
-(orbyt_tests.sandbox.releases_api) and for Cloudflare's
-(orbyt_tests.sandbox.cloudflare_api), all over TLS with a certificate
-of the sandbox's test CA, Cloudflare's DNS for the stand-in's zone
-(orbyt_tests.sandbox.cloudflare_dns), and Cloudflare's edge as far as a
-tunnel's dial (orbyt_tests.sandbox.cloudflare_edge). ``configure``
-writes their configuration, the CA, and the sandbox's own hosts file,
-which names them for the processes of the sandbox (the router resolves
-them over DNS like any other name).
+The ``inet`` namespace runs an OCI registry (``distribution``), a
+tailnet control server with an embedded DERP relay (``headscale``), an
+ACME CA (``pebble``), and stand-ins for GitHub Releases
+(``orbyt_tests.sandbox.releases_api``) and the Cloudflare API
+(``orbyt_tests.sandbox.cloudflare_api``), all served over TLS using the
+sandbox CA. It also runs authoritative DNS for the Cloudflare stand-in's
+zone (``orbyt_tests.sandbox.cloudflare_dns``) and a Cloudflare Tunnel
+edge listener (``orbyt_tests.sandbox.cloudflare_edge``). ``configure``
+generates the CA, server configurations, and the sandbox ``/etc/hosts``
+file (the router resolves these hostnames over DNS).
 """
 
 import json

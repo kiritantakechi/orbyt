@@ -10,12 +10,11 @@ CONFIG_ALL_KMODS=y
 CONFIG_CCACHE=y
 CONFIG_BUILD_LOG=y
 
-# The release build (r4s-release-pipeline D1), which CI tests, signs and publishes:
-# buildbot mode keeps the key made for the build out of the image, whose only
-# trust anchors are the release keys of orbyt-keyring; the firmware and the package
-# indexes are signed afterwards by the sign job, never here. So the build signs
-# no package lists: with SIGNED_PACKAGES, base-files would also pull in
-# openwrt-keyring, and with it OpenWrt's snapshot key.
+# Release build settings tested, signed, and published by CI: buildbot mode
+# omits per-build ephemera so the image trusts only the release keys from
+# orbyt-keyring. Firmware images and package indexes are signed later by the
+# release signing job, never during the build; leaving SIGNED_PACKAGES off also
+# prevents base-files from pulling in openwrt-keyring and OpenWrt's snapshot key.
 CONFIG_BUILDBOT=y
 # CONFIG_SIGNED_PACKAGES is not set
 # CONFIG_PACKAGE_openwrt-keyring is not set

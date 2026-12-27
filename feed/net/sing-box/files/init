@@ -1,6 +1,5 @@
 #!/bin/sh /etc/rc.common
-# sing-box: the proxy through a TUN, for the LAN side and the router's own
-# traffic (sing-box-backend D3, D4, D5).
+# sing-box: TUN transparent proxy for the LAN side and the router.
 
 # shellcheck disable=SC2034 # read by /etc/rc.common
 START=99
@@ -9,13 +8,9 @@ STOP=01
 # shellcheck disable=SC2034
 USE_PROCD=1
 
-# What every backend's service does is orbyt-proxy-backend.sh's; here is what is
-# sing-box's own. sing-box runs a directory that holds the firmware's part of
-# the configuration and a copy of the rendered one: it takes a setting from the
-# first file that has it and appends arrays, so the firmware's settings win and
-# its rules come first: the TUN and its marks, the DNS listener and the router's
-# lifelines (sing-box-firmware). Its data directory holds its cache: the remote
-# rule-sets and the groups' choices.
+# Shared proxy lifecycle comes from orbyt-proxy-backend.sh. sing-box merges a
+# directory containing 00-firmware.json (TUN, packet marks, DNS listener, and
+# lifeline bypass rules) ahead of 50-config.json (rendered from the proxy model).
 BACKEND=sing-box
 # shellcheck disable=SC2034 # read by orbyt-proxy-backend.sh
 CONFIG=/etc/sing-box/config.json
@@ -24,33 +19,35 @@ CONFIG=/etc/sing-box/config.json
 # shellcheck source=feed/net/sing-box/files/sing-box.sh
 . /lib/functions/sing-box.sh
 
-# write_run <configuration file> <directory> <data directory>: make
-# <directory>, the firmware's part of the configuration beside a copy of the
-# file, for sing-box's group to read; the instance names the data directory.
-write_run() {
-	# shellcheck disable=SC2086 # one argument for each device
-	mkdir -m 0750 "$2" && chgrp sing-box "$2" &&
-		/usr/libexec/sing-box-firmware "$1" "$2" "${ORBYT_PROXY_BYPASS_MARK}" ${ORBYT_PROXY_LAN}
-}
+# write_run <configuration file> <directory> <data directory>: create <directory>
+# and its merged JSON files readable only by root and group sing-box (0750/0640).
+write_run() (
+	umask 027
+	# shellcheck disable=SC2086 # one argument per LAN interface
+	mkdir -m 0750 "$2" &&
+		/usr/libexec/sing-box-firmware "$1" "$2" "${ORBYT_PROXY_BYPASS_MARK}" ${ORBYT_PROXY_LAN} &&
+		chgrp -R sing-box "$2"
+)
 
-# check_run <directory>: sing-box's check of the directory.
+# check_run <directory>: run sing-box's configuration check on <directory>.
 check_run() {
 	/usr/bin/sing-box check -C "$1"
 }
 
+# holds: check whether sing-box's TUN and nftables table are active.
 holds() {
 	sing_box_holds
 }
 
-# set_instance <data directory>: sing-box in its wrapper, which removes what
-# they set up once it exits, and before it starts it, what a wrapper killed
-# before it left. It runs as its own user, which has the data directory, with
-# the capabilities its own unit gives it: the network's administration (its
-# TUN, routes, rules and table), raw sockets and binding low ports, and reading
-# another process's /proc (a rule's process name). They are ambient, so that
-# they pass from the wrapper to sing-box.
-set_instance() {
+# prepare_instance <data directory>: grant ownership of the state directory to
+# user sing-box before registering the procd instance.
+prepare_instance() {
 	chown sing-box:sing-box "$1"
+}
+
+# set_instance <data directory>: run sing-box as user sing-box under its cleanup
+# wrapper with ambient datapath capabilities.
+set_instance() {
 	procd_set_param command /usr/libexec/sing-box-start run -C "${RUN}" -D "$1" --disable-color
 	procd_set_param user sing-box
 	procd_set_param group sing-box

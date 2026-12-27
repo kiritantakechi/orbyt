@@ -1,17 +1,12 @@
 #!/bin/sh
 # cache-room: say whether a cache of the paths fits next to the repository's caches, as save=true|false.
 # Usage: scripts/cache-room.sh <path>... >>"$GITHUB_OUTPUT"   (GH_REPO and GITHUB_REF set; ORBYT_CACHE_SAVERS)
-# GitHub keeps ORBYT_CACHE_QUOTA of caches per repository and evicts the least
-# recently used past it, of any ref. Every run restores the default branch's
-# caches, so a run on another ref must not push them out (build-integrity D5): it
-# saves a cache only while the caches present, its own older ones included, and
-# the paths stay within the quota. The paths count at their size on disk, which a
-# save compresses, so that the estimate errs on the side of main's caches, and
-# ORBYT_CACHE_SAVERS times over: the jobs of a matrix each ask while none has
-# saved yet, so each counts the room for all of them (release-integrity D6). A
-# run on the default branch always saves, and prunes what it superseded
-# afterwards (cache-prune.sh). The toolchain is saved without asking: the
-# firmware jobs restore it or fail.
+# GitHub enforces ORBYT_CACHE_QUOTA across all refs and evicts the least
+# recently used caches when exceeded. To prevent non-default branches from
+# evicting main's shared caches, non-default runs only save when existing active
+# caches plus the uncompressed disk size of <path>... multiplied by
+# ORBYT_CACHE_SAVERS fit within quota. Runs on the default branch always save
+# and prune superseded entries afterwards (cache-prune.sh).
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"

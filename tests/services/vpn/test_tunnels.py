@@ -48,8 +48,8 @@ MARK_USED = re.compile(r"(?:==|\||set (?:ct|meta) mark &) (0x[0-9a-f]+)\b(?! \|)
 LAN_ONLY_PORTS = (22, 80)
 BIND_TIMEOUT = 60
 PEER_NAME = "ts-peer"
-# A VPN's capabilities, and all tailscaled holds (service-privileges
-# D2): the network's administration, raw sockets and low ports.
+# Exact capability set retained by tailscaled: network administration,
+# raw sockets, and privileged ports.
 VPN_CAPABILITIES = frozenset({"CAP_NET_ADMIN", "CAP_NET_RAW", "CAP_NET_BIND_SERVICE"})
 
 
@@ -287,6 +287,10 @@ def test_disconnected_and_connected_from_the_page(
         )
     finally:
         connected = page_answer(router, LUCI_TAILSCALE, "up")
+        until(
+            tailnet.is_reachable,
+            timeout=BIND_TIMEOUT,
+            what="the router in the tailnet",
+        )
     assert connected == {"ok": True}
-    until(tailnet.is_reachable, timeout=BIND_TIMEOUT, what="the router in the tailnet")
     assert page_answer(router, LUCI_TAILSCALE, "status")["state"] == "Running"

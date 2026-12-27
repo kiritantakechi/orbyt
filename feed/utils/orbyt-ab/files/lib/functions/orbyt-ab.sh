@@ -1,16 +1,16 @@
-# orbyt-ab: the two slots on the boot disk (r4s-ab-rollback D1, D4), for the
-# A/B sysupgrade alone (/lib/upgrade/orbyt-ab.sh), whose second stage runs from a
-# RAM root without ucode. Everything else reads these facts through the ucode
-# module orbyt.ab (/usr/share/ucode/orbyt/ab.uc). POSIX sh, so no locals: every
-# function keeps its variables under an orbyt_ prefix of its own.
+# orbyt-ab: shell A/B slot helpers used exclusively by /lib/upgrade/orbyt-ab.sh,
+# whose second stage runs from a RAM root without ucode. All other callers use
+# the ucode module `orbyt.ab` (/usr/share/ucode/orbyt/ab.uc). POSIX sh has no
+# local variables, so internal variables use the orbyt_ prefix.
+# shellcheck shell=sh
 
-# orbyt_ab_slot: print the running slot, a or b, as U-Boot passed it to the kernel.
+# orbyt_ab_slot: print the running slot (a or b) from /proc/cmdline.
 orbyt_ab_slot() {
-	read -r orbyt_cmdline </proc/cmdline
+	read -r orbyt_cmdline </proc/cmdline || return 1
 	for orbyt_arg in ${orbyt_cmdline}; do
 		case "${orbyt_arg}" in
 			orbyt.slot=a | orbyt.slot=b)
-				echo "${orbyt_arg#orbyt.slot=}"
+				printf '%s\n' "${orbyt_arg#orbyt.slot=}"
 				return 0
 				;;
 			*) ;;
@@ -19,7 +19,7 @@ orbyt_ab_slot() {
 	return 1
 }
 
-# orbyt_ab_other <slot>: print the other slot.
+# orbyt_ab_other <slot>: print the inactive slot.
 orbyt_ab_other() {
 	case "$1" in
 		a) echo b ;;
@@ -27,7 +27,7 @@ orbyt_ab_other() {
 	esac
 }
 
-# orbyt_ab_partitions <slot>: print the slot's boot and root partition numbers.
+# orbyt_ab_partitions <slot>: print the boot and root partition numbers of <slot>.
 orbyt_ab_partitions() {
 	case "$1" in
 		a) echo 1 2 ;;
@@ -35,9 +35,9 @@ orbyt_ab_partitions() {
 	esac
 }
 
-# orbyt_ab_setenv <name> <value> [<name> <value> ...]: write U-Boot variables at
-# once, then flush them to the disk: a panic or watchdog reset does not wait for
-# writeback.
+# orbyt_ab_setenv <name> <value> [<name> <value> ...]: write U-Boot variables
+# atomically and flush block buffers to disk before returning.
 orbyt_ab_setenv() {
+	[ "$#" -ge 2 ] && [ "$(($# % 2))" -eq 0 ] || return 1
 	printf '%s %s\n' "$@" | fw_setenv -s - && sync
 }

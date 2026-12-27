@@ -1,7 +1,7 @@
-# System test suites (tests/suites.toml) against every board's build, each suite
-# in a job and an emulator of its own (clear-structure D1, D3): the shipped image,
-# which trusts the keys the tests make for the run, or, signed, the release's
-# candidate, with the production trust anchors. build.yml and ubsan.yml call it.
+# Run system test suites (tests/suites.toml) against each board's build, one
+# emulator job per (board, suite) pair: either against the unsigned build
+# trusting ephemeral run keys, or against the signed release candidate trusting
+# production anchors. Called by build.yml and ubsan.yml.
 name: system-test
 
 on:
@@ -50,7 +50,7 @@ jobs:
       ORBYT_SUITE: ${{ matrix.suite }}
       ORBYT_PROFILE: ${{ inputs.profile }}
       ORBYT_WORKDIR: /mnt/orbyt
-      # The runner's large disk holds the tests' files as well.
+      # Place emulator scratch images and logs on the runner's /mnt volume.
       ORBYT_TESTDIR: /mnt/orbyt
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -81,15 +81,16 @@ jobs:
       - name: Host environment
         run: nix develop -c just env-report
 
-      # The token reads the latest stable release, which the drill starts from;
-      # no test sees it (scripts/suite.sh).
+      # GH_TOKEN fetches the latest stable release for upgrade drills and is
+      # cleared by scripts/suite.sh before pytest starts.
       - name: System tests
         env:
           GH_TOKEN: ${{ github.token }}
           ORBYT_SIGNED: ${{ inputs.signed && format('{0}/signed/{1}', env.ORBYT_WORKDIR, matrix.board) || '' }}
+          REVERSED: ${{ inputs.reversed && '--reversed' || '' }}
         run: >-
           nix develop -c just suite "$ORBYT_BOARD" "$ORBYT_PROFILE" "$ORBYT_SUITE"
-          ${{ inputs.reversed && '--reversed' || '' }}
+          ${REVERSED:+"$REVERSED"}
 
       - name: Test report
         if: always()
@@ -100,11 +101,8 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
 
-      # The router's serial console over the whole run: what it did while a
-      # failing test waited, which the report cannot show, and QEMU's log, which
-      # names a reset the console does not explain (trial-boot-resilience D5). A
-      # job past its time limit is cancelled, not failed, and its tests are
-      # killed before pytest writes the report: the console is then all there is.
+      # Upload full serial console and QEMU reset logs on failure or timeout
+      # cancellation (when pytest is terminated before writing JUnit XML).
       - name: Console log
         if: failure() || cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -1,46 +1,52 @@
 #!/usr/bin/ucode
-// orbyt-slot: show the A/B state, or switch to the other slot (r4s-ab-rollback D4).
+// orbyt-slot: report A/B boot-slot state or switch to the inactive slot.
 // Usage: orbyt-slot status [--json] | orbyt-slot switch
-// status --json prints the same state as one JSON object, which the web
-// interface's Boot slots page reads (web-pages D4). switch makes the other slot
-// the trial slot and reboots into it; the health check confirms it, or U-Boot
-// rolls back after three unconfirmed boots.
+// `status --json` emits the JSON object consumed by LuCI's Boot slots page.
+// `switch` marks the inactive slot for trial boot and reboots; orbyt-healthcheck
+// confirms it once healthy, or U-Boot rolls back after three unconfirmed boots.
 'use strict';
 
 import { readfile } from 'fs';
 import { RESULT, condition, other, setenv, slot, variables } from 'orbyt.ab';
 
-// U-Boot's boot limit of a trial, built in (CONFIG_BOOTCOUNT_BOOTLIMIT in
-// uboot/orbyt-ab.config): U-Boot reads no bootlimit from the stored environment.
+// Trial boot limit compiled into U-Boot (CONFIG_BOOTCOUNT_BOOTLIMIT in uboot/orbyt-ab.config).
 const BOOTLIMIT = 3;
 
-// fail(message): say what went wrong, and stop.
+// fail(message): print an error message to stderr and exit with status 1.
 function fail(message) {
 	warn(`orbyt-slot: ${message}\n`);
 	exit(1);
 }
 
-// usage(): print the usage, and stop as a misuse does.
+// usage(): print command usage to stderr and exit with status 2.
 function usage() {
 	warn('usage: orbyt-slot status [--json] | orbyt-slot switch\n');
 	exit(2);
 }
 
-// running(): the running slot; leaves on a system not booted from a slot.
+// running(): return the active boot slot or fail if not booted from an A/B slot.
 function running() {
 	return slot() ?? fail('this system was not booted from a slot');
 }
 
-// health(): the most recent health check, { result, time, failed }; null
-// while it is pending.
+// health(): return the recorded health-check object { result, time, failed }, or null.
 function health() {
 	let text = readfile(RESULT);
 
-	return length(text) ? json(text) : null;
+	if (!length(text))
+		return null;
+
+	try {
+		let parsed = json(text);
+
+		return type(parsed) == 'object' ? parsed : null;
+	}
+	catch (error) {
+		return null;
+	}
 }
 
-// state(): the running slot, its condition (orbyt.ab), on trial with its boot and
-// the limit, and the most recent health check.
+// state(): assemble active slot state, trial boot counter, and health-check result.
 function state() {
 	let environment = variables();
 	let current = running();
@@ -59,7 +65,7 @@ function state() {
 	return found;
 }
 
-// described(found): the state as status prints it, three lines.
+// described(found): format slot state as three human-readable summary lines.
 function described(found) {
 	let state = {
 		confirmed: 'confirmed',
@@ -71,7 +77,7 @@ function described(found) {
 
 	if (found.health) {
 		let at = localtime(found.health.time);
-		let failed = join(' ', found.health.failed);
+		let failed = join(' ', found.health.failed ?? []);
 
 		checked = sprintf('%s at %04d-%02d-%02d %02d:%02d:%02d%s', found.health.result,
 			at.year, at.mon, at.mday, at.hour, at.min, at.sec,
@@ -81,7 +87,7 @@ function described(found) {
 	return sprintf('slot: %s\nstate: %s\nhealth: %s\n', found.slot, state, checked);
 }
 
-// status(format): print the state, described or as JSON (--json).
+// status(format): print slot state as human-readable text or JSON (--json).
 function status(format) {
 	let found = state();
 
@@ -91,9 +97,8 @@ function status(format) {
 		print(described(found));
 }
 
-// switch_slot(): make the other slot the trial slot and reboot into it; not
-// with a U-Boot environment that cannot be read, which writing would replace
-// (trial-boot-resilience D3).
+// switch_slot(): mark the inactive slot for trial boot and reboot, refusing if
+// the existing U-Boot environment cannot be read.
 function switch_slot() {
 	let target = other(running());
 

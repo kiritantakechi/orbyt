@@ -9,9 +9,9 @@ if TYPE_CHECKING:
 
 
 def test_toolchain_stages_name_what_only_toolchain_build_builds(tmp_path: Path) -> None:
-    # A board's time log: what tools/, toolchain/ or Go's host toolchain
-    # ran is named once per stage; the board's own packages are not.
-    # Host builds name their stages host-* (patch 0042).
+    # A board's time log reports tools/, toolchain/ and Go's host
+    # toolchain once per stage while ignoring target packages; host
+    # builds prefix their stages with host-*.
     log = tmp_path / "build-time-r4s.tsv"
     log.write_text(
         "".join(

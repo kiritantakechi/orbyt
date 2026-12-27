@@ -1,9 +1,10 @@
-//! The connection to ubusd: one task reads messages, one writes them, and
-//! the owner of the [`Bus`] takes what was read in order.
+//! Asynchronous Unix-socket connection to `ubusd` backed by dedicated reader
+//! and writer pump tasks.
 
 use std::{
     io,
     path::{Path, PathBuf},
+    time::Duration,
 };
 
 use compio::{
@@ -12,6 +13,7 @@ use compio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::UnixStream,
     runtime::{JoinHandle, spawn},
+    time::timeout,
 };
 use futures_channel::mpsc;
 use futures_util::{SinkExt, StreamExt};
@@ -22,52 +24,50 @@ use super::{
     message::{self, Incoming, Invocation, Method, PREFIX_LEN, Status},
 };
 
-/// How many messages wait for the owner before the reader stops reading.
+/// Bounded channel capacity for decoded incoming `ubusd` messages.
 const INCOMING_CAPACITY: usize = 16;
 
-/// How many messages wait for the writer before their senders wait.
+/// Bounded channel capacity for serialized outbound `ubusd` frames.
 const OUTGOING_CAPACITY: usize = 64;
 
-/// Why the connection to ubusd failed.
+/// Maximum duration allowed for the initial `HELLO` greeting and root object
+/// registration handshake with `ubusd`.
+const HANDSHAKE_LIMIT: Duration = Duration::from_secs(10);
+
+/// Transport or protocol failure on the `ubusd` connection.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum BusError {
-    /// ubusd's socket refused the connection.
+    /// Connecting to `ubusd`'s Unix domain socket failed.
     #[error("cannot connect to ubusd at {}", path.display())]
     Connect {
-        /// The socket.
         path: PathBuf,
-        /// Why.
+        #[source]
         source: io::Error,
     },
-    /// Reading from ubusd failed.
+    /// Reading from the `ubusd` stream failed.
     #[error("cannot read from ubusd")]
     Read(#[source] io::Error),
-    /// Writing to ubusd failed.
+    /// Writing to the `ubusd` stream failed.
     #[error("cannot write to ubusd")]
     Write(#[source] io::Error),
-    /// ubusd sent a message this client cannot read.
+    /// `ubusd` sent a frame that failed wire validation.
     #[error("ubusd sent a malformed message")]
     Malformed(#[source] FormatError),
-    /// This client made a message ubusd would not take.
+    /// Serializing an outbound frame failed (for example, exceeding `UBUS_MAX_MSGLEN`).
     #[error("cannot write a message")]
     Encode(#[source] FormatError),
-    /// ubusd's first message was not its greeting.
+    /// First frame received from `ubusd` was not `UBUS_MSG_HELLO`.
     #[error("ubusd did not greet this client")]
     NoHello,
-    /// ubusd closed the connection.
+    /// `ubusd` closed the socket stream.
     #[error("ubusd closed the connection")]
     Closed,
-    /// ubusd refused an object.
+    /// `ubusd` rejected `ADD_OBJECT` for `path`.
     #[error("ubusd refused to add {path} (status {status})")]
-    AddObject {
-        /// The object's path.
-        path: String,
-        /// ubusd's status.
-        status: i32,
-    },
+    AddObject { path: String, status: i32 },
 }
 
-/// A connection to ubusd.
+/// Multiplexed connection to `ubusd`.
 #[derive(Debug)]
 pub(crate) struct Bus {
     incoming: mpsc::Receiver<Result<Incoming, BusError>>,
@@ -77,19 +77,24 @@ pub(crate) struct Bus {
     _writer: JoinHandle<()>,
 }
 
-/// Where messages to ubusd are sent, in order, from any task.
+/// Cloneable sender handle queuing serialized frames to `ubusd` in FIFO order.
 #[derive(Debug, Clone)]
 pub(crate) struct Outbox {
     sender: mpsc::Sender<Vec<u8>>,
 }
 
 impl Outbox {
-    /// Queues `message`, waiting while the queue is full. An empty message
-    /// is a reply that was not asked for, and is dropped.
+    #[cfg(test)]
+    pub(crate) fn for_test(sender: mpsc::Sender<Vec<u8>>) -> Self {
+        Self { sender }
+    }
+
+    /// Enqueues `message` for transmission, awaiting capacity if the queue is
+    /// full. Empty messages (suppressed `NO_REPLY` responses) are ignored.
     ///
     /// # Errors
     ///
-    /// [`BusError::Closed`] once the connection is gone.
+    /// Returns [`BusError::Closed`] if the writer task has terminated.
     pub(crate) async fn send(&mut self, message: Vec<u8>) -> Result<(), BusError> {
         if message.is_empty() {
             return Ok(());
@@ -100,12 +105,12 @@ impl Outbox {
             .map_err(|_| BusError::Closed)
     }
 
-    /// Queues the reply to `call`: `data`, when there is any, and `status`.
+    /// Serializes and enqueues a `DATA` + `STATUS` reply to `call`.
     ///
     /// # Errors
     ///
-    /// [`BusError::Encode`] when `data` is longer than ubusd takes, and
-    /// [`BusError::Closed`] once the connection is gone.
+    /// Returns [`BusError::Encode`] if `data` exceeds `ubusd`'s message limit,
+    /// or [`BusError::Closed`] if the connection closed.
     pub(crate) async fn reply(
         &mut self,
         call: &Invocation,
@@ -116,11 +121,11 @@ impl Outbox {
             .await
     }
 
-    /// Queues a notification of `object`'s subscribers.
+    /// Serializes and enqueues a `NO_REPLY` subscriber notification on `object`.
     ///
     /// # Errors
     ///
-    /// As [`Outbox::reply`].
+    /// Same failure modes as [`Outbox::reply`].
     pub(crate) async fn notify(
         &mut self,
         object: u32,
@@ -133,20 +138,28 @@ impl Outbox {
 }
 
 impl Bus {
-    /// Connects to ubusd at `path` and reads its greeting.
+    /// Connects to `ubusd` at `path` and verifies its initial `HELLO` greeting.
     ///
     /// # Errors
     ///
-    /// When the socket refuses the connection, or ubusd does not greet.
+    /// Returns [`BusError`] if socket connection fails, the handshake times out,
+    /// or `ubusd` does not begin with `HELLO`.
     pub(crate) async fn connect(path: &Path) -> Result<Self, BusError> {
-        let stream = UnixStream::connect(path)
+        let stream = timeout(HANDSHAKE_LIMIT, UnixStream::connect(path))
             .await
+            .map_err(|_| BusError::Connect {
+                path: path.to_owned(),
+                source: io::ErrorKind::TimedOut.into(),
+            })?
             .map_err(|source| BusError::Connect {
                 path: path.to_owned(),
                 source,
             })?;
         let (mut reader, writer) = stream.into_split();
-        let Incoming::Hello { client } = read_message(&mut reader).await? else {
+        let hello = timeout(HANDSHAKE_LIMIT, read_message(&mut reader))
+            .await
+            .map_err(|_| BusError::Read(io::ErrorKind::TimedOut.into()))??;
+        let Incoming::Hello { client } = hello else {
             return Err(BusError::NoHello);
         };
         log::debug!("connected to ubusd as client {client:08x}");
@@ -161,43 +174,43 @@ impl Bus {
         })
     }
 
-    /// Where messages to ubusd are sent from other tasks.
+    /// Returns a cloneable [`Outbox`] for sending replies and notifications.
     pub(crate) fn outbox(&self) -> Outbox {
         self.outbox.clone()
     }
 
-    /// The sequence number of this client's next request.
+    /// Allocates the next wrapping 16-bit request sequence number.
     pub(crate) fn next_seq(&mut self) -> u16 {
         self.seq = self.seq.wrapping_add(1);
         self.seq
     }
 
-    /// Queues `message`.
+    /// Enqueues a serialized outbound message.
     ///
     /// # Errors
     ///
-    /// [`BusError::Closed`] once the connection is gone.
+    /// Returns [`BusError::Closed`] once the connection closes.
     pub(crate) async fn send(&mut self, message: Vec<u8>) -> Result<(), BusError> {
         self.outbox.send(message).await
     }
 
-    /// The next message from ubusd.
-    ///
-    /// Cancelling the wait loses nothing: the message stays queued.
+    /// Awaits the next decoded frame from `ubusd` (cancel-safe: buffered frames
+    /// remain in the channel if the future is dropped before resolving).
     ///
     /// # Errors
     ///
-    /// The reader's or the writer's failure, once; then [`BusError::Closed`].
+    /// Yields the reader or writer failure once, followed by [`BusError::Closed`].
     pub(crate) async fn next(&mut self) -> Result<Incoming, BusError> {
         self.incoming.next().await.unwrap_or(Err(BusError::Closed))
     }
 
-    /// Adds an object at `path` and returns its id. For the first object
-    /// alone: every other message read before the reply is dropped.
+    /// Registers the initial root object at `path` with `methods` and returns
+    /// its assigned object ID, discarding unrelated frames received beforehand.
     ///
     /// # Errors
     ///
-    /// When ubusd refuses the object or the connection fails.
+    /// Returns [`BusError`] if registration times out, `ubusd` rejects the
+    /// object, or the connection fails.
     pub(crate) async fn add_first_object(
         &mut self,
         path: &str,
@@ -206,27 +219,33 @@ impl Bus {
         let seq = self.next_seq();
         self.send(message::add_object(seq, path, methods).map_err(BusError::Encode)?)
             .await?;
-        let mut added = None;
-        loop {
-            let message = self.next().await?;
-            match message {
-                Incoming::Data { seq: reply, object } if reply == seq => added = object,
-                Incoming::Status { seq: reply, status } if reply == seq => {
-                    return added.filter(|_| status == 0).ok_or(BusError::AddObject {
-                        path: path.to_owned(),
-                        status,
-                    });
-                }
-                Incoming::Hello { .. }
-                | Incoming::Status { .. }
-                | Incoming::Data { .. }
-                | Incoming::Invoke { .. }
-                | Incoming::Subscribers { .. }
-                | Incoming::Ignored { .. } => {
-                    log::debug!("dropped before {path} was added: {message:?}");
+        timeout(HANDSHAKE_LIMIT, async {
+            let mut added = None;
+            loop {
+                let message = self.next().await?;
+                match message {
+                    Incoming::Data { seq: reply, object } if reply == seq => added = object,
+                    Incoming::Status { seq: reply, status } if reply == seq => {
+                        return added.filter(|_| status == 0).ok_or(BusError::AddObject {
+                            path: path.to_owned(),
+                            status,
+                        });
+                    }
+                    Incoming::Hello { .. }
+                    | Incoming::Status { .. }
+                    | Incoming::Data { .. }
+                    | Incoming::Invoke { .. }
+                    | Incoming::Subscribers { .. }
+                    | Incoming::Ignored { .. } => {
+                        log::debug!(
+                            "dropped frame before {path} registration completed: {message:?}"
+                        );
+                    }
                 }
             }
-        }
+        })
+        .await
+        .map_err(|_| BusError::Read(io::ErrorKind::TimedOut.into()))?
     }
 }
 
@@ -270,8 +289,6 @@ async fn write_messages(
     while let Some(message) = outgoing.next().await {
         let BufResult(written, _) = stream.write_all(message).await;
         if let Err(error) = written {
-            // The owner learns of the failure as it learns of the reader's;
-            // an owner that is gone needs to learn nothing.
             let _gone = incoming.send(Err(BusError::Write(error))).await;
             return;
         }

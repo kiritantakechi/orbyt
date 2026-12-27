@@ -1,10 +1,8 @@
-"""services/web-terminal: the router's shell in the web interface.
+"""services/web-terminal: interactive router shell in the web interface.
 
-The module's router runs the terminal's daemon as the image starts it.
-A LAN client holds sessions as a browser does: logged in to the web
-interface, through the web server's ubus endpoint (rust-daemons D3).
-Calls that a page makes go from here, in sessions the web interface's
-login gives.
+The router runs the terminal daemon as started by the image, while a LAN
+client opens and follows terminal sessions as a browser does —
+authenticated via LuCI and communicating over uhttpd's ubus endpoint.
 """
 
 import base64
@@ -48,8 +46,8 @@ REFUSED = -13
 # The sockets the daemon listens on, one a line, as netstat names their
 # owner: process id and program.
 LISTENING = "netstat -ltunp 2>/dev/null"
-# More output than the daemon sends past the page's acknowledgements:
-# its window and one read of its past that (rust-daemons D3).
+# Unacknowledged output cap enforced by the daemon: the flow-control
+# window plus at most one PTY read buffer beyond it.
 WINDOW = 256 * 1024
 READ = 4 * 1024
 FLOOD = "yes xxxxxxxxxxxxxxx | head -c 1048576; echo flooded-$((40 + 2))"

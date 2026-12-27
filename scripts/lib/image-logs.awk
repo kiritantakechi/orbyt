@@ -3,7 +3,7 @@
 # (tmp/.packageinfo); the two files are its arguments, in that order
 # (scripts/lib/warnings.sh: image_logs).
 
-FNR == NR { if ($2 == "-" && $1 != "kernel") wanted[$1] = 1; next }
+FILENAME == ARGV[1] { if ($2 == "-" && $1 != "kernel") wanted[$1] = 1; next }
 
 # installed(): the name the package is installed under, its ABI version after
 # it, as OpenWrt names it (FormatABISuffix) and stale-packages.awk reads it: a
@@ -53,5 +53,5 @@ END {
 		for (i = 1; i <= n; i++) print source "\t" dir "/" list[i] | "LC_ALL=C sort -u"
 	}
 	close("LC_ALL=C sort -u")
-	exit failed
+	exit (failed ? 1 : 0)
 }

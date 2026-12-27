@@ -1,9 +1,9 @@
-//! Writing a message, its names uncompressed.
+//! Uncompressed DNS wire-format serializer.
 
 use super::{CLASS_IN, Data, Label, Message, Name, TOP_BIT};
 
 impl Message {
-    /// The message in wire form, its names uncompressed.
+    /// Serializes the DNS message into uncompressed wire format.
     pub(crate) fn write(&self) -> Vec<u8> {
         let count = |len: usize| u16::try_from(len).unwrap_or(u16::MAX);
         let mut out = Vec::with_capacity(512);
@@ -46,7 +46,7 @@ impl Name {
         for Label(label) in &self.labels {
             #[expect(
                 clippy::cast_possible_truncation,
-                reason = "a label is at most 63 bytes long"
+                reason = "Label::new caps every label at 63 bytes"
             )]
             out.push(label.len() as u8);
             out.extend_from_slice(label);
@@ -61,9 +61,14 @@ impl Data {
             Self::A(address) => out.extend_from_slice(&address.octets()),
             Self::Aaaa(address) => out.extend_from_slice(&address.octets()),
             Self::Ptr(name) => name.write(out),
-            Self::Srv { target, port } => {
-                // Priority and weight: one host, no choice to make.
-                out.extend_from_slice(&[0, 0, 0, 0]);
+            Self::Srv {
+                priority,
+                weight,
+                port,
+                target,
+            } => {
+                out.extend_from_slice(&priority.to_be_bytes());
+                out.extend_from_slice(&weight.to_be_bytes());
                 out.extend_from_slice(&port.to_be_bytes());
                 target.write(out);
             }
@@ -79,8 +84,7 @@ impl Data {
     }
 }
 
-/// The Internet class, its top bit set for a question that wants a unicast
-/// answer or a record that replaces the others.
+/// Encodes `CLASS_IN` with the high bit (`QU` or `cache-flush`) optionally set.
 fn class(is_top_bit_set: bool) -> u16 {
     if is_top_bit_set {
         CLASS_IN | TOP_BIT

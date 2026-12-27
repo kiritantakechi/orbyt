@@ -58,4 +58,4 @@ FNR == 1 { close_package() }
 		print
 }
 
-END { exit failed }
+END { exit (failed ? 1 : 0) }

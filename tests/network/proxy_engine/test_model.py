@@ -431,10 +431,13 @@ def test_a_switch_the_model_refuses_changes_nothing(proxy_restored: Online) -> N
 def test_a_switch_finishes_the_one_before(proxy: Online) -> None:
     router = proxy.router
     running = proxy_pid(router)
-    # What a switch to the backend under test leaves behind when it is
-    # cut short: the other still starts at boot.
+    # Simulate an interrupted switch that left the inactive backend
+    # enabled for boot.
     router.run(f"{OTHER.service} enable")
-    said = proxy_use(router, BACKEND.name)
-    assert router.returncode(f"{OTHER.service} enabled") != 0, said
-    assert router.returncode(f"{BACKEND.service} enabled") == 0, said
-    assert proxy_pid(router) == running, said
+    try:
+        said = proxy_use(router, BACKEND.name)
+        assert router.returncode(f"{OTHER.service} enabled") != 0, said
+        assert router.returncode(f"{BACKEND.service} enabled") == 0, said
+        assert proxy_pid(router) == running, said
+    finally:
+        router.run(f"{OTHER.service} disable")

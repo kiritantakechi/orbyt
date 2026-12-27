@@ -1,34 +1,34 @@
-//! libubox's blob format: attributes of a 7-bit id and a 24-bit length,
-//! padded to four bytes, which nest.
+//! `libubox` `blob` binary attribute container format: 4-byte aligned nested
+//! attributes prefixed by a 7-bit ID, 1-bit `BLOB_ATTR_EXTENDED` flag, and
+//! 24-bit big-endian byte length.
 
 use super::FormatError;
 
-/// The bit of a header's first byte that marks the attribute as blobmsg's;
-/// the other seven are its id.
+/// High bit of byte 0 indicating an extended `blobmsg` header.
 const EXTENDED: u8 = 0x80;
-/// The largest length a header's other three bytes hold.
+/// Maximum 24-bit attribute length representable in a `blob_attr` header.
 const MAX_LEN: u32 = 0x00ff_ffff;
 
-/// The length of an attribute's header, which its length counts.
+/// Byte width of `struct blob_attr` (included in the attribute's encoded length).
 pub(super) const HEADER_LEN: usize = 4;
 
-/// One attribute of a buffer, borrowed from it.
+/// Borrowed `blob` attribute slice parsed from a buffer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Attr<'a> {
-    /// The attribute's id: an attribute of ubus's, or a type of blobmsg's.
+    /// 7-bit attribute ID (`ubus_msg_attr` or `blobmsg_type`).
     pub(super) id: u8,
-    /// Whether the attribute is blobmsg's, whose data starts with a name.
+    /// `true` when `BLOB_ATTR_EXTENDED` is set (`blobmsg` named attribute).
     pub(super) extended: bool,
-    /// What follows the header, without the padding.
+    /// Unpadded payload slice following the 4-byte header.
     pub(super) data: &'a [u8],
 }
 
-/// The attributes of `bytes`, in order; the first malformed one ends them.
+/// Returns an iterator over sequential `blob` attributes in `bytes`.
 pub(super) fn attrs(bytes: &[u8]) -> Attrs<'_> {
     Attrs { rest: bytes }
 }
 
-/// The iterator [`attrs`] returns.
+/// Iterator over sequential `blob` attributes, halting after the first error.
 #[derive(Debug)]
 pub(super) struct Attrs<'a> {
     rest: &'a [u8],
@@ -50,14 +50,13 @@ impl<'a> Iterator for Attrs<'a> {
     }
 }
 
-/// The length of an attribute's header and data as its header states it.
+/// Extracts the 24-bit big-endian total attribute length from `header`.
 pub(super) fn raw_len(header: [u8; HEADER_LEN]) -> usize {
     let [_, high, middle, low] = header;
     usize::from(high) << 16 | usize::from(middle) << 8 | usize::from(low)
 }
 
-/// Splits the first attribute off `bytes`: the attribute, and what follows
-/// its padding.
+/// Parses the first attribute from `bytes`, returning `(attr, remaining_slice)`.
 fn split_attr(bytes: &[u8]) -> Result<(Attr<'_>, &[u8]), FormatError> {
     let (header, _) = bytes
         .split_first_chunk::<HEADER_LEN>()
@@ -65,7 +64,7 @@ fn split_attr(bytes: &[u8]) -> Result<(Attr<'_>, &[u8]), FormatError> {
     let [top, ..] = *header;
     let len = raw_len(*header);
     let data = bytes.get(HEADER_LEN..len).ok_or(FormatError::Length(len))?;
-    // The last attribute of a buffer may end without its padding.
+    // Trailing alignment padding may be omitted after the final attribute in a buffer.
     let rest = bytes.get(padded(len)..).unwrap_or_default();
     let attr = Attr {
         id: top & !EXTENDED,
@@ -75,38 +74,39 @@ fn split_attr(bytes: &[u8]) -> Result<(Attr<'_>, &[u8]), FormatError> {
     Ok((attr, rest))
 }
 
-/// `len` rounded up to the alignment of attributes.
+/// Rounds `len` up to the next 4-byte `BLOB_ATTR_ALIGN` boundary.
 pub(super) fn padded(len: usize) -> usize {
     len.next_multiple_of(4)
 }
 
-/// A buffer that attributes are written to, nested by [`BlobBuf::open`] and
-/// [`BlobBuf::close`].
+/// Growable buffer for serializing nested `blob` attributes via
+/// [`BlobBuf::open`] and [`BlobBuf::close`].
 ///
-/// A length past 24 bits saturates; the size check of a whole message
-/// ([`super::message::MAX_LEN`]) refuses it before it is sent.
+/// Individual 24-bit headers saturate at [`MAX_LEN`], and the outer message
+/// encoder ([`super::message::MAX_LEN`], 1 MiB) rejects oversized packets
+/// before transmission.
 #[derive(Debug, Default)]
 pub(super) struct BlobBuf {
     bytes: Vec<u8>,
 }
 
-/// An attribute opened by [`BlobBuf::open`], to be closed by
+/// Token marking an open nested attribute in a [`BlobBuf`], finalized by
 /// [`BlobBuf::close`].
 #[derive(Debug)]
-#[must_use = "an opened attribute has the length of its header alone until it is closed"]
+#[must_use = "an opened attribute must be finalized with BlobBuf::close"]
 pub(super) struct Nest {
     start: usize,
 }
 
 impl BlobBuf {
-    /// Appends an attribute of `data`.
+    /// Appends a complete leaf attribute containing `data`.
     pub(super) fn put(&mut self, id: u8, extended: bool, data: &[u8]) {
         let nest = self.open(id, extended);
         self.bytes.extend_from_slice(data);
         self.close(nest);
     }
 
-    /// Appends the header of an attribute whose data is written next.
+    /// Reserves a 4-byte header for a nested or streaming attribute.
     pub(super) fn open(&mut self, id: u8, extended: bool) -> Nest {
         let start = self.bytes.len();
         let flag = if extended { EXTENDED } else { 0 };
@@ -115,11 +115,10 @@ impl BlobBuf {
         Nest { start }
     }
 
-    /// Writes the length of `nest`, which is everything written since it was
-    /// opened, and pads it.
+    /// Backfills the 24-bit length of `nest` and pads the buffer to 4-byte alignment.
     #[expect(
         clippy::needless_pass_by_value,
-        reason = "taking the nest closes it once"
+        reason = "consuming Nest guarantees each attribute is closed at most once"
     )]
     pub(super) fn close(&mut self, nest: Nest) {
         let Nest { start } = nest;
@@ -136,17 +135,17 @@ impl BlobBuf {
         self.pad();
     }
 
-    /// Appends raw bytes, which the caller pads.
+    /// Appends raw payload bytes without padding.
     pub(super) fn extend(&mut self, bytes: &[u8]) {
         self.bytes.extend_from_slice(bytes);
     }
 
-    /// Appends zeros up to the alignment of attributes.
+    /// Zero-pads the buffer to a 4-byte boundary.
     pub(super) fn pad(&mut self) {
         self.bytes.resize(padded(self.bytes.len()), 0);
     }
 
-    /// The bytes written.
+    /// Consumes the builder and returns the encoded byte vector.
     pub(super) fn into_bytes(self) -> Vec<u8> {
         self.bytes
     }

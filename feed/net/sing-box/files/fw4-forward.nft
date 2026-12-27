@@ -1,4 +1,3 @@
-# sing-box's TUN, as sing-box itself would add it (sing-box-backend D3): what
-# is forwarded from it or into it is accepted.
+# Accept traffic forwarded into or out of sing-box's TUN interface.
 iifname "sing-box0" accept
 oifname "sing-box0" accept

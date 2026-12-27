@@ -1,84 +1,79 @@
 # Optimization
 
-How the firmware's code is optimized, the packages that opt out of it, and what it costs in size (toolchain-o3, package-tuning).
+This document details how Orbyt optimizes and hardens firmware code across C/C++, Rust, Go, and the Linux kernel, how package opt-outs are governed, and the resulting image footprint.
 
-## Compiler flags
+## Compiler and linker flags
 
-`config/toolchain.seed` sets them, all through OpenWrt's configuration: the spec forbids patching `include/target.mk` (firmware/toolchain). Rust and Go packages derive theirs from the C packages' (openwrt patch 0074, packages patch 0041).
+All optimization and hardening policies originate from `config/toolchain.seed` without patching OpenWrt's default flag definitions in `include/target.mk` (`firmware/toolchain`). Rust and Go builds derive target optimization and architecture levels directly from the C configuration (openwrt patch 0011, packages patch 0001).
 
-| What | Flags | How |
+| Component | Effective flags | Mechanism |
 |---|---|---|
-| Target packages | `-Os -pipe -mcpu=generic` and the UB-indicative warnings, then `-fno-caller-saves -fno-plt -O3 -mcpu=<board>` | `TARGET_CFLAGS` is `CONFIG_TARGET_OPTIMIZATION`, then `CONFIG_EXTRA_OPTIMIZATION` (`rules.mk`). Of several `-O` and `-mcpu` flags GCC takes the last, so `-O3` and the board's CPU win. |
-| … as a package's build adds to them | LTO and gc-sections, `-fno-semantic-interposition`; the strong stack protector, `-fPIC` and a PIE link, `-D_FORTIFY_SOURCE=3`; RELRO and RELR at the link | `include/package.mk`: `CONFIG_USE_LTO`, `CONFIG_USE_GC_SECTIONS`, `CONFIG_USE_NO_SEMANTIC_INTERPOSITION` (openwrt patch 0060); `include/hardening.mk`: `CONFIG_PKG_CC_STACKPROTECTOR_STRONG`, `CONFIG_PKG_ASLR_PIE_ALL`, `CONFIG_PKG_FORTIFY_SOURCE_3`, `CONFIG_PKG_RELRO_FULL`, `CONFIG_PKG_DT_RELR` (the last two upstream's defaults). |
-| Rust packages | opt-level 3, `-Ctarget-cpu=<LITTLE core>` and the features `+aes` and `+sha2`; fat LTO, one codegen unit, unwinding panics, overflow checks; the link's `-z` options | `include/rust-values.mk`: the opt-level is the last `-O` of the two options and the CPU the LITTLE core of the last `-mcpu`, with its modifiers (openwrt patch 0074); the link takes the `-z` options of `TARGET_LDFLAGS`; `CONFIG_RUST_PANIC_UNWIND` (openwrt patch 0075). The rest is upstream's profile. The standard library, built for each board (`package/libs/libstd-rust`), takes the same flags. |
-| Go packages | `GOARM64=v8.0` (R4S), `v8.2` (R6S) | `golang-values.mk`: the lower level of the last `-mcpu`'s cores (packages patch 0041). |
-| The kernel and its modules | `-fno-caller-saves -O3 -mcpu=<board> -O2` | `KCFLAGS` is `CONFIG_EXTRA_OPTIMIZATION` without `-fno-plt`, then `CONFIG_KERNEL_CFLAGS` (`include/kernel.mk`), so its `-O2` comes last. |
-| musl | its own level | `toolchain/musl` filters every `-O` flag out. |
-| libgcc and libstdc++ | `-O3` | `toolchain/gcc` filters the `-m` flags out; the toolchain every board shares is built without a board's `-mcpu`. |
-| BPF objects | clang `-O2` | `include/bpf.mk` |
+| Target C/C++ packages | `-Os -pipe -mcpu=generic` + UB-indicative warnings, followed by `-fno-caller-saves -fno-plt -O3 -mcpu=<board>` | `TARGET_CFLAGS` concatenates `CONFIG_TARGET_OPTIMIZATION` and `CONFIG_EXTRA_OPTIMIZATION` (`rules.mk`); GCC honors the final `-O3` and per-board `-mcpu`. |
+| Package build & link additions | LTO, `--gc-sections`, `-fno-semantic-interposition`; `-fstack-protector-strong`, `-fPIC`/PIE, `-D_FORTIFY_SOURCE=3`; full RELRO and packed RELR relocations | `include/package.mk`: `CONFIG_USE_LTO`, `CONFIG_USE_GC_SECTIONS`, `CONFIG_USE_NO_SEMANTIC_INTERPOSITION` (openwrt patch 0008); `include/hardening.mk`: `CONFIG_PKG_CC_STACKPROTECTOR_STRONG`, `CONFIG_PKG_ASLR_PIE_ALL`, `CONFIG_PKG_FORTIFY_SOURCE_3`, `CONFIG_PKG_RELRO_FULL`, `CONFIG_PKG_DT_RELR`. |
+| Target Rust packages | `opt-level=3`, `-Ctarget-cpu=<LITTLE-core>` with `+aes,+sha2`, fat LTO, `codegen-units=1`, `panic=unwind`, overflow checks, and `TARGET_LDFLAGS` `-z` flags | `include/rust-values.mk` extracts the last `-O` level and LITTLE core + crypto modifiers from `-mcpu` (openwrt patch 0011), forwards `-z` linker flags, and enables `CONFIG_RUST_PANIC_UNWIND` (openwrt patch 0012); per-board `package/libs/libstd-rust` compiles identically. |
+| Target Go packages | `GOARM64=v8.0` (NanoPi R4S), `GOARM64=v8.2` (NanoPi R6S) | `golang-values.mk` selects the lower ISA baseline across the board's big.LITTLE core pair (packages patch 0001). |
+| Kernel and kmods | `-fno-caller-saves -O3 -mcpu=<board> -O2` | `KCFLAGS` strips `-fno-plt` from `CONFIG_EXTRA_OPTIMIZATION` and appends `CONFIG_KERNEL_CFLAGS=-O2` (`include/kernel.mk`) so `-O2` wins. |
+| `musl` libc | Upstream `musl` defaults | `toolchain/musl` strips user `-O` flags. |
+| `libgcc` and `libstdc++` | `-O3` (generic arm64) | Shared across boards (`toolchain/gcc` strips `-m*` flags and builds without per-board `-mcpu`). |
+| eBPF programs | `clang -O2` | `include/bpf.mk`. |
 
-**Why the kernel stays at `-O2`.** Upstream Linux supports `-O2` and `-Os` only; it dropped the option that built it at `-O3`. Kbuild puts the build's `KCFLAGS` after its own flags, so without `CONFIG_KERNEL_CFLAGS` the shared `-O3` would win. `tests/firmware/test_toolchain.py` checks that it does not.
+Key design rationales:
 
-**No relaxed floating point.** No flag relaxes IEEE semantics: never `-Ofast`, `-ffast-math`, `-funsafe-math-optimizations`, `-ffinite-math-only`, `-fno-signed-zeros`, `-fno-trapping-math` or `-fassociative-math`. ucode's numbers and their JSON encoding, and the rate and overhead arithmetic of qosify and cake, rely on NaN, infinities and signed zeros. `tests/firmware/test_toolchain.py` checks both sets of flags.
+- **Kernel kept at `-O2`.** Upstream Linux supports only `-O2` and `-Os`. Because Kbuild appends `KCFLAGS` after its own `-O2`, setting `CONFIG_KERNEL_CFLAGS="-O2"` prevents `CONFIG_EXTRA_OPTIMIZATION`'s `-O3` from overriding Kbuild (`tests/firmware/test_toolchain.py`).
+- **Strict IEEE 754 floating-point semantics.** Relaxed math flags (`-Ofast`, `-ffast-math`, `-funsafe-math-optimizations`, `-ffinite-math-only`, `-fno-signed-zeros`, `-fno-trapping-math`, `-fassociative-math`) are prohibited across packages and kernel: `ucode` numeric/JSON handling and `qosify`/`cake` bandwidth calculations depend on IEEE NaN, infinity, and signed-zero behavior (`tests/firmware/test_toolchain.py`).
+- **Zero masked undefined behavior.** Aggressive `-O3` optimization requires strict standards compliance; undefined behavior is uncovered and patched via GCC UB-indicative warnings and trapping UBSan runs ([undefined-behavior.md](undefined-behavior.md)).
+- **Rust tuned for the LITTLE core.** Because LLVM lacks combined big.LITTLE `-Ctarget-cpu` descriptors, Rust compiles for the board's in-order LITTLE core (`cortex-a53` on R4S, `cortex-a55` on R6S) with crypto extensions—matching GCC's own big.LITTLE instruction scheduler (`aarch64-cores.def`) while remaining 100% compatible with the out-of-order big cores.
+- **Intra-library binding (`-fno-semantic-interposition`).** Allows shared libraries to inline and direct-call their own exported non-weak symbols rather than routing internal calls through the PLT. Applied strictly to target packages so `musl` retains symbol interposability for `malloc` and family.
+- **Packed RELR relative relocations.** All dynamically linked binaries and shared libraries pack relative relocations into compact `DT_RELR` tables rather than 24-byte `RELA` entries (`tests/firmware/test_toolchain.py`), with only the shared toolchain's `libstdc++` exempt.
+- **Userspace hardening.** Every package builds with `-fstack-protector-strong`, full PIE, full RELRO (`-z relro -z now`), and `-D_FORTIFY_SOURCE=3` (incorporating runtime dynamic object-size checks via `fortify-headers` 3.0.3 in openwrt patch 0017, plus bounded `sprintf()` trapping in openwrt patch 0018). Rust links `musl`'s `ssp_nonshared`, Go passes `-buildmode=pie` (including `podman` via packages patch 0035), and `catatonit` links as `static-pie` (packages patch 0031). Kernel hardening is covered in [kernel.md](kernel.md).
+- **Deliberate exclusions.** `mold --icf=safe` (no-op without LLVM `.llvm_addrsig` sections; GCC LTO `-fipa-icf` already folds across translation units), `-fipa-pta` (compile-time and LTO codegen risk), `panic=abort` on Rust (`honk` catches panics at connection boundaries), dynamic `libstd-rust` (`CONFIG_RUST_PREFER_DYNAMIC` blocks cross-crate fat LTO), and PGO (requires hardware trace collection).
 
-**Undefined behavior.** `-O3` relies on code being free of undefined behavior more than `-O2` does. GCC's UB-indicative warnings and a UBSan build find it, and no shared flag masks it (`docs/undefined-behavior.md`).
-
-**Rust for the LITTLE core.** LLVM names no big.LITTLE pair, so a Rust package takes the LITTLE core of the board's `-mcpu`: `cortex-a53` on the R4S, `cortex-a55` on the R6S. GCC schedules the pair for that class too (`aarch64-cores.def`), the in-order core is the one that gains from scheduling, and the big core runs its instructions: rustc gives `cortex-a72` the target features of `cortex-a53`, and `cortex-a76` those of `cortex-a55` and ssbs, which no code generation uses.
-
-**Calls within a shared library.** A shared library calls the functions it exports itself through its symbol table, where another object loaded first could replace them, and the compiler inlines none of those calls. `-fno-semantic-interposition` binds them at build time, as GCC does in a program; a weak definition stays replaceable. It is a package option, not an optimization flag: musl keeps `malloc` and its siblings replaceable on purpose, so the toolchain's libraries are built without it, and the kernel, no shared object, does not need it.
-
-**Packed relative relocations.** Every program and library of the image keeps its relative relocations in a RELR table, which the loader applies from a few kilobytes where a RELA table takes 24 bytes for each (`tests/firmware/test_toolchain.py`). GCC's C++ library alone has a RELA table: the toolchain's own build links it without the packages' flags.
-
-**Hardening.** Every package is built with the strong stack protector, as a position-independent executable and at `_FORTIFY_SOURCE=3` (hardening-baseline D2), where upstream's defaults are the regular stack protector, PIE for some network-facing programs only, and level 1. Level 3 also checks a buffer whose size is known only at run time, such as one from `malloc(n)`; the toolchain's fortify-headers support it at 3.0.3 (openwrt patch 0066), and openwrt patch 0068 makes their `sprintf()` trap at a full buffer, which 3.0.3 writes past unchecked. Rust and Go packages follow the C packages: Rust links musl's `ssp_nonshared` for the stack protector, and Go builds with `-buildmode=pie`, podman's own Makefile too (packages patch 0056). catatonit, static because podman runs it inside containers, links as a static PIE (packages patch 0048). A package that cannot be built so opts out in its own Makefile (`PKG_SSP`, `PKG_ASLR_PIE`, `PKG_FORTIFY_SOURCE`), registered below. The kernel's hardening is in `docs/kernel.md`.
-
-**What is left out.** mold's `--icf=safe` folds only functions whose addresses no object takes, which it learns from LLVM's `.llvm_addrsig` sections; GCC writes none, so it would fold nothing, and GCC's own `-fipa-icf` works across the whole program under LTO already. `-fipa-pta` is off at every level in GCC, costly under whole-program LTO, and has a record of wrong code with `-flto`. Rust's `panic=abort`, OpenWrt's default, would end the whole proxy where honk catches a panic so that it ends one connection, and Rust's overflow checks stay, as OpenWrt keeps them. A Rust standard library that the programs share (`CONFIG_RUST_PREFER_DYNAMIC`, OpenWrt's default) needs an unstable LTO across it, and the image has few Rust programs to share it (upstream-rust D2). honk links jemalloc, its own allocator, already. Profile-guided optimization needs profiles of real workloads on the boards.
-
-The build records the flags in its manifest: the configuration's (`cflags`), the kernel's (`kernel_cflags`), and as packages' builds evaluate them, a C package's (`package_cflags`), a Rust package's opt-level and `RUSTFLAGS` (`rust_opt_level`, `rustflags`) and a Go package's `GOARM64` (`goarm64`); and the version of the toolchain's fortify headers (`fortify_headers`). The tests read them there.
+`scripts/build.sh` records evaluated compiler flags (`cflags`, `kernel_cflags`, `package_cflags`, `rust_opt_level`, `rustflags`, `goarm64`, and `fortify_headers`) in `manifest.json` for automated verification by `tests/firmware/test_toolchain.py`.
 
 ## Opt-outs
 
-A package that fails to build is fixed in its source, by a patch stating its upstream status (`docs/patches.md`). Only a package whose upstream code is right, and that no reasonable patch fixes, opts out, in its own Makefile and by a patch, registered below. The registers and the patch queue correspond one to one.
+Packages that fail to compile under these defaults are fixed at the source via upstream-bound patches ([patches.md](patches.md)). Only packages whose upstream semantics legitimately forbid an optimization or hardening flag may opt out in their own `Makefile`, and every opt-out must correspond one-to-one with an entry below.
 
 ### LTO
 
-All target packages build with LTO (`CONFIG_USE_LTO=y`). A package that fails under LTO opts out with `PKG_BUILD_FLAGS:=no-lto`.
+All target packages build with LTO (`CONFIG_USE_LTO=y`). Incompatible packages opt out via `PKG_BUILD_FLAGS:=no-lto`.
 
-| Package | Repository | Patch | Failure | Date registered |
-|---|---|---|---|---|
-| (none) | | | | |
+| Package | Repository | Patch | Failure |
+|---|---|---|---|
+| (none) | | | |
 
 ### `-O3`
 
-A package that fails under `-O3` opts out with `TARGET_CFLAGS += -O2`, which comes after the shared flags; a Rust package's opt-level is the configuration's.
+Packages incompatible with `-O3` append `TARGET_CFLAGS += -O2` after shared flags.
 
-| Package | Repository | Patch | Failure | Date registered |
-|---|---|---|---|---|
-| (none) | | | | |
+| Package | Repository | Patch | Failure |
+|---|---|---|---|
+| (none) | | | |
 
 ### Semantic interposition
 
-All target packages build with `-fno-semantic-interposition` (`CONFIG_USE_NO_SEMANTIC_INTERPOSITION=y`). A package whose library must stay replaceable from within opts out with `PKG_BUILD_FLAGS:=semantic-interposition`.
+All target packages build with `-fno-semantic-interposition` (`CONFIG_USE_NO_SEMANTIC_INTERPOSITION=y`). Packages requiring internal symbol interposition opt out via `PKG_BUILD_FLAGS:=semantic-interposition`.
 
-| Package | Repository | Patch | Failure | Date registered |
-|---|---|---|---|---|
-| (none) | | | | |
+| Package | Repository | Patch | Failure |
+|---|---|---|---|
+| (none) | | | |
 
 ### Hardening
 
-All target packages build with the strong stack protector, PIE and `_FORTIFY_SOURCE=3` (`config/toolchain.seed`). A package that fails with one of them opts out with `PKG_SSP:=0`, `PKG_ASLR_PIE:=0` or `PKG_FORTIFY_SOURCE:=0`. Upstream's own opt-outs stay as upstream has them: of the image's packages, glib2 builds without `_FORTIFY_SOURCE`.
+All target packages build with `-fstack-protector-strong`, PIE, and `_FORTIFY_SOURCE=3` (`config/toolchain.seed`). Packages requiring an exception opt out via `PKG_SSP:=0`, `PKG_ASLR_PIE:=0`, or `PKG_FORTIFY_SOURCE:=0` (upstream's own pre-existing opt-outs, such as `glib2` disabling `_FORTIFY_SOURCE`, remain unchanged).
 
-| Package | Repository | Patch | Failure | Date registered |
-|---|---|---|---|---|
-| (none) | | | | |
+| Package | Repository | Patch | Failure |
+|---|---|---|---|
+| (none) | | | |
 
-## Image size
+## Image footprint
 
-The R4S's dev profile (2026-12-12): its root filesystem fills 6.5 % of the 1024 MiB root partition, so no size gate is set.
+On the `dev` profile, the compressed EROFS root filesystem occupies ~70 MB (~6.5% of the 1024 MiB root partition), leaving ample headroom without needing artificial size gates:
 
-| Image | Size |
+| Artifact | Representative size |
 |---|---|
-| EROFS root | 70,164,480 B |
-| Upgrade image (`sysupgrade.tar.gz`) | 76,799,202 B |
-| Factory image (`factory.img.gz`) | 156,247,025 B |
+| EROFS root filesystem | ~70.2 MB |
+| Single-slot upgrade archive (`sysupgrade.tar.gz`) | ~76.8 MB |
+| Dual-slot factory image (`factory.img.gz`) | ~156.2 MB |
 
-Speed costs this much of it: `-O3` over `-O2` adds 2.5 % to the root filesystem (measured 2026-10-05), and Rust's opt-level 3 over upstream's `z` 7.9 % (2026-12-12), most of it in `honk-core`, which grows from 30 to 43 MB.
+Compiling C/C++ packages at `-O3` instead of `-O2` increases rootfs size by ~2.5%, while compiling Rust packages at `opt-level=3` instead of upstream's `opt-level=z` adds ~7.9% (primarily in `honk-core`, which grows from ~30 MB to ~43 MB).

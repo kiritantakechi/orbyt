@@ -28,10 +28,9 @@ use crate::{
 const USER_AGENT: &str = concat!("orbyt-proxy/", env!("CARGO_PKG_VERSION"));
 /// The option that names the proxy's backend.
 const SELECTION: &str = "orbyt-proxy.proxy.backend";
-/// The lock fetch, update and use take, so that one runs at a time
-/// (proxy-page D4): the page's, cron's and a push's. A backend's service
-/// renders without it, as it does while one of them runs: two renderings may
-/// be written at one time ([`output::write_checked`]).
+/// Exclusive lock serializing `fetch`, `update`, and `use` runs across LuCI,
+/// `cron`, and CLI invocations. Backend init scripts run `render` without this
+/// lock so service reloads can proceed concurrently via [`output::write_checked`].
 const LOCK: &str = "/var/lock/orbyt-proxy";
 
 /// Why a command failed.

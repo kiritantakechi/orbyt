@@ -9,6 +9,7 @@ import pkgutil
 import re
 import shutil
 import sys
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -20,10 +21,13 @@ from orbyt_tests.model.repository import REPO_DIR, repository_files
 
 if TYPE_CHECKING:
     import subprocess
-    from pathlib import Path
 
 CAPABILITY = "quality/code-standards"
 SYMMETRIC_VERBS = (("mount", "unmount"), ("pack", "unpack"))
+# Rust workspace source and shared target directory used by scratch
+# check and unit-test runs.
+RUST_SOURCE = "crates/orbyt-daemon/src/lib.rs"
+RUST_TARGET = REPO_DIR / "crates" / "target"
 
 
 @pytest.fixture
@@ -217,13 +221,6 @@ def test_a_view_using_a_class_it_does_not_require_fails(repo: Path) -> None:
     ), result.stdout
 
 
-# A file of the Rust daemons' workspace, and where the copy's checks
-# and unit tests build it: beside the repository's own build, whose
-# dependencies they take as they are.
-RUST_SOURCE = "crates/orbyt-daemon/src/lib.rs"
-RUST_TARGET = REPO_DIR / "crates" / "target"
-
-
 @spec(CAPABILITY, "Rust checked at its minimum version", "A Rust warning")
 def test_a_rust_warning_fails(repo: Path) -> None:
     source = repo / RUST_SOURCE
@@ -284,13 +281,19 @@ def test_an_import_its_module_does_not_export_fails(repo: Path) -> None:
     "Device ucode compiles as the router's",
     "A host without the router's ucode",
 )
-def test_a_host_without_ucode_skips_its_check(repo: Path) -> None:
-    path = os.pathsep.join(
-        directory
-        for directory in os.environ["PATH"].split(os.pathsep)
-        if shutil.which("ucode", path=directory) is None
-    )
-    result = _run(repo, "check.sh", "ucode", PATH=path)
+def test_a_host_without_ucode_skips_its_check(repo: Path, tmp_path: Path) -> None:
+    filtered: list[str] = []
+    for index, entry in enumerate(os.environ["PATH"].split(os.pathsep)):
+        if not entry or shutil.which("ucode", path=entry) is None:
+            filtered.append(entry)
+            continue
+        mirror = tmp_path / f"bin-{index}"
+        mirror.mkdir()
+        for tool in Path(entry).iterdir():
+            if tool.name != "ucode":
+                (mirror / tool.name).symlink_to(tool)
+        filtered.append(str(mirror))
+    result = _run(repo, "check.sh", "ucode", PATH=os.pathsep.join(filtered))
     assert result.returncode == 0, result.stdout + result.stderr
     assert re.search(r"^skip  ucode \(.+\)$", result.stdout, re.MULTILINE)
     assert "ok    ucode" not in result.stdout
@@ -358,10 +361,13 @@ def test_an_init_script_s_setting_past_rpcd_s_reach_fails(repo: Path) -> None:
     script = repo / "feed" / "utils" / "orbyt-sync" / "files" / "etc" / "init.d"
     script /= "orbyt-sync"
     text = script.read_text(encoding="utf-8")
-    # Four more lines of the header push USE_PROCD to line 13.
-    header = "# daily as well.\n"
-    assert header in text
-    script.write_text(text.replace(header, header + "#\n" * 4), encoding="utf-8")
+    # Push USE_PROCD past line 11 while keeping START within reach.
+    setting = "\nUSE_PROCD=1\n"
+    assert setting in text
+    script.write_text(
+        text.replace(setting, "\n" + "#\n" * 6 + "USE_PROCD=1\n", 1),
+        encoding="utf-8",
+    )
     result = _run(repo, "check.sh", "skeleton")
     assert result.returncode != 0
     assert "FAIL  skeleton" in result.stdout
@@ -522,10 +528,33 @@ def test_fmt_then_check_passes(repo: Path) -> None:
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-# Every module of the harness, and through them every dependency the
-# tests use: a free-threaded build of a dependency can still turn the
-# GIL back on, for the whole process, when it is imported (python-style
-# D1).
+@spec(
+    CAPABILITY,
+    "All static checks pass",
+    "Historical design citation outside the archive",
+)
+def test_historical_design_citation_outside_the_archive_fails(repo: Path) -> None:
+    # Assemble the citation dynamically so this test file stays clean.
+    citation = "build-foundation " + "D" + "1"
+    archived = (
+        repo / "openspec" / "changes" / "archive" / "2026-01-01-demo" / "notes.md"
+    )
+    archived.parent.mkdir(parents=True, exist_ok=True)
+    archived.write_text(f"Archived note ({citation}).\n", encoding="utf-8")
+    script = repo / "scripts" / "fetch.sh"
+    with script.open("a", encoding="utf-8") as handle:
+        handle.write(f"# Historical scar ({citation}).\n")
+    line = len(script.read_text(encoding="utf-8").splitlines())
+    result = _run(repo, "check.sh", "forbidden-patterns")
+    assert result.returncode != 0
+    assert "FAIL  forbidden-patterns" in result.stdout
+    assert f"scripts/fetch.sh:{line}:" in result.stderr
+    assert "historical change decision citation" in result.stderr
+    assert "openspec/changes/archive/" not in result.stderr
+
+
+# Import every harness module and transitive dependency to verify that
+# no extension re-enables the GIL for the process.
 @spec(
     CAPABILITY,
     "Python on the free-threaded interpreter",

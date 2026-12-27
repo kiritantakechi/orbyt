@@ -1,16 +1,14 @@
-"""The system tests' markers and the pytest plugin that registers them.
+"""Pytest markers and registration plugin for the system tests.
 
 ``@spec`` names the scenario a test verifies; ``build_tree`` marks a
-test that reads the build tree, which runs where the tree is
-(test-hygiene D8); ``proxy_backend`` names the backends of the proxy a
-test or a module is for, which the services layer skips under any other
-(sing-box-backend D9). ``emulation`` and ``test_environment`` mark the
-tests that ``just unit-test`` leaves to ``just test`` (unit-tests-early
-D2): ``emulation`` every test whose fixtures read the emulator's files
-of a build, which this plugin marks itself, and ``test_environment`` a
-module that needs orbyt-test-fhs. ``tests/pytest.toml`` loads this
-module as a plugin, so that its strict mode accepts them. See
-r4s-build-foundation D13.
+test that reads the OpenWrt build tree; ``proxy_backend`` declares which
+proxy backends a test or module targets so the services layer skips it
+under others. ``emulation`` and ``test_environment`` mark tests excluded
+from ``just unit-test`` and run under ``just test``: ``emulation`` is
+applied automatically to tests whose fixtures depend on prepared
+emulator files, and ``test_environment`` marks modules that require
+``orbyt-test-fhs``. ``tests/pytest.toml`` loads this module explicitly
+for strict marker validation.
 """
 
 # A runtime import: pluggy evaluates the annotations of hook
@@ -35,22 +33,19 @@ def pytest_configure(config: pytest.Config) -> None:
     )
     config.addinivalue_line(
         "markers",
-        "build_tree: reads the build tree, so runs where it is (test-hygiene D8)",
+        "build_tree: reads the OpenWrt build tree",
     )
     config.addinivalue_line(
         "markers",
-        "proxy_backend(*names): for these backends of the proxy, so runs"
-        " against no other (sing-box-backend D9)",
+        "proxy_backend(*names): runs only against the named proxy backends",
     )
     config.addinivalue_line(
         "markers",
-        "emulation: reads a build's emulator files, so runs under just test"
-        " (unit-tests-early D2); marked by its fixtures",
+        "emulation: reads a build's emulator files; applied from fixture closure",
     )
     config.addinivalue_line(
         "markers",
-        "test_environment: needs orbyt-test-fhs, its tools and a namespace's"
-        " root, so runs under just test (unit-tests-early D2)",
+        "test_environment: requires orbyt-test-fhs tools and namespace root",
     )
 
 

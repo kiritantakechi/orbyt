@@ -40,8 +40,8 @@ def until[T](
 
     Waits that share a budget pass what is left of it as ``timeout``.
     Past it, a TimeoutError says what was awaited, with what ``notes``
-    reports then (test-hygiene D2). A probe that raises stops the wait:
-    probes catch what they expect themselves.
+    reports then. A probe that raises stops the wait: probes catch what
+    they expect themselves.
     """
     limit = max(timeout, 0.0)
     deadline = time.monotonic() + limit

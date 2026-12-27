@@ -1,6 +1,6 @@
 # upstream.lock
 
-`upstream.lock` pins the three upstream repositories the build uses: openwrt, packages and luci. Each line is one repository, with four whitespace-separated columns:
+`upstream.lock` pins the three upstream Git repositories consumed by the firmware build: `openwrt`, `packages`, and `luci`. Each line specifies one repository in four whitespace-separated columns:
 
 ```
 <name> <git-url> <commit-sha> <commit-epoch>
@@ -8,42 +8,49 @@
 
 | Field | Meaning |
 |---|---|
-| `name` | `openwrt` is the main source tree; the others are feeds, and the name is both `feeds/<name>` and `patches/<name>/` |
-| `git-url` | Where the source is fetched from (GitHub mirror) |
-| `commit-sha` | The full 40-character commit SHA; the build checks out only this commit |
-| `commit-epoch` | The commit time of this commit (Unix seconds); the value on the `openwrt` line is the build's `SOURCE_DATE_EPOCH` |
+| `name` | `openwrt` for the base build system; feed names (`packages`, `luci`) correspond to both `feeds/<name>` in the build tree and `patches/<name>/` in this repository |
+| `git-url` | Upstream Git repository URL |
+| `commit-sha` | Full 40-character commit SHA checked out by the build |
+| `commit-epoch` | Commit timestamp in Unix seconds; the `openwrt` value defines the build's `SOURCE_DATE_EPOCH` |
 
-## How each part uses this file
+## How build stages consume `upstream.lock`
 
-- **`just fetch`**:
-  - runs `git fetch --depth 1 origin <sha>` for each repository that does not have its commit yet, and checks that commit out in a new tree only: an existing tree stays where it is until `just patch` moves it;
-  - writes every line of the generated `feeds.conf` in the form `src-git <name> <url>^<sha>`, plus one `src-link orbyt` line for the project's own feed.
-- **`just patch`**:
-  - makes, for every repository, the commit of its pinned commit with `patches/<name>/*.patch` applied in file-name order, in the object database and with a fixed committer identity and each patch's date, as `git am` would;
-  - then moves the work tree to that commit in one checkout. Git writes only the files whose content differs from the commit the tree was on, so every other file keeps its modification time, and make rebuilds only what changed. A patch that does not apply stops the step, named, before any file changes, and one that applies in reverse is named as upstream's change already, to be dropped;
-  - writes the openwrt `commit-epoch` to `version.date` in the source tree, which `scripts/get_source_date_epoch.sh` reads first.
-  - As a result, the same lock and patches yield the same source tree SHA, no matter when or on which machine they are applied.
+- **`just fetch` (`scripts/fetch.sh`)**:
+  - runs `git fetch --depth 1 origin <sha>` for any repository missing its locked commit, checking out fresh trees while leaving existing working trees untouched until `just patch` advances them;
+  - generates `feeds.conf` with `src-git <name> <url>^<sha>` entries for upstream feeds plus `src-link orbyt` pointing at `feed/`.
+- **`just patch` (`scripts/patch.sh`)**:
+  - applies `patches/<name>/*.patch` in lexicographic filename order directly in each repository's Git object database on top of the locked commit, using a fixed committer identity, each patch's authored `Date`, and isolated Git configuration;
+  - advances the working tree to the resulting commit in a single checkout so files whose contents did not change preserve their modification times and `make` rebuilds only affected targets. If any patch fails to apply, `just patch` aborts before modifying the working tree and names the failing patch (reporting explicitly when a patch applies in reverse because upstream already merged the change);
+  - writes `openwrt`'s `commit-epoch` to `version.date` in the build tree, which `scripts/get_source_date_epoch.sh` reads first.
+  - Because commit creation is independent of wall-clock time and host Git configuration, identical `upstream.lock` and `patches/` inputs produce identical patched tree SHAs across machines.
 
-Why feeds are not fetched by `scripts/feeds update`: if a feed directory already exists and the config says `^sha`, upstream `scripts/feeds update` skips it without updating anything. So when a SHA in the lock changes, the local feed would not follow. That is why `fetch` checks out each feed itself, and `patch`, once the feeds are at their patched commits, only runs `feeds update -i` to rebuild the indexes before it installs the packages.
+`just fetch` manages feed checkouts directly instead of running `scripts/feeds update` over the network: upstream `scripts/feeds update` skips existing feed directories pinned with `^<sha>` instead of advancing them when the lock SHA changes. Once `just patch` has checked out the patched feed commits, it runs `scripts/feeds update -i` solely to regenerate local package indexes before `scripts/feeds install`.
 
-## Updating
+## Updating `upstream.lock`
 
-`upstream.lock` itself is the record of what is pinned. It changes through the weekly bump (`.github/workflows/bump.yml`, `scripts/upstream-bump.sh`): every Monday the heads of the repositories' default branches are compared with the lock, and when any moved, a pull request from `bump/<date>` updates the SHA and commit time of each and lists the commits in between. It merges once its candidate has passed the upgrade drill (docs/release-flow.md). To bump by hand, run the same script and build before committing:
+`upstream.lock` is updated automatically by the weekly bump workflow (`.github/workflows/bump.yml`, `scripts/upstream-bump.sh`). Every Monday, the workflow compares each repository's upstream default-branch `HEAD` against `upstream.lock`; if any repository advanced, it pushes `bump/<date>` and opens a pull request listing the old and new SHAs and the commits in between. The pull request merges only after its signed release candidate passes the emulator upgrade drill on all boards ([release-flow.md](release-flow.md)).
+
+To generate an upstream bump locally for testing before committing:
 
 ```sh
 just upstream-bump /tmp/pull-request.md
 ```
 
-## The other pins
+## Auditing other pinned dependencies
 
-The lock holds the three upstream repositories alone. Dependabot proposes the flake's inputs, the tests' Python packages, the crates of Orbyt's daemons (`crates/Cargo.lock`) and the actions (`.github/dependabot.yml`). The rest are pinned by hand:
+While `upstream.lock` pins the three OpenWrt repositories and Dependabot (`.github/dependabot.yml`) proposes weekly updates for `flake.lock`, `tests/uv.lock`, `crates/Cargo.lock`, and GitHub Actions SHAs, several external dependencies are pinned directly in package Makefiles or JSON manifests:
 
-- the sources the feed's packages fetch by tag (honk, einat, bpf-linker, doona, sing-box, the zsh plugins) or by commit (the sing-box dashboard and its colour schemes);
-- the terminal's xterm.js and its fit addon, from npm (`orbyt-daemons`' Makefile);
-- pnpm (doona's and the sing-box dashboard's Makefiles);
-- OpenWrt's own tools that the host takes from Nix (`nix/openwrt-tools.json`): usign, ucert, fwtool and apk, which sign a release, and the ucode whose compiler checks the device's code.
+- feed package upstreams pinned by tag (`honk`, `einat`, `bpf-linker`, `doona`, `sing-box`, `zsh-plugins`) or commit (`sing-box-dashboard` and its color-scheme submodule);
+- `xterm.js` and `@xterm/addon-fit` from npm (`feed/utils/orbyt-daemons/Makefile`);
+- `pnpm` tarballs (`feed/net/doona/Makefile` and `feed/net/sing-box-dashboard/Makefile`);
+- host-side OpenWrt signing and verification tools (`nix/openwrt-tools.json`): `usign`, `ucert`, `fwtool`, `apk`, and `ucode`.
 
-`just pin-audit` reports them against upstream. It prints a Markdown table with ours, upstream's newest tag of the same form (a pre-release only for a pin that is one) and the newer tag's date; a pin to a commit, the dashboard's, is compared with the head of its default branch and that commit's date, and one from npm with the version its registry calls the latest. A pin that follows another is compared with that one, not with its newest release: doona and bpf-linker with what honk's pinned tag names in `.github/ci/pins.env` (they follow honk, `docs/supply-chain/honk.md`), the dashboard's colour schemes with the commit its submodule names at the dashboard's pin, each package's pnpm with the `packageManager` of its source's `package.json`, and each of OpenWrt's tools with the package of it at the lock's commit. The weekly bump runs it after the bump, with `--into` naming the pull request's text: the report is in the run's summary, and below that text when upstream moved. Moving a pin is a pull request of its own, with the review its supply-chain document asks for. OpenWrt's tools move with the lock instead, in the bump's own pull request: a stable release is signed by the apk that wrote its indexes (a candidate by main's, as all of signing is main's code), so the build fails while `nix/openwrt-tools.json` names another revision, archive or patch than the tree does (`tests/unit/test_shared_facts.py`).
+`just pin-audit` (`scripts/pin-audit.sh`) compares every manually pinned dependency against its authoritative upstream source and prints a Markdown status table:
+
+- standalone release tags are compared against upstream's latest matching tag (considering pre-releases only when the current pin is a pre-release); commit pins against upstream's default-branch `HEAD`; npm pins against the npm registry's `latest` tag;
+- coupled follower pins are compared against their leader rather than upstream `HEAD`: `doona` and `bpf-linker` against `.github/ci/pins.env` in `honk`'s pinned tag ([supply-chain/honk.md](supply-chain/honk.md)), `sing-box-dashboard` color schemes against the submodule commit recorded by the pinned dashboard revision, `pnpm` against each frontend's `packageManager` field in `package.json`, and `nix/openwrt-tools.json` against the corresponding package definitions in the locked `openwrt` tree.
+
+`bump.yml` appends the `pin-audit` report to the workflow summary every week and includes it in bump pull request descriptions. Third-party feed pins are updated in dedicated pull requests accompanied by their supply-chain review checklist. By contrast, `nix/openwrt-tools.json` moves together with `upstream.lock` in bump pull requests so host signing tools always match the `openwrt` tree (`tests/unit/test_shared_facts.py` fails the check suite on any version, hash, or patch mismatch).
 
 ```sh
 just pin-audit

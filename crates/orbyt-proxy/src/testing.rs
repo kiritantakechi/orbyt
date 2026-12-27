@@ -7,6 +7,7 @@ use std::{
     ops::Deref,
     path::{Path, PathBuf},
     process,
+    sync::atomic::{AtomicU32, Ordering},
 };
 
 use crate::model::{self, Model, ModelError};
@@ -18,15 +19,16 @@ pub(crate) const DNS: &str = r#"
     address = "udp://203.0.113.53:53"
 "#;
 
-/// The path of a directory of a test's own, which the test makes; it goes
-/// with this.
+/// Temporary per-test scratch directory removed automatically on drop.
 #[derive(Debug)]
 pub(crate) struct Scratch(PathBuf);
 
 impl Scratch {
-    /// The directory of the test called `name`, not there yet.
+    /// Returns a unique, non-existent temporary directory path for `name`.
     pub(crate) fn new(name: &str) -> Self {
-        let directory = env::temp_dir().join(format!("orbyt-proxy-{name}-{}", process::id()));
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        let directory = env::temp_dir().join(format!("orbyt-proxy-{name}-{}-{id}", process::id()));
         let _ = fs::remove_dir_all(&directory);
         Self(directory)
     }

@@ -1,12 +1,11 @@
-"""Release keys made for the test, and what the tests sign with them.
+"""Ephemeral release keys and build-signing helpers for tests.
 
-A release is signed with an apk key (EC P-256, package indexes) and a
-firmware key (usign, images and the manifest). ``Keys.make`` creates
-both and a keyring that mirrors the image's trust anchors (etc/apk/keys,
-etc/usign/keys), as orbyt-keyring holds the production ones;
-``orbyt_tests.device.trust`` puts it on a router. ``sign`` runs
-scripts/release-sign.sh, the script CI signs releases with, on a build
-with these keys. See r4s-release-pipeline D7.
+A release is signed with an apk key (EC P-256 for package indexes) and a
+firmware key (usign for images and manifests). ``Keys.make`` generates
+both alongside a keyring directory (``etc/apk/keys``,
+``etc/usign/keys``) matching ``orbyt-keyring``, which
+``orbyt_tests.device.trust`` installs on a router. ``sign`` invokes
+``scripts/release-sign.sh`` on a build using those keys.
 """
 
 import shutil

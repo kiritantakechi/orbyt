@@ -86,9 +86,7 @@ table.table tr:has(> th) + tr > td {
 .table[width="33%"], .th[width="33%"], .td[width="33%"] { width: 33%; }
 .table[width="100%"], .th[width="100%"], .td[width="100%"] { width: 100%; }
 
-/* A table of keys and values, the overview's and each page's state: the key
- * column, a third of the table by LuCI's own markup, in the faint ink, as the
- * canvas's rows of keys and values (orbyt-theme D3). */
+/* Two-column key/value status tables: style the 33%-width key column in faint ink. */
 .table .td[width="33%"] {
 	color: var(--faint);
 	font-size: 13px;

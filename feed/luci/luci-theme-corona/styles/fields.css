@@ -150,20 +150,18 @@ select[multiple] {
 	height: auto;
 }
 
-input:hover,
-textarea:hover,
-select:hover,
-.cbi-dropdown:not(.btn):not(.cbi-button):hover {
+input:hover:not([disabled]),
+textarea:hover:not([disabled]),
+select:hover:not([disabled]),
+.cbi-dropdown:not(.btn):not(.cbi-button):hover:not([disabled]) {
 	border-color: var(--muted);
 }
 
-/* A field in use shows the ring however it was focused. */
-input:focus,
-textarea:focus,
-select:focus,
-.cbi-dropdown:focus {
+/* Show the focus ring and accent border on active text and dropdown fields. */
+:is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="button"], [type="reset"], [type="submit"]), textarea, select, .cbi-dropdown):focus-visible {
 	border-color: var(--accent);
 	outline: 2px solid transparent;
+	outline-offset: 2px;
 	box-shadow: var(--focus-ring);
 }
 
@@ -271,8 +269,8 @@ input[type="radio"]::before {
 	transition: var(--motion);
 }
 
-input[type="checkbox"]:hover,
-input[type="radio"]:hover {
+input[type="checkbox"]:hover:not([disabled]),
+input[type="radio"]:hover:not([disabled]) {
 	--bd-color: var(--muted);
 }
 
@@ -280,8 +278,7 @@ input[type="radio"]::before {
 	border-radius: 50%;
 }
 
-/* Checked: the checkbox fills with the accent, its check in the accent's own ink;
- * the radio takes an accent ring and dot. */
+/* Checked: fill checkboxes with the accent and draw an accent dot in radios. */
 input[type="checkbox"]:checked::before {
 	border-color: var(--accent);
 	background: var(--accent);
@@ -313,6 +310,11 @@ input[type="radio"]:checked::after {
 	height: 10px;
 	border-radius: 50%;
 	background: var(--accent);
+}
+
+input[type="checkbox"]:focus-visible,
+input[type="radio"]:focus-visible {
+	box-shadow: none;
 }
 
 input[type="checkbox"]:focus-visible::before,

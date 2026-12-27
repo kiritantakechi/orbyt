@@ -1,91 +1,90 @@
 # network/port-mapping Specification
 
 ## Purpose
-
-Defines the ports the router opens on a LAN host's request, by UPnP IGD, NAT-PMP and PCP: when the router answers such requests, for whom and for which ports, from where, how long a mapping lasts, and the mappings in the web interface.
+Define dynamic client-requested inbound port forwarding and IPv6 pinholes via UPnP IGD, NAT-PMP, and PCP: disabled by default, restricted to self-mappings on non-privileged ports disjoint from `einat`'s NAT pool, resilient across firewall reloads and WAN redials, and manageable through LuCI.
 
 ## Requirements
 
 ### Requirement: No port mapping until enabled
-The image SHALL start with port mapping off: the router SHALL answer no UPnP, NAT-PMP or PCP request and open no port on one until the administrator enables it.
+Port mapping SHALL ship disabled by default: until explicitly enabled by an administrator, no port-mapping daemon SHALL run and the router SHALL neither answer UPnP, NAT-PMP, or PCP requests nor open dynamic ports.
 
 #### Scenario: A fresh install
-- **WHEN** a freshly installed router has booted and dialed in, and a LAN host looks for an IGD and asks for a port by NAT-PMP
-- **THEN** nothing answers, and no mapping daemon runs
+- **WHEN** a freshly flashed router boots with WAN connected and a LAN client broadcasts UPnP IGD discovery and sends a NAT-PMP mapping request
+- **THEN** no port-mapping daemon is running and neither request receives a response
 
 ### Requirement: A LAN host maps a port for itself
-With port mapping enabled, a LAN host SHALL be able to ask for a public port to one of its own, for TCP or UDP, by UPnP IGD, by NAT-PMP and by PCP. A new connection from the internet to that port of the WAN's address SHALL reach the host's port, and its answers SHALL leave with the WAN's address. Once the host has removed the mapping, or its lease has run out, the port SHALL be closed again. A request for a port to another host's address SHALL be refused.
+When port mapping is enabled, LAN hosts SHALL be able to request dynamic public TCP or UDP port mappings targeting their own LAN IP address via UPnP IGD, NAT-PMP, and PCP. Inbound internet connections to that mapped WAN port SHALL forward to the client's internal port (with replies SNATed to the WAN IP) until the client deletes the mapping or its lease expires. Third-party mapping requests targeting another LAN host's IP MUST be rejected.
 
 #### Scenario: Mapped by UPnP
-- **WHEN** a LAN host finds the router's IGD and adds a mapping of a public TCP port to a port it listens on, and a host on the internet connects to that port of the WAN's address
-- **THEN** the connection reaches the LAN host, which sees the internet host's address, and the IGD reports the WAN's address as its external one
+- **WHEN** a LAN client discovers the router's UPnP IGD, maps a public TCP port to its local listener, and an external host connects to that WAN IP and port
+- **THEN** the connection reaches the LAN client preserving the external client's source IP, and the IGD reports the WAN IPv4 address as its external IP
 
 #### Scenario: Mapped by NAT-PMP
-- **WHEN** a LAN host asks the router by NAT-PMP for a public UDP port to a port it listens on, and a host on the internet sends to the port it was given
-- **THEN** the datagram reaches the LAN host, and its answer comes back from the WAN's address
+- **WHEN** a LAN client requests a public UDP mapping via NAT-PMP and an external host sends a UDP datagram to the assigned WAN port
+- **THEN** the datagram reaches the LAN client and its reply egresses from the router's WAN IP address
 
 #### Scenario: Mapped by PCP
-- **WHEN** a LAN host asks the router by PCP for a public TCP port to a port it listens on, and a host on the internet connects to the port it was given
-- **THEN** the connection reaches the LAN host
+- **WHEN** a LAN client requests a public TCP mapping via PCP and an external host connects to the assigned WAN port
+- **THEN** the TCP connection reaches the LAN client
 
 #### Scenario: Removed again
-- **WHEN** the LAN host removes a mapping it added, and a host on the internet connects to the port again
-- **THEN** the connection does not reach the LAN host
+- **WHEN** the LAN client deletes an active port mapping and an external host attempts a new connection to that WAN port
+- **THEN** the inbound connection is blocked and never reaches the LAN client
 
 #### Scenario: For another host
-- **WHEN** a LAN host asks by UPnP for a public port to a port of another LAN host's address
-- **THEN** the request is refused, and no mapping is added
+- **WHEN** a LAN client requests a UPnP port mapping forwarding to a different LAN host's IP address
+- **THEN** the daemon rejects the request and creates no port mapping
 
 ### Requirement: An IPv6 host opens a port of its own
-With port mapping enabled, a LAN host SHALL be able to ask by PCP for a port of its own global IPv6 address, from 1024 up, to be reached from the internet: a new connection to that address and port SHALL then be let through, untranslated, and a connection to any other port of it refused as before. A request for a port below 1024 SHALL be refused, as over IPv4.
+When port mapping is enabled, a LAN host SHALL be able to request PCP IPv6 firewall pinholes for unprivileged ports (`>= 1024`) on its own global IPv6 address, permitting direct untranslated inbound connections solely to that leased `(address, protocol, port)` tuple while continuing to block unleased ports and rejecting privileged ports (`< 1024`).
 
 #### Scenario: A pinhole by PCP
-- **WHEN** a LAN host asks the router by PCP over IPv6 for a TCP port of its own global address, and a host on the internet connects to that address and port, and to another port of it
-- **THEN** the first connection reaches the LAN host, which was refused before the request, and the second is refused
+- **WHEN** a LAN client requests an IPv6 TCP pinhole (`>= 1024`) for its own global IPv6 address via PCP and an external host connects both to that leased port and to an unleased sibling port
+- **THEN** the connection to the leased port (previously blocked) succeeds while the connection to the unleased port is rejected
 
 #### Scenario: A low port by PCP
-- **WHEN** a LAN host that serves TCP port 80 asks the router by PCP over IPv6 for that port of its own global address, and a host on the internet connects to it
-- **THEN** the request is refused as not authorized, and the connection does not reach the LAN host
+- **WHEN** a LAN client listening on TCP port `80` requests a PCP IPv6 pinhole for port `80` on its global IPv6 address
+- **THEN** the daemon rejects the request as unauthorized and external connections to port `80` remain blocked
 
 ### Requirement: Mapped ports stay clear of the NAT's own
-A host SHALL NOT be given a public port within the range einat translates into, nor a port below 1024: such a request SHALL be refused or answered with a port outside both.
+Dynamic port mappings MUST NOT allocate external ports below `1024` or inside `einat`'s configured full-cone NAT port pool, either rejecting conflicting requests or assigning an available port outside both reserved ranges.
 
 #### Scenario: A port of the NAT's range
-- **WHEN** a LAN host asks by UPnP for a public port within einat's range
-- **THEN** the request is refused, and einat's mappings in that range work as before
+- **WHEN** a LAN client requests a specific UPnP external port falling inside `einat`'s public port pool
+- **THEN** the UPnP request is rejected while `einat` mappings inside that pool continue operating normally
 
 ### Requirement: Asked from the LAN alone
-The router SHALL answer port-mapping requests from the LAN alone. Its mapping daemon's ports MUST NOT be reachable from the WAN.
+The router SHALL accept UPnP, NAT-PMP, and PCP requests exclusively from LAN interfaces; all port-mapping control sockets (HTTP/SOAP, SSDP, and NAT-PMP/PCP UDP ports) MUST be unreachable from WAN.
 
 #### Scenario: From the WAN
-- **WHEN** the daemon's HTTP port is accessed, and a NAT-PMP request sent, from the WAN side
-- **THEN** the connection is refused and the request gets no answer
+- **WHEN** an external host on WAN probes the mapping daemon's HTTP port and sends a NAT-PMP UDP request
+- **THEN** the TCP connection is refused/dropped and the UDP request receives no reply
 
 ### Requirement: Mappings outlast firewall reloads and redials
-A mapping a host was given SHALL carry connections for as long as its lease lasts: through a reload of the firewall, and, after the WAN has dialed in anew, at the WAN's new address.
+Active port-mapping leases SHALL remain functional until lease expiration across `fw4` firewall reloads and across WAN PPPoE redials (automatically binding to the updated WAN public IP address).
 
 #### Scenario: After a firewall reload
-- **WHEN** the firewall is reloaded while a mapping exists, and a host on the internet connects to the mapped port
-- **THEN** the connection reaches the LAN host
+- **WHEN** `fw4` reloads while a dynamic port mapping is active and an external host connects to the mapped WAN port
+- **THEN** the inbound connection still forwards to the LAN client
 
 #### Scenario: After a redial
-- **WHEN** the WAN dials in anew and gets another address while a mapping exists, and a host on the internet connects to the mapped port of the new address
-- **THEN** the connection reaches the LAN host
+- **WHEN** WAN redials onto a new public IPv4 address while a mapping lease is active and an external host connects to the mapped port at the new WAN IP
+- **THEN** the inbound connection forwards to the LAN client
 
 ### Requirement: The mapping daemon restarted when it ends
-The router SHALL start the mapping daemon again when it ends unexpectedly while port mapping is enabled, with the mappings it had given.
+While port mapping is enabled, unexpected termination of the port-mapping daemon SHALL trigger automatic respawn while preserving active port mappings already granted.
 
 #### Scenario: The daemon killed
-- **WHEN** the mapping daemon is killed while a mapping exists
-- **THEN** a daemon runs again, and a host on the internet still reaches the LAN host at the mapped port
+- **WHEN** the port-mapping daemon is killed mid-lease while an active mapping exists
+- **THEN** `procd` restarts the daemon and external connections to the previously mapped port continue reaching the LAN client
 
 ### Requirement: Port mapping in the web interface
-The web interface SHALL offer a page for port mapping, in Simplified Chinese when that is the interface's language, with its configuration and the mappings in force. Deleting one of them there SHALL close its port and leave every other mapping, whatever hosts have renewed since.
+LuCI SHALL include a localized port-mapping page (with full Simplified Chinese support) exposing daemon configuration and a live table of active leases. Deleting an individual lease from the page SHALL close strictly that mapped port while leaving all other active leases intact regardless of intervening client lease renewals.
 
 #### Scenario: The page and its mappings
-- **WHEN** a logged-in administrator opens the page while a mapping exists
-- **THEN** the page is there, and its source lists the mapping with its ports and the host's address
+- **WHEN** an authenticated administrator opens the LuCI port-mapping page while an active lease exists
+- **THEN** the page renders and lists the active mapping's protocol, external/internal ports, and client LAN address
 
 #### Scenario: A mapping deleted
-- **WHEN** a LAN host has mapped two ports and then renewed the first, and the administrator deletes the first
-- **THEN** a host on the internet still reaches the LAN host at the second port, and no longer at the first
+- **WHEN** a LAN client creates two port mappings, renews the first lease, and the administrator deletes the first mapping from LuCI
+- **THEN** external connections to the first port are blocked while external connections to the second port continue succeeding

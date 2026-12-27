@@ -91,13 +91,16 @@ fn check_general(raw: RawGeneral) -> Result<General, ModelError> {
     })
 }
 
-/// A resolver's address: an IP address, with a port or not.
+/// Parses a resolver IP address with an optional non-zero port (defaulting to 53).
 fn resolver(text: &str) -> Option<SocketAddr> {
-    text.parse().ok().or_else(|| {
-        text.parse()
-            .ok()
-            .map(|address| SocketAddr::new(address, DNS_PORT))
-    })
+    text.parse::<SocketAddr>()
+        .ok()
+        .filter(|address| address.port() != 0)
+        .or_else(|| {
+            text.parse()
+                .ok()
+                .map(|address| SocketAddr::new(address, DNS_PORT))
+        })
 }
 
 /// The API, unless no file says anything of it.
@@ -115,7 +118,11 @@ fn check_api(raw: RawApi) -> Result<Option<Api>, ModelError> {
         "api.listen",
         "address and port",
         &required("api.listen", listen)?,
-        |text| text.parse().ok(),
+        |text| {
+            text.parse::<SocketAddr>()
+                .ok()
+                .filter(|address| address.port() != 0)
+        },
     )?;
     let secret = required("api.secret", secret)?;
     if !text::is_secret(&secret) {
@@ -205,7 +212,15 @@ mod tests {
                 "[general]\nbootstrap_resolver = \"dns.example\"\n",
                 "no address",
             ),
+            (
+                "[general]\nbootstrap_resolver = \"223.5.5.5:0\"\n",
+                "no address",
+            ),
             (&listen, "api.listen"),
+            (
+                &format!("[api]\nlisten = \"127.0.0.1:0\"\nsecret = {secret:?}\n"),
+                "api.listen",
+            ),
             (
                 "[api]\nlisten = \"127.0.0.1:9527\"\nsecret = \"short\"\n",
                 "api.secret",

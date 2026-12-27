@@ -15,7 +15,7 @@ from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox.topology import WAN_DEVICE
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Generator, Mapping
 
     from orbyt_tests.device.router import Router
     from orbyt_tests.services.online import Online
@@ -73,23 +73,20 @@ def forget_learnt(router: Router) -> None:
 
 @contextmanager
 def rules(router: Router, *lines: str) -> Generator[None]:
-    """Have qosify classify by ``lines`` too, for the block.
-
-    The lines are in its rule files' syntax.
-    """
+    """Install temporary ``qosify`` rule ``lines`` for the block."""
     forget_learnt(router)
-    router.run(
-        f"printf '%s\\n' {shlex.join(lines)} >{RULES} && /etc/init.d/qosify reload"
-    )
     try:
+        router.run(
+            f"printf '%s\\n' {shlex.join(lines)} >{RULES} && /etc/init.d/qosify reload"
+        )
         yield
     finally:
         router.run(f"rm -f {RULES} && /etc/init.d/qosify reload")
         forget_learnt(router)
 
 
-def _set_wan(router: Router, options: dict[str, str]) -> None:
-    """Set (or, given "", delete) qosify's wan options; reload it."""
+def _set_wan(router: Router, options: Mapping[str, str]) -> None:
+    """Set (or delete if empty) ``qosify.wan`` options and reload."""
     commands = [
         f"uci set qosify.wan.{name}={value}"
         if value

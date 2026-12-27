@@ -1,5 +1,4 @@
-//! Subscriptions: the share links of a body, and the cache that keeps each
-//! subscription's last good list (proxy-engine D4).
+//! Subscription body link extraction and on-disk last-known-good link cache.
 
 use std::{
     fs::{self, File},
@@ -12,14 +11,17 @@ use orbyt_daemon::Base64;
 
 use crate::{link::Link, model::Subscription, output};
 
-/// The share links a subscription's body lists: one per line, the list
-/// base64-encoded or not. A line that is no text is no link, and costs the
-/// others nothing. `None` when the body lists none, as one in another
-/// client's format does, or one that says why there is no list.
+/// UTF-8 byte-order mark (`U+FEFF`).
+const UTF8_BOM: &[u8] = "\u{feff}".as_bytes();
+
+/// Extracts share links from a subscription HTTP response `body` (either plain
+/// line-delimited text or Base64-encoded), skipping non-UTF-8 or non-link lines
+/// and returning `None` if no valid share link is present.
 pub(crate) fn links(body: &[u8]) -> Option<Vec<String>> {
-    let body = body.strip_prefix("\u{feff}".as_bytes()).unwrap_or(body);
+    let body = body.strip_prefix(UTF8_BOM).unwrap_or(body);
     let decoded = str::from_utf8(body).ok().and_then(Base64::decode);
     let list = decoded.as_deref().unwrap_or(body);
+    let list = list.strip_prefix(UTF8_BOM).unwrap_or(list);
     let links: Vec<String> = list
         .split(|&byte| byte == b'\n')
         .filter_map(|line| str::from_utf8(line).ok())
@@ -29,14 +31,14 @@ pub(crate) fn links(body: &[u8]) -> Option<Vec<String>> {
     (!links.is_empty()).then_some(links)
 }
 
-/// The cache: a file of links per subscription, named after it, whose
-/// modification time is when it was last fetched.
+/// On-disk cache storing `<name>.links` per subscription, using file `mtime`
+/// to track the last successful fetch timestamp.
 #[derive(Debug)]
 pub(crate) struct Cache {
     directory: PathBuf,
 }
 
-/// A subscription's copy that is there and cannot be read.
+/// Failure reading an existing cached subscription file.
 #[derive(Debug, thiserror::Error)]
 #[error("cannot read the cached copy of subscription {name:?}")]
 pub(crate) struct CacheError {
@@ -46,7 +48,7 @@ pub(crate) struct CacheError {
 }
 
 impl Cache {
-    /// The cache in `directory`.
+    /// Creates a cache handle rooted at `directory`.
     pub(crate) fn new(directory: &Path) -> Self {
         Self {
             directory: directory.to_owned(),
@@ -57,12 +59,12 @@ impl Cache {
         self.directory.join(format!("{name}.links"))
     }
 
-    /// Each subscription's name and links as last fetched, in their order;
-    /// no links before its first fetch.
+    /// Reads cached link lists for `subscriptions` in model order, yielding an
+    /// empty list for any subscription not yet fetched.
     ///
     /// # Errors
     ///
-    /// When a copy is there and cannot be read.
+    /// Returns [`CacheError`] if an existing cache file cannot be read.
     pub(crate) fn read_all<'a>(
         &self,
         subscriptions: &'a [Subscription],
@@ -87,29 +89,27 @@ impl Cache {
         }
     }
 
-    /// When the subscription was last fetched; `None` before its first
-    /// fetch.
+    /// Returns the modification timestamp of `name`'s cached link file, if present.
     pub(crate) fn fetched(&self, name: &str) -> Option<SystemTime> {
         fs::metadata(self.path(name))
             .and_then(|metadata| metadata.modified())
             .ok()
     }
 
-    /// Whether the subscription is due at `now`: never fetched, or fetched
-    /// an interval or longer ago.
+    /// Returns `true` if `subscription` has never been fetched or its cached
+    /// copy is at least `subscription.interval` old at `now`.
     pub(crate) fn is_due(&self, subscription: &Subscription, now: SystemTime) -> bool {
         self.fetched(&subscription.name)
             .and_then(|fetched| now.duration_since(fetched).ok())
             .is_none_or(|age| age >= subscription.interval)
     }
 
-    /// Keeps `links` as the subscription's, fetched at `now`, and says
-    /// whether they changed. Unchanged links are not written again: their
-    /// file's time alone moves on.
+    /// Persists `links` for `name` (rewriting the file only when contents
+    /// change) and updates its modification time to `now`.
     ///
     /// # Errors
     ///
-    /// When the file cannot be written.
+    /// Returns an [`io::Error`] if writing or updating `mtime` fails.
     pub(crate) fn store(&self, name: &str, links: &[String], now: SystemTime) -> io::Result<bool> {
         let path = self.path(name);
         let mut text = links.join("\n");
@@ -119,12 +119,13 @@ impl Cache {
         Ok(changed)
     }
 
-    /// Removes the copies of subscriptions other than `kept`, which the
-    /// model names no longer, and says how many it removed.
+    /// Removes `*.links` cache files not listed in `kept` and returns the count
+    /// of deleted files.
     ///
     /// # Errors
     ///
-    /// When the directory cannot be read or a copy removed.
+    /// Returns an [`io::Error`] if reading the cache directory or unlinking a
+    /// stale file fails.
     pub(crate) fn prune(&self, kept: &[&str]) -> io::Result<usize> {
         let entries = match fs::read_dir(&self.directory) {
             Ok(entries) => entries,
@@ -169,10 +170,13 @@ mod tests {
     }
 
     #[test]
-    fn base64_list_is_read() {
-        // LINKS, base64-encoded and broken into lines, as v2board serves it.
+    fn base64_list_and_base64_bom_list_are_read() {
         let body = "dmxlc3M6Ly9pZEBoay5leGFtcGxlOjQ0MyNISyAwMQp0cm9qYW46Ly9wd0Bq\ncC5leGFtcGxlOjQ0MyNKUCAwMQo=\n";
         assert_eq!(links(body.as_bytes()), links(LINKS.as_bytes()));
+
+        let with_bom = format!("\u{feff}{LINKS}");
+        let encoded_bom = Base64::encode(with_bom.as_bytes());
+        assert_eq!(links(encoded_bom.as_bytes()), links(LINKS.as_bytes()));
     }
 
     #[test]

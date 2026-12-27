@@ -37,8 +37,8 @@ PATH_MTU = 1492
 MSS_MAX = PATH_MTU - 40
 # IPv6's header is 20 bytes longer than IPv4's.
 MSS6_MAX = PATH_MTU - 60
-# The download outlasts the wait for its offload, and the reading at the
-# server after it (test-fidelity D2).
+# Keep the download active past the flowtable offload wait and the
+# subsequent server-side counter sample.
 DOWNLOAD_SECONDS = 60
 OFFLOAD_TIMEOUT = 20
 RECEIVED_TIMEOUT = 10
@@ -138,12 +138,9 @@ def test_lan_host_gets_ipv6(online: Online) -> None:
 
 
 def _lan_state(online: Online, address: str) -> str:
-    """Return what the LAN clients make of ``address``.
+    """Return LAN address, socket, route, and neighbor diagnostics.
 
-    This is for a LAN probe that was refused.
-
-    CI's run 38102368454, and an R4S run before it, had client-b refused
-    once by the server on client-a, which was listening.
+    Attach when a LAN-to-LAN IPv6 connection to ``address`` fails.
     """
     server, client = online.client(), online.client("client-b")
     commands = (
@@ -267,17 +264,14 @@ def _received(inet: Netns) -> Counter[str]:
 
 
 def _carried(online: Online, inet: Netns) -> list[str]:
-    """Return the download's conntrack entries if the flowtable carries.
+    """Return offloaded conntrack entries once flowtable offload holds.
 
-    The flowtable must carry it for a whole reading.
-
-    The flag alone does not tell: the kernel sets it while it tries to
-    add a flow and clears it when that fails, so a flow that never
-    enters the flowtable shows it now and then. The segments of a flow
-    the flowtable carries do not reach the forward hook, while the
-    server goes on receiving them, from the WAN address: untranslated,
-    they would come from the LAN address, which no server socket takes
-    (test-fidelity D2).
+    Require a full sample interval with zero packets hitting the forward
+    hook while the server continues receiving segments from the WAN
+    address. The conntrack ``[OFFLOAD]`` flag alone is insufficient
+    because the kernel sets it transiently during offload attempts and
+    clears it if insertion fails; untranslated packets would arrive from
+    the LAN address and miss the server's socket.
     """
     forwarded = _forwarded(online.router)
     before = _received(inet)
@@ -299,25 +293,27 @@ def test_offloaded_flows_keep_the_wan_address(
 ) -> None:
     inet = online.network["inet"]
     _count_forwarded(online.router)
-    download = online.client().spawn(
-        "iperf3",
-        "--client",
-        DIRECT_TARGET[0],
-        "--port",
-        str(IPERF_PORTS[0]),
-        "--reverse",
-        "--time",
-        str(DOWNLOAD_SECONDS),
-    )
     try:
-        flow = until(
-            lambda: _carried(online, inet),
-            timeout=OFFLOAD_TIMEOUT,
-            what="offloaded download",
+        download = online.client().spawn(
+            "iperf3",
+            "--client",
+            DIRECT_TARGET[0],
+            "--port",
+            str(IPERF_PORTS[0]),
+            "--reverse",
+            "--time",
+            str(DOWNLOAD_SECONDS),
         )
-        record_testsuite_property("offloaded flow", flow[0])
-        assert set(_received(inet)) == {online.wan_address}
+        try:
+            flow = until(
+                lambda: _carried(online, inet),
+                timeout=OFFLOAD_TIMEOUT,
+                what="offloaded download",
+            )
+            record_testsuite_property("offloaded flow", flow[0])
+            assert set(_received(inet)) == {online.wan_address}
+        finally:
+            download.terminate()
+            download.wait()
     finally:
-        download.terminate()
-        download.wait()
         online.router.run(f"nft delete table inet {FORWARD_COUNTER}")

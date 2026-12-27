@@ -1,20 +1,29 @@
 'use strict';
 'require view';
 
-// The login card's behavior (orbyt-theme D2): focus on the password, and the
-// spinner on the button once the form is on its way.
+// Login card behavior: focus the first empty credential input and show a busy
+// spinner while preventing duplicate submissions once the form is submitted.
 
 return view.extend({
 	render() {
 		const form = document.querySelector('#login');
+
+		if (!form)
+			return '';
+
 		const button = form.querySelector('button[type="submit"]');
+		const username = form.querySelector('input[name="luci_username"]');
+		const password = form.querySelector('input[type="password"]');
 
 		form.addEventListener('submit', () => {
-			button.classList.add('spinning');
-			button.textContent = _('Logging in…');
+			if (button) {
+				button.disabled = true;
+				button.classList.add('spinning');
+				button.textContent = _('Logging in…');
+			}
 		});
 
-		form.querySelector('input[type="password"]').focus();
+		(username && !username.value ? username : password)?.focus();
 
 		return '';
 	},

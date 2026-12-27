@@ -1,105 +1,105 @@
 # release/signing Specification
 
 ## Purpose
-Defines the isolation, approval, and targets of release signing, and requires devices to trust only the release public keys. This way, even if third-party code executed during the build is poisoned, it cannot obtain a key that can impersonate the publisher long term.
+Isolate release signing keys from untrusted third-party build steps, require explicit maintainer approval for every signature, bind signed artifacts to a verified release channel and monotonic sequence, and restrict device trust anchors strictly to project release public keys.
 
 ## Requirements
 
 ### Requirement: Build and signing are isolated
-Signing SHALL happen in a separate job. That job runs only signing tools pinned by the repository and built from first-party sources, and MUST NOT execute any package build scripts or third-party dependencies. The build job MUST NOT have access to the signing keys. Signing and publishing SHALL run main's code, whichever branch's build they sign, so that no branch changes how its own build is signed.
+Cryptographic signing SHALL execute in a dedicated CI job running exclusively pinned, first-party-built signing binaries without invoking package build scripts or third-party build dependencies, while build jobs MUST hold zero access to signing secrets. Signing and publishing jobs SHALL always check out tooling from `main` regardless of which branch was built so feature or bump branches cannot alter signing logic.
 
 #### Scenario: Check build job permissions
-- **WHEN** the build job's definition and runtime environment are inspected
-- **THEN** they reference no signing keys, and no signing key is readable at runtime
+- **WHEN** build-stage job definitions and runtime environments are inspected
+- **THEN** zero signing secrets are referenced or accessible at runtime
 
 #### Scenario: Check what the signing job runs
-- **WHEN** the signing job's execution log is inspected
-- **THEN** only the pinned signing tools ran, verifying and signing the downloaded artifacts, and no package was compiled
+- **WHEN** the signing job execution log is audited
+- **THEN** only the pinned signing binaries ran to verify and sign downloaded artifacts, with zero package compilation
 
 #### Scenario: A bump branch's signing code
-- **WHEN** the signing and publishing jobs of a run that is not main's are inspected
-- **THEN** both check out main's code, and of the commit built only its artifacts and its `upstream.lock` reach them
+- **WHEN** signing and publishing jobs run for a non-`main` branch build
+- **THEN** both check out scripts and workflows from `main`, consuming only the built artifacts and `upstream.lock` from the target commit
 
 ### Requirement: Every signing requires manual approval
-Each signing SHALL require explicit approval from a repository maintainer. Without approval, signed artifacts MUST NOT be produced.
+Every signing job execution SHALL be gated behind an explicit GitHub Environment approval by a repository maintainer; without approval, zero signed artifacts MUST be produced.
 
 #### Scenario: No approval
-- **WHEN** the build completes and the maintainer does not approve signing
-- **THEN** the signing job stays in the waiting state and produces no signed artifacts
+- **WHEN** firmware builds finish and no maintainer approves the signing deployment gate
+- **THEN** the signing job remains blocked waiting for approval and emits no signed artifacts
 
 ### Requirement: Indexes and images signed once verified
-For every board's build, the signing job SHALL sign all package indexes with the release apk key, and the upgrade image with the release firmware key. The signed manifest SHALL vouch for the factory image, in which no router reads a signature. Before signing, the job MUST verify that every file the build's manifest lists matches its checksum there, and that the upgrade image carries metadata, without which no router takes it.
+For each board, the signing job SHALL first verify that every file listed in the build manifest matches its SHA-256 digest and that the single-slot upgrade image carries valid target-device metadata. Only then SHALL it sign `apk` package indexes with the release `apk` key, sign the upgrade image with the release `usign` firmware key, and sign the updated manifest (which authenticates the raw factory image).
 
 #### Scenario: Artifact does not match the manifest
-- **WHEN** the checksum of an artifact to be signed differs from the record in the build manifest
-- **THEN** signing aborts and produces no signed artifacts
+- **WHEN** any downloaded build artifact's SHA-256 digest differs from the unsigned build manifest
+- **THEN** signing aborts immediately and produces zero signed outputs
 
 #### Scenario: Signed package index
-- **WHEN** a device with only the release public key installed reads the signed package index
-- **THEN** the index signature verifies
+- **WHEN** a router trusting solely the project's release public keys verifies a signed `apk` package index
+- **THEN** signature verification succeeds
 
 #### Scenario: An upgrade image without metadata
-- **WHEN** the upgrade image a build's manifest lists carries no metadata
-- **THEN** signing aborts, naming the image, and produces no signed artifacts
+- **WHEN** an upgrade image listed in a build manifest lacks embedded device metadata
+- **THEN** signing aborts naming the invalid image and emits zero signed outputs
 
 #### Scenario: The factory image
-- **WHEN** a build is signed
-- **THEN** its factory image is passed on unchanged, and the signed manifest lists its checksum
+- **WHEN** a board build completes signing
+- **THEN** the raw factory image passes through bit-for-bit unchanged and its SHA-256 digest is covered by the signed manifest
 
 ### Requirement: Only its board's listed files signed
-The signing job SHALL take each build as the build of the board its artifact is named after, refuse a manifest that names another board, a malformed checksum line or a file that is no plain path inside the build, and pass on only the files the manifest lists.
+The signing job SHALL bind each downloaded artifact bundle to the board named by its artifact identifier—aborting on unknown boards, mismatched manifest board names, malformed checksum entries, or path-traversal/non-relative paths—and SHALL emit strictly the files listed in that verified manifest.
 
 #### Scenario: A build of another board
-- **WHEN** a build's artifact is named after no board, or its manifest names another board than its artifact does
+- **WHEN** an artifact bundle uses an unknown board identifier or embeds a manifest naming a different board
 - **THEN** signing aborts and produces no signed artifacts
 
 #### Scenario: Manifest that names a path outside the build
-- **WHEN** a build's manifest names a file by a path that leads out of its directory
-- **THEN** signing aborts, produces no signed artifacts, and writes nothing outside its output directory
+- **WHEN** a build manifest lists a path escaping the build directory (such as `../...`)
+- **THEN** signing aborts without writing outside its output directory and emits no signed artifacts
 
 #### Scenario: A file the manifest does not list
-- **WHEN** a build holds a file its manifest does not list
-- **THEN** the signed build does not hold it
+- **WHEN** an input artifact bundle includes an extra unlisted file alongside manifest-listed files
+- **THEN** the extra file is excluded from the signed output bundle
 
 ### Requirement: Signed by the tools the tree packages
-The pinned signing tools (usign, ucert, fwtool and apk) SHALL be of the revisions that the packages of them in the pinned OpenWrt build, and apk of the same source archive with the same patches, so that a package index is signed by the apk that wrote it.
+Host signing binaries (`usign`, `ucert`, `fwtool`, and `apk`) pinned for the signing job SHALL match the exact upstream source revisions, tarballs, and patches packaged in the pinned OpenWrt tree so `apk` indexes and firmware trailers are signed by the exact format revision shipped on devices.
 
 #### Scenario: The tools' pins against the tree
-- **WHEN** a build's tree packages another revision, archive or patch of a signing tool than the repository pins for the signing job
-- **THEN** the build's checks fail and name the tool
+- **WHEN** the pinned OpenWrt tree updates `usign`, `ucert`, `fwtool`, or `apk` sources or patches without updating the host signing pins
+- **THEN** static consistency checks fail and identify the mismatched signing tool
 
 ### Requirement: Each build signed as a release
-Every board's manifest SHALL be signed with the release it belongs to: its channel, stable on main and candidate on any other branch, and its sequence, the build workflow's run number, which grows with every run. Signing MUST refuse to sign a build as no release.
+Every signed board manifest SHALL record its release identity under signature: channel (`stable` on `main`; `candidate` on other branches) and monotonic sequence number (the build workflow's integer `run_number >= 1`). The signing tool MUST refuse invocations lacking a valid channel and positive integer sequence.
 
 #### Scenario: Signed manifest
-- **WHEN** a build is signed as a release of a channel and a sequence
-- **THEN** its signed manifest names that channel and that sequence, under the manifest's signature
+- **WHEN** a board build is signed for a specified release channel and sequence number
+- **THEN** the signed manifest embeds that exact channel and sequence inside the signed payload
 
 #### Scenario: No release named
-- **WHEN** signing is asked for no channel, a channel other than stable or candidate, or a sequence that is not a whole number from 1
-- **THEN** it signs nothing and names what it was not given
+- **WHEN** signing is invoked with a missing or invalid channel or a non-positive/non-integer sequence
+- **THEN** signing aborts without producing signatures and reports the invalid parameter
 
 ### Requirement: Devices trust only release keys
-The firmware image SHALL contain only the release public keys as the trust anchor for packages and firmware. It MUST NOT contain keys generated temporarily during the build, and MUST NOT contain the official OpenWrt public keys.
+Shipped firmware images SHALL install exclusively this project's release public keys under `/etc/apk/keys` and the firmware-signing `usign` public-key directory, and MUST NOT include ephemeral per-build keys or upstream OpenWrt release public keys.
 
 #### Scenario: Check trust anchors in the image
-- **WHEN** `/etc/apk/keys` and the firmware signing public key directory in the image are listed
-- **THEN** they contain only this project's release public keys
+- **WHEN** `/etc/apk/keys` and the `usign` firmware verification keyring inside a built rootfs image are listed
+- **THEN** only this project's release public keys are present
 
 #### Scenario: Index signed with another key
-- **WHEN** the device reads a package index signed with another key
-- **THEN** the package manager refuses to use the index
+- **WHEN** `apk` on the router reads a package index signed by an untrusted key
+- **THEN** `apk` rejects the untrusted package index
 
 ### Requirement: Key rotation support
-The trust anchor SHALL support holding several release public keys at once, so that during a key rotation, artifacts signed by either the old or the new key are accepted throughout the transition period.
+On-device `apk` and `usign` trust directories SHALL support installing multiple release public keys simultaneously so overlapping old and new keys both verify cleanly across key-rotation windows.
 
 #### Scenario: Rotation transition period
-- **WHEN** the image contains both the old and the new release public keys
-- **THEN** package indexes signed with either key pass verification
+- **WHEN** a firmware image ships with both outgoing and incoming release public keys installed
+- **THEN** artifacts and package indexes signed by either key pass verification
 
 ### Requirement: Release keys made on the maintainer's workstation
-The release keys SHALL be made on the maintainer's own workstation, Linux or macOS, with the repository's quality tools alone, and their private halves SHALL go nowhere but a new directory of the maintainer's choosing and, when asked, the signing environment's secrets. The keys SHALL be ones the release's signing tools sign with and verify against the public halves put into the keyring.
+Release key generation SHALL run locally on a maintainer's Linux or macOS workstation using solely the repository's pinned quality tools, writing private keys exclusively into a newly created local directory (and uploading them to GitHub's signing environment secrets only when explicitly requested) while installing matching public keys into the repository keyring.
 
 #### Scenario: Keys made for a release
-- **WHEN** the maintainer makes a pair of release keys and a build is signed with them
-- **THEN** the build is signed, and every signature verifies with the keyring the public halves went into
+- **WHEN** a maintainer generates a release keypair and signs a build with the resulting private keys
+- **THEN** signing succeeds and every generated signature verifies against the public keys written into the repository keyring

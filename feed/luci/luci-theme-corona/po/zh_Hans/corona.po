@@ -6,22 +6,26 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: themes/luci-theme-corona/ucode/template/themes/corona/header.ut:86
+#: themes/luci-theme-corona/ucode/template/themes/corona/header.ut:101
 msgctxt "corona"
 msgid "Appearance"
 msgstr "外观"
 
-#: themes/luci-theme-corona/ucode/template/themes/corona/header.ut:75
+#: themes/luci-theme-corona/ucode/template/themes/corona/header.ut:91
 msgctxt "corona"
 msgid "Breadcrumb"
 msgstr "当前位置"
 
-#: themes/luci-theme-corona/ucode/template/themes/corona/header.ut:93
+#: themes/luci-theme-corona/ucode/template/themes/corona/header.ut:108
 msgctxt "corona"
 msgid "Dark"
 msgstr "深色"
 
-#: themes/luci-theme-corona/ucode/template/themes/corona/header.ut:90
+#: themes/luci-theme-corona/ucode/template/themes/corona/header.ut:105
 msgctxt "corona"
 msgid "Light"
 msgstr "浅色"
+
+#: themes/luci-theme-corona/htdocs/luci-static/resources/view/corona/sysauth.js:23
+msgid "Logging in…"
+msgstr "正在登录…"

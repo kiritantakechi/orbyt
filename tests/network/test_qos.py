@@ -1,9 +1,8 @@
 """network/qos: qosify shapes WAN egress with cake, by host and class.
 
-The fairness test sets the upload rate to 20 Mbit/s, and the ingress
-shaping test the download rate to 10 Mbit/s, which the emulator can
-saturate, so their results do not depend on the host's speed (design
-D11).
+The fairness test shapes upload at 20 Mbit/s and the ingress shaping
+test shapes download at 10 Mbit/s — rates the emulator easily saturates
+so results stay independent of host CPU speed.
 """
 
 import json
@@ -31,11 +30,10 @@ CAPABILITY = "network/qos"
 DEFAULT_RATE = "100Mbit"
 FAIR_MBIT = 20
 FAIR_RATE = f"{FAIR_MBIT}mbit"
-# The share of the shaped rate two uploads it limits reach together:
-# below it goes cake's overhead (46 bytes a packet) and TCP's back-off,
-# above it iperf's own count of the bytes it sent. Measured 2026-11-17:
-# 92 % at 20 Mbit, while shaped at 900 Mbit the emulator carried them at
-# 92 Mbit.
+# Acceptable aggregate fraction of the shaped upload rate across two
+# competing flows: cake's 46-byte per-packet overhead and TCP congestion
+# backoff pull goodput below 1.0, while sender-side iperf byte counters
+# can slightly exceed wire rate.
 SHAPED_SHARE = (0.8, 1.05)
 FAIR_SECONDS = 60
 FAIRNESS = 0.2
@@ -43,10 +41,9 @@ VOICE_PORT = 3478  # STUN, a voice rule of /etc/qosify/50-orbyt.conf
 # The datagrams a test sends to the voice port, as one flow.
 VOICE_SENT = 20
 RECOVERY = 60
-# How long rpcd's list of the services may take. It runs each of some 50
-# init scripts twice, one after the other, 21 s in all on an emulator
-# with nothing else to do; ubus waits 30 s by itself, which the R6S's
-# passed on a slow runner (run 51227339648).
+# Timeout for rpcd's service listing (`ubus call rc list`), which runs
+# ~50 init scripts twice sequentially and can exceed ubus's default 30 s
+# deadline under TCG emulation.
 SERVICES_LIMIT = 120
 # Ingress shaping: the rate, and how long the download runs.
 DOWN_RATE = 10_000_000
@@ -136,20 +133,27 @@ def test_cake_shapes_upload_only(online: Online) -> None:
     CAPABILITY, "Fair sharing across internal hosts", "Two hosts upload at full speed"
 )
 def test_two_hosts_share_the_upload(fair_rate: Online) -> None:
-    uploads = [
-        fair_rate.client(name).spawn(
-            *("iperf3", "--client", DIRECT_TARGET[0], "--port", str(port)),
-            *("--time", str(FAIR_SECONDS), "--json"),
-            stdout=subprocess.PIPE,
-        )
-        for name, port in zip(("client-a", "client-b"), IPERF_PORTS, strict=True)
-    ]
-    rates = [
-        json.loads(upload.communicate(timeout=FAIR_SECONDS * 3)[0])["end"]["sum_sent"][
-            "bits_per_second"
+    uploads: list[subprocess.Popen[bytes]] = []
+    try:
+        for name, port in zip(("client-a", "client-b"), IPERF_PORTS, strict=True):
+            uploads.append(
+                fair_rate.client(name).spawn(
+                    *("iperf3", "--client", DIRECT_TARGET[0], "--port", str(port)),
+                    *("--time", str(FAIR_SECONDS), "--json"),
+                    stdout=subprocess.PIPE,
+                )
+            )
+        rates = [
+            json.loads(upload.communicate(timeout=FAIR_SECONDS * 3)[0])["end"][
+                "sum_sent"
+            ]["bits_per_second"]
+            for upload in uploads
         ]
-        for upload in uploads
-    ]
+    finally:
+        for upload in uploads:
+            if upload.poll() is None:
+                upload.kill()
+                upload.wait()
     assert abs(rates[0] - rates[1]) <= FAIRNESS * max(rates), rates
     # The shaper is what limited them: together they ran at its rate,
     # which the emulator carries several times over. Slower, something

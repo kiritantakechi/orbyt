@@ -1,132 +1,132 @@
 # firmware/health-check Specification
 
 ## Purpose
-Defines what counts as "the new system booted successfully": on success, confirm the current slot; on failure during a trial boot, reboot so the bootloader's count advances and eventually triggers a rollback.
+Define post-boot health verification criteria and trial-slot confirmation: confirm the active slot once core services and registered component checks pass, or reboot during an unconfirmed trial boot so U-Boot's boot counter advances toward automatic rollback.
 
 ## Requirements
 
 ### Requirement: Built-in checks
-After boot, the health check SHALL pass only while:
-- userspace has started, and the settings are kept on a disk, not in memory;
-- the LAN is up with an address;
-- the firewall's ruleset is loaded;
-- DNS, SSH and the web interface listen on the LAN address, on a port their configuration names;
+Post-boot health checks SHALL pass only while:
+- userspace is running with settings on a persistent disk overlay rather than `tmpfs`;
+- the LAN interface is up with an IP address;
+- the `fw4` ruleset is loaded;
+- enabled DNS, SSH, and web services listen on the LAN address at their configured ports;
 - every registered component check passes.
 
-What an administrator turned off MUST NOT fail it, and WAN state MUST NOT be a criterion.
+Administrator-disabled services MUST NOT fail the check, and WAN state MUST NOT be required.
 
 #### Scenario: WAN down, everything else healthy
-- **WHEN** PPPoE cannot connect during a trial boot, and every other check is healthy
-- **THEN** the health check reports success
+- **WHEN** PPPoE fails to establish a WAN session during a trial boot while all local checks pass
+- **THEN** the health check succeeds and confirms the slot
 
 #### Scenario: The proxy on without a WAN
-- **WHEN** the router has no WAN, and the proxy is on with a rule for a list that was never fetched
-- **THEN** the health check reports success
+- **WHEN** the router has no WAN link while the transparent proxy is enabled with an unfetched remote rule list
+- **THEN** the health check succeeds
 
 #### Scenario: Web server not up
-- **WHEN** uhttpd never listens on the LAN address within the check time limit
+- **WHEN** `uhttpd` fails to bind the LAN address within the health-check timeout
 - **THEN** the health check reports failure
 
 #### Scenario: Web server on ports of its configuration
-- **WHEN** the web server's configuration moves it from ports 80 and 443 to others, and it listens on those and on no port 80
-- **THEN** the health check reports success
+- **WHEN** `uhttpd` is configured on custom non-default ports instead of `80`/`443` and listens on those configured ports
+- **THEN** the health check succeeds
 
 #### Scenario: DNS server not up
-- **WHEN** dnsmasq never listens on the LAN address within the check time limit
-- **THEN** the health check reports a failure that names DNS
+- **WHEN** `dnsmasq` fails to bind the LAN address within the health-check timeout
+- **THEN** the health check fails and names DNS in the failed-checks list
 
 #### Scenario: Firewall not loaded
-- **WHEN** the firewall starts at boot, and its ruleset is not loaded within the check time limit
-- **THEN** the health check reports a failure that names the firewall
+- **WHEN** `fw4` is enabled at boot but fails to load its nftables ruleset within the timeout
+- **THEN** the health check fails and names the firewall in the failed-checks list
 
 #### Scenario: Settings kept in memory
-- **WHEN** the system runs with an overlay in memory, as it does when the one on its disk cannot be mounted, or cannot become the root
-- **THEN** the health check reports a failure that names the overlay
+- **WHEN** the system falls back to a volatile `tmpfs` RAM overlay because the persistent disk overlay failed to mount
+- **THEN** the health check fails and names the persistent overlay check
 
 #### Scenario: Services turned off
-- **WHEN** an administrator has kept dnsmasq from starting at boot and turned the web interface off in its configuration, and neither runs
-- **THEN** the health check reports success
+- **WHEN** an administrator disables both `dnsmasq` boot startup and the web server in UCI configuration so neither listens
+- **THEN** the health check skips those disabled services and reports success
 
 ### Requirement: Components can register checks
-Other components SHALL be able to register additional checks by installing a check program into a well-known directory. Each check returns "pass" or "fail". If any check fails, or does not return within the per-check time limit, the overall result MUST be failure.
+Packages SHALL be able to register custom health checks by installing executable check scripts into a designated drop-in directory. Each script reports pass or fail; if any registered script fails or exceeds the per-check timeout, overall health verification MUST fail.
 
 #### Scenario: Registered check fails
-- **WHEN** a check registered by a component returns failure
-- **THEN** the health check reports failure, and the result names the failed check
+- **WHEN** a component-registered check script exits with failure
+- **THEN** overall health verification fails and records that component check's name
 
 #### Scenario: Check times out
-- **WHEN** a check does not return within the per-check time limit
-- **THEN** that check counts as failed, and the overall result is failure
+- **WHEN** a registered check script hangs past the per-check time limit
+- **THEN** the timed-out script is marked failed and overall health verification fails
 
 ### Requirement: Checks ask for no module
-A registered check, and each proxy backend's test of its datapath, on which the release sync waits, SHALL look a network device up only once it exists: the kernel MUST NOT be asked to load a module for a device that is not there, as it is when a device is asked for by a name no device has.
+Registered health-check scripts and proxy-backend datapath readiness probes (awaited by `orbyt-sync`) SHALL inspect network interfaces only after verifying their existence in `sysfs`/netlink so probing missing interface names never triggers kernel `kmod` autoload requests (`request_module`) for nonexistent device names.
 
 #### Scenario: The WAN not there
-- **WHEN** every registered check and each backend's test of its datapath run while the WAN has no device
-- **THEN** none of them asks the kernel for a module of a device's name
+- **WHEN** all registered health checks and proxy datapath readiness probes run while no WAN network device exists
+- **THEN** zero kernel module-load requests are triggered for interface names
 
 ### Requirement: A result handled by the trial boot state
-If the system is in the trial boot state (`upgrade_available` is 1):
-- when the checks pass within the total time limit, the health check SHALL reset `bootcount` to zero and clear `upgrade_available` to 0, which confirms the current slot;
-- when the checks fail or exceed the total time limit, the health check SHALL reboot the device.
+When running in trial-boot mode (`upgrade_available=1`):
+- if all checks pass within the overall timeout, the health check SHALL set `bootcount=0` and `upgrade_available=0` to confirm the running slot permanently;
+- if checks fail or exceed the overall timeout, the health check SHALL trigger an immediate reboot.
 
-If the system is already confirmed, a failed check SHALL only record the result and MUST NOT reboot.
+On an already confirmed slot (`upgrade_available=0`), a failed check SHALL record the failure status without rebooting the router.
 
 #### Scenario: Check passes during trial boot
-- **WHEN** the health check passes in the trial boot state
-- **THEN** `upgrade_available` becomes 0, `bootcount` becomes 0, and all later reboots keep using this slot
+- **WHEN** all health checks pass during a trial boot
+- **THEN** `upgrade_available` and `bootcount` are cleared to `0`, confirming the active slot for subsequent reboots
 
 #### Scenario: Check fails during trial boot
-- **WHEN** the health check fails in the trial boot state
-- **THEN** the device reboots
+- **WHEN** health verification fails or times out during a trial boot
+- **THEN** the router reboots so U-Boot advances `bootcount`
 
 #### Scenario: Check fails on a confirmed system
-- **WHEN** the system is already confirmed and the health check fails
-- **THEN** the failure is recorded, and the device does not reboot
+- **WHEN** health verification fails on an already confirmed slot
+- **THEN** the failure details are recorded for inspection and the router does not reboot
 
 ### Requirement: Time limits on a steady clock
-The health check's time limits SHALL run on a clock that setting the time of day does not move, as NTP or an administrator does during a boot.
+All per-check and overall health-check timeouts SHALL be measured against a monotonic clock (`CLOCK_MONOTONIC`) unaffected by NTP synchronization or manual wall-clock jumps during boot.
 
 #### Scenario: Clock set during a trial boot
-- **WHEN** the time of day is set forward by a day while a trial boot's checks are still failing, and they pass within the total time limit
-- **THEN** the slot is confirmed, and the device does not reboot
+- **WHEN** system wall-clock time jumps forward by 24 hours while trial-boot checks are retrying and checks pass within the true monotonic timeout
+- **THEN** the trial slot is confirmed without premature timeout or reboot
 
 ### Requirement: No reboot for an environment out of reach
-The health check SHALL tell a U-Boot environment it cannot read from one that is not in the trial boot state: an environment it cannot read SHALL be a failed check of its own, and the device MUST NOT reboot for it. When the checks pass but the confirmation cannot be written, the result SHALL be a failure that names the confirmation, the slot SHALL stay in the trial boot state, and the device MUST NOT reboot.
+Health verification SHALL distinguish an unreadable U-Boot environment from a normal confirmed boot (`upgrade_available=0`): if the environment cannot be read, verification SHALL record an explicit environment-read failure and MUST NOT reboot. Likewise, if checks pass during a trial boot but writing confirmation to the U-Boot environment fails, verification SHALL record a confirmation-write failure, leave the slot unconfirmed, and MUST NOT trigger a reboot loop.
 
 #### Scenario: Environment that cannot be read
-- **WHEN** the U-Boot environment cannot be read while the health check runs in the trial boot state
-- **THEN** the result is a failure that names the environment, nothing is written to the environment, and the device does not reboot
+- **WHEN** the U-Boot environment is unreadable while health verification runs during a trial boot
+- **THEN** verification records an environment-read failure, writes nothing to storage, and does not reboot
 
 #### Scenario: Confirmation that cannot be written
-- **WHEN** the checks pass in the trial boot state but writing the U-Boot environment fails
-- **THEN** the result is a failure that names the confirmation, `upgrade_available` stays 1, no log line says the slot is confirmed, and the device does not reboot
+- **WHEN** all health checks pass during a trial boot but persisting confirmation to the U-Boot environment fails
+- **THEN** verification records a confirmation-write failure, `upgrade_available` remains `1`, no confirmation message is logged, and the router does not reboot
 
 ### Requirement: Only the slot the checks began on confirmed
-The health check SHALL confirm only an environment that, read again just before the confirmation, still names the slot it named when the checks began, in the trial boot state. One changed by then, as a manual switch changes it, MUST be left as it is, and the health check SHALL log that it left the switch in place.
+Immediately before writing slot confirmation, `orbyt-health` SHALL re-read the U-Boot environment and verify that `boot_slot` still names the running slot with `upgrade_available=1`. If `boot_slot` changed concurrently while checks were running (such as via a manual slot switch to the alternate slot), `orbyt-health` MUST leave the updated environment untouched and log that the pending slot switch was preserved.
 
 #### Scenario: A switch written during the checks
-- **WHEN** the other slot is made the trial slot while a trial boot's checks are still failing, and they then pass
-- **THEN** the environment still names the other slot on trial, the running slot is not confirmed, and the device does not reboot
+- **WHEN** an administrator queues a manual switch to the alternate slot while trial-boot checks are still polling and those checks subsequently pass
+- **THEN** the U-Boot environment retains the alternate slot in trial mode, the running slot is not written over it, and no unexpected reboot occurs
 
 ### Requirement: Slot status query
-An administrator SHALL be able to run one command to see the current slot, whether it is confirmed, the result of the most recent health check, and the failed checks. When the current slot runs because the one the bootloader tries first did not boot, the command and the system log SHALL say so and name that slot. The U-Boot environment SHALL stay as it is, so that the next start tries that slot again.
+A single CLI command SHALL report the active slot (`a` or `b`), confirmation status, timestamp and outcome of the latest health check, and any failed check names. Whenever U-Boot fell back within a single boot cycle because the primary configured `boot_slot` failed to load its kernel, both the CLI status output and syslog SHALL flag that fallback and name the failed primary slot while leaving the U-Boot environment untouched so the next boot retries it.
 
 #### Scenario: Query status
-- **WHEN** an administrator runs the slot status command
-- **THEN** the output shows the current slot (a or b), whether it is confirmed, and the time and result of the most recent check, plus the failed checks on failure
+- **WHEN** an administrator runs the CLI slot-status command
+- **THEN** it prints the running slot (`a` or `b`), confirmed/trial state, and latest health-check timestamp, result, and failed checks (if any)
 
 #### Scenario: The slot tried first did not boot
-- **WHEN** the U-Boot environment names one slot, confirmed, the other one runs, and the health check passes
-- **THEN** the slot status command, the web interface and the system log say that the slot the environment names did not boot, and the environment still names it
+- **WHEN** the U-Boot environment designates one confirmed slot whose kernel failed to load so U-Boot booted the alternate slot and health checks pass
+- **THEN** CLI status, LuCI, and syslog report that the environment-selected slot failed to boot while leaving `boot_slot` unchanged in the U-Boot environment
 
 ### Requirement: The trial watchdog starts first
-The trial boot's deadline SHALL be armed by the image's first boot script, before any other boot script can run. The health check MUST NOT rely on the order in which the other boot scripts start: each of its checks waits for its own condition, within its time limit.
+The trial-boot deadline watchdog SHALL be armed by the earliest enabled `/etc/rc.d` init script ahead of all other boot scripts. Health verification MUST NOT depend on relative `init.d` startup ordering; instead, each check SHALL poll for its target readiness condition until its monotonic timeout expires.
 
 #### Scenario: The image's boot scripts
-- **WHEN** the boot scripts the image enables are listed in the order the system starts them
-- **THEN** the trial watchdog's script is the first of them
+- **WHEN** enabled `/etc/rc.d/S*` init scripts in the built rootfs image are sorted in execution order
+- **THEN** the trial-boot deadline watchdog script runs first
 
 #### Scenario: A service that starts after the health check
-- **WHEN** a service whose check is registered starts after the health check has begun
-- **THEN** the check passes once the service is up, within the check's time limit, and the trial is confirmed
+- **WHEN** a component with a registered health check starts later in the boot sequence after `orbyt-health` has already begun polling
+- **THEN** `orbyt-health` keeps polling until the service comes up within the check timeout and confirms the trial boot

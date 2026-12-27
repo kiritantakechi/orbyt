@@ -1,4 +1,4 @@
-/* Maps and sections as cards on the ground (web-redesign D1). */
+/* Form maps and sections rendered as flat cards on the canvas. */
 
 .cbi-map {
 	display: flex;
@@ -6,9 +6,8 @@
 	gap: var(--space-5);
 }
 
-/* The page's title, from the left edge, no rule under it: the brand rule marks
- * only the reader's place (the menu's entry, the tab). Its description follows
- * close below, within the measure. */
+/* Page title aligned to the start edge without an underline rule; its
+ * description sits directly beneath within readable measure. */
 .cbi-map > h2,
 #view > h2,
 #maincontent > h2 {
@@ -36,7 +35,7 @@
 	display: none;
 }
 
-/* A section's description belongs to its title. */
+/* Keep section descriptions visually grouped with their heading. */
 .cbi-section > h3 + .cbi-section-descr {
 	margin-top: calc(-1 * var(--space-3));
 }
@@ -52,7 +51,7 @@
 	background: var(--surface);
 }
 
-/* In a box of a view's own, the cards stand as far apart as on the page. */
+/* Space sibling sections evenly inside custom view wrappers. */
 #view :not(.cbi-map, .cbi-section) > .cbi-section ~ * {
 	margin-top: var(--space-5);
 }
@@ -83,7 +82,7 @@
 
 .cbi-section-error {
 	padding: 10px var(--space-3);
-	border: 1px solid color-mix(in srgb, var(--crit) 30%, transparent);
+	border: 1px solid color-mix(in oklab, var(--crit) 30%, transparent);
 	border-radius: var(--r);
 	background: var(--crit-soft);
 }

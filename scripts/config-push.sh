@@ -1,32 +1,24 @@
 #!/bin/sh
-# config-push: push the private configuration to a router (r4s-release-pipeline D6).
+# config-push: push the private configuration to a router.
 # Usage: scripts/config-push.sh <host> [--identity <key>] [--new-host <host>]
-# Reads $ORBYT_CONFIG_DIR, config-init's repository. Its secrets are decrypted
-# with sops into a temporary directory, which goes when the push ends; the uci
-# templates are filled in from them. Each service's new files:
-#   network, ... (one per uci/<config>.uci.tmpl)   uci batches
-#   proxy      proxy/*.toml.enc, the proxy's model (proxy-engine D2), which has
-#              no key for what the firmware sets
-#   tailscale  the auth key and the control server (secrets: tailscale.auth_key,
+# Reads $ORBYT_CONFIG_DIR (created by config-init). Decrypts secrets with sops
+# into an isolated system temporary directory (never on $ORBYT_WORKDIR), renders
+# UCI batch templates, and uploads each service's configuration alongside the
+# device push runner (config-push.d):
+#   network, ... (one per uci/<config>.uci.tmpl)   rendered UCI batches
+#   proxy      proxy/*.toml.enc, decrypted proxy model files
+#   tailscale  auth key and control server (secrets: tailscale.auth_key,
 #              tailscale.login_server)
-#   smb        the share users (secrets: smb.users), a file each
-#   pods       pods/*.yaml.enc, decrypted, and their .options
-# What reaches the router's shell or its accounts is validated here: the Tailscale
-# login server, the share users' names and passwords. The rest is the router's own
-# to do, with the program sent along (config-push.d): it validates every service
-# whose files changed since its last push before it changes anything, then pushes
-# them one after the other, and puts back one that does not come back. It does so
-# apart from any connection (failure-paths D11), and this script follows it, each
-# time over a new one, which is what tells the router that it can still be reached.
-# A push that moves the router to another address goes on at --new-host, which the
-# workstation must be able to reach by then.
-# SSH authenticates with a key only (--identity, or the agent's), and only a router
-# whose host key is the one the repository's known_hosts holds (config-trust) is
-# talked to: a password is never tried, and the workstation's own known hosts and
-# settings count for nothing (release-chain-hardening D6). The files are root's
-# alone here and on the router, the decrypted ones in the system's temporary
-# directory, never on a work volume, and the router's copy goes however the push
-# ends (device-integrity D8).
+#   smb        share accounts (secrets: smb.users), one password file per user
+#   pods       pods/*.yaml.enc (decrypted) and pods/*.options
+# Host-side checks validate credentials that reach the router's shell or user
+# accounts before connecting. On the router, the push runs detached from the SSH
+# session: it validates every changed service before writing anything, applies
+# services sequentially, verifies reachability over fresh SSH connections, and
+# rolls back any service that fails to settle or cuts off management access. If
+# a push changes the router's address, polling continues against --new-host.
+# SSH authenticates strictly with public keys against the router host key pinned
+# in $ORBYT_CONFIG_DIR/known_hosts (config-trust), ignoring host SSH configs.
 # shellcheck disable=SC2310 # router's status is ssh's alone
 set -eu
 # shellcheck source=scripts/lib/core.sh
@@ -36,13 +28,15 @@ umask 077
 # The router's copy of the push (push.files' PUSH): the push's program beside the
 # services' new files.
 ROUTER_PUSH=/var/run/orbyt-push
-# Seconds the router may take no connection for: longer than a push that cuts it off
-# takes. It waits for the service to come back (push.daemons: QUEUE_WAIT, WAIT and
-# the daemons' quiet time, a minute with the image's), then a minute for a connection
-# (push.uc, READ_WAIT), and once more for what it put back: 15 minutes in all.
+# Maximum seconds to wait while the router is unreachable across network reloads
+# and potential rollback.
 LOST_WAIT=1200
 
 [ "$#" -ge 1 ] || usage
+case "$1" in
+	-* | '') usage ;;
+	*) ;;
+esac
 host=$1
 shift
 identity=
@@ -50,27 +44,30 @@ new_host=
 while [ "$#" -gt 0 ]; do
 	[ "$#" -ge 2 ] || usage
 	case "$1" in
-		--identity) identity=$2 ;;
-		--new-host) new_host=$2 ;;
+		--identity)
+			[ -n "$2" ] || usage
+			identity=$2
+			;;
+		--new-host)
+			case "$2" in -* | '') usage ;; *) ;; esac
+			new_host=$2
+			;;
 		*) usage ;;
 	esac
 	shift 2
 done
 config=${ORBYT_CONFIG_DIR:-}
-[ -n "${config}" ] && [ -d "${config}" ] || die "ORBYT_CONFIG_DIR does not name the configuration repository"
+if [ -z "${config}" ] || [ ! -d "${config}" ]; then
+	die "ORBYT_CONFIG_DIR does not name the configuration repository"
+fi
 known_hosts="${config}/known_hosts"
 [ -s "${known_hosts}" ] ||
 	die "${known_hosts} holds no host key of the router: run 'just config-trust ${host}' and commit it (docs/ops.md)"
-# The decrypted secrets stay in the system's temporary directory, never on the
-# work volume a build may name.
+# Keep decrypted secrets in the host temporary directory, never on ORBYT_WORKDIR.
 unset ORBYT_WORKDIR
 
-# router <command>: run a command on the router, over an ssh connection of its own,
-# authenticated by a key alone, to the host whose key known_hosts holds as the
-# router's; one that dies is given up after 15 s. The workstation's settings are
-# left out whole (-F none): one that shares connections would have the command run
-# over an old one. A function rather than "$@": the exit trap runs where exit was
-# called, as in die, whose "$@" is its message.
+# router <command>: run a command on the router over a dedicated public-key SSH
+# connection verified against known_hosts, ignoring local SSH configurations.
 router() {
 	set -- -F none -o BatchMode=yes -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no \
 		-o PreferredAuthentications=publickey -o ConnectTimeout=10 \
@@ -108,17 +105,20 @@ secret() {
 	jq -er "$1" "${scratch}/secrets.json"
 }
 
-# check_secrets: what reaches the router's shell or its accounts: the login
-# server, which tailscale's options carry, is an https URL of plain characters; a
-# share user is named as an account is, and neither name nor password breaks its
-# line.
+# check_secrets: validate secrets consumed by shell commands or account databases:
+# Tailscale's auth key and login server URL, and unique single-line SMB accounts.
 check_secrets() {
-	secret '(.tailscale.login_server // "") | . == "" or test("\\Ahttps://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?\\z")' >/dev/null ||
+	secret '(.tailscale // {}) | type == "object" and ((.auth_key // "") | type == "string" and test("\\A[[:graph:]]{0,512}\\z"))' >/dev/null ||
+		die "tailscale.auth_key must be a single token without whitespace"
+	secret '(.tailscale // {}) | type == "object" and ((.login_server // "") | type == "string" and (. == "" or test("\\Ahttps://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?\\z")))' >/dev/null ||
 		die "tailscale.login_server is no https URL of letters, digits and ./:_~-"
-	secret '.smb.users // [] | all(.[];
-		(.name | type == "string" and test("\\A[a-z_][a-z0-9_-]{0,31}\\z"))
-		and (.password | type == "string" and length > 0 and (test("[[:cntrl:]]") | not)))' >/dev/null ||
+	secret '(.smb // {}) | type == "object" and ((.users // []) | type == "array" and all(.[];
+		type == "object"
+		and (.name | type == "string" and test("\\A[a-z_][a-z0-9_-]{0,31}\\z"))
+		and (.password | type == "string" and length > 0 and (test("[[:cntrl:]]") | not))))' >/dev/null ||
 		die "smb.users: a name is lowercase letters, digits, _ and - (at most 32, not starting with a digit or -), and a password is a line of its own"
+	secret '(.smb // {}) | type == "object" and ((.users // []) | (map(.name) | length) == (map(.name) | unique | length))' >/dev/null ||
+		die "smb.users: duplicate user name"
 }
 
 # decrypt_files <service> <extension>: the service's files with that extension,
@@ -145,8 +145,8 @@ pod_options() {
 	done
 }
 
-# uci_batches: the uci templates filled in: comments and blank lines go, and
-# @path@ is the secret at that path, quoted for uci.
+# uci_batches: render UCI templates by stripping comments and blank lines and
+# substituting @path@ placeholders with single-line UCI-quoted secret values.
 uci_batches() {
 	for template in "${config}"/uci/*.uci.tmpl; do
 		[ -e "${template}" ] || continue
@@ -159,6 +159,7 @@ uci_batches() {
 			| gsub("@(?<path>[a-z0-9_.]+)@";
 				.path as $path | $secrets[0] | getpath($path | split("."))
 				| if . == null then error("no secret \($path)") else tostring end
+				| if test("[\\r\\n]") then error("secret \($path) spans multiple lines") else . end
 				| gsub($quote; $quoted))' >"${new}/${name}/${name}.uci" ||
 			die "cannot fill in ${template##*/}"
 	done
@@ -208,8 +209,7 @@ follow() {
 	while [ "${state}" = checking ] || [ "${state}" = pushing ]; do
 		sleep 2
 		status=0
-		# A subshell: bash runs a trap where the signal finds it, and what leave_router
-		# says would go to the function's standard error.
+		# Subshell isolates redirections if a signal triggers leave_router mid-call.
 		(on_router follow "${seen}") >"${scratch}/answer" 2>"${scratch}/reason" || status=$?
 		reason=$(cat "${scratch}/reason")
 		case "${status}" in
@@ -218,7 +218,8 @@ follow() {
 				state=$(head -n 1 "${scratch}/answer")
 				tail -n +2 "${scratch}/answer" >"${scratch}/said"
 				cat "${scratch}/said" >&2
-				seen=$((seen + $(wc -c <"${scratch}/said")))
+				bytes=$(wc -c <"${scratch}/said")
+				seen=$((seen + bytes))
 				;;
 			255) lost_router "${reason}" ;;
 			*)

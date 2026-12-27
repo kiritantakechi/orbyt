@@ -1,4 +1,5 @@
-//! Writing the messages the router sends as a target service.
+//! SOAP 1.2 envelope serializer for WS-Discovery and WS-MetadataExchange
+//! target service messages.
 
 use std::fmt::Write as _;
 
@@ -6,14 +7,14 @@ use quick_xml::escape::escape;
 
 use super::{Endpoint, PUB, Request, SOAP, Sequence, TYPES, WSA, WSD, WSDP};
 
-/// WS-MetadataExchange.
+/// WS-MetadataExchange namespace.
 const WSX: &str = "http://schemas.xmlsoap.org/ws/2004/09/mex";
-/// Microsoft's PnP-X.
+/// Microsoft PnP-X device category namespace.
 const PNPX: &str = "http://schemas.microsoft.com/windows/pnpx/2005/10";
 
-/// Where a message to every target service goes.
+/// Multicast WS-Addressing destination URI for `Hello` and `Bye`.
 const TO_DISCOVERY: &str = "urn:schemas-xmlsoap-org:ws:2005:04:discovery";
-/// Where a reply goes: back to whoever sent the request.
+/// WS-Addressing anonymous reply destination URI.
 const TO_ANONYMOUS: &str = "http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous";
 
 const ACTION_HELLO: &str = "http://schemas.xmlsoap.org/ws/2005/04/discovery/Hello";
@@ -24,7 +25,7 @@ const ACTION_RESOLVE_MATCHES: &str =
 const ACTION_GET_RESPONSE: &str = "http://schemas.xmlsoap.org/ws/2004/09/transfer/GetResponse";
 
 impl Endpoint {
-    /// The Hello the router multicasts when it starts.
+    /// Serializes a multicast `Hello` announcement carrying `xaddrs`.
     pub(crate) fn hello(&self, xaddrs: &str, message_id: &str, sequence: &Sequence) -> String {
         let header = Header {
             to: TO_DISCOVERY,
@@ -39,7 +40,7 @@ impl Endpoint {
         )
     }
 
-    /// The Bye the router multicasts when it stops.
+    /// Serializes a multicast `Bye` announcement on service shutdown.
     pub(crate) fn bye(&self, message_id: &str, sequence: &Sequence) -> String {
         let header = Header {
             to: TO_DISCOVERY,
@@ -51,7 +52,7 @@ impl Endpoint {
         envelope(header, &format!("<wsd:Bye>{}</wsd:Bye>", self.reference()))
     }
 
-    /// The router's answer to `probe`.
+    /// Serializes a unicast `ProbeMatches` reply correlating with `probe`.
     pub(crate) fn probe_matches(
         &self,
         probe: &Request,
@@ -72,7 +73,7 @@ impl Endpoint {
         envelope(header, &body)
     }
 
-    /// The router's answer to `resolve`.
+    /// Serializes a unicast `ResolveMatches` reply carrying `xaddrs`.
     pub(crate) fn resolve_matches(
         &self,
         resolve: &Request,
@@ -94,8 +95,8 @@ impl Endpoint {
         envelope(header, &body)
     }
 
-    /// The router's metadata, which Windows reads for the name and workgroup
-    /// it shows: the answer to `get`.
+    /// Serializes the WS-Transfer `GetResponse` metadata document reporting
+    /// the router's `ThisDevice`, `ThisModel`, and `pub:Computer` host/workgroup.
     pub(crate) fn get_response(&self, get: &Request, message_id: &str) -> String {
         let header = Header {
             to: TO_ANONYMOUS,
@@ -128,7 +129,6 @@ impl Endpoint {
         envelope(header, &body)
     }
 
-    /// The endpoint's address, as a message refers to it.
     fn reference(&self) -> String {
         format!(
             "<wsa:EndpointReference><wsa:Address>urn:uuid:{}</wsa:Address></wsa:EndpointReference>",
@@ -136,8 +136,6 @@ impl Endpoint {
         )
     }
 
-    /// The endpoint's reference, types, addresses and metadata version, which
-    /// Hello, ProbeMatch and ResolveMatch share.
     fn description(&self, xaddrs: Option<&str>) -> String {
         let xaddrs = xaddrs.map_or_else(String::new, |xaddrs| {
             format!("<wsd:XAddrs>{}</wsd:XAddrs>", escape(xaddrs))
@@ -149,8 +147,7 @@ impl Endpoint {
     }
 }
 
-/// The header of a message: who it is to, what it is, its id, what it
-/// answers, and its place in the run.
+/// WS-Addressing and WS-Discovery SOAP header fields.
 #[derive(Debug, Clone, Copy)]
 struct Header<'a> {
     to: &'a str,
@@ -160,7 +157,6 @@ struct Header<'a> {
     sequence: Option<&'a Sequence>,
 }
 
-/// A message: its header, and `body` in its body.
 fn envelope(header: Header<'_>, body: &str) -> String {
     let mut xml = format!(
         "<?xml version=\"1.0\" encoding=\"utf-8\"?>\
@@ -173,7 +169,7 @@ fn envelope(header: Header<'_>, body: &str) -> String {
         escape(header.message_id),
     );
     if let Some(relates_to) = header.relates_to {
-        // Writing to a String cannot fail.
+        // Formatting into a `String` is infallible.
         let _infallible = write!(xml, "<wsa:RelatesTo>{}</wsa:RelatesTo>", escape(relates_to));
     }
     if let Some(sequence) = header.sequence {

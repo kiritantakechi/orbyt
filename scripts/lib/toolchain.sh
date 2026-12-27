@@ -1,17 +1,16 @@
-# toolchain: the board-neutral toolchain of a tree (board-model D2): the record of
-# what it was built with, which part of it the record no longer names, and the
-# stages of a build that built any of it.
+# toolchain: the shared board-neutral toolchain of a build tree: its build
+# record, drift detection against host and compiler inputs, and detection of
+# toolchain stages compiled during a board build.
 # Usage: use toolchain   (POSIX sh; sourced)
 # shellcheck shell=sh
 : "${REPO_DIR:?load scripts/lib/core.sh first}"
 use boards tree
 
-# The record, in the toolchain's directory: its cflags, libc and environment.
+# Filename of the build record stored inside TOOLCHAIN_DIR.
 TOOLCHAIN_RECORD=orbyt-toolchain.json
 
-# toolchain_environment: the host environment the host side is built in, by its
-# fingerprint (nix/build-tools.nix: inputsId), which CI's key and the toolchain's
-# record name (nixpkgs-2605 D4).
+# toolchain_environment: fingerprint of the Nix build environment
+# (nix/build-tools.nix: inputsId) recorded in the toolchain cache key and record.
 toolchain_environment() (
 	[ -n "${ORBYT_BUILD_INPUTS:-}" ] || die "ORBYT_BUILD_INPUTS is not set; run it through 'nix develop'"
 	printf '%s\n' "${ORBYT_BUILD_INPUTS##*/}"
@@ -44,11 +43,9 @@ toolchain_recorded() (
 	[ ! -f "${record}" ] || jq -r --arg field "$2" '.[$field] // ""' "${record}"
 )
 
-# toolchain_differs <tree> [cflags]: the first part of the toolchain that its
-# record no longer names, as one word: record (there is none), environment (the
-# host side is another environment's) or toolchain (another C library, or flags
-# other than <cflags> when given); nothing while the record names the toolchain
-# as it is (tooling-hygiene D5).
+# toolchain_differs <tree> [cflags]: print the first mismatched component of
+# the toolchain against its record (record, environment, or toolchain), or
+# nothing when the toolchain matches its recorded build state.
 toolchain_differs() (
 	recorded_libc=$(toolchain_recorded "$1" libc)
 	recorded_environment=$(toolchain_recorded "$1" environment)
@@ -64,11 +61,9 @@ toolchain_differs() (
 	fi
 )
 
-# require_toolchain <tree>: fail unless the tree's toolchain is the one every
-# board shares: recorded, as its record names it, and built with no board's
-# -mcpu (board-model D2). A board's build checks it before it starts and after:
-# make would rebuild a library it finds out of date with the board's flags
-# (build-acceleration D7).
+# require_toolchain <tree>: fail unless the tree's toolchain matches its record
+# and carries no board-specific -mcpu flag. Checked both before and after each
+# board build so an accidental toolchain rebuild never goes unnoticed.
 require_toolchain() (
 	differs=$(toolchain_differs "$1")
 	cflags=$(toolchain_recorded "$1" cflags)
@@ -91,12 +86,12 @@ require_toolchain() (
 	[ -z "${problem}" ] || die "${problem}; run 'just toolchain-build'"
 )
 
-# toolchain_stages <time log>: the stages of a build's time log that built part of
-# the toolchain (the host tools, Rust among them, the cross toolchain or Go),
-# which only toolchain-build builds (build-acceleration D7), one per line.
+# toolchain_stages <time log>: list any host tool, cross-toolchain, or Go host
+# stages recorded in <time log>, which only toolchain-build may compile.
 toolchain_stages() (
-	awk -F '\t' '$2 == "begin" && ($4 ~ /^(tools|toolchain)\// ||
+	stages=$(awk -F '\t' '$2 == "begin" && ($4 ~ /^(tools|toolchain)\// ||
 		$4 ~ /^package\/feeds\/packages\/(golang|golang-bootstrap|golang1\.[0-9]+)$/) {
 		print $4 " [" $3 "]"
-	}' "$1" | LC_ALL=C sort -u
+	}' "$1")
+	[ -z "${stages}" ] || printf '%s\n' "${stages}" | LC_ALL=C sort -u
 )

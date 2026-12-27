@@ -1,9 +1,9 @@
-//! `status`: what the proxy's page shows (proxy-page D2), as JSON. The
-//! selected backend; the model, its subscriptions as the cache holds them
-//! and the nodes each backend leaves out; where the backend's API listens.
-//! Nothing secret: no subscription's URL, no share link, no address of a
-//! node, no token. A model that does not load or render is said by its
-//! first error alone, as the causes below it may quote a line of a file.
+//! Sanitized JSON `status` report consumed by LuCI's proxy overview page.
+//!
+//! Reports the selected backend, subscription node counts and fetch timestamps,
+//! nodes omitted by each backend, and non-secret API listener metadata. Secrets
+//! (subscription URLs, share links, node addresses, API tokens, and inner TOML
+//! parse snippets) are never included.
 
 use std::{
     collections::BTreeMap,

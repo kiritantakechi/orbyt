@@ -1,32 +1,22 @@
-// The router's half of config-push (r4s-release-pipeline D6, device-modernization
-// D3), sent over SSH with every push's files, so the router never runs a stale
-// copy.
+// Device-side runner for config-push, uploaded over SSH alongside each push's
+// files so the router never executes a stale version.
 // Usage: ucode -L '<directory>/*.uc' push.uc push | follow <push> <seen> | leave <push> | undo
-// receive.sh starts push apart from the SSH session, and from then on the push is
-// the router's own (failure-paths D11): it goes on without the workstation, holds
-// the lock that keeps a second push out, and all it was sent goes when it ends, told
-// to (SIGTERM) or not. The workstation follows over connections of their own.
-//  push     checks the files of every service that changed since its last push,
-//           touching no configuration, and waits until the workstation has read
-//           that they are right. It first puts back what an earlier push left
-//           half done (undo). Then, for one service after the other, it saves what
-//           the service has, writes the new files, reloads the service and waits
-//           for it to come back; and for the workstation to read that it did, over
-//           a connection opened since: the router can be reached with the new
-//           configuration. A service that does not come back, or that is not read
-//           about, gets back what it had and is reloaded with it. The push goes on
-//           after the one and ends at the other;
-//  follow   prints how the push stands, a line, and what it has said after the
-//           first <seen> bytes, which the workstation has read;
-//  leave    ends the push if it still runs, and removes what is left of it: its
-//           program and what it said;
-//  undo     puts back what a service had whose push was cut short, by a restart of
-//           the router: push.undo has the router run it as it boots, before the
-//           services start.
-// What a service's push changes is saved whole, Tailscale's state and the SMB
-// users included, and a service is back once procd has run what the change queued,
-// its own check passes and every daemon that ran before runs on, unrestarted for as
-// long as a restart may take (device-integrity D8).
+// receive.sh launches `push` in a detached session holding the exclusive push
+// lock; it continues independently of the SSH connection and removes uploaded
+// inputs on exit (including SIGTERM). The workstation polls status over fresh
+// SSH connections:
+//  push     validates every service changed since the last push before writing
+//           any configuration, waits for the workstation to read the validation
+//           result, rolls back any unfinished prior push, then applies each
+//           service sequentially (saving previous state, writing new files,
+//           reloading, waiting for procd and service checks to settle, and
+//           requiring a fresh SSH poll to prove reachability; automatically
+//           restores previous state on failure or lost reachability);
+//  follow   records <seen>, prints current push state, and streams log output
+//           after byte offset <seen>;
+//  leave    terminates an active push and removes its runtime directory;
+//  undo     restores any service whose push was interrupted by a power loss or
+//           reboot before services start at boot.
 'use strict';
 
 import { fdopen, lsdir, open, readfile, rename, stat, writefile } from 'fs';
@@ -36,8 +26,8 @@ import { service_of } from 'push.services';
 import { end_when_told, fail, failed, info, quoted, reason, run, within } from 'push.shell';
 import { forget, restore, save, unfinished } from 'push.undo';
 
-// The services pushed first, in this order (first-push D1): the network's, as a new
-// router dials only now, and the proxy's, the router's DNS and its route out.
+// Services applied first in order: network connectivity first (bringing up WAN
+// interfaces on a fresh router), followed by the proxy (DNS and outbound routing).
 const FIRST = [ 'network', 'proxy' ];
 
 // The lock a push holds while it runs, as receive.sh took it, and the descriptor
@@ -87,7 +77,7 @@ function changed() {
 // READ_WAIT. It tells with the next connection it opens, so the router can be
 // reached as it is now.
 function is_read() {
-	let said = stat(LOG).size;
+	let said = stat(LOG)?.size ?? 0;
 
 	return within(READ_WAIT, () => int(readfile(SEEN)) >= said);
 }
@@ -204,11 +194,21 @@ function push_services() {
 // follow(seen): the command follow. A push that no longer runs, and has not said how
 // it ended, was killed or did not start.
 function follow(seen) {
-	writefile(SEEN, seen);
+	if (writefile(`${SEEN}.new`, seen) == null || !rename(`${SEEN}.new`, SEEN))
+		fail('another push has taken the place of this one');
 
-	let runs = !open(LOCK, 'a').lock('sn');
+	let lock = open(LOCK, 'a') ?? fail('another push has taken the place of this one');
+	let runs = !lock.lock('sn');
+
+	lock.close();
+
+	let log = readfile(LOG);
+
+	if (log == null || trim(readfile(NAME) ?? '') != ARGV[1])
+		fail('another push has taken the place of this one');
+
 	let state = readfile(STATE) ?? CHECKING;
-	let said = substr(readfile(LOG), int(seen));
+	let said = substr(log, int(seen));
 
 	if (!runs && state in [ CHECKING, PUSHING ]) {
 		state = FAILED;
@@ -223,12 +223,17 @@ function follow(seen) {
 function leave() {
 	let lock = open(LOCK, 'a');
 
-	if (!lock.lock('xn')) {
-		run(`kill ${trim(readfile(PROCESS))}`);
+	if (lock != null && !lock.lock('xn')) {
+		let pid = trim(readfile(PROCESS) ?? '');
+
+		if (match(pid, /^[0-9]+$/))
+			run(`kill ${pid}`);
+
 		within(END_WAIT, () => lock.lock('xn')) || fail('the push has not ended yet');
 	}
 
-	run(`rm -rf ${PUSH}`);
+	lock?.close();
+	run(`rm -rf ${quoted(PUSH)}`);
 }
 
 // undo(): the command undo.

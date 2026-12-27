@@ -1,6 +1,6 @@
 [package]
 name = "orbyt-terminal"
-description = "Shells on pseudo-terminals as ubus objects, for LuCI's terminal page"
+description = "Pseudo-terminal shell sessions exposed as ubus objects for LuCI's web terminal"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

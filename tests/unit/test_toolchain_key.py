@@ -1,10 +1,8 @@
-"""Unit tests of scripts/toolchain-key.sh on a stand-in tree.
+"""Unit tests of ``scripts/toolchain-key.sh`` on a stand-in tree.
 
-The key covers exactly what the cached host tools and cross toolchain
-are built from (build-integrity D4, release-freshness D5): each input
-moves it, and a change anywhere else keeps it (test-hygiene D8). The
-stand-in tree holds the directories and files the script reads, each a
-commit of its own, in a work directory outside the repository.
+The cache key hashes every input from which host tools and the cross
+toolchain are built: changing any toolchain input or host environment
+rotates the key, while changes elsewhere leave it unchanged.
 """
 
 import os
@@ -18,8 +16,7 @@ from orbyt_tests.model.repository import REPO_DIR
 if TYPE_CHECKING:
     from pathlib import Path
 
-# The script enters orbyt-build-fhs, which orbyt-test-fhs satisfies
-# (unit-tests-early D2).
+# The script enters orbyt-build-fhs, which orbyt-test-fhs satisfies.
 pytestmark = pytest.mark.test_environment
 
 SCRIPT = REPO_DIR / "scripts" / "toolchain-key.sh"

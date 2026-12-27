@@ -1,40 +1,58 @@
-//! The flags every daemon takes, and what a daemon's command line asks for.
+//! Common CLI flags shared by every Orbyt daemon and command.
 
 use lexopt::Arg;
 use log::LevelFilter;
 
 use crate::logger::Sink;
 
-/// What a daemon's command line asks for. Closed: a daemon serves, or prints
-/// its help or its version.
-#[derive(Debug, PartialEq, Eq)]
+/// Action requested by a parsed command line.
+///
+/// Closed: every binary either runs with its parsed settings, prints help, or
+/// prints its version.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Request<T> {
-    /// Serve with the daemon's own settings.
+    /// Run the daemon or command with its domain-specific `settings` and
+    /// common `logging` configuration.
     Serve {
-        /// What the daemon's own flags set.
+        /// Domain-specific configuration parsed from the binary's own flags.
         settings: T,
-        /// What the flags every daemon takes set.
+        /// Logging destination and verbosity parsed from the common flags.
         logging: Logging,
     },
-    /// Print the help.
+    /// Print `--help` output and exit 0.
     Help,
-    /// Print the version.
+    /// Print `--version` output and exit 0.
     Version,
 }
 
-/// Where a daemon's records go, and which are kept.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Logging destination and verbosity selected on the command line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Logging {
     pub(crate) sink: Sink,
     pub(crate) level: LevelFilter,
 }
 
-/// The flags every daemon takes, as a command line gives them: `--syslog`,
-/// `-v` or `--verbose`, `-h` or `--help`, `-V` or `--version`.
-#[derive(Debug, Default)]
+/// Accumulator for the flags accepted by every Orbyt daemon: `--syslog`,
+/// `-v`/`--verbose`, `-h`/`--help`, and `-V`/`--version`.
+///
+/// # Examples
+/// ```
+/// use lexopt::Parser;
+/// use orbyt_daemon::{Flags, Request};
+///
+/// let mut parser = Parser::from_args(["--verbose"]);
+/// let mut flags = Flags::default();
+/// while let Some(arg) = parser.next()? {
+///     assert!(flags.take(&arg));
+/// }
+/// let request = flags.request(|| Ok::<_, &'static str>(42))?;
+/// assert!(matches!(request, Request::Serve { settings: 42, .. }));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[expect(
     clippy::struct_excessive_bools,
-    reason = "one field per flag, as the parsed arguments are"
+    reason = "one boolean field per independent CLI flag"
 )]
 pub struct Flags {
     syslog: bool,
@@ -44,8 +62,8 @@ pub struct Flags {
 }
 
 impl Flags {
-    /// Takes `arg` when it is one of these flags, and says whether it was;
-    /// any other is the daemon's own.
+    /// Consumes `arg` if it is one of the common flags and returns `true`;
+    /// returns `false` when the argument belongs to the caller's own parser.
     pub fn take(&mut self, arg: &Arg<'_>) -> bool {
         let flag = match arg {
             Arg::Long("syslog") => &mut self.syslog,
@@ -58,13 +76,12 @@ impl Flags {
         true
     }
 
-    /// What the command line asks for: the help or the version when a flag
-    /// asks for either, and to serve with what `settings` makes of the
-    /// daemon's own flags otherwise.
+    /// Resolves the accumulated flags into a [`Request`], evaluating
+    /// `settings` only when neither `--help` nor `--version` was requested.
     ///
     /// # Errors
     ///
-    /// When `settings` refuses the daemon's own flags.
+    /// Propagates any validation error returned by `settings`.
     pub fn request<T, E>(self, settings: impl FnOnce() -> Result<T, E>) -> Result<Request<T>, E> {
         if self.help {
             return Ok(Request::Help);
@@ -96,19 +113,18 @@ mod tests {
 
     use super::*;
 
-    /// What `args` ask for, the daemon's own settings being `()`.
     fn request(args: &[&str]) -> Request<()> {
         let mut parser = Parser::from_args(args);
         let mut flags = Flags::default();
         while let Some(arg) = parser.next().unwrap() {
-            assert!(flags.take(&arg), "{arg:?} is no common flag");
+            assert!(flags.take(&arg), "{arg:?} is not a common flag");
         }
         flags.request(|| Ok::<_, ()>(())).unwrap()
     }
 
     fn logging(args: &[&str]) -> Logging {
         let Request::Serve { logging, .. } = request(args) else {
-            panic!("{args:?} asks for no daemon");
+            panic!("{args:?} did not produce Request::Serve");
         };
         logging
     }
@@ -136,28 +152,28 @@ mod tests {
     }
 
     #[test]
-    fn help_flag_asks_for_help_before_anything_else() {
+    fn help_flag_takes_precedence_over_version_and_settings() {
         assert_eq!(request(&["--help"]), Request::Help);
         assert_eq!(request(&["-V", "-h"]), Request::Help);
     }
 
     #[test]
-    fn version_flag_asks_for_the_version() {
+    fn version_flag_requests_version_output() {
         assert_eq!(request(&["-V"]), Request::Version);
         assert_eq!(request(&["--version"]), Request::Version);
     }
 
     #[test]
-    fn other_flags_are_the_daemon_s() {
+    fn non_common_flags_are_left_for_the_caller() {
         let mut parser = Parser::from_args(["--socket", "-x", "sh"]);
         let mut flags = Flags::default();
         while let Some(arg) = parser.next().unwrap() {
-            assert!(!flags.take(&arg), "{arg:?} taken");
+            assert!(!flags.take(&arg), "{arg:?} unexpectedly consumed");
         }
     }
 
     #[test]
-    fn request_to_serve_takes_the_daemon_s_settings() {
+    fn serve_request_propagates_settings_errors() {
         let flags = Flags::default();
         assert_eq!(flags.request(|| Err::<(), _>("refused")), Err("refused"));
     }

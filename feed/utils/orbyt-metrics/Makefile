@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=orbyt-metrics
 PKG_VERSION:=1
-PKG_RELEASE:=5
+PKG_RELEASE:=6
 
 PKG_MAINTAINER:=Takechi Kiritan <kiritantakechi@gmail.com>
 PKG_LICENSE:=GPL-2.0-only
@@ -18,10 +18,10 @@ define Package/orbyt-metrics
 endef
 
 define Package/orbyt-metrics/description
-  Two collectors the ucode node exporter lacks, which the monitoring of
-  r4s-services uses: hwmon (temperatures) and filesystem (size and use of each
-  mount), under node_exporter's metric names. The exporter runs in a jail of its own
-  mounts, so an rpcd plugin reports the host's filesystems over ubus.
+  Additional Prometheus collectors for prometheus-node-exporter-ucode using
+  standard node_exporter metric names: hwmon thermal sensors and host filesystem
+  capacity/usage. Because the exporter runs inside a mount-isolated procd jail,
+  an rpcd ucode plugin exposes host statvfs() metrics over ubus.
 endef
 
 define Build/Compile

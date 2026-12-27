@@ -1,17 +1,16 @@
 """modules: scripts load what they call; no library function is dead.
 
-The shell library is modules by domain (``scripts/lib/*.sh``,
-module-boundaries D1). A script loads core by path and the other modules
-by name, with ``use``; a module loads the modules it depends on with its
-own ``use``. A problem (D4) is
+The shell library groups functions by domain in ``scripts/lib/*.sh``. A
+script loads ``core`` by path and other modules by name via ``use``; a
+module loads its own dependencies via ``use``. A problem is:
 
-* a call of a library function that the modules a script or a module
-  loads, directly or through theirs, do not provide;
+* a call to a library function not provided by the modules a script or
+  module loads directly or transitively;
 * a library function that no script, other module, test, workflow or
   recipe calls.
 
-It names the file and the function. A call is the function's name as a
-word outside comments; every library function has a name of its own.
+Each finding names the file and the function. A call is the function's
+name as a word outside comments.
 """
 
 import re

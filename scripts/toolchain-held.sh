@@ -1,9 +1,8 @@
 #!/bin/sh
 # toolchain-held: say whether the registry holds a toolchain's archive, as held=true|false.
 # Usage: scripts/toolchain-held.sh <key> >>"$GITHUB_OUTPUT"
-# A registry that cannot be reached holds nothing: main's run then publishes
-# the archive again, which replaces the tag's manifest with an equal one
-# (toolchain-registry D1).
+# Queries the registry anonymously; unreachable registries report held=false so
+# main's workflow re-attests and pushes the archive idempotently.
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"

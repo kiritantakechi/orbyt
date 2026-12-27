@@ -1,12 +1,8 @@
-# Nix for every job (release-integrity D3, release-chain-hardening D1): the
-# release of Nix that cachix/install-nix-action names, its installer checked
-# against the SHA-256 the action carries, from the action's commit alone. The
-# commit is the pin: Dependabot proposes a newer one, and a newer Nix is a
-# change of that one line. The installer enables nix-command and flakes, and
-# trusts the runner's user, whose emulator import (emulator-unpack) needs it.
-# A job that builds or emulates prepares the runner first, before Nix is
-# installed, so that the script runs directly rather than through just
-# (tooling-hygiene D2).
+# Install the pinned Nix release for every CI job via cachix/install-nix-action
+# pinned by full commit SHA (which verifies the installer's SHA-256). Enables
+# nix-command and flakes and trusts the runner user for binary cache imports
+# (emulator-unpack). Jobs that build or emulate optionally prepare the runner
+# first before Nix is installed.
 name: Nix
 description: Install the pinned release of Nix.
 inputs:

@@ -1,4 +1,5 @@
-//! Reading a request out of its envelope.
+//! Namespace-aware streaming XML parser for incoming WS-Discovery and
+//! WS-Transfer SOAP 1.2 requests.
 
 use quick_xml::{
     NsReader,
@@ -13,21 +14,21 @@ const ACTION_PROBE: &str = "http://schemas.xmlsoap.org/ws/2005/04/discovery/Prob
 const ACTION_RESOLVE: &str = "http://schemas.xmlsoap.org/ws/2005/04/discovery/Resolve";
 const ACTION_GET: &str = "http://schemas.xmlsoap.org/ws/2004/09/transfer/Get";
 
-/// The text an envelope holds that a request is made of.
+/// Extracted SOAP header or body text element.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Field {
     Action,
     MessageId,
     Types,
+    Scopes,
     Address,
 }
 
-/// An element's place in an envelope: the namespace and local name of each
-/// element down to it.
+/// Exact ancestor path of `(namespace_uri, local_name)` pairs from the root.
 type Path<'a> = &'a [(&'a str, &'a str)];
 
-/// Where each [`Field`] is.
-const FIELDS: [(Field, Path<'_>); 4] = [
+/// Element paths recognized inside a SOAP 1.2 envelope.
+const FIELDS: [(Field, Path<'_>); 5] = [
     (
         Field::Action,
         &[(SOAP, "Envelope"), (SOAP, "Header"), (WSA, "Action")],
@@ -46,6 +47,15 @@ const FIELDS: [(Field, Path<'_>); 4] = [
         ],
     ),
     (
+        Field::Scopes,
+        &[
+            (SOAP, "Envelope"),
+            (SOAP, "Body"),
+            (WSD, "Probe"),
+            (WSD, "Scopes"),
+        ],
+    ),
+    (
         Field::Address,
         &[
             (SOAP, "Envelope"),
@@ -56,17 +66,11 @@ const FIELDS: [(Field, Path<'_>); 4] = [
         ],
     ),
 ];
-/// Where a probe names its scopes.
-const SCOPES: Path<'_> = &[
-    (SOAP, "Envelope"),
-    (SOAP, "Body"),
-    (WSD, "Probe"),
-    (WSD, "Scopes"),
-];
 
 impl Request {
-    /// Reads the request in `xml`; anything that is not a probe, a resolve
-    /// or a metadata request, or is not well-formed, is `None`.
+    /// Parses a WS-Discovery `Probe`, `Resolve`, or WS-Transfer `Get` request
+    /// from `xml`, returning `None` on malformed XML, unrecognized actions, or
+    /// missing/empty required WS-Addressing fields.
     pub(crate) fn read(xml: &str) -> Option<Self> {
         let mut reader = NsReader::from_str(xml);
         let mut envelope = Envelope::default();
@@ -80,6 +84,7 @@ impl Request {
                 }
                 Event::End(_) => envelope.leave(),
                 Event::Text(text) => envelope.add(&text.xml10_content(), reader.resolver()),
+                Event::CData(cdata) => envelope.add(&cdata.xml10_content(), reader.resolver()),
                 Event::GeneralRef(reference) => {
                     let text = match reference.resolve_char_ref().ok()? {
                         Some(character) => character.to_string(),
@@ -88,48 +93,34 @@ impl Request {
                     envelope.add(&text, reader.resolver());
                 }
                 Event::Eof => return envelope.into_request(),
-                Event::CData(_)
-                | Event::Comment(_)
-                | Event::Decl(_)
-                | Event::PI(_)
-                | Event::DocType(_) => {}
+                Event::Comment(_) | Event::Decl(_) | Event::PI(_) | Event::DocType(_) => {}
             }
         }
     }
 }
 
-/// An envelope as far as it is read: where the reader is, and what it met
-/// of a request.
+/// Accumulator tracking XML element path and extracted SOAP field values.
 #[derive(Debug, Default)]
 struct Envelope {
-    /// The namespace and local name of each element down to the reader.
     path: Vec<(String, String)>,
-    /// The text of each field met.
     texts: Vec<(Field, String)>,
-    /// The types a probe asks for.
     types: Vec<(String, String)>,
-    /// Whether a probe names scopes.
     scoped: bool,
 }
 
 impl Envelope {
-    /// Goes into an element.
     fn enter(&mut self, namespace: &ResolveResult<'_>, name: &str) {
         let namespace = bound(namespace).unwrap_or_default();
         self.path.push((namespace, name.to_owned()));
-        self.scoped |= self.is_at(SCOPES);
         if let Some(field) = self.field() {
             self.texts.push((field, String::new()));
         }
     }
 
-    /// Goes back out of the element the reader is in.
     fn leave(&mut self) {
         self.path.pop();
     }
 
-    /// Takes in `text` of the element the reader is in; `resolver` knows the
-    /// prefixes there, which a probe's types are written with.
     fn add(&mut self, text: &str, resolver: &NamespaceResolver) {
         match self.field() {
             Some(Field::Types) => {
@@ -138,6 +129,9 @@ impl Envelope {
                     Some((namespace, name.local_name().as_ref().to_owned()))
                 });
                 self.types.extend(types);
+            }
+            Some(Field::Scopes) => {
+                self.scoped |= text.split_ascii_whitespace().next().is_some();
             }
             Some(Field::Action | Field::MessageId | Field::Address) => {
                 if let Some((_, value)) = self.texts.last_mut() {
@@ -148,12 +142,12 @@ impl Envelope {
         }
     }
 
-    /// The request the envelope holds, if it is one.
     fn into_request(self) -> Option<Request> {
         let text = |wanted| {
             self.texts
                 .iter()
                 .find_map(|(field, value)| (*field == wanted).then(|| value.trim().to_owned()))
+                .filter(|value| !value.is_empty())
         };
         let message_id = text(Field::MessageId)?;
         let kind = match text(Field::Action)?.as_str() {
@@ -170,7 +164,6 @@ impl Envelope {
         Some(Request { message_id, kind })
     }
 
-    /// The field whose element the reader is in.
     fn field(&self) -> Option<Field> {
         FIELDS
             .iter()
@@ -185,7 +178,6 @@ impl Envelope {
     }
 }
 
-/// The namespace a prefix is bound to.
 fn bound(namespace: &ResolveResult<'_>) -> Option<String> {
     match namespace {
         ResolveResult::Bound(Namespace(namespace)) => Some((*namespace).to_owned()),
@@ -197,7 +189,7 @@ fn bound(namespace: &ResolveResult<'_>) -> Option<String> {
 mod tests {
     use super::{super::WSDP, *};
 
-    /// A probe as Windows 11 sends it.
+    /// Representative WS-Discovery Probe sent by Windows 11.
     const PROBE: &str = r#"<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope" xmlns:wsa="http://schemas.xmlsoap.org/ws/2004/08/addressing" xmlns:wsd="http://schemas.xmlsoap.org/ws/2005/04/discovery" xmlns:wsdp="http://schemas.xmlsoap.org/ws/2006/02/devprof"><soap:Header><wsa:To>urn:schemas-xmlsoap-org:ws:2005:04:discovery</wsa:To><wsa:Action>http://schemas.xmlsoap.org/ws/2005/04/discovery/Probe</wsa:Action><wsa:MessageID>urn:uuid:0e8a3d5c-1111-4c4c-9a9a-123456789abc</wsa:MessageID></soap:Header><soap:Body><wsd:Probe><wsd:Types>wsdp:Device</wsd:Types></wsd:Probe></soap:Body></soap:Envelope>"#;
 
     #[test]
@@ -263,12 +255,15 @@ mod tests {
     }
 
     #[test]
-    fn probe_with_scopes_is_not_for_the_router() {
+    fn probe_with_scopes_is_not_for_the_router_while_empty_scopes_matches() {
         let scoped = PROBE.replace(
             "</wsd:Types>",
             "</wsd:Types><wsd:Scopes>ldap:///ou=x</wsd:Scopes>",
         );
         assert!(!Request::read(&scoped).unwrap().matches_the_router());
+
+        let empty_scopes = PROBE.replace("</wsd:Types>", "</wsd:Types><wsd:Scopes/>");
+        assert!(Request::read(&empty_scopes).unwrap().matches_the_router());
     }
 
     #[test]
@@ -283,6 +278,20 @@ mod tests {
                 address: "urn:uuid:abc".to_owned()
             }
         );
+    }
+
+    #[test]
+    fn empty_message_id_or_empty_resolve_address_is_refused() {
+        let empty_id = PROBE.replace("urn:uuid:0e8a3d5c-1111-4c4c-9a9a-123456789abc", "   ");
+        assert_eq!(Request::read(&empty_id), None);
+
+        let empty_address = PROBE
+            .replace("/Probe</wsa:Action>", "/Resolve</wsa:Action>")
+            .replace(
+                "<wsd:Probe><wsd:Types>wsdp:Device</wsd:Types></wsd:Probe>",
+                "<wsd:Resolve><wsa:EndpointReference><wsa:Address/></wsa:EndpointReference></wsd:Resolve>",
+            );
+        assert_eq!(Request::read(&empty_address), None);
     }
 
     #[test]

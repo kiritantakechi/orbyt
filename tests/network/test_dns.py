@@ -13,8 +13,8 @@ Whether the backend resolved a name: honk names no query in its log, so
 it is what honk's DNS cache holds, which the module reads through honk's
 native API; sing-box logs each answer it gets, with its name.
 
-The LAN's names are under ``internal`` (internal-domain), the
-emulated hosts' by the names they give with their leases.
+The LAN's names live under ``internal``, with emulated hosts registered
+under the names supplied in their DHCP leases.
 """
 
 import json
@@ -85,6 +85,7 @@ def _resolve(online: Online, name: str, **options: str) -> dict[str, object]:
     )
 
 
+# pytest unpacks multiple module marks from a list alone.
 pytestmark = [EACH_BACKEND, pytest.mark.usefixtures("internet_zone")]
 
 

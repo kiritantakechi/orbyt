@@ -1,9 +1,7 @@
-"""The patch checks of tests/orbyt_tests/model/patches.py.
-
-They run on made-up patches and write-ups.
-"""
+"""Unit tests of patch metadata and numbering checks."""
 
 from orbyt_tests.model.patches import (
+    noncontiguous,
     unstated,
     upstream_status,
     without_patch,
@@ -41,3 +39,22 @@ def test_the_checks_name_what_is_wrong() -> None:
     assert unstated(patches) == ["no-trailer.patch", "unknown.patch"]
     assert without_write_up(patches, titles) == ["pending.patch"]
     assert without_patch(patches, titles) == ["Stray", "Local"]
+
+
+def test_noncontiguous_flags_gaps_and_unnumbered_series_entries() -> None:
+    clean = (
+        "patches/openwrt/0001-first.patch",
+        "patches/openwrt/0002-second.patch",
+        "patches/luci/0001-only.patch",
+        "feed/net/honk/patches/010-local.patch",
+    )
+    assert noncontiguous(clean) == []
+    gapped = (
+        "patches/openwrt/0001-first.patch",
+        "patches/openwrt/0003-third.patch",
+        "patches/luci/unnumbered.patch",
+    )
+    assert noncontiguous(gapped) == [
+        "patches/openwrt/0003-third.patch: expected 0002, got 0003",
+        "patches/luci/unnumbered.patch: expected 0001-<name>.patch",
+    ]

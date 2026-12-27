@@ -25,7 +25,7 @@ import pytest
 from orbyt_tests import spec
 from orbyt_tests.device.pages import LUCI_ORBYT_PROXY, page_answer
 from orbyt_tests.device.shell import SSH_PORT
-from orbyt_tests.model.poll import until
+from orbyt_tests.model.poll import holds, until
 from orbyt_tests.sandbox.topology import DIRECT_TARGET, PROXIED_TARGET, PROXY
 from orbyt_tests.services.honk import HONK
 from orbyt_tests.services.proxy import (
@@ -187,6 +187,8 @@ def test_no_answer_is_older_than_its_connection(proxy: Online) -> None:
     client = proxy.client()
     ages = []
     for _ in range(ANSWERED_CONNECTIONS):
+        # Pace successive connections so any pooled upstream connection
+        # closed immediately by the server ages past ANSWERED_SLACK.
         time.sleep(ANSWERED_PAUSE)
         connecting = time.time_ns()
         seen = client.probe("tcp", PROXIED_TARGET[0])
@@ -226,6 +228,7 @@ def test_the_router_answers_the_lan(
             )
             ssh = client.probe("greeting", address, "--port", str(SSH_PORT))["greeting"]
             answers.append((address, web, cast("str", ssh).startswith(SSH_BANNER)))
+        # Pace HTTP and SSH probe rounds at one-second intervals.
         time.sleep(1)
     unanswered = [answer for answer in answers if answer[1:] != ("200", True)]
     assert not unanswered, unanswered
@@ -236,13 +239,11 @@ def test_a_changed_model_hot_reloads(proxy_restored: Online) -> None:
     online = proxy_restored
     router = online.router
     pid = proxy_pid(router)
-    # A direct flow runs through the reload: pings every 0.1 s, none may
-    # be lost, from before the write until a second after the saved
-    # configuration is in effect. nsenter runs ping in its own process:
-    # the interrupt reaches ping, which then prints its summary
-    # (test-fidelity D6). The interrupt can come between the last echo
-    # and its reply, which ping then counts as lost without awaiting it:
-    # that echo alone may go unanswered.
+    # Stream 0.1 s ICMP probes continuously across the reload with zero
+    # packet loss from before writing the model until one second after
+    # the new rules take effect. nsenter runs ping directly so SIGINT
+    # prints its summary; only the final in-flight echo at interrupt
+    # time may lack a reply.
     pings = subprocess.Popen(
         online.client().argv("ping", "-i", "0.1", "-W", "1", DIRECT_TARGET[0]),
         stdout=subprocess.PIPE,
@@ -268,6 +269,8 @@ def test_a_changed_model_hot_reloads(proxy_restored: Online) -> None:
             timeout=PROXY_TIMEOUT,
             what="the saved configuration in effect",
         )
+        # Keep the continuous 0.1 s ping stream active for 1 s after the
+        # reload completes before signalling ping for its summary.
         time.sleep(1)
     finally:
         pings.send_signal(signal.SIGINT)
@@ -301,10 +304,11 @@ def test_a_reload_without_a_change_leaves_the_backend_alone(proxy: Online) -> No
     pid = proxy_pid(router)
     datapath = _datapath(router)
     router.run(f"{BACKEND.service} reload")
-    # A backend told to reload would do so meanwhile.
-    time.sleep(RELOADED)
-    assert proxy_pid(router) == pid
-    assert _datapath(router) == datapath
+    holds(
+        lambda: proxy_pid(router) == pid and _datapath(router) == datapath,
+        during=RELOADED,
+        what="the backend's process and datapath unchanged",
+    )
 
 
 @spec(CAPABILITY, RELOAD, "A configuration the backend refuses")
@@ -320,10 +324,15 @@ def test_a_refused_configuration_leaves_the_backend_running(
         f" && {BACKEND.service} reload 2>&1; echo status=$?"
     )
     assert not said.endswith("status=0"), said
-    time.sleep(RELOADED)
-    assert proxy_pid(router) == pid
-    seen = proxy_restored.client().probe("tcp", PROXIED_TARGET[0])
-    assert seen["address"] == PROXY[0]
+    holds(
+        lambda: (
+            proxy_pid(router) == pid
+            and proxy_restored.client().probe("tcp", PROXIED_TARGET[0])["address"]
+            == PROXY[0]
+        ),
+        during=RELOADED,
+        what="the backend's process and proxied routing intact",
+    )
 
 
 @spec(CAPABILITY, RELOAD, "A reload between two runs of the backend")

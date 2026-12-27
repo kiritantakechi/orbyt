@@ -1,18 +1,20 @@
 #!/bin/sh
-# apk installs from the local repository of releases (r4s-release-pipeline D4):
-# the feeds the build listed now point into /mnt/data/repo/current. The list is
-# the image's own, so every new slot rewrites its list at its first boot. cron
-# syncs the repository once a day, at 04:43 or when the crontab an upgrade kept
-# says, its output in the system log, where the Release updates page shows how
-# the last sync ended (web-pages D5).
+# Point /etc/apk/repositories.d/distfeeds.list at /mnt/data/repo/current on
+# each slot's first boot and schedule daily release synchronization at 04:43.
+set -eu
+
 # shellcheck source=feed/utils/orbyt-data/files/lib/functions/orbyt-data.sh
 . /lib/functions/orbyt-data.sh
+
 current="${ORBYT_DATA}/repo/current"
-sed -i -E \
-	-e "s#^[a-z]+://.*/targets/[^/]+/[^/]+/packages/packages\\.adb\$#${current}/targets/packages/packages.adb#" \
-	-e "s#^[a-z]+://.*/packages/([^/]+)/([^/]+)/packages\\.adb\$#${current}/packages/\\1/\\2/packages.adb#" \
-	/etc/apk/repositories.d/distfeeds.list
+if [ -f /etc/apk/repositories.d/distfeeds.list ]; then
+	sed -i -E \
+		-e "s#^[a-z]+://.*/targets/[^/]+/[^/]+/packages/packages\\.adb\$#${current}/targets/packages/packages.adb#" \
+		-e "s#^[a-z]+://.*/packages/([^/]+)/([^/]+)/packages\\.adb\$#${current}/packages/\\1/\\2/packages.adb#" \
+		/etc/apk/repositories.d/distfeeds.list
+fi
 crontab=/etc/crontabs/root
+mkdir -p "${crontab%/*}"
 grep -qs orbyt-sync "${crontab}" ||
 	echo '43 4 * * * /usr/sbin/orbyt-sync 2>&1 | logger -t orbyt-sync' >>"${crontab}"
 exit 0

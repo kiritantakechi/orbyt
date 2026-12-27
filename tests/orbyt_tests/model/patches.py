@@ -5,8 +5,12 @@ See docs/patches.md.
 
 import itertools
 import re
+from typing import TYPE_CHECKING
 
 from orbyt_tests.model.repository import REPO_DIR, repository_files
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Mapping
 
 DOC = REPO_DIR / "docs" / "patches.md"
 # OpenEmbedded's vocabulary (docs/patches.md).
@@ -22,14 +26,20 @@ SECTIONS = (
     ("What the patch does", "What the patches do"),
     ("Verification log",),
 )
-# Where a write-up's patch lives, in the order of the documentation's
-# groups.
-GROUPS = (
+# Numbered patch series under patches/, each required to be contiguous
+# from 0001 with no gaps.
+PATCH_SERIES = (
     "patches/openwrt/",
     "patches/packages/",
     "patches/luci/",
     "patches/qemu/",
     "patches/pebble/",
+)
+SERIES_ENTRY = re.compile(r"^(?P<number>\d{4})-[^/]+\.patch$")
+# Where a write-up's patch lives, in the order of the documentation's
+# groups.
+GROUPS = (
+    *PATCH_SERIES,
     "feed/",
     "docs/upstream/",
 )
@@ -89,7 +99,7 @@ def write_ups(doc: str) -> dict[str, str]:
     return found
 
 
-def unstated(patches: dict[str, str | None]) -> list[str]:
+def unstated(patches: Mapping[str, str | None]) -> list[str]:
     """Return the patches without a status in the vocabulary."""
     return [
         path
@@ -99,7 +109,7 @@ def unstated(patches: dict[str, str | None]) -> list[str]:
 
 
 def without_write_up(
-    patches: dict[str, str | None], titles: dict[str, str]
+    patches: Mapping[str, str | None], titles: Mapping[str, str]
 ) -> list[str]:
     """Return the patches meant for upstream that no write-up names."""
     named = set(titles.values())
@@ -112,13 +122,32 @@ def without_write_up(
     ]
 
 
-def without_patch(patches: dict[str, str | None], titles: dict[str, str]) -> list[str]:
+def without_patch(
+    patches: Mapping[str, str | None], titles: Mapping[str, str]
+) -> list[str]:
     """Return the write-ups that name no patch meant for upstream."""
     return [
         title
         for title, path in titles.items()
         if (patches.get(path) or "").split(" ")[0] not in MEANT_FOR_UPSTREAM
     ]
+
+
+def noncontiguous(paths: Iterable[str]) -> list[str]:
+    """Return series patches that are misnumbered or leave a gap."""
+    ordered = sorted(paths)
+    problems: list[str] = []
+    for series in PATCH_SERIES:
+        entries = [path for path in ordered if path.startswith(series)]
+        for expected, path in enumerate(entries, start=1):
+            match = SERIES_ENTRY.match(path.removeprefix(series))
+            if match is None:
+                problems.append(f"{path}: expected {expected:04d}-<name>.patch")
+            elif int(match["number"]) != expected:
+                problems.append(
+                    f"{path}: expected {expected:04d}, got {match['number']}"
+                )
+    return problems
 
 
 def repository_patches() -> dict[str, str | None]:
@@ -189,7 +218,7 @@ def message(text: str) -> tuple[str, list[str]]:
     return subject, body.splitlines()
 
 
-def overlong(texts: dict[str, str]) -> list[str]:
+def overlong(texts: Mapping[str, str]) -> list[str]:
     """Return what passes OpenWrt's limits in the series that go there.
 
     That is a subject longer than 60 characters, and a line of the
@@ -212,7 +241,7 @@ def overlong(texts: dict[str, str]) -> list[str]:
     return problems
 
 
-def unrefreshed(texts: dict[str, str]) -> list[str]:
+def unrefreshed(texts: Mapping[str, str]) -> list[str]:
     """Return the package patches not in OpenWrt's refresh form.
 
     That is a package patch a series patch adds without its From, Date

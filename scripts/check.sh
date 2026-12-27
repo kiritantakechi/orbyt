@@ -1,5 +1,5 @@
 #!/bin/sh
-# check: run the code-standard checks of r4s-build-foundation D12; changes nothing.
+# check: run the repository's static code-standard checks; changes nothing.
 # Usage: scripts/check.sh [check...]   (all checks when none is named)
 # Runs on Linux and macOS with the tools of the quality devShell, on NixOS inside
 # orbyt-test-fhs (quality_prelude).
@@ -113,10 +113,8 @@ skip() {
 	check tach harness tach check
 	# The LuCI apps' views and the theme's scripts as LuCI loads them.
 	check eslint eslint --max-warnings 0 feed/luci
-	# The Rust daemons, at the quality shell's Rust (rust-daemons D6); they build
-	# for Linux alone. cargo would look for its clippy subcommand in CARGO_HOME's
-	# bin before PATH, where rustup's proxies stand on many hosts: the quality
-	# shell's clippy runs straight, as rustfmt does.
+	# Rust daemons checked against the quality shell's minimum supported Rust;
+	# invoke cargo-clippy directly so rustup shims in CARGO_HOME/bin do not shadow PATH.
 	# shellcheck disable=SC2086 # rust_files is a newline-separated list of plain paths
 	check rustfmt rustfmt --check --edition "${edition}" ${rust_files}
 	if [ "${system}" = Linux ]; then

@@ -6,10 +6,8 @@
 # bump/<date>, with upstream.lock committed by the workflow's bot; a branch that
 # exists stays as it is, and so does a pull request it has. PUSH_TOKEN pushes,
 # so that the push starts the branch's workflows, which the workflow's own token
-# would not (docs/release-flow.md). The checkout keeps no credential
-# (release-chain-hardening D3): git gets the token from a credential helper
-# that reads it from the environment, so that no file and no command line holds
-# it.
+# would not (docs/release-flow.md). The checkout stores no credentials: git
+# reads PUSH_TOKEN via an ephemeral credential helper from the environment.
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
@@ -46,7 +44,8 @@ if git_with_token ls-remote --exit-code --heads origin "${branch}" >/dev/null; t
 	info "${branch} exists already: it stays as it is"
 else
 	git switch -q -c "${branch}"
-	git -c user.name="${BOT_NAME}" -c user.email="${BOT_EMAIL}" commit -q -m "${title}" upstream.lock
+	git -c user.name="${BOT_NAME}" -c user.email="${BOT_EMAIL}" -c commit.gpgsign=false \
+		commit -q -m "${title}" upstream.lock
 	git_with_token push -q origin "${branch}"
 fi
 pulls=$(gh pr list --head "${branch}" --state all --json number --jq '.[].number')

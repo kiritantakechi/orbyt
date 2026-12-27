@@ -1,15 +1,16 @@
 #!/bin/sh
 # fetch: fetch the pinned upstream sources into $ORBYT_WORKDIR/openwrt.
 # Usage: scripts/fetch.sh
-# A new tree is checked out at the pinned commits; an existing one stays where it
-# is until patch moves it, so that the files patch leaves as they were keep their
-# modification times (build-acceleration D5).
+# Checks out new trees at their pinned commits and leaves existing trees in
+# place until patch.sh moves them, preserving file modification times across
+# unchanged files.
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
 use boards upstream
 
 require_linux
+[ "$#" -eq 0 ] || usage
 tree=$(workdir_tree)
 ensure_fhs build "$@"
 

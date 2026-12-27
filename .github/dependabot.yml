@@ -1,12 +1,10 @@
-# Every pin that moves on its own and that upstream.lock does not hold
-# (the weekly bump moves that one): one pull request a week for each kind,
-# and only for what has been out for a week, so that a release pulled soon
-# after it came out never reaches a pin. Each is a change like any other: its
-# own build and checks run before it merges.
+# Weekly lock and pin updates outside upstream.lock (which the weekly bump
+# workflow updates): one grouped pull request per ecosystem each Monday, with a
+# 7-day minimum release age so freshly published upstream releases never land
+# immediately.
 version: 2
 updates:
-  # The actions the workflows and the repository's own actions pin
-  # (release-chain-hardening D1).
+  # Pinned GitHub Actions across workflows and composite actions.
   - package-ecosystem: github-actions
     directories:
       - /
@@ -22,8 +20,8 @@ updates:
           - "*"
     commit-message:
       prefix: ci
-  # The flake's inputs, nixpkgs and nixpkgs-unstable: a new nixpkgs builds
-  # the host stage anew (weekly-locks D1).
+  # Flake inputs (nixpkgs and nixpkgs-unstable); changing nixpkgs invalidates
+  # the host toolchain cache key and rebuilds the host stage.
   - package-ecosystem: nix
     directory: /
     schedule:
@@ -37,8 +35,8 @@ updates:
           - "*"
     commit-message:
       prefix: flake
-  # The tests' Python packages, whose lock already takes nothing younger
-  # than a week (tests/pyproject.toml).
+  # Test harness Python dependencies (tests/pyproject.toml also enforces a
+  # 7-day minimum package age).
   - package-ecosystem: uv
     directory: /tests
     schedule:
@@ -52,7 +50,7 @@ updates:
           - "*"
     commit-message:
       prefix: tests
-  # The crates of Orbyt's own daemons (failure-paths D20).
+  # Rust daemon dependencies (crates/Cargo.lock).
   - package-ecosystem: cargo
     directory: /crates
     schedule:

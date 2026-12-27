@@ -1,62 +1,55 @@
 # Kernel configuration
 
-Both boards run one kernel configuration: upstream's rockchip/armv8 configuration, which already builds in what the RK3399 and the RK3588S need (their GMAC, PCIe host controllers, eMMC and SD controllers, thermal sensors and watchdogs), and the layers below. Each board's build compiles it in the board's own build directory, with the board's CPU tuning: OpenWrt passes `CONFIG_EXTRA_OPTIMIZATION`, which holds the board's `-mcpu`, on to the kernel as well.
+Both supported boards build from a unified `rockchip/armv8` kernel configuration: upstream OpenWrt's target config (which already enables Rockchip GMAC, PCIe host controllers, SD/eMMC controllers, thermal sensors, and DesignWare watchdogs for both RK3399 and RK3588S) layered with the repository inputs below. Each board compiles the kernel in its isolated build directory using its own CPU tuning (`CONFIG_EXTRA_OPTIMIZATION` passes per-board `-mcpu` through to Kbuild).
 
-Kernel configuration comes from three sources, each responsible for one kind of setting:
+Kernel configuration is partitioned across three distinct layers:
 
-| Source | What goes there | Examples |
+| Layer | Responsibility | Examples |
 |---|---|---|
-| `CONFIG_KERNEL_*` in `config/kernel.seed` | Symbols for which upstream provides a `CONFIG_KERNEL_*` option (`Config-kernel.in`, `Config-build.in`): OpenWrt writes those after the other layers, so only the seed sets them | BTF, `BPF_EVENTS`, cgroup, the stack protector |
-| `config/kernel.config` | Symbols with no upstream `CONFIG_KERNEL_*` option | F2FS compression, QEMU virt drivers, netkit |
-| `patches/openwrt/` | Kernel source: BBRv3, and conntrack's counts kept whole when they are read | `hack-6.18/960-bbr3-*` (patch 0061), `pending-6.18/709-netfilter-ctnetlink-*` (patch 0082) |
+| `CONFIG_KERNEL_*` in `config/kernel.seed` | Symbols exposed by OpenWrt's build Kconfig (`Config-kernel.in`); OpenWrt evaluates these after target overlays, so they must be set in the seed | BTF, `BPF_EVENTS`, cgroup v2, `KERNEL_CC_STACKPROTECTOR_STRONG` |
+| `config/kernel.config` | Raw Linux Kconfig symbols without an OpenWrt `CONFIG_KERNEL_*` wrapper | F2FS compression, QEMU `virt` drivers, `netkit`, KSPP hardening |
+| `patches/openwrt/` | Kernel source patches: Google BBRv3 module and atomic `ctnetlink` packet/byte counter snapshots | `hack-6.18/960-bbr3-*` (openwrt patch 0020), `pending-6.18/709-netfilter-ctnetlink-*` (openwrt patch 0019) |
 
-`scripts/config.sh` links `config/kernel.config` to the tree's `env/kernel-config`. It is the last layer of `LINUX_KCONFIG_LIST` (`include/target.mk`), a mechanism upstream supports natively. After the build, `scripts/build.sh` checks it line by line: every line of the kernel config overlay must appear verbatim in the kernel's `.config`.
+`scripts/config.sh` symlinks `config/kernel.config` to `env/kernel-config` inside the OpenWrt tree, placing it last in `LINUX_KCONFIG_LIST` (`include/target.mk`). After compilation, `scripts/build.sh` verifies line by line that every entry in `config/kernel.config` survived into the built kernel's `.config`.
 
 ## Congestion control
 
-The default TCP congestion control is BBRv3, named `bbr3`: Google's `tcp_bbr3` module, from google/bbr's current release, branch `bbr-v3-2026-09-16-01` (674859761ded, on Linux 7.1-rc5), which follows draft-ietf-ccwg-bbr. Openwrt patch 0061 adds the release's thirteen kernel commits as `hack-6.18/960-bbr3-01` to `-13`, a patch each with its author and message; the seven that needed a port to 6.18 note it. It also adds `kmod-tcp-bbr3`, whose `12-tcp-bbr3.conf` sets `net.ipv4.tcp_congestion_control=bbr3`. `files/etc/sysctl.d/13-default-qdisc.conf` sets `fq` for pacing.
+The default TCP congestion control algorithm is BBRv3 (`bbr3`), provided by Google's `tcp_bbr3` module from `google/bbr` branch `bbr-v3-2026-09-16-01` (`674859761ded`, following `draft-ietf-ccwg-bbr`). OpenWrt patch 0020 carries the thirteen upstream BBRv3 commits as `hack-6.18/960-bbr3-01` through `-13` (documenting backport adjustments to Linux 6.18) and packages `kmod-tcp-bbr3`, whose `/etc/sysctl.d/12-tcp-bbr3.conf` sets `net.ipv4.tcp_congestion_control=bbr3`. `files/etc/sysctl.d/13-default-qdisc.conf` configures `fq` as `net.core.default_qdisc` for pacing.
 
-BBRv1 stays as mainline has it, under its own name, `bbr`, and `kmod-tcp-bbr` ships beside BBRv3 as a fallback; its `12-tcp-bbr.conf` sorts before `12-tcp-bbr3.conf`, so `bbr3` stays the default. Google keeps BBRv1 beside BBRv3 for a trade-off: BBRv3 coexists better with Reno and CUBIC and keeps queues and losses lower, BBRv1 keeps more throughput at random loss above about 2 %. To switch, set `net.ipv4.tcp_congestion_control=bbr` in `/etc/sysctl.conf`, which is read after `/etc/sysctl.d`, or until the next boot with `sysctl -w`; new connections take it.
+Mainline BBRv1 remains unmodified under `bbr` (`kmod-tcp-bbr`), whose `12-tcp-bbr.conf` sorts ahead of `12-tcp-bbr3.conf`. Keeping both modules installed allows immediate runtime switching where high random packet loss (>2%) favors BBRv1 over BBRv3's lower queueing delay and fairer CUBIC/Reno coexistence (`sysctl -w net.ipv4.tcp_congestion_control=bbr`, or persistently in `/etc/sysctl.conf`). Consistent with upstream `google/bbr`, BBRv3 reacts to loss and delay signals only and leaves Linux's standard TCP ECN negotiation untouched.
 
-The release has no ECN support (its README): BBRv3 reacts to loss and delay only, and the stack negotiates ECN as `net.ipv4.tcp_ecn` says, as for CUBIC. The patches change none of the stack's ECN code.
+When rebasing across major kernel bumps, verify zero-fuzz application of the BBRv3 series: overlay `generic/files/*` onto a clean kernel tree, apply `generic/backport-*`, `pending-*`, `hack-*`, and `rockchip/patches-*` in filename order with `patch -p1 -F0`, refresh any conflicting commits in a temporary Git kernel tree (`git -c core.abbrev=9 format-patch --zero-commit --no-signature -N` renamed `960-bbr3-NN-...`), and test-compile `net/` for `arm64` with `CONFIG_TCP_CONG_BBR3=m`.
 
-The kernel's build applies the patches with GNU patch's default fuzz; on 6.18.68 they need none. On a kernel move, check them without fuzz: copy `generic/files/*` into the kernel tarball's tree, then apply `generic/backport-6.18`, `pending-6.18`, `hack-6.18` and `rockchip/patches-6.18`, each in name order, with `patch -p1 -F0`. Refresh a patch that fails in a git tree of that kernel, write the series again with `git -c core.abbrev=9 format-patch --zero-commit --no-signature -N` and rename the files `960-bbr3-NN-…`; then compile `net/` for arm64 with `CONFIG_TCP_CONG_BBR3=m`.
+## Kernel hardening
 
-## Hardening
+Orbyt enables low-overhead Kernel Self Protection Project (KSPP) mitigations across `config/kernel.seed` (where OpenWrt exposes a `KERNEL_*` knob) and `config/kernel.config`:
 
-The kernel takes the hardening options of the Kernel Self Protection Project's recommendations that cost a router little (hardening-baseline D1). `config/kernel.seed` sets the ones OpenWrt has an option for, `config/kernel.config` the rest, in its hardening group.
-
-| Option | What it does |
+| Kconfig symbol | Mitigation |
 |---|---|
-| `STACKPROTECTOR_STRONG` (seed: `KERNEL_CC_STACKPROTECTOR_STRONG`) | A canary in every function with a local array or whose locals' addresses are taken, not only those with a large buffer |
-| `RANDOMIZE_BASE` | The kernel image at a random virtual address (KASLR), from the seed the bootloader passes |
-| `RANDOMIZE_MODULE_REGION_FULL` off | Modules at a random place within branch range of the kernel's text, so that their calls into it (nftables, cake, BBRv3) need no veneer |
-| `RANDOMIZE_KSTACK_OFFSET_DEFAULT` | Each syscall's kernel stack starts at a random offset |
-| `SHADOW_CALL_STACK` | Return addresses also on a shadow stack, which only the function's entry and exit reach, through x18 |
-| `INIT_STACK_ALL_ZERO`, `ZERO_CALL_USED_REGS` | Stack variables start zeroed; a function clears the registers it used before it returns |
-| `RANDOM_KMALLOC_CACHES` | Sixteen copies of each kmalloc cache, chosen by call site, against heap spraying |
-| `BUG_ON_DATA_CORRUPTION` | A corrupted list is an oops instead of a warning |
-| `DEBUG_WX` | The boot checks that no kernel mapping is writable and executable |
-| `BPF_JIT_ALWAYS_ON` | BPF programs run JIT-compiled only: no interpreter to aim at |
-| `SECURITY_DMESG_RESTRICT`, `LDISC_AUTOLOAD` off, `PROC_MEM_NO_FORCE` | The kernel log for root only; no line discipline loaded on a user's ioctl; no write through `/proc/<pid>/mem` past a page's protection |
-| `SECURITY` and `SECURITY_NETWORK` (seed), `SECURITY_LANDLOCK`, `SECURITY_YAMA`, `LSM="landlock,yama"` | Landlock, with which a process sandboxes itself, and Yama, which limits ptrace to a process's descendants (`kernel.yama.ptrace_scope` 1) |
+| `STACKPROTECTOR_STRONG` (`KERNEL_CC_STACKPROTECTOR_STRONG`) | Inserts stack canaries in all functions containing local arrays or address-taken stack variables |
+| `RANDOMIZE_BASE` | Randomizes kernel virtual base address (KASLR) using the device-tree seed |
+| `RANDOMIZE_MODULE_REGION_FULL=n` | Places loadable modules randomly within direct branch range of kernel text so hot datapath modules (`nftables`, `cake`, `tcp_bbr3`) avoid indirect call veneers |
+| `RANDOMIZE_KSTACK_OFFSET_DEFAULT` | Randomizes kernel stack entry offset on every system call |
+| `SHADOW_CALL_STACK` | Maintains return addresses on a dedicated `x18`-indexed shadow call stack |
+| `INIT_STACK_ALL_ZERO`, `ZERO_CALL_USED_REGS` | Zero-initializes stack locals and clears caller-saved registers prior to function return |
+| `RANDOM_KMALLOC_CACHES` | Partitions `kmalloc` slabs into 16 call-site-hashed caches against heap-spraying exploits |
+| `BUG_ON_DATA_CORRUPTION` | Upgrades linked-list corruption checks from warnings to immediate kernel oopses |
+| `DEBUG_WX` | Audits kernel page tables at boot to ensure zero mappings are simultaneously writable and executable |
+| `BPF_JIT_ALWAYS_ON` | Compiles all BPF programs via native arm64 JIT and removes the in-kernel BPF interpreter |
+| `SECURITY_DMESG_RESTRICT`, `LDISC_AUTOLOAD=n`, `PROC_MEM_NO_FORCE` | Restricts `dmesg` to privileged callers, blocks unprivileged TTY line-discipline autoloading, and forbids `/proc/<pid>/mem` writes bypassing page permissions |
+| `SECURITY`, `SECURITY_NETWORK`, `SECURITY_LANDLOCK`, `SECURITY_YAMA`, `LSM="landlock,yama"` | Enables Landlock process self-sandboxing and Yama `ptrace` ancestry restrictions (`kernel.yama.ptrace_scope=1`) |
 
-**The stack protector is the seed's.** rockchip's configuration chooses the strong stack protector, but OpenWrt writes its own choice after every layer, and its default is regular, so the seed chooses strong.
+- **Explicit seed override for stack protection:** OpenWrt evaluates `CONFIG_KERNEL_CC_STACKPROTECTOR_*` after target defconfigs, so `config/kernel.seed` explicitly selects `KERNEL_CC_STACKPROTECTOR_STRONG` to prevent OpenWrt's regular default from downgrading Rockchip's setting.
+- **KASLR entropy source:** arm64 kernels read `/chosen/kaslr-seed` from the FDT passed by U-Boot (`fdt_chosen()` populates it automatically whenever `DM_RNG` is active and measured boot is disabled). `uboot/rockchip.config` preserves `DM_RNG` and `RNG_ROCKCHIP` for the RK3399 crypto RNG and RK3588S hardware TRNG (`firmware/kernel`, "Check the bootloader's seed"); in emulation, QEMU's `virt` machine injects `/chosen/kaslr-seed` directly.
+- **Shadow call stack on ARMv8.0/v8.2:** Rockchip's upstream config enables pointer authentication (`ARM64_PTR_AUTH_KERNEL`, ARMv8.3+), whose `PAC`/`AUT` instructions execute as `NOP`s on Cortex-A72/A53 (ARMv8.0) and Cortex-A76/A55 (ARMv8.2). `SHADOW_CALL_STACK` provides software-enforced return-address protection on both SoCs.
+- **Oopses escalate to reboots after boot:** leaving the kernel running after a task oopses risks deadlocks from abandoned locks while the hardware watchdog continues being fed. `files/etc/sysctl.d/13-panic-on-oops.conf` enables `kernel.panic_on_oops=1` once userspace loads sysctls, triggering a clean reboot within `kernel.panic` seconds (`5` on the kernel command line in `uboot/orbyt-ab.env`, tightened to `3` by `/etc/sysctl.d/10-default.conf`), while keeping compile-time `PANIC_ON_OOPS` off so non-fatal early driver probe warnings do not brick boot.
+- **Deliberate exclusions:** `INIT_ON_ALLOC_DEFAULT_ON` / `INIT_ON_FREE_DEFAULT_ON` (measurable packet-allocation overhead), `KSTACK_ERASE` (requires GCC plugins absent from OpenWrt's cross toolchain), trapping `UBSAN_BOUNDS` (trips on legacy driver flexible arrays), `MODULE_SIG` (OpenWrt authenticates signed `apk` packages rather than individual `.ko` files), and ARMv8.5+ hardware extensions (`BTI`, `E0PD`, `MTE`, `EPAN`) unsupported by RK3399 and RK3588S.
 
-**KASLR's seed.** An arm64 kernel reads its seed from `/chosen/kaslr-seed` in the device tree, and boots at its link address without one ("KASLR disabled due to lack of seed"). U-Boot writes one as it boots the kernel when it has an RNG driver and no measured boot (`fdt_chosen()`): `uboot/rockchip.config` keeps `DM_RNG` and `RNG_ROCKCHIP`, which both boards' defconfigs enable, for the RK3399's crypto engine and the RK3588S's TRNG, and their device trees enable those (firmware/kernel, "Check the bootloader's seed"). QEMU's `virt` machine writes a seed itself, which the emulator's U-Boot keeps, so the emulator's runs boot at a random address too.
+## Adding symbols to `config/kernel.config`
 
-**Shadow call stack, not pointer authentication.** The rockchip configuration builds the kernel with pointer authentication of return addresses (`ARM64_PTR_AUTH_KERNEL`), but neither board's cores implement it: it is ARMv8.3, the RK3399's A72 and A53 are v8.0 and the RK3588S's A76 and A55 v8.2, where its instructions are NOPs. GCC builds the shadow call stack on arm64 since GCC 12.
-
-**An oops restarts the router.** An oops ends the task it happens in with the locks that task holds, and the router would go on half dead, its watchdog still fed. `files/etc/sysctl.d/13-panic-on-oops.conf` sets `kernel.panic_on_oops`, which makes it a panic (failure-paths D19). A panic reboots after `kernel.panic` seconds: 5 from the kernel command line (`uboot/orbyt-ab.env`), then the 3 that base-files' `/etc/sysctl.d/10-default.conf` sets with the other sysctls at boot. `PANIC_ON_OOPS` in the kernel itself stays off, as rockchip has it: a driver's oops as it probes, which the board survives, would keep it from booting at all.
-
-**Left out.** `INIT_ON_ALLOC_DEFAULT_ON` and `INIT_ON_FREE_DEFAULT_ON` zero every page and object, the network drivers' receive pages too, which upstream puts at up to 7 % on some workloads. `KSTACK_ERASE` needs GCC plugins, which OpenWrt's toolchain does not build. `UBSAN_BOUNDS` with traps would stop the kernel on an old-style flexible array of a driver. `MODULE_SIG`: OpenWrt signs the packages a module comes in, not the modules. Branch target identification, E0PD, MTE and EPAN are ARMv8.5 and later, which neither board has. The options' costs are upstream's estimates (`ZERO_CALL_USED_REGS`: under 1 % on most workloads, and an arm64 kernel about 5 % larger); none was measured on the boards.
-
-## Adding symbols to the kernel config overlay
-
-Enabling a symbol often makes a batch of new symbols beneath it visible. Kernel configuration stops outright when it meets a visible symbol with no value, so the new symbols must be given values as well. To find them:
+Enabling a parent Kconfig symbol frequently exposes subordinate options without defaults, causing non-interactive Kbuild configuration to abort. Discover newly exposed symbols against a built board's `.config` inside `orbyt-build-fhs`:
 
 ```sh
-# inside orbyt-build-fhs, after one complete build of a board (here r4s)
 K=$(ls -d "$ORBYT_WORKDIR"/openwrt/build_dir/target-*_r4s/linux-rockchip_armv8/linux-[0-9]*)
 TC=$(ls -d "$ORBYT_WORKDIR"/openwrt/staging_dir/toolchain-aarch64_*)
 cp "$K/.config" /tmp/try.config
@@ -65,13 +58,13 @@ make -s -C "$K" ARCH=arm64 CROSS_COMPILE="$TC/bin/aarch64-openwrt-linux-musl-" \
   KCONFIG_CONFIG=/tmp/try.config listnewconfig
 ```
 
-Every symbol listed must be given a value in the kernel config overlay. Also watch the dependencies: for example, `VIRTIO_PCI` sits under `VIRTIO_MENU`, so writing only `VIRTIO_PCI=y` gets silently dropped. The line-by-line check after the build exists to catch exactly this.
+Assign explicit values in `config/kernel.config` for every symbol reported by `listnewconfig`, and ensure parent menu gates (such as `CONFIG_VIRTIO_MENU=y` above `CONFIG_VIRTIO_PCI=y`) are included so Kbuild does not silently drop dependent options; `scripts/build.sh`'s post-build `.config` check enforces exact preservation.
 
-## Cost of the virt driver group
+## QEMU `virt` driver footprint
 
-So that the shipped kernel can boot unchanged in the QEMU `virt` machine, the kernel config overlay builds in the generic PCIe host controller, the SD host controller on PCI (sdhci-pci, for the factory image as the emulator's boot disk, an SD card or an eMMC; r4s-ab-rollback, board-model), virtio-pci, virtio-net and the i6300esb watchdog. The PL011 serial console is already built in by the rockchip config. Only modern virtio is enabled, not legacy, and all other virtio devices are off, virtio-blk included since the emulator boots from its boot disk on sdhci-pci.
+To boot the exact shipped kernel binary unmodified inside QEMU's `virt` machine, `config/kernel.config` compiles in the generic PCIe host bridge, PCI SDHCI (`sdhci-pci`, attaching the factory image as an emulated SD card or eMMC), modern-only `virtio-pci`, `virtio-net`, and the `i6300esb` PCI watchdog (`PL011` UART is already built into upstream `rockchip/armv8`; `virtio-blk` and legacy virtio remain disabled).
 
-Measured (2026-09-29, kernel 6.18.52): the added object files total 173,008 bytes (text + data + bss), about 169 KiB; the `Image` with BTF is 26,867,720 bytes. Neither board has any of these devices, so these drivers are never probed; they only take up this space.
+On physical boards, none of these virtual PCI devices exist, so the drivers remain unprobed at a static footprint of ~169 KiB (`173,008` bytes across `.text`, `.data`, and `.bss` out of a ~26.9 MB BTF-enabled `Image`):
 
 | Object file | Bytes |
 |---|---|

@@ -1,112 +1,112 @@
 # firmware/base-system Specification
 
 ## Purpose
-Define the firmware's factory defaults and basic user experience: management address, web management interface, interface language, interactive shell, memory compression, and password policy, plus the components that are explicitly excluded.
+Define factory-default system behavior and operator ergonomics—default LAN addressing, LuCI web stack and localization, interactive shell environment, `zram` swap, password policy, Orbyt branding, `procd` daemon supervision, and explicitly excluded legacy packages.
 
 ## Requirements
 
 ### Requirement: Default LAN address
-Without preserved configuration, the default LAN address SHALL be 10.0.0.1/24, and the address in failsafe mode SHALL also be 10.0.0.1. A config-preserving upgrade MUST NOT overwrite a LAN address the user has set.
+On a fresh installation without preserved configuration, `br-lan` SHALL default to `10.0.0.1/24`, and failsafe mode SHALL likewise listen on `10.0.0.1`. Config-preserving upgrades MUST preserve any custom LAN IP address configured by the administrator.
 
 #### Scenario: Fresh install
-- **WHEN** the router boots for the first time after flashing, with no preserved configuration
-- **THEN** the address of br-lan is 10.0.0.1/24
+- **WHEN** the router boots for the first time from a factory image without preserved configuration
+- **THEN** `br-lan` is assigned `10.0.0.1/24`
 
 #### Scenario: Enter failsafe mode
-- **WHEN** the router enters failsafe mode
-- **THEN** the router is reachable at 10.0.0.1
+- **WHEN** the router boots into OpenWrt failsafe mode
+- **THEN** it is reachable at `10.0.0.1`
 
 #### Scenario: Config-preserving upgrade
-- **WHEN** the user changes the LAN address to a different address and then performs a config-preserving upgrade
-- **THEN** after the upgrade, the LAN address is still the one the user set
+- **WHEN** an administrator changes the LAN subnet and subsequently runs a config-preserving upgrade
+- **THEN** the custom LAN IP address remains configured after booting the new slot
 
 ### Requirement: Web management interface
-LuCI SHALL be served by uhttpd with ucode and ship the Simplified Chinese language pack; the interface language SHALL stay at LuCI's default `auto` and follow the browser's language setting. The image MUST NOT contain nginx or uwsgi.
+LuCI SHALL be served by `uhttpd` using `ucode` templates and SHALL include the Simplified Chinese (`zh-cn`) translation pack while keeping LuCI's language setting at `auto` so UI localization follows browser preferences. Neither `nginx` nor `uwsgi` MUST be installed in the firmware image.
 
 #### Scenario: Open the management interface
-- **WHEN** a browser whose language is set to Simplified Chinese opens `http://10.0.0.1` on the LAN
-- **THEN** uhttpd returns the LuCI page, and the interface language is Simplified Chinese
+- **WHEN** a browser advertising Simplified Chinese (`zh-CN`) requests `http://10.0.0.1` on the LAN
+- **THEN** `uhttpd` serves LuCI rendered in Simplified Chinese
 
 #### Scenario: No nginx or uwsgi
-- **WHEN** the packages installed in the image are listed
-- **THEN** neither nginx nor uwsgi is among them
+- **WHEN** installed packages in the firmware image are enumerated
+- **THEN** neither `nginx` nor `uwsgi` is present
 
 ### Requirement: Interactive shell
-The root login shell SHALL be `/bin/ash`. An interactive login session SHALL switch to zsh automatically when zsh is available, loading the autosuggestions and syntax-highlighting plugins; when zsh is unavailable, it MUST stay in ash. Non-interactive command execution MUST NOT start zsh. The image SHALL also provide bash, which the user can enter manually; bash started as a login shell MUST NOT be switched to zsh.
+Root's `/etc/passwd` login shell SHALL remain `/bin/ash`. Interactive TTY login sessions SHALL exec `zsh` automatically (loading `zsh-autosuggestions` and `zsh-syntax-highlighting`) whenever `/usr/bin/zsh` is executable, falling back cleanly to `ash` otherwise. Non-interactive SSH commands MUST remain in `ash` without launching `zsh`. The image SHALL also include `bash` for manual invocation, and interactive `bash -l` sessions MUST NOT auto-switch into `zsh`.
 
 #### Scenario: Interactive SSH login
-- **WHEN** root logs in interactively over SSH
-- **THEN** a zsh session starts with both plugins loaded
+- **WHEN** `root` opens an interactive PTY login session over SSH
+- **THEN** `zsh` starts automatically with both autosuggestions and syntax highlighting loaded
 
 #### Scenario: Non-interactive command
-- **WHEN** a command is run remotely over SSH without allocating a terminal
-- **THEN** ash runs the command, and zsh is not started
+- **WHEN** a remote command executes over SSH without PTY allocation
+- **THEN** `/bin/ash` runs the command directly without invoking `zsh`
 
 #### Scenario: zsh unavailable
-- **WHEN** the zsh executable does not exist or cannot be executed
-- **THEN** the interactive login still succeeds and stays in ash
+- **WHEN** the `zsh` binary is absent or non-executable during an interactive login
+- **THEN** login succeeds cleanly and drops into `ash`
 
 #### Scenario: Enter bash manually
-- **WHEN** `bash -l` is run after login
-- **THEN** a bash session starts and is not switched to zsh
+- **WHEN** a user invokes `bash -l` from an interactive shell
+- **THEN** `bash` runs as requested without redirecting back into `zsh`
 
 ### Requirement: Compressed memory swap
-The system SHALL provide a 1 GiB zram swap device compressed with zstd.
+The system SHALL configure a `1 GiB` in-memory `zram` swap device compressed with `zstd`.
 
 #### Scenario: Check swap device
-- **WHEN** the swap devices are inspected after boot completes
-- **THEN** there is a 1 GiB zram swap device whose compression algorithm is zstd
+- **WHEN** active swap devices are inspected after boot completes
+- **THEN** a `1 GiB` `zram` swap device using `zstd` compression is active
 
 ### Requirement: No preset password
-The image MUST NOT contain any preset root password hash. The administrator SHALL set the password on first use.
+Shipped firmware images MUST NOT embed a preset `root` password hash in `/etc/shadow`; administrators SHALL configure credentials upon initial setup.
 
 #### Scenario: Check shadow file
-- **WHEN** `/etc/shadow` in the image is inspected
-- **THEN** the root entry has no password hash
+- **WHEN** `/etc/shadow` inside the built rootfs image is inspected
+- **THEN** the `root` account entry contains no preset password hash
 
 ### Requirement: Excluded components
-The image MUST NOT contain the following components: UPX-compressed executables, LRNG, urngd, shortcut-fe, natflow, the PCRE1 library, opkg, nor any `/etc/opkg` directory.
+Firmware images MUST NOT include UPX-packed binaries, LRNG, `urngd`, `shortcut-fe`, `natflow`, `libpcre` (PCRE1), `opkg`, or any `/etc/opkg` directory.
 
 #### Scenario: Check installed packages and executables
-- **WHEN** the packages in the image are listed and its executables are scanned
-- **THEN** none of the components above are present, no executable carries a UPX marker, and there is no `/etc/opkg`
+- **WHEN** installed packages, filesystem paths, and ELF binaries in the built image are scanned
+- **THEN** none of the excluded components or `/etc/opkg` paths exists and zero binaries carry UPX headers
 
 ### Requirement: The image's ucode programs compile
-Every ucode script, module and template the image ships SHALL compile with the image's own ucode, each as ucode loads it, so that a program a newer ucode no longer accepts is found when the image is tested, not when it fails to start on the router.
+Every `ucode` script, module, and template shipped in the rootfs image SHALL compile cleanly under the image's own `ucode` interpreter in its corresponding execution mode (script, module, or template) so syntax or bytecode incompatibilities fail tests prior to release.
 
 #### Scenario: Compile the image's ucode files
-- **WHEN** every ucode file of the image is compiled on the router with the image's ucode: templates as templates, modules as modules, scripts as scripts
-- **THEN** every one compiles
+- **WHEN** every `ucode` file in the booted image is compiled with the router's `ucode` binary using template mode for templates, module mode for modules, and script mode for programs
+- **THEN** every file compiles with zero errors
 
 ### Requirement: The image's name
-The image SHALL present itself as Orbyt: Orbyt as its distribution name in its release files and in LuCI, a login banner with Orbyt's name, and, on a fresh configuration, the hostname `orbyt` and Orbyt as the SMB server's description. LuCI SHALL credit LuCI and OpenWrt as the base the system runs on.
+The firmware SHALL identify itself as `Orbyt` across `/etc/os-release`, `/etc/openwrt_release`, the login banner, and LuCI branding—and on fresh configurations SHALL default the system hostname to `orbyt` and the SMB server description to `Orbyt`—while crediting LuCI and OpenWrt as the underlying platform in the web footer.
 
 #### Scenario: A fresh install's name
-- **WHEN** a freshly installed router is asked its hostname, its SMB server's description, its release and its login banner
-- **THEN** its hostname is `orbyt`, its SMB server's description is Orbyt, `/etc/os-release` and `/etc/openwrt_release` name Orbyt as the distribution, and the banner shows Orbyt
+- **WHEN** hostname, SMB server description, release metadata files, and `/etc/banner` are inspected on a freshly flashed router
+- **THEN** the hostname is `orbyt`, the SMB server description is `Orbyt`, `/etc/os-release` and `/etc/openwrt_release` name `Orbyt` as the distribution, and the login banner displays `Orbyt`
 
 ### Requirement: Every service started again when it ends
-procd SHALL start every service that runs for good again when its process ends, and the service SHALL then listen on every port and offer every ubus object it did before. The message bus itself is left out: its clients connect to it once. A service that ends by design, a sync or a check, MAY stay ended. A signal that reaches a service while it starts, as a reload sends, SHALL NOT keep it from running.
+`procd` SHALL enable automatic respawn on every persistent daemon (excluding `ubusd` itself, whose clients bind once at startup) so an unexpected process exit restarts the daemon and restores all listening sockets and `ubus` objects; one-shot sync or health-check tasks MAY remain exited upon completion. Signals delivered while a service or `ujail` instance is still initializing (such as concurrent reload signals) MUST NOT prevent startup.
 
 #### Scenario: Every running service killed
-- **WHEN** each running instance of every service that runs for good is killed with SIGKILL, one at a time, on a router online with the transparent proxy, the data disk and a Pod
-- **THEN** procd starts each again, and each listens on every port and offers every ubus object it did before
+- **WHEN** every persistent supervised daemon on an online router (with transparent proxy, data disk, and a Pod active) is terminated one by one with `SIGKILL`
+- **THEN** `procd` respawns each daemon automatically and restores all of its listening ports and registered `ubus` objects
 
 #### Scenario: A service signalled while it starts
-- **WHEN** dnsmasq, which runs in a jail, is restarted and signalled repeatedly while the jail is set up
-- **THEN** it listens on every port and offers every ubus object it did before
+- **WHEN** `dnsmasq` (running inside `ujail`) is restarted and sent repeated reload signals while its jail is still initializing
+- **THEN** `dnsmasq` finishes starting cleanly, binds its configured ports, and registers its `ubus` objects
 
 #### Scenario: A jail signalled while it waits for the message bus
-- **WHEN** a jail starts while the message bus does not answer, gets a signal, and the bus then answers
-- **THEN** the jail's program runs
+- **WHEN** a `ujail` instance receives a signal while waiting for `ubusd` to respond during early startup and `ubusd` subsequently answers
+- **THEN** `ujail` completes initialization and launches the jailed binary
 
 ### Requirement: A service runs as it was last configured
-procd SHALL run a service with the configuration it was last given: an instance whose configuration changed, in any part and by however little, SHALL run again with the new one, and one whose configuration did not change SHALL run on. A service that procd gave up after repeated crashes and that is then started again SHALL be started again after a crash as often as one started for the first time.
+`procd` SHALL run every supervised instance under its latest registered definition: any modification to an instance's specification—even a single character change in an environment variable—SHALL restart that instance with the updated specification, whereas re-registering an identical specification SHALL leave the running process undisturbed. Explicitly starting a service previously halted after exceeding `procd`'s crash-respawn threshold SHALL reset its respawn counter.
 
 #### Scenario: A change of a value's last character
-- **WHEN** a service is given again with the same configuration, and then with one whose environment differs in the last character of a value
-- **THEN** its process runs on the first time, and a new process runs with the new value the second time
+- **WHEN** a supervised service is re-registered first with an identical instance definition and then with an environment value differing only in its final character
+- **THEN** the first update leaves the existing PID running while the second restarts the process with the updated environment variable
 
 #### Scenario: A service started again after its crashes
-- **WHEN** a service that ends at once is given up, and is then started again
-- **THEN** procd starts it again as often as it did the first time before it gives it up
+- **WHEN** an immediately crashing service exhausts `procd`'s respawn limit, enters the halted state, and is then explicitly started again
+- **THEN** `procd` resets its crash counter and retries respawning the full configured number of attempts

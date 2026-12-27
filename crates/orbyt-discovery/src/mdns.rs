@@ -1,8 +1,9 @@
-//! mDNS and DNS-SD (RFC 6762 and 6763), by which Finder finds the share:
-//! the router's name as `<name>.local`, and its SMB service as
-//! `<Name>._smb._tcp.local`. The responder probes its names before it takes
-//! them, takes the next free one when another host has one, announces its
-//! records, answers queries, and says goodbye when it stops.
+//! mDNS and DNS-SD responder (RFC 6762 and RFC 6763) advertising `<name>.local`
+//! and `<Name>._smb._tcp.local` to Apple devices.
+//!
+//! Probes candidate names before claiming them, renames on conflict, multicasts
+//! announcements, answers multicast and legacy unicast queries, and sends
+//! zero-TTL goodbye records on shutdown.
 
 mod dns;
 mod records;
@@ -14,6 +15,7 @@ use std::{
 };
 
 use compio::{
+    net::UdpSocket,
     runtime::{JoinHandle, spawn},
     time::sleep_until,
 };
@@ -28,18 +30,18 @@ use crate::{
     net::{self, Interface},
 };
 
-/// mDNS's port.
+/// Standard mDNS UDP port.
 const PORT: u16 = 5353;
-/// mDNS's IPv4 group.
+/// Link-local IPv4 mDNS multicast group.
 const GROUP_V4: Ipv4Addr = Ipv4Addr::new(224, 0, 0, 251);
-/// mDNS's IPv6 group, link-local.
+/// Link-local IPv6 mDNS multicast group.
 const GROUP_V6: Ipv6Addr = Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0, 0xfb);
-/// The hop limit of every mDNS message (RFC 6762 §11).
+/// Required hop limit for mDNS packets (RFC 6762 §11).
 const TTL: u32 = 255;
-/// How many datagrams wait for the loop.
+/// Capacity of the inbound datagram channel feeding the responder loop.
 const QUEUE_CAPACITY: usize = 16;
 
-/// What woke the loop.
+/// Event waking the mDNS responder loop.
 #[derive(Debug)]
 enum Event {
     Stop,
@@ -47,35 +49,52 @@ enum Event {
     Timer,
 }
 
-/// Announces `host` on `interface` until `stop`, then says goodbye.
+/// Announces `host` via mDNS on `interface` until `stop` resolves, then sends
+/// goodbye records and cancels all reader tasks before returning.
 ///
 /// # Errors
 ///
-/// When a socket cannot be opened or read.
+/// Returns an [`io::Error`] if a socket cannot be opened or a socket read fails.
 pub(crate) async fn serve(
     host: &Host,
     interface: &Interface,
-    mut stop: impl FusedFuture + Unpin,
+    stop: impl FusedFuture + Unpin,
 ) -> io::Result<()> {
     let links = open_links(host, interface)?;
+    // Open every unicast socket before spawning background tasks so partial
+    // initialization failures leave no running tasks behind.
+    let unicast_sockets = links
+        .iter()
+        .map(|link| net::unicast_socket(interface, link.group))
+        .collect::<io::Result<Vec<UdpSocket>>>()?;
     let (datagram_sender, mut datagrams) = mpsc::channel(QUEUE_CAPACITY);
-    let mut readers: Vec<JoinHandle<()>> = Vec::new();
-    for (index, link) in links.iter().enumerate() {
+    let mut readers: Vec<JoinHandle<()>> = Vec::with_capacity(links.len() * 2);
+    for ((index, link), unicast) in links.iter().enumerate().zip(unicast_sockets) {
         readers.push(spawn(link::receive_datagrams(
             link.socket.clone(),
             index,
             datagram_sender.clone(),
         )));
-        // Answers to the probes, which ask for them unicast, and unicast
-        // queries come to the address the multicast leaves from.
+        // Unicast probe responses (QU) and legacy unicast queries arrive on
+        // the interface address from which multicast packets originate.
         readers.push(spawn(link::receive_datagrams(
-            net::unicast_socket(interface, link.group)?,
+            unicast,
             index,
             datagram_sender.clone(),
         )));
     }
     drop(datagram_sender);
     let mut responder = Responder::new(host, &links);
+    let outcome = run_loop(&mut responder, &mut datagrams, stop).await;
+    link::stop_tasks(readers).await;
+    outcome
+}
+
+async fn run_loop(
+    responder: &mut Responder<'_>,
+    datagrams: &mut mpsc::Receiver<io::Result<Datagram>>,
+    mut stop: impl FusedFuture + Unpin,
+) -> io::Result<()> {
     loop {
         let event = select_biased! {
             _ = stop => Event::Stop,
@@ -88,13 +107,13 @@ pub(crate) async fn serve(
                 return Ok(());
             }
             Event::Datagram(Some(datagram)) => responder.receive(&datagram?),
-            Event::Datagram(None) => return Err(io::Error::other("a socket's reader stopped")),
+            Event::Datagram(None) => return Err(io::Error::other("an mDNS socket reader stopped")),
             Event::Timer => responder.catch_up().await,
         }
     }
 }
 
-/// Joins mDNS's group in each family the router has an address in.
+/// Joins the mDNS multicast group in each address family configured on `host`.
 fn open_links(host: &Host, interface: &Interface) -> io::Result<Vec<Link>> {
     let groups = [
         host.ipv4().next().map(|_| IpAddr::V4(GROUP_V4)),

@@ -1,13 +1,12 @@
-# sing-box (sing-box-backend D1): the proxy's default backend, a TUN with
-# auto_redirect, run from a configuration orbyt-proxy renders from the proxy's
-# model. The packages feed has a sing-box package of its own, of 1.14.0; this
-# one replaces it with the firmware's init, its wrapper and its fw4 rules.
+# sing-box: default transparent proxy backend using TUN + auto_redirect, driven
+# by configurations rendered by orbyt-proxy. Replaces the upstream packages
+# feed's sing-box with Orbyt's init script, lifecycle wrapper, and fw4 rules.
 
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=sing-box
 PKG_VERSION:=1.14.11
-PKG_RELEASE:=2
+PKG_RELEASE:=3
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/SagerNet/sing-box/tar.gz/v$(PKG_VERSION)?
@@ -23,10 +22,9 @@ PKG_BUILD_PARALLEL:=1
 
 GO_PKG:=github.com/sagernet/sing-box
 GO_PKG_BUILD_PKG:=$(GO_PKG)/cmd/sing-box
-# QUIC (Hysteria, Hysteria2, TUIC, DNS over QUIC and HTTP/3) and uTLS (REALITY
-# and fingerprints), and the link names sing-box's own releases build with. No
-# gVisor: the TUN's system stack carries what auto_redirect leaves it. No Clash
-# API: the API is sing-box's own, which every build has.
+# Enable QUIC (Hysteria, Hysteria2, TUIC, DoQ, DoH3) and uTLS (REALITY and TLS
+# fingerprints) with upstream linkname flags; use the system TUN stack without
+# gVisor or the legacy Clash API.
 GO_PKG_TAGS:=with_quic,with_utls,badlinkname,tfogo_checklinkname0
 GO_PKG_LDFLAGS:=-checklinkname=0
 GO_PKG_LDFLAGS_X:=$(GO_PKG)/constant.Version=$(PKG_VERSION)
@@ -55,15 +53,11 @@ define Package/sing-box/description
   lifelines.
 endef
 
-# empty.srs, what a remote rule-set starts from until it is fetched
-# (failure-paths D4), is a rule-set without a rule: what sing-box's rule-set
-# compile makes of {"version": 1, "rules": []}.
-#
-# What an upgrade keeps of sing-box (firmware-hygiene D7): whether it starts at
-# boot, which the config push decides: its rc.d links. Its configuration is
-# rendered anew at every start, from the proxy's model, which orbyt-proxy's
-# list keeps, into a directory of root's alone: it holds the nodes'
-# credentials.
+# empty.srs is the compiled binary form of {"version": 1, "rules": []}, giving
+# remote rule-sets a valid initial_path before the WAN comes online.
+# Preserve sing-box's rc.d enablement links across upgrades; its runtime
+# configuration is rendered fresh on start from /etc/orbyt-proxy into a 0700
+# root-only directory.
 define Package/sing-box/install
 	$(INSTALL_DIR) $(1)/usr/bin $(1)/usr/libexec $(1)/usr/share/sing-box $(1)/etc/sing-box \
 		$(1)/etc/init.d $(1)/etc/capabilities $(1)/etc/healthcheck.d \

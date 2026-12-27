@@ -78,9 +78,8 @@ let
       # Bootstraps OpenWrt's host Go (CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT,
       # its GOROOT is /usr/share/go in the FHS), on every host architecture.
       go
-      # doona, honk's web UI, built from source (honk-datapath D3): Node runs
-      # the pnpm its package fetches, hash-verified, and brotli precompresses
-      # its assets as doona's own packaging does.
+      # doona (honk's web UI) is built from source: Node runs the hash-verified
+      # pnpm fetched by its package, and brotli precompresses static assets.
       nodejs_26
       brotli
     ]

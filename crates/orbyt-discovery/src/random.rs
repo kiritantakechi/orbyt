@@ -1,13 +1,11 @@
-//! Randomness from the kernel: message ids, and the delays that keep
-//! responders on a link from answering at once.
+//! Kernel-backed random message IDs and protocol jitter delays.
 
 use std::{io, ops::Range, time::Duration};
 
 use orbyt_daemon::Random;
 
-/// A random delay in `range`, or its start when the kernel gives no
-/// randomness: a delay spreads answers out, and an early one is still
-/// correct.
+/// Samples a random delay in `range` at millisecond resolution, falling back to
+/// `range.start` if the kernel RNG fails.
 pub(crate) fn delay(range: Range<Duration>) -> Duration {
     let span = range.end.saturating_sub(range.start);
     let Ok(span_ms) = u64::try_from(span.as_millis()) else {
@@ -19,11 +17,11 @@ pub(crate) fn delay(range: Range<Duration>) -> Duration {
     range.start + Duration::from_millis(offset)
 }
 
-/// A random UUID (version 4), for a message's id.
+/// Generates a random RFC 9562 version-4 UUID string.
 ///
 /// # Errors
 ///
-/// When the kernel gives no randomness.
+/// Returns an [`io::Error`] if the kernel RNG fails.
 pub(crate) fn uuid() -> io::Result<String> {
     let mut bytes = Random::bytes::<16>()?;
     if let Some(version) = bytes.get_mut(6) {
@@ -35,7 +33,7 @@ pub(crate) fn uuid() -> io::Result<String> {
     Ok(format_uuid(bytes))
 }
 
-/// `bytes` as a UUID's text: 8-4-4-4-12 hexadecimal digits.
+/// Formats 16 big-endian bytes as a canonical `8-4-4-4-12` lowercase hex UUID.
 pub(crate) fn format_uuid(bytes: [u8; 16]) -> String {
     let hex = u128::from_be_bytes(bytes);
     format!(
@@ -58,6 +56,8 @@ mod tests {
             let delay = delay(Duration::from_millis(20)..Duration::from_millis(120));
             assert!((Duration::from_millis(20)..Duration::from_millis(120)).contains(&delay));
         }
+        let zero = Duration::from_millis(10);
+        assert_eq!(delay(zero..zero), zero);
     }
 
     #[test]

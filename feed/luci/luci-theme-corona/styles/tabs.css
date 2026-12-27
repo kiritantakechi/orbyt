@@ -1,9 +1,8 @@
-/* Tabs: text, the brand rule under the active one (orbyt-theme D3). */
+/* Tabs: horizontal text strip with an accent indicator bar under the active tab. */
 
-/* One row on its hairline, as TouhouAsia's tab strip: tabs that outgrow it scroll
- * sideways, by touch, trackpad or the focus, so that the active tab's rule always
- * lies on the hairline, where a scrollbar would lie too. The strip would clip an
- * outer ring, so a tab takes the ring inside its edge. */
+/* Single-row strip over an inset bottom hairline; overflowing tab sets scroll
+ * horizontally without visible scrollbars, and focused tabs render an inset ring
+ * so overflow clipping never trims the focus indicator. */
 .tabs,
 .cbi-tabmenu {
 	display: flex;

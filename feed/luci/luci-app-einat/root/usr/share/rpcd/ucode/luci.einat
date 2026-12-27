@@ -1,27 +1,24 @@
-// luci.einat: the backend of einat's page in the web interface (web-pages D4,
-// luci-apps D3). The page reads status: einat's instance, the WAN device's
-// IPv4 addresses and the tcx programs einat puts on the device, as its health
-// check reads them. The page's settings are einat's uci configuration, which
-// LuCI's own form saves; no operation here acts.
+// luci.einat: read-only rpcd backend for Network → Full-cone NAT. Reports
+// procd instance state, WAN IPv4 addresses, and attached ingress/egress tcx
+// BPF programs. Configuration changes flow through LuCI's standard UCI form.
 'use strict';
 
 import { access } from 'fs';
 import { quoted, run, running, served } from 'luci.page';
 import { cursor } from 'uci';
 
-// A network device's name: a plain file name.
-const DEVICE = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
+// Linux network device identifier (at most IFNAMSIZ - 1 bytes).
+const DEVICE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,14}$/;
 
-// addresses(ifname): the device's IPv4 addresses. A PPP session's address has
-// no prefix of its own: ip shows it as "inet <local> peer <remote>/32".
+// addresses(ifname): list IPv4 addresses assigned to ifname, including
+// point-to-point PPP sessions where ip prints "inet <local> peer <remote>/32".
 function addresses(ifname) {
 	let listed = run(`ip -4 addr show dev ${quoted(ifname)}`).output;
 
 	return map(match(listed, /inet ([0-9.]+(\/[0-9]+)?)/g) ?? [], (address) => address[1]);
 }
 
-// attached(ifname): the tcx programs einat puts on the WAN device, as its
-// health check reads them.
+// attached(ifname): check whether einat's ingress and egress tcx programs are attached.
 function attached(ifname) {
 	let programs = run(`bpftool net show dev ${quoted(ifname)}`).output;
 
@@ -32,18 +29,17 @@ function attached(ifname) {
 }
 
 const methods = {
-	// einat's state on the WAN device.
 	status: {
 		call: function() {
 			let config = cursor().get_all('einat', 'config') ?? {};
-			let ifname = match(config.ifname ?? '', DEVICE) ? config.ifname : null;
+			let ifname = type(config.ifname) == 'string' && match(config.ifname, DEVICE) ? config.ifname : null;
 			let found = {
 				enabled: config.enabled == '1',
 				running: running('einat'),
 				ifname,
 				ports: config.ports,
 				mark: config.inbound_mark,
-				device: ifname != null && access(`/sys/class/net/${ifname}`),
+				device: ifname != null && access(`/sys/class/net/${ifname}`) == true,
 				addresses: [],
 				ingress: false,
 				egress: false

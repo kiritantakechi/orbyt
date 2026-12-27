@@ -1,8 +1,7 @@
-"""The system tests' suites, as tests/suites.toml describes them.
+"""System test suite definitions loaded from ``tests/suites.toml``.
 
-A suite is what one job of CI, or one ``just suite``, runs against a
-board's build (clear-structure D3); scripts/lib/suites.sh reads the same
-file.
+Each suite corresponds to one CI test job or ``just suite`` invocation
+against a board's build; ``scripts/lib/suites.sh`` reads the same file.
 """
 
 from typing import TYPE_CHECKING, Literal

@@ -1,0 +1,207 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Mon, 28 Sep 2026 23:55:25 +0800
+Subject: [PATCH] rockchip: integrate Orbyt's A/B slot layout
+
+Wire Orbyt's dual-slot layout into Rockchip U-Boot, image build,
+preinit backup restore, and sysupgrade:
+
+- Include env/uboot/orbyt-ab.mk in uboot-rockchip so boards in
+  env/orbyt-boards.mk merge orbyt-ab.config and board-<id>.config
+  and build the A/B slot selection environment.
+- Build dual-slot factory images (boot-A, root-A, boot-B, root-B
+  after the 32 MiB U-Boot area via gen_image_ab.sh) and single-slot
+  sysupgrade tarballs for devices in ORBYT_AB_DEVICES.
+- Restore the sysupgrade backup in 79_move_config from the boot
+  partition preceding the active root partition, syncing the copy
+  to disk before unlinking and leaving it intact on a RAM overlay.
+- Delegate platform_check_image and platform_do_upgrade to
+  orbyt-ab.
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Inappropriate [Orbyt's A/B slot layout]
+---
+ package/boot/uboot-rockchip/Makefile          |  4 +++
+ scripts/gen_image_ab.sh                       | 30 +++++++++++++++++++
+ .../base-files/lib/preinit/79_move_config     | 30 +++++++++++++++++--
+ .../armv8/base-files/lib/upgrade/platform.sh  | 17 ++++-------
+ target/linux/rockchip/image/Makefile          | 29 ++++++++++++++++++
+ 5 files changed, 95 insertions(+), 15 deletions(-)
+ create mode 100755 scripts/gen_image_ab.sh
+
+diff --git a/package/boot/uboot-rockchip/Makefile b/package/boot/uboot-rockchip/Makefile
+index e0ddec9..2acc497 100644
+--- a/package/boot/uboot-rockchip/Makefile
++++ b/package/boot/uboot-rockchip/Makefile
+@@ -550,4 +550,8 @@ endef
+ define Package/u-boot/install/default
+ endef
+ 
++# The A/B slot logic of Orbyt for the U-Boot variants of its boards
++# (env/orbyt-boards.mk), whose definitions above env/uboot/orbyt-ab.mk extends.
++include $(TOPDIR)/env/uboot/orbyt-ab.mk
++
+ $(eval $(call BuildPackage/U-Boot))
+diff --git a/scripts/gen_image_ab.sh b/scripts/gen_image_ab.sh
+new file mode 100755
+index 0000000..1ba16bc
+--- /dev/null
++++ b/scripts/gen_image_ab.sh
+@@ -0,0 +1,30 @@
++#!/bin/sh
++# A/B disk image: boot-A, root-A, boot-B, root-B on an MBR, with the same boot
++# filesystem and root image in both slots. Everything not written reads as
++# zeros, so no slot carries an old overlay after its root image.
++set -e -x
++if [ $# -ne 6 ]; then
++    echo "SYNTAX: $0 <file> <boot size> <boot image> <root size> <root image> <align>"
++    exit 1
++fi
++
++OUTPUT="$1"
++BOOTSIZE="$2"
++BOOTIMAGE="$3"
++ROOTSIZE="$4"
++ROOTIMAGE="$5"
++ALIGN="$6"
++
++rm -f "$OUTPUT"
++
++# ptgen prints the start and size in bytes of every partition
++set $(ptgen -o "$OUTPUT" -h 16 -s 63 -l "$ALIGN" ${SIGNATURE:+-S 0x$SIGNATURE} \
++	-t 83 -p "${BOOTSIZE}m" -t 83 -p "${ROOTSIZE}m" \
++	-t 83 -p "${BOOTSIZE}m" -t 83 -p "${ROOTSIZE}m")
++
++truncate -s "$(($7 + $8))" "$OUTPUT"
++for slot in A B; do
++	dd if="$BOOTIMAGE" of="$OUTPUT" bs=512 seek="$(($1 / 512))" conv=notrunc
++	dd if="$ROOTIMAGE" of="$OUTPUT" bs=512 seek="$(($3 / 512))" conv=notrunc
++	shift 4
++done
+diff --git a/target/linux/rockchip/armv8/base-files/lib/preinit/79_move_config b/target/linux/rockchip/armv8/base-files/lib/preinit/79_move_config
+index 96e636e..6e74c56 100644
+--- a/target/linux/rockchip/armv8/base-files/lib/preinit/79_move_config
++++ b/target/linux/rockchip/armv8/base-files/lib/preinit/79_move_config
+@@ -1,12 +1,36 @@
+ move_config() {
+-	local partdev
++	local partdev root uevent line rootpart=2
++	local MAJOR MINOR DEVNAME DEVTYPE DISKSEQ PARTN PARTNAME PARTUUID
+ 
+ 	. /lib/upgrade/common.sh
+ 
+-	if export_bootdevice && export_partdevice partdev 1; then
++	# The boot partition sits right before the root partition: 1 on single-slot
++	# images, 1 or 3 on A/B images. The root partition is the one the command
++	# line names, by PARTUUID or by device, and sysfs gives its number.
++	root="$(cmdline_get_var root)"
++	for uevent in /sys/class/block/*/uevent; do
++		PARTUUID=
++		while read line; do
++			export -n "$line"
++		done < "$uevent"
++		case "$root" in
++		"PARTUUID=$PARTUUID"|"/dev/$DEVNAME")
++			read rootpart < "${uevent%/uevent}/partition" && break
++			;;
++		esac
++	done
++
++	if export_bootdevice && export_partdevice partdev $((rootpart - 1)); then
+ 		if mount -o rw,noatime "/dev/$partdev" /mnt; then
++			# The backup goes once its copy is on the disk, so that a power cut
++			# leaves one of the two. It stays for the next boot after a failed
++			# copy, and while the root's overlay is in RAM.
+ 			if [ -f "/mnt/$BACKUP_FILE" ]; then
+-				mv -f "/mnt/$BACKUP_FILE" /
++				if ! cp "/mnt/$BACKUP_FILE" / || ! fsync "/$BACKUP_FILE"; then
++					rm -f "/$BACKUP_FILE"
++				elif ! grep -q "^overlayfs:/tmp/root / " /proc/mounts; then
++					rm "/mnt/$BACKUP_FILE"
++				fi
+ 			fi
+ 			umount /mnt
+ 		fi
+diff --git a/target/linux/rockchip/armv8/base-files/lib/upgrade/platform.sh b/target/linux/rockchip/armv8/base-files/lib/upgrade/platform.sh
+index 1a7d501..839bcee 100644
+--- a/target/linux/rockchip/armv8/base-files/lib/upgrade/platform.sh
++++ b/target/linux/rockchip/armv8/base-files/lib/upgrade/platform.sh
+@@ -1,19 +1,12 @@
+ REQUIRE_IMAGE_METADATA=1
+ 
++# The A/B slots (orbyt-ab) take the upgrade: it writes the slot that is not
++# running, and carries the configuration over before it switches to it, so
++# there is no platform_copy_config.
+ platform_check_image() {
+-	legacy_sdcard_check_image "$1"
+-}
+-
+-platform_copy_config() {
+-	local partdev
+-
+-	if export_partdevice partdev 1; then
+-		mount -o rw,noatime "/dev/$partdev" /mnt
+-		cp -af "$UPGRADE_BACKUP" "/mnt/$BACKUP_FILE"
+-		umount /mnt
+-	fi
++	orbyt_ab_check_image "$1"
+ }
+ 
+ platform_do_upgrade() {
+-	legacy_sdcard_do_upgrade "$1"
++	orbyt_ab_do_upgrade "$1"
+ }
+diff --git a/target/linux/rockchip/image/Makefile b/target/linux/rockchip/image/Makefile
+index 860e71c..9d8caa7 100644
+--- a/target/linux/rockchip/image/Makefile
++++ b/target/linux/rockchip/image/Makefile
+@@ -3,6 +3,9 @@
+ include $(TOPDIR)/rules.mk
+ include $(INCLUDE_DIR)/image.mk
+ 
++# The devices of Orbyt's boards, which take the A/B images (Device/orbyt-ab).
++include $(TOPDIR)/env/orbyt-boards.mk
++
+ DEVICE_VARS += UBOOT_DEVICE_NAME
+ 
+ define Build/Compile
+@@ -43,6 +46,23 @@ define Build/pine64-img
+ 	dd if="$(STAGING_DIR_IMAGE)"/$(UBOOT_DEVICE_NAME)-u-boot-rockchip.bin of="$@" seek=64 conv=notrunc
+ endef
+ 
++define Build/ab-boot
++	# The boot partition of one A/B slot: an ext4 filesystem with kernel.img
++	make_ext4fs -J -L boot -l $(CONFIG_TARGET_KERNEL_PARTSIZE)M \
++		$(if $(SOURCE_DATE_EPOCH),-T $(SOURCE_DATE_EPOCH)) $@.bootfs $@.boot
++endef
++
++define Build/ab-disk
++	# A/B factory image: both slots with this system, 32 MiB of padding for the
++	# u-boot-rockchip.bin (idbloader + u-boot) before them. The U-Boot environment
++	# area stays zero, so the first boot takes slot A.
++	$(SCRIPT_DIR)/gen_image_ab.sh $@ \
++		$(CONFIG_TARGET_KERNEL_PARTSIZE) $@.bootfs \
++		$(CONFIG_TARGET_ROOTFS_PARTSIZE) $(IMAGE_ROOTFS) \
++		32768
++	dd if="$(STAGING_DIR_IMAGE)"/$(UBOOT_DEVICE_NAME)-u-boot-rockchip.bin of="$@" seek=64 conv=notrunc
++endef
++
+ ### Devices ###
+ define Device/Default
+   PROFILES := Default
+@@ -54,6 +74,15 @@ define Device/Default
+   DEVICE_DTS_DIR = $$(DTS_DIR)/rockchip
+   DEVICE_DTS = $$(SOC)-$(lastword $(subst _, ,$(1)))
+   UBOOT_DEVICE_NAME = $(lastword $(subst _, ,$(1)))-$$(SOC)
++  $(if $(filter $(1),$(ORBYT_AB_DEVICES)),$(Device/orbyt-ab))
++endef
++
++# A/B slots of Orbyt: a factory image with both slots and a single-slot
++# upgrade image, whose kernel member is the boot partition of the slot.
++define Device/orbyt-ab
++  IMAGES := factory.img.gz sysupgrade.tar.gz
++  IMAGE/factory.img.gz = boot-common | ab-boot | ab-disk | libdeflate-gzip
++  IMAGE/sysupgrade.tar.gz = boot-common | ab-boot | sysupgrade-tar kernel=$$$$@.bootfs | libdeflate-gzip | append-metadata
+ endef
+ 
+ include $(SUBTARGET).mk

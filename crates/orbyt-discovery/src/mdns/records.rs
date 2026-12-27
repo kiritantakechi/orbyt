@@ -1,5 +1,5 @@
-//! The names the responder takes, the records under them, and the messages
-//! made of the records.
+//! Owned mDNS/DNS-SD resource records, conflict detection, and DNS message
+//! assembly.
 
 use std::{
     net::IpAddr,
@@ -9,26 +9,27 @@ use std::{
 use super::dns::{self, Data, Label, Message, Name, Question, Record, kind};
 use crate::host::Host;
 
-/// The port the share listens on.
+/// TCP port on which `ksmbd` serves SMB shares.
 const SMB_PORT: u16 = 445;
-/// How long records of the host's name are kept (RFC 6762 §10): A, AAAA
-/// and SRV.
+/// TTL in seconds for host-identifying records (`A`, `AAAA`, `SRV`; RFC 6762 §10).
 const HOST_TTL: u32 = 120;
-/// How long the other records are kept.
+/// TTL in seconds for `PTR` and `TXT` DNS-SD records.
 const OTHER_TTL: u32 = 4500;
-/// The most a legacy unicast answer may give (RFC 6762 §6.7).
+/// Maximum TTL in seconds permitted in legacy unicast answers (RFC 6762 §6.7).
 const LEGACY_TTL: u32 = 10;
-/// How soon a record is multicast again at the most (RFC 6762 §6).
+/// Minimum interval between consecutive multicast transmissions of the same
+/// record (RFC 6762 §6).
 const REPEAT_LIMIT: Duration = Duration::from_secs(1);
 
-/// How many times each name was found taken, and another tried.
+/// Count of conflict-driven renames applied independently to the host label
+/// and DNS-SD service instance label.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) struct Renames {
     pub(super) host: u32,
     pub(super) instance: u32,
 }
 
-/// Which of the names another host on the LAN has.
+/// Flags indicating which unique names conflicted with a peer response.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Conflicts {
     pub(super) host: bool,
@@ -36,35 +37,34 @@ pub(super) struct Conflicts {
 }
 
 impl Conflicts {
-    /// Whether another host has either name.
+    /// Returns `true` if either the host name or service instance name conflicts.
     pub(super) fn any(self) -> bool {
         self.host || self.instance
     }
 }
 
-/// The router's records, by the names a run of the responder takes.
+/// Resource record set published by the responder for its current candidate names.
 #[derive(Debug)]
 pub(super) struct Records {
-    /// The router's name, `<name>.local`.
+    /// Host domain name (`<name>.local`).
     pub(super) host_name: Name,
-    /// The share's, `<Name>._smb._tcp.local`.
+    /// DNS-SD service instance name (`<Name>._smb._tcp.local`).
     pub(super) instance_name: Name,
     owned: Vec<Owned>,
 }
 
-/// One of the router's records.
+/// Single owned resource record paired with its last multicast timestamp.
 #[derive(Debug, Clone)]
 struct Owned {
     record: Record,
-    /// When it was last multicast.
     multicast: Option<Instant>,
 }
 
-/// Records chosen among the router's, by their place there.
+/// Indices into `Records::owned`.
 type Chosen = Vec<usize>;
 
 impl Records {
-    /// The records of `host`, under the names it gives after `renames`.
+    /// Builds the record set for `host` after applying `renames`.
     pub(super) fn new(host: &Host, renames: Renames) -> Self {
         let smb = Name::new(["_smb", "_tcp", "local"]);
         let name = host.name.as_str();
@@ -78,11 +78,12 @@ impl Records {
             unique(&host_name, HOST_TTL, data)
         });
         let service = Data::Srv {
-            target: host_name.clone(),
+            priority: 0,
+            weight: 0,
             port: SMB_PORT,
+            target: host_name.clone(),
         };
-        // Nothing to say about the share: one empty string, the least a TXT
-        // record holds (RFC 6763 §6.1).
+        // RFC 6763 §6.1: an empty DNS-SD TXT record contains a single zero-length string.
         let nothing = Data::Txt(vec![Vec::new()]);
         let services = Name::new(["_services", "_dns-sd", "_udp", "local"]);
         let owned = addresses
@@ -104,28 +105,28 @@ impl Records {
         }
     }
 
-    /// Every record.
+    /// Returns the indices of all owned records.
     pub(super) fn all(&self) -> Chosen {
         (0..self.owned.len()).collect()
     }
 
-    /// The records that answer `query`'s questions, those that ask for a
-    /// unicast answer or the others, but for what the asker knows.
+    /// Selects records answering `query` questions that satisfy `select_question`,
+    /// excluding records suppressed by known-answer lists (RFC 6762 §7.1).
     pub(super) fn answers(
         &self,
         query: &Message,
-        is_unicast: impl Fn(&Question) -> bool,
+        select_question: impl Fn(&Question) -> bool,
     ) -> Chosen {
         self.choose(|_, record| {
             !is_known(query, record)
                 && query
                     .questions
                     .iter()
-                    .any(|question| is_unicast(question) && is_answer(question, record))
+                    .any(|question| select_question(question) && is_answer(question, record))
         })
     }
 
-    /// The records of `chosen` that were not multicast a moment ago.
+    /// Filters `chosen` down to records not multicast within [`REPEAT_LIMIT`] of `now`.
     pub(super) fn repeatable(&self, chosen: Chosen, now: Instant) -> Chosen {
         chosen
             .into_iter()
@@ -133,17 +134,17 @@ impl Records {
                 self.owned
                     .get(index)
                     .and_then(|owned| owned.multicast)
-                    .is_none_or(|last| now.duration_since(last) >= REPEAT_LIMIT)
+                    .is_none_or(|last| now.saturating_duration_since(last) >= REPEAT_LIMIT)
             })
             .collect()
     }
 
-    /// Whether one of `chosen` may be another host's too.
+    /// Returns `true` if any record in `chosen` is a shared record (`flush == false`).
     pub(super) fn is_any_shared(&self, chosen: &[usize]) -> bool {
         self.at(chosen).any(|record| !record.flush)
     }
 
-    /// Notes that `chosen` are multicast `at` that time.
+    /// Records `at` as the multicast timestamp for every record in `chosen`.
     pub(super) fn note_multicast(&mut self, chosen: &[usize], at: Instant) {
         for &index in chosen {
             if let Some(owned) = self.owned.get_mut(index) {
@@ -152,10 +153,9 @@ impl Records {
         }
     }
 
-    /// Which names another host has: whether its `response` holds a record
-    /// of the name, of a type the router has there, that the router does not
-    /// have (RFC 6762 §8.1 and §9). A record that ends says that its host
-    /// leaves the name.
+    /// Checks whether `response` contains non-goodbye records on our unique
+    /// names whose type matches one of ours while carrying different data
+    /// (RFC 6762 §8.1, §9).
     pub(super) fn conflicts(&self, response: &Message) -> Conflicts {
         let is_taken = |name: &Name| {
             let ours = || self.records().filter(|record| record.name == *name);
@@ -175,8 +175,8 @@ impl Records {
         }
     }
 
-    /// A probe of the unique names, their proposed records in the authority
-    /// section (RFC 6762 §8.1).
+    /// Encodes a probe query for both unique names with our proposed unique
+    /// records in the authority section (RFC 6762 §8.1).
     pub(super) fn probe(&self) -> Vec<u8> {
         let question = |name: &Name| Question {
             name: name.clone(),
@@ -195,13 +195,14 @@ impl Records {
         .write()
     }
 
-    /// A response of `chosen` and the records that go with them.
+    /// Encodes a standard mDNS response carrying `chosen` and their DNS-SD
+    /// additional records.
     pub(super) fn response(&self, chosen: &[usize]) -> Vec<u8> {
         self.reply(chosen, Message::default(), Record::clone)
     }
 
-    /// The response of `chosen` to a legacy resolver's `query`: with its id
-    /// and its questions, and short lifetimes.
+    /// Encodes a legacy unicast DNS response echoing `query`'s ID and
+    /// questions, clearing cache-flush bits, and capping TTLs at [`LEGACY_TTL`].
     pub(super) fn legacy_response(&self, chosen: &[usize], query: &Message) -> Vec<u8> {
         let echoed = Message {
             id: query.id,
@@ -215,7 +216,7 @@ impl Records {
         })
     }
 
-    /// Every record with a lifetime of 0, so that caches drop them.
+    /// Encodes a goodbye announcement setting every owned record's TTL to 0.
     pub(super) fn goodbye(&self) -> Vec<u8> {
         self.reply(&self.all(), Message::default(), |record| Record {
             ttl: 0,
@@ -223,8 +224,6 @@ impl Records {
         })
     }
 
-    /// `message` as the response of `chosen` and what goes with them, each
-    /// record as `written` makes it.
     fn reply(
         &self,
         chosen: &[usize],
@@ -240,8 +239,8 @@ impl Records {
         .write()
     }
 
-    /// The records that go with `answers` (RFC 6763 §12): a service's SRV,
-    /// TXT and addresses with its PTR, the addresses with an SRV.
+    /// Selects companion records recommended by RFC 6763 §12 (`SRV`, `TXT`, and
+    /// address records alongside a `PTR`; address records alongside an `SRV`).
     fn additionals(&self, answers: &[usize]) -> Chosen {
         let is_instance_found = self.at(answers).any(
             |record| matches!(&record.data, Data::Ptr(target) if *target == self.instance_name),
@@ -261,7 +260,6 @@ impl Records {
         self.owned.iter().map(|owned| &owned.record)
     }
 
-    /// The records of `chosen`.
     fn at(&self, chosen: &[usize]) -> impl Iterator<Item = &Record> {
         chosen
             .iter()
@@ -269,7 +267,6 @@ impl Records {
             .map(|owned| &owned.record)
     }
 
-    /// The records `is_wanted` is true of, by their place and themselves.
     fn choose(&self, is_wanted: impl Fn(usize, &Record) -> bool) -> Chosen {
         self.records()
             .enumerate()
@@ -279,7 +276,6 @@ impl Records {
     }
 }
 
-/// A record the router alone has.
 fn unique(name: &Name, ttl: u32, data: Data) -> Record {
     Record {
         name: name.clone(),
@@ -289,7 +285,6 @@ fn unique(name: &Name, ttl: u32, data: Data) -> Record {
     }
 }
 
-/// A record other hosts may have too.
 fn shared(name: &Name, data: Data) -> Record {
     Record {
         name: name.clone(),
@@ -299,21 +294,20 @@ fn shared(name: &Name, data: Data) -> Record {
     }
 }
 
-/// Whether `record` answers `question`.
 fn is_answer(question: &Question, record: &Record) -> bool {
     question.name == record.name
         && (question.kind == kind::ANY || question.kind == record.data.kind())
 }
 
-/// Whether the asker of `query` knows `record` for at least half its life
-/// (RFC 6762 §7.1).
+/// Returns `true` if `query` already lists `record` with at least half our TTL
+/// remaining (RFC 6762 §7.1).
 fn is_known(query: &Message, record: &Record) -> bool {
     query.answers.iter().any(|known| {
         known.name == record.name && known.data == record.data && known.ttl >= record.ttl / 2
     })
 }
 
-/// The host's label after `renames` renames: `name`, `name-2`, `name-3`…
+/// Formats the host label after `renames` collisions (`name`, `name-2`, `name-3`, …).
 fn host_label(name: &str, renames: u32) -> Label {
     match renames {
         0 => Label::new(name, ""),
@@ -321,7 +315,7 @@ fn host_label(name: &str, renames: u32) -> Label {
     }
 }
 
-/// The service's label after `renames` renames: `Name`, `Name (2)`…
+/// Formats the DNS-SD instance label after `renames` collisions (`Name`, `Name (2)`, …).
 fn instance_label(name: &str, renames: u32) -> Label {
     match renames {
         0 => Label::new(name, ""),
@@ -337,7 +331,6 @@ mod tests {
 
     const ADDRESS: Ipv4Addr = Ipv4Addr::new(10, 0, 0, 1);
 
-    /// The records of a router `Orbyt` at [`ADDRESS`].
     fn records() -> Records {
         let host = Host {
             interface: "br-lan".to_owned(),
@@ -359,7 +352,6 @@ mod tests {
         }
     }
 
-    /// The types of the answers and the additional records of a message.
     fn kinds(message: &[u8]) -> [Vec<u16>; 2] {
         let message = Message::read(message).unwrap();
         [message.answers, message.additionals]
@@ -423,10 +415,15 @@ mod tests {
         let now = Instant::now();
         let all = records.all();
         assert_eq!(records.repeatable(all.clone(), now), all);
-        records.note_multicast(&[0], now);
+        // If `note_multicast` recorded a future jittered timestamp `now + 50ms`,
+        // `saturating_duration_since` avoids panicking when another query arrives at `now`.
+        records.note_multicast(&[0], now + Duration::from_millis(50));
         let rest = all.get(1..).unwrap();
         assert_eq!(records.repeatable(all.clone(), now), rest);
-        assert_eq!(records.repeatable(all.clone(), now + REPEAT_LIMIT), all);
+        assert_eq!(
+            records.repeatable(all.clone(), now + Duration::from_millis(50) + REPEAT_LIMIT),
+            all
+        );
     }
 
     #[test]
@@ -442,7 +439,6 @@ mod tests {
             instance: false,
         };
         assert_eq!(records.conflicts(&response(theirs)), taken);
-        // Its own record, and a type it has none of, conflict with nothing.
         for data in [Data::A(ADDRESS), Data::Aaaa("fd00::1".parse().unwrap())] {
             assert!(!records.conflicts(&response(data)).host);
         }

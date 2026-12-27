@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 CAPABILITY = "release/upstream-bump"
-BBR_PATCH = "patches/openwrt/0061-kernel-add-TCP-BBRv3-as-its-own-module-tcp_bbr3.patch"
+BBR_PATCH = "patches/openwrt/0020-kernel-add-TCP-BBRv3-as-its-own-module-tcp_bbr3.patch"
 
 
 def _preimage(patch: Path, root: Path) -> None:

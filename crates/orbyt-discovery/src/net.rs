@@ -1,10 +1,9 @@
-//! Sockets on the LAN interface alone: bound to the device, joined to a
-//! multicast group there, and sending multicast there.
+//! Interface-scoped UDP multicast, UDP unicast, and TCP listener sockets.
 //!
-//! A datagram socket takes its group or its address, never every address:
-//! another program's socket on the same port at an address of its own, as
-//! honk's DNS listener on 127.0.0.1:5353, which shares its port with no
-//! one, then binds whichever of the two comes first.
+//! Datagram sockets bind to their specific multicast group or interface address
+//! rather than `0.0.0.0` / `::` so other local services without `SO_REUSEPORT`
+//! (such as a DNS listener bound to `127.0.0.1:5353`) can coexist on the same
+//! port regardless of startup order.
 
 use std::{
     io,
@@ -14,23 +13,23 @@ use std::{
 use compio::net::{TcpListener, UdpSocket};
 use socket2::{Domain, InterfaceIndexOrAddress, Protocol, Socket, Type};
 
-/// A network interface, by name and index.
+/// Network interface identified by kernel name and index.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Interface {
-    /// Its name, which binding to it takes.
+    /// Interface name passed to `SO_BINDTODEVICE`.
     pub(crate) name: String,
-    /// Its index, which joining a group takes.
+    /// Kernel interface index used for multicast group membership and IPv6 scope IDs.
     pub(crate) index: u32,
 }
 
 impl Interface {
-    /// The interface called `name`.
+    /// Resolves the kernel interface index for `name`.
     ///
     /// # Errors
     ///
-    /// When there is none.
+    /// Returns an [`io::Error`] if no interface named `name` exists.
     pub(crate) fn find(name: &str) -> io::Result<Self> {
-        let probe = Socket::new(Domain::IPV4, Type::DGRAM, None)?;
+        let probe = Socket::new(Domain::IPV4, Type::DGRAM.cloexec(), None)?;
         let index = rustix::net::netdevice::name_to_index(&probe, name)?;
         Ok(Self {
             name: name.to_owned(),
@@ -39,13 +38,14 @@ impl Interface {
     }
 }
 
-/// A UDP socket bound to `group` on `interface`, joined to it there, whose
-/// multicast leaves by `interface` with `ttl` and does not loop back.
+/// Opens a non-blocking UDP socket bound and joined to `group` on `interface`
+/// with outgoing multicast hop limit `ttl` and multicast loopback disabled.
 ///
 /// # Errors
 ///
-/// When the socket cannot be made so, as when `interface` has no address of
-/// `group`'s family.
+/// Returns an [`io::Error`] if socket creation, binding, or multicast
+/// membership fails (for example when `interface` has no address in `group`'s
+/// family).
 pub(crate) fn multicast_socket(
     interface: &Interface,
     group: SocketAddr,
@@ -76,22 +76,23 @@ pub(crate) fn multicast_socket(
     UdpSocket::from_std(socket.into())
 }
 
-/// A UDP socket bound to the address of `interface` that multicast to
-/// `group` leaves from, on `group`'s port: where unicast to the sender of
-/// that multicast comes.
+/// Opens a non-blocking UDP socket bound to `interface`'s primary source
+/// address for `group` on `group.port()`, receiving unicast probe replies and
+/// unicast queries.
 ///
 /// # Errors
 ///
-/// When `interface` has no such address, or the socket cannot be made.
+/// Returns an [`io::Error`] if `interface` has no route/source address for
+/// `group`'s family or binding fails.
 pub(crate) fn unicast_socket(interface: &Interface, group: SocketAddr) -> io::Result<UdpSocket> {
-    // A connected datagram socket sends nothing: connecting only finds the
-    // route, and with it the address.
+    // Connecting a UDP socket performs a kernel route lookup without sending
+    // packets, yielding the outgoing source address on `interface`.
     let probe = datagram_socket(interface, group)?;
     probe.connect(&scoped(group, interface).into())?;
     let mut source = probe
         .local_addr()?
         .as_socket()
-        .ok_or_else(|| io::Error::other("a datagram socket of no IP address"))?;
+        .ok_or_else(|| io::Error::other("datagram socket returned no IP socket address"))?;
     source.set_port(group.port());
     let socket = datagram_socket(interface, group)?;
     socket.bind(&source.into())?;
@@ -99,8 +100,8 @@ pub(crate) fn unicast_socket(interface: &Interface, group: SocketAddr) -> io::Re
     UdpSocket::from_std(socket.into())
 }
 
-/// A blocking UDP socket on `interface` for `group`'s family alone, whose
-/// port other sockets that allow it may share.
+/// Creates a device-bound UDP socket configured for address/port reuse and
+/// single-stack IPv6.
 fn datagram_socket(interface: &Interface, group: SocketAddr) -> io::Result<Socket> {
     let socket = Socket::new(
         Domain::for_address(group),
@@ -116,7 +117,7 @@ fn datagram_socket(interface: &Interface, group: SocketAddr) -> io::Result<Socke
     Ok(socket)
 }
 
-/// `address` on `interface`: an IPv6 address names its interface.
+/// Attaches `interface.index` as the IPv6 `scope_id` when `address` is IPv6.
 fn scoped(address: SocketAddr, interface: &Interface) -> SocketAddr {
     match address {
         SocketAddr::V4(_) => address,
@@ -126,11 +127,12 @@ fn scoped(address: SocketAddr, interface: &Interface) -> SocketAddr {
     }
 }
 
-/// A TCP listener on `port` of `interface`, for `family`'s addresses.
+/// Opens a device-bound TCP listener on `port` of `interface` for `family`.
 ///
 /// # Errors
 ///
-/// When the port is taken or the interface has no address of `family`.
+/// Returns an [`io::Error`] if `port` is already bound or `interface` cannot
+/// bind `family`.
 pub(crate) fn listener(
     interface: &Interface,
     family: IpAddr,

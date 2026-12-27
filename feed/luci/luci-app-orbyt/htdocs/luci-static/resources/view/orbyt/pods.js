@@ -3,10 +3,9 @@
 'require view';
 'require page';
 
-// Services → Containers (web-pages D5, web-redesign D5): the Pods declared on the
-// data disk and those podman runs, each with its start, stop and restart, its logs
-// and its declaration, which the configuration push writes and the page only shows
-// (web-pages D6).
+// Services → Containers: declared and live Podman Pods with start, stop,
+// restart, log inspection, read-only declaration inspection, and full
+// declaration reconciliation. Declarations are managed via config-push.
 
 const call = page.operations('luci.orbyt', {
 	pods: [],
@@ -22,13 +21,12 @@ const call = page.operations('luci.orbyt', {
 	running: _('The declarations are being played already.')
 });
 
-// running(state): whether a Pod's or a container's state, as podman names it, is
-// that of one that runs.
+// running(state): return whether a Podman status string denotes a running Pod or container.
 function running(state) {
 	return (state ?? '').toLowerCase() == 'running';
 }
 
-// stateLabel(state): such a state in its tone.
+// stateLabel(state): render a localized status badge for a Pod or container state.
 function stateLabel(state) {
 	switch ((state ?? '').toLowerCase()) {
 	case 'running':
@@ -48,7 +46,7 @@ function stateLabel(state) {
 	}
 }
 
-// handlePod(operation, name, said): start, stop or restart a Pod.
+// handlePod(operation, name, said): run a lifecycle operation on Pod name.
 function handlePod(operation, name, said) {
 	return operation(name).then(() => page.done(said));
 }
@@ -71,9 +69,10 @@ function handleDeclaration(name) {
 		]));
 }
 
-// summary(state): how many of the Pods run.
+// summary(state): summarize overall Pod health and reconciliation state.
 function summary(state) {
-	const up = state.pods.filter((pod) => running(pod.state)).length;
+	const pods = state.pods ?? [];
+	const up = pods.filter((item) => running(item.state)).length;
 	const buttons = [ page.button('action', _('Play the declarations'), handleApply, state.applying) ];
 
 	if (!state.mounted)
@@ -85,24 +84,23 @@ function summary(state) {
 	if (state.applying)
 		return page.summary('busy', _('The declarations are being played'), _('Each that changed since it was last played is played anew, and the Pods of the others start.'), buttons);
 
-	if (!state.pods.length)
+	if (!pods.length)
 		return page.summary(null, _('No Pod is declared'), _('The configuration push writes the declarations to /mnt/data/containers/pods.'), buttons);
 
-	return page.summary(up == state.pods.length ? 'good' : 'warn', _('%d of %d Pods run').format(up, state.pods.length),
+	return page.summary(up == pods.length ? 'good' : 'warn', _('%d of %d Pods run').format(up, pods.length),
 		_('The Pods start once the data disk is mounted. A play starts those that do not run and plays anew what changed.'), buttons);
 }
 
-// pod(found): a Pod's card: its addresses and its containers, and what podman
-// and its declaration allow.
-function pod(found) {
+// pod(found, applying): render a Pod card with addresses, containers, and actions.
+function pod(found, applying) {
 	const { name, state } = found;
 	const buttons = [];
 
 	if (state)
 		buttons.push(running(state)
-			? page.button('negative', _('Stop'), () => handlePod(call.pod_stop, name, _('%s is stopping.').format(name)))
-			: page.button('positive', _('Start'), () => handlePod(call.pod_start, name, _('%s is starting.').format(name))),
-		page.button('action', _('Restart'), () => handlePod(call.pod_restart, name, _('%s is restarting.').format(name))),
+			? page.button('negative', _('Stop'), () => handlePod(call.pod_stop, name, _('%s is stopping.').format(name)), applying)
+			: page.button('positive', _('Start'), () => handlePod(call.pod_start, name, _('%s is starting.').format(name)), applying),
+		page.button('action', _('Restart'), () => handlePod(call.pod_restart, name, _('%s is restarting.').format(name)), applying),
 		page.button('neutral', _('Logs'), () => handleLogs(name)));
 
 	if (found.declared)
@@ -112,9 +110,10 @@ function pod(found) {
 		title: name,
 		label: stateLabel(state),
 		contents: page.facts([
-			[ _('Address'), found.addresses.length ? page.list(found.addresses) : null, true ],
-			[ _('Containers'), found.containers.length ? page.list(found.containers.map((container) => [
-				page.line([ container.name, stateLabel(container.state) ]), E('small', {}, [ container.image ])
+			[ _('Address'), found.addresses?.length ? page.list(found.addresses) : null, true ],
+			[ _('Containers'), found.containers?.length ? page.list(found.containers.map((container) => [
+				page.line([ container.name, stateLabel(container.state) ]),
+				container.image ? E('small', {}, [ container.image ]) : ''
 			])) : null, true ]
 		]),
 		buttons
@@ -129,7 +128,7 @@ return view.extend({
 		const shown = m.section(page.Panel, {
 			draw: (state) => [
 				summary(state),
-				state.pods.length ? page.cards(state.pods.map(pod)) : '',
+				state.pods?.length ? page.cards(state.pods.map((item) => pod(item, state.applying))) : '',
 				page.log(state.log)
 			]
 		});

@@ -76,8 +76,8 @@ UNCHANGED_LINE = re.compile(r"^==> (\S+): unchanged$", re.MULTILINE)
 FLAPPING = "orbyt-test-flapping"
 FLAPPING_INSTANCE = frozendict(
     {
-        "command": ["/bin/sh", "-c", "sleep 3"],
-        "respawn": ["3600", "1", "0"],
+        "command": ("/bin/sh", "-c", "sleep 3"),
+        "respawn": ("3600", "1", "0"),
     }
 )
 
@@ -149,24 +149,25 @@ def test_a_push_that_restarts_ssh_keeps_the_sessions(pushed: Pushed) -> None:
     template = repository.template("dropbear")
     skeleton = template.read_text(encoding="utf-8")
     listener = router.pids("dropbear")
-    with router.session() as session:
-        # A setting on dropbear's command line: procd restarts it.
-        template.write_text(
-            f"{skeleton}set dropbear.@dropbear[0].MaxAuthTries='4'\n", encoding="utf-8"
-        )
-        repository.commit("SSH: four tries")
-        try:
+    try:
+        with router.session() as session:
+            # A setting on dropbear's command line: procd restarts it.
+            template.write_text(
+                f"{skeleton}set dropbear.@dropbear[0].MaxAuthTries='4'\n",
+                encoding="utf-8",
+            )
+            repository.commit("SSH: four tries")
             result = pushed.push()
-        finally:
-            template.write_text(skeleton, encoding="utf-8")
-            repository.commit("SSH as the skeleton has it")
-        assert result.returncode == 0, result.stderr
-        assert "dropbear: pushed" in result.stderr
-        # Every service after dropbear's was pushed in the same push.
-        assert result.stderr.rstrip().endswith(f"pushed to {router.address}")
-        assert router.pids("dropbear") != listener
-        assert session.answers()
-    restored = pushed.push()
+            assert result.returncode == 0, result.stderr
+            assert "dropbear: pushed" in result.stderr
+            # Every service ordered after dropbear was pushed too.
+            assert result.stderr.rstrip().endswith(f"pushed to {router.address}")
+            assert router.pids("dropbear") != listener
+            assert session.answers()
+    finally:
+        template.write_text(skeleton, encoding="utf-8")
+        repository.commit("SSH as the skeleton has it")
+        restored = pushed.push()
     assert restored.returncode == 0, restored.stderr
 
 

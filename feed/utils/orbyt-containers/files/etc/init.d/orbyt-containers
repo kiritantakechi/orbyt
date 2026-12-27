@@ -1,5 +1,5 @@
 #!/bin/sh /etc/rc.common
-# orbyt-containers: the Pods on the data disk (r4s-services D2, D4).
+# orbyt-containers: declarative Podman pods stored on the USB data disk.
 
 # shellcheck disable=SC2034 # read by /etc/rc.common
 START=99

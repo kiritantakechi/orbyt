@@ -1,7 +1,6 @@
-# The ucode the `ucode` check compiles the device's ucode with (static-checks
-# D3), and the unit tests run the router's half of config-push with: the commit
-# OpenWrt's package/utils/ucode pins (openwrt-tools.json), as nixpkgs' of 2025-05
-# refuses what the image's takes.
+# Host ucode pinned to the exact revision OpenWrt's package/utils/ucode builds
+# (openwrt-tools.json), used by the `ucode` static check and by host-side
+# config-push unit tests.
 { pkgs }:
 let
   pin = (pkgs.lib.importJSON ./openwrt-tools.json).ucode;

@@ -1,9 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" class="orbyt-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
 	<!--
-		Orbyt's mark, the ring node (orbyt-theme D4), its one file: the pages' icon,
-		and the lockup's mark, which the theme's templates print inline. Its colors
-		follow the color scheme: inline, the page's, pinned or automatic; as the
-		icon, which cannot read the page, the browser's.
+		Orbyt ring-node mark, used both as the browser favicon and inline in the
+		header and login lockups. Inline instances inherit the page's active color
+		scheme; standalone favicon rendering follows the browser's color scheme.
 	-->
 	<style>
 		svg:root { color-scheme: light dark; }

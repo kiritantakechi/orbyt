@@ -1,20 +1,15 @@
-# sing-box-dashboard (sing-box-backend D10): sing-box's own web dashboard,
-# which sing-box's API serves when the proxy's model asks for a web UI. It is
-# built from source as its own deployment builds it: the dependencies its
-# lockfile pins (integrity-checked by pnpm), its generated code, then its
-# build. The terminal colour schemes its generator reads are the commit its
-# submodule names. pnpm 12 is a native binary, which its package's install
-# script puts in place of a placeholder: the build host's is a download of its
-# own, the file the lockfile pins, put where that script puts it. The dashboard
-# has no release: its source is a commit of its main branch. sing-box serves
-# the files as they are, and never downloads or updates them.
+# sing-box-dashboard: sing-box's web dashboard, served statically at /dashboard/
+# when the proxy model enables the web UI. Built from source with pnpm lockfile
+# integrity checks and its pinned iTerm2 color-scheme submodule snapshot; pnpm
+# 12's host-specific native binary is verified by hash and unpacked directly in
+# place of its npm postinstall placeholder.
 
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=sing-box-dashboard
 PKG_SOURCE_DATE:=2026-12-21
 PKG_SOURCE_VERSION:=c586589d5f7b80f7959c04eb4f26bb298c502d5f
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_SOURCE_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/SagerNet/sing-box-dashboard/tar.gz/$(PKG_SOURCE_VERSION)?

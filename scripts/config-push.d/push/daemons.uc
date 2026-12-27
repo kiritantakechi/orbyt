@@ -39,10 +39,10 @@ export function daemons() {
 	return found;
 }
 
-// unsteady(): the daemons that stop, start or restart within WATCH seconds, by
-// name. procd starts a daemon that keeps ending again and again, as it does
-// cloudflared while the WAN is down; no push made it so, and a push that held a
-// service to it would fail and put back a service that came back (first-push D3).
+// unsteady(): daemons that stop, start, or restart during WATCH seconds before
+// the push begins (such as cloudflared respawning while WAN is down), excluded
+// from post-reload stability checks so pre-existing flapping never rolls back
+// an unrelated service.
 export function unsteady() {
 	let last = daemons(), found = {};
 

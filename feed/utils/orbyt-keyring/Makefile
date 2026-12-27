@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=orbyt-keyring
 PKG_VERSION:=1
-PKG_RELEASE:=3
+PKG_RELEASE:=4
 
 PKG_MAINTAINER:=Takechi Kiritan <kiritantakechi@gmail.com>
 PKG_LICENSE:=GPL-2.0-only
@@ -17,10 +17,10 @@ define Package/orbyt-keyring
 endef
 
 define Package/orbyt-keyring/description
-  The trust anchors of the release build (r4s-release-pipeline D1): the release
-  keys' public halves, for apk (/etc/apk/keys) and for firmware signatures
-  (/etc/usign/keys, as usign and ucert read them). It replaces openwrt-keyring
-  and holds more than one key of each during a key rotation.
+  Release trust anchors for Orbyt firmware builds: public keys for apk package
+  verification (/etc/apk/keys) and sysupgrade firmware signatures
+  (/etc/usign/keys, checked by usign and ucert). Replaces openwrt-keyring and
+  supports multiple active keys during key rotation.
 endef
 
 define Build/Compile

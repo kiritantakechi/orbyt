@@ -14,9 +14,16 @@ if TYPE_CHECKING:
     from orbyt_tests.device.router import Router
 
 CAPABILITY = "testing/harness"
-# A detached command that ends without the reboot the harness then waits
-# for.
+# A detached command that ends without triggering the awaited reboot.
 NEVER_REBOOTING = "this command ends without a reboot"
+# A lock held by a child process of a timed-out command.
+LOCK = scratch("orbyt-test.lock")
+COMMAND_LIMIT = 3.0
+LOCK_FREED = 10.0
+# Longer than interactive login startup on a loaded host, including zsh.
+LOGIN_LIMIT = 90.0
+# Write-rate cap applied before injecting an exception mid-throttle.
+SLOWED_WRITES = 1 << 20
 
 
 @spec(
@@ -36,12 +43,6 @@ def test_a_reboot_that_does_not_come_names_its_command(router: Router) -> None:
     assert console_note.startswith("the console since:")
 
 
-# A lock that a process of a command holds, as orbyt-sync holds its own.
-LOCK = scratch("orbyt-test.lock")
-COMMAND_LIMIT = 3.0
-LOCK_FREED = 10.0
-
-
 @spec(
     CAPABILITY,
     "Commands on the router end with their time limit",
@@ -59,10 +60,6 @@ def test_a_command_past_its_time_limit_ends_on_the_router(router: Router) -> Non
     )
 
 
-# Longer than a login takes on a busy host, zsh's first start included.
-LOGIN_LIMIT = 90.0
-
-
 @spec(
     CAPABILITY,
     "Commands on the router end with their time limit",
@@ -73,10 +70,6 @@ def test_a_login_past_its_time_limit_shows_what_it_printed(router: Router) -> No
     with pytest.raises(TimeoutError, match=re.escape(message)) as raised:
         router.login("echo session-started; sleep 600\n", timeout=LOGIN_LIMIT)
     assert "session-started" in str(raised.value)
-
-
-# A limit far below what the disk takes: the test fails while it holds.
-SLOWED_WRITES = 1 << 20
 
 
 def _fail_while_slowed(emulator: Emulator) -> None:

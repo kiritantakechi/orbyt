@@ -1,13 +1,10 @@
-"""The supported boards: one description per board under ``boards/``.
+"""Supported board descriptions under ``boards/``.
 
-A description (board-model D1) declares every fact that differs between
-boards: the OpenWrt device and board name, the SoC with its loader and
-its cores, the CPU tuning, the U-Boot variant, the boot disk, the ports
-with their roles and drivers, and how the emulator stands in for the
-board. The board's id is the file's name.
-
-``Board`` is their schema, strict about unknown fields and types; ``just
-check board-schema`` holds every description to it.
+Each board description declares all per-board hardware and build facts:
+OpenWrt device and board name, SoC compatible string, bootloader and CPU
+capacities, CPU tuning, U-Boot variant, boot disk type, network ports
+with roles and drivers, and emulator settings. The board id is the JSON
+file's stem, validated against ``Board`` by ``just check board-schema``.
 """
 
 from typing import TYPE_CHECKING, Annotated, Literal, Self

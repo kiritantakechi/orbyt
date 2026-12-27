@@ -1,16 +1,13 @@
-"""The fixtures of the build under test, as data (module-boundaries D6).
+"""Session fixtures exposing the build under test as data.
 
-The emulator boots the build that emu-prepare recorded in its directory;
-its manifest names the board and the profile. The session signs that
-build with release keys of its own (the script CI signs releases with),
-and its router trusts those keys instead of the image's, as a release
-image trusts the release keys: upgrades and packages are the build's,
-signed. In the drill's base (profile drill-base) the emulator boots the
-latest stable release, and the build signed is the run's own beside it,
-the drill's candidate (general-tests D2). The upgrade drill of main and
-the bump branches (r4s-release-pipeline D5) instead names the
-production-signed candidate in $ORBYT_SIGNED; then nothing is signed
-here and the image's own trust anchors decide.
+The emulator boots the build recorded in its prepared directory; its
+manifest names the board and profile. The session signs that build with
+ephemeral release keys via the production signing script, and the router
+trusts those keys in place of the image's anchors. Under the
+``drill-base`` profile, the emulator boots the latest stable release and
+signs the candidate build beside it. When ``$ORBYT_SIGNED`` points to a
+pre-signed candidate, session signing is skipped so the image's built-in
+trust anchors govern verification.
 """
 
 import os
@@ -37,10 +34,10 @@ CANDIDATE = "ci"
 
 @pytest.fixture(scope="session")
 def emulation_dir() -> Path:
-    """Return the directory emu-prepare made from the image under test.
+    """Return the directory ``emu-prepare`` built from the image.
 
-    scripts/test.sh passes it in; a test run without it fails at once,
-    saying where it runs (unit-tests-early D3).
+    ``scripts/test.sh`` sets ``ORBYT_EMU_DIR``; invoking build tests
+    without it fails immediately with instructions.
     """
     directory = os.environ.get(EMULATION_ENV, "")
     if not directory:

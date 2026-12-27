@@ -28,19 +28,21 @@ MENTION = re.compile(
 ANY = re.compile(r"<[^>]*>|\{[^}]*\}")
 # What the documents name in the same way and the repository does not
 # hold: files of its upstreams, and what a test run writes.
-ELSEWHERE = {
-    ".github/ci/pins.env",
-    "build/i18n-scan.pl",
-    "config/Config-kernel.in",
-    "config/ltmain.sh",
-    "crates/honk-ebpf/rust-toolchain.toml",
-    "scripts/build-time-report.pl",
-    "scripts/config",
-    "scripts/feeds",
-    "scripts/get_source_date_epoch.sh",
-    "scripts/kconfig/Makefile",
-    "tests/.reports/emulation.xml",
-}
+ELSEWHERE = frozenset(
+    {
+        ".github/ci/pins.env",
+        "build/i18n-scan.pl",
+        "config/Config-kernel.in",
+        "config/ltmain.sh",
+        "crates/honk-ebpf/rust-toolchain.toml",
+        "scripts/build-time-report.pl",
+        "scripts/config",
+        "scripts/feeds",
+        "scripts/get_source_date_epoch.sh",
+        "scripts/kconfig/Makefile",
+        "tests/.reports/emulation.xml",
+    }
+)
 
 
 def _pattern(mention: str, tops: set[str]) -> str | None:

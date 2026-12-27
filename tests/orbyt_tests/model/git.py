@@ -1,7 +1,6 @@
-"""git as the tests run it, in repositories of their own.
+"""Git helpers for isolated test repositories.
 
-Every repository a test makes commits as the tests' own identity, with
-none of the user's configuration (test-hygiene D9).
+Commits use a fixed test identity with global git configuration ignored.
 """
 
 import os

@@ -100,6 +100,17 @@ workdir_tree() (
 	printf '%s\n' "${ORBYT_WORKDIR}/openwrt"
 )
 
+# scratch_leave <status> <path> [command]: run <command> without aborting on
+# failure, remove <path>, and exit with <status>.
+scratch_leave() {
+	set +e
+	if [ -n "${3:-}" ]; then
+		eval "$3"
+	fi
+	rm -rf -- "$2"
+	exit "$1"
+}
+
 # scratch_dir <name> [command]: make a directory for this shell's temporary
 # files, <name>.XXXXXX, and set scratch to it; when the shell exits, however it
 # ends, <command> runs, if given, and the directory is removed. It is made on the
@@ -114,11 +125,13 @@ scratch_dir() {
 	else
 		scratch_root=${TMPDIR:-/tmp}
 	fi
-	# shellcheck disable=SC2034 # the caller's
+	# shellcheck disable=SC2034 # read by the caller
 	scratch=$(mktemp -d "${scratch_root%/}/$1.XXXXXX") ||
 		die "cannot make a scratch directory in ${scratch_root}"
-	# shellcheck disable=SC2064 # the directory as it is now
-	trap "${2:+$2; }rm -rf '${scratch}'" EXIT
+	scratch_quoted=$(printf '%s' "${scratch}" | sed "s/'/'\\\\''/g")
+	scratch_action=$(printf '%s' "${2:-}" | sed "s/'/'\\\\''/g")
+	# shellcheck disable=SC2064 # bind current scratch path and cleanup callback at registration time
+	trap "scratch_leave \$? '${scratch_quoted}' '${scratch_action}'" EXIT
 	trap 'exit 129' HUP
 	trap 'exit 130' INT
 	trap 'exit 143' TERM
@@ -144,17 +157,16 @@ build_jobs() (
 # environment of that kind unless already there. The test environment is a
 # superset of the build environment, so it satisfies both.
 ensure_fhs() {
-	kind=$1
-	shift
-	case "${ORBYT_FHS:-}:${kind}" in
+	case "${ORBYT_FHS:-}:${1:-}" in
 		build:build | test:build | test:test) return 0 ;;
 		build:test) die "inside orbyt-build-fhs; run this from the 'nix develop' shell instead" ;;
 		:build | :test) ;;
-		*) die "ensure_fhs: unknown environment '${kind}'" ;;
+		*) die "ensure_fhs: unknown environment '${1:-}'" ;;
 	esac
-	fhs="orbyt-${kind}-fhs"
-	command -v "${fhs}" >/dev/null 2>&1 ||
-		die "${fhs} not found; run through 'nix develop' (see docs/dev-setup.md)"
+	fhs_env="orbyt-$1-fhs"
+	shift
+	command -v "${fhs_env}" >/dev/null 2>&1 ||
+		die "${fhs_env} not found; run through 'nix develop' (see docs/dev-setup.md)"
 	# shellcheck disable=SC2016 # expanded by the inner shell, not here
-	exec "${fhs}" -c 'exec "$0" "$@"' "$0" "$@"
+	exec "${fhs_env}" -c 'exec "$0" "$@"' "$0" "$@"
 }

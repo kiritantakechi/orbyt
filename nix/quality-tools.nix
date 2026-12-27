@@ -25,13 +25,11 @@ with pkgs;
   sops
   age
   unstable.uv
-  # the LuCI apps' JavaScript, the workflows' security and the specs
-  # (static-checks D2, D4, D5)
+  # LuCI JavaScript linting, GitHub Actions security auditing, and OpenSpec validation
   eslint
   zizmor
   unstable.openspec
-  # Orbyt's Rust daemons, at their minimum supported Rust
-  # (crates/Cargo.toml; rust-daemons D6)
+  # Orbyt's Rust daemons, at their minimum supported Rust version (crates/Cargo.toml)
   rustc
   cargo
   clippy

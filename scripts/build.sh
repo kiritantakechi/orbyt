@@ -1,21 +1,22 @@
 #!/bin/sh
 # build: build a board's configured tree and collect the outputs with a manifest.
 # Usage: scripts/build.sh <board> [profile]   (after fetch, patch, toolchain-build and config)
-# Images and the package repository of one run belong together: kmods only load
-# on the kernel of the same build (vermagic), so they are collected side by side,
-# in $ORBYT_WORKDIR/out/<board>/<profile>. The toolchain must be the board-neutral
-# one (board-model D2), and the build must leave it alone. The build says which
-# stages took the most time, from OpenWrt's build time log (build-acceleration
-# D1), which stays in the tree's logs/; the images are checked, before they are
-# collected, for what a build that succeeds may still have lost.
+# Collects firmware images alongside the matching package repository into
+# $ORBYT_WORKDIR/out/<board>/<profile> (kernel modules require the exact kernel
+# vermagic of the same build). Verifies that the shared board-neutral toolchain
+# remains untouched before and after building, reports the longest build stages
+# from OpenWrt's time log, and audits kernel config, sanitizer symbols, and
+# kernel modules before recording manifest.json.
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
 use boards cache kmods manifest seeds timing toolchain tree upstream warnings
 
-# A non-Linux host first, its usage included (build/environment).
+# Refuse non-Linux hosts before argument parsing (build/environment).
 require_linux
-[ "$#" -ge 1 ] || usage
+if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
+	usage
+fi
 board=$1
 profile=${2:-dev}
 tree=$(workdir_tree)
@@ -28,42 +29,37 @@ grep -qsx "CONFIG_BUILD_SUFFIX=\"${name}\"" "${tree}/.config" ||
 	die "the tree is not configured for ${board} (${profile}); run 'just config ${board} ${profile}' first"
 require_toolchain "${tree}"
 
-# The board's own build, staging and output directories (BUILD_SUFFIX,
-# BINARY_FOLDER), the last holding the packages of this configuration alone.
+# Per-board build, staging, and output directories (BUILD_SUFFIX, BINARY_FOLDER).
 build_dir=$(makefile_value "${tree}" BUILD_DIR)
 staging_dir=$(makefile_value "${tree}" STAGING_DIR)
 output_dir=$(makefile_value "${tree}" OUTPUT_DIR)
 bin_dir=$(makefile_value "${tree}" BIN_DIR)
-# The UB-indicative warnings of each package's last build (toolchain-o3 D4), kept
-# with the board's build directories, which live as long as what they record.
+# Per-package UB-indicative compiler warning records stored beside build_dir.
 warnings="${build_dir}/orbyt-warnings"
-# The time log is named after the build directories, as each build keeps its own.
+# Per-build time log named after CONFIG_BUILD_SUFFIX.
 log=$(time_log "${tree}" "${name}")
 out="${ORBYT_WORKDIR}/out/${board}/${profile}"
 
-# compile: download and build what the configuration selects, and say how: on
-# which CPU, as build times depend on it and CI's runners differ, what the
-# compiler caches did, and where the time went. The caches' statistics carry
-# earlier builds, so they start anew.
-compile() {
+# compile: fetch package sources, compile target packages, harvest warnings, and
+# report CPU, compiler cache statistics, and stage timings.
+compile() (
 	jobs=$(build_jobs)
 	info "make download"
 	make -C "${tree}" -j"${jobs}" download
 	start=$(compiler_cache_start "${tree}")
 	mkdir -p "${warnings}"
 	clear_outputs "${tree}"
-	# lscpu names some cores (Apple's) only by their vendor.
+	# lscpu reports some ARM cores (Apple silicon) by vendor alone.
 	cpu=$(lscpu | awk -F ': *' '
 		$1 == "Vendor ID" { vendor = $2 }
 		$1 == "Model name" && $2 != "-" { model = $2 }
 		END { print (model != "" ? model : vendor) }')
 	info "make -j${jobs} (${board}, ${profile}) on ${cpu}"
 	status=0
-	# LuCI names the branch it was built from in its version, and patch.sh leaves
-	# its feed on a commit of no branch: the one that commit is pinned from.
+	# LuCI embeds its git branch in package versions; patch.sh detaches HEAD.
 	BUILD_TIME_LOG="${log}" PKG_GITBRANCH="LuCI Master" \
 		make -C "${tree}" -j"${jobs}" || status=$?
-	# Also after a failure: the next build's time log names only what it compiles.
+	# Harvest warnings even on failure so incremental reruns retain records.
 	warnings_harvest "${tree}/logs" "${warnings}" "${log}"
 	compiler_cache_report "${tree}" "${start}"
 	time_report "${tree}" "${log}"
@@ -72,27 +68,26 @@ compile() {
 		die "build failed; rerun 'make -C ${tree} -j1 V=s' on the failing package for details"
 	fi
 	compiler_cache_trim "${tree}" "${start}"
-}
+)
 
-# check_toolchain: the build left the shared toolchain alone (build-acceleration
-# D7): it is as recorded, and no stage of the build was one of its own.
-check_toolchain() {
+# check_toolchain: verify the build did not mutate or recompile any part of the
+# shared host tools or cross toolchain.
+check_toolchain() (
 	require_toolchain "${tree}"
-	compiled=$(toolchain_stages "${log}" | paste -sd ',' -)
+	stages=$(toolchain_stages "${log}")
+	compiled=$(printf '%s\n' "${stages}" | paste -sd ',' -)
 	[ -z "${compiled}" ] ||
 		die "the build compiled part of the toolchain, which only 'just toolchain-build' builds: ${compiled}"
-}
+)
 
-# check_sanitizer: a sanitizer in trap mode needs no runtime, and OpenWrt's musl
-# toolchain has none: no file of the root filesystem may call into one
-# (toolchain-o3 D5).
-check_sanitizer() {
-	grep -q '^CONFIG_TARGET_OPTIMIZATION=".*-fsanitize-trap=' "${tree}/.config" || return 0
+# check_sanitizer: ensure trap-mode sanitizer builds emit zero undefined
+# references to a UBSan runtime library absent from OpenWrt's musl toolchain.
+check_sanitizer() (
+	grep -q '^CONFIG_TARGET_OPTIMIZATION=".*-fsanitize-trap=' "${tree}/.config" || exit 0
 	toolchain=$(makefile_value "${tree}" TOOLCHAIN_DIR)
 	cross=$(makefile_value "${tree}" TARGET_CROSS)
 	root=$(makefile_value "${tree}" TARGET_DIR)
 	nm="${toolchain}/bin/${cross}nm"
-	# An nm that cannot run would find no call in any file.
 	"${nm}" --version >/dev/null 2>&1 || die "cannot run ${nm}"
 	calls=$(find "${root}" -type f -exec sh -c '
 		nm=$1
@@ -104,25 +99,22 @@ check_sanitizer() {
 		exit 0' sh "${nm}" {} +)
 	[ -z "${calls}" ] || die "these files call into a UBSan runtime the toolchain lacks:" "${calls}"
 	info "no file calls into a UBSan runtime"
-}
+)
 
-# check_kernel: the kernel configuration overlay reached the kernel unchanged: a
-# line that kconfig dropped (an unmet dependency, a renamed symbol) would silently
-# lose a feature.
-check_kernel() {
+# check_kernel: verify every option in config/kernel.config survived kconfig.
+check_kernel() (
 	missing=$(missing_config_lines "${REPO_DIR}/config/kernel.config" "${kernel}/.config")
 	[ -z "${missing}" ] || die "the kernel configuration lacks these config/kernel.config lines:" "${missing}"
 	info "kernel configuration overlay applied"
-}
+)
 
-# check_kmods: OpenWrt packs a kernel module of which the kernel has nothing, as
-# after its symbol was renamed, as an empty package (failure-paths D20). The image
-# would silently lack such a module. The repository, for which the ci profile
-# selects every module, other architectures' among them, goes without: it holds
-# the packages of the configuration without them, under an index of its own.
-check_kmods() {
+# check_kmods: fail if any built-in image kmod (=y) produced an empty package,
+# and strip empty =m kmod packages (such as other-arch modules in ci) from the
+# package repository before regenerating the package index.
+# shellcheck disable=SC2154 # scratch, which scratch_dir sets
+check_kmods() (
 	empty=$(empty_kmods "${tree}/.config" "${tree}/tmp/.packageinfo" "${kernel}/.config")
-	[ -n "${empty}" ] || return 0
+	[ -n "${empty}" ] || exit 0
 	names=$(printf '%s\n' "${empty}" | sed -n 's/^CONFIG_PACKAGE_\(.*\)=y$/\1/p')
 	[ -z "${names}" ] || die "the kernel has nothing of these kernel modules of the image:" "${names}"
 	scratch_dir orbyt-build
@@ -134,14 +126,11 @@ check_kmods() {
 	make -C "${tree}" package/index checksum
 	names=$(sed 's|.*/||' "${scratch}/empty")
 	info "left out of the repository, as the kernel has nothing of them:" "${names}"
-}
+)
 
-# collect: the images and the package repository; the UB-indicative warnings of
-# the image's packages (warnings.json), for the system tests' register check
-# (quality/undefined-behavior); the configurations of what only the board's SoC
-# runs, for the tests that check it statically, and the emulator's U-Boot
-# (r4s-ab-rollback D7).
-collect() {
+# collect: stage images, packages, diffconfig, aggregated UB-indicative
+# warnings, kernel/U-Boot configs, and the QEMU U-Boot binary into out/.
+collect() (
 	rm -rf "${out}"
 	mkdir -p "${out}/targets" "${out}/packages"
 	cp -a "${bin_dir}/." "${out}/targets/"
@@ -162,39 +151,33 @@ collect() {
 	cp "${board_uboot}/.config" "${out}/u-boot.config"
 	cp "${qemu_uboot}/.config" "${out}/u-boot-qemu.config"
 	cp "${staging_dir}/image/orbyt-qemu-u-boot.bin" "${out}/u-boot-qemu.bin"
-}
+)
 
-# record: manifest.json: which board (and its OpenWrt device) was built, in which
-# build directories (the build's name), from what and with which flags, and the
-# hash of every file the build hands on: what signing checks and passes on
-# (release-integrity D2).
-record() {
-	# This repository's commit, -dirty when the checkout differs from it in any
-	# file (source_commit), and its day, which a release's tag names.
+# record: write manifest.json capturing board metadata, source provenance,
+# effective compiler flags, and sha256 digests of every output artifact.
+record() (
 	commit=$(source_commit "${REPO_DIR}")
 	commit_date=$(source_date "${REPO_DIR}")
 	lock=$(lock_sha256)
-	patches=$(cat "${REPO_DIR}"/patches/*/*.patch | sha256)
+	patch_files=$(find "${REPO_DIR}/patches" -mindepth 2 -maxdepth 2 -type f -name '*.patch' | LC_ALL=C sort)
+	patch_bytes=$(printf '%s\n' "${patch_files}" | xargs cat --)
+	patches=$(printf '%s\n' "${patch_bytes}" | sha256)
 	openwrt_head=$(git -C "${tree}" rev-parse HEAD)
 	kernel_version=$(manifest_fact "${staging_dir}/kernel.version" "kernel version")
 	vermagic=$(manifest_fact "${kernel}/.vermagic" vermagic)
 	toolchain_cflags=$(toolchain_recorded "${tree}" cflags)
 	cflags=$(makefile_value "${tree}" TARGET_CFLAGS)
-	# The flags the kernel build adds (KCFLAGS of include/kernel.mk), as the
-	# target's makefile evaluates them.
 	target=$(makefile_value "${tree}" BOARD)
 	kernel_vars=$(makefile_value "${tree}" KERNEL_MAKE_FLAGS "target/linux/${target}")
-	kernel_cflags=$(printf '%s\n' "${kernel_vars}" | manifest_setting KCFLAGS | manifest_flags)
-	# The flags as a package's own build evaluates them (package-tuning D5): a C
-	# package's, with what include/package.mk adds; a Rust package's release
-	# opt-level and RUSTFLAGS, as it hands them to cargo; a Go package's GOARM64.
-	package_cflags=$(makefile_value "${tree}" TARGET_CFLAGS package/utils/ucode | manifest_flags)
+	raw_kernel_cflags=$(printf '%s\n' "${kernel_vars}" | manifest_setting KCFLAGS)
+	kernel_cflags=$(printf '%s\n' "${raw_kernel_cflags}" | manifest_flags)
+	raw_package_cflags=$(makefile_value "${tree}" TARGET_CFLAGS package/utils/ucode)
+	package_cflags=$(printf '%s\n' "${raw_package_cflags}" | manifest_flags)
 	cargo_vars=$(makefile_value "${tree}" CARGO_PKG_CONFIG_VARS package/feeds/orbyt/honk)
 	rust_opt_level=$(printf '%s\n' "${cargo_vars}" | manifest_setting CARGO_PROFILE_RELEASE_OPT_LEVEL)
-	rustflags=$(printf '%s\n' "${cargo_vars}" | manifest_setting RUSTFLAGS | manifest_flags)
+	raw_rustflags=$(printf '%s\n' "${cargo_vars}" | manifest_setting RUSTFLAGS)
+	rustflags=$(printf '%s\n' "${raw_rustflags}" | manifest_flags)
 	goarm64=$(makefile_value "${tree}" GO_ARM64 package/feeds/packages/tailscale)
-	# The version of the toolchain's fortify headers, which decides what
-	# _FORTIFY_SOURCE checks (hardening-baseline D3).
 	fortify_headers=$(makefile_value "${tree}" PKG_VERSION toolchain/fortify-headers)
 	jq -n \
 		--arg board "${board}" \
@@ -218,7 +201,7 @@ record() {
 		--arg kernel_version "${kernel_version}" \
 		--arg vermagic "${vermagic}" \
 		'$ARGS.named' | manifest_write "${out}"
-}
+)
 
 compile
 check_toolchain

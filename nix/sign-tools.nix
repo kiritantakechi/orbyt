@@ -1,19 +1,18 @@
-# The release signing tools (r4s-release-pipeline D2), built here from the
-# first-party sources the pinned OpenWrt tree uses, never taken from a build job,
-# whose host tools come from code that may be compromised: apk-tools 3 signs and
-# verifies package indexes; usign, ucert and fwtool sign and verify firmware.
-# `sign-tools --version` lists the four; `sign-tools <command>` runs a command
-# (scripts/release-sign.sh) with them, and the few utilities it needs, on PATH.
+# Release signing tools built directly from the pinned OpenWrt first-party
+# sources rather than untrusted build-job outputs: apk-tools 3 signs and
+# verifies package indexes; usign, ucert, and fwtool sign and verify firmware.
+# `sign-tools --version` prints the four tool versions; `sign-tools <command>`
+# runs a command (scripts/release-sign.sh) with those tools and minimal core
+# utilities on PATH.
 { pkgs }:
 let
   inherit (pkgs) lib stdenv;
 
-  # What OpenWrt's own packages of these tools pin: tests/unit/test_shared_facts.py
-  # holds the file to the tree's makefiles, and pin-audit names what a newer
-  # OpenWrt moved (failure-paths D20).
+  # Tool revisions pinned by OpenWrt's package Makefiles; tests/unit/test_shared_facts.py
+  # verifies consistency with the tree, and pin-audit reports upstream drift.
   pins = lib.importJSON ./openwrt-tools.json;
 
-  # project <name>: the source of one of OpenWrt's own projects, at its pin.
+  # project <name>: fetch an OpenWrt first-party repository at its pinned revision.
   project =
     name:
     pkgs.fetchgit {
@@ -22,10 +21,8 @@ let
       inherit (pins.${name}) hash;
     };
 
-  # The OpenWrt commit the build is pinned to, whose patches apk takes.
-  openwrt = lib.head (
-    builtins.match ".*\nopenwrt +[^ ]+ +([0-9a-f]{40}) .*" (lib.readFile ../upstream.lock)
-  );
+  # Pinned OpenWrt commit from upstream.lock, used to fetch apk's upstream patches.
+  openwrt = builtins.elemAt (builtins.match "(.*\n)?openwrt +[^ ]+ +([0-9a-f]{40}) .*" (lib.readFile ../upstream.lock)) 1;
 
   usign = stdenv.mkDerivation {
     pname = "usign";

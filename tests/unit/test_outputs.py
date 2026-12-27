@@ -1,11 +1,7 @@
-"""The build's and the release's outputs as data (module-boundaries D7).
+"""Unit tests of build, toolchain, emulation and release output schemas.
 
-The tests run on real files.
-
-The fixtures are files a build and a release wrote: the R4S's dev
-build's manifest and warnings report, the record of the toolchain it was
-built with, the emulator directory emu-prepare made from it, and a
-release assembled from it.
+Exercises parsing and round-trip serialization against recorded fixture
+files from ``tests/fixtures/``.
 """
 
 import json
@@ -26,9 +22,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 FIXTURES = TESTS_DIR / "fixtures"
-# The records later builds added to the manifest: a package's own flags
-# (package-tuning D5) and the fortify headers' version
-# (hardening-baseline D3).
+# Optional manifest fields absent from older drill-base builds: package
+# compiler flags and the toolchain's fortify-headers version.
 LATER_RECORDS = (
     "package_cflags",
     "rust_opt_level",

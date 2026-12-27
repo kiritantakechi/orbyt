@@ -1,16 +1,12 @@
-# Where fw_printenv and fw_setenv find U-Boot's stored environment (board-model
-# D4): the copies the bootloader names on the kernel command line, on the boot
-# disk, which holds the root partition, and nowhere else, as a write to any other
-# place would not reach the bootloader (trial-boot-resilience D3). Set here on
-# every boot, after mount_root has put a kept configuration back, which a backup
-# made on another boot disk may be, and before the first boot script, so that
-# every boot script reads the environment (trial-guards D2). Where the bootloader
-# names no copies, or the boot disk is not found, there is no file, and the
-# environment cannot be read: upgrades and slot switches refuse. A subshell:
-# preinit's shell keeps none of its definitions or failures.
+# Generate /etc/fw_env.config on every boot from the redundant environment
+# offsets passed by U-Boot on /proc/cmdline and the active boot disk holding /.
+# Runs in preinit after mount_root restores any upgrade configuration archive
+# (which may originate from a different disk type) and before init scripts start.
+# When no environment ranges are advertised or the boot disk cannot be resolved,
+# /etc/fw_env.config is removed so upgrades and slot switches fail safely.
 
 orbyt_ab_environment() (
-	# shellcheck source=/dev/null # parts of base-files on the router
+	# shellcheck source=/dev/null # base-files on the router
 	. /lib/functions.sh
 	# shellcheck source=/dev/null
 	. /lib/upgrade/common.sh
@@ -23,13 +19,16 @@ for (let copy in environment() ?? []) print(copy.offset, ' ', copy.size, '\n');"
 		echo "<3>orbyt-ab: the boot disk, which holds the U-Boot environment, is not found" >/dev/kmsg
 	else
 		# shellcheck disable=SC2154 # export_partdevice sets orbyt_disk
-		orbyt_places=$(echo "${orbyt_copies}" | sed "s|^|/dev/${orbyt_disk} |")
-		orbyt_kept=$(cat /etc/fw_env.config 2>/dev/null)
-		# The disk is written only for a change.
-		[ "${orbyt_kept}" = "${orbyt_places}" ] || echo "${orbyt_places}" >/etc/fw_env.config
+		orbyt_places=$(printf '%s\n' "${orbyt_copies}" | sed "s|^|/dev/${orbyt_disk} |")
+		orbyt_kept=$(cat /etc/fw_env.config 2>/dev/null || true)
+		if [ "${orbyt_kept}" != "${orbyt_places}" ]; then
+			printf '%s\n' "${orbyt_places}" >/etc/fw_env.config.new &&
+				sync &&
+				mv /etc/fw_env.config.new /etc/fw_env.config
+		fi
 		exit 0
 	fi
-	rm -f /etc/fw_env.config
+	rm -f /etc/fw_env.config /etc/fw_env.config.new
 )
 
 boot_hook_add preinit_main orbyt_ab_environment

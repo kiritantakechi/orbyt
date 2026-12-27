@@ -1,0 +1,88 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Tue, 15 Dec 2026 00:30:00 +0800
+Subject: [PATCH] ksmbd-tools: apply Orbyt's SMB policy and share announcer
+
+Enforce SMB 3.0 minimum protocol and disable Bad User guest
+mapping in ksmbd.conf.template so shares are served only to
+authenticated LAN users over signed or encrypted SMB 3 sessions.
+
+Replace the wsdd2 dependency and procd mDNS record with an
+orbyt-discovery instance per configured SMB interface so shares
+are announced over WS-Discovery and mDNS strictly while served.
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Inappropriate [Orbyt's SMB policy and share announcer]
+---
+ net/ksmbd-tools/Makefile                  |  6 +-----
+ net/ksmbd-tools/files/ksmbd.conf.template |  3 ++-
+ net/ksmbd-tools/files/ksmbd.init          | 10 +++++++++-
+ 3 files changed, 12 insertions(+), 7 deletions(-)
+
+diff --git a/net/ksmbd-tools/Makefile b/net/ksmbd-tools/Makefile
+index 63c4b0f..432d297 100644
+--- a/net/ksmbd-tools/Makefile
++++ b/net/ksmbd-tools/Makefile
+@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=ksmbd-tools
+ PKG_VERSION:=3.5.7
+-PKG_RELEASE:=5
++PKG_RELEASE:=6
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+ PKG_SOURCE_URL:=https://github.com/cifsd-team/ksmbd-tools/releases/download/$(PKG_VERSION)
+@@ -44,10 +44,6 @@ define Package/ksmbd-server/description
+   This provides the basic fileserver service and is the minimum needed to serve 'guest only' file shares or use a existing user database file ksmbdpwd.db.
+ endef
+ 
+-define Package/ksmbd-server/config
+-  select PACKAGE_wsdd2
+-endef
+-
+ define Package/ksmbd-avahi-service
+   $(call Package/ksmbd-tools/Default)
+   TITLE+= (Avahi service)
+diff --git a/net/ksmbd-tools/files/ksmbd.conf.template b/net/ksmbd-tools/files/ksmbd.conf.template
+index 6bcdbfe..e02eab1 100644
+--- a/net/ksmbd-tools/files/ksmbd.conf.template
++++ b/net/ksmbd-tools/files/ksmbd.conf.template
+@@ -1,4 +1,5 @@
+ [global]
++	server min protocol = SMB3_00
+ 	netbios name = |NAME|
+ 	server string = |DESCRIPTION|
+ 	workgroup = |WORKGROUP|
+@@ -6,5 +7,5 @@
+ 	bind interfaces only = yes
+ 	ipc timeout = 20
+ 	deadtime = 15
+-	map to guest = Bad User
++	map to guest = never
+ 	server signing = auto
+diff --git a/net/ksmbd-tools/files/ksmbd.init b/net/ksmbd-tools/files/ksmbd.init
+index fdcf42c..de2fefd 100644
+--- a/net/ksmbd-tools/files/ksmbd.init
++++ b/net/ksmbd-tools/files/ksmbd.init
+@@ -241,12 +241,20 @@ start_service()
+ 	cp /etc/ksmbd/ksmbd.conf "$SERVED_CONF"
+ 
+ 	procd_open_instance
+-	procd_add_mdns "smb" "tcp" "445" "daemon=ksmbd"
+ 	procd_set_param command /usr/sbin/ksmbd.mountd --n
+ 	procd_set_param file /etc/ksmbd/ksmbd.conf
+ 	procd_set_param limits nofile=16384
+ 	procd_set_param respawn
+ 	procd_close_instance
++
++	# The shares' announcement to Windows and Apple devices, for as long as
++	# they are served: an instance of orbyt-discovery's on each interface.
++	if [ -f /lib/functions/orbyt-discovery.sh ]; then
++		. /lib/functions/orbyt-discovery.sh
++		for net in $SMBD_IFACE; do
++			orbyt_discovery_instance "$net"
++		done
++	fi
+ }
+ 
+ stop_service()

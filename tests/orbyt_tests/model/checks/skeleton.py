@@ -1,12 +1,12 @@
 """skeleton: every script has the same shape, and says what it is.
 
 A script opens with its name and purpose, its usage and the line that
-loads the shell library's core (r4s-build-foundation D12); it loads the
-modules beyond core on the next line, once; and one recipe of the
-justfile runs it, by its name. A library module opens with its name,
-purpose and usage. A comment that starts with a function's name
-introduces the function. An init script opens with its name and purpose,
-and sets what rpcd reads where rpcd reads it.
+loads the shell library's core; it loads the modules beyond core on the
+next line, once; and one recipe of the justfile runs it, by its name. A
+library module opens with its name, purpose and usage. A comment that
+starts with a function's name introduces the function. An init script
+opens with its name and purpose, and sets what rpcd reads where rpcd
+reads it.
 """
 
 import re
@@ -18,7 +18,7 @@ from orbyt_tests.model.repository import REPO_DIR, repository_files
 BODY = 'set -eu\n. "$(dirname -- "$0")/lib/core.sh"\n'
 RC_SHEBANG = "#!/bin/sh /etc/rc.common\n"
 RC_SETTING = re.compile(r"(START|STOP|USE_PROCD)=")
-RC_ORDERS = (["START", "USE_PROCD"], ["START", "STOP", "USE_PROCD"])
+RC_ORDERS = (("START", "USE_PROCD"), ("START", "STOP", "USE_PROCD"))
 # rpcd's list of services reads an init script's settings from its first
 # lines alone (rc.c), as many as this.
 RC_LINES = 11
@@ -70,14 +70,14 @@ def _init_script(name: str, text: str) -> list[str]:
     """Return what the init script ``name`` lacks of the shape."""
     found = []
     lines = text.splitlines()
-    if not lines[1].startswith(f"# {name}: "):
+    if not lines[1:2] or not lines[1].startswith(f"# {name}: "):
         found.append(f"line 2 must be '# {name}: <purpose>'")
     settings = [
         (str(match[1]), number)
         for number, line in enumerate(lines, start=1)
         if (match := RC_SETTING.match(line))
     ]
-    names = [setting for setting, _ in settings]
+    names = tuple(setting for setting, _ in settings)
     if names not in RC_ORDERS:
         found.append(
             f"sets {' '.join(names) or 'nothing'}, not START, STOP if it stops,"

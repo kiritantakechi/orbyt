@@ -1,17 +1,13 @@
 #!/bin/sh
 # test: run the system tests against the emulator.
 # Usage: scripts/test.sh <board> [profile] [pytest args]   (a built board; default profile dev)
-# emu-prepare turns the board's build outputs into the emulator's files and the
-# labgrid description of its machine (board-model D7); pytest then runs as root of
-# a private user namespace with its own network (r4s-build-foundation D14), so nothing on the
-# host changes and no real root is needed. What the tests take from the internet,
-# the tests' Python packages and the Rust daemons' crates, is fetched before:
-# inside, nothing reaches it. The emulator's files go to
-# $ORBYT_TESTDIR/emu and pytest's own, disks and signed builds among them, to
-# $ORBYT_TESTDIR/test/<board>, which each run empties first: /tmp may be memory,
-# and a run's files would stay there. $ORBYT_TESTDIR is off the work volume by
-# default, in the user's cache: a disk slow to flush stalls the emulator
-# (docs/dev-setup.md).
+# Prepares QEMU images and Labgrid configuration via emu-prepare, prefetches
+# locked Python and Cargo dependencies while network access is available, and
+# executes pytest inside an unprivileged user, mount, PID, and network namespace
+# so host networking remains untouched without requiring real root privileges.
+# Emulator assets live in $ORBYT_TESTDIR/emu and per-run disks in
+# $ORBYT_TESTDIR/test/<board> (defaulting to ~/.cache/orbyt/test off the work
+# volume; see docs/dev-setup.md).
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"

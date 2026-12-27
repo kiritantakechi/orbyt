@@ -1,12 +1,13 @@
-// ESLint for the LuCI apps and theme (static-checks D2): the rules of ESLint's
-// recommended set, which LuCI's own repository lints with, every one an error.
-// It imports nothing, so the ESLint of the quality devShell runs it as it is.
+// ESLint configuration for the LuCI apps and theme: ESLint's recommended rule
+// set, matching upstream LuCI, with every rule enforced as an error. Keep this
+// configuration self-contained with zero imports so the quality environment runs
+// it directly.
 
-// LuCI evaluates a view or class in strict mode, wrapped in a function whose
-// parameters are window, document, L and the classes its 'require <class>
-// [as <name>]' directives name (compileClass() in luci-base's luci.js). The
-// processor lints each file inside the same wrapper, as LuCI's
-// eslint-plugin-luci.mjs does (openwrt/luci fde109ce2468, Apache-2.0).
+// LuCI evaluates each view or class in strict mode inside a function wrapper
+// receiving window, document, L, and the modules declared by leading
+// 'require <class> [as <name>]' directives (compileClass() in luci-base's
+// luci.js). The processor below lints each file inside that exact wrapper,
+// matching upstream LuCI's eslint-plugin-luci.mjs.
 const requireDirective = /^require[ \t]+(\S+)(?:[ \t]+as[ \t]+([a-zA-Z_]\S*))?$/;
 const strictDirective = /^use[ \t]+strict$/;
 

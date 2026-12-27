@@ -32,12 +32,10 @@ FAKE_GH = "orbyt_tests.model.fake_gh"
 FAKE_ORAS = "orbyt_tests.model.fake_oras"
 
 
+# Tests populate branches, caches, runs and comparisons incrementally.
 @dataclass(slots=True)
 class Repository:
-    """A repository: its branches, runs, caches and releases.
-
-    Its default branch is main.
-    """
+    """Simulated GitHub repository state for ``fake_gh``."""
 
     branches: list[str] = field(default_factory=lambda: ["main"])
     # How each branch compares with main, as the compare API's status

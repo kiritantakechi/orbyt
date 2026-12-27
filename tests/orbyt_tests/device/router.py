@@ -1,8 +1,9 @@
-"""The emulated router under test (r4s-build-foundation D13).
+"""High-level control of the emulated OpenWrt router under test.
 
-``Router`` is its shell and what OpenWrt runs behind it: the system log,
-the web server, procd's services, uci, and the boots. ``reset`` returns
-the emulator to its post-boot snapshot.
+``Router`` extends ``Shell`` with OpenWrt system primitives: ``logread``
+queries, HTTP and ubus JSON-RPC calls, ``procd`` service inspection,
+transactional ``uci`` batches, reboots, upgrades, and VM snapshot
+restoration.
 """
 
 import json
@@ -30,60 +31,42 @@ if TYPE_CHECKING:
     from orbyt_tests.model.data import JSONObject
 
 READY_MARK = "- init complete -"
-# The kernel's last words before the machine restarts.
+# Final kernel console message emitted immediately before system reset.
 RESTART_MARK = "reboot: Restarting system"
-# Where the kernel names the boot, anew at every one.
+# Kernel boot UUID regenerated on every boot.
 BOOT_ID = "/proc/sys/kernel/random/boot_id"
-# preinit's offer of failsafe mode on the console, and its answer to the
-# key.
+# Preinit failsafe console prompt and entry confirmation banner.
 FAILSAFE_PROMPT = r"Press the \[f\] key and hit \[enter\] to enter failsafe mode"
 FAILSAFE_MARK = r"- failsafe -"
 FAILSAFE_TIMEOUT = 120.0
 CONSOLE_LINES = 60
-# What the endpoint answers a call its session may not make: the
-# JSON-RPC error of uhttpd's ubus plugin.
+# JSON-RPC error code returned by uhttpd-mod-ubus when access is denied.
 ACCESS_DENIED = -32002
 
 
 class Router(Shell):
-    """Run commands on the router and wait for it."""
+    """Execute commands and inspect OpenWrt services on the router."""
 
     def wait_ready(self, timeout: float = BOOT_TIMEOUT) -> None:
-        """Wait until SSH answers and procd has run every init script.
-
-        Then set the clock.
-        """
+        """Wait for SSH and ``procd`` init, then sync the clock."""
         deadline = time.monotonic() + timeout
         self.wait_ssh(timeout)
-        # procd logs through ulog, which writes to logd (not the kernel
-        # log) once logd runs, as it does long before init completes.
         self.wait_logged(READY_MARK, timeout=deadline - time.monotonic(), every=2)
         set_clock(self)
 
     def log(self, by: str, *, lines: int = 20) -> str:
-        """Return the system log's last ``lines`` lines of ``by``.
-
-        ``by`` is a pattern of logread's -e that a line matches, such as
-        its sender's name: what a failed wait shows of a service.
-        """
+        """Return the last ``lines`` syslog entries matching ``by``."""
         return self.run(f"logread -e {shlex.quote(by)} | tail -n {lines}")
 
     def has_logged(self, text: str, *, by: str | None = None) -> bool:
-        """Return whether the system log holds ``text`` since the boot.
-
-        ``by`` is a pattern of logread's -e that the line matches, such
-        as its sender's name.
-        """
+        """Return whether syslog holds literal ``text`` since boot."""
         log = "logread" if by is None else f"logread -e {shlex.quote(by)}"
         return self.returncode(f"{log} | grep -qF -- {shlex.quote(text)}") == 0
 
     def wait_logged(
         self, text: str, *, by: str | None = None, timeout: float, every: float = 1
     ) -> None:
-        """Wait until the system log holds ``text``.
-
-        ``by`` narrows the log as ``has_logged`` does.
-        """
+        """Wait until syslog contains literal ``text``."""
         until(
             lambda: self.has_logged(text, by=by),
             timeout=timeout,
@@ -95,20 +78,21 @@ class Router(Shell):
         self,
         path: str,
         *,
-        headers: dict[str, str] | None = None,
+        headers: Mapping[str, str] | None = None,
         data: bytes | None = None,
         timeout: float = 30,
     ) -> tuple[int, str]:
-        """GET ``path`` (POST ``data``) from the router's web server.
+        """Issue an HTTP GET (or POST ``data``) to ``path``.
 
-        Return the status and the body.
+        Return the HTTP status code and decoded response body.
         """
         request = urllib.request.Request(
-            f"http://{self.address}{path}", headers=headers or {}, data=data
+            f"http://{self.address}{path}",
+            headers={} if headers is None else dict(headers),
+            data=data,
         )
         try:
-            # Always http://<router address>; no other scheme is ever
-            # built.
+            # Targets http://<router address> inside the sandbox only.
             with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
                 return int(response.status), str(
                     response.read().decode(errors="replace")
@@ -260,12 +244,10 @@ class Router(Shell):
         self.wait_ready(deadline - time.monotonic())
 
     def _detached_notes(self) -> list[str]:
-        """Return what the harness can see of the last detached command.
+        """Collect diagnostics from the most recent detached command.
 
-        (failure-diagnostics D2)
-
-        The command, its output as the system it ran on still holds it,
-        and the console since; a part that cannot be had says so.
+        Includes the detached command line, any output captured in
+        ``DETACHED_LOG``, and serial console output since launch.
         """
         detached = self.detached
         if detached is None:
@@ -286,10 +268,7 @@ class Router(Shell):
         ]
 
     def reboot_into_failsafe(self) -> None:
-        """Reboot into failsafe mode and wait until SSH answers.
-
-        Failsafe mode is taken at the console's offer.
-        """
+        """Reboot into OpenWrt failsafe mode and wait for SSH."""
         console = self.emulator.console
         since = console.mark()
         self.detach("reboot")
@@ -299,19 +278,12 @@ class Router(Shell):
         self.wait_ssh()
 
     def start_upgrade(self, image: Path, *options: str) -> None:
-        """Copy ``image`` to the router and have sysupgrade write it.
-
-        sysupgrade runs with ``options``; the caller waits for what
-        comes of it.
-        """
+        """Upload ``image`` and detach ``sysupgrade`` on the router."""
         self.put(image, UPGRADE_IMAGE)
         self.detach(shlex.join(["sysupgrade", *options, UPGRADE_IMAGE]))
 
     def upgrade(self, image: Path, *options: str) -> None:
-        """Upgrade the router to ``image``; wait until it is back.
-
-        sysupgrade runs with ``options``.
-        """
+        """Upgrade to ``image`` and wait until reboot completes."""
         previous_boot = self.boot_id()
         self.start_upgrade(image, *options)
         self.wait_rebooted(previous_boot, timeout=UPGRADE_TIMEOUT)
@@ -319,13 +291,10 @@ class Router(Shell):
     def reboot(
         self, command: str = "reboot", *, while_off: Callable[[], object] | None = None
     ) -> None:
-        """Run ``command`` and wait until the router is back.
+        """Run rebooting ``command`` and wait until ready again.
 
-        ``command`` must end in a reboot.
-
-        ``while_off`` runs between the end of the old system and the
-        next boot: hardware changed then is changed with the power off,
-        after the old system has written out and unmounted everything.
+        If provided, ``while_off`` executes once the kernel logs its
+        restart banner after filesystems have unmounted.
         """
         previous_boot = self.boot_id()
         mark = self.emulator.console.mark()
@@ -339,7 +308,7 @@ class Router(Shell):
 
     @contextmanager
     def moved_to(self, address: str) -> Generator[None]:
-        """Reach the router at another LAN address inside the block."""
+        """Target the router at LAN ``address`` inside the block."""
         service = self.target.get_resource("NetworkService")
         original = self.address
         self.disconnect()
@@ -351,13 +320,11 @@ class Router(Shell):
             service.address = self.address = original
 
     def reset(self) -> None:
-        """Return to the state right after boot, at the time of now.
+        """Restore the post-boot snapshot, flush ARP, and set the clock.
 
-        That state is the emulator's snapshot.
-
-        The runner forgets the router's link-layer address: the router
-        at its snapshot may have another one than since (failsafe
-        mode's), and nothing on the link says so (snapshot-return D1).
+        Flushes the runner's neighbor cache entry because failsafe mode
+        or network changes during a test may have left a different MAC
+        address cached for ``self.address``.
         """
         self.disconnect()
         self.emulator.restore()

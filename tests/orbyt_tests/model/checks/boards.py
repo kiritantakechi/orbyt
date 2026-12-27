@@ -1,7 +1,7 @@
-"""board-schema: every board's description fits the schema.
+"""board-schema: validate every board description against the schema.
 
-The descriptions are ``boards/*.json``, the schema is
-``orbyt_tests.model.boards`` (board-model D1).
+The descriptions live under ``boards/*.json`` and validate against
+``orbyt_tests.model.boards``.
 """
 
 from typing import TYPE_CHECKING

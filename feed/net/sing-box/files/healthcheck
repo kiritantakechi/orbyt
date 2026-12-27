@@ -1,13 +1,17 @@
 #!/bin/sh
-# sing-box's check for orbyt-healthcheck (sing-box-backend D3): while sing-box
-# is the proxy's backend and starts at boot, it runs, and its TUN and table are
-# in place. Otherwise, as the image ships it, there is nothing to check.
+# Health check for sing-box: when sing-box is the active enabled proxy backend,
+# verify that /usr/bin/sing-box is running and its TUN and nftables table exist.
+set -eu
+
 # shellcheck source=feed/utils/orbyt-daemons/files/orbyt-proxy/lib/functions/orbyt-proxy.sh
 . /lib/functions/orbyt-proxy.sh
 # shellcheck source=feed/net/sing-box/files/sing-box.sh
 . /lib/functions/sing-box.sh
+
 backend=$(orbyt_proxy_backend)
-[ "${backend}" = sing-box ] && orbyt_proxy_enabled || exit 0
-# By its file: by its name, pidof also finds the jail procd runs it in.
+[ "${backend}" = sing-box ] || exit 0
+# shellcheck disable=SC2310 # predicate status decides whether the proxy is enabled
+orbyt_proxy_enabled || exit 0
+# Match by executable path so pidof does not match procd's ujail supervisor.
 pidof /usr/bin/sing-box >/dev/null || exit 1
 sing_box_holds

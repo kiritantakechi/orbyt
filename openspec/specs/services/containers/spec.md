@@ -1,135 +1,135 @@
 # services/containers Specification
 
 ## Purpose
-Defines where the container runtime stores data, how networking and firewalling are divided, how container traffic relates to the transparent proxy, and how declaratively defined app containers start automatically on boot.
+Define rootless/podman application container hosting on the external data disk: `containers`-subvolume storage isolation, unified `fw4`/`einat` firewall and NAT integration, transparent-proxy routing, declarative boot-time Pod reconciliation, LAN/VPN reachability, and read-only LuCI management.
 
 ## Requirements
 
 ### Requirement: Containers stored on the data disk
-Container images and container data SHALL all be stored on the data disk's `containers` subvolume. The boot disk MUST NOT hold any container image layers or container data.
+All container image layers, volumes, and persistent runtime state SHALL reside exclusively on the data disk's `containers` subvolume; zero container layers or container data MUST ever be written to the internal boot disk.
 
 #### Scenario: Pull an image
-- **WHEN** a container image is pulled
-- **THEN** the image layers are written to `containers`, and usage of the overlay partition does not increase
+- **WHEN** Podman pulls a container image on the router
+- **THEN** image layers are stored under the `containers` subvolume and root `/overlay` disk usage does not grow
 
 ### Requirement: Runtime commands that start at the same time
-Container runtime commands that start at the same time SHALL all accept the storage configuration that the runtime recorded on `containers`, however their start interleaves with the creation of the runtime's working directories. Once they have ended, nothing they mounted SHALL stay mounted under `containers`, however their work interleaves with one another's.
+Concurrent Podman CLI invocations—including simultaneous startups right after boot before volatile `/tmp`/`/run` runtime directories exist—SHALL all initialize and agree on the persistent storage configuration recorded on `containers`, and SHALL leave zero lingering sub-mounts under `containers` once all commands exit regardless of execution interleaving.
 
 #### Scenario: Runtime commands at the same time
-- **WHEN** several container runtime commands start at once, repeatedly, each time with the runtime's working directories in RAM not yet created, as after a boot
-- **THEN** every command succeeds, none reports a mismatch with the recorded storage configuration, and nothing stays mounted under `containers` once they have all ended
+- **WHEN** multiple `podman` commands launch simultaneously across repeated runs starting with uninitialized volatile RAM runtime directories
+- **THEN** every invocation succeeds without storage-config mismatch errors and zero residual mounts remain beneath `containers` afterward
 
 ### Requirement: Single firewall and single NAT
-The container runtime MUST NOT install its own firewall or NAT rules. The container bridge SHALL belong to a dedicated zone in fw4, and outbound address translation for containers SHALL be done by einat, as for the LAN (falling back to masquerade when einat is unavailable). Exposing a container port externally SHALL be done with fw4 port forward rules.
+Podman MUST NOT install standalone `nftables`/`iptables` firewall or NAT tables. Instead, `podman0` SHALL belong to a dedicated `fw4` firewall zone, outbound IPv4 container traffic SHALL undergo `einat` full-cone NAT alongside LAN traffic (falling back to `fw4` masquerade when `einat` is inactive), and inbound WAN port forwards SHALL be configured strictly through `fw4`.
 
 #### Scenario: Check the ruleset
-- **WHEN** a bridged container is run and the nftables ruleset is inspected
-- **THEN** it contains no tables created by the container runtime, only rules from fw4 and the datapath components
+- **WHEN** a bridged container is running and `nft list ruleset` is inspected
+- **THEN** zero Podman/netavark firewall tables exist—only `fw4` and Orbyt datapath tables appear
 
 #### Scenario: Container reaches the internet
-- **WHEN** a bridged container accesses the internet
-- **THEN** the access succeeds, and the source address seen externally is the router's WAN address
+- **WHEN** a bridged container opens an outbound internet connection
+- **THEN** the connection succeeds and the remote server observes the router's WAN IP address
 
 #### Scenario: Expose a container port
-- **WHEN** a WAN port forward to a container is configured in fw4, with a port outside einat's port range
-- **THEN** the container port is reachable from outside
+- **WHEN** an `fw4` WAN port-forward rule (outside `einat`'s NAT port pool) targets a running container's IP and port
+- **THEN** external hosts on WAN reach the exposed container service
 
 ### Requirement: Containers behind the transparent proxy
-Traffic on the container bridge SHALL be split by the proxy according to the rules, the same as LAN traffic, whichever backend runs it. The proxy SHALL leave the containers' network namespaces where podman registered them.
+Traffic traversing `podman0` SHALL be split by transparent-proxy routing rules identically to LAN traffic under either proxy backend, while proxy startups and restarts MUST leave Podman's registered container network-namespace mounts undisturbed.
 
 #### Scenario: Container reaches a proxied target
-- **WHEN** a container accesses a target that the rules send through the proxy
-- **THEN** the traffic leaves through the proxy node
+- **WHEN** a running container connects to an external address matched by a proxy rule
+- **THEN** the flow egresses through the configured upstream proxy node
 
 #### Scenario: The proxy restarts beside the Pods
-- **WHEN** the proxy restarts while the Pods run, with a Pod's network namespace registered before the proxy started or while it ran
-- **THEN** the namespace stays where podman registered it
+- **WHEN** the active proxy backend restarts while Pods (started either before or during proxy execution) are running
+- **THEN** Podman's registered netns bind mounts remain intact
 
 ### Requirement: Containers declared on the data disk and started on boot
-App containers SHALL be defined by declaration files stored on the data disk. After the data disk is mounted, the system SHALL start the corresponding containers automatically from these declaration files, with consistent results on repeated runs (no rebuild when the declaration is unchanged). A declaration whose container cannot be started MUST NOT keep the others from starting; the start SHALL report each that failed, and try it again while the disk stays mounted.
+Application Pods SHALL be defined by declarative YAML manifests stored on the data disk. Once the data disk mounts, the reconciliation service SHALL start declared Pods idempotently (skipping rebuilds when declarations are unchanged). Any Pod failing to start (such as an unreachable image pull) MUST NOT block sibling Pods; the service SHALL report failed declarations and continue retrying them in the background while the disk stays mounted.
 
 #### Scenario: Start on boot
-- **WHEN** the data disk holds a declaration file for an app container (for example, qBittorrent) and the system reboots
-- **THEN** the container runs automatically once the data disk is mounted
+- **WHEN** the data disk holds a valid Pod declaration (such as qBittorrent) across a router reboot
+- **THEN** the Pod starts automatically once the data disk mounts
 
 #### Scenario: Declaration unchanged
-- **WHEN** the declaration file is unchanged and the startup flow is triggered again
-- **THEN** the running container is not rebuilt
+- **WHEN** Pod reconciliation is re-triggered without modifying an active Pod's declaration file
+- **THEN** the running Pod continues uninterrupted without recreation
 
 #### Scenario: A declaration that cannot start
-- **WHEN** the data disk holds two declarations, and the one that comes first by name names an image that cannot be had, and the startup flow runs
-- **THEN** the other container runs, and the startup flow fails, naming the declaration that did not start
+- **WHEN** two Pod declarations exist and the lexically first declaration references an unavailable container image
+- **THEN** the second Pod still starts cleanly while the reconciliation command exits nonzero naming the failed first declaration
 
 #### Scenario: An image that comes later
-- **WHEN** the image of a declaration cannot be had as the data disk is mounted, and can be later
-- **THEN** its container runs without anyone's doing, and those that ran are left alone
+- **WHEN** a Pod's container image is temporarily unreachable at mount time and becomes reachable later
+- **THEN** background retry pulls the image and starts that Pod automatically without disturbing already-running Pods
 
 ### Requirement: A Pod replaced once its images are there
-A Pod whose declaration changed SHALL run on until the images of the new one are on the data disk, and stay when one cannot be had. A Pod that could not be made whole SHALL be made anew at the next run, never taken for the one its declaration describes. A Pod whose declaration is gone SHALL be removed.
+When a running Pod's declaration changes, the existing Pod SHALL continue running until every image required by the updated declaration is pulled onto the data disk—keeping the old Pod running if any pull fails. Partially created Pods from failed plays SHALL be torn down and recreated cleanly on the next reconciliation rather than mistaken for healthy deployments, and Pods whose declarations are deleted SHALL be stopped and removed.
 
 #### Scenario: A Pod pushed beside a running one
-- **WHEN** a push brings the declaration of a second Pod, and then one that takes it away
-- **THEN** the second Pod runs after the first push and is gone after the second, and the first Pod's container ran through both
+- **WHEN** `config-push` deploys a second Pod declaration and a later push removes that second declaration
+- **THEN** the second Pod starts on the first push and is removed on the second push while the first Pod runs uninterrupted throughout
 
 #### Scenario: A new image that cannot be had
-- **WHEN** a running Pod's declaration changes to an image that cannot be had
-- **THEN** the Pod runs on as it was, and the run fails naming it
+- **WHEN** a running Pod's declaration updates to reference an unavailable container image
+- **THEN** the existing Pod continues running on its prior image while reconciliation reports failure naming the Pod
 
 #### Scenario: A Pod half made
-- **WHEN** a Pod's new declaration has its images and still cannot be played, and the earlier declaration comes back
-- **THEN** the Pod is made anew of the earlier one
+- **WHEN** an updated Pod declaration pulls its images, fails mid-creation during `kube play`, and is then reverted to its prior working declaration
+- **THEN** reconciliation tears down the incomplete Pod and recreates the working Pod cleanly
 
 ### Requirement: A container restarted after the service that started it ended
-A container SHALL stop and start again, its network's DNS answering it, also after the service that started it on podman's network has ended.
+Individual containers and Pods SHALL stop and start cleanly—retaining working internal container-bridge DNS resolution—even after the boot/mount reconciliation job that originally launched them has exited.
 
 #### Scenario: The Pods' service ended
-- **WHEN** the service that starts the Pods has started them and ended, and the app container is then stopped and started again
-- **THEN** both succeed, and the network's DNS answers the app container
+- **WHEN** the Pod startup service finishes launching Pods and exits, and an application container is subsequently stopped and started manually
+- **THEN** both stop and start succeed and internal container DNS continues answering queries from the restarted container
 
 ### Requirement: Containers stopped with their service
-Stopping the service that starts the containers SHALL leave none of them running, one it was starting included, and none that a later start fails on.
+Stopping the container management service SHALL terminate all running and mid-startup containers completely, leaving clean runtime state so a subsequent service start launches every declared Pod without errors.
 
 #### Scenario: Stopped as it starts the containers
-- **WHEN** the service that starts the containers is stopped while the startup flow runs, and started again later
-- **THEN** no container runs after the stop, and all run after the start
+- **WHEN** the container service is stopped mid-reconciliation while Pods are still starting, and is started again afterward
+- **THEN** zero containers remain running after `stop`, and all declared Pods start cleanly on the subsequent `start`
 
 ### Requirement: App containers stay out of the firmware
-Apps such as qBittorrent SHALL run as containers, and the firmware image MUST NOT include their native packages.
+User applications such as qBittorrent SHALL run exclusively as data-disk containers; shipped firmware images MUST NOT bundle their native OpenWrt packages or heavy GUI/runtime libraries.
 
 #### Scenario: Check the image
-- **WHEN** the packages in the firmware image are listed
-- **THEN** the list contains no qBittorrent, Qt, or libtorrent
+- **WHEN** packages installed in the built rootfs image are listed
+- **THEN** `qbittorrent`, Qt libraries, and `libtorrent` are all absent
 
 ### Requirement: The Pods in the web interface
-The web interface SHALL show each declared Pod, whether it runs, its containers with their images and states, and its address. It SHALL start, stop and restart a Pod, show its containers' recent logs, and play the declarations again as their mount does. It SHALL show a Pod's declaration and MUST NOT change it: the declarations are the configuration push's.
+LuCI's Pods page SHALL list every declared Pod with its running state, bridge IP address, and member containers (images and states), allowing administrators to start, stop, restart, inspect recent container logs, re-run declarative reconciliation, and view each Pod's YAML declaration read-only (mutations occur strictly via `config-push`).
 
 #### Scenario: The containers' page
-- **WHEN** a logged-in administrator opens the containers' page while a declared Pod runs
-- **THEN** it shows the Pod running, with its containers, their images and states, and its address
+- **WHEN** an authenticated administrator opens the LuCI Pods page while a declared Pod is running
+- **THEN** the page displays the running Pod, its IP address, and each member container's image and status
 
 #### Scenario: A Pod stopped and started from the page
-- **WHEN** the administrator stops a running Pod from the page, then starts it
-- **THEN** its containers stop, then run again
+- **WHEN** an administrator stops a running Pod from LuCI and subsequently starts it again
+- **THEN** the Pod's containers stop completely and then start back up
 
 #### Scenario: A Pod's logs and declaration
-- **WHEN** the administrator opens a Pod's logs and its declaration from the page
-- **THEN** the page shows its containers' recent output and the declaration as the data disk holds it, and offers no way to change it
+- **WHEN** an administrator views a Pod's logs and YAML declaration in LuCI
+- **THEN** recent container output and the exact on-disk YAML declaration render read-only with no edit/save controls
 
 #### Scenario: A Pod restarted from the page
-- **WHEN** the administrator restarts a running Pod from the page
-- **THEN** its containers are started anew, and the Pod runs and serves again
+- **WHEN** an administrator clicks restart on a running Pod in LuCI
+- **THEN** the Pod's containers restart onto fresh instances and resume serving traffic
 
 #### Scenario: The declarations played again from the page
-- **WHEN** a declared Pod was stopped outside the page, and the administrator plays the declarations again from the page
-- **THEN** the Pod runs and serves again, as at the data disk's mount
+- **WHEN** a declared Pod was stopped via CLI and an administrator triggers declarative reconciliation from LuCI
+- **THEN** the stopped Pod starts and resumes serving identically to data-disk mount reconciliation
 
 ### Requirement: Reached from the LAN and the VPNs
-A container SHALL be reachable at its address on the container network from the LAN, from WireGuard devices and from tailnet devices (through a subnet route for that network that the router advertises; the router as their exit node keeps its own networks from them), as a LAN host is. Containers MUST NOT open connections to the LAN.
+Containers on `podman0` SHALL be reachable at their container-network IPs from LAN hosts, WireGuard peers, and Tailscale peers (via an advertised `podman0` subnet route, while exit-node clients remain isolated from private router subnets), whereas containers MUST NOT be permitted to initiate outbound connections into the LAN zone.
 
 #### Scenario: WireGuard device reaches a container
-- **WHEN** a WireGuard device routes a container's address through its tunnel and opens it
-- **THEN** the container answers
+- **WHEN** a remote WireGuard peer routes the container subnet across `wg0` and connects to a running container's IP
+- **THEN** the container accepts and answers the connection
 
 #### Scenario: Tailnet device reaches a container
-- **WHEN** a tailnet device takes the container network's subnet route through this router and opens a container's address
-- **THEN** the container answers
+- **WHEN** a remote tailnet peer accepts the router's advertised container-subnet route and connects to a running container's IP
+- **THEN** the container accepts and answers the connection

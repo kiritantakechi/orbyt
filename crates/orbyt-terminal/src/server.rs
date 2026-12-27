@@ -1,9 +1,8 @@
-//! The `orbyt.terminal` object: it opens terminals for callers, passes
-//! their calls on, and removes each terminal's object when it ends.
+//! `orbyt.terminal` `ubus` object dispatcher and terminal session registry.
 //!
-//! uhttpd checks every call against the caller's LuCI session and adds the
-//! session's id as `ubus_rpc_session`; a terminal answers only the session
-//! that opened it.
+//! `uhttpd-mod-ubus` validates each RPC call against the caller's LuCI ACLs and
+//! injects `ubus_rpc_session`; every terminal session accepts calls only from
+//! the LuCI session that opened it.
 
 mod methods;
 mod terminals;
@@ -25,45 +24,45 @@ use crate::{
     ubus::{self, Bus, BusError, FormatError, Incoming, Invocation, Status, Table, Value},
 };
 
-/// The object callers call, and the prefix of each terminal's object.
+/// Root `ubus` object name and prefix for per-session objects.
 pub(crate) const OBJECT: &str = "orbyt.terminal";
 
-/// How many terminals run at once.
+/// Maximum concurrent terminal sessions permitted at once.
 const MAX_TERMINALS: usize = 8;
 
-/// How long the terminals have to end once the daemon is asked to stop.
+/// Grace period allowed for open terminals to terminate on daemon shutdown.
 const STOP_LIMIT: Duration = Duration::from_secs(5);
 
-/// How many ended sessions wait to be forgotten.
+/// Channel capacity for session completion notifications.
 const ENDED_CAPACITY: usize = MAX_TERMINALS;
 
-/// What the daemon serves.
+/// Daemon runtime configuration.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Config {
-    /// ubusd's socket.
+    /// Path to `ubusd`'s Unix domain socket.
     pub(crate) socket: PathBuf,
-    /// The command each terminal starts.
+    /// Command and arguments executed in each newly opened PTY.
     pub(crate) command: Vec<OsString>,
 }
 
-/// Why the daemon stopped serving.
+/// Fatal failure terminating `orbyt-terminal`.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum ServeError {
-    /// The connection to ubusd failed.
+    /// Connection to `ubusd` failed or closed.
     #[error("lost ubusd")]
     Bus(#[from] BusError),
-    /// The stop signals cannot be caught.
+    /// Signal handlers could not be installed.
     #[error("cannot catch the stop signals")]
     Signal(#[source] io::Error),
 }
 
-/// Serves [`OBJECT`] on ubusd until SIGTERM or SIGINT, then ends every
-/// terminal.
+/// Registers [`OBJECT`] on `ubusd` and serves terminal sessions until `SIGTERM`
+/// or `SIGINT`, closing all active sessions before returning.
 ///
 /// # Errors
 ///
-/// When ubusd cannot be reached or refuses the object, or the connection
-/// fails while serving.
+/// Returns [`ServeError`] if connecting to `ubusd`, registering [`OBJECT`],
+/// installing signal handlers, or serving messages fails.
 pub(crate) async fn serve(config: &Config) -> Result<(), ServeError> {
     let stop = pin!(Stop::requested().fuse());
     let mut bus = Bus::connect(&config.socket).await?;
@@ -84,7 +83,7 @@ pub(crate) async fn serve(config: &Config) -> Result<(), ServeError> {
     outcome
 }
 
-/// A terminal whose object ubusd is adding.
+/// Pending `open` call awaiting `ADD_OBJECT` confirmation from `ubusd`.
 #[derive(Debug)]
 struct Opening {
     id: String,
@@ -94,7 +93,7 @@ struct Opening {
     object: Option<u32>,
 }
 
-/// What woke the server.
+/// Event waking the main `Server` loop.
 #[derive(Debug)]
 enum Event {
     Stop(io::Result<()>),
@@ -108,7 +107,7 @@ struct Server<'a> {
     object: u32,
     command: &'a [OsString],
     terminals: Terminals,
-    /// The terminals being opened, by the sequence number of their request.
+    /// In-flight `ADD_OBJECT` requests keyed by `ubus` sequence number.
     opening: HashMap<u16, Opening>,
     ended_sender: mpsc::Sender<Ended>,
     ended: mpsc::Receiver<Ended>,
@@ -155,7 +154,7 @@ impl Server<'_> {
             },
             Incoming::Subscribers { object, active } => {
                 if let Some(terminal) = self.terminals.by_object_mut(object) {
-                    // A session that is ending takes no more commands.
+                    // Ignore send errors when the session task is already exiting.
                     let _ending = terminal
                         .handle
                         .commands
@@ -180,7 +179,7 @@ impl Server<'_> {
             Ok(args) => args,
             Err(error) => {
                 log::debug!(
-                    "cannot read the arguments of a call of {:?}: {error}",
+                    "cannot decode arguments for call {:?}: {error}",
                     call.method
                 );
                 return self.reply(&call, None, Status::InvalidArgument).await;
@@ -190,6 +189,15 @@ impl Server<'_> {
             "open" => self.open(call, &args).await,
             "input" | "resize" | "ack" | "close" => self.forward(call, &args).await,
             _ => self.reply(&call, None, Status::MethodNotFound).await,
+        }
+    }
+
+    fn next_open_seq(&mut self) -> u16 {
+        loop {
+            let seq = self.bus.next_seq();
+            if !self.opening.contains_key(&seq) {
+                return seq;
+            }
         }
     }
 
@@ -203,11 +211,11 @@ impl Server<'_> {
         let id = match random_id() {
             Ok(id) => id,
             Err(error) => {
-                log::warn!("cannot name a terminal: {error}");
+                log::warn!("cannot generate terminal ID: {error}");
                 return self.reply(&call, None, Status::UnknownError).await;
             }
         };
-        let seq = self.bus.next_seq();
+        let seq = self.next_open_seq();
         let request =
             ubus::add_object(seq, &format!("{OBJECT}.{id}"), &[]).map_err(BusError::Encode)?;
         self.bus.send(request).await?;
@@ -234,7 +242,7 @@ impl Server<'_> {
             object,
         } = opening;
         let Some(object) = object.filter(|_| status == 0) else {
-            log::warn!("ubusd refused terminal {id}'s object (status {status})");
+            log::warn!("ubusd refused object for terminal {id} (status {status})");
             return self.reply(&call, None, Status::UnknownError).await;
         };
         match session::start(
@@ -252,7 +260,7 @@ impl Server<'_> {
                 self.reply(&call, Some(&data), Status::Ok).await
             }
             Err(error) => {
-                log::warn!("cannot start a terminal: {error}");
+                log::warn!("cannot start terminal session: {error}");
                 self.remove_object(object).await?;
                 self.reply(&call, None, Status::UnknownError).await
             }
@@ -268,7 +276,8 @@ impl Server<'_> {
             Ok(command) => command,
             Err((call, status)) => return self.reply(&call, None, status).await,
         };
-        // The session answers an input itself, once it is written.
+        // `Command::Input` carries `call` into the session task so the RPC
+        // reply is sent only after the bytes reach the PTY master.
         match (deliver(&mut commands, command).await, call) {
             (Ok(()), Some(call)) => self.reply(&call, None, Status::Ok).await,
             (Err(Command::Input { call, .. }), _) | (Err(_), Some(call)) => {
@@ -312,15 +321,15 @@ impl Server<'_> {
         self.bus.outbox().reply(call, data, status).await
     }
 
-    /// Closes every terminal and waits, for a while, for them to end; ubusd
-    /// removes the objects with the connection.
+    /// Requests graceful closure of every active session within [`STOP_LIMIT`];
+    /// `ubusd` removes registered objects automatically when the connection closes.
     async fn stop(&mut self) {
-        for terminal in self.terminals.values_mut() {
-            let _ending = terminal.handle.commands.send(Command::Close).await;
-        }
         let terminals = &mut self.terminals;
         let ended = &mut self.ended;
-        let all_ended = async {
+        let shutdown = async {
+            for terminal in terminals.values_mut() {
+                let _ending = terminal.handle.commands.send(Command::Close).await;
+            }
             while !terminals.is_empty() {
                 let Some(ended) = ended.next().await else {
                     return;
@@ -328,14 +337,15 @@ impl Server<'_> {
                 terminals.forget(ended.object).await;
             }
         };
-        if timeout(STOP_LIMIT, all_ended).await.is_err() {
+        if timeout(STOP_LIMIT, shutdown).await.is_err() {
             log::warn!("{} terminals did not end in time", self.terminals.len());
+            self.terminals.cancel_all().await;
         }
     }
 }
 
-/// Queues `command` for a session, waiting while its queue is full, or gives
-/// it back when the session has ended.
+/// Enqueues `command` onto `commands` with backpressure, returning `Err(command)`
+/// if the session receiver has already closed.
 async fn deliver(commands: &mut mpsc::Sender<Command>, command: Command) -> Result<(), Command> {
     if future::poll_fn(|context| commands.poll_ready(context))
         .await
@@ -348,7 +358,7 @@ async fn deliver(commands: &mut mpsc::Sender<Command>, command: Command) -> Resu
         .map_err(mpsc::TrySendError::into_inner)
 }
 
-/// 128 random bits in hexadecimal: a terminal's id, which names its object.
+/// Generates a 128-bit lowercase hexadecimal session identifier.
 fn random_id() -> io::Result<String> {
     Random::bytes::<16>().map(|bytes| format!("{:032x}", u128::from_be_bytes(bytes)))
 }

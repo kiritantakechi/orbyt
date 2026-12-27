@@ -1,7 +1,6 @@
-# luci-app-einat: einat's page in the web interface (luci-apps D1): its state
-# on the WAN device, read by an rpcd backend, and its uci configuration in
-# LuCI's form. Builds on LuCI's luci.mk from the luci feed, as LuCI's own apps
-# do.
+# luci-app-einat: web interface page for einat full-cone NAT: live WAN
+# interface and tcx attachment status served by an rpcd backend alongside
+# einat's UCI configuration form.
 
 include $(TOPDIR)/rules.mk
 

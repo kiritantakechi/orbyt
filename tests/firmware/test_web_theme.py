@@ -73,8 +73,8 @@ MODES = """() => [
     document.documentElement.dataset.darkmode,
     getComputedStyle(document.documentElement).colorScheme,
 ]"""
-DARK = ["true", "dark"]
-LIGHT = ["false", "light"]
+DARK = ("true", "dark")
+LIGHT = ("false", "light")
 # The overview's cards, its sections that show, each as [top, bottom,
 # left, right] in whole pixels, after the page's own box. They are drawn
 # at once, so the storage's meters stand for all.
@@ -272,7 +272,7 @@ def test_a_browser_that_prefers_dark_gets_dark_pages(browser: Session) -> None:
     for window, modes in ((DESKTOP, LIGHT), (PHONE, DARK)):
         with browser.window(window) as page:
             _open(browser, page, OVERVIEW)
-            assert page.evaluate(MODES) == modes, window
+            assert tuple(page.evaluate(MODES)) == modes, window
 
 
 @spec(CAPABILITY, "Light and dark", "Dark pinned in a light browser")
@@ -280,10 +280,10 @@ def test_dark_pinned_in_a_light_browser_stays(browser: Session) -> None:
     with browser.window(DESKTOP) as page:
         _open(browser, page, OVERVIEW)
         page.click("#theme-switch [data-choice=dark]")
-        assert page.evaluate(MODES) == DARK
+        assert tuple(page.evaluate(MODES)) == DARK
     with browser.window(DESKTOP) as page:
         _open(browser, page, SLOTS)
-        assert page.evaluate(MODES) == DARK
+        assert tuple(page.evaluate(MODES)) == DARK
 
 
 @spec(CAPABILITY, "The overview in rows of cards", "Cards side by side")

@@ -36,18 +36,18 @@ pub(super) fn hysteria2(uri: &Uri<'_>) -> Result<Object, Unsupported> {
 /// Hysteria, whose link names both bandwidths.
 pub(super) fn hysteria(uri: &Uri<'_>) -> Result<Object, Unsupported> {
     one_of("Hysteria over", &["udp"], uri.query("protocol"))?;
+    one_of("Hysteria obfs", &["xplus"], uri.query("obfs"))?;
     let mbps = |name: &str| {
         uri.query(name)
             .and_then(|mbps| mbps.parse::<u32>().ok())
             .filter(|&mbps| mbps > 0)
             .ok_or(Unsupported::Malformed("no upmbps and downmbps"))
     };
-    let is_obfuscated = uri.query("obfs").is_none_or(|obfs| obfs == "xplus");
     Ok(server("hysteria", uri)?
         .with("up_mbps", mbps("upmbps")?)
         .with("down_mbps", mbps("downmbps")?)
         .with("auth_str", uri.query("auth"))
-        .with("obfs", uri.query("obfsParam").filter(|_| is_obfuscated))
+        .with("obfs", uri.query("obfsParam"))
         .with("tls", tls(uri, &["peer", "sni"])?))
 }
 
@@ -148,6 +148,15 @@ mod tests {
                 "up_mbps": 50, "down_mbps": 100, "auth_str": "a", "obfs": "o",
                 "tls": { "enabled": true, "server_name": "s.example" },
             })
+        );
+        let unknown_obfs = super::super::outbound(
+            "hysteria://h.example:443?upmbps=50&downmbps=100&obfs=salamander&obfsParam=o",
+        );
+        assert_eq!(
+            unknown_obfs,
+            Err(super::Unsupported::Lacking(
+                "Hysteria obfs salamander".to_owned()
+            ))
         );
     }
 }

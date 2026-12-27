@@ -1,35 +1,24 @@
 #!/bin/sh
-# release-assemble: assemble every board's signed build into one release (r4s-release-pipeline D3, board-model D10).
+# release-assemble: assemble every board's signed build into one release.
 # Usage: scripts/release-assemble.sh <signed> <release> [--boards <id>,...] [--lock <file>]
-# <signed> holds each board's signed build, release-sign's output, in a directory
-# named after the board: every board of boards/, or exactly those --boards names,
-# so that no board's devices are left without their set. <release> receives the
-# release: each board's factory and upgrade images, which carry its device's
-# name; its package repository as apk lays it out (the feeds and the target's
-# kmods) and its manifest.json with the signature, named after its device
-# (<device>-repo.tar, <device>-manifest.json, <device>-manifest.json.sig);
-# SHA256SUMS of all these; and release.json: the tag, whether it is a candidate,
-# the notes, the boards and the assets. The images are links to the signed
-# builds' where the file system allows. What the release is, its manifests say,
-# as they were signed (release-chain-hardening D5): a candidate is a
-# pre-release, and the tag is r<date>-<openwrt>-<sequence>, the date being that
-# of the commit built: what the tag says comes from the builds alone, so that a
-# release assembled again keeps its tag (failure-paths D20). Nothing is assembled
-# unless every image and index of a board matches its manifest, and every board
-# was built from the same sources (upstream.lock, patches, upstream commit and
-# this repository's commit) and signed as the same release, so a release never
-# mixes builds; the notes name the lock the builds were made from, which the
-# checkout's (or --lock's) must be. release-publish then publishes it.
+# Combines per-board signed builds (<signed>/<board>) into a single release
+# directory <release> covering every board in boards/ (or those named by
+# --boards). Stages each board's factory and sysupgrade images, apk repository
+# tarball (<device>-repo.tar), signed manifest (<device>-manifest.json and
+# .sig), SHA256SUMS, and release.json (tag r<date>-<openwrt>-<sequence>,
+# prerelease flag, release notes, boards, and asset list). Verifies every image
+# and package index against its manifest and confirms all boards share identical
+# source provenance, lockfile, and signed release metadata before assembling.
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
 use boards manifest upstream
 
-# place <file> <directory>: put <file> into <directory> as a link, or as a copy
-# on another file system; a release is assembled once and never changed.
-place() {
+# place <file> <directory>: hard-link <file> into <directory>, falling back to
+# a copy across filesystems.
+place() (
 	ln "$1" "$2/" 2>/dev/null || cp "$1" "$2/"
-}
+)
 
 [ "$#" -ge 2 ] || usage
 signed=$1
@@ -48,7 +37,13 @@ done
 [ -f "${LOCK_FILE}" ] || die "no lock file ${LOCK_FILE}"
 [ ! -e "${release}" ] || die "${release} exists already"
 
-scratch_dir orbyt-release
+complete=0
+# clean_incomplete: remove partially assembled release directory on failure.
+clean_incomplete() {
+	[ "${complete}" -eq 0 ] || return 0
+	rm -rf -- "${release}"
+}
+scratch_dir orbyt-release clean_incomplete
 
 # Each board's build is one build: every image and package index is the one its
 # manifest lists.
@@ -59,7 +54,9 @@ for build in "${signed}"/*/; do
 	board=${build##*/}
 	device=$(board_field "${board}" .device)
 	manifest="${build}/manifest.json"
-	[ -f "${manifest}" ] && [ -f "${manifest}.sig" ] || die "${build} is not signed (no manifest.json.sig)"
+	if [ ! -f "${manifest}" ] || [ ! -f "${manifest}.sig" ]; then
+		die "${build} is not signed (no manifest.json.sig)"
+	fi
 	named=$(jq -r '"\(.board) \(.device)"' "${manifest}")
 	[ "${named}" = "${board} ${device}" ] ||
 		die "${build} holds the build of ${named}, not of ${board} ${device}"
@@ -126,9 +123,9 @@ write_checksums "${release}"
 notes="${scratch}/notes.md"
 patches_sha256=$(jq -r .patches_sha256 "${built}")
 kernel=$(jq -r .kernel_version "${built}")
-# Every source the lock pins, in its order.
+lock_list=$(lock_names)
 sources=$(
-	lock_names | while read -r name; do
+	printf '%s\n' "${lock_list}" | while read -r name; do
 		sha=$(lock_field "${name}" sha)
 		printf -- "- %s \`%s\`\n" "${name}" "${sha}"
 	done
@@ -142,10 +139,12 @@ Patch queue: \`${patches_sha256}\` (sha256 of patches/)
 Kernel: \`${kernel}\`
 Boards: ${boards}
 NOTES
-list_files "${release}" |
+release_assets=$(list_files "${release}")
+printf '%s\n' "${release_assets}" |
 	jq -R -n --arg tag "${tag}" --argjson prerelease "${prerelease}" --rawfile notes "${notes}" \
 		--arg boards "${boards}" \
 		'{tag: $tag, prerelease: $prerelease, notes: $notes, boards: ($boards | split(" ")),
 		assets: [inputs]}' >"${scratch}/release.json"
 mv "${scratch}/release.json" "${release}/release.json"
+complete=1
 info "release ${tag} assembled in ${release}"

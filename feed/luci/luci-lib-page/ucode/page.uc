@@ -1,31 +1,28 @@
-// luci.page: what the rpcd backends of Orbyt's pages share (shared-parts
-// D3): the operations served beside rpcd, commands run at once or detached,
-// their output, their processes and their lines in the system log, and an
-// operation's answer. An answer is an object: { ok: true }, or { error } with
-// the failure's name and, where a command said something, its output, which
-// the page's module page shows. rpcd ends a call after 30 seconds, so what
-// may take that long runs detached, and the page follows it through the state
-// it reads.
+// luci.page: shared helpers for Orbyt's rpcd backends: non-blocking worker
+// execution beside rpcd, synchronous and detached command execution, process
+// and syslog inspection, and uniform operation replies. Every mutating
+// operation replies with { ok: true } or { error, output }, which the client
+// page module surfaces. Commands that may outlive rpcd's 30-second call
+// timeout run detached and log to syslog while the view polls status.
 'use strict';
 
 import { fdopen, glob, mkstemp, popen, readfile, readlink } from 'fs';
 import { connect } from 'ubus';
 import { process } from 'uloop';
 
-// The system log's lines a page shows of a tool, unless it needs more.
+// Default number of recent syslog lines a page displays for a tool.
 export const LOG_LINES = 5;
 
-// ubus' status for a call that failed, UBUS_STATUS_UNKNOWN_ERROR.
+// ubus status code for an internal failure (UBUS_STATUS_UNKNOWN_ERROR).
 const FAILED = 9;
 
-// What a script's command line starts with before the script itself.
+// Leading interpreter argv entries before a script path in /proc/*/cmdline.
 const INTERPRETERS = [ '/bin/sh', '/etc/rc.common', '/usr/bin/ucode' ];
 
-// The calls that run, each by its operation and arguments: the requests its
-// answer goes to.
+// Active worker calls keyed by operation name and canonicalized arguments.
 const calls = {};
 
-// printed(command): a command line's exit status and what it prints.
+// printed(command): run a shell command and return its exit status and trimmed output.
 function printed(command) {
 	let pipe = popen(command);
 	let output = pipe?.read('all') ?? '';
@@ -33,24 +30,27 @@ function printed(command) {
 	return { status: pipe?.close() ?? -1, output: trim(output) };
 }
 
-// quoted(word): a word for the shell, in single quotes.
+// quoted(word): single-quote word for safe shell interpolation.
 export function quoted(word) {
-	return `'${replace(word, "'", "'\\''")}'`;
+	return `'${replace(`${word ?? ''}`, "'", "'\\''")}'`;
 }
 
-// run(command): a command line's exit status and its output, both streams.
+// run(command): run command and capture combined stdout and stderr.
 export function run(command) {
 	return printed(`${command} 2>&1`);
 }
 
-// output(command): what a command prints on its standard output alone, its
-// diagnostics left out: the JSON a tool prints, which a warning would break.
+// output(command): run command and capture stdout alone, discarding stderr so
+// diagnostic messages cannot corrupt structured JSON output.
 export function output(command) {
 	return printed(`${command} 2>/dev/null`).output;
 }
 
-// parsed(text): a JSON value, or null for text that is none.
+// parsed(text): parse JSON text, returning null when empty or malformed.
 export function parsed(text) {
+	if (type(text) != 'string' || !length(trim(text)))
+		return null;
+
 	try {
 		return json(text);
 	}
@@ -59,62 +59,88 @@ export function parsed(text) {
 	}
 }
 
-// answered(found, failure): an operation's answer to a command it ran: ok when
-// the command succeeded, otherwise the failure, with what the command said.
+// answered(found, failure): convert a command result into an operation reply.
 export function answered(found, failure) {
 	return found.status == 0 ? { ok: true } : { error: failure, output: found.output };
 }
 
-// detached(command, tag): an operation's answer to a command it started and
-// does not wait for: the command outlives the call, without input, its output
-// in the system log under the tag.
+// detached(command, tag): start command in the background with stdin closed and
+// combined output piped to syslog under tag, then reply immediately.
 export function detached(command, tag) {
-	system(`( ${command} ) </dev/null 2>&1 | logger -t ${tag} >/dev/null 2>&1 &`);
+	system(`( ${command} ) </dev/null 2>&1 | logger -t ${quoted(tag)} >/dev/null 2>&1 &`);
 
 	return { ok: true };
 }
 
-// guarded(refused, operation): the operation, called only while
-// refused(request) is null; otherwise that failure is its answer.
+// guarded(refused, operation): wrap operation so refused(request) short-circuits
+// when non-null before operation.call(request) runs.
 export function guarded(refused, operation) {
 	return { ...operation, call: (request) => refused(request) ?? operation.call(request) };
 }
 
-// leave_rpcd(): close what a process forked from rpcd has of its sockets. The
-// connection to ubus, kept open, would hold the names of rpcd's objects while
-// rpcd restarts, and the new one could not serve them.
+// leave_rpcd(): close inherited socket descriptors in a forked worker so a
+// long-running child cannot hold rpcd's ubus connection across rpcd restarts.
 function leave_rpcd() {
-	for (let path in glob('/proc/self/fd/*'))
-		if (match(readlink(path), /^socket:/))
-			fdopen(+match(path, /[0-9]+$/)[0], 'r').close();
+	let sockets = [];
+
+	for (let path in glob('/proc/self/fd/*') ?? []) {
+		let fd = match(path, /\/([0-9]+)$/)?.[1];
+
+		if (fd != null && match(readlink(path) ?? '', /^socket:/))
+			push(sockets, +fd);
+	}
+
+	for (let fd in sockets)
+		fdopen(fd, 'r')?.close();
 }
 
-// answer(request, said): send a call's answer, or that the call failed, to a
-// request that rpcd has not ended in the meantime.
+// answer(request, said): deliver a worker's JSON object reply, or report an
+// internal ubus error when the worker failed.
 function answer(request, said) {
 	try {
-		said ? request.reply(said) : request.error(FAILED);
+		type(said) == 'object' ? request.reply(said) : request.error(FAILED);
 	}
 	catch (e) {
-		// rpcd ended it: nobody waits for the answer.
+		// rpcd already terminated the request before the worker finished.
 	}
 }
 
-// beside(name, operation): the operation, each call of it run in a process of
-// its own. A request for what runs already, the operation with the same
-// arguments, takes the answer of that call: however often a page asks, a
-// command that hangs hangs once.
+// canonical(value): serialize value as JSON with object keys sorted so equal
+// argument sets share one deduplication key regardless of wire key order.
+function canonical(value) {
+	if (type(value) == 'array')
+		return `[${join(',', map(value, canonical))}]`;
+
+	if (type(value) == 'object')
+		return `{${join(',', map(sort(keys(value)), (key) => `${sprintf('%J', key)}:${canonical(value[key])}`))}}`;
+
+	return sprintf('%J', value);
+}
+
+// beside(name, operation): run each distinct call in a child process beside
+// rpcd, coalescing concurrent requests for the same operation and arguments.
 function beside(name, operation) {
 	return { ...operation, call: function(request) {
-		let key = `${name} ${request.args}`;
+		let key = `${name} ${canonical(request.args ?? {})}`;
 
 		if (!calls[key]) {
-			let said = mkstemp() ?? die('no file for the answer');
-			let requests = [];
+			let said = mkstemp();
 
-			process(() => {
+			if (!said) {
+				answer(request, null);
+
+				return 0;
+			}
+
+			let requests = [];
+			let spawned = process(() => {
 				leave_rpcd();
-				said.write(sprintf('%J', operation.call(request)));
+				try {
+					said.write(sprintf('%J', operation.call(request)));
+				}
+				catch (e) {
+					// Leave the scratch file empty so the parent reports FAILED.
+				}
 				said.close();
 				exit(0);
 			}, null, null, () => {
@@ -124,8 +150,15 @@ function beside(name, operation) {
 				let found = parsed(said.read('all'));
 
 				said.close();
-				map(requests, (request) => answer(request, found));
-			}) ?? die('no process for the call');
+				map(requests, (pending) => answer(pending, found));
+			});
+
+			if (!spawned) {
+				said.close();
+				answer(request, null);
+
+				return 0;
+			}
 
 			calls[key] = requests;
 		}
@@ -136,9 +169,8 @@ function beside(name, operation) {
 	} };
 }
 
-// served(operations): the operations as a backend hands them to rpcd. rpcd
-// serves one call at a time, and the web server waits for it: each call runs
-// in a process beside rpcd, so that no command keeps another page waiting.
+// served(operations): wrap every backend operation to run asynchronously in a
+// worker process so slow commands never block rpcd's main event loop.
 export function served(operations) {
 	let found = {};
 
@@ -148,14 +180,13 @@ export function served(operations) {
 	return found;
 }
 
-// processes(program, ...words): the IDs of the processes that run the program,
-// a binary, a script or a service's init script, which runs under its name in
-// rc.d as the router boots, by its file name, with one of the words among its
-// arguments when any is given.
+// processes(program, ...words): return PIDs of processes running program (a
+// binary, script, or rc.d init symlink), optionally filtered to those passing
+// at least one of words in argv.
 export function processes(program, ...words) {
 	let found = [];
 
-	for (let path in glob('/proc/[0-9]*/cmdline')) {
+	for (let path in glob('/proc/[0-9]*/cmdline') ?? []) {
 		let command = split(rtrim(readfile(path) ?? '', '\0'), '\0');
 
 		while (command[0] in INTERPRETERS)
@@ -170,7 +201,7 @@ export function processes(program, ...words) {
 	return found;
 }
 
-// running(service): whether procd runs an instance of the service.
+// running(service): return whether procd reports at least one running instance of service.
 export function running(service) {
 	let connection = connect();
 	let found = connection?.call('service', 'list', { name: service })?.[service];
@@ -180,13 +211,18 @@ export function running(service) {
 	return length(filter(values(found?.instances ?? {}), (instance) => instance.running)) > 0;
 }
 
-// logged(count, ...tags): the system log's last lines, count of them at most,
-// that the tools wrote, by their tags; blank ones left out. logread picks them
-// out of logd's buffer in memory (1 MiB, 90-orbyt-defaults), in its own
-// pattern's grammar, POSIX's basic one: a line the buffer has rolled past is
-// not among them.
+// bre_literal(text): escape POSIX BRE metacharacters so text matches literally in logread -e.
+function bre_literal(text) {
+	return replace(`${text ?? ''}`, /[.\\*[^$]/g, (ch) => `\\${ch}`);
+}
+
+// logged(count, ...tags): return up to the last count non-blank syslog lines
+// emitted under any of tags from logd's ring buffer.
 export function logged(count, ...tags) {
-	let mine = `^\\(${join('\\|', tags)}\\)\\(\\[[0-9]*\\]\\)\\{0,1\\}: .*[^[:space:]]`;
+	if (count <= 0 || !length(tags))
+		return [];
+
+	let mine = `^\\(${join('\\|', map(tags, bre_literal))}\\)\\(\\[[0-9]*\\]\\)\\{0,1\\}: .*[^[:space:]]`;
 	let lines = filter(split(run(`logread -e ${quoted(mine)}`).output, '\n'), length);
 
 	return slice(lines, -count);

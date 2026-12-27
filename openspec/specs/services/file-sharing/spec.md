@@ -1,116 +1,116 @@
 # services/file-sharing Specification
 
 ## Purpose
-Defines the exposure scope, share directories, and access control of the in-kernel SMB server (ksmbd), which provides file sharing on the LAN while using as little memory as possible, and how the shares are announced to the LAN's hosts.
+Define low-memory in-kernel SMB 3 file sharing (`ksmbd`) restricted strictly to the LAN, backed exclusively by mounted `shares` data-disk directories, authenticated per user, resilient across unrelated config reloads, and advertised automatically to Windows and Apple LAN clients by unprivileged `orbyt-discovery`.
 
 ## Requirements
 
 ### Requirement: LAN-only service
-The SMB service SHALL be offered only on the LAN interface. It MUST NOT be reachable from the WAN, WireGuard, or Tailscale.
+The `ksmbd` SMB server SHALL bind and accept connections strictly on the LAN interface and MUST be unreachable from WAN, WireGuard (`wg0`), and Tailscale (`tailscale0`).
 
 #### Scenario: Access from the LAN
 - **WHEN** a LAN client connects to `smb://10.0.0.1`
-- **THEN** the share list is visible
+- **THEN** configured SMB shares are accessible
 
 #### Scenario: Access from the WAN or VPN
-- **WHEN** the router's port 445 is connected to from the WAN side, from a WireGuard device, and from a tailnet device in turn
-- **THEN** the connection is refused in all three cases
+- **WHEN** TCP port `445` on the router is probed sequentially from WAN, a WireGuard peer, and a tailnet peer
+- **THEN** all three connection attempts are refused or blocked
 
 ### Requirement: Shares on the data disk
-All shares SHALL be directories of the `shares` subvolume. When the data disk is absent, the SMB service MUST NOT offer any shares: neither when the system boots without it, nor once it is unmounted while the service runs, however long the system takes over the unmount. The service SHALL offer the shares again when the disk is mounted again. A share SHALL count as on a mounted disk only while every mount point that holds its directory is mounted.
+Every SMB share SHALL point inside the data disk's `shares` subvolume. Whenever the data disk is absent—either at boot or following a runtime unmount regardless of unmount-hook duration—`ksmbd` MUST stop serving shares immediately so zero writes spill onto the boot disk, resuming automatically once remounted. A share directory nested beneath multiple mount points SHALL be served strictly while every enclosing mount point is mounted.
 
 #### Scenario: Data disk absent
-- **WHEN** the system boots without the data disk
-- **THEN** the SMB service is not running, and no shares are accessible
+- **WHEN** the router boots with no data disk attached
+- **THEN** `ksmbd` remains inactive and zero SMB shares are exported
 
 #### Scenario: Data disk removed while sharing
-- **WHEN** the data disk is unmounted, as a removal of its device unmounts it, while the SMB service offers its shares
-- **THEN** within a few seconds the SMB service no longer runs and no LAN client can connect to it, nothing is written to the boot disk in the disk's place, and once the disk is mounted again the shares are offered again
+- **WHEN** the data disk is hot-unplugged while `ksmbd` is actively serving shares
+- **THEN** `ksmbd` stops accepting LAN connections within seconds, zero files land on the boot disk, and shares return automatically once the data disk remounts
 
 #### Scenario: Data disk removed while an unmount script runs
-- **WHEN** the data disk is removed while the SMB service offers its shares, a script that the system runs before it unmounts a disk takes several seconds, and the SMB service reloads meanwhile
-- **THEN** once the disk is unmounted the SMB service no longer runs, and nothing is written to the boot disk in the disk's place
+- **WHEN** the data disk is unplugged while a slow pre-unmount hook runs for several seconds and an SMB service reload fires concurrently
+- **THEN** `ksmbd` remains stopped once unmount completes with zero fallback writes to the boot disk
 
 #### Scenario: Share within a disk within another
-- **WHEN** a share lies under a mount point that lies under another, and only the outer one is mounted, and the SMB service is reloaded
-- **THEN** that share is not offered
+- **WHEN** a configured share path sits beneath an inner sub-mount that is unmounted while the outer mount remains active, and `ksmbd` reloads
+- **THEN** that unmounted nested share is omitted from exported shares
 
 ### Requirement: Sessions that outlast a reload
-A change of the router's configuration that leaves the SMB service's own as it was, and a LAN link lost for a moment, SHALL NOT end a client's session or a copy under way.
+Applying unrelated router UCI changes (leaving SMB configuration untouched) or experiencing brief LAN link flaps SHALL NOT drop established SMB sessions or abort in-flight file transfers.
 
 #### Scenario: A copy through a change of the router's configuration
-- **WHEN** a LAN client copies a file into a share, and the router's system configuration is changed and applied meanwhile
-- **THEN** the copy ends well, and the file is whole
+- **WHEN** a LAN client streams a large file upload to an SMB share while unrelated system UCI settings are modified and reloaded
+- **THEN** the file transfer completes uninterrupted and the uploaded file verifies intact
 
 ### Requirement: Authentication required
-Access to shares SHALL require a username and password, and anonymous access MUST NOT be allowed. Credentials for share users MUST NOT be preset in the image.
+All SMB share access SHALL require valid per-user credentials; anonymous/guest SMB sessions MUST be rejected, and shipped firmware images MUST NOT contain preset SMB user passwords.
 
 #### Scenario: Anonymous access
-- **WHEN** a client tries to connect to a share anonymously
-- **THEN** the connection is refused
+- **WHEN** a LAN client attempts an anonymous/guest SMB share connection
+- **THEN** `ksmbd` rejects the unauthenticated session
 
 ### Requirement: Protocol version
-The SMB service SHALL offer only the SMB 3 protocol and MUST NOT accept SMB 1.
+`ksmbd` SHALL negotiate strictly SMB 3 dialects and MUST reject legacy SMB 1 connections.
 
 #### Scenario: Connect with an SMB 1 client
-- **WHEN** a client that supports only SMB 1 tries to connect
-- **THEN** negotiation fails
+- **WHEN** a client offering solely SMB 1 attempts to negotiate a session
+- **THEN** protocol negotiation fails
 
 ### Requirement: The router announced with its shares
-While the SMB service serves its shares, the router SHALL announce itself on each interface it serves them on, to Windows by WS-Discovery and to Apple devices by mDNS/DNS-SD, under its host name and the service's workgroup. While the service serves no share, nothing SHALL be announced. Announcing SHALL NOT keep the proxy's DNS listener from mDNS's port on the loopback address, whichever of the two starts first.
+While `ksmbd` is actively exporting shares, `orbyt-discovery` SHALL advertise the router on each served LAN interface via WS-Discovery (for Windows) and mDNS/DNS-SD `_smb._tcp` (for Apple/macOS) using the router's hostname and SMB workgroup, silencing announcements immediately whenever zero shares are active. Binding mDNS MUST coexist cleanly with the proxy's loopback DNS listener (`127.0.0.1:5353`) regardless of startup order.
 
 #### Scenario: Found by Windows
-- **WHEN** a LAN host probes by WS-Discovery for devices, and asks the endpoint that answers for its metadata
-- **THEN** the router answers, and its metadata names it by its host name and workgroup
+- **WHEN** a LAN client sends a WS-Discovery multicast probe and fetches device metadata from the responding endpoint
+- **THEN** `orbyt-discovery` responds advertising the router's hostname and configured SMB workgroup
 
 #### Scenario: Found by Apple devices
-- **WHEN** a LAN host asks by mDNS for the SMB services, then for the router's
-- **THEN** the router's service is listed, at the router's name on port 445, and that name resolves to the router's LAN address
+- **WHEN** a LAN client queries mDNS for `_smb._tcp.local` services and resolves the advertised target host
+- **THEN** the router appears on port `445` and its `.local` hostname resolves to the router's LAN IP
 
 #### Scenario: Announced beside the proxy's DNS listener
-- **WHEN** the proxy starts while the router is announced, its DNS listener on 127.0.0.1:5353, and the SMB service restarts while the proxy runs
-- **THEN** the proxy sets up its datapath, and the router is found by WS-Discovery and mDNS
+- **WHEN** the proxy starts binding `127.0.0.1:5353` while `orbyt-discovery` is running, followed by an SMB restart while the proxy stays active
+- **THEN** the proxy datapath initializes cleanly and both WS-Discovery and mDNS continue advertising the router
 
 #### Scenario: Nothing announced without the shares
-- **WHEN** the data disk is removed while the shares are served
-- **THEN** no WS-Discovery or mDNS answer comes from the router any longer
+- **WHEN** the data disk is unplugged while SMB shares were previously advertised
+- **THEN** `orbyt-discovery` ceases answering WS-Discovery and mDNS queries immediately
 
 ### Requirement: Announced addresses that stay
-The router SHALL announce its shares at its LAN's IPv4 and unique local addresses alone, never at an address of the provider's prefix, which the provider may take back and give to another host.
+mDNS address records advertised for SMB discovery SHALL include strictly the router's LAN IPv4 address and IPv6 Unique Local Addresses (ULA), omitting delegated ISP GUA prefixes that can change or renumber across WAN redials.
 
 #### Scenario: A provider's prefix on the LAN
-- **WHEN** the LAN has an address of the provider's prefix beside its unique local one
-- **THEN** the shares are announced at the unique local one, not at the other
+- **WHEN** `br-lan` holds both a delegated ISP global IPv6 address and a local IPv6 ULA
+- **THEN** `orbyt-discovery` advertises strictly the ULA (alongside IPv4) and omits the ISP-delegated address
 
 ### Requirement: An announcement that lasts
-While the SMB service serves its shares, the router SHALL stay announced whatever a LAN host sends to the announcer, and SHALL be announced on an interface that is made anew.
+While shares remain active, `orbyt-discovery` SHALL withstand malformed or oversized client packets without crashing and SHALL automatically rebind multicast listeners whenever `br-lan` is torn down and recreated.
 
 #### Scenario: A request of an impossible length
-- **WHEN** a LAN host's metadata request says it is longer than any request can be
-- **THEN** the request is refused, and the router stays announced
+- **WHEN** a LAN host sends an HTTP/SOAP WS-Discovery request declaring an invalid oversized `Content-Length`
+- **THEN** `orbyt-discovery` rejects the malformed request and continues answering subsequent discovery probes
 
 #### Scenario: The LAN's bridge made anew
-- **WHEN** the LAN's interface goes down and comes up at once, with a new bridge of the same name and address
-- **THEN** a LAN host finds the router by WS-Discovery and mDNS again
+- **WHEN** `br-lan` bounces down and is recreated under the same interface name and IP address
+- **THEN** `orbyt-discovery` reattaches automatically and answers WS-Discovery and mDNS queries on the new bridge
 
 ### Requirement: The router's name in mDNS
-The router SHALL keep its mDNS name unless another host defends it when the router probes it anew, and SHALL then take the next free one. While no name is free, it SHALL wait and try its names again, and its announcement by WS-Discovery SHALL go on.
+`orbyt-discovery` SHALL retain its claimed `.local` mDNS hostname unless a peer explicitly defends that name on standard mDNS port `5353` during probing, in which case it SHALL advance to the next numbered candidate (`<host>-2`, etc.). If every candidate name is defended simultaneously, it SHALL back off and retry from the base name while keeping WS-Discovery active uninterrupted.
 
 #### Scenario: Another host leaves the name
-- **WHEN** another host says goodbye to the router's mDNS name, or a program answers for it from another port than mDNS's
-- **THEN** the router keeps the name
+- **WHEN** a LAN peer sends an mDNS goodbye packet for the router's `.local` name or sends spoofed replies from a non-`5353` source port
+- **THEN** `orbyt-discovery` retains its current `.local` hostname
 
 #### Scenario: Another host claims the name
-- **WHEN** another host answers for the name the router uses
-- **THEN** the router probes the name again, and leaves it for the next one only if the other host answers again
+- **WHEN** another LAN host answers on port `5353` claiming the router's active `.local` hostname
+- **THEN** `orbyt-discovery` re-probes the name and switches to the next numbered fallback strictly if the peer defends it again
 
 #### Scenario: Every name taken
-- **WHEN** other hosts defend every name the router tries
-- **THEN** the router waits, then tries its names from the first again
+- **WHEN** LAN peers defend every numbered fallback hostname tried by `orbyt-discovery`
+- **THEN** `orbyt-discovery` pauses before retrying the sequence from the base name while keeping WS-Discovery active
 
 ### Requirement: The announcer without privileges
-The router SHALL run the announcer as a user of its own with no capability, and SHALL keep it from gaining one through a program it runs (no_new_privs).
+`orbyt-discovery` SHALL execute under the dedicated non-root `orbyt-discovery` account holding zero Linux capabilities across effective, permitted, and bounding sets, with `no_new_privs` enforced.
 
 #### Scenario: Inspect the announcer's privileges
-- **WHEN** the shares are served
-- **THEN** the announcer runs as the user orbyt-discovery with no capability in its effective, permitted and bounding sets, and has no_new_privs set
+- **WHEN** `/proc/<pid>/status` of `orbyt-discovery` is inspected while shares are active
+- **THEN** it runs as user `orbyt-discovery` with empty effective, permitted, and bounding capability sets and `NoNewPrivs` equal to `1`

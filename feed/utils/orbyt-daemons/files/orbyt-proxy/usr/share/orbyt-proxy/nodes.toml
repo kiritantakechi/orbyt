@@ -1,14 +1,11 @@
 # The proxy's nodes: a provider's, by subscription, and your own, by share link.
 #
-# This directory is the proxy's model (proxy-engine D2) for as long as
-# /etc/orbyt-proxy, where config-push installs yours, holds none, and what
-# config-init starts the private configuration repository with (docs/ops.md).
-# The subscriptions and nodes go there, never into the image. A model is every
-# *.toml of its directory, a file for each concern as you like: here the nodes,
-# the groups that choose among them, the routes and DNS. orbyt-proxy renders the
-# configuration of the proxy's backend, sing-box or honk, from it whenever the
-# backend starts or reloads, and every hour after fetching the subscriptions
-# that are due.
+# This directory supplies the default proxy model whenever /etc/orbyt-proxy
+# (populated by config-push) contains no *.toml files, and serves as the seed
+# template for `just config-init` (docs/ops.md). Subscriptions and nodes live in
+# the private config repository, never in the firmware image. orbyt-proxy merges
+# all *.toml files in the active model directory and renders the selected
+# backend's configuration (sing-box or honk) on start, reload, and hourly update.
 #
 # As the model is, with no node, everything goes direct, in the kernel. The
 # commented lines split traffic for the mainland once a subscription or a node

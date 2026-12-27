@@ -24,8 +24,8 @@ if ! timeout 5 flock 9; then
 	exit 1
 fi
 now=$(date)
-# shellcheck disable=SC2154 # dropbear's: the client's address, its port and the router's
-printf '%s\n' "from ${SSH_CLIENT%% *} of ${now}" >"${lock}"
+client=${SSH_CLIENT:-unknown}
+printf '%s\n' "from ${client%% *} of ${now}" >"${lock}"
 
 trap 'rm -rf "${directory}"' EXIT
 rm -rf "${directory}"

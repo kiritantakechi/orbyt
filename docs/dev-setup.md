@@ -1,113 +1,107 @@
 # Local development environment
 
-Builds run only on Linux: BTF needs pahole, and mold does not support macOS hosts. Locally, builds run in an OrbStack NixOS virtual machine, with the build directory on an external SSD. CI uses the same `flake.nix`, so host tool versions are identical in both places.
+Firmware builds run exclusively on Linux hosts because kernel BTF generation (`pahole`) and the `mold` linker target Linux. On macOS workstations, builds run inside an OrbStack NixOS virtual machine backed by a loop-mounted ext4 image on an external SSD. Both local VMs and CI runners consume `flake.nix`, guaranteeing identical host toolchains everywhere.
 
-## 1. Virtual machine
+## 1. NixOS virtual machine
 
-You need an OrbStack NixOS virtual machine named `nixos` (currently NixOS 25.11, arm64):
+Create an `arm64` OrbStack NixOS virtual machine named `nixos`:
 
 ```sh
-orb create nixos nixos      # skip if it already exists
+orb create nixos nixos      # skip if already created
 ```
 
-The macOS `/Users` and `/Volumes` directories appear in the VM at the same paths, and external drives are at `/mnt/mac/Volumes/<name>`. So this repository has the same path in the VM as on macOS; below, `<repo>` is that path, `<user>` the VM's user and `<volume>` the external SSD's name.
+OrbStack mounts macOS `/Users` and `/Volumes` at matching paths inside the VM (with external volumes accessible under `/mnt/mac/Volumes/<volume>`), so repository paths match across host and guest. Below, `<repo>` denotes the repository checkout path, `<user>` the VM username, and `<volume>` the external SSD volume name.
 
-Flakes are not enabled in the VM by default. You can enable them temporarily by setting an environment variable before each command:
+Enable Nix flakes either per shell session:
 
 ```sh
 export NIX_CONFIG="experimental-features = nix-command flakes"
 ```
 
-You can also put `experimental-features = nix-command flakes` in `~/.config/nix/nix.conf` inside the VM, so you do not have to set it every time.
+or persistently inside `~/.config/nix/nix.conf` in the VM:
 
-## 2. Build directory (an ext4 image file on the external SSD)
+```ini
+experimental-features = nix-command flakes
+```
 
-An OpenWrt build produces a large number of small files and requires a case-sensitive file system. So the build directory does not live directly on a macOS volume; instead, an ext4 image file sits on the external SSD and is loop-mounted inside the VM:
+## 2. External ext4 build volume
 
-- all small-file reads and writes land on native Linux ext4;
-- virtiofs only carries large block reads and writes of the image file;
-- the macOS system disk is not used.
+OpenWrt builds create hundreds of thousands of small files and require a case-sensitive filesystem. Placing an ext4 loopback image on an external SSD and mounting it inside the Linux VM keeps metadata-heavy small-file I/O on native Linux ext4 while `virtiofs` handles only sequential block transfers—avoiding wear and capacity pressure on the macOS internal SSD.
 
-One-time setup:
+One-time allocation and formatting:
 
 ```sh
-# on macOS: stop Spotlight from indexing the volume, then allocate the image.
-# HFS+ has no sparse files, so mkfile writes all 112 GiB (takes a while).
+# On macOS: disable Spotlight indexing on the external SSD and preallocate 112 GiB.
 touch /Volumes/<volume>/.metadata_never_index
 mkfile -n 112g /Volumes/<volume>/orbyt-work.ext4
 
-# in the VM (creates the filesystem once, owned by <user>, then mounts it):
+# Inside the VM: format ext4 owned by <user> and mount at /mnt/orbyt.
 orb -m nixos -u root <repo>/scripts/workdir-mount.sh --format --owner <user> /mnt/mac/Volumes/<volume>/orbyt-work.ext4
 ```
 
-After each VM restart, mount it again (the script can be run repeatedly and never reformats):
+After a VM restart, remount the existing image (idempotent; never reformats without `--format`):
 
 ```sh
 orb -m nixos -u root <repo>/scripts/workdir-mount.sh /mnt/mac/Volumes/<volume>/orbyt-work.ext4
 ```
 
-The image file is the argument, or else `ORBYT_WORKDIR_IMAGE`, and the mount point is `/mnt/orbyt`. Its owner is set once, when the filesystem is created, and kept in it: as root, the VM sees the Mac's files as root's own, so the owner has to be named then.
+`workdir-mount.sh` accepts the image path as an argument (or via `ORBYT_WORKDIR_IMAGE`) and mounts it at `/mnt/orbyt` with direct loop I/O so the guest page cache does not double-buffer the host volume. Always run `orb -m nixos -u root <repo>/scripts/workdir-unmount.sh` before disconnecting the SSD or sleeping the Mac to prevent ext4 journal corruption.
 
-Notes:
+## 3. Sandbox kernel modules
 
-- Do not unplug the SSD or let the Mac sleep while it is mounted, or the ext4 file system may be corrupted.
-- Before unplugging the drive, run `orb -m nixos -u root <repo>/scripts/workdir-unmount.sh` in the VM.
-- The current SSD's measured sequential write speed is about 75 MB/s (2026-09-28, `dd` writing 2 GiB with `fdatasync`). This is the upper bound on local build I/O.
-
-## 3. PPP for the test sandbox
-
-The emulated ISP runs pppd inside the test sandbox, which needs the `ppp_generic` and `ppp_async` modules and a `/dev/ppp` open to regular users; the WireGuard peer needs the `wireguard` module. After each VM restart, run (the OrbStack NixOS VM has no `modprobe` on its path, so kmod comes from nixpkgs):
+The QEMU test sandbox runs `pppd` for its emulated ISP (`ppp_generic`, `ppp_async`, and an accessible `/dev/ppp` node) and a kernel WireGuard peer (`wireguard`). Load those modules after each VM boot:
 
 ```sh
 orb -m nixos -u root sh -c 'NIX_CONFIG="experimental-features = nix-command flakes" nix shell nixpkgs#kmod -c <repo>/scripts/sandbox-prepare.sh'
 ```
 
-`just env-report` fails with this hint when PPP is not ready. CI runs the same script from `runner-prepare.sh`.
+`just env-report` verifies sandbox readiness and prints this command if PPP or WireGuard support is missing; CI runs the same logic via `scripts/runner-prepare.sh`.
 
-## 4. Build
+## 4. Building and testing
 
-Every build is for one board, named by its description under `boards/`: `r4s` (NanoPi R4S) or `r6s` (NanoPi R6S). In the VM, run:
+Every build targets a board declared in `boards/` (`r4s` or `r6s`) and a profile in `config/profiles` (`dev`, `ci`, or `ubsan`):
 
 ```sh
 cd <repo>
 export NIX_CONFIG="experimental-features = nix-command flakes"
 export ORBYT_WORKDIR=/mnt/orbyt
-# The emulator's and the tests' files are on the VM's own disk, in ~/.cache/orbyt/test
-# unless ORBYT_TESTDIR names another directory.
-nix develop -c just build r4s dev  # check the board, fetch, patch, toolchain, config, build
+# Emulator runtime state defaults to ~/.cache/orbyt/test on the VM's local disk
+# unless overridden via ORBYT_TESTDIR.
+nix develop -c just build r4s dev  # validate board, fetch, patch, build toolchain, configure, and build
 ```
 
-Each step can also be run on its own:
+Individual pipeline stages can also run standalone:
 
 ```sh
-just boards                  # the supported boards: ["r4s","r6s"]
+just boards                  # list supported boards: ["r4s","r6s"]
 just fetch
 just patch
-just toolchain-build dev     # the cross toolchain every board shares
+just toolchain-build dev     # build the shared board-neutral toolchain
 just config r6s dev
 just env-report
 ```
 
-The boards share one source tree and one toolchain, built without any board's CPU flags by `just toolchain-build`: the cross toolchain, Rust's, which OpenWrt installs with its host tools (in `staging_dir/host`), and Go's (in `staging_dir/hostpkg`). `just build` brings the toolchain up to date first. A toolchain is built anew, as a whole, when it has no record of the flags it was built with, when the configuration's flags differ from the recorded ones, or when its C library is not the one its record names. So it is when the content it is built from changes: `toolchain/`, its patches included, or the generic kernel files of the board's kernel version, from which its kernel headers come; every make in the tree checks that, committed or not (patch 0038). Each board builds in directories of its own (`build_dir/target-*_<board>`, `staging_dir/target-*_<board>` and `bin/<board>`), so building one board leaves another's build as it was, and a board's build that compiles any part of the toolchain fails. A board's build directory records the toolchain it was built with: once the toolchain is built anew, each board builds all its packages anew when it is built next, and only then. The outputs go to `$ORBYT_WORKDIR/out/<board>/<profile>`, and `just test <board> <profile>` boots them in the emulator.
+All boards share a single OpenWrt checkout and one board-neutral toolchain (`just toolchain-build`) comprising the GCC/musl cross toolchain, OpenWrt's host Rust toolchain (`staging_dir/host`), and host Go (`staging_dir/hostpkg`). `just build` refreshes the shared toolchain automatically whenever recorded compiler flags, C library selection, host build environment, `toolchain/` sources or patches, or generic kernel header inputs change (verified on every `make` invocation via openwrt patch 0014).
 
-A build rebuilds only what changed. `just patch` moves the source tree to the patched commits in one checkout, so a file whose content stays the same keeps its modification time, and the build's stamps are named after the content of what they were built from and the target's compiler flags. A build with nothing changed therefore compiles nothing, and a change of `CONFIG_EXTRA_OPTIMIZATION` rebuilds every package with the new flags.
+Target packages compile in isolated per-board directories (`build_dir/target-*_<board>`, `staging_dir/target-*_<board>`, `bin/<board>`), so building one board never overwrites another's build tree, and any board build that attempts to recompile toolchain stages fails immediately. When the shared toolchain rebuilds, each board invalidates and recompiles its target packages on its next build. Final artifacts land in `$ORBYT_WORKDIR/out/<board>/<profile>`, ready for `just test <board> <profile>`.
 
-The compiler caches live beside the tree, in `$ORBYT_WORKDIR/compiler-cache`, one per language: `ccache/` for C and C++ (with `config/ccache.conf` linked in), `go-build/` for Go's build cache, and `sccache/` for Rust packages. The tree links them as `.ccache`, `tmp/go-build` and `.sccache`, so they outlive the tree, and every build reports what each of them served.
+Incremental builds recompile only affected targets: `just patch` switches patched commits in a single Git checkout so unchanged files retain their `mtime`, and package build stamps incorporate source content and target compiler flags. Language compiler caches persist alongside the source tree in `$ORBYT_WORKDIR/compiler-cache` (`ccache/` with `config/ccache.conf`, `go-build/`, and `sccache/`), symlinked into the tree so cache entries survive clean checkouts.
 
-Every build ends with a report of the stages that took the most time (`docs/ci.md`, Build time). `just build r4s dev` with nothing changed takes about 5 minutes and a half (2026-10-04): 22 s of make, in which only the kernel's two forced passes run, and find nothing to build; the rest is fetch, patch, two make defconfig and the outputs.
+Typical disk footprint on the 112 GiB work volume:
 
-A board's build directories take about 23 GB with the `dev` profile: its packages and kernel 16 to 17 GB (2026-10-04), the source Rust's standard library is built from 5 GB (2026-12-24), both in `build_dir/target-*_<board>`, and its staging directory 1 GB. What the boards share takes about 13 GB (2026-12-24): the host tools' build (5 GB), the cross toolchain's (4 GB), Go's and other packages' host builds (1.5 GB) and the installed tools and toolchains (2.5 GB); the sources and the downloads take 4 GB more, and the compiler caches about 12 GB (ccache up to its 4 GB, Go's cache 7 GB, sccache's 0.5 GB). With both boards built, that makes about 75 GB of the 112 GiB volume. When space runs short, a board's `build_dir/target-*_<board>` can go (the compiler caches keep its next build short), and so can old emulator directories under `$ORBYT_TESTDIR/emu`.
+- **Per-board `dev` build (`build_dir/target-*_<board>` + `staging_dir/target-*_<board>`)**: ~23 GB (16–17 GB packages and kernel, ~5 GB Rust `libstd` build artifacts, ~1 GB staging).
+- **Shared host and cross toolchains**: ~13 GB (5 GB host tools, 4 GB GCC/musl toolchain, 1.5 GB Go and host packages, 2.5 GB staged binaries), plus ~4 GB upstream Git repositories and `dl/` tarballs, and ~12 GB across compiler caches (4 GB `ccache`, ~7 GB Go build cache, ~0.5 GB `sccache`).
+- With both boards built, total usage is roughly 75 GB. To reclaim space safely, delete `build_dir/target-*_<board>` (warm compiler caches accelerate the next build) or remove stale emulator runs under `$ORBYT_TESTDIR/emu`.
 
-Notes:
+Operational notes:
 
-- Commands that need an FHS environment enter it themselves; you do not need to enter it manually. Build-related commands enter `orbyt-build-fhs`; tests and `env-report` enter `orbyt-test-fhs` (which contains all the tools of the build environment).
-- Running these commands directly on macOS fails immediately with a hint and creates no directories.
-- `just check` and `just fmt` run on any host; see `docs/conventions.md` for the rules. `just unit-test` runs the unit tests that need no build, in a minute or two, on any Linux host; `just test` runs them all.
-- Keep the tests off the work volume: `ORBYT_TESTDIR`, by default `~/.cache/orbyt/test`, is a directory on the VM's own disk. The loop-mounted volume reaches its SSD through the host, and a flush there waits until the host has written everything it holds for the volume, a minute for a gigabyte. ext4 flushes with every journal commit, so a test's burst of writes stalls every writer on the volume for seconds, the emulator with its disks too, and the router then misses its network deadlines. The VM's own disk flushes the same gigabyte in half a second. `scripts/workdir-mount.sh` also has the loop device use direct I/O, so the VM does not cache the volume a second time, and small dirty-page limits in the VM (`vm.dirty_bytes` of 256 MB, `vm.dirty_background_bytes` of 64 MB, in `/etc/nixos/configuration.nix`) keep writes from piling up in it.
-- Run one heavy job on the VM at a time: a build, or one board's tests.
+- Build and test scripts enter their FHS wrappers (`orbyt-build-fhs` or `orbyt-test-fhs`) automatically.
+- Invoking build scripts directly on macOS exits immediately with a clear diagnostic and creates zero directories.
+- `just check` and `just fmt` run natively on Linux and Apple-silicon macOS ([conventions.md](conventions.md)); `just unit-test` runs build-independent Rust and Python unit tests in roughly one minute on Linux.
+- Keep `ORBYT_TESTDIR` (default `~/.cache/orbyt/test`) on the VM's native virtual disk rather than `/mnt/orbyt`: ext4 journal flushes over an external USB loopback volume can stall QEMU disk and network deadlines under burst writes, whereas the VM's internal disk flushes in milliseconds. Setting modest guest dirty-page caps (`vm.dirty_bytes = 268435456`, `vm.dirty_background_bytes = 67108864` in `/etc/nixos/configuration.nix`) further smooths writeback latency.
+- Run one heavy build or board emulation suite at a time per VM.
+- When testing untracked files before `git add`, invoke `nix develop path:.` because Git-backed Nix flakes evaluate tracked files only.
 
-Flakes cannot see new files that are not yet committed to the repository (by default they use only files tracked by git). Until you commit, use `nix develop path:.` instead of `nix develop`.
+## 5. Hardware serial console
 
-## 5. Serial console
-
-Debugging the boot stage (U-Boot, A/B rollback) needs a 3.3V USB-TTL serial cable connected to the board's debug serial console, at 1500000 baud on both boards.
+Bootloader and early-boot debugging on physical hardware uses a 3.3V USB-TTL serial adapter attached to the board's UART header at `1500000` baud (`8N1`, no flow control) on both NanoPi R4S and NanoPi R6S.

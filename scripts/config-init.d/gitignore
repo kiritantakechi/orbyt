@@ -1,7 +1,7 @@
-# Only what config-push reads is ever committed (release-chain-hardening D7):
-# the secrets, the proxy's model and the Pods encrypted, the uci templates, the
-# Pods' options, the router's host key and the files that say how. Anything
-# else, a decrypted copy above all, stays out until it is named here.
+# Allowlist only the encrypted inputs and templates read by config-push:
+# encrypted secrets, proxy models, and Pod declarations; UCI templates; Pod
+# options; pinned router host keys; and repository metadata. Any unencrypted
+# file stays untracked.
 /*
 !/.gitignore
 !/.sops.yaml

@@ -1,18 +1,14 @@
-//! Messages due later: the repeats SOAP-over-UDP asks for, and the delays
-//! that keep mDNS responders from answering at once.
+//! Bounded priority queue of delayed outbound messages for SOAP-over-UDP
+//! retransmissions and mDNS shared-record response jitter.
 
 use std::{collections::BTreeMap, time::Instant};
 
-/// How many messages wait at most; a flood of requests is answered no
-/// further than this.
+/// Maximum number of pending scheduled items to bound memory under request floods.
 const CAPACITY: usize = 256;
 
-/// Items due at their times, the earliest first, and in the order they were
-/// added when due at once.
+/// Bounded time-ordered queue breaking ties in insertion order.
 #[derive(Debug)]
 pub(crate) struct Schedule<T> {
-    /// Each item under when it is due and its number among those added, which
-    /// is the order the map keeps.
     due: BTreeMap<(Instant, u64), T>,
     added: u64,
 }
@@ -27,8 +23,8 @@ impl<T> Default for Schedule<T> {
 }
 
 impl<T> Schedule<T> {
-    /// Adds `item`, due `at`. Returns whether it was taken: a full schedule
-    /// drops it.
+    /// Enqueues `item` to fire at `at`, returning `false` and dropping `item`
+    /// if the queue is at [`CAPACITY`].
     pub(crate) fn add(&mut self, at: Instant, item: T) -> bool {
         if self.due.len() >= CAPACITY {
             return false;
@@ -38,12 +34,12 @@ impl<T> Schedule<T> {
         true
     }
 
-    /// When the next item is due.
+    /// Returns the earliest scheduled deadline, if any.
     pub(crate) fn next_due(&self) -> Option<Instant> {
         self.due.first_key_value().map(|(&(at, _), _)| at)
     }
 
-    /// The next item due by `now`.
+    /// Removes and returns the earliest item whose deadline is `<= now`.
     pub(crate) fn pop_due(&mut self, now: Instant) -> Option<T> {
         if self.next_due()? > now {
             return None;

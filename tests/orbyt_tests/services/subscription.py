@@ -26,8 +26,10 @@ LINKS = (
     f"socks5://{PROXY[0]}:{PROXY_PORT}#{NODE}",
     f"wireguard://bm90LWEta2V5@{PROXY[0]}:51820#{UNDIALABLE}",
 )
-# The test model with the subscription's nodes alone.
-SUBSCRIBED_MODEL = proxy_model(nodes=(), subscriptions={SUBSCRIPTION: SUBSCRIPTION_URL})
+# Test proxy model populated exclusively from the remote subscription.
+SUBSCRIBED_MODEL = proxy_model(
+    nodes=(), subscriptions=frozendict({SUBSCRIPTION: SUBSCRIPTION_URL})
+)
 # The engine's copies of the subscriptions.
 SUBSCRIPTION_CACHE = "/etc/orbyt-proxy-cache"
 

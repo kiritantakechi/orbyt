@@ -57,13 +57,15 @@ ENGINE_LOCK = "/var/lock/orbyt-proxy"
 LOCK_HELD = scratch("proxy-lock-held")
 # The page's operations that wait while such a run, or an action of the
 # backend's service, goes on; each with its arguments.
-WAITING = {
-    "start": {},
-    "stop": {},
-    "restart": {},
-    "update": {},
-    "use": {"backend": OTHER.name},
-}
+WAITING = frozendict(
+    {
+        "start": frozendict(),
+        "stop": frozendict(),
+        "restart": frozendict(),
+        "update": frozendict(),
+        "use": frozendict({"backend": OTHER.name}),
+    }
+)
 
 
 def _shown(router: Router) -> JSONObject:

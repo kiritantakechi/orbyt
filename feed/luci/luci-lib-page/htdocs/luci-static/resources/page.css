@@ -1,28 +1,25 @@
 /*
- * page.css: how the parts that page.js draws lie on a page (web-redesign D4); each
- * page's menu entry links it. Every widget in them is LuCI's, drawn by the theme,
- * and so is every color: this names none but the variables that LuCI's stock theme
- * sets and its applications' styles use, so that the parts take the theme's look
- * and turn dark with it.
+ * page.css: shared layout rules for views built on page.js, linked from each
+ * page's menu entry. Every widget and color token comes from variables defined
+ * by both LuCI's stock bootstrap theme and Corona so pages adapt cleanly across
+ * themes and light/dark color schemes.
  */
 
-/* What a state means, as the summary's dot and a card's edge show it. */
+/* Semantic status tones for summary indicators and card borders. */
 [data-tone] { --page-tone: var(--border-color-high); }
 [data-tone="good"] { --page-tone: var(--success-color-high); }
 [data-tone="busy"] { --page-tone: var(--primary-color-high); }
 [data-tone="warn"] { --page-tone: var(--warn-color-high); }
 [data-tone="bad"] { --page-tone: var(--error-color-high); }
 
-/* A panel: its parts under one another. LuCI's progress bar keeps the room its
- * own title takes over it. */
+/* Vertical panel layout; preserve top margin reserved by LuCI's progress bar label. */
 .page-panel {
 	display: flex;
 	flex-direction: column;
 	gap: 16px;
 }
 
-/* Where the theme draws a section without a frame, the panels stand apart by this;
- * a theme that frames them sets a padding of its own, which outweighs it. */
+/* Fallback vertical spacing in themes that render sections without card padding. */
 :where(.page-panel) {
 	padding-block: 8px;
 }
@@ -31,8 +28,7 @@
 	margin: 0;
 }
 
-/* A title with what belongs to it, and the operations on it at its end, under it
- * where the line has no room for both. */
+/* Header row with title/description on the start edge and action buttons at the end. */
 .page-head {
 	display: flex;
 	flex-wrap: wrap;
@@ -61,8 +57,7 @@
 	line-height: 1.35;
 }
 
-/* The summary's dot stands before its title; the text below keeps the title's
- * edge. */
+/* Leading status dot aligned with the summary heading. */
 .page-summary > :first-child {
 	position: relative;
 	padding-left: 24px;
@@ -79,8 +74,10 @@
 	background: var(--page-tone);
 }
 
-.page-summary[data-tone="busy"] > :first-child::before {
-	animation: page-wait 1.6s ease-in-out infinite;
+@media (prefers-reduced-motion: no-preference) {
+	.page-summary[data-tone="busy"] > :first-child::before {
+		animation: page-wait 1.6s ease-in-out infinite;
+	}
 }
 
 @keyframes page-wait {
@@ -94,8 +91,7 @@
 	gap: 8px;
 }
 
-/* Names and their values, as many side by side as there is room for; a wide one
- * takes the line. */
+/* Responsive key-value grid; wide items span the full row. */
 .page-facts {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--page-fact, 240px)), 1fr));
@@ -124,7 +120,7 @@
 	border-top: 1px solid var(--border-color-low);
 }
 
-/* The things a page drives, each with the operations on it at its foot. */
+/* Resource cards with actions pinned to the bottom edge. */
 .page-cards {
 	--page-fact: 120px;
 
@@ -166,13 +162,12 @@
 	margin-top: auto;
 }
 
-/* What a panel says where it has nothing to show. */
+/* Empty-state notice. */
 .page-none {
 	color: var(--text-color-medium);
 }
 
-/* What a value says in several parts, side by side, each whole where a line has room
- * for it. */
+/* Inline value items that wrap between parts rather than splitting a part. */
 .page-line {
 	display: flex;
 	flex-wrap: wrap;
@@ -184,7 +179,7 @@
 	margin: 0;
 }
 
-/* Items under one another. */
+/* Stacked item list. */
 .page-list {
 	margin: 0;
 	padding: 0;
@@ -200,15 +195,14 @@
 	margin-top: 4px;
 }
 
-/* Stacked on a phone, a row starts with the cell that names it, on a line of its
- * own. */
+/* On narrow viewports, give the identifying first cell of a stacked row full width. */
 @media (max-width: 600px) {
 	.page-panel .table .td:first-child {
 		flex-basis: 100%;
 	}
 }
 
-/* A tool's last messages, folded under what they are about. */
+/* Collapsible syslog output block. */
 .page-log > summary {
 	width: fit-content;
 	color: var(--text-color-medium);

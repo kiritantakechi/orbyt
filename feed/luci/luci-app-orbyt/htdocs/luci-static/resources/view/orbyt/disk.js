@@ -3,9 +3,8 @@
 'require view';
 'require page';
 
-// Services → Data disk (web-pages D5, web-redesign D5): the data disk and how full
-// it is; the USB disks, one set up as the data disk or an existing one taken in;
-// the snapshots, and one now.
+// Services → Data disk: mounted data disk usage and subvolumes, attached USB
+// disks with formatting or adoption actions, and btrfs snapshot status.
 
 const call = page.operations('luci.orbyt', {
 	disk: [],
@@ -21,15 +20,15 @@ const call = page.operations('luci.orbyt', {
 	snapshot: _('The snapshots could not be taken.')
 });
 
-// snapshotTime(name): a snapshot's name, 20261202T031700Z, as a moment; a dash
-// for none.
+// snapshotTime(name): format a UTC snapshot directory name (YYYYMMDDTHHMMSSZ)
+// in the local locale, returning '-' when absent.
 function snapshotTime(name) {
 	if (!name)
 		return '-';
 
 	const at = name.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/);
 
-	return at ? new Date(Date.UTC(at[1], at[2] - 1, at[3], at[4], at[5], at[6])).toLocaleString() : name;
+	return at ? new Date(Date.UTC(+at[1], +at[2] - 1, +at[3], +at[4], +at[5], +at[6])).toLocaleString() : name;
 }
 
 function handleSnapshot() {
@@ -51,8 +50,7 @@ function handleAdopt(target) {
 	return call.disk_adopt(target.device).then(() => page.done(_('The disk is being taken in.')));
 }
 
-// summary(state): whether there is a data disk, and what follows where there is
-// none.
+// summary(state): render top-level mount or initialization status.
 function summary(state) {
 	if (state.mounted)
 		return page.summary('good', _('The data disk is mounted'), _('%s, at /mnt/data').format(state.device));
@@ -62,10 +60,9 @@ function summary(state) {
 		: page.summary('warn', _('No data disk is mounted'), _('The router routes as before; the containers, the file shares and the persistent log wait for a disk.'));
 }
 
-// disk(target, state): a USB disk's card: what is on it, and what the page can
-// make of it while there is no data disk.
+// disk(target, state): render a USB disk card with format or adopt actions when unmounted.
 function disk(target, state) {
-	const found = target.filesystems.map((fs) => '%s: %s%s'.format(fs.device, fs.type, fs.label ? ` (${fs.label})` : ''));
+	const found = (target.filesystems ?? []).map((fs) => '%s: %s%s'.format(fs.device, fs.type, fs.label ? ` (${fs.label})` : ''));
 	const buttons = target.adoptable
 		? [ page.button('action important', _('Take in'), () => handleAdopt(target), state.busy) ]
 		: [ page.button('negative', _('Set up…'), () => handleInit(target), state.busy) ];
@@ -91,10 +88,10 @@ return view.extend({
 		const shown = m.section(page.Panel, {
 			draw: (state) => [
 				summary(state),
-				state.mounted ? page.meter(state.size - state.free, state.size) : '',
+				state.mounted && state.size != null ? page.meter(state.size - state.free, state.size) : '',
 				page.facts([
 					[ _('Available'), page.bytes(state.available) ],
-					[ _('Subvolumes'), state.mounted ? state.subvolumes.join(', ') : null ],
+					[ _('Subvolumes'), state.mounted ? (state.subvolumes ?? []).join(', ') : null ],
 					[ _('UUID'), state.uuid ? E('code', {}, [ state.uuid ]) : null, true ]
 				]),
 				page.log(state.log)
@@ -104,14 +101,14 @@ return view.extend({
 		const disks = m.section(page.Panel, {
 			title: _('USB disks'),
 			description: _('A disk set up here is erased and becomes the data disk. A disk that already holds a data disk, from another router or before a reset, is taken in as it is.'),
-			draw: (state) => page.cards(state.disks.map((target) => disk(target, state)), _('No USB disk is plugged in.'))
+			draw: (state) => page.cards((state.disks ?? []).map((target) => disk(target, state)), _('No USB disk is plugged in.'))
 		});
 
 		const snapshots = m.section(page.Panel, {
 			title: _('Snapshots'),
 			description: _('Every day at 03:17 the router takes a read-only snapshot of the containers and the shares, and keeps those of the last seven days. A file comes back by copying it out of a snapshot, under /mnt/data/.snapshots.'),
 			buttons: (state) => [ page.button('action', _('Take snapshots now'), handleSnapshot, !state.mounted) ],
-			draw: (state) => page.table([ _('Subvolume'), _('Snapshots'), _('Newest'), _('Oldest') ], Object.entries(state.snapshots).map(([ of, taken ]) =>
+			draw: (state) => page.table([ _('Subvolume'), _('Snapshots'), _('Newest'), _('Oldest') ], Object.entries(state.snapshots ?? {}).map(([ of, taken ]) =>
 				[ E('strong', {}, [ of ]), String(taken.length), snapshotTime(taken.at(0)), snapshotTime(taken.at(-1)) ]),
 			state.mounted ? _('No snapshot yet.') : _('Snapshots need the data disk.'))
 		});

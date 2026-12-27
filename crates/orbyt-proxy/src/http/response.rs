@@ -1,24 +1,23 @@
-//! A request sent on a stream, and its answer read whole: HTTP/1.1's header and
-//! the three ways a body ends.
+//! HTTP/1.1 response parser supporting `Content-Length`, `Transfer-Encoding: chunked`,
+//! and connection-close body framing.
 
 use std::io::{self, Read, Write};
 
-/// A response's header, at most.
+/// Maximum HTTP response header or chunk-header block size in bytes.
 const HEADER: usize = 64 * 1024;
-/// A response's body, at most: a subscription of thousands of nodes is a few
-/// hundred KiB.
+/// Maximum HTTP response body size (8 MiB, ample for multi-thousand-node subscriptions).
 const BODY: usize = 8 * 1024 * 1024;
-/// Headers parsed, at most.
+/// Maximum number of HTTP response or trailer headers parsed.
 const HEADERS: usize = 64;
 
-/// What a request was answered with.
+/// Decoded HTTP response outcome.
 #[derive(Debug)]
 pub(super) enum Answer {
     Body(Vec<u8>),
     Redirect(String),
 }
 
-/// Why a request got no answer that can be used.
+/// HTTP response framing or status error.
 #[derive(Debug, thiserror::Error)]
 pub(super) enum AnswerError {
     #[error("the connection failed")]
@@ -31,17 +30,17 @@ pub(super) enum AnswerError {
     TooLong,
 }
 
-/// What a response's header says of the rest.
+/// Parsed HTTP response status and body-framing metadata.
 #[derive(Debug)]
 struct Head {
     status: u16,
     framing: Framing,
     location: Option<String>,
-    /// The header's own length.
+    /// Byte offset where the response headers end and the body begins.
     length: usize,
 }
 
-/// How a body ends. Closed: HTTP/1.1's three ways.
+/// HTTP/1.1 response body termination strategy. Closed.
 #[derive(Debug, Clone, Copy)]
 enum Framing {
     Chunked,
@@ -49,7 +48,7 @@ enum Framing {
     Close,
 }
 
-/// Sends `request` on `stream`, and reads the answer.
+/// Sends `request` over `stream` and reads the full HTTP/1.1 response.
 pub(super) fn exchange<S: Read + Write>(
     stream: &mut S,
     request: &str,
@@ -72,7 +71,7 @@ pub(super) fn exchange<S: Read + Write>(
     }
 }
 
-/// The response's header, read into `buffer` with what comes after it.
+/// Reads from `stream` into `buffer` until a complete HTTP header block arrives.
 fn read_head<S: Read>(stream: &mut S, buffer: &mut Vec<u8>) -> Result<Head, AnswerError> {
     loop {
         if let Some(head) = parse_head(buffer)? {
@@ -85,7 +84,8 @@ fn read_head<S: Read>(stream: &mut S, buffer: &mut Vec<u8>) -> Result<Head, Answ
     }
 }
 
-/// The header `buffer` starts with; `None` while it is not whole.
+/// Parses the HTTP response header prefix of `buffer`, returning `Ok(None)`
+/// while incomplete.
 fn parse_head(buffer: &[u8]) -> Result<Option<Head>, AnswerError> {
     let mut headers = [httparse::EMPTY_HEADER; HEADERS];
     let mut response = httparse::Response::new(&mut headers);
@@ -94,30 +94,55 @@ fn parse_head(buffer: &[u8]) -> Result<Option<Head>, AnswerError> {
         Ok(httparse::Status::Partial) => return Ok(None),
         Err(_) => return Err(AnswerError::Malformed),
     };
-    let header = |name: &str| {
+    let values = |name: &'static str| {
         response
             .headers
             .iter()
-            .find(|header| header.name.eq_ignore_ascii_case(name))
-            .and_then(|header| std::str::from_utf8(header.value).ok())
-            .map(str::trim)
+            .filter(move |header| header.name.eq_ignore_ascii_case(name))
+            .map(|header| std::str::from_utf8(header.value).map(str::trim))
     };
-    let is_chunked =
-        header("transfer-encoding").is_some_and(|value| value.eq_ignore_ascii_case("chunked"));
-    let framing = match header("content-length") {
-        _ if is_chunked => Framing::Chunked,
-        Some(length) => Framing::Length(length.parse().map_err(|_| AnswerError::Malformed)?),
-        None => Framing::Close,
+    let mut is_chunked = false;
+    for encoding in values("transfer-encoding") {
+        let encoding = encoding.map_err(|_| AnswerError::Malformed)?;
+        if encoding.eq_ignore_ascii_case("chunked") && !is_chunked {
+            is_chunked = true;
+        } else {
+            return Err(AnswerError::Malformed);
+        }
+    }
+    let mut content_length: Option<usize> = None;
+    for value in values("content-length") {
+        let parsed = value
+            .ok()
+            .and_then(|text| text.parse::<usize>().ok())
+            .ok_or(AnswerError::Malformed)?;
+        if content_length.is_some_and(|existing| existing != parsed) {
+            return Err(AnswerError::Malformed);
+        }
+        content_length = Some(parsed);
+    }
+    let framing = if is_chunked {
+        Framing::Chunked
+    } else if let Some(length) = content_length {
+        Framing::Length(length)
+    } else {
+        Framing::Close
     };
+    let location = values("location")
+        .next()
+        .transpose()
+        .map_err(|_| AnswerError::Malformed)?
+        .map(str::to_owned);
     Ok(Some(Head {
         status: response.code.unwrap_or_default(),
         framing,
-        location: header("location").map(str::to_owned),
+        location,
         length,
     }))
 }
 
-/// The body, `read` of it already in hand.
+/// Reads the response body according to `framing`, starting from `read` bytes
+/// already buffered after the header block.
 fn read_body<S: Read>(
     stream: &mut S,
     mut read: Vec<u8>,
@@ -136,6 +161,9 @@ fn read_body<S: Read>(
             Ok(read)
         }
         Framing::Close => {
+            if read.len() > BODY {
+                return Err(AnswerError::TooLong);
+            }
             while read_more(stream, &mut read)? > 0 {
                 if read.len() > BODY {
                     return Err(AnswerError::TooLong);
@@ -146,40 +174,63 @@ fn read_body<S: Read>(
     }
 }
 
-/// The body of chunks, `read` of them already in hand.
+/// Decodes an HTTP/1.1 chunked body (RFC 9112 §7.1), enforcing [`HEADER`] on
+/// chunk headers/trailers, [`BODY`] on payload bytes, and `\r\n` chunk delimiters.
 fn read_chunks<S: Read>(stream: &mut S, mut read: Vec<u8>) -> Result<Vec<u8>, AnswerError> {
     let mut body = Vec::new();
-    let mut at = 0;
     loop {
-        let left = read.get(at..).unwrap_or_default();
-        let (header, size) = match httparse::parse_chunk_size(left) {
+        let (header, size) = match httparse::parse_chunk_size(&read) {
             Ok(httparse::Status::Complete(chunk)) => chunk,
             Ok(httparse::Status::Partial) => {
+                if read.len() >= HEADER {
+                    return Err(AnswerError::Malformed);
+                }
                 read_on(stream, &mut read)?;
                 continue;
             }
             Err(_) => return Err(AnswerError::Malformed),
         };
         if size == 0 {
-            return Ok(body);
+            read.drain(..header);
+            return finish_chunks(stream, &mut read).map(|()| body);
         }
         let size = usize::try_from(size).map_err(|_| AnswerError::TooLong)?;
         if body.len().saturating_add(size) > BODY {
             return Err(AnswerError::TooLong);
         }
-        let start = at + header;
-        let end = start + size;
-        // The chunk's data, and the CRLF after it.
-        at = end + 2;
-        while read.len() < at {
+        let data_end = header.checked_add(size).ok_or(AnswerError::TooLong)?;
+        let frame_end = data_end.checked_add(2).ok_or(AnswerError::TooLong)?;
+        while read.len() < frame_end {
             read_on(stream, &mut read)?;
         }
-        body.extend(read.get(start..end).unwrap_or_default());
+        if read.get(data_end..frame_end) != Some(b"\r\n") {
+            return Err(AnswerError::Malformed);
+        }
+        body.extend_from_slice(read.get(header..data_end).unwrap_or_default());
+        read.drain(..frame_end);
     }
 }
 
-/// Reads what `stream` has into `buffer`; its end here cuts the response
-/// short.
+/// Consumes any optional HTTP trailer headers and the terminating `\r\n` line
+/// following the `0\r\n` last-chunk marker.
+fn finish_chunks<S: Read>(stream: &mut S, read: &mut Vec<u8>) -> Result<(), AnswerError> {
+    loop {
+        let mut trailers = [httparse::EMPTY_HEADER; HEADERS];
+        match httparse::parse_headers(read, &mut trailers) {
+            Ok(httparse::Status::Complete(_)) => return Ok(()),
+            Ok(httparse::Status::Partial) => {
+                if read.len() >= HEADER {
+                    return Err(AnswerError::Malformed);
+                }
+                read_on(stream, read)?;
+            }
+            Err(_) => return Err(AnswerError::Malformed),
+        }
+    }
+}
+
+/// Reads at least one byte from `stream` into `buffer`, treating premature EOF
+/// as [`AnswerError::Malformed`].
 fn read_on<S: Read>(stream: &mut S, buffer: &mut Vec<u8>) -> Result<(), AnswerError> {
     match read_more(stream, buffer)? {
         0 => Err(AnswerError::Malformed),
@@ -187,8 +238,8 @@ fn read_on<S: Read>(stream: &mut S, buffer: &mut Vec<u8>) -> Result<(), AnswerEr
     }
 }
 
-/// Reads what `stream` has into `buffer`; 0 at its end. TLS says its end, so
-/// that a stream cut short is an error of its own.
+/// Appends up to 16 KiB from `stream` into `buffer`, returning `0` on clean EOF
+/// (unclean TLS truncation surfaces as an [`io::Error`] from `rustls`).
 fn read_more<S: Read>(stream: &mut S, buffer: &mut Vec<u8>) -> io::Result<usize> {
     let mut chunk = [0; 16 * 1024];
     let read = stream.read(&mut chunk)?;
@@ -225,9 +276,15 @@ mod tests {
             ),
             b"hello, world"
         );
+        assert_eq!(
+            body(
+                "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nhi\r\n0\r\nX-Trailer: ok\r\n\r\n"
+            ),
+            b"hi"
+        );
     }
 
-    /// A TLS stream whose other end goes away without saying so.
+    /// Simulated TLS stream whose peer drops the connection without `close_notify`.
     struct Cut(Peer);
 
     impl Read for Cut {
@@ -280,6 +337,14 @@ mod tests {
             Err(AnswerError::Malformed)
         ));
         assert!(matches!(
+            answer("HTTP/1.1 200 OK\r\nContent-Length: 5\r\nContent-Length: 9\r\n\r\nhello"),
+            Err(AnswerError::Malformed)
+        ));
+        assert!(matches!(
+            answer("HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip\r\n\r\nhello"),
+            Err(AnswerError::Malformed)
+        ));
+        assert!(matches!(
             answer("HTTP/1.1 304 Not Modified\r\nLocation: /next\r\n\r\n"),
             Err(AnswerError::Status(304))
         ));
@@ -289,6 +354,16 @@ mod tests {
         ));
         assert!(matches!(
             answer("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n9\r\nshort"),
+            Err(AnswerError::Malformed)
+        ));
+        // Missing CRLF after chunk payload (`5\r\nhelloXX0\r\n\r\n`).
+        assert!(matches!(
+            answer("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhelloXX0\r\n\r\n"),
+            Err(AnswerError::Malformed)
+        ));
+        // Truncated right after `0\r\n` without the terminating empty line.
+        assert!(matches!(
+            answer("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nhi\r\n0\r\n"),
             Err(AnswerError::Malformed)
         ));
         assert!(matches!(

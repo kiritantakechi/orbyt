@@ -52,19 +52,21 @@ def certificate(trusted_ca: Online) -> Iterator[Certs]:
     preset = tuple(router.run(CERTIFICATES).split())
     cloudflare.write(root, ddns.account())
     cloudflare.forget(root)
-    # The web server and the LAN's record first, as a push applies its
-    # templates in one go and the issuance takes its time.
-    record = certs.lan_record(router.address)
-    router.uci("\n".join((*certs.WEB_SERVER, *record)), "uhttpd", "dhcp")
-    router.run("reload_config")
-    held = Certs(trusted_ca, root, acme.root(network), preset, (0, {}), ())
-    before = (held.wait_answering(), held.served())
-    router.uci(certs.batch(ddns.TOKEN), certs.SERVICE)
-    router.run("reload_config")
-    held.wait_issued()
-    held.wait_served()
-    yield replace(held, before=before, asked=tuple(cloudflare.requests(root)))
-    cloudflare.forget(root)
+    try:
+        # Configure uhttpd and LAN DNS before ACME issuance, matching
+        # how config-push applies templates in a single batch.
+        record = certs.lan_record(router.address)
+        router.uci("\n".join((*certs.WEB_SERVER, *record)), "uhttpd", "dhcp")
+        router.run("reload_config")
+        held = Certs(trusted_ca, root, acme.root(network), preset, (0, {}), ())
+        before = (held.wait_answering(), held.served())
+        router.uci(certs.batch(ddns.TOKEN), certs.SERVICE)
+        router.run("reload_config")
+        held.wait_issued()
+        held.wait_served()
+        yield replace(held, before=before, asked=tuple(cloudflare.requests(root)))
+    finally:
+        cloudflare.forget(root)
 
 
 @spec(CAPABILITY, "No certificate asked for until configured", "A fresh install")

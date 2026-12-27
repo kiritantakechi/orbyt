@@ -1,5 +1,5 @@
-//! The nodes a rendering has: the model's own, then each subscription's,
-//! named one by one (proxy-engine D3), and why a backend leaves one out.
+//! Node assembly, deduplication, deterministic disambiguation, and backend
+//! omission reasons.
 
 use std::{
     collections::{HashMap, HashSet},

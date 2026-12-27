@@ -1,12 +1,11 @@
-//! orbyt-terminal: shells on pseudo-terminals, served over ubus for LuCI's
-//! terminal page.
+//! `orbyt-terminal`: pseudo-terminal shell sessions served over `ubus` for
+//! LuCI's web terminal page.
 //!
-//! The page calls `orbyt.terminal open` through uhttpd, which checks the
-//! caller's LuCI session against its ACL. Each terminal then gets an object
-//! of its own, `orbyt.terminal.<id>`, whose subscribers uhttpd streams its
-//! output to as server-sent events; input, size and acknowledgements come
-//! back as calls. No port of its own, no login of its own: LuCI's HTTPS and
-//! LuCI's session are the terminal's.
+//! LuCI invokes `orbyt.terminal` `open` via `uhttpd-mod-ubus`, which enforces
+//! session ACL checks and injects `ubus_rpc_session`. Each opened session
+//! registers a dedicated `orbyt.terminal.<id>` object whose output is streamed
+//! to subscribers as server-sent events while input, window resizes, and flow-
+//! control acknowledgements arrive as RPC calls bound to the owning session.
 
 mod args;
 mod pty;
@@ -18,7 +17,7 @@ use std::{env, process::ExitCode};
 
 use orbyt_daemon::Daemon;
 
-/// The daemon, as its records and messages name it.
+/// Binary metadata used for CLI output and log prefixes.
 const DAEMON: Daemon = Daemon::new("orbyt-terminal", env!("CARGO_PKG_VERSION"), args::HELP);
 
 fn main() -> ExitCode {

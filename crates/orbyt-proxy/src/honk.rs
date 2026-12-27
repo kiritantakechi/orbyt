@@ -1,10 +1,10 @@
-//! honk's configuration, rendered from the model and the nodes
-//! (proxy-engine D5).
+//! `honk` (`.dae`) configuration renderer from the validated proxy model and
+//! assembled nodes.
 //!
-//! The groups name their nodes one by one, as the plan has them: honk gets no
-//! subscription of its own. The firmware's entry stays around the
-//! file: the lifelines' rules before it, the interfaces, data directory, DNS
-//! listener and the API's token mode after it (honk-router-traffic D2).
+//! Groups list their resolved node names explicitly so `honk` fetches no
+//! subscriptions of its own. The `honk` init service wraps this rendered file
+//! with the firmware's lifeline rules before it and interface bindings, data
+//! directory, DNS listener, and token-only API settings after it.
 
 mod dns;
 mod entry;
@@ -26,24 +26,23 @@ use crate::{
     word::Word,
 };
 
-/// What the configuration says of itself.
+/// Banner placed at the top of the generated `/etc/honk/config.dae`.
 const HEADER: &str = "\
 # Written by orbyt-proxy from the proxy's model and the subscriptions it
-# fetched: edit the model, in /etc/orbyt-proxy, instead (proxy-engine D5).
+# fetched: edit the model, in /etc/orbyt-proxy, instead.
 ";
 
-/// The most groups honk has in a configuration, which it refuses with more.
+/// Maximum total groups `honk` accepts in a single configuration.
 const MOST_GROUPS: usize = 250;
 
-/// How honk dials: by a share link, and through a group as that group's exit
-/// (proxy-chains D3).
+/// `honk` dialer implementation: direct share links and chained group exits.
 #[derive(Debug)]
 struct Honk;
 
 impl Dialer for Honk {
     type Dialed = Entry;
 
-    /// Each has a group of its own.
+    /// Each relay node requires a dedicated `honk` group.
     fn most_relays(groups: usize) -> usize {
         MOST_GROUPS.saturating_sub(groups)
     }
@@ -57,7 +56,7 @@ impl Dialer for Honk {
     }
 }
 
-/// honk's configuration of `model`, with `nodes`.
+/// Renders `honk`'s configuration text and omitted-node report for `model` and `nodes`.
 pub(crate) fn render(model: &Model, nodes: &[Node]) -> Rendering {
     let plan = Plan::new::<Honk>(model, nodes);
     let sections = [
@@ -84,8 +83,8 @@ pub(crate) fn render(model: &Model, nodes: &[Node]) -> Rendering {
 fn global(general: &General) -> Section {
     Section::new("global")
         .with("log_level", [general.log_level.as_str()])
-        // Rules see the destination's name whenever honk can sniff it, as
-        // sing-box's do after its sniff action (D5).
+        // Expose sniffed destination domain names to routing rules, matching
+        // `sing-box`'s `sniff` rule action.
         .with("dial_mode", ["domain++"])
         .with("tcp_check_url", general.check_url.as_ref().map(quoted))
         .with(

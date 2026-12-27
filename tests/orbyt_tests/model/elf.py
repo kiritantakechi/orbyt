@@ -1,13 +1,10 @@
-"""An arm64 ELF file's dynamic section and symbols, as tests read them.
+"""Inspect arm64 ELF dynamic sections, relocations and symbol tables.
 
-That is the libraries a program needs, for the test app's image
-(r4s-services D10), how it keeps the relocations the dynamic loader
-applies (package-tuning D3), whether it was linked at a fixed address
-or has its code relocated (hardening-baseline D2), and the function a
-place in it belongs to, which names where a ubsan build trapped
-(weekly-ubsan D3). All but the last read the file header and the
-program headers alone: a stripped file may have no section headers;
-the last needs them, and the symbol tables they point to.
+Reads required shared libraries (``DT_NEEDED``), dynamic relocation
+packing (``RELA`` and ``RELR``), position-independent linkage and text
+relocations from ELF file and program headers so stripped binaries work
+without section headers, and resolves file offsets to function symbols
+from ``.symtab`` or ``.dynsym`` when section headers are present.
 """
 
 import struct

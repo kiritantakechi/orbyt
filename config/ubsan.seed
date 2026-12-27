@@ -1,17 +1,13 @@
-# The ubsan profile (toolchain-o3 D5, docs/undefined-behavior.md): every target
-# package instrumented with UBSan in trap mode, so undefined behavior that runs
-# kills its process with SIGTRAP, and needs no libubsan, which OpenWrt's musl
-# toolchain lacks. A board-only seed on the ci profile, so that it tests what CI
-# ships (weekly-ubsan D1): the toolchain, and musl, libgcc and libstdc++ in it,
-# stay ci's, under ci's key and uninstrumented, and so does the kernel, which
-# this option never reaches. UBSan follows config/toolchain.seed's value.
+# UBSan verification profile (docs/undefined-behavior.md): instrument every
+# target package with UndefinedBehaviorSanitizer in trap mode so any executed UB
+# terminates the offending process with SIGTRAP without needing libubsan.
+# Applied as a board-only overlay on the ci profile so the shared toolchain
+# (musl, libgcc, libstdc++) and kernel remain identical to ci.
 CONFIG_TARGET_OPTIMIZATION+=" -fsanitize=undefined -fsanitize-trap=undefined"
-# The probe whose trap the profile's system test expects (feed/utils/orbyt-ubsan-probe).
+# Deliberate signed-overflow probe verified by the ubsan system test suite.
 CONFIG_PACKAGE_orbyt-ubsan-probe=y
-# Programs and libraries keep their symbol tables, so that a trap's report names
-# the function it trapped in, read from the image's own file (weekly-ubsan D3):
-# strip, not sstrip, which drops them, and debugging sections alone. Kernel
-# modules are stripped as before, of the kernel's debugging information above all.
+# Retain ELF symbol tables (--strip-debug via strip instead of sstrip) so trap
+# diagnostics resolve exact function names from the image binaries.
 CONFIG_USE_STRIP=y
 # CONFIG_USE_SSTRIP is not set
 CONFIG_STRIP_ARGS="--strip-debug"

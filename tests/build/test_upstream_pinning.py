@@ -12,6 +12,7 @@ from orbyt_tests import spec
 from orbyt_tests.model.patches import (
     DOC,
     misshapen,
+    noncontiguous,
     overlong,
     patch_texts,
     repository_patches,
@@ -136,6 +137,21 @@ def test_the_series_commit_ignores_the_user_s_git_configuration(tmp_path: Path) 
     assert own.returncode == 0, own.stderr
     assert series.head == head
     assert {path.name: path.read_bytes() for path in series.files()} == files
+
+
+@spec(
+    CAPABILITY,
+    "Ordered patches, stop on failure",
+    "Contiguous patch numbering",
+)
+def test_patch_series_are_numbered_contiguously() -> None:
+    assert noncontiguous(repository_patches()) == []
+    assert noncontiguous(
+        (
+            "patches/openwrt/0001-first.patch",
+            "patches/openwrt/0003-third.patch",
+        )
+    ) == ["patches/openwrt/0003-third.patch: expected 0002, got 0003"]
 
 
 @spec(CAPABILITY, FORM, "A subject past OpenWrt's limit")

@@ -1,6 +1,6 @@
-"""The data files' readers (module-boundaries D7).
+"""Unit tests of strict JSON and TOML schema readers and writers.
 
-Every problem names its file, entry and field.
+Every validation error names its file, entry index and field.
 """
 
 import json

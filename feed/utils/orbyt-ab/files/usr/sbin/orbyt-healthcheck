@@ -1,37 +1,29 @@
 #!/usr/bin/ucode
-// orbyt-healthcheck: decide whether this boot of the slot is healthy (r4s-ab-rollback D5).
-// Usage: orbyt-healthcheck   (once per boot, from /etc/init.d/orbyt-healthcheck)
-// Checks until all pass or the total time is up, then records the result. During
-// a trial boot a pass confirms the slot, and a failure reboots so that U-Boot
-// counts the boot; on a confirmed slot a failure is only recorded. WAN state is
-// never a criterion: an ISP outage says nothing about the system. A U-Boot
-// environment that cannot be read fails the check named environment and never
-// reboots, the trial state being unknown; a pass whose confirmation cannot be
-// written fails the check named confirm, and the slot stays on trial
-// (device-integrity D1). A confirmation leaves an environment that changed since
-// the checks began, as a manual switch changes it (trial-guards D4). A slot that
-// runs because the one U-Boot tries first did not boot is logged, and is made the
-// boot slot only when a trial ends so: any other start tries that one again
-// (failure-paths D1).
+// orbyt-healthcheck: evaluate boot health and confirm or roll back trial boots.
+// Usage: orbyt-healthcheck   (run once per boot by /etc/init.d/orbyt-healthcheck)
+// Polls built-in and /etc/healthcheck.d checks until all pass or the monotonic
+// total window expires, then writes RESULT atomically. On a trial boot, passing
+// confirms the running slot in U-Boot's environment (unless a manual slot
+// switch altered the environment meanwhile) and failing reboots so U-Boot
+// increments bootcount toward rollback. On a confirmed boot or when the U-Boot
+// environment cannot be read, failures are recorded and logged without
+// rebooting. WAN connectivity is never a criterion.
 'use strict';
 
-import { access, lsdir, readfile, writefile } from 'fs';
+import { access, lsdir, readfile, rename, stat, writefile } from 'fs';
 import * as ubus from 'ubus';
 import { cursor } from 'uci';
 import { RESULT, condition, other, seconds, setenv, slot, time_setting, variables } from 'orbyt.ab';
 
 const CHECKS = '/etc/healthcheck.d';
-// The time limits, in seconds, where /etc/config/orbyt-ab sets none.
+// Fallback durations in seconds when unset in /etc/config/orbyt-ab.
 const TOTAL = 300;
 const INTERVAL = 10;
 const TIMEOUT = 30;
-// The words that uci's shell functions read as a switch turned on, and off.
+// UCI boolean truthy and falsy tokens.
 const ON = [ '1', 'on', 'true', 'yes', 'enabled' ];
 const OFF = [ '0', 'off', 'false', 'no', 'disabled' ];
-// The services a LAN needs (failure-paths D3), by the name of their check: the
-// init script, the configuration with the type of its sections, and the options
-// that say where a section listens, none for one that is turned off. The web
-// interface is uhttpd's section main.
+// Core LAN services checked unless disabled in init or UCI configuration.
 const SERVICES = {
 	dns: {
 		name: 'dnsmasq', config: 'dhcp', type: 'dnsmasq',
@@ -48,21 +40,19 @@ const SERVICES = {
 	}
 };
 
-// log(level, message): a line of the system log, at a syslog level.
+// log(level, message): write a message to syslog under daemon.<level>.
 function log(level, message) {
 	system([ 'logger', '-t', 'orbyt-healthcheck', '-p', `daemon.${level}`, message ]);
 }
 
-// kept_on_disk(): the settings are written to the slot's disk, whose filesystem
-// is at /overlay. A root that ended in the overlay in RAM, whether or not the
-// disk's was mounted before, names another directory.
+// kept_on_disk(): verify that the active / mount uses the persistent /overlay
+// rather than a volatile tmpfs fallback.
 function kept_on_disk() {
 	let root;
 
 	for (let line in split(readfile('/proc/mounts') ?? '', '\n')) {
 		let fields = split(line, ' ');
 
-		// Of several mounts in one place, the last is the one in use.
 		if (fields[1] == '/')
 			root = fields[0];
 	}
@@ -70,43 +60,58 @@ function kept_on_disk() {
 	return root == 'overlayfs:/overlay';
 }
 
-// enabled(name): the service starts at boot.
+// enabled(name): check whether /etc/init.d/<name> is enabled at boot.
 function enabled(name) {
 	return system([ `/etc/init.d/${name}`, 'enabled' ]) == 0;
 }
 
-// listening(ports, address): a TCP socket listens on one of the ports, on that
-// IPv4 address or on every address (IPv4 or IPv6).
+// listening(ports, address): check whether a TCP socket is listening (state 0A)
+// on any port in ports, bound to address, IPv4-mapped address, or wildcard.
 function listening(ports, address) {
 	let octets = map(split(address, '.'), (octet) => +octet);
+
+	if (length(octets) != 4)
+		return false;
+
 	let wanted = sprintf('%02X%02X%02X%02X', octets[3], octets[2], octets[1], octets[0]);
+	let mapped = `0000000000000000FFFF0000${wanted}`;
 	let local_ports = map(ports, (port) => sprintf('%04X', port));
 
-	for (let table in [ '/proc/net/tcp', '/proc/net/tcp6' ]) {
-		for (let line in split(readfile(table) ?? '', '\n')) {
-			let fields = split(trim(line), /\s+/);
-			let local = split(fields[1] ?? '', ':');
+	for (let line in split(readfile('/proc/net/tcp') ?? '', '\n')) {
+		let fields = split(trim(line), /\s+/);
+		let local = split(fields[1] ?? '', ':');
 
-			if (fields[3] == '0A' && length(local) == 2 && local[1] in local_ports &&
-				(local[0] == wanted || match(local[0], /^0+$/)))
-				return true;
-		}
+		if (fields[3] == '0A' && length(local) == 2 && local[1] in local_ports &&
+			(local[0] == wanted || local[0] == '00000000'))
+			return true;
+	}
+
+	let v6only = trim(readfile('/proc/sys/net/ipv6/bindv6only') ?? '0') == '1';
+
+	for (let line in split(readfile('/proc/net/tcp6') ?? '', '\n')) {
+		let fields = split(trim(line), /\s+/);
+		let local = split(fields[1] ?? '', ':');
+
+		if (fields[3] == '0A' && length(local) == 2 && local[1] in local_ports &&
+			(local[0] == mapped || (!v6only && local[0] == '00000000000000000000000000000000')))
+			return true;
 	}
 
 	return false;
 }
 
-// ports_of(service): the TCP ports that its configuration names ("22",
-// "0.0.0.0:80", "[::]:80"), which are none once its sections are turned off; null
-// for a configuration that cannot be read or has no section.
+// ports_of(service): collect active TCP ports configured for service ('22',
+// '0.0.0.0:80', '[::]:80'); returns null if the UCI config has no matching section.
 function ports_of(service) {
 	let ports = [];
 	let found = cursor().foreach(service.config, service.type, (section) => {
 		for (let option in service.listens(section)) {
 			for (let entry in (type(option) == 'array' ? option : [ option ])) {
+				if (type(entry) != 'string')
+					continue;
+
 				let port = +match(entry, /^(.*:)?([0-9]+)$/)?.[2];
 
-				// Port 0 turns a listener off.
 				if (port > 0)
 					push(ports, port);
 			}
@@ -116,8 +121,8 @@ function ports_of(service) {
 	return found ? ports : null;
 }
 
-// serving(service, address): the service listens on the LAN's address, on a port
-// of its configuration, unless an administrator turned it off, there or at boot.
+// serving(service, address): check that an enabled service is listening on at
+// least one of its configured ports.
 function serving(service, address) {
 	if (!enabled(service.name))
 		return true;
@@ -127,21 +132,17 @@ function serving(service, address) {
 	return ports != null && (!length(ports) || listening(ports, address));
 }
 
-// run_checks(timeout, environment): the names of the checks that failed: the
-// built-in ones (the U-Boot environment could be read, the settings are kept on
-// a disk, ubus answers, the LAN is up with an address, the firewall is loaded,
-// and DNS, SSH and the web interface are served there), then every executable in
-// /etc/healthcheck.d, which gets the per-check time limit and passes by exiting 0.
-function run_checks(timeout, environment) {
+// run_checks(timeout, environment, running): return names of all failing
+// built-in and /etc/healthcheck.d checks.
+function run_checks(timeout, environment, running) {
 	let connection = ubus.connect(null, 5);
 	let lan = connection?.call('network.interface.lan', 'status');
 	let address = lan?.['ipv4-address']?.[0]?.address;
 	let passed = {
-		environment: environment != null,
+		environment: environment != null && running != null,
 		overlay: kept_on_disk(),
 		ready: connection?.call('system', 'board') != null,
 		lan: lan?.up && address != null,
-		// fw4 replaces its ruleset whole: a chain of its own stands for all of it.
 		firewall: !enabled('firewall') ||
 			system('nft list chain inet fw4 input >/dev/null 2>&1') == 0
 	};
@@ -156,27 +157,27 @@ function run_checks(timeout, environment) {
 	for (let name in sort(lsdir(CHECKS) ?? [])) {
 		let check = `${CHECKS}/${name}`;
 
-		// A check killed at its time limit returns -9 (SIGKILL), one that fails
-		// its exit status: anything but 0 fails it.
-		if (access(check, 'x') && system([ check ], timeout * 1000) != 0)
+		if (stat(check)?.type == 'file' && access(check, 'x') &&
+			system([ check ], timeout * 1000) != 0)
 			push(failed, name);
 	}
 
 	return failed;
 }
 
-// record(running, result, failed): this boot's result, which orbyt-slot shows
-// and the trial watchdog waits for.
+// record(running, result, failed): atomically write this boot's health-check
+// result to RESULT.
 function record(running, result, failed) {
-	writefile(RESULT, sprintf('%J\n', { time: time(), slot: running, result: result, failed: failed }));
+	let staging = `${RESULT}.tmp`;
+	let payload = sprintf('%J\n', { time: time(), slot: running, result: result, failed: failed });
+
+	if (writefile(staging, payload) != null)
+		rename(staging, RESULT);
 }
 
-// confirm(running, environment): confirm the running slot of a trial boot that
-// passed, unless the U-Boot environment changed since the checks began, as a
-// manual switch changes it before its reboot: that change stays (trial-guards D4).
-// The comparison is with that start, not with the running slot: after a fallback
-// within a power cycle the environment names the trial slot that did not load,
-// and the slot that did is the one to confirm.
+// confirm(running, environment): confirm the running slot after a passing trial
+// boot unless the U-Boot environment changed since checks began (e.g., via a
+// manual `orbyt-slot switch`).
 function confirm(running, environment) {
 	let now = variables();
 
@@ -193,7 +194,6 @@ function confirm(running, environment) {
 		log('notice', `slot ${running} passed its trial boot and is confirmed`);
 	}
 	else {
-		// Healthy, but still on trial: U-Boot counts the next boots.
 		record(running, 'fail', [ 'confirm' ]);
 		log('err', `slot ${running} passed its trial boot, but writing the U-Boot environment failed: it stays on trial`);
 	}
@@ -203,10 +203,8 @@ let total = time_setting('healthcheck', 'total', TOTAL);
 let interval = time_setting('healthcheck', 'interval', INTERVAL);
 let timeout = time_setting('healthcheck', 'timeout', TIMEOUT);
 let running = slot();
-// Read once: whether this boot is a trial does not change while it runs. One
-// that cannot be read leaves the trial state unknown, so it never reboots.
 let environment = variables();
-let trial = environment?.upgrade_available == '1';
+let trial = running != null && environment?.upgrade_available == '1';
 let start = seconds();
 let failed;
 
@@ -214,7 +212,7 @@ if (condition(environment, running) == 'fallback')
 	log('warning', `slot ${other(running)}, which U-Boot tries first, did not boot: slot ${running} runs in its place`);
 
 while (true) {
-	failed = run_checks(timeout, environment);
+	failed = run_checks(timeout, environment, running);
 
 	if (!length(failed) || seconds() - start >= total)
 		break;
@@ -230,7 +228,7 @@ if (length(failed)) {
 		system([ 'reboot' ]);
 	}
 	else
-		log('err', `slot ${running} is unhealthy: ${join(' ', failed)}`);
+		log('err', `slot ${running ?? 'unknown'} is unhealthy: ${join(' ', failed)}`);
 }
 else if (!trial)
 	record(running, 'pass', failed);

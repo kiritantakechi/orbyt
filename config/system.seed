@@ -5,9 +5,8 @@ CONFIG_PREINITOPT=y
 CONFIG_TARGET_PREINIT_IP="10.0.0.1"
 CONFIG_TARGET_PREINIT_BROADCAST="10.0.0.255"
 CONFIG_TARGET_DEFAULT_LAN_IP_FROM_PREINIT=y
-# The image is Orbyt (orbyt-brand D3): the distribution in the release files,
-# /etc/os-release, LuCI and the banner, and the image files' prefix, which stay
-# orbyt-<target>-<device>-… without the version in them.
+# Distribution identity across release metadata, /etc/os-release, LuCI, banner,
+# and image file prefixes (orbyt-<target>-<device>-... without version suffixes).
 CONFIG_VERSIONOPT=y
 CONFIG_VERSION_DIST="Orbyt"
 CONFIG_VERSION_MANUFACTURER="Orbyt"
@@ -17,8 +16,8 @@ CONFIG_VERSION_BUG_URL="https://github.com/kiritantakechi/orbyt/issues"
 CONFIG_VERSION_SUPPORT_URL="https://github.com/kiritantakechi/orbyt"
 # CONFIG_VERSION_FILENAMES is not set
 # CONFIG_VERSION_CODE_FILENAMES is not set
-# LuCI on uhttpd + ucode, Simplified Chinese, in the image's own theme
-# (luci-theme-corona), with LuCI's stock theme beside it.
+# LuCI on uhttpd + ucode with Simplified Chinese translations and the Corona
+# theme alongside OpenWrt's stock theme.
 CONFIG_PACKAGE_luci=y
 CONFIG_LUCI_LANG_zh_Hans=y
 CONFIG_PACKAGE_luci-theme-corona=y
@@ -31,23 +30,20 @@ CONFIG_KERNEL_ZRAM_DEF_COMP_ZSTD=y
 CONFIG_PACKAGE_bash=y
 CONFIG_PACKAGE_zsh=y
 CONFIG_PACKAGE_zsh-plugins=y
-# Diagnostics the kernel spec is checked with: bpftool (tcx programs) and ss
-# (congestion control of a connection).
+# Diagnostics for datapath and kernel verification: bpftool (tcx attachments)
+# and ss (TCP congestion control via inet_diag).
 CONFIG_PACKAGE_bpftool-minimal=y
 CONFIG_PACKAGE_ss=y
-# ss reads the congestion control of a connection over inet_diag.
 CONFIG_PACKAGE_kmod-inet-diag=y
-# One TLS library, OpenSSL, which the image holds anyway for wget and acme.sh
-# (key-exchange D1): uhttpd and uclient-fetch through ustream-ssl, apk and curl
-# take it in place of mbedTLS, which leaves the image. Each then offers
-# X25519MLKEM768, the hybrid post-quantum key exchange OpenSSL 3.5 puts first.
+# Standardize on OpenSSL across ustream-ssl (uhttpd, uclient-fetch), apk, and
+# curl, avoiding a duplicate mbedTLS library and enabling OpenSSL 3.5's
+# X25519MLKEM768 hybrid post-quantum key exchange everywhere.
 CONFIG_PACKAGE_libustream-openssl=y
 # CONFIG_PACKAGE_libustream-mbedtls is not set
 CONFIG_PACKAGE_apk-openssl=y
 # CONFIG_PACKAGE_apk-mbedtls is not set
 CONFIG_LIBCURL_OPENSSL=y
 # CONFIG_LIBCURL_MBEDTLS is not set
-# SSH's hybrid post-quantum key exchange, which OpenSSH asks for first since
-# 10.0, beside sntrup761x25519, which dropbear offers by default (key-exchange
-# D2).
+# Enable ML-KEM-768 hybrid post-quantum SSH key exchange alongside Dropbear's
+# default sntrup761x25519.
 CONFIG_DROPBEAR_MLKEM768=y

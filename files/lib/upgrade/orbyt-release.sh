@@ -1,7 +1,6 @@
-# An upgrade image must carry a signature of a trusted firmware key
-# (r4s-release-pipeline D4): sysupgrade checks it with ucert against
-# /etc/usign/keys, where orbyt-keyring puts the release keys, and refuses an image
-# unsigned or changed since it was signed, also when forced (-F): orbyt-ab's
-# image check reports such an image as broken.
+# Require every upgrade image to carry a valid signature from /etc/usign/keys
+# (installed by orbyt-keyring). sysupgrade verifies the signature via ucert and
+# rejects unsigned or tampered images even when forced (-F), as orbyt-ab's image
+# check marks them broken.
 # shellcheck shell=sh disable=SC2034 # read by fwtool_check_signature
 REQUIRE_IMAGE_SIGNATURE=1

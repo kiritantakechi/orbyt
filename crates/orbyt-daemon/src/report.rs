@@ -1,19 +1,21 @@
-//! How a daemon logs a failure.
+//! Structured logging of error chains across `Error::source`.
 
 use std::{error::Error, iter};
 
 mod sealed {
-    /// Seals [`super::ErrorExt`]: every error has it, and nothing else.
+    /// Seals [`super::ErrorExt`] so only [`std::error::Error`] types implement it.
     pub trait Sealed {}
 
     impl<T: std::error::Error + ?Sized> Sealed for T {}
 }
 
-/// What a daemon does with an error that stopped it, or that it goes on
-/// without. Sealed: every error has it, through a blanket impl.
+/// Extension trait for logging an error together with its full [`Error::source`]
+/// cause chain.
+///
+/// Sealed: implemented for every [`std::error::Error`] via a blanket impl.
 pub trait ErrorExt: sealed::Sealed {
-    /// Logs the error and then each of its causes, one record each, so the
-    /// log says what failed and why in prose.
+    /// Logs `self` at `error` level, followed by one `caused by: …` record for
+    /// each underlying [`Error::source`].
     fn report(&self);
 }
 

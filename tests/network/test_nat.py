@@ -48,10 +48,9 @@ RECOVERY = 60
 HEALTHCHECK = health_check("50-einat")
 # Whether einat's table is there.
 HAS_TABLE = f"nft list table {EINAT_TABLE} >/dev/null 2>&1"
-# A table of the test's own on the router, which counts the IPv4 packets
-# that enter a device: at the WAN port the bare frames, PPPoE's being of
-# other types (test-fidelity D3), and at the session's device the
-# packets it carries.
+# Ephemeral nftables netdev table counting IPv4 packets entering an
+# interface: bare IPv4 frames on the underlying Ethernet port (ignoring
+# PPPoE frames) and tunnelled IPv4 packets on the PPP interface.
 PACKETS_TABLE = "orbyt_test_packets"
 
 
@@ -65,18 +64,22 @@ class Listener:
             client.argv(sys.executable, "-m", "orbyt_tests.sandbox.netprobe", *command),
             stdout=subprocess.PIPE,
         )
-        until(
-            lambda: client.run("ss", "-Hlun", f"sport = :{port}"),
-            timeout=10,
-            what="listener",
-        )
+        try:
+            until(
+                lambda: client.run("ss", "-Hlun", f"sport = :{port}"),
+                timeout=10,
+                what="listener",
+            )
+        except BaseException:
+            self.process.kill()
+            self.process.wait()
+            raise
 
     def receives(self, send: Callable[[], object]) -> bool:
-        """Return whether what ``send`` sends arrives in time.
+        """Return whether ``send``'s datagram arrives before timeout.
 
-        The listener gives up at its timeout. ``send`` sends once: the
-        emulated path loses no datagram, 40 of 40 arriving on the first
-        send on the R4S (test-hygiene D7, 2026-11-21).
+        ``send`` transmits once because the emulated datapath drops no
+        datagrams.
         """
         send()
         self.process.communicate()
@@ -280,9 +283,8 @@ def test_inbound_to_a_mapped_port_is_accepted(
     before = _inbound_accepted(online)
     public = _map(online, 41004)
     assert Listener(online.client(), 41004).receives(_unasked(online, public))
-    # The patch's mark is what let it in (r4s-ebpf-datapath D2, D3):
-    # without --inbound-mark einat marks nothing, and the same packet
-    # stays out (task 1.5).
+    # Inbound packets enter only when marked by einat: without
+    # --inbound-mark, einat leaves them unmarked and fw4 drops them.
     assert _inbound_accepted(online) > before >= 0
     online.router.run(
         "uci set einat.config.inbound_mark=0 && /etc/init.d/einat restart"
@@ -433,8 +435,8 @@ def test_local_connections_keep_their_port(online: Online) -> None:
     # rewrote it.
     conntrack = online.router.run("cat /proc/net/nf_conntrack")
     assert f"dst={DIRECT_TARGET[0]} sport={seen['port']} dport={HTTP_PORT}" in conntrack
-    # The ranges cannot meet (r4s-ebpf-datapath D6): einat's ports lie
-    # below the kernel's.
+    # einat's external port range stays disjoint from and below the
+    # kernel's local ephemeral port range.
     assert online.router.run("uci get einat.config.ports") == "20000-29999"
     assert (
         int(online.router.run("cut -f1 /proc/sys/net/ipv4/ip_local_port_range"))

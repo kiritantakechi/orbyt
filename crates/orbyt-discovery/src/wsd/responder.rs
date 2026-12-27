@@ -1,5 +1,5 @@
-//! The responder: the router as a target service, which says when it comes
-//! and goes and answers those who look for it.
+//! WS-Discovery SOAP-over-UDP target service state: `Hello`, `Bye`, duplicate
+//! `MessageID` suppression, and exponential-backoff retransmissions.
 
 use std::{
     collections::VecDeque,
@@ -20,21 +20,19 @@ use crate::{
     schedule::Schedule,
 };
 
-/// How many times a multicast message goes (SOAP-over-UDP's
-/// `MULTICAST_UDP_REPEAT`), and a unicast one.
+/// SOAP-over-UDP transmission counts (`MULTICAST_UDP_REPEAT` and `UNICAST_UDP_REPEAT`).
 const MULTICAST_REPEAT: u32 = 4;
 const UNICAST_REPEAT: u32 = 2;
-/// The first delay between repeats is random in this range
-/// (`UDP_MIN_DELAY` to `UDP_MAX_DELAY`), and doubles up to [`UPPER_DELAY`]
-/// (`UDP_UPPER_DELAY`).
+/// Initial retransmission delay range (`UDP_MIN_DELAY`..`UDP_MAX_DELAY`) and
+/// upper cap (`UDP_UPPER_DELAY`).
 const FIRST_DELAY: Range<Duration> = Duration::from_millis(50)..Duration::from_millis(250);
 const UPPER_DELAY: Duration = Duration::from_millis(500);
 
-/// How many message ids are remembered, so a repeated request is answered
-/// once.
+/// Number of recent request `MessageID`s retained for SOAP-over-UDP deduplication.
 const SEEN: usize = 64;
 
-/// What announces the router on its links and answers for it.
+/// Stateful WS-Discovery responder managing `AppSequence` numbering and
+/// SOAP-over-UDP retransmission schedules.
 #[derive(Debug)]
 pub(super) struct Responder<'a> {
     endpoint: &'a Endpoint,
@@ -45,11 +43,11 @@ pub(super) struct Responder<'a> {
 }
 
 impl<'a> Responder<'a> {
-    /// The responder for `endpoint` in `families`, at the start of a run.
+    /// Initializes a WS-Discovery responder with a fresh `AppSequence` ID.
     ///
     /// # Errors
     ///
-    /// When there are no random bytes for the run's id.
+    /// Returns an [`io::Error`] if kernel randomness fails.
     pub(super) fn new(endpoint: &'a Endpoint, families: &'a [Family]) -> io::Result<Self> {
         Ok(Self {
             endpoint,
@@ -66,22 +64,23 @@ impl<'a> Responder<'a> {
         })
     }
 
-    /// When the next message is due.
+    /// Returns the next scheduled SOAP-over-UDP transmission timestamp, if any.
     pub(super) fn next_due(&self) -> Option<Instant> {
         self.schedule.next_due()
     }
 
-    /// The next message's id and place in the run.
+    /// Allocates the next `(MessageID, AppSequence)` pair for an outbound SOAP
+    /// message.
     fn next_message(&mut self) -> io::Result<(String, Sequence)> {
         self.sequence.number += 1;
         Ok((random::uuid()?, self.sequence.clone()))
     }
 
-    /// Multicasts a Hello in every family.
+    /// Schedules multicast `Hello` announcements across all active address families.
     ///
     /// # Errors
     ///
-    /// When there are no random bytes for the messages' ids.
+    /// Returns an [`io::Error`] if generating message UUIDs fails.
     pub(super) fn say_hello(&mut self) -> io::Result<()> {
         for (index, family) in self.families.iter().enumerate() {
             let (message_id, sequence) = self.next_message()?;
@@ -96,11 +95,11 @@ impl<'a> Responder<'a> {
         Ok(())
     }
 
-    /// Multicasts a Bye in every family.
+    /// Transmits multicast `Bye` announcements across all active address families.
     ///
     /// # Errors
     ///
-    /// When there are no random bytes for the messages' ids.
+    /// Returns an [`io::Error`] if generating message UUIDs fails.
     pub(super) async fn say_goodbye(&mut self) -> io::Result<()> {
         for Family { link, .. } in self.families {
             let (message_id, sequence) = self.next_message()?;
@@ -111,12 +110,13 @@ impl<'a> Responder<'a> {
         Ok(())
     }
 
-    /// Takes in a datagram: a probe or a resolve that is for the router is
-    /// answered, once.
+    /// Processes an inbound SOAP-over-UDP datagram, deduplicating by
+    /// `MessageID` and scheduling unicast `ProbeMatches` or `ResolveMatches`
+    /// replies when the request targets this router.
     ///
     /// # Errors
     ///
-    /// When there are no random bytes for the answer's id.
+    /// Returns an [`io::Error`] if generating the reply UUID fails.
     pub(super) fn receive(&mut self, datagram: &Datagram) -> io::Result<()> {
         let Some(family) = self.families.get(datagram.link) else {
             return Ok(());
@@ -152,8 +152,8 @@ impl<'a> Responder<'a> {
         Ok(())
     }
 
-    /// Schedules `message` to `to` `times` times, SOAP-over-UDP's way: at
-    /// once, then after a random delay that doubles each time.
+    /// Schedules `times` transmissions of `message` using SOAP-over-UDP's
+    /// doubling backoff algorithm.
     fn repeat(&mut self, link: usize, to: SocketAddr, message: String, times: u32) {
         let message: Rc<[u8]> = message.into_bytes().into();
         let mut at = Instant::now();
@@ -168,7 +168,7 @@ impl<'a> Responder<'a> {
                 },
             );
             if !taken {
-                log::debug!("too much to send: dropped a message to {to}");
+                log::debug!("send queue full: dropped WS-Discovery message to {to}");
                 return;
             }
             at += delay;
@@ -176,7 +176,7 @@ impl<'a> Responder<'a> {
         }
     }
 
-    /// Sends the messages and repeats that are due.
+    /// Transmits all scheduled SOAP-over-UDP messages due by now.
     pub(super) async fn send_due(&mut self) {
         let now = Instant::now();
         while let Some(outgoing) = self.schedule.pop_due(now) {
@@ -187,7 +187,7 @@ impl<'a> Responder<'a> {
     }
 }
 
-/// Whether `address` names the endpoint `uuid`, in any case.
+/// Checks whether `address` matches `urn:uuid:<uuid>` (case-insensitive on the UUID).
 fn is_endpoint(address: &str, uuid: &str) -> bool {
     address
         .strip_prefix("urn:uuid:")

@@ -1,15 +1,10 @@
-// luci.orbyt-proxy: the backend of the proxy's page in the web interface
-// (proxy-page D2, D3). The page reads status: what orbyt-proxy status says of
-// the model, its subscriptions, the nodes each backend leaves out and the
-// API, beside each backend's service as procd has it, and the last lines in
-// the system log of the engine and the services and, apart from them, of the
-// selected backend's process. It acts through operations named after the
-// command they run: start, stop, restart, enable and disable run the selected
-// backend's service, update runs orbyt-proxy update --all, and use runs
-// orbyt-proxy use with a backend checked against the firmware's two. None
-// takes a command, a path or a file's contents. An operation that waits on
-// the network or on a service runs detached, its output in the system log,
-// and the page follows it through the state it reads.
+// luci.orbyt-proxy: rpcd backend for Services → Proxy. Reports proxy model
+// status, subscriptions, omitted nodes per backend, API listener details,
+// procd service status for each backend, and recent syslog entries separated
+// between engine/init messages and backend datapath logs. Mutating operations
+// (start, stop, restart, enable, disable, update, use) invoke fixed init
+// script actions or validated orbyt-proxy subcommands without accepting
+// arbitrary commands, paths, or file contents.
 'use strict';
 
 import { access } from 'fs';
@@ -17,45 +12,39 @@ import { answered, detached, logged, output, parsed, processes, quoted, run, run
 import { cursor } from 'uci';
 
 const ENGINE = 'orbyt-proxy';
-// The backends, as the switch names them, the default first.
+// Supported proxy backends, default first.
 const BACKENDS = [ 'sing-box', 'honk' ];
-// The system log's lines the page shows of the engine and the services, and
-// of the backend's process.
+// Number of recent syslog lines displayed per log section.
 const LOG_LINES = 10;
-// The engine's commands that wait for one another (orbyt-proxy's lock), and
-// a service's actions that take a while: one of them running, the page's
-// operations wait.
+// Mutually exclusive engine subcommands and init actions whose presence marks
+// the proxy busy.
 const ENGINE_RUNS = [ 'fetch', 'update', 'use' ];
 const SERVICE_RUNS = [ 'boot', 'start', 'stop', 'restart', 'reload' ];
 
-// service(backend): the backend's init script.
+// service(backend): path to backend's init script.
 function service(backend) {
 	return `/etc/init.d/${backend}`;
 }
 
-// busy(): whether one of the engine's runs that wait for one another, or an
-// action of a backend's service, runs: the page's, cron's or a push's.
+// busy(): return whether an engine operation or backend init action is active.
 function busy() {
 	return length(processes(ENGINE, ...ENGINE_RUNS)) > 0 ||
 		length(filter(BACKENDS, (backend) => length(processes(backend, ...SERVICE_RUNS)))) > 0;
 }
 
-// idle(answer): an operation's answer(), or the failure while one of those
-// runs.
+// idle(answer): run answer() unless another proxy operation is in flight.
 function idle(answer) {
 	return busy() ? { error: 'busy' } : answer();
 }
 
-// selected(): the backend the switch selects, option backend of
-// /etc/config/orbyt-proxy, as orbyt-proxy reads it: the default without one.
+// selected(): return the configured proxy backend from UCI, defaulting to BACKENDS[0].
 function selected() {
 	let backend = cursor().get('orbyt-proxy', 'proxy', 'backend');
 
 	return backend in BACKENDS ? backend : BACKENDS[0];
 }
 
-// acted(action): the operation that runs an action of the selected backend's
-// service, detached.
+// acted(action): build a detached start, stop, or restart operation on the selected backend.
 function acted(action) {
 	return {
 		call: () => idle(function() {
@@ -66,8 +55,7 @@ function acted(action) {
 	};
 }
 
-// switched_at_boot(action): the operation that enables or disables the selected
-// backend's service, which makes the proxy start at boot or not.
+// switched_at_boot(action): enable or disable boot startup on the selected backend.
 function switched_at_boot(action) {
 	return {
 		call: () => answered(run(`${service(selected())} ${action}`), action)
@@ -75,30 +63,32 @@ function switched_at_boot(action) {
 }
 
 const methods = {
-	// The proxy: the engine's status, each backend's service, the log.
 	status: {
 		call: function() {
 			let engine = parsed(output(`${ENGINE} status`));
 			let backend = selected();
-			let backends = map(BACKENDS, (name) => ({
-				name,
-				installed: access(service(name), 'x') == true,
-				enabled: access(service(name), 'x') == true && run(`${service(name)} enabled`).status == 0,
-				running: running(name)
-			}));
+			let backends = map(BACKENDS, function(name) {
+				let installed = access(service(name), 'x') == true;
+
+				return {
+					name,
+					installed,
+					enabled: installed && run(`${service(name)} enabled`).status == 0,
+					running: running(name)
+				};
+			});
 			let mine = filter(backends, (found) => found.name == backend)[0];
 
 			return {
-				engine: engine != null,
+				engine: type(engine) == 'object',
 				backend,
 				backends,
 				holds: mine.running && run(`${service(backend)} holds`).status == 0,
 				busy: busy(),
 				model: engine?.model,
 				api: engine?.api,
-				// The backend's process, which procd tags with its program's
-				// name, logs every connection: among its lines the engine's few
-				// would be lost.
+				// Keep high-volume connection logs from the backend wrapper
+				// separate so engine and service messages remain visible.
 				log: logged(LOG_LINES, ENGINE, ...BACKENDS),
 				backend_log: logged(LOG_LINES, `${backend}-start`)
 			};
@@ -111,22 +101,19 @@ const methods = {
 	enable: switched_at_boot('enable'),
 	disable: switched_at_boot('disable'),
 
-	// Every subscription fetched anew, the configuration rendered, and the
-	// backend reloaded if it changed.
 	update: {
 		call: () => idle(() => detached(`${ENGINE} --syslog update --all`, ENGINE))
 	},
 
-	// The proxy switched to another backend.
 	use: {
 		args: { backend: '' },
 		call: function(request) {
-			let backend = request.args.backend;
+			let backend = request.args?.backend;
 
-			if (!(backend in BACKENDS))
+			if (type(backend) != 'string' || !(backend in BACKENDS))
 				return { error: 'backend' };
 
-			if (!access(service(backend), 'x'))
+			if (access(service(backend), 'x') != true)
 				return { error: 'not_installed' };
 
 			return idle(() => detached(`${ENGINE} --syslog use ${quoted(backend)}`, ENGINE));

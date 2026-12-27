@@ -1,90 +1,90 @@
 # services/vpn Specification
 
 ## Purpose
-Defines the roles of the two networking options, WireGuard and Tailscale, their placement in the firewall, and their relation to the transparent proxy.
+Define in-kernel WireGuard and `nftables`-backed Tailscale VPN integration: bidirectional LAN/VPN routing and local DNS access, least-privilege `tailscaled` sandboxing, transparent-proxy rule splitting, non-overlapping packet-mark registration, and full LuCI Tailscale management.
 
 ## Requirements
 
 ### Requirement: WireGuard remote access
-The firmware SHALL provide in-kernel WireGuard so that remote devices can connect home and access the LAN, and the router SHALL answer their DNS queries at its own address in the tunnel, for the LAN's names too. The WireGuard private key and peer configuration MUST NOT be preset in the image.
+Firmware SHALL include in-kernel WireGuard so authenticated remote peers can access LAN hosts and resolve local `.internal` plus external DNS names via the router's tunnel IP while remaining blocked from LAN-only router services (such as SMB). Shipped images MUST NOT contain preset WireGuard private keys or peer definitions.
 
 #### Scenario: Remote device connects
-- **WHEN** a configured remote device connects to the router over WireGuard
-- **THEN** it can reach hosts on the LAN, but cannot reach router services that are open only to the LAN (such as SMB)
+- **WHEN** an authorized remote WireGuard peer establishes a tunnel to the router
+- **THEN** it reaches LAN hosts normally while connections to LAN-restricted router services (such as SMB port `445`) are rejected
 
 #### Scenario: Remote device resolves a LAN name
-- **WHEN** a connected remote device asks the router's address in the tunnel for the name of a LAN host
-- **THEN** it gets the host's LAN address
+- **WHEN** a connected WireGuard peer queries `dnsmasq` at the router's WireGuard tunnel IP for a LAN host's `.internal` name
+- **THEN** `dnsmasq` returns that host's LAN IP address
 
 ### Requirement: Tailscale networking
-The firmware SHALL provide Tailscale and SHALL be able to advertise the LAN subnet as a subnet route, and the router SHALL answer the DNS queries of the tailnet's devices at its LAN address, for the LAN's names too. Tailscale's firewall rules SHALL use nftables. Authentication credentials MUST NOT be preset in the image.
+Firmware SHALL include Tailscale configured in `nftables` firewall mode, supporting LAN subnet-route advertisement and answering tailnet peers' DNS queries (including local `.internal` hostnames) at the router's LAN IP. Shipped images MUST NOT embed preset Tailscale authentication keys or state.
 
 #### Scenario: Reach the LAN via subnet route
-- **WHEN** another device in the tailnet accesses a host on the LAN
-- **THEN** the access succeeds through this router's subnet route
+- **WHEN** a remote tailnet peer connects to a LAN host via the router's advertised LAN subnet route
+- **THEN** the connection reaches the LAN host through the router
 
 #### Scenario: Resolve a LAN name through the subnet route
-- **WHEN** another device in the tailnet asks the router's LAN address, through the subnet route, for the name of a LAN host
-- **THEN** it gets the host's LAN address
+- **WHEN** a remote tailnet peer queries the router's LAN IP across the advertised subnet route for a LAN host's name
+- **THEN** `dnsmasq` returns that LAN host's IP address
 
 ### Requirement: The LAN reaches the VPNs' devices
-A LAN host SHALL be able to open connections, TCP and UDP alike, to a WireGuard device at its address in the tunnel and to a tailnet device at its tailnet address, through the router, as the devices of both reach the LAN's hosts.
+LAN hosts SHALL be able to initiate both TCP and UDP connections through the router to connected WireGuard peers at their tunnel IPs and to remote tailnet peers at their Tailscale IPs, symmetric with inbound VPN-to-LAN access.
 
 #### Scenario: LAN host reaches a WireGuard device
-- **WHEN** a LAN host opens a TCP connection and sends a UDP datagram to a connected WireGuard device's address in the tunnel
-- **THEN** the device answers both
+- **WHEN** a LAN host initiates both a TCP connection and a UDP exchange to a connected WireGuard peer's tunnel IP
+- **THEN** both TCP and UDP flows reach the WireGuard peer and return replies
 
 #### Scenario: LAN host reaches a tailnet device
-- **WHEN** a LAN host opens a TCP connection and sends a UDP datagram to a tailnet device's address in the tailnet
-- **THEN** the device answers both
+- **WHEN** a LAN host initiates both a TCP connection and a UDP exchange to a remote peer's Tailscale IP
+- **THEN** both TCP and UDP flows reach the tailnet peer and return replies
 
 ### Requirement: tailscaled with a VPN's capabilities alone
-The router SHALL run tailscaled as root with the network's administration, raw sockets and binding low ports as its only capabilities, effective, permitted and bounding alike, and SHALL keep it from gaining another through a program it runs (no_new_privs).
+`tailscaled` SHALL run as UID `0` restricted strictly to `CAP_NET_ADMIN`, `CAP_NET_RAW`, and `CAP_NET_BIND_SERVICE` across effective, permitted, and bounding capability sets, with `no_new_privs` enabled.
 
 #### Scenario: Inspect tailscaled's privileges
-- **WHEN** the router is logged in to the tailnet with its LAN advertised
-- **THEN** tailscaled runs as root with CAP_NET_ADMIN, CAP_NET_RAW and CAP_NET_BIND_SERVICE alone in its effective, permitted and bounding sets, and has no_new_privs set
+- **WHEN** `/proc/<pid>/status` of `tailscaled` is inspected while logged into a tailnet advertising the LAN subnet
+- **THEN** effective, permitted, and bounding capability masks contain strictly `CAP_NET_ADMIN`, `CAP_NET_RAW`, and `CAP_NET_BIND_SERVICE`, and `NoNewPrivs` equals `1`
 
 ### Requirement: Relation to the transparent proxy
-Traffic entering through Tailscale or through WireGuard SHALL be split by the proxy according to the rules, the same as LAN traffic, whichever backend runs it.
+Traffic ingressing via `tailscale0` (exit-node traffic) or `wg0` SHALL undergo transparent-proxy rule splitting identically to LAN traffic under either proxy backend.
 
 #### Scenario: Tailnet device reaches a proxied target
-- **WHEN** a tailnet device uses this router as its exit node and accesses a target that the rules send through the proxy
-- **THEN** the traffic leaves through the proxy node
+- **WHEN** a remote tailnet peer routes internet traffic through this router as an exit node toward a proxied destination
+- **THEN** the flow egresses through the configured proxy node
 
 #### Scenario: WireGuard device reaches the internet
-- **WHEN** a WireGuard device routes through its tunnel a target that the rules send through the proxy, and one that they send direct
-- **THEN** the proxied target sees the proxy node's egress address, and the direct target the router's WAN address
+- **WHEN** a WireGuard peer routes traffic through `wg0` toward both a proxied target and a `direct` target
+- **THEN** the proxied target observes the proxy node's egress IP while the `direct` target observes the router's WAN IP
 
 ### Requirement: Mark bit registration
-The packet mark bits that Tailscale uses SHALL be registered in the mark allocation table and MUST NOT overlap with those of other components.
+Packet-mark bits used by Tailscale SHALL be registered in `config/marks.tsv` with zero bitmask overlap against any other firmware component.
 
 #### Scenario: Check the allocation table
-- **WHEN** the mark check runs
-- **THEN** the allocation table contains a Tailscale entry, and the check passes
+- **WHEN** the static packet-mark allocation check runs
+- **THEN** `config/marks.tsv` includes a conflict-free Tailscale allocation and the check passes
 
 ### Requirement: Tailscale's state in the web interface
-The web interface SHALL show Tailscale's state: whether the node is logged in and connected, its name, addresses, the routes it advertises and whether it offers itself as an exit node, each with the tailnet's approval, and each peer with its addresses, whether it is online and how it is reached.
+LuCI's Tailscale page SHALL display authentication and connection status, node hostname, Tailscale IPs, advertised subnet routes and exit-node status (alongside control-plane approval state for each), and connected tailnet peers with their IPs, online status, and direct/DERP path.
 
 #### Scenario: A node not logged in
-- **WHEN** a logged-in administrator opens Tailscale's page on a node that is not logged in
-- **THEN** it says that the node is not logged in, with Tailscale's default settings, and offers the LAN as a route to advertise
+- **WHEN** an authenticated administrator opens the LuCI Tailscale page on an unauthenticated router
+- **THEN** the page reports the node logged out with default settings and offers the LAN subnet for route advertisement
 
 #### Scenario: A node logged in
-- **WHEN** a logged-in administrator opens Tailscale's page on a node logged in to a tailnet with a peer, advertising the LAN and an exit node that the tailnet's administrator approved
-- **THEN** it shows the node's addresses, the LAN route and the exit node, both approved, and the peer online
+- **WHEN** an administrator opens the LuCI Tailscale page on an authenticated node with an online peer and control-approved LAN subnet and exit-node advertisements
+- **THEN** the page displays the node's Tailscale IPs, approved LAN route and exit-node status, and the online peer
 
 ### Requirement: Tailscale from the web interface
-The web interface SHALL log the node in, through a link that the tailnet's administrator opens or with an auth key, to Tailscale's control server or another one; log it out; disconnect and connect it; and change its name, the routes it advertises, its exit node offer and whether it accepts other nodes' routes. A login from the page SHALL keep the node's settings, and MUST NOT put the auth key on a command line or in the log, or leave it in a file.
+LuCI SHALL allow administrators to authenticate Tailscale (via interactive admin-approval URL or one-time auth key against default or custom control servers), log out, disconnect/reconnect, and update hostname, advertised subnet routes, exit-node offer, and `accept-routes`. Web logins SHALL preserve existing node settings and MUST NOT pass auth keys on command lines, log them, or leave key files on disk.
 
 #### Scenario: Logged in and out from the page
-- **WHEN** an administrator logs a node in from the page through a link, which the tailnet's administrator opens, logs it out, and logs it in again with an auth key
-- **THEN** the node joins the tailnet each time with the settings it had, leaves it at the logout, and the key is in no file afterwards and never in the log
+- **WHEN** an administrator logs in from LuCI first via an interactive login URL, logs out, and logs back in using an auth key
+- **THEN** both logins join the tailnet preserving node settings, logout leaves cleanly, and the auth key neither persists on disk nor appears in logs
 
 #### Scenario: Settings from the page
-- **WHEN** an administrator changes the node's name and its acceptance of other nodes' routes from the page, and then gives a default route or a name that is no DNS label
-- **THEN** Tailscale takes the change, and refuses the route and the name
+- **WHEN** an administrator updates the node hostname and `accept-routes` in LuCI, then submits `0.0.0.0/0` as a subnet route or an invalid non-DNS hostname label
+- **THEN** valid settings apply while default-route advertisements and invalid DNS labels are rejected
 
 #### Scenario: Disconnected and connected from the page
-- **WHEN** an administrator disconnects a logged-in node from the page, then connects it again
-- **THEN** its peers no longer reach it while it is disconnected, and reach it again once it is connected, logged in throughout
+- **WHEN** an administrator disconnects an authenticated Tailscale node from LuCI and subsequently reconnects it
+- **THEN** tailnet peers cannot reach the router while disconnected and regain reachability upon reconnect without re-authenticating

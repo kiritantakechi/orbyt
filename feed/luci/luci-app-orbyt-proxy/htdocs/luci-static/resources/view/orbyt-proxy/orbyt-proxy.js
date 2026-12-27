@@ -3,13 +3,10 @@
 'require page';
 'require view';
 
-// Services → Proxy (proxy-page D1, D5; web-redesign D5): the proxy, whichever
-// backend runs it, with its start, stop and restart; the two backends alike, with
-// the switch on the one that does not run, the nodes each cannot dial and its own
-// web UI; the model's subscriptions as the router holds them, with an update of
-// every one; the start at boot; the last lines of the engine's log and, apart, of
-// the backend's. The model comes from the configuration push alone
-// (ops/config-push): the page shows it and changes nothing of it.
+// Services → Proxy: transparent proxy service status and controls, backend
+// cards with omitted-node diagnostics and web UI links, subscription refresh
+// status, boot startup setting, and engine/backend logs. The proxy model itself
+// is managed declaratively via config-push and presented read-only here.
 
 const call = page.operations('luci.orbyt-proxy', {
 	status: [],
@@ -28,15 +25,15 @@ const call = page.operations('luci.orbyt-proxy', {
 	disable: _('The backend could not be kept from starting at boot.')
 });
 
-// selected(state): the selected backend's service, as procd has it.
+// selected(state): return the procd status entry for the selected backend.
 function selected(state) {
-	return state.backends.find((found) => found.name == state.backend);
+	return (state.backends ?? []).find((found) => found.name == state.backend)
+		?? { name: state.backend, installed: false, enabled: false, running: false };
 }
 
-// model(state): the facts of the model: how many subscriptions and nodes it has,
-// or why it has none.
+// model(state): summarize model subscription and node counts, or any validation error.
 function model(state) {
-	if (!state.engine)
+	if (!state.engine || !state.model)
 		return [ [ _('Proxy model'), page.label('bad', _('orbyt-proxy did not answer')), true ] ];
 
 	if (state.model.error)
@@ -46,35 +43,33 @@ function model(state) {
 		], true ] ];
 
 	return [
-		[ _('Subscriptions'), state.model.subscriptions.length ],
+		[ _('Subscriptions'), (state.model.subscriptions ?? []).length ],
 		[ _('Nodes'), state.model.nodes ],
 		[ _('Own nodes'), state.model.own ]
 	];
 }
 
-// leftOut(nodes): the nodes a backend cannot dial, each with why.
+// leftOut(nodes): list nodes omitted by a backend along with each omission reason.
 function leftOut(nodes) {
 	return page.list(nodes.map((node) => E('span', {}, [ E('strong', {}, [ node.node ]), ': ', node.reason ])));
 }
 
-// address(listen): the host and the port of the API's listener.
+// address(listen): split a host:port or [ipv6]:port listener string.
 function address(listen) {
 	const found = /^\[?([^\]]*)\]?:(\d+)$/.exec(listen ?? '');
 
 	return found ? { host: found[1], port: found[2] } : null;
 }
 
-// webUi(state): where the backend's own web UI is: through the first name a
-// TLS proxy serves the API under, or at the router's address on the LAN; a
-// listener on the loopback is reached through an SSH tunnel. Null while the
-// model's API or its web UI is off.
+// webUi(state): build a link (or SSH tunnel hint for loopback listeners) to
+// the active backend's own dashboard when enabled in the model.
 function webUi(state) {
 	const api = state.api;
 
 	if (!api?.web_ui)
 		return null;
 
-	if (api.hosts.length)
+	if (api.hosts?.length)
 		return page.link(`https://${api.hosts[0]}${api.web_ui}`);
 
 	const listen = address(api.listen);
@@ -97,7 +92,7 @@ function webUi(state) {
 	return page.link(`http://${bracketed(host)}:${listen.port}${api.web_ui}`);
 }
 
-// subscriptions(state): each subscription as the router holds it.
+// subscriptions(state): render the subscription status table.
 function subscriptions(state) {
 	const found = state.model?.subscriptions ?? [];
 
@@ -105,7 +100,9 @@ function subscriptions(state) {
 		E('strong', {}, [ subscription.name ]),
 		String(subscription.nodes),
 		page.time(subscription.fetched) ?? _('Not yet'),
-		subscription.due ? _('At the next update') : page.time(subscription.fetched + subscription.interval)
+		subscription.due || !(subscription.fetched > 0)
+			? _('At the next update')
+			: (subscription.interval > 0 ? page.time(subscription.fetched + subscription.interval) : null) ?? '-'
 	]), state.model?.error ? _('The model is not usable.') : _('The model has no subscription.'));
 }
 
@@ -125,8 +122,8 @@ function handleUpdate() {
 	return call.update().then(() => page.done(_('Every subscription is being fetched; this page shows when.')));
 }
 
-// The switch asks first: the proxy's connections end, and the other backend
-// may leave out nodes this one dials.
+// Confirm before switching backends: active proxied connections terminate and
+// the target backend may omit incompatible nodes.
 function handleSwitch(state, to) {
 	const left = state.model?.left_out?.[to] ?? [];
 
@@ -141,8 +138,7 @@ function handleSwitch(state, to) {
 	], _('Switch now'), () => call.use(to).then(() => page.done(_('The proxy is switching to %s.').format(to))));
 }
 
-// summary(state): the proxy's state: proxying once the backend's datapath is in
-// place; with what starts it, or stops it.
+// summary(state): render top-level datapath health and start/stop/restart buttons.
 function summary(state) {
 	const service = selected(state);
 	const direct = _('The traffic goes direct.');
@@ -169,8 +165,7 @@ function summary(state) {
 		: page.summary(null, _('The proxy is off'), direct, buttons);
 }
 
-// backend(found, state): a backend's card: whether the proxy runs on it, what it
-// leaves out of the model, and its web UI or the switch to it.
+// backend(found, state): render a card for an installed or standby proxy backend.
 function backend({ name, installed }, state) {
 	const used = name == state.backend;
 	const left = state.model?.left_out?.[name];
@@ -204,7 +199,7 @@ return view.extend({
 		const backends = m.section(page.Panel, {
 			title: _('Backends'),
 			description: _('Either runs the same model. The proxy runs on the one in use, after a reboot too.'),
-			draw: (state) => page.cards(state.backends.map((found) => backend(found, state)))
+			draw: (state) => page.cards((state.backends ?? []).map((found) => backend(found, state)))
 		});
 
 		const listed = m.section(page.Panel, {
@@ -214,7 +209,6 @@ return view.extend({
 			draw: subscriptions
 		});
 
-		// The start at boot, through the backend's service.
 		const settings = page.settings((state) => {
 			const m = new form.JSONMap({ settings: { enabled: selected(state).enabled ? '1' : '0' } });
 			const s = m.section(form.NamedSection, 'settings', 'settings', _('Settings'));
@@ -224,7 +218,8 @@ return view.extend({
 			return m;
 		}, (get) => get('enabled') == '1'
 			? call.enable().then(() => page.done(_('The proxy starts at boot.')))
-			: call.disable().then(() => page.done(_('The proxy no longer starts at boot.'))));
+			: call.disable().then(() => page.done(_('The proxy no longer starts at boot.'))),
+		(state) => `${state.backend}:${selected(state).enabled}`);
 
 		page.follow(call.status, [ shown, backends, listed, settings ]);
 

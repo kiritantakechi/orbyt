@@ -1,9 +1,8 @@
-# The system tests' suites: what one job of CI, or one 'just suite', runs
-# against a board's build (clear-structure D3). Each test module is in one suite
-# for each backend of the proxy it is for, as its own mark says
-# (orbyt_tests.services.proxy); tests/build/ci/test_suites.py holds the list to
-# that. A suite takes an hour at the most on a usual runner, as the slowest
-# take 1.8 times as long and a job has 150 minutes.
+# System test suites executed per CI job or via `just suite` against a
+# board's build. Each test module belongs to one suite for each proxy
+# backend its markers select (orbyt_tests.services.proxy), enforced by
+# tests/build/ci/test_suites.py. Every suite completes within an hour on
+# a standard runner so slower jobs stay well under the 150-minute limit.
 #
 # name     what CI's job is called
 # tests    its modules, or directories of them

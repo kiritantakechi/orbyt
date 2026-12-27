@@ -7,10 +7,10 @@ use orbyt_daemon::{Flags, Request};
 
 use crate::backend::{Backend, UnknownBackend};
 
-/// Where the model is on the router: the administrator's, else the firmware's
-/// (proxy-chains D6).
+/// Candidate model directories searched in order: administrator configuration
+/// overrides the firmware's shipped fallback model.
 const MODEL: [&str; 2] = ["/etc/orbyt-proxy", "/usr/share/orbyt-proxy"];
-/// The subscriptions' cache on the router.
+/// Default directory storing cached subscription link lists on the router.
 const CACHE: &str = "/etc/orbyt-proxy-cache";
 
 /// What `--help` prints.

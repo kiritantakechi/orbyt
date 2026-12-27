@@ -1,18 +1,15 @@
-"""A stand-in for gh, the GitHub CLI, with a repository as data.
+"""JSON-backed stand-in for ``gh``, the GitHub CLI.
 
-It answers the gh calls of scripts/cache-room.sh,
-scripts/cache-prune.sh, scripts/release-publish.sh,
-scripts/runs-cancel.sh and scripts/toolchain-pull.sh (build-integrity
-D5, D6; release-integrity D6; release-freshness D2; toolchain-registry
-D2; failure-paths D20) as GitHub's API would for the repository a JSON
-file describes: its caches and releases, which it deletes as they are
-deleted, and its runs, which end as they are cancelled, so that a test
-reads what is left; its branches and their heads; the heads of the pull
-requests merged from each branch; how two commits compare; the files
-main's build attested. A release it is asked to create it records
-instead, its arguments in gh.args beside the file.
-``orbyt_tests.model.github`` installs it as gh, which runs it
-with the repository's file, then gh's arguments.
+Answers the ``gh`` calls of ``scripts/cache-room.sh``,
+``scripts/cache-prune.sh``, ``scripts/release-publish.sh``,
+``scripts/runs-cancel.sh`` and ``scripts/toolchain-pull.sh`` against a
+JSON repository state file: caches and releases mutate on deletion,
+cancelled runs transition to completed, branches and merged PR heads
+resolve against recorded SHAs, commit comparisons return configured
+diffs, and attestation verification checks digests from main's build
+workflow. Release creation records its arguments in ``gh.args`` beside
+the state file. ``orbyt_tests.model.github`` installs this module as
+``gh``.
 """
 
 import hashlib

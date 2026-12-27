@@ -1,12 +1,8 @@
-# The services beyond routing (r4s-services D9): the USB data disk, containers,
-# SMB file sharing, WireGuard and Tailscale, monitoring, dynamic DNS at
-# Cloudflare (dynamic-dns D1), certificates from an ACME CA
-# (acme-certificates D1), Cloudflare's tunnel connector (cloudflare-tunnel D1),
-# each LAN device's traffic counted and a terminal in the web interface
-# (lan-services D1), ports mapped on a LAN host's request (upnp-pcp D1), and
-# our own tools for them, the terminal's daemon and the shares' announcer among
-# them (rust-daemons D1). Each comes with its LuCI app, Orbyt's own tools with
-# theirs, luci-app-orbyt (luci-apps D1).
+# System and LAN services: USB data disk management, Podman containers, SMB file
+# sharing with WS-Discovery and mDNS announcements, WireGuard and Tailscale
+# VPNs, Prometheus metrics, Cloudflare dynamic DNS, ACME certificates,
+# Cloudflare Tunnel, LAN bandwidth accounting, UPnP/PCP port mapping, and the
+# LuCI web terminal, each paired with its LuCI application.
 # usb-storage is built into the kernel already; UAS comes as a module.
 # blockd tells procd of each mount: the mount triggers of the services that wait
 # for the data disk fire on its notifications.

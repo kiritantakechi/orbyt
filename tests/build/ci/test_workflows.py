@@ -35,8 +35,8 @@ CAPABILITY = "build/ci"
 NIX = f"{OWN_ACTION}nix"
 # A step's action, and what follows it on its line.
 USES = re.compile(r"\buses:\s*(?P<action>\S+)(?P<comment>.*)$")
-# An action at a full commit (release-chain-hardening D1), and the
-# comment that names its release.
+# An action pinned to a full 40-character commit SHA, with its release
+# version comment.
 PINNED = re.compile(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}")
 RELEASE_COMMENT = re.compile(r"\s+# v\d+(\.\d+)*")
 # The work volume's variables, which runner-prepare.sh makes real.
@@ -44,7 +44,7 @@ WORK_VOLUME = ("ORBYT_WORKDIR", "ORBYT_TESTDIR")
 # How a test names a document it reads: "docs", then each part of its
 # path below.
 DOCUMENT = re.compile(r'"docs"((?:\s*/\s*"[^"]+")+)')
-# A weekly schedule: one day of the week (weekly-ubsan D1).
+# A weekly schedule: one day of the week.
 WEEKLY = re.compile(r"^\d+ \d+ \* \* [0-6]$")
 # The commands that build or test a profile, each of which names it, and
 # how: as the workflow that called the job named it.
@@ -53,12 +53,12 @@ PROFILE_COMMANDS = re.compile(
     r"suite \S+|fetch patch config \S+) (\S+)"
 )
 PROFILE_VARIABLE = '"$ORBYT_PROFILE"'
-# The large stages, which build.yml and ubsan.yml both call
-# (clear-structure D1), and the check main's rules require.
+# Reusable stage workflows shared by build.yml and ubsan.yml, and the
+# required branch-protection status check.
 STAGES = ("host", "firmware", "system-test")
 REQUIRED_CHECK = "upgrade-drill"
-# The runs that GitHub cancels for a newer one: a pull request's. Every
-# other run is a group of its own (failure-paths D20).
+# Pull requests share one concurrency group per ref so new pushes cancel
+# older runs; branch runs each occupy their own group.
 BUILD_GROUP = (
     "build-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}"
 )
@@ -277,9 +277,8 @@ def test_no_checkout_keeps_a_credential() -> None:
     "A job that does not prepare its runner",
 )
 def test_only_a_job_that_prepares_its_runner_names_the_work_volume() -> None:
-    # The sign job of run 48556483777 had ORBYT_WORKDIR from the
-    # workflow, with no work volume behind it, and release-sign stopped
-    # at its first scratch directory.
+    # Jobs that skip runner preparation lack a mounted work volume, so
+    # ORBYT_WORKDIR and ORBYT_TESTDIR belong strictly to prepared jobs.
     for workflow in Workflow.load_all():
         assert not set(workflow.definition.get("env", {})) & set(WORK_VOLUME)
     prepared = []

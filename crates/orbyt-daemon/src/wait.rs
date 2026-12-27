@@ -1,22 +1,25 @@
-//! What a daemon's loop waits on only some of the time.
+//! Combinator turning an `Option<Future>` into a future suitable for `select!`
+//! branches.
 
 use std::future;
 
 mod sealed {
-    /// Seals [`super::OptionFutureExt`]: an optional future has it, and
-    /// nothing else.
+    /// Seals [`super::OptionFutureExt`] to `Option<F>` where `F: Future`.
     pub trait Sealed {}
 
     impl<F: Future> Sealed for Option<F> {}
 }
 
-/// An optional future as a branch of a `select!`: a loop waits on it in the
-/// turns that have one. Sealed: `Option<F>` is its only implementor.
+/// Adapts an optional future for conditional `select!` arms: awaits the inner
+/// future when `Some`, or stays pending forever when `None`.
+///
+/// Sealed: implemented exclusively for `Option<F>` where `F: Future`.
 pub trait OptionFutureExt: sealed::Sealed {
-    /// What the future resolves to.
+    /// Output type produced when the inner future resolves.
     type Output;
 
-    /// Resolves when the future does, or never when there is none.
+    /// Returns a future that resolves with the inner future when `Some`, or
+    /// remains pending indefinitely when `None`.
     fn or_pending(self) -> impl Future<Output = Self::Output>;
 }
 
@@ -46,7 +49,7 @@ mod tests {
     }
 
     #[test]
-    fn some_future_resolves_as_it_does() {
+    fn some_future_resolves_with_its_output() {
         assert_eq!(
             poll_once(Some(future::ready(7)).or_pending()),
             Poll::Ready(7)
@@ -54,7 +57,7 @@ mod tests {
     }
 
     #[test]
-    fn no_future_never_resolves() {
+    fn none_remains_pending() {
         assert_eq!(
             poll_once(None::<future::Ready<u8>>.or_pending()),
             Poll::Pending

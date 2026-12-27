@@ -6,7 +6,7 @@ metadata, the disk has an MBR, U-Boot and the kernel are FITs, read from
 their ``dumpimage -l`` listings, and U-Boot carries its default
 environment as a run of strings. The readers at the end run the test
 environment's tools on an image's files: dumpimage on a FIT, debugfs on
-a boot partition. See r4s-build-foundation D14 and r4s-ab-rollback D7.
+a boot partition.
 """
 
 import re
@@ -20,18 +20,16 @@ from orbyt_tests.model import process
 if TYPE_CHECKING:
     from pathlib import Path
 
-# The hostname of a fresh configuration: the image's name (orbyt-brand
-# D3).
+# The hostname of a fresh configuration: the image's name.
 DEFAULT_HOSTNAME = "orbyt"
 # The LAN's domain, under which dnsmasq answers its hosts' names: the
-# top-level domain reserved for private networks (internal-domain D1).
+# top-level domain reserved for private networks.
 DEFAULT_DOMAIN = "internal"
 SECTOR = 512
 # Where SPL reads the U-Boot FIT on the boot disk, 8 MiB in.
 UBOOT_SECTOR = 16384
 # Each slot's partitions on the boot disk: its boot partition (ext4, the
-# kernel FIT), then its root (EROFS, then the overlay area)
-# (r4s-ab-rollback D1).
+# kernel FIT), then its root (EROFS, then the overlay area).
 SLOT_PARTITIONS = frozendict({"a": (1, 2), "b": (3, 4)})
 _MBR_SIGNATURE = 0x1B8
 _MBR_ENTRIES = 0x1BE
@@ -215,20 +213,22 @@ def boot_files(
     disk: Path, partition: int, names: tuple[str, ...], output: Path
 ) -> None:
     """Copy files of a disk's ext4 boot partition to ``output``."""
+    filesystem = output / "boot.ext4"
     with disk.open("rb") as raw:
         boot = read_mbr(raw.read(SECTOR)).partition(partition)
         raw.seek(boot.start)
-        filesystem = output / "boot.ext4"
         filesystem.write_bytes(raw.read(boot.size))
-    for name in names:
-        file = output / name
-        # debugfs exits 0 even when the file is missing; check the
-        # result instead.
-        process.run("debugfs", "-R", f"dump /{name} {file}", str(filesystem))
-        if not file.is_file() or file.stat().st_size == 0:
-            msg = f"{name} not found on partition {partition}"
-            raise FileNotFoundError(msg)
-    filesystem.unlink()
+    try:
+        for name in names:
+            file = output / name
+            # debugfs exits 0 even when the file is missing; check the
+            # result instead.
+            process.run("debugfs", "-R", f"dump /{name} {file}", str(filesystem))
+            if not file.is_file() or file.stat().st_size == 0:
+                msg = f"{name} not found on partition {partition}"
+                raise FileNotFoundError(msg)
+    finally:
+        filesystem.unlink(missing_ok=True)
 
 
 def read_fit(path: Path) -> FIT:

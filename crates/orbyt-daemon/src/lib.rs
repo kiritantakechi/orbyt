@@ -1,11 +1,26 @@
-//! What Orbyt's daemons share: the flags every one takes, the run from its
-//! command line to its exit status, the logger whose records reach logd, the
-//! signals that stop it, how a failure is logged, the waits and the randomness
-//! of its loops, and base64.
+//! Shared runtime harness, CLI flag parsing, logging, signal handling,
+//! kernel randomness, and Base64 utilities for Orbyt daemons and commands.
 //!
-//! Every daemon exits 0 when a signal stopped it, 1 when it failed and 2 when
-//! its arguments were wrong ([`Daemon::main`]). A command does as a daemon
-//! does, without the runtime a daemon serves on ([`Daemon::command`]).
+//! Every binary parses its common flags through [`Flags`] into a [`Request`],
+//! then hands execution to [`Daemon::main`] (for asynchronous daemons running
+//! on a single-threaded `compio` runtime) or [`Daemon::command`] (for
+//! synchronous CLI commands). Both entry points use the same exit-status
+//! contract: `0` on clean completion or signal shutdown, `1` on runtime
+//! failure, and `2` on invalid command-line usage.
+//!
+//! # Examples
+//! ```no_run
+//! use std::process::ExitCode;
+//!
+//! use orbyt_daemon::{Daemon, Flags, Stop};
+//!
+//! const DAEMON: Daemon = Daemon::new("orbyt-example", "0.1.0", "Usage: orbyt-example\n");
+//!
+//! fn main() -> ExitCode {
+//!     let request = Flags::default().request(|| Ok::<(), &'static str>(()));
+//!     DAEMON.main(request, async |()| Stop::requested().await)
+//! }
+//! ```
 
 mod base64;
 mod daemon;

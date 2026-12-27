@@ -1,18 +1,17 @@
-//! orbyt-proxy: the proxy's model, its subscriptions, and the backend's
-//! configuration rendered from the two (proxy-engine D1).
+//! `orbyt-proxy`: validates the proxy model, fetches subscriptions, and renders
+//! `sing-box` or `honk` backend configurations.
 //!
-//! The model is every `*.toml` of one directory, merged in name order: the
-//! subscriptions, the router's own nodes, the groups that choose among them,
-//! the rules that route by them, DNS and the backend's API. `fetch` keeps the
-//! last good copy of each subscription in a cache of its own, fetched direct
-//! (D4); `render` evaluates the groups' filters itself, over the model's nodes
-//! and the cached ones, and writes the backend's configuration with each
-//! group's nodes named one by one (D3); `update`, which cron runs every hour,
-//! does both and has a running backend reload what changed; `use` makes
-//! sing-box or honk the proxy's backend (sing-box-backend D2);
-//! `status` prints what the proxy's page shows (proxy-page D2). It is a
-//! command, not a daemon: one run, one request after another, and of the
-//! runs that write, one at a time.
+//! The model consists of every `*.toml` file in one directory, merged in
+//! lexicographic name order: subscriptions, local nodes, selector/urltest
+//! groups, routing rules, DNS servers/rules, and backend API settings. `fetch`
+//! downloads due subscriptions directly (bypassing proxy routing via packet
+//! mark) and retains each subscription's last known-good copy in a root-only
+//! cache; `render` evaluates group filters across local and cached nodes and
+//! writes the selected backend's configuration after validating it with the
+//! backend's own check; `update` (invoked hourly by `cron`) runs both and
+//! reloads a running backend; `use` switches the active backend between
+//! `sing-box` and `honk`; and `status` emits sanitized JSON for the LuCI status
+//! page. Mutating commands serialize through `/var/lock/orbyt-proxy`.
 
 mod args;
 mod backend;
@@ -44,7 +43,7 @@ use std::{env, process::ExitCode};
 
 use orbyt_daemon::Daemon;
 
-/// The command, as its records and messages name it.
+/// Binary metadata used for CLI output and log prefixes.
 const PROGRAM: Daemon = Daemon::new("orbyt-proxy", env!("CARGO_PKG_VERSION"), args::HELP);
 
 fn main() -> ExitCode {

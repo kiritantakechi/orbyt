@@ -1,13 +1,10 @@
 #!/bin/sh
 # runs-cancel: cancel the build workflow's runs that this run of their branch supersedes (CI only).
 # Usage: scripts/runs-cancel.sh   (GH_REPO, GITHUB_REF and GITHUB_RUN_NUMBER set)
-# The older runs of the branch that have not ended go, one that waits for the
-# signing's approval among them, but one whose publish job has begun, which
-# finishes its release (failure-paths D20). One that is about to begin it is
-# cancelled before it publishes, or finds that its branch has moved past it
-# (release-publish). A re-run keeps its run's number, so it cancels no newer run.
-# A pull request's runs are of another ref, and GitHub cancels those by the
-# workflow's own concurrency group.
+# Cancels older incomplete runs on the same branch (including runs awaiting
+# signing approval), sparing any run whose `publish` job is already in progress.
+# Re-runs preserve their original run_number and therefore never cancel newer
+# runs; pull_request runs use their own workflow concurrency group.
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"

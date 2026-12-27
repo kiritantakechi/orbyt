@@ -1,13 +1,9 @@
-"""A Cloudflare Tunnel's connector, as far as its dial.
+"""Cloudflare Tunnel connector (``cloudflared``) config and dial checks.
 
-(cloudflare-tunnel D8, D9)
-
-The image presets no tunnel: the tests write the one the config push's
-template holds, with a token of the form Cloudflare's have, and watch
-the stand-in for Cloudflare's edge on the emulated internet
-(``orbyt_tests.sandbox.cloudflare_edge``), which records who dials it
-and answers nothing. What a tunnel carries once the edge has answered is
-not the router's to show.
+Configures ``cloudflared`` from the ``config-push`` template using a
+structured Cloudflare tunnel token and verifies outbound QUIC/TLS dials
+recorded by the sandbox edge stand-in
+(``orbyt_tests.sandbox.cloudflare_edge``).
 """
 
 import base64
@@ -29,38 +25,27 @@ if TYPE_CHECKING:
 
 CONFIG = "/etc/config/cloudflared"
 SERVICE = "cloudflared"
-# The secret the template's tunnel takes, by its path in the secrets.
-SECRET = "cloudflare.tunnel_token"  # noqa: S105 # the secret's path
-# The variable the connector reads its token from.
-TOKEN_VARIABLE = "TUNNEL_TOKEN"  # noqa: S105 # the variable's name
-# The connector under emulation: its start, the edge's names looked up,
-# the first dial.
+# Secret key path referenced by the cloudflared UCI template.
+SECRET = "cloudflare.tunnel_token"  # noqa: S105 # secret key path
+# Environment variable carrying the tunnel token into cloudflared.
+TOKEN_VARIABLE = "TUNNEL_TOKEN"  # noqa: S105 # env var name
+# Maximum wait for connector startup, SRV lookup, and first edge dial.
 DIAL_TIMEOUT = 120
-# As it starts, the connector also checks how the edge can be reached,
-# beside its first dial: by QUIC, which looks like the dial, and by TLS,
-# where it asks for this name.
+# SNI hostname probed by cloudflared's startup connectivity check.
 CHECKED_NAME = "probe.cftunnel.com"
 STOP_TIMEOUT = 30
-# The domain of the edge's names, and the router's dnsmasq told to
-# answer it itself, with nothing: no name under it resolves.
+# Edge DNS domain and dnsmasq override returning NXDOMAIN to simulate an
+# upstream DNS outage.
 EDGE_DOMAIN = "argotunnel.com"
 UNRESOLVED = f"dhcp.@dnsmasq[0].server='/{EDGE_DOMAIN}/'"
-# How often procd starts an instance again, by default, when each run
-# ends within the hour: the sixth end is its last.
+# Default procd respawn threshold before giving up within one hour.
 DEFAULT_RESPAWNS = 6
-# A connector that cannot resolve the edge ends after its checks and its
-# lookups, the fallback's among them, and starts again five seconds
-# later: the time for more ends than the default allows, emulated.
+# Budget covering more than DEFAULT_RESPAWNS failure cycles under TCG.
 OUTAGE_TIMEOUT = 900
 
 
 def token(secret: int) -> str:
-    """Return a tunnel token in Cloudflare's form.
-
-    The base64 of a JSON object with the account's tag, the tunnel's id
-    and the tunnel's secret, itself base64; ``secret`` tells one token
-    from another.
-    """
+    """Return a Cloudflare tunnel token keyed by ``secret``."""
     fields = {
         "a": f"{0x0123456789ABCDEF0123456789ABCDEF:032x}",
         "t": "5c5f8f8e-0d53-4c0b-9a3e-7e6f1b2c3d4e",
@@ -74,7 +59,7 @@ OTHER_TOKEN = token(2)
 
 
 def named(template: str) -> str:
-    """Return the push's template as an operator fills it in: on."""
+    """Enable the tunnel section in the ``config-push`` ``template``."""
     filled = template.replace("enabled='0'", "enabled='1'")
     if filled.count("enabled='1'") != 1:
         msg = "the template holds something else than one tunnel, off"
@@ -83,20 +68,12 @@ def named(template: str) -> str:
 
 
 def batch(secret: str, *more: str) -> str:
-    """Return the tunnel's uci batch, as the push writes it.
-
-    It is the skeleton's template, filled in (``named``) with ``secret``
-    as the token, and ``more`` lines after it.
-    """
+    """Render the ``cloudflared`` UCI batch using ``secret``."""
     return config.batch(named(config.skeleton(SERVICE)), {SECRET: secret}, *more)
 
 
 def connector(router: Router) -> int | None:
-    """Return the process id of the running connector, if one runs.
-
-    procd holds the jail's process; the connector is its child
-    (service-privileges D1).
-    """
+    """Return the jailed ``cloudflared`` PID, or None if stopped."""
     jail = next(iter(router.pids(SERVICE).values()), None)
     return None if jail is None else jailed(router, jail)
 

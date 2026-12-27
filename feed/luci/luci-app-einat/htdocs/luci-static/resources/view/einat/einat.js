@@ -3,27 +3,24 @@
 'require page';
 'require view';
 
-// Network → Full-cone NAT (web-pages D5, web-redesign D5, luci-apps D1): einat's
-// state on the WAN device, kept current, and its interface and public port range;
-// the mark is shown and not changed.
+// Network → Full-cone NAT: live einat tcx attachment and WAN address status,
+// paired with UCI settings for the WAN device and public port range (showing
+// the reserved inbound fwmark read-only).
 
 const call = page.operations('luci.einat', { status: [] });
 
-// The kernel's ephemeral ports, which the router's own connections take: the
-// public port range must stay clear of them (network/nat).
+// Kernel ephemeral port range reserved for the router's own outbound sockets.
 const EPHEMERAL = [ 32768, 60999 ];
 
-// portRange(value): the range's first and last port, or null for a value
-// that is none.
+// portRange(value): parse "first-last" within 1024..65535, or return null.
 function portRange(value) {
-	const range = /^(\d+)-(\d+)$/.exec(value ?? '');
+	const range = /^([1-9]\d*)-([1-9]\d*)$/.exec((value ?? '').trim());
 	const first = range ? +range[1] : NaN, last = range ? +range[2] : NaN;
 
 	return range && first >= 1024 && last <= 65535 && first <= last ? [ first, last ] : null;
 }
 
-// summary(state): whether einat translates on the WAN device, or what it waits
-// for.
+// summary(state): describe whether einat is actively translating on the WAN device.
 function summary(state) {
 	if (!state.running)
 		return state.enabled
@@ -33,7 +30,7 @@ function summary(state) {
 	if (!state.device)
 		return page.summary('warn', _('Waiting for %s').format(state.ifname ?? '?'), _('einat attaches once the device is there.'));
 
-	if (!state.addresses.length)
+	if (!state.addresses?.length)
 		return page.summary('busy', _('Waiting for the WAN to connect'), _('einat takes the address the WAN gets.'));
 
 	return state.ingress && state.egress
@@ -51,7 +48,7 @@ return view.extend({
 				summary(state),
 				page.facts([
 					[ _('WAN device'), state.ifname ],
-					[ _('Public address'), state.addresses.length ? page.list(state.addresses) : null ],
+					[ _('Public address'), state.addresses?.length ? page.list(state.addresses) : null ],
 					[ _('Public ports'), state.ports ],
 					[ _('Inbound mark'), state.mark ? E('code', {}, [ state.mark ]) : null ]
 				])

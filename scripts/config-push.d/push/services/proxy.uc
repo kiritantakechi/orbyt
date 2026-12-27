@@ -2,21 +2,22 @@
 'use strict';
 
 import { cursor } from 'uci';
-import { NEW, PUSH, put } from 'push.files';
+import { NEW, PUSH, files, put } from 'push.files';
 import { fail, failed, quoted, run } from 'push.shell';
 
-// The proxy's engine, its model and its copies of the subscriptions
-// (proxy-engine D2, D4), and its backends, one of which runs it
-// (sing-box-backend D2).
+// Proxy engine binary, model directory, subscription cache, and supported
+// datapath backends.
 const ENGINE = '/usr/bin/orbyt-proxy';
 const MODEL = '/etc/orbyt-proxy';
 const SUBSCRIPTIONS = '/etc/orbyt-proxy-cache';
 const BACKENDS = [ 'sing-box', 'honk' ];
 
-// backend(): the proxy's backend, which /etc/config/orbyt-proxy selects: the
-// default, the first, without one.
+// backend(): the active backend configured in /etc/config/orbyt-proxy, falling
+// back to BACKENDS[0] when unset or unrecognized.
 function backend() {
-	return cursor().get('orbyt-proxy', 'proxy', 'backend') ?? BACKENDS[0];
+	let found = cursor().get('orbyt-proxy', 'proxy', 'backend');
+
+	return found in BACKENDS ? found : BACKENDS[0];
 }
 
 // init(backends, action): have each backend's init script take the action; true
@@ -45,13 +46,23 @@ export default {
 		return paths;
 	},
 
-	// The pushed model replaces the directory's, readable by root alone. Every
-	// subscription is fetched anew, one that fails keeping its last good copy
-	// (proxy-engine D4); then the backend's configuration is rendered, and the
-	// backend starts at boot from now on, the other not.
+	// Atomically replace the root-only model directory, refresh subscriptions
+	// (retaining cached copies on fetch failure), render the selected backend's
+	// configuration, and enable only the selected backend at boot.
 	write: function() {
-		if (!put(MODEL, (made) => run(`mkdir -m 700 ${quoted(made)} && cp ${NEW}/proxy/* ${quoted(made)}/` +
-			` && chmod 600 ${quoted(made)}/*`)))
+		let placed = put(MODEL, (made) => {
+			if (!run(`mkdir -m 700 ${quoted(made)}`))
+				return false;
+
+			for (let file in files('proxy'))
+				if (!run(`cp ${quoted(`${NEW}/proxy/${file}`)} ${quoted(`${made}/${file}`)}` +
+					` && chmod 600 ${quoted(`${made}/${file}`)}`))
+					return false;
+
+			return true;
+		});
+
+		if (!placed)
 			return failed('proxy: cannot write its model');
 
 		if (!run(`${ENGINE} fetch --all`))

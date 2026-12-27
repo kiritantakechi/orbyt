@@ -1,7 +1,7 @@
-"""The EROFS superblock, as far as the tests read it: an image's size.
+"""Read an EROFS image's byte size from its superblock.
 
-A slot's root partition starts with its EROFS image; the overlay area
-fills the rest (test-hygiene D5).
+Each slot's root partition begins with its read-only EROFS image,
+followed by the writable overlay area.
 """
 
 import struct

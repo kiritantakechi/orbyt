@@ -1,5 +1,6 @@
-"""The command line a stand-in is called with, read as its tool does."""
+"""Command-line option extraction for CLI stand-ins."""
 
+import itertools
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -7,5 +8,7 @@ if TYPE_CHECKING:
 
 
 def option(args: Sequence[str], name: str) -> str | None:
-    """Return the value ``args`` give the option ``name``, if any."""
-    return args[args.index(name) + 1] if name in args else None
+    """Return the value following ``name`` in ``args``, if present."""
+    return next(
+        (value for flag, value in itertools.pairwise(args) if flag == name), None
+    )

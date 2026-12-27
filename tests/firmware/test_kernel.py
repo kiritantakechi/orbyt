@@ -45,8 +45,7 @@ TCX_SOURCE = """\
 __attribute__((section("tcx/ingress"), used)) int orbyt_pass(void *ctx) { return -1; }
 char LICENSE[] __attribute__((section("license"), used)) = "GPL";
 """
-# The kernel's hardening options (hardening-baseline D1), as its
-# configuration sets them.
+# Required kernel hardening options in kernel.config.
 HARDENING = (
     "CONFIG_STACKPROTECTOR_STRONG=y",
     "CONFIG_SHADOW_CALL_STACK=y",

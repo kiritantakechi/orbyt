@@ -1,10 +1,7 @@
-# luci-theme-corona: the image's own LuCI theme (orbyt-theme D7, web-redesign D1
-# to D3): LuCI's menu in a sidebar under the lockup, with a filter, the light/dark
-# switch and logout; a header with the page's place and LuCI's indicators; and the
-# page's sections as flat cards; light and dark by LuCI's data-darkmode.
-# Corona is the theme's own name, which every part of it takes as a LuCI theme's
-# do, luci.mk's translations package luci-i18n-corona-* too (luci-apps D5).
-# Builds on LuCI's luci.mk from the luci feed, as LuCI's own apps do.
+# luci-theme-corona: Orbyt's default LuCI theme: collapsible sidebar navigation
+# under the brand lockup with live search filtering, light/dark appearance
+# toggle, and logout; sticky header with breadcrumbs and status indicators; and
+# flat surface cards adapting to LuCI's data-darkmode attribute.
 
 include $(TOPDIR)/rules.mk
 

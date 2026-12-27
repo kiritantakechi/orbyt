@@ -1,9 +1,8 @@
-"""release/publishing: the boards' signed builds assembled.
+"""release/publishing: assembling signed builds across boards.
 
-release-assemble.sh takes the session's signed build (conftest), as the
-sign job hands it on (board-model D10), and lays out the release's
-files: every board's, of one build and one release, with notes that name
-its sources.
+``release-assemble.sh`` collects per-board signed builds produced by the
+sign job into a unified release directory containing every board's
+assets, unified checksums, and release notes recording upstream commits.
 """
 
 import re

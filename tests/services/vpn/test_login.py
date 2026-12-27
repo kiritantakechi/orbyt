@@ -26,14 +26,20 @@ BIND_TIMEOUT = 60
 # The settings Tailscale's page shows of a node that never logged in:
 # Tailscale's defaults.
 DEFAULTS = frozendict(
-    {"hostname": "", "routes": [], "exit_node": False, "accept_routes": False}
+    {"hostname": "", "routes": (), "exit_node": False, "accept_routes": False}
 )
 # The settings a login from the page keeps, the name the page's own.
 PAGE_SETTINGS = frozendict(
-    {**DEFAULTS, "hostname": "page-login", "routes": [LAN_PREFIX]}
+    {**DEFAULTS, "hostname": "page-login", "routes": (LAN_PREFIX,)}
 )
 # Where a login from the page writes its auth key while it runs.
 LOGIN_KEYS = "/tmp/luci-tailscale-*.key"  # noqa: S108 # on the router
+
+
+def _settings(shown: JSONObject) -> JSONObject:
+    """Return ``shown['settings']`` with ``routes`` as a tuple."""
+    settings = shown["settings"]
+    return {**settings, "routes": tuple(settings["routes"])}
 
 
 @pytest.fixture(scope="module")
@@ -50,7 +56,7 @@ def test_the_page_says_the_node_is_not_logged_in(preset: JSONObject) -> None:
         False,
     )
     assert (preset["self"], preset["peers"], preset["login_url"]) == (None, [], None)
-    assert preset["settings"] == DEFAULTS
+    assert _settings(preset) == DEFAULTS
     # The LAN, which the settings offer to advertise.
     assert preset["lan"] == LAN_PREFIX
 
@@ -80,8 +86,8 @@ def test_a_node_logged_in_and_out_from_the_page(
         timeout=BIND_TIMEOUT,
         what="tailscaled",
     )
-    assert page_answer(router, LUCI_TAILSCALE, "set", PAGE_SETTINGS) == {"ok": True}
     try:
+        assert page_answer(router, LUCI_TAILSCALE, "set", PAGE_SETTINGS) == {"ok": True}
         # Through a link, which the tailnet's administrator opens.
         login = {"server": HEADSCALE_URL, "key": ""}
         assert page_answer(router, LUCI_TAILSCALE, "login", login) == {"ok": True}
@@ -95,7 +101,7 @@ def test_a_node_logged_in_and_out_from_the_page(
             lambda: _logged_in(router), timeout=BIND_TIMEOUT, what="the login"
         )
         assert shown["self"]["name"] == PAGE_SETTINGS["hostname"]
-        assert shown["settings"] == PAGE_SETTINGS
+        assert _settings(shown) == PAGE_SETTINGS
         assert page_answer(router, LUCI_TAILSCALE, "login", login) == {
             "error": "logged_in"
         }
@@ -119,4 +125,5 @@ def test_a_node_logged_in_and_out_from_the_page(
     finally:
         if not _is_logged_out(router):
             router.run("tailscale logout")
+        page_answer(router, LUCI_TAILSCALE, "set", DEFAULTS)
         clear(network)

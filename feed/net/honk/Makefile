@@ -1,15 +1,14 @@
-# honk (honk-datapath D1-D8, honk-router-traffic): the eBPF transparent proxy,
-# bound to the LAN side and the WAN, built from source. Its eBPF objects are
-# built first, with the host rustc (build-std, admitted by RUSTC_BOOTSTRAP) and
-# bpf-linker, which links the same LLVM; honk-core embeds them (patch 001) and
-# doona, the web UI (D3).
+# honk: eBPF transparent proxy bound to LAN-side interfaces and the WAN, built
+# from source. Precompiles its eBPF objects using host rustc (build-std enabled
+# via RUSTC_BOOTSTRAP) and bpf-linker against rustc's shared LLVM, then embeds
+# both the eBPF objects and the doona web UI into honk-core.
 
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=honk
-# apk spells the beta prerelease with _beta; HONK_TAG is the upstream tag.
+# apk formats beta pre-releases as _beta; HONK_TAG is the upstream git tag.
 PKG_VERSION:=0.1.0_beta8
-PKG_RELEASE:=3
+PKG_RELEASE:=4
 HONK_TAG:=v0.1.0-beta.8
 HONK_COMMIT:=a0d602b353ab565babcc724d18dbaa9d49783c53
 
@@ -24,12 +23,12 @@ PKG_LICENSE_FILES:=LICENSE
 
 PKG_BUILD_DEPENDS:=bpf-linker/host doona/host
 PKG_BUILD_PARALLEL:=1
-# honk-core embeds what they build, the eBPF objects bpf-linker links and doona:
-# honk is built again when their packages change.
+# Rebuild honk whenever bpf-linker or doona changes, since honk-core embeds
+# their build outputs directly.
 PKG_FILE_DEPENDS:=$(CURDIR)/../../devel/cargo.mk $(CURDIR)/../../devel/bpf-linker $(CURDIR)/../doona
 
-# The Clash API is left out (D8); jemalloc and REALITY (rprx) are honk's own
-# defaults.
+# Omit the Clash compatibility API in favor of honk's native API; keep jemalloc
+# and REALITY (rprx).
 RUST_PKG_FEATURES:=ebpf,native-ui,jemalloc,rprx
 
 include $(INCLUDE_DIR)/package.mk
@@ -62,31 +61,26 @@ define Package/honk/conffiles
 /etc/config/honk
 endef
 
-# honk's own script builds the eBPF objects and writes the receipts that
-# honk-core's build checks before it embeds them: both read which Rust built
-# them from HONK_EBPF_TOOLCHAIN (patch 001).
+# Build the eBPF objects and their toolchain receipts with HONK_EBPF_TOOLCHAIN
+# matching the build tree's Rust version.
 HONK_EBPF_OBJECTS:=$(PKG_BUILD_DIR)/crates/honk-ebpf/target/bpfel-unknown-none/release/prebuilt
 HONK_EBPF_VARS:=HONK_EBPF_TOOLCHAIN=$(RUST_VERSION)
 
-# Apart from the target build: the objects take the host builds' variables
-# (sccache, the crates cargo keeps) and none of rust-package.mk's, which would
-# override crates/honk-ebpf's own. The crate uses no unstable feature;
-# RUSTC_BOOTSTRAP only admits build-std.
+# Build eBPF objects with host Cargo settings (sccache and DL_DIR crate cache)
+# rather than target rust-package.mk flags. RUSTC_BOOTSTRAP enables -Zbuild-std.
 define Build/Compile/Ebpf
 	$(CARGO_HOST_CONFIG_VARS) $(HONK_EBPF_VARS) RUSTC_BOOTSTRAP=1 \
 		sh $(PKG_BUILD_DIR)/ci/ebpf-objects.sh build legacy-tc
 endef
 
-# bindgen (boring-sys) reads the target's headers through the host libclang,
-# with the include directories of the target's C++ compiler, which it names
-# once it is built: these expand when honk compiles, not when this file is read.
+# Pass the target C++ compiler's include search paths to bindgen (boring-sys),
+# evaluated lazily at compile time once the target toolchain exists.
 HONK_CXX_INCLUDES=$(shell $(TARGET_CXX_NOCACHE) -E -x c++ -v /dev/null 2>&1 | \
 	sed -n '/search starts here:/,/End of search list/{/^ /s/^ */-isystem /p}')
 HONK_BINDGEN_ARGS=--target=$(REAL_GNU_TARGET_NAME) --sysroot=$(TOOLCHAIN_DIR) \
 	$(or $(strip $(HONK_CXX_INCLUDES)),$(error $(TARGET_CXX_NOCACHE) names no include directories for bindgen))
 
-# honk names the tag and the commit it is built from, not the commit of the git
-# checkout around the build directory.
+# Stamp honk with its upstream tag and commit rather than the outer repository.
 CARGO_PKG_VARS+= \
 	TARGET_CXX=$(TARGET_CXX_NOCACHE) \
 	BINDGEN_EXTRA_CLANG_ARGS="$(HONK_BINDGEN_ARGS)" \
@@ -102,11 +96,9 @@ define Build/Compile
 	$(call Build/Compile/Cargo,crates/honk-core,--no-default-features)
 endef
 
-# What an upgrade keeps of honk (firmware-hygiene D7): whether it starts at
-# boot, which the config push decides: its rc.d links. Its configuration is
-# rendered anew at every start, from the proxy's model, which orbyt-proxy's
-# list keeps, into a directory of root's alone: it holds the nodes'
-# credentials.
+# Preserve honk's rc.d enablement links across upgrades; its runtime
+# configuration is rendered fresh on start from /etc/orbyt-proxy into a 0700
+# root-only directory.
 define Package/honk/install
 	$(INSTALL_DIR) $(1)/usr/bin $(1)/usr/libexec $(1)/etc/config $(1)/etc/honk \
 		$(1)/etc/init.d $(1)/etc/capabilities $(1)/etc/healthcheck.d $(1)/etc/sysctl.d \

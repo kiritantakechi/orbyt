@@ -206,12 +206,14 @@ def test_the_containers_end_with_the_data_disk(pod: Online, data_disk: Disk) -> 
     router = pod.router
     assert dependents.running(router)["containers"]
     dependents.pull_out(router, data_disk)
-    until(
-        lambda: not dependents.running(router)["containers"],
-        timeout=dependents.TRIGGERS_TIMEOUT,
-        what="end of the containers",
-    )
-    dependents.plug_in(router, data_disk)
+    try:
+        until(
+            lambda: not dependents.running(router)["containers"],
+            timeout=dependents.TRIGGERS_TIMEOUT,
+            what="end of the containers",
+        )
+    finally:
+        dependents.plug_in(router, data_disk)
 
 
 @spec(
@@ -232,11 +234,13 @@ def test_a_pod_cut_short_by_the_disk_s_removal_starts_again(
         " && pids=$(pidof podman) && kill -STOP ${pids} && echo ${pids}",
         timeout=app.START_TIMEOUT,
     )
-    dependents.pull_out(router, data_disk)
-    # It ends there, cleaning nothing up, as it does when its record
-    # fails under it.
-    router.run(f"kill -KILL {podman} 2>/dev/null || true")
-    dependents.plug_in(router, data_disk)
+    try:
+        dependents.pull_out(router, data_disk)
+    finally:
+        # Terminate the stopped podman without cleanup, simulating an
+        # abrupt write failure on disk removal, then reattach the disk.
+        router.run(f"kill -KILL {podman} 2>/dev/null || true")
+        dependents.plug_in(router, data_disk)
 
 
 @spec(CAPABILITY, "Degraded mode without the data disk", "Boot without the data disk")

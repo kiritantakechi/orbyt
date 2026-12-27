@@ -1,12 +1,12 @@
-# orbyt-ubsan-probe (toolchain-o3 D5): undefined behavior on purpose, which only
-# config/ubsan.seed selects. Never in a dev, ci or release image
-# (scripts/image-audit.sh refuses it).
+# orbyt-ubsan-probe: deliberate signed-overflow test binary selected exclusively
+# by config/ubsan.seed and rejected in dev, ci, and release images by
+# scripts/image-audit.sh.
 
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=orbyt-ubsan-probe
 PKG_VERSION:=1
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 PKG_MAINTAINER:=Takechi Kiritan <kiritantakechi@gmail.com>
 PKG_LICENSE:=GPL-2.0-only

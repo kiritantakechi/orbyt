@@ -1,8 +1,7 @@
-"""The SMB service, and how the LAN's devices look for it.
+"""SMB file-sharing helpers and LAN discovery probes (WSD and mDNS).
 
-Windows probes for devices by WS-Discovery, Apple devices ask for the
-service by mDNS; the service's announcer answers both (rust-daemons D4,
-D5).
+Windows clients discover shares over WS-Discovery while Apple clients
+query ``_smb._tcp.local`` over mDNS; ``orbyt-discover`` answers both.
 """
 
 from typing import TYPE_CHECKING, cast

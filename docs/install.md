@@ -1,21 +1,21 @@
 # Installing
 
-The factory image holds the whole disk: the bootloader, both slots and the configuration partition ([ab-layout.md](ab-layout.md)). Write it to the board's boot disk once; every later upgrade writes one slot and keeps the configuration ([release-flow.md](release-flow.md)).
+The factory image contains a complete disk image: the SoC loader, U-Boot with TF-A, U-Boot's redundant environment, and both system slots (`A` and `B`) with their overlays ([ab-layout.md](ab-layout.md)). Write the factory image to the board's boot disk once; all subsequent updates write only the inactive slot and preserve configuration ([release-flow.md](release-flow.md)).
 
-The boot disk is the NanoPi R4S's SD card or the NanoPi R6S's eMMC. The image's name carries the board's OpenWrt device, `friendlyarm_nanopi-r4s` or `friendlyarm_nanopi-r6s`. Writing it erases the disk.
+The boot disk is the microSD card on the NanoPi R4S and the onboard eMMC on the NanoPi R6S. Image filenames include the board's OpenWrt device identifier (`friendlyarm_nanopi-r4s` or `friendlyarm_nanopi-r6s`). Writing a factory image overwrites the entire target disk.
 
-Nothing on the board checks the image you write, so check it yourself first. On Linux or macOS, `gh` (the quality shell's, `nix develop`) proves that this repository's workflow built it ([release-flow.md](release-flow.md), Verifying a release):
+Because initial flashing bypasses on-device signature verification, verify the downloaded factory image's Sigstore build provenance attestation on your workstation first (`gh` is included in `nix develop .#quality`; see [release-flow.md](release-flow.md)):
 
 ```sh
 gh attestation verify orbyt-rockchip-armv8-friendlyarm_nanopi-r4s-erofs-factory.img.gz \
-    --repo kiritantakechi/orbyt --signer-workflow kiritantakechi/orbyt/.github/workflows/build.yml
+  --repo kiritantakechi/orbyt --signer-workflow kiritantakechi/orbyt/.github/workflows/build.yml
 ```
 
-The board then boots slot A with the image's own configuration and answers at 10.0.0.1; [ops.md](ops.md) goes on from there.
+On first boot, the board starts slot A with factory defaults and listens on `10.0.0.1`; continue setup in [ops.md](ops.md).
 
 ## NanoPi R4S
 
-Write the image to the SD card on a computer, and check the device's name first:
+Confirm the microSD block device path on your workstation, then stream the decompressed image directly to the card:
 
 ```sh
 gzip -dc orbyt-rockchip-armv8-friendlyarm_nanopi-r4s-erofs-factory.img.gz | sudo dd of=/dev/<sd> bs=4M conv=fsync
@@ -23,16 +23,16 @@ gzip -dc orbyt-rockchip-armv8-friendlyarm_nanopi-r4s-erofs-factory.img.gz | sudo
 
 ## NanoPi R6S
 
-**From a system on an SD card.** Boot the R6S from an SD card with any Linux system (FriendlyElec's own images will do), copy the factory image onto it, and write the image to the eMMC. The eMMC is the MMC device whose type is `MMC`; an SD card's is `SD`:
+**Method 1: From Linux booted off a microSD card.** Boot the R6S from a microSD card running any Linux image (such as a FriendlyElec SD image), copy the Orbyt factory image onto it, identify the eMMC block device (`MMC` in `/sys/block/mmcblk*/device/type`, as opposed to `SD`), and write the image:
 
 ```sh
 grep . /sys/block/mmcblk*/device/type
 gzip -dc orbyt-rockchip-armv8-friendlyarm_nanopi-r6s-erofs-factory.img.gz | dd of=/dev/mmcblk<N> bs=4M conv=fsync
 ```
 
-Power off, take the SD card out, and power on again: the R6S boots from its eMMC.
+Power off, remove the microSD card, and power on to boot Orbyt from eMMC.
 
-**Over USB, in maskrom mode.** When the eMMC holds no loader the boot ROM can run, it waits for a computer on USB. Hold the MASK button while powering the R6S on, connected to the computer as FriendlyElec's wiki shows for maskrom mode. Then write the unpacked factory image with `rkdeveloptool`, which first loads rkbin's RK3588 USB loader (`bin/rk35/rk3588_spl_loader_v<version>.bin`; [supply-chain/rkbin.md](supply-chain/rkbin.md)) into the board:
+**Method 2: Over USB in Maskrom mode.** If the eMMC contains no bootable loader, the RK3588S boot ROM enters USB Maskrom mode automatically (or hold the `MASK` button while applying power with the USB-C OTG port connected to your workstation). Decompress the factory image, load Rockchip's RK3588 SPL USB loader (`bin/rk35/rk3588_spl_loader_v<version>.bin`; see [supply-chain/rkbin.md](supply-chain/rkbin.md)), and flash sector `0` with `rkdeveloptool`:
 
 ```sh
 gzip -dk orbyt-rockchip-armv8-friendlyarm_nanopi-r6s-erofs-factory.img.gz
@@ -43,7 +43,7 @@ rkdeveloptool rd
 
 ## Recovery
 
-A system that does not boot rolls back to the other slot on its own ([ab-layout.md](ab-layout.md)). Only a factory image writes the bootloader, so only a factory image can break it, and writing a working one repairs it:
+Failed firmware upgrades automatically roll back to the previous slot without manual intervention ([ab-layout.md](ab-layout.md)). Because single-slot upgrade images never touch the bootloader region, only flashing a broken factory image can corrupt U-Boot, and re-flashing a verified factory image restores the board:
 
-- **NanoPi R4S:** on a computer, as above.
-- **NanoPi R6S:** in maskrom mode, as above. The boot ROM offers it whatever the eMMC holds.
+- **NanoPi R4S:** re-flash the microSD card on a workstation as shown above.
+- **NanoPi R6S:** re-flash over USB in Maskrom mode, which is handled directly by the SoC boot ROM regardless of eMMC contents.

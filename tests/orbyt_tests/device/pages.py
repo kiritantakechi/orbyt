@@ -1,8 +1,7 @@
-"""The backends of the image's own pages, called as the pages call them.
+"""LuCI rpcd backends invoked over ubus JSON-RPC by browser pages.
 
-Each LuCI app's pages reach the router through the operations of the
-app's own ubus object, in the session of the administrator logged in to
-LuCI (web-pages D4, D10; luci-apps D3).
+Each LuCI application queries its dedicated ubus object inside an
+authenticated administrator session.
 """
 
 from contextlib import contextmanager
@@ -16,23 +15,19 @@ if TYPE_CHECKING:
     from orbyt_tests.device.router import Router
     from orbyt_tests.model.data import JSONObject
 
-# Each app's backend, named after its software.
+# Per-application rpcd ubus objects.
 LUCI_ORBYT = "luci.orbyt"
 LUCI_TAILSCALE = "luci.tailscale"
 LUCI_EINAT = "luci.einat"
 LUCI_ORBYT_PROXY = "luci.orbyt-proxy"
-# The object of a software's own daemon that a page calls itself, named
-# after the object: the terminal's, each terminal's own below it by its
-# id (rust-daemons D3).
+# Direct daemon ubus object for the web terminal service.
 ORBYT_TERMINAL = "orbyt.terminal"
-# uhttpd gives a call 60 s, and a call in a batch of calls, as a page
-# sends those it makes at once, what is left of 30 s after the batch's
-# answer before: it closes the connection then, which the page takes for
-# a request its browser aborted (general-tests D5). The emulated router
-# outlasted both with the startup page's list of the init scripts.
+# uhttpd enforces a 60 s script timeout and a 30 s cumulative batch
+# network timeout before closing the connection; listing all init
+# scripts under TCG emulation can exceed those defaults.
 SERVER_LIMITS = ("script_timeout", "network_timeout")
 RESTART_SERVER = "/etc/init.d/uhttpd restart"
-# How long the restarted web server has to answer again.
+# Maximum wait for uhttpd to accept HTTP requests after restart.
 SERVER_TIMEOUT = 30.0
 
 

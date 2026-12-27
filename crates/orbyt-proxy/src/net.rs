@@ -1,7 +1,8 @@
-//! Sockets that go direct: every one carries the proxy's bypass mark, which
-//! the backends let leave before any rule (config/marks.tsv; proxy-engine
-//! D4), so a subscription is fetched whatever the rules say and whether or
-//! not a proxy runs. A deadline ends whatever one of them waits for.
+//! Direct outbound sockets carrying the router's proxy bypass packet mark.
+//!
+//! Marking every socket with `BYPASS_MARK` (`0x100`, `config/marks.tsv`) lets
+//! packets leave directly before proxy interception rules, so subscriptions can
+//! be fetched regardless of routing rules or whether a proxy backend is running.
 
 use std::{
     io::{self, Read, Write},
@@ -11,15 +12,15 @@ use std::{
 
 use socket2::{Domain, Socket, Type};
 
-/// The bypass mark: the backend's own sockets carry it, and wg0's packets.
+/// Packet mark (`0x100`) exempted from transparent proxy interception.
 pub(crate) const BYPASS_MARK: u32 = 0x100;
 
-/// When what is waited for has to be there: each wait takes the time left.
+/// Monotonic deadline bounding multi-step socket operations.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Deadline(Instant);
 
-/// A connected socket with the bypass mark, each of whose reads and writes
-/// waits until its deadline at most.
+/// Blocking connected socket marked with [`BYPASS_MARK`] and bounded by a
+/// [`Deadline`].
 #[derive(Debug)]
 pub(crate) struct Direct {
     socket: Socket,
@@ -27,28 +28,27 @@ pub(crate) struct Direct {
 }
 
 impl Deadline {
-    /// The deadline `time` from now.
+    /// Returns a deadline `time` after `Instant::now()`.
     pub(crate) fn after(time: Duration) -> Self {
         Self(Instant::now() + time)
     }
 
-    /// The deadline `time` from now, or this one if it comes sooner.
+    /// Returns the earlier of `self` and `time` from now.
     pub(crate) fn within(self, time: Duration) -> Self {
         let Self(end) = self;
         let Self(sooner) = Self::after(time);
         Self(end.min(sooner))
     }
 
-    /// The time left.
+    /// Returns the remaining duration before the deadline.
     ///
     /// # Errors
     ///
-    /// When there is none.
+    /// Returns [`io::ErrorKind::TimedOut`] when fewer than 1 microsecond remains.
     fn left(self) -> io::Result<Duration> {
         let Self(end) = self;
         let left = end.saturating_duration_since(Instant::now());
-        // A socket's timeout counts microseconds, and none of them means no
-        // timeout.
+        // Kernel socket timeouts have microsecond resolution where 0 disables the timeout.
         if left < Duration::from_micros(1) {
             Err(io::ErrorKind::TimedOut.into())
         } else {
@@ -56,13 +56,12 @@ impl Deadline {
         }
     }
 
-    /// What `wait` returns that is no interruption: given the time left, it
-    /// is called again after one.
+    /// Retries `wait` across `EINTR`, passing the remaining duration on each
+    /// attempt and normalizing `WouldBlock` timeouts to `TimedOut`.
     fn wait<T>(self, mut wait: impl FnMut(Duration) -> io::Result<T>) -> io::Result<T> {
         loop {
             match wait(self.left()?) {
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-                // How a socket says that its timeout passed.
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
                     return Err(io::ErrorKind::TimedOut.into());
                 }
@@ -73,15 +72,15 @@ impl Deadline {
 }
 
 impl Direct {
-    /// A socket of `kind`, connected to `address` before `deadline`, which is
-    /// its own until [`Self::set_deadline`] sets another.
+    /// Opens a `CLOEXEC` socket of `kind`, sets [`BYPASS_MARK`], and connects
+    /// to `address` before `deadline`.
     ///
     /// # Errors
     ///
-    /// When the socket cannot be made or marked, which takes
-    /// `CAP_NET_ADMIN`, or the connection does not open in time.
+    /// Returns an [`io::Error`] if socket creation, `SO_MARK` (`CAP_NET_ADMIN`),
+    /// or `connect_timeout` fails.
     pub(crate) fn connect(address: SocketAddr, kind: Type, deadline: Deadline) -> io::Result<Self> {
-        let socket = Socket::new(Domain::for_address(address), kind, None)?;
+        let socket = Socket::new(Domain::for_address(address), kind.cloexec(), None)?;
         socket.set_mark(BYPASS_MARK)?;
         socket.connect_timeout(&address.into(), deadline.left()?)?;
         Ok(Self { socket, deadline })

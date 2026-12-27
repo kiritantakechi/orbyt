@@ -1,12 +1,11 @@
-"""A stand-in for oras, the OCI registry client, its registry files.
+"""Directory-backed stand-in for the ``oras`` OCI registry client.
 
-It answers the oras calls of scripts/toolchain-pull.sh,
-toolchain-held.sh and toolchain-push.sh (toolchain-registry D1, D2) for
-a registry kept in a directory: each artifact is a directory named by
-its reference, holding its one file under the file's name.
-A push records its arguments in oras.args beside the registry.
-``orbyt_tests.model.github`` installs it as oras, which runs it with
-the registry's directory, then oras's arguments.
+Answers the ``oras`` calls of ``scripts/toolchain-pull.sh``,
+``toolchain-held.sh`` and ``toolchain-push.sh`` against a local
+directory: each artifact is a subdirectory named by its reference,
+holding its layer under the file's basename. Push arguments are recorded
+in ``oras.args`` beside the registry. ``orbyt_tests.model.github``
+installs it as ``oras``.
 """
 
 import shutil
@@ -39,10 +38,10 @@ def main(registry: Path, args: list[str]) -> None:
             sys.stdin.read()
         case ["push", *_]:
             reference, layer = args[-2:]
-            name = layer.split(":", 1)[0]
+            source = Path(layer.split(":", 1)[0])
             stored = artifact(registry, reference)
             stored.mkdir(parents=True, exist_ok=True)
-            shutil.copy(Path(name), stored / name)
+            shutil.copy(source, stored / source.name)
             text = "".join(f"{arg}\n" for arg in args)
             registry.with_name("oras.args").write_text(text, encoding="utf-8")
         case _:

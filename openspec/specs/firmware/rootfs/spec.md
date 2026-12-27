@@ -1,51 +1,49 @@
 # firmware/rootfs Specification
 
 ## Purpose
-Define the boot chain in front of the root partition and the format and behavior of the filesystems in it: a read-only, compressed EROFS root filesystem, plus an f2fs overlay that compresses on write.
+Define the physical boot-chain layout ahead of the root partitions and the filesystems inside each slot: an immutable `lz4hc`-compressed EROFS root filesystem paired with a `zstd`-compressed F2FS writable overlay.
 
 ## Requirements
 
 ### Requirement: EROFS root filesystem
-The firmware image's root filesystem SHALL be EROFS compressed with lz4hc. The build MUST NOT produce squashfs or ext4 root filesystem images.
+Each slot's read-only root filesystem SHALL be formatted as EROFS compressed with `lz4hc`. Builds MUST NOT emit `squashfs` or `ext4` rootfs images.
 
 #### Scenario: Check build artifacts
-- **WHEN** the build artifacts directory is inspected
-- **THEN** it contains only EROFS-based images, and no squashfs or ext4 root filesystem images
+- **WHEN** a board's build output directory is inspected
+- **THEN** all produced firmware images use EROFS and zero `squashfs` or `ext4` rootfs artifacts exist
 
 #### Scenario: Check mounts on the router
-- **WHEN** the mount information is inspected after the router boots
-- **THEN** the filesystem type of the read-only root (`/rom`) is erofs
+- **WHEN** active filesystem mounts are inspected on a booted router
+- **THEN** `/rom` is mounted with filesystem type `erofs`
 
 ### Requirement: Writable layer is zstd-compressed f2fs
-The writable overlay SHALL live in the same root partition, directly after EROFS, use f2fs formatted with the compression feature, and be mounted with zstd compression.
+Each slot's writable `/overlay` SHALL occupy the tail of that slot's root partition immediately following the EROFS image, formatted as F2FS with filesystem-level compression enabled and mounted using `zstd` compression.
 
 #### Scenario: First boot creates the overlay
-- **WHEN** a freshly flashed image boots for the first time
-- **THEN** `/overlay` is created as f2fs, and its mount options include zstd compression
+- **WHEN** a freshly flashed slot boots for the first time
+- **THEN** `/overlay` is formatted as `f2fs` and mounted with `zstd` compression active
 
 ### Requirement: Factory reset clears only the writable layer
-A factory reset SHALL clear only the overlay, and the contents of the EROFS root filesystem MUST remain unchanged.
+Performing a factory reset SHALL wipe and reinitialize solely the active slot's writable F2FS overlay while leaving the underlying read-only EROFS image bit-for-bit intact.
 
 #### Scenario: Factory reset
-- **WHEN** a factory reset is performed and the router reboots
-- **THEN** the configuration returns to the factory state, an empty overlay is recreated, and the EROFS contents are identical to those at flash time
+- **WHEN** an administrator triggers a factory reset and reboots
+- **THEN** system settings revert to factory defaults on a freshly initialized `/overlay` while `/rom` retains its original flash-time contents
 
 ### Requirement: Complete boot chain
-The factory image the build produces SHALL carry everything its board needs to boot it with no manual steps:
-- at sector 64, the loader of the board's SoC: the RK3399 loader for the NanoPi R4S, the RK3588 loader with its DDR initialization for the NanoPi R6S;
-- at sector 16384, a U-Boot FIT for the board with TF-A, whose built-in environment holds the slot logic.
-
-There is no boot script: the slot logic lives in the bootloader (firmware/boot-rollback).
+Every board's factory disk image SHALL embed the complete Rockchip boot chain required to cold-boot physical hardware without external scripts or manual setup:
+- sector `64`: the SoC SPL/TPL `idbloader` (`RK3399` loader on NanoPi R4S; `RK3588` DDR-init loader on NanoPi R6S);
+- sector `16384`: the board-specific U-Boot + TF-A FIT image containing compiled-in A/B slot-selection logic (`firmware/boot-rollback`) with no external `boot.scr`.
 
 #### Scenario: Inspect the boot chain
-- **WHEN** the factory image is inspected, for the parts that only the board's SoC can run: the emulator runs the image's kernel and root filesystem through a U-Boot built for QEMU
+- **WHEN** the unpartitioned bootloader sectors of a built factory image are inspected (complementing QEMU boots, which use QEMU's own U-Boot binary)
 - **THEN**:
-  - sector 64 holds a loader for the board's SoC;
-  - sector 16384 holds a U-Boot FIT whose default configuration is compatible with the board's name, loads TF-A and boots with `run orbyt_boot`
+  - sector `64` contains a valid Rockchip loader for the target SoC;
+  - sector `16384` contains a U-Boot FIT whose default configuration matches the board compatible string, bundles TF-A, and boots via `run orbyt_boot`
 
 ### Requirement: The board's device tree in each slot's kernel FIT
-Each slot's boot partition SHALL hold a kernel FIT whose default configuration carries the board's device tree, with all of its network ports enabled.
+Both `boot-A` and `boot-B` partitions in the factory image SHALL store a kernel FIT image whose default configuration bundles the target board's device tree with all onboard Ethernet and PCIe controllers enabled.
 
 #### Scenario: Inspect the slots' kernel FITs
-- **WHEN** the factory image is inspected
-- **THEN** the kernel FIT on both boot-A and boot-B carries a device tree compatible with the board's name and its SoC, with the board's Ethernet and PCIe controllers enabled
+- **WHEN** the kernel FIT images inside `boot-A` and `boot-B` of a factory image are inspected
+- **THEN** each carries a default FDT compatible with the board and SoC and marks the board's Ethernet MACs and PCIe controllers `okay`

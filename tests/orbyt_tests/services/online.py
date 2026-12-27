@@ -49,43 +49,32 @@ WAN_STATE = (
 # router that is slow to answer would never see one through if asked
 # more often.
 RENEW_INTERVAL = 30.0
-# How long wan6 stays up, settled, before the datapath counts as up.
-# After a dial, wan6 went down and up once more 1 to 4 s after it first
-# came up, settled already: odhcp6c started its DHCPv6 exchange over.
-# The router then has no IPv6 route out, and the firewall reloads after
-# it (runs 46993273102, 47042870890, 47518900393).
+# Required continuous uptime of settled wan6 before declaring the
+# datapath ready: odhcp6c can restart its DHCPv6 exchange shortly after
+# initial setup, briefly dropping default IPv6 routes and triggering an
+# extra firewall reload.
 WAN6_STEADY = 10
-# netifd runs the hotplug handlers of interface events one event at a
-# time, under this command line. After a dial the firewall reloads for
-# wan and for every change of wan6, and each reload restarts miniupnpd,
-# whose chains stay empty until it has read its leases back.
+# netifd serializes interface hotplug handlers under this command line;
+# waiting until idle avoids racing firewall and miniupnpd reloads.
 IFACE_HOTPLUG = "/sbin/hotplug-call iface"
-# Polls in a row that find none of them: netifd starts the next event's
-# handlers as soon as the last ones end.
+# Consecutive idle polls confirming netifd's hotplug queue drained.
 QUIET_POLLS = 3
 
 
 def wan_datapath(router: Router) -> tuple[Mapping[str, list[str]], ...]:
-    """Return what pppoe-wan should hold now.
-
-    That is einat's and qosify's programs, and the backend's while it
-    runs.
-    """
+    """Return the expected ``pppoe-wan`` tc program components."""
     if proxy_pid(router):
         return (EINAT, QOSIFY, BACKEND.wan)
     return (EINAT, QOSIFY)
 
 
 def interface(router: Router, name: str) -> JSONObject:
-    """Return netifd's status of a logical interface."""
+    """Return ``ifstatus`` JSON for logical interface ``name``."""
     return cast("JSONObject", json.loads(router.run(f"ifstatus {name}")))
 
 
 def is_wan6_settled(status: JSONObject) -> bool:
-    """Return whether wan6 holds the delegated prefix and a WAN address.
-
-    The address is odhcp6c's, in the prefix the ISP advertises.
-    """
+    """Return whether ``wan6`` holds a delegated prefix and WAN IPv6."""
     advertised = ipaddress.IPv6Network(WAN_PREFIX)
     return bool(status.get("ipv6-prefix")) and any(
         ipaddress.IPv6Address(entry["address"]) in advertised
@@ -94,31 +83,17 @@ def is_wan6_settled(status: JSONObject) -> bool:
 
 
 def is_wan6_steady(status: JSONObject) -> bool:
-    """Return whether wan6 has settled and been up WAN6_STEADY s.
-
-    Settled is not enough: wan6 can go down and up once more after it
-    settled, and its uptime starts again with that.
-    """
+    """Return whether ``wan6`` is settled for ``WAN6_STEADY`` s."""
     return is_wan6_settled(status) and int(status.get("uptime", 0)) >= WAN6_STEADY
 
 
 def is_iface_hotplug_running(lines: str) -> bool:
-    """Return whether an interface event's hotplug handlers run.
-
-    ``lines`` is every process's command line, one a line.
-    """
+    """Return whether ``IFACE_HOTPLUG`` appears in ``lines``."""
     return any(IFACE_HOTPLUG in line for line in lines.splitlines())
 
 
 def _usable_addresses(shown: str) -> tuple[str, str] | None:
-    """Return the IPv4 and global IPv6 address ``ip -o addr`` shows.
-
-    The result is None until both are usable.
-
-    An IPv6 address is usable once duplicate address detection is done
-    with it (no longer tentative); before, no connection can take it as
-    its source.
-    """
+    """Extract non-tentative IPv4 and delegated IPv6 from ``shown``."""
     lines = shown.splitlines()
     addresses = [
         line.split()[3].split("/")[0] for line in lines if " tentative " not in line
@@ -133,18 +108,12 @@ def _usable_addresses(shown: str) -> tuple[str, str] | None:
 
 
 def lan_addresses(client: Netns) -> tuple[str, str] | None:
-    """Return a LAN client's IPv4 and global IPv6 address.
-
-    The result is None until it can use both.
-    """
+    """Return ``client``'s usable IPv4 and global IPv6, or None."""
     return _usable_addresses(client.run("ip", "-o", "addr", "show", "dev", "eth0"))
 
 
 def dhcp_leases(router: Router) -> dict[str, int]:
-    """Return the router's DHCP leases.
-
-    Each client's hostname maps to when its lease ends.
-    """
+    """Return ``/tmp/dhcp.leases`` mapped from hostname to expiry."""
     leases = {}
     for line in router.run("cat /tmp/dhcp.leases").splitlines():
         match line.split():
@@ -156,9 +125,8 @@ def dhcp_leases(router: Router) -> dict[str, int]:
 
 
 def _session(router: Router, isp: ISP, other_than: Session | None) -> Session | None:
-    # ifup reloads netifd first, which can leave a slow router's netifd
-    # without an answer for a while (CI's run 38138320189): no answer is
-    # no session yet.
+    # ifup reloads netifd asynchronously; treat transient ubus silence
+    # as not yet connected.
     shown = router.try_run("ifstatus wan")
     if shown is None:
         return None
@@ -181,17 +149,7 @@ def _wait_session(router: Router, isp: ISP, other_than: Session | None) -> Sessi
 
 
 def _dial_in(router: Router, network: Network) -> tuple[dict[str, int], float]:
-    """Push the ISP's account to the router and bring its WAN up.
-
-    Return the leases the router held then, and when the LAN clients
-    asked for theirs again.
-
-    The LAN clients announce themselves again, as they would to a router
-    that has come back: a lease renewal (with their hostname) and a
-    router solicitation. A router back at its snapshot still holds their
-    leases from the boot, which count once renewed; a reset one holds
-    none.
-    """
+    """Set WAN PPPoE credentials, run ``ifup wan``, and renew DHCP."""
     user, password = map(shlex.quote, LOGIN)
     router.run(
         f"uci set network.wan.username={user}"
@@ -205,17 +163,16 @@ def _dial_in(router: Router, network: Network) -> tuple[dict[str, int], float]:
     return stale, asked
 
 
+# Mutable: updates PPP session, recovery time, and lease timestamps.
 @dataclass(slots=True)
 class Online:
-    """The router dialed in at the ISP, its LAN clients configured."""
+    """Router dialed in at the ISP with dual-stack LAN clients."""
 
     router: Router
     isp: ISP
     network: Network
     session: Session
     recovery: float = 0.0
-    # The leases the LAN clients held when the router came back, which
-    # they renew, and when each client last asked for its lease.
     stale_leases: dict[str, int] = field(default_factory=dict, repr=False)
     asked: dict[str, float] = field(default_factory=dict, repr=False)
 

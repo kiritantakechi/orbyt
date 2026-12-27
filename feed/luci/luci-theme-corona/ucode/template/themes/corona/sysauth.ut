@@ -1,9 +1,8 @@
 {#
-	luci-theme-corona: the login, as a card on the canvas (orbyt-theme D2,
-	D4): the lockup with the mark above the form. The form is LuCI's, its fields
-	and the authentication plugins' included; the view (view/corona/sysauth.js)
-	focuses the password and shows LuCI's spinner on submit.
-	Licensed under the Apache License 2.0, as LuCI.
+	luci-theme-corona: standalone login card with brand lockup, username/password
+	inputs, and optional authentication plugin fields. view/corona/sysauth.js
+	manages initial field focus and the submit button loading indicator.
+	Licensed under the Apache License 2.0.
 -#}
 
 {% include('header', { blank_page: true }) %}
@@ -28,7 +27,7 @@
 				<div class="cbi-value">
 					<label class="cbi-value-title" for="luci_username">{{ _('Username') }}</label>
 					<div class="cbi-value-field">
-						<input name="luci_username" id="luci_username" type="text" autocomplete="username" value="{{ entityencode(duser, true) }}">
+						<input name="luci_username" id="luci_username" type="text" autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false" value="{{ entityencode(duser, true) }}">
 					</div>
 				</div>
 				<div class="cbi-value">

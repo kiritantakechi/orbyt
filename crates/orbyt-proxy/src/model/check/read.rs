@@ -107,26 +107,33 @@ pub(super) fn read_node_name(place: &str, text: &str) -> Result<String, ModelErr
     read(place, what, text, kept(text::is_quotable))
 }
 
-/// The `names` of the entries of a `kind`, each of which may be one.
+/// Validates and collects the `names` of entries of `kind`, rejecting invalid,
+/// reserved, or case-insensitively colliding identifiers.
 pub(super) fn read_names<'a>(
     kind: &str,
     names: impl Iterator<Item = &'a String>,
 ) -> Result<HashSet<String>, ModelError> {
-    names
-        .map(|name| {
-            if text::is_name(name) {
-                Ok(name.clone())
-            } else {
-                Err(invalid(
-                    &format!("{kind} {name:?}"),
-                    format_args!(
-                        "a name is a letter, then letters, digits, - and _, and none of {}",
-                        text::RESERVED.join(", ")
-                    ),
-                ))
-            }
-        })
-        .collect()
+    let mut exact = HashSet::new();
+    let mut lower = HashSet::new();
+    for name in names {
+        if !text::is_name(name) {
+            return Err(invalid(
+                &format!("{kind} {name:?}"),
+                format_args!(
+                    "a name is a letter, then letters, digits, - and _, and none of {}",
+                    text::RESERVED.join(", ")
+                ),
+            ));
+        }
+        if !lower.insert(name.to_ascii_lowercase()) {
+            return Err(invalid(
+                &format!("{kind} {name:?}"),
+                "differs only in case from another name",
+            ));
+        }
+        exact.insert(name.clone());
+    }
+    Ok(exact)
 }
 
 #[cfg(test)]
@@ -141,6 +148,15 @@ mod tests {
             (
                 "[[group]]\nname = \"a\"\n[[group]]\nname = \"a\"\n",
                 "group \"a\" is set again in 0.toml",
+            ),
+            (
+                "[[group]]\nname = \"HK\"\n[[group]]\nname = \"hk\"\n",
+                "group \"hk\": differs only in case",
+            ),
+            (
+                "[[subscription]]\nname = \"A\"\nurl = \"https://a.example/\"\n\
+                 [[subscription]]\nname = \"a\"\nurl = \"https://b.example/\"\n",
+                "subscription \"a\": differs only in case",
             ),
             (
                 "[[subscription]]\nname = \"own\"\nurl = \"https://a.example/\"\n",

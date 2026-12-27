@@ -1,5 +1,5 @@
 #!/bin/sh
-# boards: print boards' ids as a JSON list (board-model D1).
+# boards: print supported board ids as a JSON list.
 # Usage: scripts/boards.sh [board...]
 # Without a board, every supported board: one id per description under boards/,
 # sorted; CI builds, tests and releases each of them. With boards, those boards,

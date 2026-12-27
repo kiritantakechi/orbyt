@@ -1,12 +1,12 @@
-# einat (r4s-ebpf-datapath D6): endpoint-independent NAT44 in eBPF, with
-# the Aya loader only, the mark patch of r4s-ebpf-datapath D2 and the patch of
-# failure-paths D5 that ends an einat that cannot translate (patches/).
+# einat: eBPF endpoint-independent NAT44 (full cone) built with the Aya loader,
+# carrying patches to mark reverse-translated inbound packets and exit on fatal
+# interface configuration errors so procd can respawn cleanly.
 
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=einat
 PKG_VERSION:=0.2.0
-PKG_RELEASE:=7
+PKG_RELEASE:=8
 
 PKG_SOURCE:=einat-ebpf-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/EHfive/einat-ebpf/tar.gz/refs/tags/v$(PKG_VERSION)?

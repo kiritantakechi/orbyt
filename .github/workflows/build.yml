@@ -1,39 +1,30 @@
-# Build the firmware of every board (boards/), test each build in the emulator
-# (r4s-build-foundation D11), then sign and release them together
-# (r4s-release-pipeline D2, D3, D5; board-model D9). The large stages are
-# workflows of their own, which ubsan.yml calls as well (clear-structure D1):
-#   supersede:     the older runs of the branch, but one that publishes, are
-#                  cancelled
-#   host:          host.yml: the boards and suites of the run, the tests'
-#                  emulator, and the toolchain every board's build takes
-#   toolchain-publish: on main, a toolchain the registry lacks, attested
-#   firmware:      firmware.yml: per board, its unsigned build
-#   caches:        of this ref's caches, only the current and newest stay; on
-#                  main, the caches of merged or deleted branches go
-#   system-test:   system-test.yml: per board, every suite, with keys made for
-#                  the run; the upgrade drill from the latest stable release is
-#                  one of them
-#   sign:          the pinned signing tools on every board's unsigned artifacts;
-#                  the keys exist only in the release-signing environment, whose
-#                  reviewers approve every run
-#   drill:         system-test.yml: per board, the drill once more, to the
-#                  signed candidate, with the production trust anchors
-#   upgrade-drill: the check main's rules require: the system tests passed, and
-#                  every signed candidate's drill, or signing did not run
-#   publish:       one release of every board: a candidate (pre-release) from a
-#                  bump branch, stable from main; every asset's build provenance
-#                  attested before the release is created
-# Signing and what follows run on main and bump/* once the release keys are in
-# place (repository variable RELEASE_SIGNING = enabled). Only sign has a secret.
-# A bump branch's own run, started by each push to it, decides its pull request:
-# the pull request's run cannot sign, so it builds nothing and reports the drill
-# check under another name (bump-branch-runs D1, D3).
+# Build firmware for every board (boards/), run every system test suite in the
+# emulator, then sign, drill, attest, and publish releases. Large shared stages
+# live in reusable workflows also called by ubsan.yml:
+#   supersede:         cancel older in-progress or waiting runs on the branch
+#                      (except runs already publishing)
+#   host:              host.yml: board/suite plan, emulator bundle, and shared
+#                      board-neutral toolchains
+#   toolchain-publish: on main, attest and push newly built toolchains to GHCR
+#   firmware:          firmware.yml: per-board unsigned firmware build and audit
+#   caches:            prune superseded ref caches and merged/deleted branch caches
+#   system-test:       system-test.yml: per-board test suites with ephemeral keys
+#   sign:              sign artifacts in the approval-gated release-signing
+#                      environment using pinned sign-tools from main's checkout
+#   drill:             system-test.yml: upgrade drill to the signed candidate
+#                      using production trust anchors
+#   upgrade-drill:     required status check aggregating system-test and drill
+#   publish:           assemble all boards, attest asset provenance, and create
+#                      the GitHub release (candidate on bump/*, stable on main)
+# Signing and publishing run on main and bump/* once RELEASE_SIGNING=enabled.
+# Only `sign` accesses secrets. For bump/* pull requests, the push run on the
+# bump branch executes the full signed drill and reports `upgrade-drill`, while
+# the PR event run skips building and reports under a distinct status name.
 name: build
 
-# Code changes run it, and so do the documents system tests read (release-integrity
-# D7; tests/build/ci/test_workflows.py holds the list to them); other documentation does not.
-# One list for pushes and pull requests, which scripts/lib/runs.sh reads for the
-# scripts that ask which commits a run of it builds (release-freshness D1).
+# Trigger on code changes and documentation files read by system tests
+# (enforced by tests/build/ci/test_workflows.py); scripts/lib/runs.sh reads this
+# path list to determine whether newer commits supersede a run.
 on:
   push:
     branches: [main, "bump/**"]
@@ -52,23 +43,22 @@ on:
 permissions:
   contents: read
 
-# A new run of a pull request cancels the older one; a re-run of an older run
-# waits for the newer one instead of cancelling it (release-integrity D1). GitHub
-# would cancel a branch's run the same way in the middle of its publishing, so
-# each has a group of its own, and the job supersede cancels the others
-# (failure-paths D20).
+# Cancel older pull_request runs on new pushes while allowing re-runs of older
+# runs to queue without cancelling newer ones. Branch push runs each get their
+# own concurrency group so GitHub never interrupts an active publish job;
+# `supersede` cancels older non-publishing runs explicitly.
 concurrency:
   group: build-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.run_attempt == '1' }}
 
 defaults:
   run:
-    # bash -eo pipefail: a failing command inside a pipe fails the step.
+    # bash -eo pipefail: fail the step if any command in a pipeline fails.
     shell: bash
 
 jobs:
-  # A run waits for its signing's approval for days: the newer run ends it. The
-  # job runs no build code.
+  # Cancel older runs on the same branch (including runs awaiting signing
+  # approval) without running untrusted build code.
   supersede:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-26.04
@@ -90,7 +80,7 @@ jobs:
         run: nix develop .#quality -c just runs-cancel
 
   host:
-    # Not in a bump pull request's run: every job after it is skipped with it.
+    # Skip on bump/* pull_request events; downstream jobs skip automatically.
     if: ${{ !(github.event_name == 'pull_request' && startsWith(github.head_ref, 'bump/')) }}
     uses: ./.github/workflows/host.yml
     permissions:
@@ -100,9 +90,8 @@ jobs:
     with:
       profile: ci
 
-  # The one job that may write to the registry: it builds nothing, attests
-  # the archive main's host stage handed it, then publishes it under its key
-  # (toolchain-registry D1). Main's pushes alone.
+  # Sole job permitted to write to GHCR: attests and publishes the toolchain
+  # archive built by main's host stage without running build steps.
   toolchain-publish:
     needs: host
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.host.outputs.publish == 'true'
@@ -182,16 +171,12 @@ jobs:
       boards: ${{ needs.host.outputs.boards }}
       suites: ${{ needs.host.outputs.suites }}
 
-  # The keys exist only in the release-signing environment, whose reviewers
-  # approve every run; this job runs nothing but the pinned signing tools on
-  # what the firmware jobs built, every board's build in one approval. Main and
-  # the weekly bump branches only, never a pull request, once the release keys
-  # are in place. The signing code is main's, a bump branch's run included: what
-  # a push to a bump branch changes never runs with the keys
-  # (release-chain-hardening D2). Each build is signed as a release of main's
-  # stable channel or a bump branch's candidates, numbered by the run, so that
-  # a router takes neither a candidate for a stable release nor an older
-  # release for a newer one (release-chain-hardening D5).
+  # Sign every board's artifacts inside the approval-gated release-signing
+  # environment (main and bump/* pushes only, never pull requests). Always
+  # executes signing scripts and Nix definitions from main's checkout so bump
+  # branch code never runs with access to signing keys. Records the release
+  # channel (stable on main, candidate on bump/*) and monotonically increasing
+  # run sequence in each signed manifest.
   sign:
     needs: system-test
     if: >-
@@ -222,8 +207,8 @@ jobs:
           umask 077
           printf '%s\n' "$APK_KEY" >"$RUNNER_TEMP/apk.key"
           printf '%s\n' "$FW_KEY" >"$RUNNER_TEMP/fw.key"
-          # Each build as the board its artifact is named after, which
-          # release-sign checks (release-integrity D2).
+          # Sign each board directory under its artifact-derived board ID,
+          # verified against manifest.json by release-sign.sh.
           for build in "$RUNNER_TEMP"/unsigned/firmware-unsigned-*/; do
             build=${build%/}
             board=${build##*/firmware-unsigned-}
@@ -247,12 +232,10 @@ jobs:
       suites: '["drill"]'
       signed: true
 
-  # The check main's rules require (board-model D9): one job, as a matrix would
-  # report each board's drill under a name of its own. scripts/drill-check.sh
-  # decides it from the results. A bump's pull request builds nothing: there the
-  # job takes another name and passes, so that the required check is the bump
-  # branch's own run's, which drills; a skipped job would count as passed, and a
-  # failed one would contradict it (bump-branch-runs D3).
+  # Single aggregating job reporting main's required `upgrade-drill` check across
+  # all boards via scripts/drill-check.sh. On bump/* pull_request events, runs
+  # under a distinct job name so main's ruleset waits for the signed drill on
+  # the bump branch's push run instead.
   upgrade-drill:
     needs: [system-test, sign, drill]
     name: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'bump/') && 'upgrade-drill of the branch' || 'upgrade-drill' }}
@@ -274,19 +257,16 @@ jobs:
           DRILL: ${{ needs.drill.result }}
         run: nix develop .#quality -c just drill-check ${RUN:+"$RUN"} "$SYSTEM_TEST" "$SIGN" "$DRILL"
 
-  # One release of every board: a candidate (pre-release) from a bump branch, a
-  # stable release from main, as their signed manifests say, never before every
-  # board's drill passed. Its token writes releases, so it runs main's code as
-  # sign does (release-chain-hardening D2), with the lock of the commit the run
-  # built, which the release names.
+  # Assemble all boards into a single GitHub release (pre-release from bump/*,
+  # stable from main) after every board's drill passes. Runs main's scripts with
+  # the built commit's upstream.lock and attests every asset in SHA256SUMS.
   publish:
     needs: [drill, upgrade-drill]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
       contents: write
-      # The assets' build provenance: a token for Sigstore, and GitHub's store
-      # of attestations (release-provenance D1).
+      # OIDC token and attestation store for Sigstore build provenance.
       id-token: write
       attestations: write
     steps:

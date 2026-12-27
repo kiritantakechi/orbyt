@@ -16,9 +16,8 @@ if TYPE_CHECKING:
 
 CAPABILITY = "build/boards"
 # Fragments on the emulator's defconfig, which keeps the environment in
-# flash: the first brings up the second environment copy, whose flash
-# address is a number without a default, and the second sets it
-# (uboot-config-merge D3).
+# flash: the first enables the redundant environment copy (whose flash
+# address lacks a default), and the second supplies the address.
 QUESTION_FRAGMENT = "orbyt-question.config"
 ANSWER_FRAGMENT = "orbyt-answer.config"
 ANSWER = "0x40000"

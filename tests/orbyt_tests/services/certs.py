@@ -1,11 +1,10 @@
-"""A certificate from the sandbox's ACME CA (acme-certificates D8, D9).
+"""ACME TLS certificate issuance and renewal against Pebble.
 
-The image presets no certificate: the tests write the one the config
-push's template holds, by DNS-01 at the stand-in for Cloudflare
-(``orbyt_tests.sandbox.cloudflare``, dynamic DNS's account and token)
-from Pebble (``orbyt_tests.sandbox.acme``), and the two templates
-``docs/services.md`` gives beside it: the web server on the
-certificate's links, and the LAN's record for its name.
+Configures the ``config-push`` ACME template using DNS-01 validation
+against the Cloudflare stand-in (``orbyt_tests.sandbox.cloudflare``) and
+the sandbox Pebble CA (``orbyt_tests.sandbox.acme``), together with the
+``uhttpd`` certificate links and LAN hostname record documented in
+``docs/services.md``.
 """
 
 import subprocess

@@ -12,8 +12,7 @@ require_linux
 tree=$(workdir_tree)
 ensure_fhs build "$@"
 
-# The archive where the caller named it, as toolchain-unpack reads it: the
-# directory changes below (release-integrity D8).
+# Resolve relative archive paths before changing into the build tree.
 case "${archive}" in
 	/*) ;;
 	*) archive="${PWD}/${archive}" ;;

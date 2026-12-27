@@ -11,6 +11,7 @@ import ipaddress
 import os
 import socket
 import struct
+import time
 
 from orbyt_tests.sandbox.netprobe import TIMEOUT, Seen
 
@@ -18,14 +19,13 @@ DHCP6_SERVERS = "ff02::1:2"
 ROUTERS = "ff02::2"
 ROUTER_SOLICITATION = 133
 DHCP6_OPTION = struct.Struct("!HH")
-# DHCPv6 message types and options (RFC 8415), as far as a Solicit needs
-# them.
+# DHCPv6 message types and option codes (RFC 8415) used by a Solicit.
 SOLICIT, ADVERTISE = 1, 2
 CLIENT_ID, ORO, ELAPSED_TIME, DNS_SERVERS, IA_PD, IA_PREFIX = 1, 6, 8, 23, 25, 26
 
 
 def _checksum(data: bytes) -> int:
-    """Return the Internet checksum (RFC 1071) of ``data``."""
+    """Return the RFC 1071 Internet checksum of ``data``."""
     padded = data + b"\0" * (len(data) % 2)
     total = int(sum(struct.unpack(f"!{len(padded) // 2}H", padded)))
     total = (total >> 16) + (total & 0xFFFF)
@@ -33,10 +33,7 @@ def _checksum(data: bytes) -> int:
 
 
 def inject(interface: str, mac: str, source: str, destination: str, port: int) -> Seen:
-    """Put an IPv4/UDP frame for ``destination`` on ``interface``.
-
-    The frame is addressed to ``mac``.
-    """
+    """Send a raw IPv4/UDP frame to ``mac`` on ``interface``."""
     addresses = socket.inet_aton(source) + socket.inet_aton(destination)
     payload = b"spoofed"
     udp_header = struct.pack("!HHHH", 40000, port, 8 + len(payload), 0)
@@ -75,27 +72,33 @@ def _dhcp6_option(code: int, data: bytes) -> bytes:
 
 
 def solicit_prefix(interface: str) -> Seen:
-    """Solicit a delegated prefix; return the first offer.
-
-    The solicitation goes out on ``interface``.
-    """
-    duid = struct.pack("!HH6s", 3, 1, bytes.fromhex("020000000001"))  # DUID-LL, made up
+    """Solicit a DHCPv6 IA_PD prefix on ``interface``."""
+    duid = struct.pack(
+        "!HH6s", 3, 1, bytes.fromhex("020000000001")
+    )  # synthetic DUID-LL
     message = bytes([SOLICIT]) + os.urandom(3)
     message += _dhcp6_option(CLIENT_ID, duid)
     message += _dhcp6_option(ELAPSED_TIME, b"\0\0")
     message += _dhcp6_option(IA_PD, struct.pack("!III", 1, 0, 0))
     message += _dhcp6_option(ORO, struct.pack("!H", DNS_SERVERS))
+    index = socket.if_nametoindex(interface)
+    deadline = time.monotonic() + TIMEOUT * 2
     with socket.socket(socket.AF_INET6, socket.SOCK_DGRAM) as sock:
-        sock.settimeout(TIMEOUT * 2)
         sock.setsockopt(
             socket.IPPROTO_IP,
             socket.IP_MULTICAST_IF,
-            struct.pack("@iii", 0, 0, socket.if_nametoindex(interface)),
+            struct.pack("@iii", 0, 0, index),
         )
         sock.bind(("::", 546))
-        sock.sendto(message, (DHCP6_SERVERS, 547, 0, socket.if_nametoindex(interface)))
-        while (reply := sock.recv(65535))[:4] != bytes([ADVERTISE]) + message[1:4]:
-            pass
+        sock.sendto(message, (DHCP6_SERVERS, 547, 0, index))
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError
+            sock.settimeout(remaining)
+            reply = sock.recv(65535)
+            if reply[:4] == bytes([ADVERTISE]) + message[1:4]:
+                break
     options = _dhcp6_options(reply[4:])
     prefix = _dhcp6_options(options[IA_PD][12:])[IA_PREFIX]
     servers = options.get(DNS_SERVERS, b"")

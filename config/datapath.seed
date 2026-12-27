@@ -1,15 +1,11 @@
-# The datapath (r4s-ebpf-datapath): einat on the WAN, with the tc classifier;
-# qosify, which shapes WAN egress with cake; and the proxy's two backends. The
-# option backend of /etc/config/orbyt-proxy selects one of them, and orbyt-proxy
-# renders its configuration from the proxy's model (proxy-engine). sing-box is a
-# TUN with auto_redirect (sing-box-backend) and serves its dashboard's package.
-# honk is eBPF on the LAN side and the WAN (honk-datapath, honk-router-traffic),
-# with the veth pair it falls back to without netkit and the NFQUEUE it holds
-# ambiguous UDP in, and embeds its web UI, doona. The proxy has one LuCI app
-# whichever backend runs it (proxy-page D1), einat and qosify each their own
-# (web-pages D8, luci-apps D1). The health checks read tcx with bpftool, which
-# honk and einat depend on. Both backends ship disabled until a configuration is
-# pushed (openwrt 0046).
+# Datapath stack: einat full-cone NAT44 on WAN tc hooks, qosify WAN egress
+# shaping with CAKE, and the transparent proxy backends managed by orbyt-proxy.
+# /etc/config/orbyt-proxy selects either sing-box (TUN with auto_redirect and
+# sing-box-dashboard) or honk (eBPF on LAN-side interfaces and WAN, with veth
+# fallback, NFQUEUE UDP classification, and embedded doona web UI). luci-app-orbyt-proxy
+# drives the proxy engine regardless of active backend; einat and qosify ship
+# their own LuCI apps. Both proxy backends ship disabled until a configuration
+# is pushed.
 CONFIG_PACKAGE_kmod-sched-core=y
 CONFIG_PACKAGE_kmod-sched-bpf=y
 CONFIG_PACKAGE_kmod-sched-cake=y

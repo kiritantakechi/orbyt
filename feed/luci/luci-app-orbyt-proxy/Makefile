@@ -1,10 +1,7 @@
-# luci-app-orbyt-proxy: the proxy's page in the web interface (proxy-page D1):
-# its backend, sing-box or honk, the model's subscriptions and the nodes each
-# backend leaves out, the service's start, stop and start at boot, an update
-# of every subscription, and the switch between the backends, through
-# orbyt-proxy and an rpcd backend of fixed operations. Each backend's own web
-# UI, which its API serves, is linked from the page. Builds on LuCI's luci.mk
-# from the luci feed, as LuCI's own apps do.
+# luci-app-orbyt-proxy: web interface page for the transparent proxy engine:
+# active backend (sing-box or honk), model subscriptions, incompatible nodes
+# omitted per backend, service lifecycle and boot state, subscription refresh,
+# backend switching, and links to the active backend's own web UI.
 
 include $(TOPDIR)/rules.mk
 

@@ -1,6 +1,6 @@
 [package]
 name = "orbyt-daemon"
-description = "What Orbyt's daemons share: their common flags and run, logging to logd, the signals that stop them, how a failure is logged"
+description = "Shared runtime, CLI flag handling, syslog/stderr logging, signal shutdown, randomness, and Base64 utilities for Orbyt daemons"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

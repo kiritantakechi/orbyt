@@ -1,28 +1,17 @@
 #!/bin/sh
-# pin-audit: report the pins the weekly bump does not move against upstream's (pin-audit D1).
+# pin-audit: report external pins outside upstream.lock against their upstream versions.
 # Usage: scripts/pin-audit.sh [--root <dir>] [--into <file>]
-# Prints a Markdown section, a table with a row for each pin that upstream.lock
-# does not hold (the weekly bump moves those):
-#  - each source a feed package fetches from GitHub (codeload's archives): by a
-#    tag, against the repository's newest tag of the same form, a pre-release
-#    only for a pin that is one; by a commit, against the head of its default
-#    branch;
-#  - each package of npm's registry a feed package fetches, against the version
-#    npm installs unless told another (failure-paths D20);
-#  - the pins that follow another's: doona and bpf-linker, against what honk's
-#    .github/ci/pins.env names at honk's pinned tag (docs/supply-chain/honk.md);
-#    a source that is a submodule of its package's first, against the commit
-#    that source names; each package's pnpm, against the packageManager of the
-#    package.json of its first source; and each of OpenWrt's own tools the host
-#    takes (nix/openwrt-tools.json), against the revision OpenWrt's package of it
-#    fetches at the lock's commit.
-# A pin is behind when upstream has a newer one; a follower differs when it is
-# not its leader's. GitHub is read over git alone, without a token. An upstream
-# that cannot be read is reported as such and fails nothing: the report is read
-# by the maintainer, and each pin moves by a pull request of its own. <root> is
-# the repository whose pins are read, this one unless named. With --into, the
-# report also goes below the text <file> holds, the bump's pull request's, when
-# it holds any: none when upstream did not move (pin-audit D2).
+# Prints a Markdown table auditing pins not managed by upstream.lock:
+#  - GitHub archive sources in feed/*/*/Makefile (against the newest matching
+#    release tag or default-branch HEAD);
+#  - npm registry packages in feed/*/*/Makefile (against the npm `latest` dist-tag);
+#  - follower pins: doona and bpf-linker against honk's .github/ci/pins.env,
+#    submodule commits against their parent source commit, PNPM_VERSION against
+#    each package's package.json packageManager field, and host OpenWrt tools
+#    (nix/openwrt-tools.json) against OpenWrt's pinned package Makefiles.
+# Queries GitHub via git without requiring an API token; unreachable upstreams
+# are noted inline without failing the report. With --into <file>, appends the
+# table when <file> is non-empty (such as an active upstream-bump PR body).
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
@@ -106,7 +95,7 @@ newest() (
 	esac
 	# sort -V places a ~ before the end of a version, so 0.1.0~rc.1 before
 	# 0.1.0: a pre-release before its release.
-	found=$(tr - '~' <"${scratch}/versions" | sort -V | tail -n 1 | tr '~' -)
+	found=$(tr - '~' <"${scratch}/versions" | LC_ALL=C sort -V | tail -n 1 | tr '~' -)
 	[ -z "${found}" ] || printf '%s%s\n' "${lead}" "${found}"
 )
 
@@ -237,6 +226,7 @@ source_rows() (
 # pnpm_rows: the rows of each package's pnpm, against its source's own.
 pnpm_rows() (
 	for makefile in "${root}"/feed/*/*/Makefile; do
+		[ -f "${makefile}" ] || continue
 		ours=$(sed -n 's/^PNPM_VERSION:=//p' "${makefile}")
 		[ -n "${ours}" ] || continue
 		package=$(basename -- "$(dirname -- "${makefile}")")
@@ -252,8 +242,11 @@ pnpm_rows() (
 # its "latest" tag names.
 npm_rows() (
 	for makefile in "${root}"/feed/*/*/Makefile; do
+		[ -f "${makefile}" ] || continue
 		package=$(basename -- "$(dirname -- "${makefile}")")
-		npm_sources "${makefile}" | while read -r name ours; do
+		sources=$(npm_sources "${makefile}")
+		[ -n "${sources}" ] || continue
+		printf '%s\n' "${sources}" | while read -r name ours; do
 			label="${package} (npm ${name})"
 			latest=$(curl -fs "${NPM}/${name}/latest" | jq -r .version) || latest=
 			if [ -z "${latest}" ]; then
@@ -274,7 +267,8 @@ tool_rows() (
 	commit=$(lock_field openwrt sha)
 	repository=${url#"${GITHUB}/"}
 	at "${repository%.git}" "${commit}" grep '^PKG_SOURCE_VERSION:=' FETCH_HEAD -- package >"${scratch}/revisions"
-	jq -r 'to_entries[] | "\(.key) \(.value.directory) \(.value.revision)"' "${root}/nix/openwrt-tools.json" |
+	tools=$(jq -r 'to_entries[] | "\(.key) \(.value.directory) \(.value.revision)"' "${root}/nix/openwrt-tools.json")
+	printf '%s\n' "${tools}" |
 		while read -r tool directory ours; do
 			theirs=$(sed -n "s|^FETCH_HEAD:${directory}/Makefile:PKG_SOURCE_VERSION:=||p" "${scratch}/revisions")
 			followed "${tool} (the host's)" "${ours}" "OpenWrt's ${directory}" "${theirs}"

@@ -96,7 +96,9 @@ def test_a_release_of_no_sequence_is_refused(
     "No release older than the current one",
     "Older release kept on the disk",
 )
-def test_an_older_kept_release_is_refused(repository: Releases, tmp_path: Path) -> None:
+def test_an_older_kept_release_is_refused(
+    repository: Releases, signer: Keys, tmp_path: Path
+) -> None:
     router = repository.router
     previous = repository.synced()
     # A release on the disk that is older than the current one, as an
@@ -106,10 +108,13 @@ def test_an_older_kept_release_is_refused(repository: Releases, tmp_path: Path) 
     (manifest,) = repository.assembled.glob("*-manifest.json")
     release = Stamp(channel="stable", sequence=RELEASE.sequence - 1)
     content = read_json(manifest, Manifest).model_copy(update={"release": release})
-    write_json(tmp_path / "manifest.json", content)
+    manifest_path = tmp_path / "manifest.json"
+    write_json(manifest_path, content)
+    signature_path = signer.sign_file(manifest_path)
     router.run(f"cp -a {LOCAL}/releases/{previous} {older}")
     try:
-        router.put(tmp_path / "manifest.json", f"{older}/manifest.json")
+        router.put(manifest_path, f"{older}/manifest.json")
+        router.put(signature_path, f"{older}/manifest.json.sig")
         ok, said = repository.sync()
     finally:
         router.run(f"rm -rf {older}")

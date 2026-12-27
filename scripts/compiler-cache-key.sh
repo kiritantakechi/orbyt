@@ -1,11 +1,9 @@
 #!/bin/sh
 # compiler-cache-key: print a stage's compiler cache key and the prefix of its keys, as key=<value> and prefix=<value>.
 # Usage: scripts/compiler-cache-key.sh <stage> >>"$GITHUB_OUTPUT"   (host, or a board)
-# Each stage keeps one compiler cache (build-acceleration D6), keyed by the stage,
-# whose packages no other stage compiles alike, then by the settings of
-# config/ccache.conf, which can decide whether a ccache entry can hit, then by
-# the run. Its comments set nothing, so editing them keeps the caches. Go's and
-# sccache's entries name their compiler themselves.
+# Each stage maintains its own compiler cache keyed by stage name, non-comment
+# settings in config/ccache.conf, and the CI run ID. Comment edits in
+# ccache.conf preserve existing caches.
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
@@ -15,6 +13,8 @@ use boards
 stage=$1
 [ "${stage}" = host ] || require_board "${stage}"
 
-settings=$(grep -Ev '^[[:space:]]*(#|$)' "${REPO_DIR}/config/ccache.conf" | sha256)
+active=$(grep -Ev '^[[:space:]]*(#|$)' "${REPO_DIR}/config/ccache.conf") || [ "$?" -eq 1 ] ||
+	die "cannot read ${REPO_DIR}/config/ccache.conf"
+settings=$(printf '%s\n' "${active}" | sha256)
 prefix="compiler-cache-${stage}-${settings}-"
 printf 'key=%s%s\nprefix=%s\n' "${prefix}" "${GITHUB_RUN_ID:-local}" "${prefix}"

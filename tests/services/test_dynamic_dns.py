@@ -50,12 +50,14 @@ def services(trusted_ca: Online) -> Iterator[DDNS]:
     preset = tuple(router.run(SERVICES).split())
     cloudflare.write(root, ddns.account())
     cloudflare.forget(root)
-    router.uci(ddns.batch(ddns.TOKEN), ddns.SERVICE)
-    router.run("reload_config")
-    running = DDNS(trusted_ca, root, preset)
-    running.wait_current()
-    yield running
-    cloudflare.forget(root)
+    try:
+        router.uci(ddns.batch(ddns.TOKEN), ddns.SERVICE)
+        router.run("reload_config")
+        running = DDNS(trusted_ca, root, preset)
+        running.wait_current()
+        yield running
+    finally:
+        cloudflare.forget(root)
 
 
 @spec(CAPABILITY, "No dynamic DNS until configured", "A fresh install")

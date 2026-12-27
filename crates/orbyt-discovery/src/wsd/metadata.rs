@@ -1,6 +1,7 @@
-//! The metadata exchange: the HTTP request Windows makes to the address a
-//! ResolveMatch gives, and the answer that names the router and its
-//! workgroup.
+//! HTTP WS-Transfer metadata exchange on TCP port 5357.
+//!
+//! Answers the `POST /<uuid>` SOAP `Get` request Windows sends to an endpoint's
+//! `XAddrs` URL, returning the router's computer name and SMB workgroup.
 
 use std::time::Duration;
 
@@ -14,39 +15,41 @@ use compio::{
 use super::soap::{Endpoint, Kind, Request};
 use crate::random;
 
-/// The most a request may hold, headers and body; Windows's is under 1 KiB.
+/// Maximum total size of an HTTP metadata request (headers + body; Windows WSD
+/// requests are under 1 KiB).
 const MAX_REQUEST: usize = 64 * 1024;
 
-/// How long a client has to send its request.
+/// Per-phase I/O timeout bounding both request reading and response writing so
+/// stalled peers cannot pin connection slots.
 const REQUEST_LIMIT: Duration = Duration::from_secs(10);
 
-/// How many headers a request may have.
+/// Maximum number of HTTP headers parsed from a metadata request.
 const MAX_HEADERS: usize = 32;
 
-/// Answers the one request a connection carries, then closes it. A request
-/// that is not the endpoint's metadata request gets 400 or 404.
+/// Serves a single HTTP request on `stream` and closes the connection.
 pub(crate) async fn answer(mut stream: TcpStream, endpoint: &Endpoint) {
     let Ok(request) = timeout(REQUEST_LIMIT, read_request(&mut stream)).await else {
-        log::debug!("a metadata request timed out");
+        log::debug!("metadata request read timed out");
         return;
     };
     let response = match request {
         Ok(Some((path, body))) => respond(endpoint, &path, &body),
         Ok(None) => status(400, "Bad Request"),
         Err(error) => {
-            log::debug!("cannot read a metadata request: {error}");
+            log::debug!("cannot read metadata request: {error}");
             return;
         }
     };
-    let BufResult(written, _) = stream.write_all(response).await;
-    if let Err(error) = written {
-        log::debug!("cannot answer a metadata request: {error}");
+    match timeout(REQUEST_LIMIT, stream.write_all(response)).await {
+        Ok(BufResult(Ok(()), _)) => {}
+        Ok(BufResult(Err(error), _)) => log::debug!("cannot write metadata response: {error}"),
+        Err(_) => log::debug!("metadata response write timed out"),
     }
 }
 
-/// The response to a POST of `body` to `path`.
+/// Builds the HTTP response for `POST <path>` with `body`.
 fn respond(endpoint: &Endpoint, path: &str, body: &[u8]) -> Vec<u8> {
-    if path.trim_start_matches('/') != endpoint.uuid {
+    if path.strip_prefix('/') != Some(endpoint.uuid.as_str()) {
         return status(404, "Not Found");
     }
     let request = std::str::from_utf8(body).ok().and_then(Request::read);
@@ -56,7 +59,7 @@ fn respond(endpoint: &Endpoint, path: &str, body: &[u8]) -> Vec<u8> {
     let Ok(message_id) = random::uuid() else {
         return status(500, "Internal Server Error");
     };
-    log::debug!("answered a metadata request");
+    log::debug!("answered WS-Discovery metadata request");
     let xml = endpoint.get_response(&request, &message_id);
     let mut response = format!(
         "HTTP/1.1 200 OK\r\nContent-Type: application/soap+xml\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
@@ -72,8 +75,8 @@ fn status(code: u16, reason: &str) -> Vec<u8> {
         .into_bytes()
 }
 
-/// Reads a POST: its path and body. `None` is a request that is not a POST
-/// with a length, or is longer than [`MAX_REQUEST`].
+/// Reads an HTTP `POST` request with an explicit `Content-Length` up to
+/// [`MAX_REQUEST`], returning `Ok(None)` on malformed or unsupported requests.
 async fn read_request(stream: &mut TcpStream) -> std::io::Result<Option<(String, Vec<u8>)>> {
     let mut buffer = Vec::with_capacity(4096);
     loop {
@@ -94,7 +97,7 @@ async fn read_request(stream: &mut TcpStream) -> std::io::Result<Option<(String,
     }
 }
 
-/// What the bytes read so far make.
+/// Incremental HTTP request parse state.
 #[derive(Debug, PartialEq, Eq)]
 enum Parsed {
     Complete { path: String, body: Vec<u8> },
@@ -102,8 +105,9 @@ enum Parsed {
     Refused,
 }
 
-/// Reads the request at the start of `buffer`. Every number in it is the
-/// client's.
+/// Parses the HTTP request at the start of `buffer`, rejecting non-`POST`
+/// methods, `Transfer-Encoding`, missing or conflicting `Content-Length`
+/// headers, and requests exceeding [`MAX_REQUEST`].
 fn parse(buffer: &[u8]) -> Parsed {
     let mut headers = [httparse::EMPTY_HEADER; MAX_HEADERS];
     let mut request = httparse::Request::new(&mut headers);
@@ -112,12 +116,31 @@ fn parse(buffer: &[u8]) -> Parsed {
         Ok(httparse::Status::Partial) => return Parsed::Partial,
         Err(_) => return Parsed::Refused,
     };
-    let end = request
+    if request
         .headers
         .iter()
-        .find(|header| header.name.eq_ignore_ascii_case("Content-Length"))
-        .and_then(|header| std::str::from_utf8(header.value).ok())
-        .and_then(|value| value.trim().parse().ok())
+        .any(|header| header.name.eq_ignore_ascii_case("Transfer-Encoding"))
+    {
+        return Parsed::Refused;
+    }
+    let mut content_length: Option<usize> = None;
+    for header in request
+        .headers
+        .iter()
+        .filter(|header| header.name.eq_ignore_ascii_case("Content-Length"))
+    {
+        let Some(parsed) = std::str::from_utf8(header.value)
+            .ok()
+            .and_then(|value| value.trim().parse::<usize>().ok())
+        else {
+            return Parsed::Refused;
+        };
+        if content_length.is_some_and(|existing| existing != parsed) {
+            return Parsed::Refused;
+        }
+        content_length = Some(parsed);
+    }
+    let end = content_length
         .and_then(|length| start.checked_add(length))
         .filter(|end| *end <= MAX_REQUEST);
     match (request.method, request.path, end) {
@@ -175,9 +198,17 @@ mod tests {
     }
 
     #[test]
-    fn get_and_lengthless_post_are_refused() {
+    fn get_chunked_conflicting_length_and_lengthless_post_are_refused() {
         assert_eq!(parse(b"GET / HTTP/1.1\r\n\r\n"), Parsed::Refused);
         assert_eq!(parse(b"POST / HTTP/1.1\r\n\r\n"), Parsed::Refused);
+        assert_eq!(
+            parse(b"POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\nContent-Length: 0\r\n\r\n"),
+            Parsed::Refused
+        );
+        assert_eq!(
+            parse(b"POST / HTTP/1.1\r\nContent-Length: 2\r\nContent-Length: 3\r\n\r\nabc"),
+            Parsed::Refused
+        );
     }
 
     #[test]
@@ -201,9 +232,17 @@ mod tests {
     }
 
     #[test]
-    fn request_to_another_path_is_not_found() {
-        let response = respond(&endpoint(), "/other", get().as_bytes());
-        assert!(response.starts_with(b"HTTP/1.1 404"));
+    fn request_to_another_path_or_malformed_slashes_is_not_found() {
+        let uuid = endpoint().uuid;
+        for path in [
+            "/other".to_owned(),
+            uuid.clone(),
+            format!("///{uuid}"),
+            format!("/{uuid}/extra"),
+        ] {
+            let response = respond(&endpoint(), &path, get().as_bytes());
+            assert!(response.starts_with(b"HTTP/1.1 404"), "path={path:?}");
+        }
     }
 
     #[test]

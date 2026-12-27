@@ -1,7 +1,5 @@
 #!/bin/sh /etc/rc.common
-# orbyt-sync: bring the local repository of releases up to date
-# (r4s-release-pipeline D4) whenever the data disk is mounted; cron does it
-# daily as well.
+# orbyt-sync: synchronize the local release repository whenever the data disk mounts.
 
 # shellcheck disable=SC2034 # read by /etc/rc.common
 START=99

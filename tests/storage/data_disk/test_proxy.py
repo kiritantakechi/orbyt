@@ -1,7 +1,8 @@
-"""storage/data-disk: the proxy's state, on the disk while there is one.
+"""storage/data-disk: proxy state directory across data disk mounts.
 
-The state is its backend's (Backend.state), so the tests run against
-each of them (sing-box-backend D9).
+Each backend stores its persistent state on the data disk while mounted
+and falls back to RAM otherwise, so these scenarios run against every
+backend.
 """
 
 from typing import TYPE_CHECKING
@@ -75,11 +76,12 @@ def test_a_proxy_stopped_as_the_disk_goes_stays_stopped(
     del proxy  # the proxy on, its state where the disk is
     router = pod.router
     proxy_on(router, "data disk")
-    # The backend held still, so that its restart off the disk, which
-    # the unmount brings, does not end before the stop comes.
-    router.run(f"kill -STOP {proxy_pid(router)}")
-    announce(router, data_disk, "remove")
+    # Hold the backend with SIGSTOP so the unmount-triggered restart off
+    # the disk does not complete before the explicit stop arrives.
+    stopped = proxy_pid(router)
+    router.run(f"kill -STOP {stopped}")
     try:
+        announce(router, data_disk, "remove")
         until(
             lambda: proxy_triggered(router),
             timeout=PLUG_TIMEOUT,
@@ -94,6 +96,7 @@ def test_a_proxy_stopped_as_the_disk_goes_stays_stopped(
         )
         assert not proxy_pid(router)
     finally:
+        router.run(f"kill -CONT {stopped} 2>/dev/null || true")
         announce(router, data_disk, "add")
         wait_mounted(router)
         proxy_start(router)

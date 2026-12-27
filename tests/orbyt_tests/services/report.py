@@ -1,11 +1,9 @@
-"""What a failed test's report shows of the router online.
+"""Failure diagnostics for an online router and its sandbox peers.
 
-``datapath_state`` reads it all (failure-diagnostics D3): each LAN
-client's addresses and routes, the router's WAN and its log with the
-firewall's reloads, dnsmasq, which serves the clients' leases, the
-kernel's storage messages (a full or failing overlay shows there) and
-the processes it killed for memory, the backend's log (Backend.log) and
-the ISP's sessions with its log.
+``datapath_state`` captures LAN client addresses and routes, router WAN
+status and daemon logs, ``dnsmasq`` DHCP leases and kernel wait states,
+kernel storage/OOM messages, active proxy backend logs, and ISP PPPoE
+session state.
 """
 
 from functools import partial
@@ -27,13 +25,8 @@ CLIENT_STATE = (
     ("ip", "-4", "route"),
     ("ip", "-6", "route"),
 )
-# dnsmasq ends, waits, is stopped or has no range to give, and each
-# leaves the LAN without leases: its log since the boot, with ujail's
-# and procd's own lines beside it, what procd holds of it, the ranges
-# written for it with what the probes for other DHCP servers found, the
-# sockets it listens on with what waits there unread, and where each
-# process of it waits in the kernel. The brackets keep the command from
-# finding itself.
+# Inspect dnsmasq configuration, DHCP server probe results, process
+# status, kernel wait channel, and open descriptors when LAN DHCP fails.
 DNSMASQ_RANGES = (
     "{ grep -H dhcp-range /var/etc/dnsmasq.conf.*;"
     " grep -H . /var/run/dnsmasq.dhcp-probe/*; } 2>&1"
@@ -61,26 +54,19 @@ ISP_LOG_LINES = 40
 
 
 def _part(title: str, read: Callable[[], str | None]) -> str:
-    """Return ``title`` and what ``read`` returns.
-
-    If it returned nothing, say why.
-    """
+    """Format diagnostic section ``title`` from ``read()`` safely."""
     try:
         shown = read()
-    # A report of a failure must not fail itself: any error is shown
-    # instead.
-    except Exception as error:  # noqa: BLE001
+    except Exception as error:  # noqa: BLE001 # diagnostics must never mask test failure
         shown = f"({type(error).__name__}: {error})"
     return f"--- {title}\n{'(no answer)' if shown is None else shown}"
 
 
 def datapath_state(router: Router, isp: ISP, network: Network) -> str:
-    """Return the state of the router online and its networks as text.
+    """Collect a diagnostic report for ``router``, ``isp``, and LAN.
 
-    Each part is read on its own, and one that cannot be read says why.
-    The router is asked first whether it answers at all, so that a
-    router that does not costs seconds, not a connection's wait for each
-    of its parts (test-fidelity D10).
+    Checks ``router.is_reachable()`` once up front so an unreachable
+    guest fails fast rather than incurring a full SSH timeout per query.
     """
     parts = [
         _part(f"{name}$ {' '.join(command)}", partial(network[name].run, *command))

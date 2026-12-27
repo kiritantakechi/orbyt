@@ -1,9 +1,8 @@
 """spec-coverage: map every spec scenario to its one test.
 
-One test for each scenario is r4s-build-foundation D13's rule. The
-report lists, for each scenario, the test that verifies it, or the job
-named in ``verified-elsewhere.toml``, or MISSING. Structural errors
-always fail:
+Each spec scenario maps to exactly one test or one entry in
+``verified-elsewhere.toml``; anything uncovered is reported as
+``MISSING``. Structural errors always fail:
 
 * a ``@spec`` marker naming a scenario that does not exist;
 * a scenario with more than one test, or with a test and an entry
@@ -14,9 +13,9 @@ always fail:
   ``@spec`` of that capability; or a ``@spec`` in ``unit/``;
 * a harness module that no other harness module or test imports, that no
   string names (``python -m``) and that the tests' configuration does
-  not name as an entry point or a plugin (module-boundaries D5);
+  not name as an entry point or a plugin;
 * a fixture defined in the root ``conftest.py``, which only composes the
-  layers' plugins (module-boundaries D6).
+  layers' plugins.
 
 Every scenario of the archived specs (``openspec/specs``, the system as
 built) must be covered; with ``--change NAME`` so must those of that
@@ -132,7 +131,7 @@ def collect_tests(tests_dir: Path = TESTS_DIR) -> list[TestRef]:
 
 
 def load_elsewhere(tests_dir: Path = TESTS_DIR) -> dict[ScenarioId, str]:
-    """Scenarios the build or CI verifies, with their verifier."""
+    """Return build- or CI-verified scenarios with their verifier."""
     path = tests_dir / ELSEWHERE_FILE
     if not path.exists():
         return {}
@@ -142,7 +141,7 @@ def load_elsewhere(tests_dir: Path = TESTS_DIR) -> dict[ScenarioId, str]:
 
 
 def structure_errors(tests: list[TestRef]) -> list[str]:
-    """Violations of the directory rule and the one-marker rule."""
+    """Return directory-layout and single-marker rule violations."""
     errors: list[str] = []
     places: dict[str, set[Path]] = defaultdict(set)
     for test in tests:
@@ -207,10 +206,7 @@ def _named(source: Path) -> set[str]:
 
 
 def unused_modules(tests_dir: Path = TESTS_DIR) -> list[str]:
-    """Harness modules that nothing imports, names or configures.
-
-    See module-boundaries D5.
-    """
+    """Return harness modules nothing imports, names or configures."""
     harness = tests_dir / HARNESS
     modules = {
         ".".join(path.relative_to(tests_dir).with_suffix("").parts): path
@@ -246,10 +242,7 @@ def _is_fixture(decorator: ast.expr) -> bool:
 
 
 def root_fixtures(tests_dir: Path = TESTS_DIR) -> list[str]:
-    """Fixtures defined in the root conftest.py.
-
-    They belong to a layer's plugin (D6).
-    """
+    """Return fixtures defined directly in the root ``conftest.py``."""
     conftest = tests_dir / "conftest.py"
     if not conftest.is_file():
         return []

@@ -1,9 +1,7 @@
-"""Unit tests of orbyt_tests.sandbox.net.
+"""Unit tests of sandbox network namespaces, bridges and services.
 
-They cover the sandbox topology, built without the emulator.
-
-The addresses and routes are those of r4s-ebpf-datapath D11,
-written out here rather than read back from ``TOPOLOGY``.
+Verifies topology addresses, routes, sysfs device visibility, DNS and
+TLS endpoints directly without starting the emulator.
 """
 
 from http import HTTPStatus
@@ -140,8 +138,8 @@ def test_bridges_join_their_ports(
 def test_servers_answer_over_tls_of_the_test_ca(
     network: Network, server: str, path: str
 ) -> None:
-    # r4s-services D10: the registry and headscale on inet, named by the
-    # sandbox's hosts file and by the internet's resolver.
+    # Registry and Headscale run in inet, resolved through both the
+    # sandbox hosts file and the emulated internet's DNS resolver.
     ca = network.layout.pki.ca
     network["proxy"].run(
         "curl", "-sfo", "/dev/null", "--cacert", str(ca), f"https://{server}{path}"

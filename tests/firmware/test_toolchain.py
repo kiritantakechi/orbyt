@@ -34,8 +34,7 @@ CAPABILITY = "firmware/toolchain"
 PATCHES = REPO_DIR / "patches" / "openwrt"
 OPTIMIZATION = re.compile(r"-O([0-3gsz]|fast)?")
 MCPU = re.compile(r"-mcpu=.+")
-# The options that relax IEEE floating-point semantics (toolchain-o3
-# D2).
+# Compiler flags that relax IEEE 754 floating-point semantics.
 RELAXING = frozenset(
     {
         "-Ofast",
@@ -47,8 +46,7 @@ RELAXING = frozenset(
         "-fassociative-math",
     }
 )
-# The Arm architecture level of each of the boards' cores, as GOARM64
-# names it (package-tuning D4).
+# Arm architecture level for each supported CPU core, in GOARM64 format.
 ARM_LEVELS = frozendict(
     {
         "cortex-a53": "v8.0",
@@ -58,17 +56,16 @@ ARM_LEVELS = frozendict(
     }
 )
 NO_INTERPOSITION = "-fno-semantic-interposition"
-# GCC's C++ library, which the toolchain's own build links, without the
-# packages' link flags (package-tuning D3).
+# GCC's C++ runtime library, linked during toolchain build without
+# target package LDFLAGS.
 TOOLCHAIN_LIBRARY = "usr/lib/libstdc++.so.*"
-# The flags each hardening option of a package's build gives
-# (hardening-baseline D2), and the families of which GCC takes the last.
+# Package hardening flag patterns; GCC honors the last flag in each
+# family.
 STACK_PROTECTOR = re.compile(r"-f(no-)?stack-protector(-.+)?")
 POSITION_INDEPENDENT = re.compile(r"-f(no-)?(pic|PIC|pie|PIE)")
 FORTIFY = re.compile(r"-[DU]_FORTIFY_SOURCE(=.*)?")
 FULL_RELRO = ("-Wl,-z,now", "-Wl,-z,relro")
-# The first fortify-headers to implement _FORTIFY_SOURCE=3 (openwrt
-# patch 0066).
+# Minimum fortify-headers major version supporting _FORTIFY_SOURCE=3.
 FORTIFY_LEVEL_3 = 3
 
 

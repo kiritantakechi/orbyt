@@ -31,27 +31,28 @@ from orbyt_tests.sandbox.netprobe.terminal import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
-# A command line argument: its name or flag, and the keywords of
-# add_argument, which takes them as Any: a type, a default, an action.
-type Argument = tuple[str, dict[str, Any]]
+# CLI argument specification: positional name or flag plus keyword
+# options forwarded to ArgumentParser.add_argument.
+type Argument = tuple[str, Mapping[str, Any]]
 
 
 class Command(NamedTuple):
-    """A command: its name, what runs it, and its arguments."""
+    """Subcommand entry: name, handler, and argument definitions."""
 
     name: str
     run: Callable[[argparse.Namespace], Seen | None]
     arguments: tuple[Argument, ...]
 
 
-HOST: Argument = ("host", {})
-INTERFACE: Argument = ("interface", {})
-OWN_PORT: Argument = ("--port", {"type": int, "default": PORT})
-ANY_PORT: Argument = ("--port", {"type": int, "required": True})
-BIND: Argument = ("--bind", {"default": ""})
-WAIT: Argument = ("--timeout", {"type": float, "default": TIMEOUT})
+NO_OPTIONS: frozendict[str, Any] = frozendict()
+HOST: Argument = ("host", NO_OPTIONS)
+INTERFACE: Argument = ("interface", NO_OPTIONS)
+OWN_PORT: Argument = ("--port", frozendict({"type": int, "default": PORT}))
+ANY_PORT: Argument = ("--port", frozendict({"type": int, "required": True}))
+BIND: Argument = ("--bind", frozendict({"default": ""}))
+WAIT: Argument = ("--timeout", frozendict({"type": float, "default": TIMEOUT}))
 COMMANDS = (
     Command("serve", lambda a: asyncio.run(serve(a.port)), (OWN_PORT,)),
     Command("tcp", lambda a: tcp(a.host, a.port), (HOST, OWN_PORT)),
@@ -59,7 +60,7 @@ COMMANDS = (
     Command(
         "download",
         lambda a: download(a.host, a.bytes, bind=a.bind),
-        (HOST, ("--bytes", {"type": int, "required": True}), BIND),
+        (HOST, ("--bytes", frozendict({"type": int, "required": True})), BIND),
     ),
     Command("connect", lambda a: connect(a.host, a.port), (HOST, ANY_PORT)),
     Command("greeting", lambda a: greeting(a.host, a.port), (HOST, ANY_PORT)),
@@ -68,10 +69,10 @@ COMMANDS = (
         lambda a: tls(a.host, a.port, name=a.name, root=a.root, path=a.path),
         (
             HOST,
-            ("--port", {"type": int, "default": 443}),
-            ("--name", {"required": True}),
-            ("--root", {"required": True}),
-            ("--path", {"default": "/"}),
+            ("--port", frozendict({"type": int, "default": 443})),
+            ("--name", frozendict({"required": True})),
+            ("--root", frozendict({"required": True})),
+            ("--path", frozendict({"default": "/"})),
         ),
     ),
     Command(
@@ -80,8 +81,8 @@ COMMANDS = (
         (
             HOST,
             OWN_PORT,
-            ("--source-port", {"type": int, "default": 0}),
-            ("--big", {"action": "store_true"}),
+            ("--source-port", frozendict({"type": int, "default": 0})),
+            ("--big", frozendict({"action": "store_true"})),
         ),
     ),
     Command(
@@ -98,17 +99,23 @@ COMMANDS = (
         (
             HOST,
             OWN_PORT,
-            ("--rate", {"type": float, "required": True}),
-            ("--seconds", {"type": float, "required": True}),
+            ("--rate", frozendict({"type": float, "required": True})),
+            ("--seconds", frozendict({"type": float, "required": True})),
             BIND,
-            ("--sources", {"type": int, "default": 0}),
-            ("--size", {"type": int, "default": 0}),
+            ("--sources", frozendict({"type": int, "default": 0})),
+            ("--size", frozendict({"type": int, "default": 0})),
         ),
     ),
     Command(
         "esp",
         lambda a: esp(a.host, a.spi),
-        (HOST, ("--spi", {"type": lambda value: int(value, 0), "default": 0x1000})),
+        (
+            HOST,
+            (
+                "--spi",
+                frozendict({"type": lambda value: int(value, 0), "default": 0x1000}),
+            ),
+        ),
     ),
     Command(
         "send",
@@ -116,9 +123,9 @@ COMMANDS = (
         (
             HOST,
             OWN_PORT,
-            ("--payload", {"default": "hello"}),
+            ("--payload", frozendict({"default": "hello"})),
             BIND,
-            ("--count", {"type": int, "default": 1}),
+            ("--count", frozendict({"type": int, "default": 1})),
         ),
     ),
     Command(
@@ -126,19 +133,19 @@ COMMANDS = (
         lambda a: listen(a.port, ipv6=a.ipv6, timeout=a.timeout),
         (
             ANY_PORT,
-            ("--ipv6", {"action": "store_true"}),
-            ("--timeout", {"type": float, "default": TIMEOUT * 6}),
+            ("--ipv6", frozendict({"action": "store_true"})),
+            ("--timeout", frozendict({"type": float, "default": TIMEOUT * 6})),
         ),
     ),
     Command(
         "resolve",
         lambda a: resolve(a.name, a.server, a.type, port=a.port, tcp=a.tcp),
         (
-            ("name", {}),
-            ("--server", {"required": True}),
-            ("--port", {"type": int, "default": 53}),
-            ("--type", {"default": "A"}),
-            ("--tcp", {"action": "store_true"}),
+            ("name", NO_OPTIONS),
+            ("--server", frozendict({"required": True})),
+            ("--port", frozendict({"type": int, "default": 53})),
+            ("--type", frozendict({"default": "A"})),
+            ("--tcp", frozendict({"action": "store_true"})),
         ),
     ),
     Command("solicit-prefix", lambda a: solicit_prefix(a.interface), (INTERFACE,)),
@@ -148,9 +155,9 @@ COMMANDS = (
         lambda a: inject(a.interface, a.mac, a.source, a.destination, a.port),
         (
             INTERFACE,
-            ("--mac", {"required": True}),
-            ("--source", {"required": True}),
-            ("--destination", {"required": True}),
+            ("--mac", frozendict({"required": True})),
+            ("--source", frozendict({"required": True})),
+            ("--destination", frozendict({"required": True})),
             ANY_PORT,
         ),
     ),
@@ -165,22 +172,32 @@ COMMANDS = (
         ),
         (
             HOST,
-            ("--port", {"type": int, "default": HTTP_PORT}),
-            ("--type", {"nargs": 2, "action": "append", "metavar": ("AFTER", "LINE")}),
-            ("--until", {"required": True}),
-            ("--hold", {"action": "store_true"}),
-            ("--timeout", {"type": float, "default": TERMINAL_TIMEOUT}),
+            ("--port", frozendict({"type": int, "default": HTTP_PORT})),
+            (
+                "--type",
+                frozendict(
+                    {"nargs": 2, "action": "append", "metavar": ("AFTER", "LINE")}
+                ),
+            ),
+            ("--until", frozendict({"required": True})),
+            ("--hold", frozendict({"action": "store_true"})),
+            ("--timeout", frozendict({"type": float, "default": TERMINAL_TIMEOUT})),
         ),
     ),
     Command(
         "mdns",
         lambda a: mdns(a.interface, a.name, a.type, timeout=a.timeout),
-        (INTERFACE, ("name", {}), ("--type", {"default": "A"}), WAIT),
+        (
+            INTERFACE,
+            ("name", NO_OPTIONS),
+            ("--type", frozendict({"default": "A"})),
+            WAIT,
+        ),
     ),
     Command(
         "wsd",
         lambda a: wsd(a.interface, a.types, timeout=a.timeout),
-        (INTERFACE, ("--types", {"default": "wsdp:Device"}), WAIT),
+        (INTERFACE, ("--types", frozendict({"default": "wsdp:Device"})), WAIT),
     ),
 )
 

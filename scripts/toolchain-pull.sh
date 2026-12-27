@@ -1,11 +1,10 @@
 #!/bin/sh
 # toolchain-pull: take a toolchain's archive from the registry, if main's build published and attested it, as hit=true|false.
 # Usage: scripts/toolchain-pull.sh <key> <archive.tar.zst> >>"$GITHUB_OUTPUT"   (GH_TOKEN set)
-# The registry is read without a login: the package is public, as the
-# repository is. An archive counts only when main's run of the build workflow
-# attested it, on a runner of GitHub's (toolchain-registry D2): any other is
-# said, left alone, and the toolchain built anew. A registry that cannot be
-# reached counts as one without the archive.
+# Pulls anonymously from the public container registry and accepts an archive
+# only when verified against a GitHub build provenance attestation signed by
+# main's build.yml workflow on a GitHub-hosted runner. Unreachable registries or
+# unverified archives report hit=false so the caller builds the toolchain anew.
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"

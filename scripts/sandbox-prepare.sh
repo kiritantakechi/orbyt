@@ -1,17 +1,15 @@
 #!/bin/sh
 # sandbox-prepare: open the host kernel's PPP and WireGuard to the test sandbox.
 # Usage: scripts/sandbox-prepare.sh   (as root; again after each VM restart)
-# The emulated ISP (r4s-ebpf-datapath D11) runs pppd as root of a user
-# namespace, so the kernel needs ppp_generic and ppp_async, and /dev/ppp must be
-# open to regular users. pppd still needs CAP_NET_ADMIN in its own network
-# namespace to create a unit, so the device grants nothing beyond that. The
-# WireGuard peer (r4s-services D10) is a wireguard link in its namespace, which
-# only a loaded module lets a user namespace create.
-# Running it twice changes nothing.
+# Loads ppp_generic, ppp_async, and wireguard and grants world read/write on
+# /dev/ppp so the emulated ISP (pppd) and WireGuard peers can operate inside
+# unprivileged user and network namespaces (creating PPP units still requires
+# CAP_NET_ADMIN within the target network namespace). Idempotent across runs.
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
 
+[ "$#" -eq 0 ] || usage
 require_linux
 require_root
 

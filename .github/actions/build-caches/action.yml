@@ -1,9 +1,7 @@
-# A stage's build caches: the sources it downloads, one cache for every stage
-# (release-integrity D6), and what its compilers built, a cache of its own
-# (build-acceleration D6). A job restores both before it builds, and saves them
-# after, also when the build failed: off the default branch only within the
-# quota's room, so that main's caches stay (build-integrity D5), asked once for
-# what it saves together.
+# Per-stage build caches: the shared source download cache and the stage's own
+# compiler cache. Restored before building and saved afterwards (including on
+# build failure for compiler outputs). Non-default branches only save when all
+# parallel savers fit within the repository cache quota, preserving main's caches.
 name: Build caches
 description: Restore a stage's download and compiler caches, or save them.
 inputs:

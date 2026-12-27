@@ -1,8 +1,8 @@
-"""Where the sandbox keeps its files, in its working directory.
+"""Filesystem layout of the sandbox working directory.
 
-Each namespace has a directory of its own for its daemons' files; the
-sandbox's test CA, its own /etc files and its accounts' home lie beside
-them (test-hygiene D5).
+Each network namespace gets a dedicated subdirectory for daemon state,
+alongside the sandbox CA, bind-mounted ``/etc`` files, and account home
+directory.
 """
 
 from dataclasses import dataclass
@@ -16,45 +16,45 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, slots=True)
 class Layout:
-    """The sandbox's working directory, and what lies where in it."""
+    """Directory layout of a running sandbox."""
 
     root: Path
 
     @property
     def pki(self) -> PKI:
-        """The test CA and the servers' certificate."""
+        """Return the test CA and server certificate directory."""
         return PKI(self.root / "pki")
 
     @property
     def etc(self) -> Path:
-        """The sandbox's own files of /etc, bound over the host's."""
+        """Return the sandbox ``/etc`` overlay directory."""
         return self.root / "etc"
 
     @property
     def home(self) -> Path:
-        """The home of every account of the sandbox."""
+        """Return the home directory shared by sandbox accounts."""
         return self.root / "home"
 
     def namespace(self, name: str) -> Path:
-        """Return the directory of the namespace ``name``."""
+        """Return the working directory for namespace ``name``."""
         return self.root / name
 
     @property
     def inet(self) -> Path:
-        """The emulated internet's directory: its servers' files."""
+        """Return the ``inet`` namespace working directory."""
         return self.namespace("inet")
 
     @property
     def releases(self) -> Path:
-        """Where the stand-in for GitHub's Releases serves from."""
+        """Return the store directory for the Releases stand-in."""
         return self.inet / "releases"
 
     @property
     def cloudflare(self) -> Path:
-        """The account the stand-in for Cloudflare's API serves."""
+        """Return the state directory for the Cloudflare stand-in."""
         return self.inet / "cloudflare"
 
     @property
     def cloudflare_edge(self) -> Path:
-        """The contacts the stand-in for Cloudflare's edge got."""
+        """Return the contact log directory for the Cloudflare edge."""
         return self.inet / "cloudflare-edge"

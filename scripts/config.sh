@@ -1,19 +1,20 @@
 #!/bin/sh
 # config: compose a board's configuration and verify the result.
 # Usage: scripts/config.sh <board> [profile]   (boards/<board>.json; profiles: config/profiles, default dev)
-# The profile's seeds, then the board's seed (board-model D2): the board builds in
-# build and output directories of its own. Fails on an unknown board before the
-# tree is touched, and if make defconfig dropped or changed any seed line
-# (renamed or removed options, unmet dependencies). Writes the composed seeds and
-# the diffconfig to $ORBYT_WORKDIR/out/<board>.
+# Merges the profile's seeds with the board's seed so each board builds in
+# isolated build and output directories. Fails on an unknown board before
+# touching the tree, and fails if make defconfig drops or alters any seed line.
+# Writes the composed seeds and diffconfig to $ORBYT_WORKDIR/out/<board>.
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
 use boards seeds tree
 
-# A non-Linux host first, its usage included (build/environment).
+# Refuse non-Linux hosts before argument parsing (build/environment).
 require_linux
-[ "$#" -ge 1 ] || usage
+if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
+	usage
+fi
 board=$1
 profile=${2:-dev}
 tree=$(workdir_tree)
