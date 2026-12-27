@@ -51,12 +51,11 @@ SIGN_ACTIONS = frozenset(
 BOARD = load_all()[0].id
 # What signing adds to a build's files.
 SIGNING = frozenset({MANIFEST_FILE, f"{MANIFEST_FILE}.sig", "SHA256SUMS"})
-# The code the sign job runs: main's, a bump branch's run included
-# (release-chain-hardening D2).
+# Git ref checked out by the sign job: always main, including on bump
+# branch runs.
 MAIN_CODE = "${{ github.ref == 'refs/heads/main' && github.sha || 'refs/heads/main' }}"
-# The release each run's builds are signed as: main's stable, a bump
-# branch's candidates, in the order of their runs
-# (release-chain-hardening D5).
+# Release channel assigned to each signed build: stable on main,
+# candidate on bump branches, ordered by run sequence.
 CHANNEL = "${{ github.ref == 'refs/heads/main' && 'stable' || 'candidate' }}"
 
 
@@ -335,10 +334,7 @@ def test_the_image_trusts_only_the_release_keys(
     emulation_dir: Path, emulation_source: EmulationSource, tmp_path: Path
 ) -> None:
     if emulation_source.build.name != "ci":
-        pytest.skip(
-            "only the release build (ci profile) carries the release keys"
-            " (r4s-release-pipeline D1)"
-        )
+        pytest.skip("only the release build (ci profile) carries the release keys")
     root = extract_root(emulation_dir / "disk.raw", tmp_path / "root")
     for anchors in (APK_KEYS, FIRMWARE_KEYS):
         present = sorted(key.name for key in (root / anchors).iterdir())

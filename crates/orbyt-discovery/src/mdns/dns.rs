@@ -1,13 +1,11 @@
-//! DNS messages (RFC 1035) as mDNS uses them: the record types DNS-SD
-//! needs, and the top bits of a class that mDNS gives meanings (RFC 6762
-//! §5.4 and §10.2).
+//! DNS message representation for mDNS/DNS-SD (RFC 1035 and RFC 6762).
 
 mod read;
 mod write;
 
 use std::net::{Ipv4Addr, Ipv6Addr};
 
-/// Record types.
+/// DNS resource record type codes used by DNS-SD.
 pub(crate) mod kind {
     pub(crate) const A: u16 = 1;
     pub(crate) const PTR: u16 = 12;
@@ -17,18 +15,20 @@ pub(crate) mod kind {
     pub(crate) const ANY: u16 = 255;
 }
 
-/// The Internet class.
+/// DNS Internet class (`IN`).
 const CLASS_IN: u16 = 1;
-/// The top bit of a question's class: a unicast answer is wanted. Of a
-/// record's: the record replaces those of its name and type.
+/// Top bit of the class field: `QU` (unicast response desired) in questions,
+/// and `cache-flush` in resource records (RFC 6762 §5.4, §10.2).
 const TOP_BIT: u16 = 0x8000;
-/// The header's flags of a response: QR and AA.
+/// Header flags for an authoritative mDNS response (`QR | AA`).
 pub(crate) const RESPONSE: u16 = 0x8400;
-/// The QR bit.
+/// `QR` flag bit distinguishing responses from queries.
 const QR: u16 = 0x8000;
+/// Mask of `OPCODE` (`0x7800`) and `RCODE` (`0x000f`), both required to be zero
+/// in valid mDNS packets (RFC 6762 §18.3, §18.11).
+const NON_STANDARD_MASK: u16 = 0x780f;
 
-/// A label of a name: at most 63 bytes, compared without regard to ASCII
-/// case.
+/// Single DNS label (up to 63 octets), compared case-insensitively for ASCII.
 #[derive(Debug, Clone, Eq)]
 pub(crate) struct Label(Vec<u8>);
 
@@ -39,11 +39,11 @@ impl PartialEq for Label {
 }
 
 impl Label {
-    /// The most bytes a label holds.
+    /// Maximum wire length of a single DNS label in octets.
     const MAX: usize = 63;
 
-    /// `text` with `suffix` after it, `text` cut short by what a label does
-    /// not hold of the two.
+    /// Constructs a label of `text` followed by `suffix`, truncating `text` on
+    /// a UTF-8 character boundary so the combined length never exceeds 63 bytes.
     pub(crate) fn new(text: &str, suffix: &str) -> Self {
         let suffix = suffix.bytes().take(Self::MAX);
         let (text, _) = text.split_at(text.floor_char_boundary(Self::MAX - suffix.len()));
@@ -51,14 +51,14 @@ impl Label {
     }
 }
 
-/// A domain name: its labels.
+/// Sequence of DNS labels forming a domain name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Name {
     labels: Vec<Label>,
 }
 
 impl Name {
-    /// The name of `labels`.
+    /// Builds a domain name from an iterator of label strings.
     pub(crate) fn new<'a>(labels: impl IntoIterator<Item = &'a str>) -> Self {
         Self {
             labels: labels
@@ -68,7 +68,7 @@ impl Name {
         }
     }
 
-    /// The name with `label` in front.
+    /// Prepends `label` as a child subdomain of `self`.
     #[must_use]
     pub(crate) fn child(&self, label: Label) -> Self {
         Self {
@@ -88,42 +88,40 @@ impl std::fmt::Display for Name {
     }
 }
 
-/// A question.
+/// DNS question entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Question {
-    /// The name asked about.
     pub(crate) name: Name,
-    /// The type asked for, or [`kind::ANY`].
+    /// Record type code, or [`kind::ANY`].
     pub(crate) kind: u16,
-    /// Whether the asker wants the answer unicast (the QU bit).
+    /// `true` when the `QU` bit requests a unicast response.
     pub(crate) unicast: bool,
 }
 
-/// What a record holds.
+/// Parsed resource record payload.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Data {
-    /// An IPv4 address.
+    /// IPv4 address (`A`).
     A(Ipv4Addr),
-    /// An IPv6 address.
+    /// IPv6 address (`AAAA`).
     Aaaa(Ipv6Addr),
-    /// A name pointed to.
+    /// Target domain name (`PTR`).
     Ptr(Name),
-    /// A service's host and port.
+    /// Service location (`SRV`).
     Srv {
-        /// The host.
-        target: Name,
-        /// The port.
+        priority: u16,
+        weight: u16,
         port: u16,
+        target: Name,
     },
-    /// Text strings, as the record holds them: an empty record is one empty
-    /// string (RFC 6763 §6.1).
+    /// Length-prefixed character strings (`TXT`; RFC 6763 §6.1).
     Txt(Vec<Vec<u8>>),
-    /// A type this responder does not read: its type and bytes.
+    /// Unrecognized record type and raw RDATA bytes.
     Other(u16, Vec<u8>),
 }
 
 impl Data {
-    /// The record type of the data.
+    /// Returns the DNS wire type code for this payload.
     pub(crate) fn kind(&self) -> u16 {
         match self {
             Self::A(_) => kind::A,
@@ -136,41 +134,39 @@ impl Data {
     }
 }
 
-/// A resource record.
+/// DNS resource record.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Record {
-    /// Its name.
     pub(crate) name: Name,
-    /// Whether it replaces the other records of its name and type (the
-    /// cache-flush bit).
+    /// `true` when the mDNS `cache-flush` bit is set.
     pub(crate) flush: bool,
-    /// How long it may be kept, in seconds; 0 says goodbye.
+    /// Cache lifetime in seconds (`0` indicates a goodbye record).
     pub(crate) ttl: u32,
-    /// What it holds.
     pub(crate) data: Data,
 }
 
-/// A DNS message.
+/// Parsed DNS packet.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Message {
-    /// The id, which a legacy unicast answer echoes.
+    /// Transaction ID (zero in multicast mDNS; echoed in legacy unicast replies).
     pub(crate) id: u16,
-    /// The header's flags.
     pub(crate) flags: u16,
-    /// Its questions.
     pub(crate) questions: Vec<Question>,
-    /// Its answers, or a query's known answers.
     pub(crate) answers: Vec<Record>,
-    /// Its authority records, or a probe's proposed records.
     pub(crate) authorities: Vec<Record>,
-    /// Its additional records.
     pub(crate) additionals: Vec<Record>,
 }
 
 impl Message {
-    /// Whether the message is a response.
+    /// Returns `true` when the `QR` bit marks the packet as a response.
     pub(crate) fn is_response(&self) -> bool {
         self.flags & QR != 0
+    }
+
+    /// Returns `true` when `OPCODE` and `RCODE` are both zero as required by
+    /// RFC 6762 §18.3 and §18.11.
+    pub(crate) fn is_standard(&self) -> bool {
+        self.flags & NON_STANDARD_MASK == 0
     }
 }
 
@@ -207,8 +203,10 @@ mod tests {
             authorities: vec![record(
                 &service.child(Label::new("Orbyt", "")),
                 Data::Srv {
-                    target: host.clone(),
+                    priority: 10,
+                    weight: 20,
                     port: 445,
+                    target: host.clone(),
                 },
             )],
             additionals: vec![
@@ -235,7 +233,7 @@ mod tests {
             label(&long, "-2"),
             format!("{}-2", "a".repeat(61)).as_bytes()
         );
-        // Between two characters: é is two bytes.
+        // Truncates cleanly on multi-byte UTF-8 character boundaries (`é` is 2 bytes).
         assert_eq!(label(&"é".repeat(32), ""), "é".repeat(31).as_bytes());
     }
 

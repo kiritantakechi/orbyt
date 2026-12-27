@@ -21,8 +21,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 CAPABILITY = "release/upstream-bump"
-# The pins of a repository the pin audit reads (pin-audit D1): honk's
-# tag, doona and einat by their versions, doona's pnpm.
+# Sample package Makefiles audited outside upstream.lock: honk's tag,
+# doona and einat versions, and doona's pnpm version.
 PIN_FEED = frozendict(
     {
         "honk": (

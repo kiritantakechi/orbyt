@@ -1,8 +1,6 @@
-# Code standards (r4s-build-foundation D12) on every push and pull request:
-# `just check` with the quality devShell, then the unit tests that need no build
-# (`just unit-test`, unit-tests-early D1). No paths filter, so documentation-only
-# changes are checked as well. The whole history is fetched because gitleaks
-# scans it.
+# Static code-standard checks (`just check`) and build-free unit tests
+# (`just unit-test`) on every push to main and every pull request, including
+# documentation-only changes. Full git history is fetched for gitleaks.
 name: check
 
 on:
@@ -25,8 +23,7 @@ defaults:
 jobs:
   check:
     runs-on: ubuntu-26.04
-    # A new lock builds tach from source for 3.15t; later runs restore it from
-    # uv's cache (python-style D1).
+    # Allows cold builds of Python 3.15t source wheels before uv-cache warms.
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

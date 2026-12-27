@@ -47,7 +47,9 @@ STOP_TIMEOUT = 30
 # second later.
 SLOW_SCRIPT = "/etc/hotplug.d/mount/00-slow"
 SLOW_SECONDS = 3
-RELOAD_EVENT = json.dumps({"type": "config.change", "data": {"package": "ksmbd"}})
+RELOAD_EVENT = json.dumps(
+    frozendict({"type": "config.change", "data": frozendict({"package": "ksmbd"})})
+)
 # A file copied into the share, larger than one of SMB's writes, and an
 # option of the router's configuration that changes nothing it does.
 COPIED = "copied"
@@ -59,8 +61,8 @@ OUTER = scratch("outer")
 INNER = f"{OUTER}/inner"
 NESTED_SHARE = "nested"
 KSMBD_CONF = "/var/etc/ksmbd/ksmbd.conf"
-# The announcer, an instance of the SMB service's on the LAN, under its
-# own user (rust-daemons D4, D5).
+# Discovery announcer instance run by the SMB service on the LAN under
+# its dedicated unprivileged user.
 ANNOUNCER = "orbyt-discovery"
 ANNOUNCER_INSTANCE = "discovery_lan"
 # The LAN's bridge, which netifd makes anew under another index.
@@ -302,31 +304,31 @@ def _is_offered(router: Router, share: str) -> bool:
 @spec(CAPABILITY, "Shares on the data disk", "Share within a disk within another")
 def test_a_share_within_nested_mount_points_waits_for_both(sharing: Online) -> None:
     router = sharing.router
-    sections = []
-    for target in (OUTER, INNER):
-        section = router.run("uci add fstab mount")
-        router.run(
-            f"uci set fstab.{section}.target={target}"
-            f" && uci set fstab.{section}.enabled=0"
-        )
-        sections.append(f"fstab.{section}")
-    share = router.run("uci add ksmbd share")
-    sections.append(f"ksmbd.{share}")
-    router.run(
-        f"uci set ksmbd.{share}.name={NESTED_SHARE}"
-        f" && uci set ksmbd.{share}.path={INNER}/share"
-        f" && uci commit fstab && uci commit ksmbd && mkdir -p {OUTER}"
-        f" && mount -t tmpfs outer {OUTER} && mkdir -p {INNER}"
-    )
+    sections: list[str] = []
     try:
+        for target in (OUTER, INNER):
+            section = router.run("uci add fstab mount")
+            router.run(
+                f"uci set fstab.{section}.target={target}"
+                f" && uci set fstab.{section}.enabled=0"
+            )
+            sections.append(f"fstab.{section}")
+        share = router.run("uci add ksmbd share")
+        sections.append(f"ksmbd.{share}")
+        router.run(
+            f"uci set ksmbd.{share}.name={NESTED_SHARE}"
+            f" && uci set ksmbd.{share}.path={INNER}/share"
+            f" && uci commit fstab && uci commit ksmbd && mkdir -p {OUTER}"
+            f" && mount -t tmpfs outer {OUTER} && mkdir -p {INNER}"
+        )
         assert not _is_offered(router, NESTED_SHARE)
         # Both mounted, it is offered.
         router.run(f"mount -t tmpfs inner {INNER} && mkdir -p {INNER}/share")
         assert _is_offered(router, NESTED_SHARE)
     finally:
         router.run(
-            f"umount {INNER} 2>/dev/null; umount {OUTER};"
-            + "".join(f" uci delete {section};" for section in sections)
+            f"umount {INNER} 2>/dev/null; umount {OUTER} 2>/dev/null;"
+            + "".join(f" uci -q delete {section};" for section in sections)
             + " uci commit fstab && uci commit ksmbd && /etc/init.d/ksmbd reload"
         )
 

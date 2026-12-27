@@ -1,10 +1,9 @@
-"""The one way to read a data file: through its schema.
+"""Schema-validated JSON and TOML readers and writers.
 
-``read_json`` reads a JSON document and ``read_toml`` the entries of a
-TOML file's array of tables, each as the schema it is given: pydantic
-models strict about unknown fields and types. Both raise ``DataError``,
-which names the file, the entry (its index) and the field of every
-problem. See module-boundaries D7.
+``read_json`` reads a JSON document and ``read_toml`` reads a TOML
+array of tables, validating against strict pydantic schemas that reject
+unknown fields and type mismatches. Both raise ``DataError``, naming
+the file, entry index and field of every validation failure.
 """
 
 import tomllib

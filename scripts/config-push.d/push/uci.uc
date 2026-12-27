@@ -36,9 +36,9 @@ function refusal(name, configuration, changes) {
 	return null;
 }
 
-// packages(name): the packages the service's batches change, by a run on a copy of
-// the configuration: neither it nor uci's own change directory, /tmp/.uci, gets any
-// of the changes (push-isolation D1). Fails naming the batch uci refuses.
+// packages(name): determine which UCI packages the service's batches modify by
+// dry-running them on a scratch copy of /etc/config so neither /etc/config nor
+// /tmp/.uci is touched. Fails naming the first line uci rejects.
 function packages(name) {
 	let copy = `${PUSH}/uci-check/${name}`;
 
@@ -51,9 +51,8 @@ function packages(name) {
 	return refused ? fail(refused) : sort(lsdir(`${copy}/changes`) ?? []);
 }
 
-// check(name): fail, naming why, unless uci takes the service's batches as they
-// are, and none of the packages they change has changes of the device's own
-// (push-isolation D2): on the command line, or in the web interface.
+// check(name): fail unless uci accepts the service's batches cleanly and none
+// of the target packages holds uncommitted CLI or LuCI changes on the router.
 function check(name) {
 	for (let package in packages(name)) {
 		if (length(output(`uci changes ${quoted(package)}`).text))
@@ -61,32 +60,30 @@ function check(name) {
 				' commit or revert them, then push again');
 
 		for (let changes in glob(`${WEB_CHANGES}/${package}`))
-			if (stat(changes).size)
+			if (stat(changes)?.size)
 				fail(`${name}: the web interface holds uncommitted changes to ${package} (${changes}):` +
 					' apply or revert them there, then push again');
 	}
 }
 
-// commit(name): the service's uci batches applied with the push's own change
-// directory, and committed package by package: the device's uncommitted changes to
-// other packages stay, and it has none to these (check). False, having said why,
-// when uci refuses one; the directory goes either way, and so with it every change
-// of a push that failed (push-isolation D3).
+// commit(name): apply and commit the service's UCI batches using a dedicated
+// staging directory so uncommitted changes to unrelated packages remain intact,
+// removing the staging directory on both success and failure.
 function commit(name) {
 	let changes = `${PUSH}/uci-changes`;
 
-	if (!run(`rm -rf ${changes} && mkdir -p ${changes}`))
+	if (!run(`rm -rf ${quoted(changes)} && mkdir -p ${quoted(changes)}`))
 		return failed(`${name}: cannot make the push's change directory`);
 
 	let refused = refusal(name, CONFIG, changes);
 
 	for (let package in refused ? [] : sort(lsdir(changes) ?? []))
-		if (!run(`uci -t ${changes} commit ${quoted(package)}`)) {
+		if (!run(`uci -t ${quoted(changes)} commit ${quoted(package)}`)) {
 			refused = `uci commit ${package} failed`;
 			break;
 		}
 
-	run(`rm -rf ${changes}`);
+	run(`rm -rf ${quoted(changes)}`);
 
 	return !refused || failed(`${name}: ${refused}`);
 }

@@ -1,12 +1,12 @@
-//! blobmsg: blob attributes of a type and a name, the form of every argument
-//! and reply on ubus, and what uhttpd turns JSON into.
+//! `libubox` `blobmsg` codec: typed, named attributes used for `ubus` RPC
+//! arguments, replies, and notifications.
 
 use super::{
     FormatError,
     blob::{self, Attr, BlobBuf},
 };
 
-/// The types of blobmsg (libubox's `enum blobmsg_type`).
+/// `libubox` `enum blobmsg_type` wire tags.
 mod kind {
     pub(super) const ARRAY: u8 = 1;
     pub(super) const TABLE: u8 = 2;
@@ -18,35 +18,34 @@ mod kind {
     pub(super) const DOUBLE: u8 = 8;
 }
 
-/// How deep tables and arrays may nest in what is read; json-c, which
-/// parses uhttpd's requests, stops at 32.
+/// Maximum nesting depth accepted when decoding `blobmsg` tables and arrays
+/// (matching `json-c`'s default 32-level limit in `uhttpd`).
 const MAX_DEPTH: usize = 32;
 
-/// The length of a name's header: its 16-bit length.
+/// Byte width of `struct blobmsg_hdr`'s big-endian `namelen` prefix.
 const NAME_LEN_LEN: usize = 2;
 
-/// A value of blobmsg, as libubox's JSON conversion makes them: a boolean
-/// is an 8-bit integer, and a number an integer of 32 bits or of 64.
+/// Decoded `blobmsg` value following `libubox`'s JSON mapping conventions.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Value {
-    /// Named values.
+    /// Ordered key-value map.
     Table(Table),
-    /// Values without names.
+    /// Positional value list.
     Array(Vec<Value>),
-    /// A string.
+    /// UTF-8 string.
     String(String),
-    /// An 8-bit integer, which is how blobmsg writes a boolean.
+    /// Boolean encoded as `BLOBMSG_TYPE_INT8`.
     Bool(bool),
-    /// A 16-bit or 32-bit integer.
+    /// 16-bit or 32-bit signed integer.
     Int32(i32),
-    /// A 64-bit integer.
+    /// 64-bit signed integer.
     Int64(i64),
-    /// A double.
+    /// IEEE 754 double-precision float.
     Double(f64),
 }
 
 impl Value {
-    /// The value as an integer, whatever its width.
+    /// Returns the integer value widened to `i64` for `Int32` or `Int64`.
     pub(crate) fn as_integer(&self) -> Option<i64> {
         match self {
             Self::Int32(value) => Some(i64::from(*value)),
@@ -57,7 +56,7 @@ impl Value {
         }
     }
 
-    /// The value as a string.
+    /// Returns the string slice if `self` is [`Value::String`].
     pub(crate) fn as_str(&self) -> Option<&str> {
         match self {
             Self::String(value) => Some(value),
@@ -83,15 +82,11 @@ impl Value {
     }
 }
 
-/// The type of a method's argument: the types of blobmsg an object here
-/// asks for.
+/// Subset of `blobmsg` types advertised in `orbyt.terminal` method signatures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ArgType {
-    /// A string.
     String,
-    /// A 32-bit integer.
     Int32,
-    /// A 64-bit integer.
     Int64,
 }
 
@@ -105,34 +100,34 @@ impl ArgType {
     }
 }
 
-/// Named values, in the order they were written.
+/// Ordered sequence of named `blobmsg` entries.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Table {
     entries: Vec<(String, Value)>,
 }
 
 impl Table {
-    /// The table with `value` added under `name`.
+    /// Appends `(name, value)` to the table.
     #[must_use]
     pub(crate) fn with(mut self, name: &str, value: Value) -> Self {
         self.entries.push((name.to_owned(), value));
         self
     }
 
-    /// The first value named `name`.
+    /// Returns the first entry matching `name`, if any.
     pub(crate) fn get(&self, name: &str) -> Option<&Value> {
         self.entries
             .iter()
             .find_map(|(entry, value)| (entry == name).then_some(value))
     }
 
-    /// Reads the table whose entries are `bytes`.
+    /// Decodes a `blobmsg` table from `bytes`.
     pub(super) fn decode(bytes: &[u8]) -> Result<Self, FormatError> {
         decode_table(bytes, 0)
     }
 
-    /// Writes the table's entries to `buf`. A name longer than 65535 bytes is
-    /// cut there.
+    /// Encodes all entries into `buf`, truncating names longer than 65,535
+    /// bytes on a valid UTF-8 character boundary.
     pub(super) fn encode(&self, buf: &mut BlobBuf) {
         self.entries
             .iter()
@@ -163,7 +158,7 @@ fn decode_entry(attr: Attr<'_>, depth: usize) -> Result<(String, Value), FormatE
     let payload = attr
         .data
         .get(blob::padded(NAME_LEN_LEN + name_len + 1)..)
-        .unwrap_or_default();
+        .ok_or(FormatError::Truncated)?;
     let name = String::from_utf8(name.to_vec()).map_err(|_| FormatError::Utf8)?;
     Ok((name, decode_value(attr.id, payload, depth)?))
 }
@@ -204,13 +199,11 @@ fn first_chunk<const N: usize>(payload: &[u8]) -> Result<&[u8; N], FormatError> 
 
 fn encode_entry(buf: &mut BlobBuf, name: &str, value: &Value) {
     let nest = buf.open(value.kind(), true);
-    let name_len = u16::try_from(name.len()).unwrap_or(u16::MAX);
+    let end = name.floor_char_boundary(usize::from(u16::MAX));
+    let truncated = name.get(..end).unwrap_or_default();
+    let name_len = u16::try_from(truncated.len()).unwrap_or(u16::MAX);
     buf.extend(&name_len.to_be_bytes());
-    buf.extend(
-        name.as_bytes()
-            .get(..usize::from(name_len))
-            .unwrap_or_default(),
-    );
+    buf.extend(truncated.as_bytes());
     buf.extend(&[0]);
     buf.pad();
     match value {
@@ -259,7 +252,7 @@ mod tests {
 
     #[test]
     fn table_matches_libubox_bytes() {
-        // blobmsg_add_u32(&b, "id", 7) as libubox writes it.
+        // Wire bytes emitted by `blobmsg_add_u32(&b, "id", 7)` in `libubox`.
         let mut buf = BlobBuf::default();
         Table::default()
             .with("id", Value::Int32(7))
@@ -281,6 +274,25 @@ mod tests {
     fn string_without_its_terminator_is_refused() {
         let bytes = [0x83, 0, 0, 10, 0, 1, b's', 0, b'a', b'b'];
         assert_eq!(Table::decode(&bytes), Err(FormatError::Truncated));
+    }
+
+    #[test]
+    fn unpadded_blobmsg_name_header_is_refused() {
+        // `BLOBMSG_TYPE_TABLE` with name "id" (`namelen=2`): `blobmsg_hdrlen(2)` is 8,
+        // so an `attr.data` of only 5 bytes (`\0\x02id\0`) is truncated.
+        let bytes = [0x82, 0, 0, 9, 0, 2, b'i', b'd', 0];
+        assert_eq!(Table::decode(&bytes), Err(FormatError::Truncated));
+    }
+
+    #[test]
+    fn overlong_multibyte_utf8_name_truncates_on_char_boundary() {
+        // 32,768 two-byte `é` characters = 65,536 bytes (> u16::MAX = 65,535).
+        // Truncating at byte 65,535 would split the final `é`; `floor_char_boundary`
+        // cuts cleanly at 65,534 bytes (32,767 characters).
+        let long_name = "é".repeat(32_768);
+        let decoded = round_trip(&Table::default().with(&long_name, Value::Int32(1)));
+        let expected_name = "é".repeat(32_767);
+        assert_eq!(decoded.get(&expected_name), Some(&Value::Int32(1)));
     }
 
     #[test]

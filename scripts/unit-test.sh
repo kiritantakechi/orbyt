@@ -1,12 +1,11 @@
 #!/bin/sh
 # unit-test: run the unit tests that need no build.
 # Usage: scripts/unit-test.sh [pytest args]
-# tests/unit without the tests that need a build's emulator files, the build
-# tree or orbyt-test-fhs, which only 'just test' provides (unit-tests-early
-# D1, D2): with the tools of the quality devShell, on any Linux host, and on
-# NixOS inside orbyt-test-fhs (quality_prelude). CI's check job runs it on
-# every push and pull request, before any build. On Linux the Rust daemons'
-# tests run first (rust-daemons D6): they build for Linux alone.
+# Runs tests/unit excluding tests that require built emulator assets, the
+# OpenWrt build tree, or orbyt-test-fhs (`just test`). Executes inside the
+# quality devShell (entering orbyt-test-fhs on NixOS via quality_prelude) and
+# runs on every push and pull request in CI's check workflow. On Linux hosts,
+# runs Cargo unit tests for Orbyt's Rust daemons first.
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"

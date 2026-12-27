@@ -1,5 +1,5 @@
-/* The shell (web-redesign D2): the lockup over the sidebar, the page's place and
- * LuCI's indicators over the page. */
+/* Application shell: brand lockup above the sidebar, breadcrumb bar and LuCI
+ * status indicators above the main content area. */
 
 .shell {
 	display: grid;
@@ -8,8 +8,7 @@
 	min-height: 100%;
 }
 
-/* The reader who comes by keyboard passes the menu; the link shows once it has
- * the focus. */
+/* Keyboard skip link bypassing navigation chrome; visible only while focused. */
 .skip {
 	position: fixed;
 	z-index: 400;
@@ -22,11 +21,18 @@
 	font-weight: 600;
 }
 
-.skip:not(:focus) {
+.skip:not(:focus, :active) {
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
 	clip-path: inset(50%);
+	white-space: nowrap;
+	pointer-events: none;
 }
 
 .topbar {
+	--focus-gap: var(--canvas);
+
 	position: sticky;
 	top: 0;
 	z-index: 50;
@@ -183,8 +189,10 @@
 	50% { opacity: .35; }
 }
 
-/* The sidebar: the filter, the menu, which alone scrolls, and the foot. */
+/* Sidebar: search input, scrollable menu tree, and footer controls. */
 .sidebar {
+	--focus-gap: var(--raised);
+
 	position: sticky;
 	top: var(--header);
 	align-self: start;

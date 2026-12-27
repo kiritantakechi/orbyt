@@ -8,16 +8,14 @@ CONFIG_KERNEL_CGROUP_BPF=y
 # CONFIG_KERNEL_MEMCG_V1 is not set
 # F2FS compression for the zstd overlay comes from config/kernel.config: the
 # options have no CONFIG_KERNEL_* counterpart upstream.
-# BBRv3 (tcp_bbr3, patches/openwrt/0061) as default congestion control, and
-# mainline BBRv1 (tcp_bbr) beside it as a fallback; sch_fq comes from
-# kmod-sched.
+# BBRv3 (tcp_bbr3) as default TCP congestion control, with mainline BBRv1
+# (tcp_bbr) available alongside it and sch_fq provided by kmod-sched.
 CONFIG_PACKAGE_kmod-tcp-bbr3=y
 CONFIG_PACKAGE_kmod-tcp-bbr=y
 CONFIG_PACKAGE_kmod-sched=y
-# Hardening (hardening-baseline D1): the strong stack protector, which
-# rockchip's kernel configuration chooses and OpenWrt's default (regular)
-# would replace, since OpenWrt writes these options after it; and the LSM
-# framework for Landlock and Yama. The rest is in config/kernel.config.
+# Kernel hardening: keep the strong stack protector (which OpenWrt's generic
+# regular default would otherwise override) and enable the LSM framework for
+# Landlock and Yama. Additional kernel symbols live in config/kernel.config.
 CONFIG_KERNEL_CC_STACKPROTECTOR_STRONG=y
 CONFIG_KERNEL_SECURITY=y
 CONFIG_KERNEL_SECURITY_NETWORK=y

@@ -47,9 +47,8 @@ function set_accounts(users, gone) {
 	return true;
 }
 
-// adduser(user, password): the SMB user added or updated with the password, which
-// ksmbd.adduser reads on its standard input, typed twice as at its prompt, and
-// never on a command line (packages 0014); true if it took it.
+// adduser(user, password): add or update the SMB user by feeding the password
+// twice on standard input to ksmbd.adduser (never on the command line).
 function adduser(user, password) {
 	let process = popen(`ksmbd.adduser ${quoted(user)} >&2`, 'w');
 
@@ -69,8 +68,7 @@ function sharing() {
 }
 
 export default {
-	// A share user's account and group are as an earlier push made them, never
-	// the system's (release-chain-hardening D6).
+	// Refuse any username that collides with a non-share system account or group.
 	check: function() {
 		for (let file in keys(ACCOUNTS))
 			for (let line in lines(file))

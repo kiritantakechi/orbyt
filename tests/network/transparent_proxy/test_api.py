@@ -188,8 +188,8 @@ def test_sing_box_s_api_answers_the_lan_with_its_token(proxy_api_on: Online) -> 
     assert sing_box_api(*lan, "GetVersion", token=None)[0] == GRPC_UNAUTHENTICATED
 
 
-# The sing-box dashboard's directory, and what sing-box logs when it
-# serves files it did not download (sing-box-backend D10).
+# Bundled sing-box dashboard directory and the log line confirming it
+# serves local files without downloading external assets.
 DASHBOARD = "/usr/share/sing-box-dashboard"
 DASHBOARD_AS_IT_IS = f"dashboard: serving user-provided files at {DASHBOARD}"
 

@@ -7,6 +7,11 @@ set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
 
+[ "$#" -le 1 ] || usage
+case "${1:-}" in
+	-*) usage ;;
+	*) ;;
+esac
 mountpoint=${1:-/mnt/orbyt}
 
 require_linux

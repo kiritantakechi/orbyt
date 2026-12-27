@@ -1,4 +1,4 @@
-//! The command line: flags first, then the command each terminal starts.
+//! Command-line argument parsing for `orbyt-terminal`.
 
 use std::{ffi::OsString, path::PathBuf};
 
@@ -7,10 +7,10 @@ use orbyt_daemon::{Flags, Request};
 
 use crate::server::Config;
 
-/// ubusd's socket on OpenWrt.
+/// Default OpenWrt `ubusd` Unix domain socket path.
 const SOCKET: &str = "/var/run/ubus/ubus.sock";
 
-/// What `--help` prints.
+/// Text printed for `--help`.
 pub(crate) const HELP: &str = "\
 orbyt-terminal: shells on pseudo-terminals, served as the ubus object
 orbyt.terminal for LuCI's terminal page.
@@ -33,8 +33,7 @@ Exit status: 0 once stopped by SIGTERM or SIGINT, 1 on a failure,
 Example: orbyt-terminal --syslog -- /usr/bin/setsid -c /bin/login -f root
 ";
 
-/// The daemon's own flags, as parsed: one field per flag, beside the flags
-/// every daemon takes.
+/// Unvalidated flags collected before checking required positional arguments.
 #[derive(Debug, Default)]
 struct LowArgs {
     flags: Flags,
@@ -42,22 +41,23 @@ struct LowArgs {
     command: Vec<OsString>,
 }
 
-/// Why the command line is wrong.
+/// Command-line validation failure.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum UsageError {
-    /// A flag is unknown or lacks its value.
+    /// Unknown flag or missing flag value.
     #[error(transparent)]
     Flag(#[from] lexopt::Error),
-    /// No command follows the flags.
+    /// Missing shell command after options.
     #[error("no command to start in a terminal")]
     NoCommand,
 }
 
-/// Reads `args`, which follow the program's name.
+/// Parses `args` (excluding `argv[0]`) into a [`Request`].
 ///
 /// # Errors
 ///
-/// When a flag is unknown or lacks its value, or no command follows them.
+/// Returns [`UsageError`] when a flag is unknown, lacks its value, or no
+/// command is given.
 pub(crate) fn parse(
     args: impl IntoIterator<Item = OsString>,
 ) -> Result<Request<Config>, UsageError> {
@@ -83,7 +83,7 @@ impl LowArgs {
             match arg {
                 Arg::Long("socket") => low.socket = Some(parser.value()?.into()),
                 Arg::Value(program) => {
-                    // The command's own flags are its own.
+                    // Preserve all arguments following the command verbatim.
                     low.command.push(program);
                     low.command.extend(parser.raw_args()?);
                 }
@@ -104,7 +104,7 @@ mod tests {
 
     fn config(args: &[&str]) -> Config {
         let Request::Serve { settings, .. } = parse_str(args).unwrap() else {
-            panic!("{args:?} asks for no daemon");
+            panic!("{args:?} did not produce Request::Serve");
         };
         settings
     }

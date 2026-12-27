@@ -1,248 +1,248 @@
 # ops/config-push Specification
 
 ## Purpose
-Defines how runtime configuration and secrets are stored, and how they are pushed to the device and applied: secrets are kept encrypted in a private repository, configuration is validated before a push, a failure rolls back, and configuration persists across A/B upgrades.
+Define how runtime router configuration and secrets are stored, validated, pushed, and applied: secrets live encrypted in a private repository, payloads are validated before mutating device state, failed or severed pushes roll back automatically, and pushed configuration persists across A/B firmware upgrades.
 
 ## Requirements
 
 ### Requirement: Secrets committed encrypted
-Secrets in the private config repository (PPPoE credentials, the proxy's model with its subscriptions, nodes and API token, WireGuard keys, the Tailscale auth key, SMB credentials, Cloudflare's tokens) and the Pods' declarations SHALL be committed encrypted, and the repository SHALL ignore every file the push does not read. Plaintext SHALL appear only for a while, in memory or a temporary directory of the workstation that pushes, never on its work volume, and on the device.
+Secrets in the private config repository—PPPoE credentials, proxy model files (subscriptions, nodes, API token), WireGuard keys, Tailscale auth key, SMB credentials, Cloudflare tokens—and Pod declarations SHALL be committed SOPS-encrypted, ignoring all files unused by `config-push`. Plaintext SHALL exist transiently only in workstation RAM or private temp directories (never `ORBYT_WORKDIR`) and root-only router paths.
 
 #### Scenario: Scan the private repository
-- **WHEN** the full history of the private config repository is checked with a secret scanner
-- **THEN** no plaintext secrets are found
+- **WHEN** the full git history of the private configuration repository is scanned for secrets
+- **THEN** zero plaintext secrets are detected
 
 #### Scenario: A Pod in plain text
-- **WHEN** a Pod's declaration is in the private repository unencrypted
-- **THEN** the push stops before it changes the device, naming the file to encrypt
+- **WHEN** an unencrypted Pod declaration exists in the private repository
+- **THEN** `config-push` aborts before modifying the router and names the file that must be encrypted
 
 #### Scenario: The proxy's model in plain text
-- **WHEN** a file of the proxy's model is in the private repository unencrypted
-- **THEN** the push stops before it changes the device, naming the file to encrypt
+- **WHEN** an unencrypted proxy model file exists in the private repository
+- **THEN** `config-push` aborts before modifying the router and names the file that must be encrypted
 
 ### Requirement: A post-quantum key for the secrets
-config-init SHALL encrypt a new repository's secrets to a post-quantum age recipient, the hybrid of ML-KEM-768 and X25519, making the key, when there is none, where sops reads it on the workstation's system. Of a key file's keys it SHALL take the first post-quantum one, and it SHALL refuse a key file without one before it makes anything.
+`config-init` SHALL configure new private repositories to encrypt secrets to a hybrid post-quantum `age` recipient (`ML-KEM-768` + `X25519`). When no `age` key file exists at SOPS's standard lookup path (`SOPS_AGE_KEY_FILE`, `XDG_CONFIG_HOME`, or the OS default), `config-init` SHALL generate one there; when a key file exists, it SHALL select the first post-quantum identity and MUST abort before creating files if none is post-quantum.
 
 #### Scenario: A repository without a key
-- **WHEN** config-init makes a repository and no key file is where sops reads it, through SOPS_AGE_KEY_FILE, XDG_CONFIG_HOME or the system's default place
-- **THEN** it makes a post-quantum key there, readable by its user alone, and the repository's secrets decrypt with it, `.sops.yaml` naming its recipient
+- **WHEN** `config-init` initializes a repository while no SOPS `age` key file exists at any configured or default path
+- **THEN** it generates a user-private (`0600`) post-quantum `age` key file, writes its recipient to `.sops.yaml`, and encrypts repository secrets decryptable by that key
 
 #### Scenario: A key file of several keys
-- **WHEN** config-init makes a repository with a key file that holds an X25519 key and then a post-quantum one
-- **THEN** `.sops.yaml` names the post-quantum key's recipient alone
+- **WHEN** `config-init` runs against a key file containing a classic X25519 identity followed by a post-quantum identity
+- **THEN** `.sops.yaml` records exclusively the post-quantum recipient
 
 #### Scenario: A key file without a post-quantum key
-- **WHEN** config-init runs with a key file that holds an X25519 key alone where sops reads it
-- **THEN** it fails, says that the file holds no post-quantum key, and makes no repository
+- **WHEN** `config-init` runs against an existing key file containing only classic X25519 identities
+- **THEN** it aborts with an explicit error naming the missing post-quantum key and creates no repository files
 
 ### Requirement: Secrets on the device for root alone
-On the device, the files a push writes for a secret outside the uci configuration (its upload, the proxy's model, its backends' configuration) SHALL be readable by root alone, and no secret SHALL appear on a command line. Tailscale's auth key SHALL be gone once its login succeeded, and the push's temporary files once the push ends, however it ends.
+On the router, all non-UCI secret files written during a push (staging uploads, the proxy model, and rendered proxy backend configs) SHALL have root-only permissions, and no secret SHALL ever be passed via process command-line arguments. Tailscale's auth key SHALL be deleted immediately once login succeeds, and all temporary staging files SHALL be purged before the push exits regardless of outcome.
 
 #### Scenario: Secrets on the device
-- **WHEN** a push with a proxy model, a Tailscale login, SMB users, a dynamic DNS service, a certificate and a tunnel has ended, successfully or not
-- **THEN** the push's temporary files were readable by root alone while they were there and are gone, the proxy's model and its backends' rendered configuration are readable by root alone, Tailscale's auth key is gone, no process was started with the Tailscale auth key, an SMB user's password, the Cloudflare API token or the tunnel's token among its arguments, the certificate's issuance and the tunnel's connector included, and each SMB user logs in with the password pushed
+- **WHEN** a push configuring the proxy model, Tailscale login, SMB users, DDNS, ACME certificates, and Cloudflare Tunnel finishes (whether passing or failing)
+- **THEN** temporary staging files had root-only permissions and are removed, proxy model and rendered backend configs remain root-only, the Tailscale auth key file is gone, no process command line ever carried the Tailscale key, SMB passwords, Cloudflare API token, or tunnel token, and SMB users authenticate with their pushed passwords
 
 ### Requirement: Repeatable push results
-Pushing the same configuration repeatedly SHALL produce the same result, and MUST NOT restart services whose configuration has not changed.
+Pushing an identical configuration repeatedly SHALL be idempotent and MUST NOT restart services whose effective configuration did not change.
 
 #### Scenario: Repeated push
-- **WHEN** the same configuration is pushed twice in a row
-- **THEN** the second push restarts no services
+- **WHEN** the exact same configuration is pushed twice consecutively
+- **THEN** the second push restarts zero services
 
 ### Requirement: What leaves the repository leaves the device
-A share user or a Pod that an earlier push made and the repository no longer holds SHALL be removed by the next push, the last one too. Users and Pods that no push made SHALL stay.
+Any SMB share user or Pod declaration created by a prior push and subsequently removed from the private repository SHALL be deleted from the router on the next push (including when the last user or Pod is removed). System accounts and Pods not managed by `config-push` SHALL remain untouched.
 
 #### Scenario: A share user and a Pod removed
-- **WHEN** a push follows one that made two share users and a Pod, and the repository now holds one of the users alone
-- **THEN** the other user has no account and no SMB password, the Pod is gone with its declaration, and the system's accounts are as they were
+- **WHEN** a prior push created two SMB users and one Pod, and a follow-up push retains only one SMB user
+- **THEN** the removed user's system account and SMB credentials are deleted, the Pod and its declaration are removed, and built-in system accounts remain intact
 
 ### Requirement: A push the device carries out by itself
-Once uploaded, a push SHALL run on the device apart from the connection that brought it, whatever becomes of that connection or of the workstation. However it ends, the device SHALL remove what it was sent. The push tool SHALL report the push as it goes, try a lost connection again, and say what the device does when it stops following.
+Once uploaded, the device-side apply agent SHALL execute decoupled from the workstation SSH session so network drops or client termination cannot leave a half-applied state, and SHALL purge uploaded staging payloads on exit under all failure modes. The workstation client SHALL stream progress, reconnect across transient disconnects, and explain ongoing device recovery if it stops tracking.
 
 #### Scenario: The workstation gone while a service changes
-- **WHEN** the push tool ends while the device changes a service
-- **THEN** the device puts that service back, ends the push, keeps what the push said, and holds none of the secrets it was sent
+- **WHEN** the workstation `config-push` client disconnects or terminates mid-apply while a service is updating
+- **THEN** the router rolls that service back on connectivity timeout, finalizes the push log, and purges all uploaded staging secrets
 
 #### Scenario: The workstation gone before anything changes
-- **WHEN** the push tool is interrupted while the device validates the configuration
-- **THEN** the push ends with the device unchanged, and nothing of it is left there
+- **WHEN** the workstation client is interrupted while the router is still running pre-apply validation
+- **THEN** validation finishes or aborts without mutating device state and all staged upload files are deleted
 
 ### Requirement: One push at a time
-The device SHALL carry out one push at a time, and refuse another at its upload, naming whose push it is at. An upload that did not arrive whole MUST be refused.
+The router SHALL serialize configuration pushes so at most one runs at any moment, rejecting concurrent upload attempts with a message identifying the active push's client address. Incomplete or truncated uploads MUST be rejected before execution.
 
 #### Scenario: A second push
-- **WHEN** a push is made while the device carries out another
-- **THEN** the second is refused, naming the address the first came from, and the first goes on to its end
+- **WHEN** a second `config-push` starts while an earlier push is still executing on the router
+- **THEN** the second push is rejected with the first client's source address while the first push runs to completion
 
 #### Scenario: An upload cut off
-- **WHEN** the connection ends before the upload is complete
-- **THEN** the device refuses it and is unchanged
+- **WHEN** the SSH transport drops before the configuration bundle upload finishes
+- **THEN** the router rejects and cleans up the partial upload without modifying any configuration
 
 ### Requirement: A service that fails put back as it was
-After the configuration is written, if a service's files cannot all be written or the service fails to reload, the push tool SHALL restore that service's pre-push configuration, reload it again, and then report the failure. The restored configuration SHALL include every file the push changed for that service, its login state and its start-at-boot switch among them, and a service the switch had off SHALL be stopped again.
+If writing a service's configuration files or reloading the service fails during apply, the router SHALL restore that service's complete pre-push state—including all modified files, authentication/login state, and boot-enable switch (stopping the service again if it was previously disabled)—reload it, and report failure.
 
 #### Scenario: Service reload fails
-- **WHEN** the new configuration passes validation but the corresponding service fails to reload
-- **THEN** the service is restored to its pre-push configuration and runs normally, and the push tool exits nonzero and states the reason
+- **WHEN** a service's new configuration passes static validation but fails to reload at apply time
+- **THEN** the router restores the service's pre-push configuration so it runs normally again, and `config-push` exits nonzero reporting the failure reason
 
 #### Scenario: Tailscale login fails
-- **WHEN** Tailscale is logged in, and a push with a Tailscale login that the control server refuses is made
-- **THEN** Tailscale is logged in again as before the push, and the push tool exits nonzero and states the reason
+- **WHEN** Tailscale is already authenticated and a push supplies new login parameters rejected by the control server
+- **THEN** Tailscale is restored to its prior authenticated session and `config-push` exits nonzero explaining the login error
 
 #### Scenario: The proxy off before a failed push
-- **WHEN** the proxy is off, neither running nor starting at boot, and a push with a proxy model after which it does not come back is made
-- **THEN** the proxy's previous model and its backend's previous configuration are back, the proxy is off again, and the push tool exits nonzero and states the reason
+- **WHEN** the proxy is disabled (stopped and not enabled at boot) and a pushed proxy model fails to start cleanly
+- **THEN** the previous proxy model and rendered backend configuration are restored, the proxy returns to its stopped/disabled state, and `config-push` exits nonzero
 
 ### Requirement: Put back what was there and nothing more
-A service put back SHALL have again what it had before the push, and lose what the push gave it: a file that was not there before SHALL be gone. Changes made on the device meanwhile to anything the service's push does not change SHALL stay.
+Rolling back a failed service SHALL restore every file that existed before the push, delete any file newly created by the failed step, and preserve concurrent on-device edits outside the files managed by that service step.
 
 #### Scenario: A service that had no file before
-- **WHEN** a push gives the device its first Pod, and the Pod does not come up
-- **THEN** its declaration is gone again, and the services after it are pushed
+- **WHEN** a push introduces the router's first Pod declaration and that Pod fails to start
+- **THEN** the newly written Pod declaration is deleted during rollback while subsequent independent services in the push still proceed
 
 ### Requirement: Every reloaded service checked
-Every service the push reloads SHALL be checked for having come back, and staying back, including that no service that ran before the push stopped, unless the pushed configuration switches it off. One that has not SHALL be handled as a service that failed to reload. A daemon that stops, starts or restarts by itself in the seconds before the push changes anything SHALL be named, and SHALL NOT count against any service.
+After reloading a service, the router SHALL verify that it comes up and stays running, and that no previously running service unexpectedly stopped (unless explicitly disabled by the pushed config). Any service failing this health check SHALL trigger automatic per-service rollback. Background daemons already crash-looping before the push began SHALL be reported as warnings without failing unrelated service updates.
 
 #### Scenario: A service that stops with its new configuration
-- **WHEN** a push changes a configuration other than the network's, the proxy's or Tailscale's, and a service that ran before the push no longer runs once the configuration is applied, however long the system takes to apply it
-- **THEN** that configuration is restored, the service runs again, and the push tool exits nonzero and states the reason
+- **WHEN** a push updates a service (outside network, proxy, or Tailscale) and a previously running service stops after apply settles
+- **THEN** the updated configuration rolls back, the stopped service recovers, and `config-push` exits nonzero with the failure reason
 
 #### Scenario: A daemon that restarts by itself
-- **WHEN** a daemon keeps ending and being started again, and a push changes the proxy's model
-- **THEN** the proxy's new model stays, the push tool names the daemon and exits zero
+- **WHEN** an unrelated daemon is already crash-looping before `config-push` starts and a push updates the proxy model
+- **THEN** the new proxy model remains applied, `config-push` logs the unstable daemon by name, and the command exits zero
 
 #### Scenario: A service switched off
-- **WHEN** a push switches a running service off in its configuration, and it stops
-- **THEN** the new configuration stays and the push tool exits zero
+- **WHEN** a push explicitly disables a currently running service in configuration and the service stops
+- **THEN** the change succeeds without rollback and `config-push` exits zero
 
 ### Requirement: The device reachable after each service
-A service that came back SHALL stay pushed only once the push tool has reached the device over a connection opened since. Without one within a minute, the device SHALL put the service back and end the push. A push told the address the device moves to SHALL go on at that address.
+Each applied service step SHALL be committed permanently only after the workstation confirms reachability over a fresh SSH connection opened after the reload. If no confirmation connection arrives within one minute, the router SHALL automatically roll back that service and terminate the push. When told a new router LAN address, `config-push` SHALL reconnect at that updated address.
 
 #### Scenario: A push that cuts the device off
-- **WHEN** a push's configuration lets every service run but no new SSH connection reach the device from the workstation
-- **THEN** the device puts that configuration back within minutes, the workstation reaches it again, and the push tool exits nonzero and states the reason
+- **WHEN** a pushed configuration leaves local services running but blocks new workstation SSH connections
+- **THEN** the router automatically reverts that service after the confirmation timeout, workstation SSH connectivity returns, and `config-push` exits nonzero reporting the lockout rollback
 
 #### Scenario: A push that moves the device
-- **WHEN** a push gives the device another LAN address, and the push tool is told it
-- **THEN** the push goes on at the new address and pushes every service after the network's
+- **WHEN** a push changes the router's LAN IP address and `config-push` is given the target address
+- **THEN** `config-push` confirms reachability at the new LAN address and continues applying all remaining services
 
 ### Requirement: A push cut short undone
-A push that is cut short, as by a loss of power, MUST NOT leave a service half pushed. The device SHALL put back the service it was at as it boots, before any service starts, or, where a file lies on a disk that is not mounted by then, at the next push.
+An interrupted apply—such as an unexpected power loss mid-service—MUST NOT leave a partially applied service configuration. On next boot, before starting services, the router SHALL roll back the interrupted service from its journal (deferring rollback of files residing on unmounted external storage until the next push).
 
 #### Scenario: The power cut while a service changes
-- **WHEN** the device loses its power once a push has given a service a configuration that keeps the workstation out, and before the push is over
-- **THEN** the device boots with the service's previous configuration, and the workstation reaches it
+- **WHEN** power is cut after a push writes a lockout service configuration but before workstation confirmation completes
+- **THEN** the router restores the service's pre-push configuration during early boot and comes up reachable over SSH
 
 ### Requirement: Configuration persists across A/B upgrades
-Configuration and secrets pushed to the device SHALL be included in the configuration backup taken during an upgrade, and SHALL still be present after the slot switch.
+All runtime configurations and secrets deployed via `config-push` SHALL be included in sysupgrade configuration archives and preserved intact across A/B slot upgrades.
 
 #### Scenario: Upgrade to the other slot
-- **WHEN** a config-preserving upgrade is performed after a configuration push
-- **THEN** the PPPoE configuration, the proxy's model, and the WireGuard, Tailscale and SMB configuration are all still present in the new slot
+- **WHEN** a config-preserving A/B upgrade switches to the alternate slot after a configuration push
+- **THEN** PPPoE credentials, the proxy model, WireGuard keys, Tailscale state, and SMB user accounts remain active in the newly booted slot
 
 ### Requirement: Proxy user config cannot set the firmware's settings
-The push tool MUST reject a proxy model that sets the firmware's settings, such as `lan_interface`, `wan_interface` or `data_dir`: the interfaces the proxy binds, and the directory of its state, which follows the data disk. The model has no key for them, and refuses each as a key it does not know.
+`config-push` validation MUST reject any user proxy model that attempts to set firmware-owned topology or storage fields (such as `lan_interface`, `wan_interface`, or `data_dir`), treating them as unknown schema keys because interface bindings and data-disk paths are managed exclusively by firmware.
 
 #### Scenario: User config sets lan_interface
-- **WHEN** a proxy model that sets `lan_interface` is pushed
-- **THEN** the push fails during validation and reports the key as one the model does not know, naming its file
+- **WHEN** a pushed proxy model specifies `lan_interface`
+- **THEN** validation aborts before modifying the device and reports `lan_interface` as an unknown key alongside its source file
 
 #### Scenario: User config sets data_dir
-- **WHEN** a proxy model that sets `data_dir` is pushed
-- **THEN** the push fails during validation and reports the key as one the model does not know, naming its file
+- **WHEN** a pushed proxy model specifies `data_dir`
+- **THEN** validation aborts before modifying the device and reports `data_dir` as an unknown key alongside its source file
 
 ### Requirement: SSH key authentication only
-Pushes SHALL connect to the device with SSH key authentication and MUST NOT use password authentication.
+`config-push` SHALL authenticate to the router strictly via SSH public-key authentication and MUST NOT fall back to interactive or password authentication.
 
 #### Scenario: No SSH key configured
-- **WHEN** a push is attempted while the push public key is not deployed on the device
-- **THEN** the push aborts on the authentication failure and does not fall back to password login
+- **WHEN** `config-push` connects to a router that does not authorize the workstation's SSH public key
+- **THEN** the push aborts immediately on SSH authentication failure without prompting for or attempting a password
 
 #### Scenario: A push that restarts the SSH server
-- **WHEN** a push changes a setting of the device's SSH server that restarts it, while another SSH session to the device is open
-- **THEN** the push goes on in its own session and pushes every service after the SSH server's, and the other session stays open
+- **WHEN** a push modifies Dropbear SSH server settings (triggering a daemon reload) while an unrelated SSH session is connected
+- **THEN** `config-push` completes all remaining service steps and the existing SSH session stays connected
 
 ### Requirement: Only the router whose host key is pinned
-The push tool SHALL connect to the router only when it presents the SSH host key pinned in the private repository. With another key, or with none pinned, the push MUST stop before it sends anything, and without a pinned key it SHALL name the command that pins one.
+`config-push` SHALL connect exclusively when the router presents the exact SSH host public key pinned in the private configuration repository. If the presented host key mismatches or no host key is pinned yet, `config-push` MUST abort before transmitting data—and when unpinned, SHALL print the exact `just config-trust` command to pin it.
 
 #### Scenario: A router whose host key is not the pinned one
-- **WHEN** a push runs with a host key pinned other than the router's
-- **THEN** it stops before it sends anything, and the device is unchanged
+- **WHEN** `config-push` connects to a host presenting an SSH host key different from the repository's pinned key
+- **THEN** it aborts before uploading any payload and leaves the router untouched
 
 #### Scenario: No host key pinned
-- **WHEN** a push runs with no host key pinned
-- **THEN** it stops before it connects, naming `just config-trust` with the router's address
+- **WHEN** `config-push` runs from a private repository with no pinned SSH host key
+- **THEN** it aborts before connecting and instructs the operator to run `just config-trust` with the router's address
 
 ### Requirement: The proxy's native API only with a token
-The push tool MUST reject a proxy model whose API takes a password login or configuration writes, which the model has no key for, and one that sets a blank token: the API runs in static-token mode alone.
+`config-push` MUST reject any proxy model attempting to enable password login or runtime configuration writes on the proxy's native HTTP API (keys absent from the schema), as well as any model supplying an empty/whitespace API token; the native API operates strictly in read-only static-token mode.
 
 #### Scenario: Native API with password login
-- **WHEN** a proxy model whose API sets password login is pushed
-- **THEN** the push fails during validation and reports the key as one the model does not know, naming its file
+- **WHEN** a pushed proxy model sets a password-login field under the API section
+- **THEN** validation fails before modifying the router and reports the unknown schema key and file
 
 #### Scenario: Native API with configuration writes
-- **WHEN** a proxy model whose API sets configuration writes is pushed
-- **THEN** the push fails during validation and reports the key as one the model does not know, naming its file
+- **WHEN** a pushed proxy model sets a configuration-write toggle under the API section
+- **THEN** validation fails before modifying the router and reports the unknown schema key and file
 
 #### Scenario: Native API with a blank token
-- **WHEN** a proxy model whose API token is blank is pushed
-- **THEN** the push fails during validation and reports the blank token
+- **WHEN** a pushed proxy model configures a blank API token
+- **THEN** validation fails before modifying the router and reports the empty token error
 
 ### Requirement: A push commits only its own changes
-A push SHALL commit only the UCI packages its batches change, and of them only its own changes. When the device holds uncommitted changes to such a package, on the command line or in a session of the web interface, the push MUST refuse before it modifies the device, and name the package. Uncommitted changes to any other package SHALL stay as they are, uncommitted. However the push ends, it MUST leave no change of its own uncommitted.
+`config-push` SHALL commit only the UCI packages modified by its own batches, and strictly its own deltas. If the router already has uncommitted CLI or LuCI session changes pending against any UCI package targeted by the push, `config-push` MUST abort before modifying the device and identify the conflicting package. Uncommitted changes to unrelated UCI packages SHALL remain untouched and uncommitted, while `config-push` MUST leave zero uncommitted changes of its own on exit.
 
 #### Scenario: Uncommitted change to a pushed package
-- **WHEN** the device holds an uncommitted change to a UCI package the push's batches change, and a push is made
-- **THEN** the push aborts before modifying the device, names the package, and the change is still uncommitted
+- **WHEN** an uncommitted CLI delta exists on a UCI package targeted by `config-push`
+- **THEN** `config-push` aborts before modifying the device, names the conflicting UCI package, and leaves the pending delta intact
 
 #### Scenario: Uncommitted change to another package
-- **WHEN** the device holds an uncommitted change to a UCI package no batch changes, and a push applies a changed batch
-- **THEN** that change is still uncommitted and its package's committed configuration is as before, and no change of the push is left uncommitted
+- **WHEN** an uncommitted delta exists on a UCI package untouched by `config-push` while pushed batches modify other packages
+- **THEN** the push commits its own packages cleanly, leaves zero uncommitted deltas of its own, and preserves the unrelated package's uncommitted delta
 
 #### Scenario: Uncommitted change in the web interface
-- **WHEN** a session of the web interface holds a change it has yet to apply to a UCI package the push's batches change, and a push is made
-- **THEN** the push aborts before modifying the device and names the package and where the change is
+- **WHEN** an active LuCI web session holds unsaved/unapplied UCI changes for a package targeted by `config-push`
+- **THEN** `config-push` aborts before modifying the device and reports both the conflicting UCI package and its LuCI session origin
 
 ### Requirement: Validate before changing the device
-The push tool SHALL validate everything it is about to push before it modifies the device: the proxy's model with the engine's check and with the selected backend's own check of what it renders, as the backend's service would run it, and each UCI batch. Validation itself MUST NOT change the device, whether the configuration passes or not: it MUST leave no uncommitted UCI change behind. When validation fails, the device MUST NOT be changed in any way.
+`config-push` SHALL validate the entire payload on the device before mutating live state—checking the proxy model through both `orbyt-proxy` schema validation and the active backend binary's config check (matching service execution), alongside every UCI batch and prerequisite mount. Validation MUST be side-effect-free (leaving zero uncommitted UCI deltas or secret files), and any validation error MUST abort the push with zero changes to live configuration or services.
 
 #### Scenario: Syntax error in the proxy config
-- **WHEN** a proxy model with a syntax error is pushed
-- **THEN** the push aborts before modifying the device, naming the file, and the device's existing configuration and services remain unchanged
+- **WHEN** a proxy model containing a TOML/JSON syntax error is pushed
+- **THEN** validation aborts naming the offending file while leaving existing device configuration and running services untouched
 
 #### Scenario: Configuration the proxy would refuse
-- **WHEN** a proxy model that parses but that the engine refuses to render, such as one routing to a group that does not exist, is pushed
-- **THEN** the push aborts before modifying the device and reports the engine's reason
+- **WHEN** a syntactically valid proxy model fails semantic validation (such as referencing a nonexistent outbound group)
+- **THEN** validation aborts before modifying the device and reports the proxy engine's diagnostic
 
 #### Scenario: A configuration that validates
-- **WHEN** a configuration with UCI changes, its secrets among them, validates, and the push is refused for another service's
-- **THEN** the device holds no uncommitted UCI change, and none of the pushed secrets is in a file of the device's UCI change directory
+- **WHEN** UCI batches (including secrets) pass validation before a later service's validation step aborts the push
+- **THEN** zero uncommitted UCI deltas or staged secret files remain in the device's UCI delta directories
 
 #### Scenario: Pods without the data disk
-- **WHEN** a Pod's declaration is pushed while no data disk is mounted
-- **THEN** the push aborts before modifying the device and names the missing disk
+- **WHEN** a push includes Pod declarations while no data disk is mounted on the router
+- **THEN** validation aborts before modifying the device and reports the unmounted data disk
 
 ### Requirement: Values for a shell or an account in their form
-Before it changes the device, the push tool SHALL refuse a value that reaches a shell or an account unless it has its form: Tailscale's login server an `https` URL of letters, digits and `.:/_~-`, a share user's name a system user name, and each password a single non-empty line.
+Before mutating device state, `config-push` SHALL validate the lexical format of every field interpolated into shell contexts or system account databases: Tailscale login-server URLs MUST be `https` URLs restricted to ASCII alphanumerics plus `.:/_~-`, SMB share usernames MUST conform to POSIX system username syntax, and every password MUST be a single non-empty line without embedded newlines.
 
 #### Scenario: A value that would reach a shell or an account
-- **WHEN** a push names a login server with a shell's characters, a share user whose name is no user name, or a password over two lines
-- **THEN** it stops before it changes the device, naming the value's form
+- **WHEN** a push supplies a login server URL containing shell metacharacters, an invalid SMB username, or a multiline password
+- **THEN** validation aborts before modifying the device and reports the expected format for the offending field
 
 ### Requirement: Share users are accounts of their own
-A share user SHALL be an account of its own, with the shares' user and group ID. A push that names an existing account of the system, such as a service's, as a share user MUST refuse before it modifies the device, naming the account. A share user's password SHALL be stored as the repository holds it, blanks at its ends included.
+Each SMB share user SHALL be provisioned as a dedicated account mapped to the shared data-disk UID/GID. If a pushed SMB username collides with an existing built-in or service system account (such as `root` or `network`), `config-push` MUST abort before modifying the device and name the reserved account. Leading and trailing spaces in pushed SMB passwords SHALL be preserved verbatim.
 
 #### Scenario: A share user named as a system account
-- **WHEN** a push names a system account, such as `network`, as an SMB user
-- **THEN** the push aborts before modifying the device, naming the account
+- **WHEN** a push declares a built-in system account such as `network` as an SMB share user
+- **THEN** validation aborts before modifying the device and names the conflicting system account
 
 #### Scenario: A password that ends in a blank
-- **WHEN** a push names a share user whose password holds blanks, its last character one of them
-- **THEN** that password is the user's, blanks included
+- **WHEN** a push configures an SMB share user whose password contains leading or trailing space characters
+- **THEN** the exact password including all boundary spaces is set for that user
 
 ### Requirement: The network and the proxy pushed first
-A push SHALL apply the network's configuration before any other service's, and the proxy's next, then the others; after the network's, it SHALL wait up to a minute for the WAN to come up, so that every service after them reaches the internet over the WAN and through the proxy, as it will after the push. A WAN that does not come up SHALL be reported, and SHALL NOT fail the push.
+`config-push` SHALL apply network configuration first and proxy configuration second before applying remaining services, waiting up to 60 seconds after network reload for WAN connectivity so downstream steps (such as ACME issuance or container pulls) traverse the live WAN and proxy path. If WAN connectivity does not come up within the timeout, `config-push` SHALL log a warning and continue rather than failing the push.
 
 #### Scenario: A push of every service
-- **WHEN** a configuration is pushed to a router that has had none pushed, so that every service's is applied, a certificate's among them
-- **THEN** the network's configuration is applied first and the proxy's second, the others after them, the WAN is up for them, and the certificate is issued
+- **WHEN** a full configuration bundle (including network, proxy, and ACME certificate issuance) is pushed to an unconfigured router
+- **THEN** network configuration applies first, proxy configuration applies second once WAN comes up, and subsequent services obtain connectivity to complete certificate issuance

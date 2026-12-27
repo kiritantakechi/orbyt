@@ -1,14 +1,13 @@
-"""Fixtures of the data disk's tests (r4s-services D1, D10).
+"""Fixtures for USB data disk tests.
 
-A module's data disk is a blank image made the data disk with
-``orbyt-data init`` (the ``data_disk`` fixture); the app Pod is declared
-on it, so that the container service has something to start. A spare
-disk comes and goes for the tests that need a second one. Each test asks
-for the state it needs, the disk in (``pod``) or a boot without it
-(``without_disk``), and the fixture brings the router there from
-whatever state the test before left: the tests without the disk share
-one boot while it stays out, and a test with the disk after them has it
-plugged back in, as a disk that comes late is.
+Each module initializes a blank image as the data disk via
+``orbyt-data init`` (the ``data_disk`` fixture) with the app Pod
+declared on it so container startup is exercised. A spare blank disk is
+attached and detached per test when a second block device is needed.
+Tests request either an attached state (``pod``) or a diskless boot
+(``without_disk``), transitioning cleanly from the prior test's state so
+diskless tests share a single boot and subsequent attached tests
+exercise late hotplug.
 """
 
 from typing import TYPE_CHECKING
@@ -51,11 +50,10 @@ def without_disk(app_pod: Online, data_disk: Disk) -> Online:
 
 @pytest.fixture
 def spare(emulator: Emulator, module_router: Router, tmp_path: Path) -> Iterator[Disk]:
-    """Provide a second blank disk, pulled out after the test.
+    """Provide a second blank disk, unplugged after the test.
 
-    The router has let it go before the next test plugs its own in,
-    which could otherwise take the old block device for the new one
-    (test-fidelity D8).
+    Wait for the kernel to release the block device before the next test
+    attaches another disk on the same port.
     """
     disk = Disk.blank(emulator, tmp_path, "spare")
     yield disk

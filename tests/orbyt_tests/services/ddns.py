@@ -1,10 +1,8 @@
-"""Dynamic DNS at the stand-in for Cloudflare (dynamic-dns D7, D8).
+"""Dynamic DNS helpers targeting the Cloudflare API stand-in.
 
-The image presets no service: the tests write the two the config push's
-template holds, an A record from the WAN's IPv4 address and an AAAA
-record from its IPv6 address, for one name in a zone of the stand-in's
-account (``orbyt_tests.sandbox.cloudflare``), on a router that trusts
-the sandbox's CA.
+Configures the ``wan4`` (A) and ``wan6`` (AAAA) services from the
+``config-push`` template against a zone served by
+``orbyt_tests.sandbox.cloudflare`` on a router trusting the sandbox CA.
 """
 
 import ipaddress
@@ -26,30 +24,28 @@ if TYPE_CHECKING:
     from orbyt_tests.sandbox.cloudflare import RecordType
     from orbyt_tests.services.online import Online
 
-# Tokens in the form Cloudflare's have, forty characters that URL
-# encoding leaves as they are; the stand-in accepts whichever its
-# account names.
-TOKEN = "q3Zx_dynamic-dns-test-token-0123456789AB"  # noqa: S105 # the stand-in's
+# URL-safe 40-character bearer tokens accepted when configured on the
+# stand-in account.
+TOKEN = "q3Zx_dynamic-dns-test-token-0123456789AB"  # noqa: S105 # test fixture token
 OTHER_TOKEN = "r7Yw_dynamic-dns-other-token-9876543210C"  # noqa: S105
 ZONE = CLOUDFLARE_ZONE
 HOST = f"home.{ZONE}"
 DOMAIN = f"home@{ZONE}"
-# The template's services, each with its record's type.
+# Template DDNS service sections mapped to their DNS record types.
 SERVICES: frozendict[str, RecordType] = frozendict({"wan4": "A", "wan6": "AAAA"})
-# Addresses no WAN has: what the records hold before a service's first
-# update, and what makes one due.
+# Placeholder addresses distinct from any assigned WAN IP, forcing an
+# immediate update on startup.
 STALE: frozendict[RecordType, str] = frozendict(
     {"A": "198.51.100.1", "AAAA": "2001:db8:dead::1"}
 )
 SERVICE = "ddns"
-# The secret the template's services take, by its path in the secrets.
-SECRET = "cloudflare.api_token"  # noqa: S105 # the secret's path
+# Secret key path referenced by the DDNS UCI template.
+SECRET = "cloudflare.api_token"  # noqa: S105 # secret key path
 CONFIG = "/etc/config/ddns"
 LOGS = "/var/log/ddns"
 RUN = "/var/run/ddns"
-# What an update has when something asked for it: long before an
-# updater's next check, five minutes later at the earliest, and enough
-# for a round on a loaded emulator (dynamic-dns-ifup D4).
+# Deadline for an event-triggered update, well below the 5-minute
+# periodic check interval while accommodating TCG emulation load.
 UPDATE_TIMEOUT = 120
 
 

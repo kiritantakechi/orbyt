@@ -1,5 +1,5 @@
-# warnings: the UB-indicative warnings of a build: read from its logs, recorded
-# per package, and gathered for an image's packages (toolchain-o3 D4).
+# warnings: UB-indicative compiler warnings extracted from package build logs,
+# recorded per package, and aggregated across an image's installed manifest.
 # Usage: use warnings   (POSIX sh; sourced)
 # shellcheck shell=sh
 : "${REPO_DIR:?load scripts/lib/core.sh first}"
@@ -44,8 +44,9 @@ image_logs() (
 # compiler output. Only a compiled package's record changes; one that compiles
 # without a word (base-files) gets an empty record.
 warnings_harvest() (
-	awk -F '\t' '$2 == "begin" && $3 == "compile" && $4 ~ /^package\// { print $4 }' "$3" |
-		LC_ALL=C sort -u | while IFS= read -r package; do
+	compiled=$(awk -F '\t' '$2 == "begin" && $3 == "compile" && $4 ~ /^package\// { print $4 }' "$3")
+	[ -n "${compiled}" ] || exit 0
+	printf '%s\n' "${compiled}" | LC_ALL=C sort -u | while IFS= read -r package; do
 		log="$1/${package}/compile.txt"
 		[ -f "${log}" ] || die "no log of ${package}, which the build compiled"
 		record="$2/${package}/compile.tsv"
@@ -58,6 +59,7 @@ warnings_harvest() (
 # warnings of an image's packages, each led by its source package.
 image_warnings() (
 	logs=$(image_logs "$1" "$2") || exit
+	[ -n "${logs}" ] || exit 0
 	printf '%s\n' "${logs}" | while IFS="$(printf '\t')" read -r source dir; do
 		record="$3/${dir}/compile.tsv"
 		[ -f "${record}" ] ||

@@ -1,13 +1,11 @@
 #!/bin/sh
-# orbyt-snap: read-only snapshots of the data disk's containers and shares
-# (r4s-services D5).
+# orbyt-snap: manage read-only btrfs snapshots of data-disk containers and shares.
 # Usage: orbyt-snap now | prune | list [subvolume]
-# now takes one of each, as .snapshots/<subvolume>/<UTC time>; prune keeps, of
-# each subvolume, the snapshots of the seven most recent days (UTC) on which it
-# got one, whatever time of day each was taken and however long ago: a clock set
-# ahead or weeks without power cost one day's at most (device-integrity D6). cron
-# runs both once a day. A file comes back by copying it out of a snapshot
-# (docs/services.md).
+# `now` creates timestamped read-only snapshots under .snapshots/<subvolume>/<UTC>.
+# `prune` retains snapshots from the seven most recent distinct UTC calendar days
+# on which snapshots exist for each subvolume, remaining resilient across power
+# outages or clock jumps. Restoring files works by copying directly from a
+# snapshot (docs/services.md).
 set -eu
 # shellcheck source=feed/utils/orbyt-data/files/lib/functions/orbyt-data.sh
 . /lib/functions/orbyt-data.sh
@@ -15,18 +13,26 @@ set -eu
 SNAPSHOTTED="containers shares"
 KEEP_DAYS=7
 SNAPSHOTS="${ORBYT_DATA}/.snapshots"
+SNAP_LOCK=/var/lock/orbyt-snap.lock
 
+# die <message...>: print an error message to stderr and exit with status 1.
 die() {
 	echo "orbyt-snap: $*" >&2
 	exit 1
 }
 
-# now: a read-only snapshot of each subvolume of SNAPSHOTTED, named after the
-# time; print their paths.
+# locked <function>: serialize snapshot creation and pruning across concurrent runs.
+locked() {
+	exec 9>"${SNAP_LOCK}"
+	flock 9
+	"$@" 9>&-
+	exec 9>&-
+}
+
+# now: create a read-only snapshot for each subvolume in SNAPSHOTTED and print paths.
 now() {
-	# ISO 8601 basic format: the names sort by time. A name taken already (a
-	# snapshot of this second) would have btrfs snapshot into that snapshot:
-	# wait for the next second instead.
+	# Wait for an unused UTC second so btrfs snapshot never nests inside an
+	# existing snapshot directory.
 	while :; do
 		at=$(date -u +%Y%m%dT%H%M%SZ)
 		free=1
@@ -39,18 +45,25 @@ now() {
 	for subvolume in ${SNAPSHOTTED}; do
 		mkdir -p "${SNAPSHOTS}/${subvolume}"
 		btrfs -q subvolume snapshot -r "${ORBYT_DATA}/${subvolume}" "${SNAPSHOTS}/${subvolume}/${at}"
-		echo "${SNAPSHOTS}/${subvolume}/${at}"
+		printf '%s/%s/%s\n' "${SNAPSHOTS}" "${subvolume}" "${at}"
 	done
 }
 
-# prune: of each subvolume's snapshots, those of its KEEP_DAYS most recent days
-# stay, and the others go.
+# prune: retain snapshots from the KEEP_DAYS most recent distinct UTC days per
+# subvolume and delete older snapshots.
 prune() {
 	for of in "${SNAPSHOTS}"/*; do
 		[ -d "${of}" ] || continue
-		# The names begin with their day: the newest days first, space-separated.
-		kept=$(for snapshot in "${of}"/*; do echo "${snapshot##*/}"; done |
-			cut -c1-8 | sort -ru | head -n "${KEEP_DAYS}" | tr '\n' ' ')
+		kept=$(
+			for snapshot in "${of}"/*; do
+				[ -d "${snapshot}" ] || continue
+				name=${snapshot##*/}
+				case "${name}" in
+					[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]T*) printf '%s\n' "${name}" ;;
+					*) ;;
+				esac
+			done | cut -c1-8 | LC_ALL=C sort -ru | head -n "${KEEP_DAYS}" | tr '\n' ' '
+		)
 		for snapshot in "${of}"/*; do
 			[ -d "${snapshot}" ] || continue
 			day=${snapshot##*/}
@@ -62,20 +75,26 @@ prune() {
 	done
 }
 
-# list [subvolume]: the snapshots (of one subvolume), oldest first.
+# list [subvolume]: list snapshots (optionally filtered by subvolume), oldest first.
 list() {
 	for snapshot in "${SNAPSHOTS}"/*/*; do
 		[ -d "${snapshot}" ] || continue
 		of=${snapshot%/*}
 		[ -z "$1" ] || [ "${of##*/}" = "$1" ] || continue
-		echo "${snapshot}"
+		printf '%s\n' "${snapshot}"
 	done
 }
 
-# shellcheck disable=SC2310 # a predicate: its status is its answer
+# shellcheck disable=SC2310 # predicate status checks data-disk mount
 orbyt_data_mounted || die "the data disk is not mounted"
 case "${1:-}" in
-	now | prune) "$1" ;;
-	list) list "${2:-}" ;;
+	now | prune)
+		[ "$#" -eq 1 ] || die "usage: orbyt-snap now | prune | list [subvolume]"
+		locked "$1"
+		;;
+	list)
+		[ "$#" -le 2 ] || die "usage: orbyt-snap now | prune | list [subvolume]"
+		list "${2:-}"
+		;;
 	*) die "usage: orbyt-snap now | prune | list [subvolume]" ;;
 esac

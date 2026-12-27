@@ -1,57 +1,57 @@
 # network/tc-hook-order Specification
 
 ## Purpose
-Define the attach order and return-value constraints for multiple eBPF/tc programs on the same interface, and how the packet mark bits used by each component are allocated, so the programs neither cut each other off nor conflict with each other.
+Define deterministic eBPF `tcx`/`clsact` attachment ordering, non-terminating pass-through verdicts, and conflict-free packet-mark bit allocations across `einat`, `qosify`, and `honk` so coexisting datapath programs never shadow or short-circuit one another.
 
 ## Requirements
 
 ### Requirement: Programs and order on the WAN port
-On ingress and egress of the WAN interface, einat's program SHALL run first, then qosify's classifier and, while honk runs the proxy, honk's WAN program, in either order, all as tcx links. A classifier of qosify's that redirects, as on an ingress it shapes, SHALL be a `clsact` filter, which runs after every tcx program, and so SHALL both on a kernel that refuses tcx links. Nothing else MUST attach a tc or tcx program to the WAN interface.
+On both WAN ingress and egress, `einat` SHALL execute first as a `tcx` link, followed by `qosify`'s classifier and (when `honk` is the active proxy) `honk`'s WAN program in either relative order as `tcx` links. Whenever `qosify` performs ingress `ifb` redirection—or runs without `tcx` support—that `qosify` program SHALL attach as a `clsact` filter executing after all `tcx` programs. No other `tc` or `tcx` programs MUST attach to WAN.
 
 #### Scenario: Check the WAN port
-- **WHEN** all BPF programs and tc filters attached to pppoe-wan are inspected while the proxy runs, on either backend
-- **THEN** tcx ingress and egress each hold einat's program first, then qosify's classifier and, with honk, its WAN program in either order, and no legacy tc filter is attached
+- **WHEN** attached eBPF programs and `tc` filters on `pppoe-wan` are inspected while the proxy runs under either backend
+- **THEN** `tcx` ingress and egress both run `einat` first followed by `qosify` (and `honk` when active), with zero legacy `clsact` filters attached
 
 #### Scenario: The ingress shaped
-- **WHEN** ingress shaping is enabled for the WAN interface while the proxy runs, on either backend, and the WAN port is inspected
-- **THEN** tcx ingress holds einat's program first, then honk's when it runs the proxy, and qosify's ingress classifier runs on `clsact` after them, while tcx egress is as without shaping
+- **WHEN** WAN ingress shaping is enabled while the proxy runs under either backend
+- **THEN** `tcx` ingress runs `einat` first (followed by `honk` when active), `qosify`'s redirecting ingress classifier runs afterward on `clsact`, and `tcx` egress remains unchanged
 
 #### Scenario: Kernel without tcx
-- **WHEN** qosify cannot use tcx links (qosify's `defaults` option `tcx` set to 0 stands in for such a kernel) and the WAN port is inspected
-- **THEN** each direction runs einat's tcx program first, then honk's when it runs the proxy, and qosify's classifier on `clsact` after them, and qosify still classifies traffic
+- **WHEN** `qosify` is forced off `tcx` (`defaults.tcx=0`, emulating a kernel refusing `tcx` links) and WAN hooks are inspected
+- **THEN** both directions run `einat`'s `tcx` program first (then `honk` when active), followed by `qosify` on `clsact`, with `qosify` classification remaining functional
 
 ### Requirement: Pass-through returns continue the chain
-When a program attached to a shared hook passes a packet, it MUST return "continue to the next program", not a terminating verdict. The only exception is when it intentionally drops or redirects the packet.
+Every program attached to a shared `tcx`/`tc` hook MUST return `TCX_NEXT` (`TC_ACT_UNSPEC` pass-through continuation) rather than a terminating `TC_ACT_OK` verdict whenever passing a packet along, terminating the chain solely on intentional drops or redirects.
 
 #### Scenario: ICMP reply on WAN ingress
-- **WHEN** a LAN host pings an external address and the reply enters from WAN
-- **THEN** the reply is first reverse-translated by einat to the internal address, then classified by qosify (qosify's ingress counters increase), and finally delivered to the host
+- **WHEN** a LAN host pings an external IP and the echo reply arrives on WAN
+- **THEN** `einat` reverse-translates the destination IP first, `qosify` subsequently classifies and increments its ingress counter, and the reply reaches the LAN host
 
 #### Scenario: Fragmented UDP reply
-- **WHEN** a LAN host receives a fragmented UDP reply that enters through WAN
-- **THEN** all fragments are reverse-translated and delivered, and the application receives the complete data
+- **WHEN** a fragmented external UDP response arrives over WAN for a LAN socket
+- **THEN** every fragment is reverse-translated and delivered so the LAN application reassembles the full payload
 
 #### Scenario: The router's direct traffic on WAN egress
-- **WHEN** the proxy runs, any WAN program of its backend before qosify's classifier on egress, and the router sends to a target the rules classify as direct
-- **THEN** qosify's egress classifier runs for each of the router's packets, and the target receives them
+- **WHEN** the proxy runs with its WAN egress hook ordered ahead of `qosify` and the router sends packets matching a `direct` rule
+- **THEN** `qosify`'s egress classifier still executes on every router-originated packet before transmission
 
 ### Requirement: Only the proxy on the LAN port
-On the LAN-side interfaces the proxy binds, no tc or tcx program but the backend's SHALL be attached: honk's while it runs the proxy, and none with sing-box.
+On proxy-bound LAN-side interfaces, zero `tc` or `tcx` programs other than the active proxy backend's own hooks SHALL attach (`honk`'s LAN programs when `honk` is active; none when `sing-box` is active).
 
 #### Scenario: Check the LAN port
-- **WHEN** all BPF programs attached to br-lan are inspected while the proxy runs, on either backend
-- **THEN** only the backend's programs are present, none with sing-box
+- **WHEN** eBPF programs attached to `br-lan` are inspected under each proxy backend
+- **THEN** only `honk`'s programs appear under `honk` and zero `tc`/`tcx` programs appear under `sing-box`
 
 ### Requirement: Order independent of startup order
-The order above SHALL hold under any startup order, after any component restart, and after a PPPoE redial.
+The required WAN and LAN hook ordering SHALL hold invariantly across arbitrary daemon startup orders, individual service restarts, and PPPoE WAN redials.
 
 #### Scenario: After restarting components
-- **WHEN** qosify, einat, and the proxy are restarted in turn, and then PPPoE redials once
-- **THEN** after each step, the programs and order on the WAN and LAN ports still meet the requirements above
+- **WHEN** `qosify`, `einat`, and the proxy backend restart sequentially and PPPoE subsequently redials
+- **THEN** WAN and LAN hook attachments satisfy the ordering invariants after every step
 
 ### Requirement: Centralized mark bit allocation
-The packet mark bits used by each component SHALL be registered in a single allocation table in the repository, and the bits used by any two components MUST NOT overlap. The build check SHALL fail when the config contains an unregistered or overlapping mark.
+All `skb->mark` / `ct mark` bits used across firmware components SHALL be declared in `config/marks.tsv` with mutually disjoint bitmasks. Static code checks MUST fail whenever any configuration uses an unregistered or overlapping packet-mark bit.
 
 #### Scenario: Overlapping mark configured
-- **WHEN** a component's config uses a mark bit already registered by another component
-- **THEN** the build check fails and reports the two conflicting components and the bit involved
+- **WHEN** a component configuration claims a packet-mark bit already allocated to another component in `config/marks.tsv`
+- **THEN** the static check fails naming both conflicting components and the overlapping bit

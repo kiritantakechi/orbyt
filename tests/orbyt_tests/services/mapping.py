@@ -1,11 +1,9 @@
-"""Port mapping on the router: miniupnpd, and a LAN host that asks.
+"""UPnP IGD, NAT-PMP, and PCP port-mapping helpers for ``miniupnpd``.
 
-The clients ask from a LAN client's namespace as a console or a
-file-sharing program does (``orbyt_tests.sandbox.portmap``); the
-emulated internet then dials the WAN's address. The helpers turn port
-mapping on as an administrator does, with the one setting the sandbox
-needs: its WAN addresses are documentation ranges, which the daemon
-takes for a NAT's own and gives no mapping on (upnp-pcp D6).
+Runs ``orbyt_tests.sandbox.portmap`` clients from LAN namespaces and
+probes mapped WAN ports from the emulated internet. Enables
+``ext_allow_private_ipv4`` so ``miniupnpd`` accepts mappings when the
+sandbox WAN uses RFC 5737 documentation addresses.
 """
 
 import json

@@ -1,14 +1,14 @@
-# seeds: the configuration of a build composed from seeds: a profile's
-# (config/profiles), and a board's (board-model D2); the LAN's address and
-# subnet, which the system seed sets.
+# seeds: compose OpenWrt build configurations from profile seeds
+# (config/profiles) and board descriptions (boards/*.json), and read the
+# default LAN address from config/system.seed.
 # Usage: use seeds   (POSIX sh; sourced)
 # shellcheck shell=sh
 : "${REPO_DIR:?load scripts/lib/core.sh first}"
 use boards
 
-# profile_seeds <profile>: the seeds of a profile (config/profiles), in order. Those
-# after a "|" apply to a board's configuration only, never to the board-neutral one
-# the toolchain is built from (toolchain-o3 D5).
+# profile_seeds <profile>: the seeds of a profile (config/profiles), in order.
+# Seeds listed after "|" apply only to per-board configurations, never to the
+# shared board-neutral toolchain configuration.
 profile_seeds() (
 	awk -v p="$1" -F: '
 		/^[[:space:]]*(#|$)/ { next }
@@ -36,14 +36,11 @@ merge_seeds() (
 	LC_ALL=C awk -f "${REPO_DIR}/scripts/lib/merge-seeds.awk" "$@"
 )
 
-# compose_seeds <tree> <profile> <board> <output>: the profile's seed files in
-# order (config/profiles), merged one line per option, then the board's seed
-# (board-model D2): its device, its -mcpu after the profile's optimization flags,
-# and build and output directories of its own in <tree> (build_name). Without a
-# board (an empty <board>), the configuration is the board-neutral one the host
-# tools and the toolchain are built from: the seeds before any "|", every board's
-# device, none of their CPU tuning, and no other device, which buildbot mode
-# would otherwise add.
+# compose_seeds <tree> <profile> <board> <output>: merge the profile's seed
+# files in order (one line per option) and append the board's target device,
+# -mcpu tuning, and isolated build/output directories (build_name). When <board>
+# is empty, write the board-neutral configuration used by toolchain-build:
+# pre-"|" seeds plus every supported board's device without board-specific -mcpu.
 compose_seeds() (
 	require_tree "$1"
 	tree=$1 profile=$2 board=$3 output=$4
@@ -65,7 +62,7 @@ compose_seeds() (
 		{
 			printf '%s\n' "${merged}"
 			cat <<-EOF
-				# Every board, with none of their CPU tuning (board-model D2).
+				# All supported boards without per-board CPU tuning.
 				CONFIG_TARGET_MULTI_PROFILE=y
 				# CONFIG_TARGET_ALL_PROFILES is not set
 				# CONFIG_TARGET_PER_DEVICE_ROOTFS is not set
@@ -84,7 +81,7 @@ compose_seeds() (
 	{
 		printf '%s\n' "${merged}" | grep -v '^CONFIG_EXTRA_OPTIMIZATION='
 		cat <<-EOF
-			# The board: boards/${board}.json (board-model D2).
+			# Target board: boards/${board}.json.
 			CONFIG_TARGET_rockchip_armv8_DEVICE_${device}=y
 			CONFIG_EXTRA_OPTIMIZATION="${extra:+${extra} }-mcpu=${cpu}"
 			CONFIG_BUILD_SUFFIX="${name}"

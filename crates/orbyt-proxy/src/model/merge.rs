@@ -1,6 +1,6 @@
-//! Merging the model's files (proxy-chains D4): a table key by key, the
-//! entries that have a name by that name, every other list one after the
-//! other in the files' order. A value is set once.
+//! Multi-file TOML model merging: tables merge key by key, named entries merge
+//! by name, and unnamed entry lists concatenate in file order while rejecting
+//! duplicate scalar definitions.
 
 use std::{collections::HashSet, path::Path};
 

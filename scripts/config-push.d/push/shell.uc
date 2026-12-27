@@ -33,7 +33,7 @@ export function reason(e) {
 
 // quoted(word): word as one argument of a shell command line.
 export function quoted(word) {
-	return `'${replace(word, "'", "'\\''")}'`;
+	return `'${replace(`${word ?? ''}`, "'", "'\\''")}'`;
 }
 
 // run(command): run a shell command line, its output on standard error; true when
@@ -46,9 +46,9 @@ export function run(command) {
 // whether it succeeded.
 export function output(command) {
 	let process = popen(`${command} 2>&1`);
-	let text = process.read('all') ?? '';
+	let text = process?.read('all') ?? '';
 
-	return { text: trim(text), ok: process.close() == 0 };
+	return { text: trim(text), ok: process != null && process.close() == 0 };
 }
 
 // ubus_call(object, method, message): the method's answer, over a connection of its

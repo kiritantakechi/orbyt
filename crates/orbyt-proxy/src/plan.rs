@@ -1,7 +1,5 @@
-//! What a rendering has, by one plan whichever backend it is for
-//! (proxy-chains D2): the nodes the backend dials, from the router or through
-//! a group as a chain's next node; what each group chooses among; and the
-//! nodes left out.
+//! Backend-independent rendering plan: direct nodes, chained relay nodes
+//! dialed via another group, resolved group choices, and omitted nodes.
 
 use std::{
     collections::{BTreeSet, HashMap, HashSet},

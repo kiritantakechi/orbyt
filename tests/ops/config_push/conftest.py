@@ -1,4 +1,4 @@
-"""Fixtures of the config-push tests (r4s-release-pipeline D6)."""
+"""Fixtures for configuration-push tests."""
 
 from dataclasses import replace
 from typing import TYPE_CHECKING
@@ -26,14 +26,19 @@ def pushed(
     """
     network = trusted_ca.network
     clear(network)
-    # tailscaled loads the trusted CAs once: after the test CA came.
-    trusted_ca.router.run("/etc/init.d/tailscale restart")
-    pushed = Pushed.create(trusted_ca, harness_key, tmp_path_factory.mktemp("config"))
-    first = pushed.push()
-    if first.returncode != 0:
-        pytest.fail(f"the first push failed: {first.stderr}")
-    # The tests start once the certificate's issuance is over.
-    pushed.wait_issued()
-    yield replace(pushed, first=first.stderr)
-    clear(network)
-    cloudflare_edge.forget(network.layout.cloudflare_edge)
+    try:
+        # tailscaled loads trusted CAs once at startup, after the test
+        # CA is installed.
+        trusted_ca.router.run("/etc/init.d/tailscale restart")
+        pushed = Pushed.create(
+            trusted_ca, harness_key, tmp_path_factory.mktemp("config")
+        )
+        first = pushed.push()
+        if first.returncode != 0:
+            pytest.fail(f"the first push failed: {first.stderr}")
+        # Wait for initial certificate issuance before running tests.
+        pushed.wait_issued()
+        yield replace(pushed, first=first.stderr)
+    finally:
+        clear(network)
+        cloudflare_edge.forget(network.layout.cloudflare_edge)

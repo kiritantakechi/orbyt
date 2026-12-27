@@ -10,21 +10,19 @@ from orbyt_tests.services.backend import QUEUE_OWNED, Backend
 if TYPE_CHECKING:
     from orbyt_tests.device.router import Router
 
-# sing-box's TUN and its nftables table (sing-box-backend D3), and its
-# wrapper's table (failure-paths D8).
+# sing-box TUN interface, main table, and TCP fail-closed table.
 SING_BOX_TUN = "sing-box0"
 SING_BOX_TABLE = "inet sing-box"
 SING_BOX_TCP_TABLE = "inet sing-box-tcp"
-# The routing rule that sends the packets sing-box marks into its TUN.
+# Policy routing rule preference steering marked packets into sing-box0.
 SING_BOX_RULE = 9001
-# Whether any of sing-box's datapath is left: its TUN, its tables, or
-# its routing rule.
+# Succeeds while any sing-box link, nftables table, or ip rule remains.
 SING_BOX_LEFT = (
     f"{{ ip link show dev {SING_BOX_TUN} || nft list table {SING_BOX_TABLE}"
     f" || nft list table {SING_BOX_TCP_TABLE}"
     f' || [ -n "$(ip rule show pref {SING_BOX_RULE})" ]; }} >/dev/null 2>&1'
 )
-# sing-box's queue, its pre-match's (sing-box-backend D3).
+# NFQUEUE number bound by sing-box's pre-match classifier.
 SING_BOX_QUEUE = 100
 
 

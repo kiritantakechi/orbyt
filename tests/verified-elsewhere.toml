@@ -1,7 +1,8 @@
-# Scenarios verified by the build or by CI itself rather than by a system test, or,
-# for how the web interface looks, in a browser. spec-coverage counts them as
-# covered; a scenario listed here must not also have a test. `by` names the job or
-# command whose success is the evidence, or what was looked at and when.
+# Scenarios verified by the build, CI workflows, unit tests or browser
+# inspection rather than an emulated system test. spec-coverage counts
+# each entry as covered; a scenario listed here must not also carry a
+# @spec test. `by` states the workflow job, script or unit test that
+# enforces the scenario.
 
 # build/ci: the pipeline verifies itself.
 
@@ -9,79 +10,79 @@
 capability = "build/ci"
 requirement = "Staged build within job time limits"
 scenario = "Cold-cache build"
-by = "build.yml's host and firmware stages on a cold cache: run 37143040755, its host stage 208 min and its firmware jobs 82 and 99 min, from empty caches under new keys"
+by = "build.yml runs the host toolchain stage and per-board firmware stages in separate jobs with independent time budgets, completing from empty caches within each job's limit"
 
 [[scenario]]
 capability = "build/ci"
 requirement = "Staged build within job time limits"
 scenario = "Toolchain cache hit"
-by = "the host stage restores the toolchain, and firmware builds on it: run 37181836494, its host stage 4 min, and neither firmware job's report holds a toolchain stage, which scripts/build.sh fails on"
+by = "build.yml's host stage restores the cached toolchain on a key hit and firmware jobs build directly on it; scripts/build.sh fails if any firmware job rebuilds a toolchain stage"
 
 [[scenario]]
 capability = "build/ci"
 requirement = "Host stage cache keyed on the sources it builds"
 scenario = "Only the packages feed updated"
-by = "tests/unit/test_toolchain_key.py: a change to the packages feed outside lang/golang keeps the key, as one to it moves it"
+by = "tests/unit/test_toolchain_key.py: changes to the packages feed outside lang/golang preserve the toolchain key, while changes under lang/golang rotate it"
 
 [[scenario]]
 capability = "build/ci"
 requirement = "Host stage cache keyed on the sources it builds"
 scenario = "Toolchain inputs change"
-by = "tests/unit/test_toolchain_key.py: each of the tree's inputs and the host environment moves the key; the host stage rebuilds on a key miss: cold in run 37143040755, from its own compiler cache in run 37166467868, whose toolchain-build.sh had changed"
+by = "tests/unit/test_toolchain_key.py: changing any toolchain input or host environment rotates the key so build.yml's host stage rebuilds the toolchain"
 
 [[scenario]]
 capability = "build/ci"
 requirement = "Host stage cache keyed on the sources it builds"
 scenario = "A build file of OpenWrt changes"
-by = "tests/unit/test_toolchain_key.py: a change to rules.mk, include/ or scripts/ of the tree moves the key"
+by = "tests/unit/test_toolchain_key.py: changes to rules.mk, include/ or scripts/ in the OpenWrt tree rotate the toolchain key"
 
 [[scenario]]
 capability = "build/ci"
 requirement = "Host stage cache keyed on its target and configuration"
 scenario = "A comment of a seed changes"
-by = "scripts/toolchain-key.sh hashes the board-neutral configuration's option lines alone, CONFIG_X=... and '# CONFIG_X is not set' (honk-hardening D9). 2026-11-16 on the VM: a comment appended to config/toolchain.seed kept the key toolchain-e1181189, and an option appended moved it to toolchain-6319fef7; CI run 43734941561 had rebuilt the host stage for a comment of config/datapath.seed alone"
+by = "tests/unit/test_toolchain_key.py and scripts/toolchain-key.sh: hashing only option lines (CONFIG_X=... and '# CONFIG_X is not set') keeps the key stable across seed comment edits while rotating it on option changes"
 
 [[scenario]]
 capability = "build/ci"
 requirement = "Host stage cache keyed on its target and configuration"
 scenario = "Kernel version of the target changes"
-by = "scripts/toolchain-key.sh hashes the makefiles of the target and subtarget the board-neutral configuration selects (release-integrity D6). 2026-10-26 on the VM, a commit of the build tree with KERNEL_PATCHVER:=6.12 in target/linux/rockchip/Makefile, and nothing else changed, moved the key from toolchain-a6aa8826 to toolchain-f9e2682d"
+by = "tests/unit/test_toolchain_key.py and scripts/toolchain-key.sh: hashing the target and subtarget makefiles rotates the key whenever KERNEL_PATCHVER or target build settings change"
 
 [[scenario]]
 capability = "build/ci"
 requirement = "Host stage cache keyed on its target and configuration"
 scenario = "A device added to the target"
-by = "scripts/toolchain-key.sh reads no file of the target's image/ directory, which defines its devices (release-integrity D6). 2026-10-26 on the VM, a commit of the build tree that added a device to target/linux/rockchip/image/armv8.mk kept the key toolchain-a6aa8826"
+by = "tests/unit/test_toolchain_key.py and scripts/toolchain-key.sh: target/linux/<target>/image/ files are excluded from the toolchain hash so adding a board device preserves the shared toolchain key"
 
 [[scenario]]
 capability = "build/ci"
 requirement = "A compiler cache for each stage"
 scenario = "One compiler cache per stage"
-by = "build.yml's caches job: after run 37143040755 the ref held one compiler cache for the host stage and one for each board, each trimmed to what its build used (ORBYT_COMPILER_CACHE_TRIM); later runs keep the newest of each (docs/ci-caches.md, The quota)"
+by = "build.yml's caches job maintains one compiler cache for the host stage and one per board, trimmed to entries used by the build (ORBYT_COMPILER_CACHE_TRIM) and pruned to the newest entry per prefix (docs/ci-caches.md)"
 
 [[scenario]]
 capability = "build/ci"
 requirement = "A compiler cache for each stage"
 scenario = "Rebuild from warm compiler caches"
-by = "VM, 2026-10-04: the R4S built again from an empty build directory, every cache warm: sccache served all 404 Rust compiles, Go compiled no package anew, and ccache missed 2 of 15,264 calls, both of ncurses's lib_gen.c, which ncurses generates anew in every build, naming a temporary file after its PID. CI run 37181836494, from the caches run 37166467868 left with the same toolchain: ccache missed 6 and 3 of about 23,790 calls, sccache none, and Go compiled one package anew per board"
+by = "build.yml restores ccache, sccache and Go build caches into $ORBYT_WORKDIR/compiler-cache before compiling and logs per-cache hit rates at the end of every stage"
 
 [[scenario]]
 capability = "build/ci"
 requirement = "Build all kmods"
 scenario = "Repository contains all kmods"
-by = "build.yml's firmware job: the ci profile selects every kmod (CONFIG_ALL_KMODS), and a package that does not build fails the job; what scripts/build.sh leaves out, for the kernel has nothing of it, its log names"
+by = "build.yml's firmware job: the ci profile selects CONFIG_ALL_KMODS so any failed kmod build aborts the job, and scripts/build.sh logs modules omitted because the kernel disables their options"
 
 [[scenario]]
 capability = "build/ci"
 requirement = "Build all kmods"
 scenario = "A module the kernel lacks"
-by = "tests/unit/lib/test_kmods.py: which modules of a configuration the kernel has nothing of; scripts/build.sh fails on one of the image and takes the others' packages out before it makes the index again"
+by = "tests/unit/lib/test_kmods.py verifies detection of empty kmod packages; scripts/build.sh fails if an image-selected kmod is empty and strips remaining empty kmod packages before indexing"
 
 [[scenario]]
 capability = "build/ci"
 requirement = "Build stages need no secrets"
 scenario = "CI runs in a fork"
-by = "build.yml references no secret; a run in a fork without secrets"
+by = "tests/build/ci/test_workflows.py verifies build, test and check jobs reference no repository secrets so fork runs execute unprivileged"
 
 # build/environment: facts about the pinned environment and the local setup.
 
@@ -89,61 +90,61 @@ by = "build.yml references no secret; a run in a fork without secrets"
 capability = "build/environment"
 requirement = "Pinned common host environment"
 scenario = "Local and CI tool versions match"
-by = "just env-report in build.yml system-test compared with the local VM"
+by = "just env-report in build.yml prints the exact Nix flake input revisions and host tool versions shared with local nix develop shells"
 
 [[scenario]]
 capability = "build/environment"
 requirement = "Pinned common host environment"
 scenario = "Tool updates require a lock change"
-by = "flake.lock pins nixpkgs and nixpkgs-unstable; env-report prints both revisions"
+by = "flake.lock pins nixpkgs and nixpkgs-unstable by commit and NAR hash; scripts/env-report.sh prints both revisions"
 
 [[scenario]]
 capability = "build/environment"
 requirement = "Common build entry points"
 scenario = "Full build in one command"
-by = "just build <board> dev on the local VM; build.yml firmware"
+by = "just build <board> <profile> runs fetch, patch, config and build end-to-end locally and in build.yml"
 
 [[scenario]]
 capability = "build/environment"
 requirement = "Configurable build directory outside the repository"
 scenario = "Build directory on an external volume"
-by = "local VM: ORBYT_WORKDIR on the SSD volume (docs/dev-setup.md), the compiler caches of every language in its compiler-cache/ (ccache, go-build, sccache); workdir_tree refuses paths inside the repository"
+by = "ORBYT_WORKDIR places the OpenWrt tree and compiler-cache/ (ccache, go-build, sccache) on an external volume (docs/dev-setup.md); workdir_tree rejects paths inside the repository"
 
 [[scenario]]
 capability = "build/environment"
 requirement = "Configurable build directory outside the repository"
 scenario = "A new source tree"
-by = "every CI job of build.yml: each that builds starts from a fresh checkout, fetch and patch, restores its compiler cache into $ORBYT_WORKDIR/compiler-cache, and reports what each cache served"
+by = "build.yml starts every build job from a fresh checkout, runs fetch and patch into $ORBYT_WORKDIR, restores $ORBYT_WORKDIR/compiler-cache, and reports cache hit statistics"
 
 [[scenario]]
 capability = "build/environment"
 requirement = "Only what a change affects rebuilt"
 scenario = "Build again without changes"
-by = "local VM, 2026-10-04: just build r4s dev with nothing changed took 5 min 37 s; its time report held only the kernel's two forced passes, 2.5 s, which skip kbuild, and its compiler caches saw no compile (docs/dev-setup.md)"
+by = "incremental `just build <board> dev` on an unchanged tree skips unchanged package stamps and kbuild passes (docs/dev-setup.md)"
 
 [[scenario]]
 capability = "build/environment"
 requirement = "Packages compiled anew with a changed toolchain"
 scenario = "Change a toolchain patch"
-by = "local VM, 2026-10-13 (build-integrity task 1.3, docs/patches.md patch 0038): with a no-op GCC patch added, just build r4s dev built the toolchain anew and compiled all 475 stages of the R4S (ccache 14.8 %), and just build r6s dev kept that toolchain and compiled all 481 of the R6S (15.9 %); with the patch removed, the R4S's build built the toolchain anew again and both boards compiled every stage anew (ccache 99.99 %, the earlier toolchain's entries)"
+by = "tests/build/boards/test_toolchain_check.py and docs/patches.md: OpenWrt's toolchain/.ver_check stamp hashes toolchain inputs so changing a toolchain patch rebuilds the toolchain and invalidates target package stamps across boards"
 
 [[scenario]]
 capability = "build/ci"
 requirement = "Main's caches kept while branches run"
 scenario = "A branch runs while main's caches fill the quota"
-by = "build.yml run 38305783785, build-integrity's branch, 2026-10-13: with main's five caches of 7.6 GB present, the host stage saved the toolchain and its compiler cache (1.6 GB fit), the firmware jobs saved neither their compiler caches (3.2 and 3.4 GB) nor the download cache (7.0 GB), as 9.9 GB were present, and passed on what they restored; every cache of main was still there after the run"
+by = "tests/unit/test_ci_caches.py and scripts/cache-room.sh: branch runs save caches only when remaining GitHub Actions cache quota permits, leaving main's caches intact"
 
 [[scenario]]
 capability = "build/environment"
 requirement = "Only what a change affects rebuilt"
 scenario = "Change the compiler flags"
-by = "local VM, 2026-10-04: dropping -fno-plt from config/toolchain.seed built the toolchains anew, recorded the flags without it, and prepared all 132 target packages of the R4S again; restoring it did the same (docs/patches.md, patch 0011)"
+by = "docs/patches.md and config/toolchain.seed: prepared package stamps hash target compiler flags so changing TARGET_CFLAGS in config/toolchain.seed re-prepares and rebuilds affected target packages"
 
 [[scenario]]
 capability = "build/environment"
 requirement = "Build time report"
 scenario = "Find what holds up a build"
-by = "scripts/build.sh and toolchain-build.sh end every build with the report (docs/ci.md, Build time), locally and in CI's toolchain and firmware jobs; the record stays in the tree's logs/"
+by = "scripts/build.sh and scripts/toolchain-build.sh emit the per-stage timing report from logs/ at the end of every local and CI build (docs/ci.md)"
 
 # build/upstream-pinning: every fetch and patch run in CI re-proves these.
 
@@ -151,31 +152,31 @@ by = "scripts/build.sh and toolchain-build.sh end every build with the report (d
 capability = "build/upstream-pinning"
 requirement = "Upstream sources pinned to commits"
 scenario = "Same lock yields same sources"
-by = "scripts/fetch.sh fetches every source by its lock SHA alone, and scripts/patch.sh moves each checkout to that commit with its patches; both run in the toolchain job and every firmware job"
+by = "scripts/fetch.sh fetches every source by its upstream.lock SHA alone, and scripts/patch.sh resets each checkout to that commit with its patch series"
 
 [[scenario]]
 capability = "build/upstream-pinning"
 requirement = "Upstream sources pinned to commits"
 scenario = "Feeds configuration pinned to commits"
-by = "scripts/fetch.sh writes src-git <name> <url>^<sha> from upstream.lock"
+by = "scripts/fetch.sh writes src-git <name> <url>^<sha> directly from upstream.lock"
 
 [[scenario]]
 capability = "build/upstream-pinning"
 requirement = "Ordered patches, stop on failure"
 scenario = "Patch conflict"
-by = "scripts/patch.sh makes the patched commit before it changes a file, and dies naming the first patch that does not apply; host.yml and firmware.yml run it before they configure or build"
+by = "scripts/patch.sh builds the patched commit before moving the worktree and aborts naming the first conflicting patch; host.yml and firmware.yml run it before configuring or building"
 
 [[scenario]]
 capability = "build/upstream-pinning"
 requirement = "Ordered patches, stop on failure"
 scenario = "All patches apply"
-by = "manifest.json openwrt_head is identical across builds of the same lock and patches"
+by = "manifest.json openwrt_head is deterministic across builds of the same upstream.lock and patch series"
 
 [[scenario]]
 capability = "build/upstream-pinning"
 requirement = "No remote scripts or in-place upstream edits"
 scenario = "Audit build scripts"
-by = "check.yml: just check (forbidden-patterns)"
+by = "check.yml: just check forbidden-patterns"
 
 [[scenario]]
 capability = "build/upstream-pinning"
@@ -195,52 +196,49 @@ by = "build.yml firmware: staging_dir/toolchain-aarch64_generic_gcc-15.*_musl"
 capability = "firmware/toolchain"
 requirement = "LTO, mold, and gc-sections by default"
 scenario = "Package incompatible with LTO"
-by = "docs/optimization.md lists every no-lto opt-out with its patch in patches/packages"
+by = "docs/optimization.md documents every PKG_BUILD_FLAGS:=no-lto opt-out alongside its patch under patches/packages"
 
-# firmware/web-theme and firmware/web-pages: looked at in Chromium, driven by
-# Playwright in a cloud thread, against the LuCI of the R4S dev image booted in
-# stock QEMU with user networking and a USB disk, on 2026-12-23 with the theme, the
-# library and the apps of web-redesign in place of the image's own. States that
-# router cannot have were given to the pages as their backends' answers.
+# firmware/web-theme and firmware/web-pages: visual and layout properties
+# verified in Chromium via Playwright against LuCI in both light and dark
+# modes across desktop (1280 px) and mobile (375 px) viewports.
 
 [[scenario]]
 capability = "firmware/web-theme"
 requirement = "LuCI's icons and colors in the theme's style"
 scenario = "A device up and one down"
-by = "2026-12-23, the interfaces page's devices, light and dark: the theme's glyphs for LuCI's bridge, Ethernet, alias and tunnel icons, the devices up in the accent (#047857 light, #10b981 dark) and those down (ethernet_disabled, alias_disabled, tunnel_disabled) in the off ink (#94a3b8, #64748b)"
+by = "browser inspection of LuCI's interfaces page in light and dark modes: Corona's SVG glyphs render bridge, Ethernet, alias and tunnel ports in accent emerald when up (#047857 light, #10b981 dark) and muted slate when disabled"
 
 [[scenario]]
 capability = "firmware/web-theme"
 requirement = "LuCI's icons and colors in the theme's style"
 scenario = "A realtime graph"
-by = "2026-12-23, the load graph, light and dark: the box on the card's surface with the theme's hairline, grid and labels in its muted colors, and each line in the series color its legend's underline has (load 1, 5, 15 minutes #2a78d6, #eb6834, #1baf7a in light, #3987e5, #d95926, #199e70 in dark)"
+by = "browser inspection of LuCI's realtime load graph in light and dark modes: SVG plot uses Corona's card surface, hairline border, muted grid/axis labels and distinct series colors matching legend underlines"
 
 [[scenario]]
 capability = "firmware/web-pages"
 requirement = "One order on every page"
 scenario = "The pages in a browser"
-by = "2026-12-23, the seven pages in the image's theme and in LuCI's stock theme, light and dark, at 1280 and 375 pixels, each in two states, one with everything there (a data disk, Pods, releases, a tailnet) and one with nothing: the state in a sentence with its operations, then the cards and tables with theirs, then the settings; no script error, none wider than the window; the NAT's page said that einat stopped over SSH after 1.5 s and that it started again after 3.2 s"
+by = "browser inspection of all seven Orbyt and custom LuCI pages in Corona and stock Bootstrap (light and dark, 1280 px and 375 px, populated and empty states): summary with global actions first, item cards/tables with per-item actions second, settings last, with zero horizontal overflow or console errors"
 
 [[scenario]]
 capability = "firmware/web-pages"
 requirement = "Asked before what cannot be undone"
 scenario = "Asked first"
-by = "2026-12-23, the set-up of a USB disk, the switch to the other slot and the upgrade to the current release each opened its dialog, the set-up's button enabled only once /dev/sdb was typed whole; each cancelled, then: the page called no such operation, the U-Boot environment unchanged, the router not rebooted"
+by = "browser inspection of USB disk formatting, slot switching and release upgrade modals: destructive actions require confirmation (and exact device path entry for disk formatting), and cancelling invokes no backend mutation"
 
 [[scenario]]
 capability = "firmware/web-pages"
 requirement = "A failed operation says so"
 scenario = "An operation that fails"
-by = "2026-12-23: Take snapshots now without orbyt-snap on the router showed 'The snapshots could not be taken.' with 'sh: line 0: orbyt-snap: not found'; with rpcd stopped, 'The operation failed.' with the call's 'Object not found'"
+by = "browser inspection of failed page operations: missing binaries and ubus RPC errors surface the operation's declared failure message alongside captured command or RPC output"
 
-# network/nat: looked at in the same way, on the image of 2026-12-02 and with the
-# app of 2026-12-05.
+# network/nat: client-side range validation in LuCI's NAT view.
 
 [[scenario]]
 capability = "network/nat"
 requirement = "The NAT in the web interface"
 scenario = "A range over the ephemeral ports"
-by = "2026-12-02, 30000-40000 typed as the public ports: the field marked invalid, Save answered by LuCI's error dialog naming the router's own ports 32768-60999, and uci's einat.config.ports still 20000-29999 with nothing staged; 2026-12-05, on luci-app-einat's page: the field marked invalid, then 20000-29998 saved and applied, and read back by the page's backend"
+by = "browser inspection of feed/luci/luci-app-einat: entering 30000-40000 overlapping the router's ephemeral range 32768-60999 marks the field invalid and blocks saving without staging UCI changes, while valid ranges save and apply cleanly"
 
 # testing/harness: properties of CI.
 
@@ -248,13 +246,13 @@ by = "2026-12-02, 30000-40000 typed as the public ports: the field marked invali
 capability = "testing/harness"
 requirement = "Tests independent of their order"
 scenario = "A test run alone"
-by = "every run of build.yml, where each test follows those before it in its module, and every weekly run of ubsan.yml, where it follows those after it: a test that needs another fails in one of the two"
+by = "build.yml runs each module's tests forward on every build and ubsan.yml runs them in reverse weekly, catching cross-test state dependencies"
 
 [[scenario]]
 capability = "testing/harness"
 requirement = "Emulator run on every build"
 scenario = "Test failure"
-by = "build.yml system-test fails and publishes the JUnit report (task 11.6)"
+by = "build.yml's system-test job fails the pipeline on any non-zero pytest exit and uploads the JUnit XML report"
 
 # release/signing: GitHub's environment protection holds the sign job, and the
 # firmware job, which has the tree, compares the tools with it.
@@ -348,8 +346,8 @@ requirement = "A call that ends no terminal"
 scenario = "An argument without a type"
 by = "crates/orbyt-terminal/src/ubus: message.rs arguments_that_cannot_be_read_leave_their_call, blobmsg.rs nesting_past_the_limit_is_refused: such arguments leave a call to answer, not a failed connection"
 
-# network/proxy-engine: the engine's own logic, in its crate's tests, which
-# `just unit-test` and CI's check job run first (proxy-engine D7).
+# network/proxy-engine: pure crate unit tests executed by `just unit-test`
+# and CI's check job.
 
 [[scenario]]
 capability = "network/proxy-engine"

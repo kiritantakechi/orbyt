@@ -156,13 +156,14 @@ def serve(root: Path, address: str, port: int = PORT) -> None:
     The TCP socket listens before the UDP one is bound, which the
     sandbox waits for.
     """
-    streams = _StreamServer(
-        (address, port), functools.partial(_StreamHandler, root=root)
-    )
-    datagrams = socketserver.UDPServer(
-        (address, port), functools.partial(_DatagramHandler, root=root)
-    )
-    with streams, datagrams:
+    with (
+        _StreamServer(
+            (address, port), functools.partial(_StreamHandler, root=root)
+        ) as streams,
+        socketserver.UDPServer(
+            (address, port), functools.partial(_DatagramHandler, root=root)
+        ) as datagrams,
+    ):
         threading.Thread(target=streams.serve_forever, daemon=True).start()
         datagrams.serve_forever()
 

@@ -1,14 +1,12 @@
-# bpf-linker (honk-datapath D2): the linker of Rust's eBPF programs.
-# rustc emits such a program as LLVM bitcode; bpf-linker links and optimizes
-# it and generates the BPF object with LLVM, which must read rustc's bitcode.
-# It therefore links rustc's own shared LLVM, which tools/rust installs with it
-# (upstream-rust D4): no second LLVM, and none of another version.
+# bpf-linker: links LLVM bitcode emitted by rustc into BPF ELF objects.
+# Dynamically links the shared libLLVM installed alongside host rustc by
+# tools/rust so bitcode format and codegen come from the exact same LLVM build.
 
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=bpf-linker
 PKG_VERSION:=0.11.0
-PKG_RELEASE:=2
+PKG_RELEASE:=3
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/aya-rs/bpf-linker/tar.gz/refs/tags/v$(PKG_VERSION)?

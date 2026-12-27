@@ -1,5 +1,6 @@
-// luci.orbyt.disk: Services → Data disk: the disk, its use and snapshots, the USB
-// disks; a snapshot, a disk set up or taken in.
+// luci.orbyt.disk: Services → Data disk backend: btrfs capacity, subvolumes,
+// snapshots, and attached USB storage devices; on-demand snapshots, fresh disk
+// formatting, and adoption of an existing data disk.
 'use strict';
 
 import { glob, lsdir, stat, statvfs } from 'fs';
@@ -8,14 +9,13 @@ import { LOG_LINES, answered, detached, guarded, logged, quoted, run } from 'luc
 import { cursor } from 'uci';
 
 const SUBVOLUMES = [ 'containers', 'downloads', 'shares', 'logs', '.snapshots' ];
-// The subvolumes orbyt-snap takes snapshots of.
+// Subvolumes snapshotted by orbyt-snap.
 const SNAPSHOTTED = [ 'containers', 'shares' ];
 const DISK = /^\/dev\/sd[a-z]+$/;
-// The lock orbyt-data holds while it sets a disk up or takes one in.
+// Exclusive lock held by orbyt-data during disk initialization or adoption.
 const DISK_LOCK = '/var/lock/orbyt-data.lock';
 
-// filesystems(): the filesystems block finds, by device: type, label and
-// UUID. block probes every device for one as for all, so it runs once.
+// filesystems(): return detected filesystems keyed by block device path.
 function filesystems() {
 	let found = {};
 
@@ -33,21 +33,22 @@ function filesystems() {
 	return found;
 }
 
-// usb_disks(): the USB disks as orbyt-data lists them, each by its fields:
-// device, size, model, and "data" when it holds a data disk's filesystem.
+// usb_disks(): list attached USB disks reported by orbyt-data disks.
 function usb_disks() {
 	return filter(map(split(run('orbyt-data disks').output, '\n'), (line) => split(line, '\t')),
 		(fields) => match(fields[0], DISK));
 }
 
-// disks(data): the USB disks, each with the filesystems on it and on its
-// partitions; data, the data disk's mounted device, marks its own.
+// disks(data): return USB disks enriched with whole-disk and partition
+// filesystems, marking whichever device matches the mounted data disk.
 function disks(data) {
 	let found = filesystems();
 
 	return map(usb_disks(), (fields) => {
 		let name = substr(fields[0], 5);
-		let devices = [ fields[0], ...map(glob(`/sys/block/${name}/${name}[0-9]*`), (path) => `/dev/${substr(path, rindex(path, '/') + 1)}`) ];
+		let partitions = map(glob(`/sys/block/${name}/${name}[0-9]*`) ?? [],
+			(path) => `/dev/${substr(path, rindex(path, '/') + 1)}`);
+		let devices = [ fields[0], ...partitions ];
 
 		return {
 			device: fields[0],
@@ -60,21 +61,21 @@ function disks(data) {
 	});
 }
 
-// disk_busy(): whether a disk is being set up or taken in.
+// disk_busy(): return whether a disk initialization or adoption is running.
 function disk_busy() {
 	return held(DISK_LOCK);
 }
 
-// off_disk(operation): an operation that sets up or takes in the disk its
-// request names, refused while a data disk is mounted, while the disk is not
-// one of the USB disks, and while another such operation runs. orbyt-data
-// checks all three again.
+// off_disk(operation): guard disk formatting and adoption against an already
+// mounted data disk, non-USB target devices, and concurrent disk operations.
 function off_disk(operation) {
 	return guarded((request) => {
 		if (mounted())
 			return { error: 'mounted' };
 
-		if (!(request.args.device in map(usb_disks(), (fields) => fields[0])))
+		let device = request.args?.device;
+
+		if (type(device) != 'string' || !match(device, DISK) || !(device in map(usb_disks(), (fields) => fields[0])))
 			return { error: 'disk' };
 
 		return disk_busy() ? { error: 'running' } : null;
@@ -99,9 +100,12 @@ export const methods = {
 			if (data) {
 				let use = statvfs(DATA);
 
-				found.size = use.frsize * use.blocks;
-				found.free = use.frsize * use.bfree;
-				found.available = use.frsize * use.bavail;
+				if (use) {
+					found.size = use.frsize * use.blocks;
+					found.free = use.frsize * use.bfree;
+					found.available = use.frsize * use.bavail;
+				}
+
 				found.subvolumes = filter(SUBVOLUMES, (name) => stat(`${DATA}/${name}`)?.type == 'directory');
 
 				for (let of in SNAPSHOTTED)
@@ -119,11 +123,11 @@ export const methods = {
 	disk_init: off_disk({
 		args: { device: '', confirm: '' },
 		call: function(request) {
-			let disk = request.args.device, typed = request.args.confirm;
+			let disk = request.args?.device, typed = request.args?.confirm;
 
-			// The name typed again, as orbyt-data init asks for it (web-pages
-			// D7); orbyt-data checks it once more.
-			if (typed !== disk)
+			// Require exact device path confirmation before formatting;
+			// orbyt-data init verifies the confirmation a second time on stdin.
+			if (type(typed) != 'string' || typed !== disk)
 				return { error: 'confirm' };
 
 			return detached(`printf '%s\\n' ${quoted(typed)} | orbyt-data init ${quoted(disk)}`, 'orbyt-data');
@@ -132,6 +136,6 @@ export const methods = {
 
 	disk_adopt: off_disk({
 		args: { device: '' },
-		call: (request) => detached(`orbyt-data adopt ${quoted(request.args.device)}`, 'orbyt-data')
+		call: (request) => detached(`orbyt-data adopt ${quoted(request.args?.device)}`, 'orbyt-data')
 	})
 };

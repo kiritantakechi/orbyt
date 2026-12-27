@@ -9,6 +9,7 @@ set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
 
+[ "$#" -eq 0 ] || usage
 require_linux
 [ -n "${GITHUB_ACTIONS:-}" ] || die "runner-prepare changes the host; it only runs in GitHub Actions"
 [ -n "${ORBYT_WORKDIR:-}" ] || die "ORBYT_WORKDIR is not set"

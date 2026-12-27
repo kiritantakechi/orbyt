@@ -1,53 +1,49 @@
-# A/B sysupgrade (r4s-ab-rollback D6): the upgrade steps that the
-# target's platform.sh hands to the slots by name (firmware-hygiene D1), as
-# upstream's legacy_sdcard_* and emmc_* are handed theirs. Every name here is
-# orbyt_ab_'s own, so the order sysupgrade reads /lib/upgrade/*.sh in does not
-# matter. An upgrade writes only the slot that is not running, then makes it the
-# trial slot.
+# A/B sysupgrade implementation invoked by target platform.sh. Writes only the
+# inactive slot, clears the start of its F2FS overlay region, copies the
+# configuration backup onto the target boot partition, and marks the target slot
+# for trial boot once every write has completed and synced.
+# shellcheck shell=sh
 
 # shellcheck source=feed/utils/orbyt-ab/files/lib/functions/orbyt-ab.sh
 . /lib/functions/orbyt-ab.sh
 
-# The second stage runs from a RAM root; take the U-Boot environment tools along.
+# Include U-Boot environment tools in sysupgrade's stage-2 RAM root.
 RAMFS_COPY_BIN="${RAMFS_COPY_BIN:-} /usr/sbin/fw_printenv /usr/sbin/fw_setenv"
 
-# orbyt_ab_members <image>: print the files of an upgrade image's tar, sorted, as
-# the archive names them: <dir>/<member>.
+# orbyt_ab_members <image>: list non-directory archive members sorted in C locale.
 orbyt_ab_members() {
-	get_image "$1" | tar -tf - 2>/dev/null | grep -v '/$' | sort
+	get_image "$1" | tar -tf - 2>/dev/null | grep -v '/$' | LC_ALL=C sort
 }
 
-# orbyt_ab_dir <image>: print the directory an upgrade image's members sit in
-# (sysupgrade-<board>), when they are exactly CONTROL, kernel and root of one
-# directory; the check and the write read the same names.
+# orbyt_ab_dir <image>: print the single top-level directory (sysupgrade-<board>)
+# when the archive contains exactly CONTROL, kernel, and root beneath it.
 orbyt_ab_dir() {
 	orbyt_listed=$(orbyt_ab_members "$1")
 	orbyt_dir=${orbyt_listed%%/*}
 	[ -n "${orbyt_dir}" ] &&
 		[ "${orbyt_listed}" = "$(printf '%s/CONTROL\n%s/kernel\n%s/root' "${orbyt_dir}" "${orbyt_dir}" "${orbyt_dir}")" ] &&
-		echo "${orbyt_dir}"
+		printf '%s\n' "${orbyt_dir}"
 }
 
-# orbyt_ab_member <image> <dir> <name>: write one member of an upgrade image to
-# stdout; fails when the image cannot be read to the member's end.
+# orbyt_ab_member <image> <dir> <name>: stream one member of an upgrade archive.
 orbyt_ab_member() {
 	get_image "$1" | tar -xOf - "$2/$3"
 }
 
-# orbyt_ab_write <image> <dir> <name> <device>: write one member of an upgrade
-# image to a device. pipefail: a member that cannot be read fails the write as a
-# device that cannot be written does.
+# orbyt_ab_write <image> <dir> <name> <device>: write an archive member to
+# <device> and fsync, failing if either extraction or dd fails.
 orbyt_ab_write() {
 	(
-		# shellcheck disable=SC3040 # POSIX.1-2024; busybox ash has it
+		# shellcheck disable=SC3040 # POSIX.1-2024; supported by busybox ash
 		set -o pipefail
 		orbyt_ab_member "$1" "$2" "$3" | dd of="$4" bs=1M conv=fsync
 	)
 }
 
-# orbyt_ab_put_config <boot device>: put the configuration backup on the new
-# slot's boot partition, where its preinit (79_move_config) picks it up.
+# orbyt_ab_put_config <boot device>: copy the configuration archive onto the
+# target slot's boot partition for preinit (79_move_config) to restore.
 orbyt_ab_put_config() {
+	mkdir -p /mnt || return 1
 	mount -o rw,noatime "/dev/$1" /mnt || return 1
 	# shellcheck disable=SC2154 # set by sysupgrade
 	cp -af "${UPGRADE_BACKUP}" "/mnt/${BACKUP_FILE}" && sync
@@ -56,30 +52,29 @@ orbyt_ab_put_config() {
 	return "${orbyt_copied}"
 }
 
-# orbyt_ab_erofs_size <device>: print the size of the EROFS image the device starts
-# with: blocks (superblock offset 36) shifted by blkszbits (offset 12). Fails
-# when the device does not start with one, by the superblock's magic (offset 0,
-# 0xE0F5E1E2), as when it cannot be read: a size of nothing would put the overlay
-# at the device's start.
+# orbyt_ab_erofs_size <device>: read the byte size of the EROFS image at the
+# start of <device> (blocks at superblock offset 36 shifted by blkszbits at
+# offset 12), verifying EROFS magic 0xE0F5E1E2 (3774210530) and valid block-size
+# exponent bounds (9..16).
 orbyt_ab_erofs_size() {
-	orbyt_magic=$(dd if="$1" bs=4 skip=256 count=1 2>/dev/null | hexdump -e '1/4 "%u"')
+	orbyt_magic=$(dd if="$1" bs=4 skip=256 count=1 2>/dev/null | hexdump -v -e '1/4 "%u"')
 	[ "${orbyt_magic}" = 3774210530 ] || return 1
-	orbyt_bits=$(dd if="$1" bs=1 skip=1036 count=1 2>/dev/null | hexdump -e '1/1 "%u"')
-	orbyt_blocks=$(dd if="$1" bs=4 skip=265 count=1 2>/dev/null | hexdump -e '1/4 "%u"')
+	orbyt_bits=$(dd if="$1" bs=1 skip=1036 count=1 2>/dev/null | hexdump -v -e '1/1 "%u"')
+	orbyt_blocks=$(dd if="$1" bs=4 skip=265 count=1 2>/dev/null | hexdump -v -e '1/4 "%u"')
+	case "${orbyt_bits}:${orbyt_blocks}" in
+		*[!0-9:]* | *: | :*) return 1 ;;
+		*) ;;
+	esac
+	[ "${orbyt_bits}" -ge 9 ] && [ "${orbyt_bits}" -le 16 ] || return 1
 	orbyt_size=$((orbyt_blocks << orbyt_bits))
 	[ "${orbyt_size}" -gt 0 ] || return 1
-	echo "${orbyt_size}"
+	printf '%s\n' "${orbyt_size}"
 }
 
-# orbyt_ab_check_image <image>: accept only a single-slot upgrade image, a tar of
-# CONTROL, kernel (the boot partition) and root (EROFS), on a system running A/B
-# that can write the U-Boot environment where its bootloader reads it, which one
-# whose bootloader names no environment cannot (trial-boot-resilience D3); and
-# not while the running slot is on trial (trial-guards D3). An image whose
-# signature the system requires (REQUIRE_IMAGE_SIGNATURE) and does not find valid
-# is broken, 74, which sysupgrade -F and the web interface's forced upgrade do
-# not write: fwtool_check_signature's own failure only makes it invalid, which
-# they do.
+# orbyt_ab_check_image <image>: validate signature (returning exit code 74 so
+# sysupgrade -F refuses unsigned images when REQUIRE_IMAGE_SIGNATURE is set),
+# single-slot archive structure, active A/B boot state, accessible U-Boot
+# environment, and confirmed (non-trial) running slot.
 orbyt_ab_check_image() {
 	if ! fwtool_check_signature "$1"; then
 		echo "The image carries no valid signature of a key this system trusts"
@@ -98,24 +93,21 @@ orbyt_ab_check_image() {
 		echo "The bootloader names no U-Boot environment; flash the factory image instead"
 		return 1
 	fi
-	# While the running slot is on trial, the other slot is the one a rollback
-	# returns to (trial-guards D3). A trial slot that did not load, which U-Boot
-	# fell back from within the power cycle, is not the running slot.
+	# Refuse upgrades while the running slot is on trial so the rollback slot
+	# cannot be overwritten. U-Boot treats any boot_slot other than 'b' as 'a'.
 	orbyt_running=$(orbyt_ab_slot)
-	# A variable that is not set is no trial.
 	orbyt_trial=$(fw_printenv -n upgrade_available 2>/dev/null) || orbyt_trial=0
 	orbyt_boot_slot=$(fw_printenv -n boot_slot 2>/dev/null) || orbyt_boot_slot=
+	[ "${orbyt_boot_slot}" = b ] || orbyt_boot_slot=a
 	if [ "${orbyt_trial}" = 1 ] && [ "${orbyt_boot_slot}" = "${orbyt_running}" ]; then
 		echo "Slot ${orbyt_running} is on trial: the other slot is the one a rollback returns to until the health check confirms ${orbyt_running}"
 		return 1
 	fi
 }
 
-# orbyt_ab_do_upgrade <image>: write the inactive slot, give it a fresh overlay
-# and the configuration backup (sysupgrade's UPGRADE_BACKUP), and only once all
-# of it is written, make it the slot U-Boot tries next, as a trial. Until then
-# U-Boot tries the running slot. Stage 2 reboots whatever this returns: after a
-# failure, into the running slot (device-integrity D2).
+# orbyt_ab_do_upgrade <image>: flash the inactive slot, zero the start of its
+# overlay area, stage UPGRADE_BACKUP on its boot partition, and switch boot_slot
+# to the newly written slot in trial mode.
 orbyt_ab_do_upgrade() {
 	orbyt_dir=$(orbyt_ab_dir "$1") || {
 		echo "Not a single-slot upgrade image"
@@ -138,8 +130,8 @@ EOF
 		return 1
 	fi
 
-	# The environment may name the slot about to be written: U-Boot saves nothing
-	# when it falls back from one that does not load (failure-paths D1).
+	# Pin the running slot as confirmed before writing in case U-Boot booted via
+	# same-cycle fallback from a broken slot still named in boot_slot.
 	if ! orbyt_ab_setenv boot_slot "${orbyt_running}" upgrade_available 0 bootcount 0; then
 		echo "Making slot ${orbyt_running} the boot slot failed; slot ${orbyt_target} is not written"
 		return 1
@@ -152,10 +144,7 @@ EOF
 		return 1
 	fi
 
-	# fstools keeps the overlay after EROFS, rounded up to 64 KiB. Clearing the
-	# start of the old one makes the new system format a fresh overlay. The size
-	# is read back from the slot: where that is not the image just written,
-	# nothing says where its overlay starts, and nothing is cleared.
+	# fstools places the F2FS overlay at the first 64 KiB boundary past EROFS.
 	if ! orbyt_size=$(orbyt_ab_erofs_size "/dev/${orbyt_root_dev}"); then
 		echo "Slot ${orbyt_target} does not start with the EROFS image written to it; slot ${orbyt_running} stays"
 		return 1
@@ -166,8 +155,6 @@ EOF
 		return 1
 	fi
 
-	# The configuration before the switch: a power cut in between must not boot
-	# the new slot without it.
 	if [ -n "${UPGRADE_BACKUP:-}" ] && ! orbyt_ab_put_config "${orbyt_boot_dev}"; then
 		echo "Copying the configuration to slot ${orbyt_target} failed; slot ${orbyt_running} stays"
 		return 1

@@ -1,8 +1,9 @@
-//! Files written whole or not at all, readable by root alone: a temporary
-//! file beside the target, renamed over it. Writes do not wait for one
-//! another, as cron's update and a service's render may come together
-//! (failure-paths D7): each has a temporary file of its own, and the one
-//! renamed last stands.
+//! Atomic root-only (`0o600` in `0o700`) file replacement via sibling temporary
+//! files and `rename(2)`.
+//!
+//! Concurrent writers (`cron` updates and service reloads) allocate distinct
+//! PID-and-counter temporary filenames without holding a file lock across the
+//! backend's configuration check, so neither deadlocks on `procd`'s service lock.
 
 use std::{
     fs::{self, DirBuilder, OpenOptions},
@@ -13,27 +14,23 @@ use std::{
     sync::atomic::{AtomicU32, Ordering},
 };
 
-/// Writes `contents` to `path` unless it holds them already, and says
-/// whether it wrote. The directory is made, root's alone, when it is
-/// missing.
+/// Atomically writes `contents` to `path` (`0o600`) if the existing file
+/// differs or is absent, creating parent directories (`0o700`) as needed.
 ///
 /// # Errors
 ///
-/// When the directory or the file cannot be written.
+/// Returns an [`io::Error`] if directory creation, file writing, `fsync`, or
+/// rename fails.
 pub(crate) fn write_if_changed(path: &Path, contents: &[u8]) -> io::Result<bool> {
     write_checked(path, contents, |_| Ok(()))
 }
 
-/// Writes `contents` to `path` as [`write_if_changed`] does, once `check`
-/// has passed the new file, in its temporary place beside `path`.
-///
-/// No lock is held meanwhile: a check that runs the backend's init script
-/// waits for procd's lock on the service, which a reload holds while it
-/// renders.
+/// Atomically writes `contents` to `path` like [`write_if_changed`], validating
+/// the staged temporary file with `check` prior to `rename(2)`.
 ///
 /// # Errors
 ///
-/// When the directory or the file cannot be written, or `check` fails.
+/// Returns an [`io::Error`] if writing fails or `check` rejects the staged file.
 pub(crate) fn write_checked(
     path: &Path,
     contents: &[u8],
@@ -63,6 +60,7 @@ pub(crate) fn write_checked(
         .open(&temporary.0)?;
     file.write_all(contents)?;
     file.sync_all()?;
+    drop(file);
     check(&temporary.0)?;
     fs::rename(&temporary.0, path)?;
     Ok(true)

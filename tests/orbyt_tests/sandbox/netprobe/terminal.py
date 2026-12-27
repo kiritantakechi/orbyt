@@ -15,24 +15,19 @@ from typing import TYPE_CHECKING
 from orbyt_tests.sandbox.netprobe import TIMEOUT, Seen
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Sequence
+    from collections.abc import Iterator, Mapping, Sequence
 
     from orbyt_tests.model.data import JSONObject
 
-# The web interface's terminal (rust-daemons D3): its daemon's object,
-# each terminal's below it, reached through the web server's ubus
-# endpoint as the page reaches them.
+# ubus object of the web terminal daemon and uhttpd JSON-RPC/SSE path.
 TERMINAL_OBJECT = "orbyt.terminal"
 UBUS_PATH = "/ubus"
-# The session a call to that endpoint names before it has logged in:
-# rpcd's null session, which may only log in.
+# Unauthenticated rpcd session token allowed only for session.login.
 NULL_SESSION = "0" * 32
 TERMINAL_SIZE = frozendict({"rows": 24, "cols": 80})
-# Output drawn between two acknowledgements, as the page draws it.
+# Byte threshold between flow-control acknowledgements, matching the UI.
 TERMINAL_ACK = 64 * 1024
-# How long a call through the web interface may take: LuCI's own limit
-# (L.env.rpctimeout). An emulated uhttpd that streams a terminal's
-# output answers one in seconds.
+# Per-call JSON-RPC timeout matching LuCI's L.env.rpctimeout.
 CALL_TIMEOUT = 20.0
 TERMINAL_TIMEOUT = 60.0
 EVENT_STREAM = "text/event-stream"
@@ -40,19 +35,19 @@ EVENT_STREAM = "text/event-stream"
 
 @dataclass(frozen=True, slots=True)
 class WebInterface:
-    """The web interface at ``host``'s ``port``, in ``session``."""
+    """Router web UI client for ``host``, ``port``, and ``session``."""
 
     host: str
     port: int
     session: str = NULL_SESSION
 
     def call(
-        self, path: str, method: str, arguments: dict[str, object]
+        self, path: str, method: str, arguments: Mapping[str, object]
     ) -> tuple[int, JSONObject]:
-        """Call ``path``'s ``method`` through the web server's endpoint.
+        """Call ubus ``path`` ``method`` via uhttpd's JSON-RPC endpoint.
 
-        Return ubus's status and the reply's data; a call the session
-        may not make returns the endpoint's error code.
+        Return the ubus status code and reply payload, or the JSON-RPC
+        error code when access is denied.
         """
         request = {
             "jsonrpc": "2.0",
@@ -81,25 +76,31 @@ class WebInterface:
     def follow(
         self, terminal_id: str
     ) -> tuple[http.client.HTTPConnection, http.client.HTTPResponse]:
-        """Subscribe to a terminal as the page does, by a header."""
+        """Open a server-sent events subscription to ``terminal_id``."""
         connection = http.client.HTTPConnection(self.host, self.port, timeout=TIMEOUT)
-        connection.request(
-            "GET",
-            f"{UBUS_PATH}/subscribe/{TERMINAL_OBJECT}.{terminal_id}",
-            headers={"Authorization": f"Bearer {self.session}"},
-        )
-        return connection, connection.getresponse()
+        try:
+            connection.request(
+                "GET",
+                f"{UBUS_PATH}/subscribe/{TERMINAL_OBJECT}.{terminal_id}",
+                headers={"Authorization": f"Bearer {self.session}"},
+            )
+            response = connection.getresponse()
+        except BaseException:
+            connection.close()
+            raise
+        return connection, response
 
 
+# Mutable: buffers output and tracks stream ack offsets in place.
 @dataclass(slots=True)
 class Typist:
-    """Types into a terminal as its output shows, as at the page.
+    """Interactive terminal driver matching the LuCI terminal view.
 
-    Each line of ``script`` goes, with a carriage return, once the
-    text before it has shown in what the terminal printed since the
-    line before. Output is acknowledged as the page acknowledges it,
-    without waiting for the call, on ``acks``; with ``hold``, nothing
-    is once every line has gone, until the daemon's next ping.
+    Sends each line of ``script`` (terminated by CR) once its trigger
+    substring appears in output received after the previous line. Sends
+    asynchronous flow-control acknowledgements on ``acks``; when
+    ``hold`` is enabled, suppresses acknowledgements after the final
+    script line until the daemon's next keepalive ping.
     """
 
     web: WebInterface
@@ -108,13 +109,13 @@ class Typist:
     hold: bool
     acks: ThreadPoolExecutor
     printed: bytes = b""
-    since: int = 0  # where in ``printed`` the line last typed left it
+    since: int = 0
     end: int = 0
     acked: int = 0
     holding: bool = False
 
     def output(self, data: bytes, end: int) -> None:
-        """Take output that ends at ``end``, and answer it."""
+        """Append output up to ``end`` and send triggered input."""
         self.printed += data
         self.end = end
         while self.script and self.script[0][0].encode() in self.printed[self.since :]:
@@ -128,18 +129,17 @@ class Typist:
             self.acknowledge()
 
     def acknowledge(self) -> None:
-        """Acknowledge all output so far, as the page does."""
+        """Submit an asynchronous acknowledgement up to ``self.end``."""
         self.acked = self.end
-        arguments: dict[str, object] = {"id": self.terminal_id, "end": self.end}
+        arguments = frozendict({"id": self.terminal_id, "end": self.end})
         self.acks.submit(self.web.call, TERMINAL_OBJECT, "ack", arguments)
 
     def ping(self, end: int) -> Seen:
-        """Answer the daemon's ping, which says where the output is.
+        """Acknowledge a keepalive ping advertising stream ``end``.
 
-        The page acknowledges all output up to ``end``, what was lost
-        on the way included; a typist that held its acknowledgements
-        releases them, and says how much output came while it held
-        them.
+        Acknowledges all output up to ``end`` and releases any active
+        flow-control hold, returning how many bytes accumulated while
+        held.
         """
         self.end = end
         held = self.end - self.acked

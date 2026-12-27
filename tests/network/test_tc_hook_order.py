@@ -54,9 +54,9 @@ FALLBACK = (EINAT, BACKEND.wan, QOSIFY_CLSACT)
 SETTLE = 60
 # The rate the WAN's ingress is shaped at, which no traffic here nears.
 DOWN_RATE = 100_000_000
-# The ICMP test's pings: so many in so short a time that their replies
-# stand out from the WAN's background traffic, a few packets a second,
-# which a quiet window as long shows (test-fidelity D4).
+# Burst size and interval for the ICMP ingress test: dense enough that
+# echo replies stand out clearly above low-rate WAN background traffic
+# measured over an equal quiet window.
 PINGS = 200
 PING_INTERVAL = 0.01
 # The router's own fetches from the direct target, and the packets each
@@ -173,6 +173,8 @@ def test_icmp_reply_reaches_qosify_and_the_host(proxy: Online) -> None:
     router.run("sysctl -qw kernel.bpf_stats_enabled=1")
     try:
         before = _qosify_runs(router, "ingress")
+        # Measure baseline WAN background classifier runs over a quiet
+        # window matching the upcoming ping burst duration.
         time.sleep(PINGS * PING_INTERVAL)
         quiet = _qosify_runs(router, "ingress") - before
         assert quiet < PINGS // 4, f"{quiet} runs without pings: too busy a WAN to tell"

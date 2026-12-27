@@ -1,14 +1,13 @@
-"""ucode: the device's ucode compiles as the router compiles it.
+"""ucode: compile device ucode with the pinned OpenWrt ucode compiler.
 
-The device's ucode is the feed's programs and modules, the rpcd plugins,
-the theme's templates and config-push's device side. Each is compiled
-with the ucode of OpenWrt's pin (nix/ucode.nix, static-checks D3): a
-problem is a syntax error, or an import of a name that a module of the
-repository does not export, and names the file and the line.
+Covers feed programs and modules, rpcd plugins, theme templates and
+config-push's device modules, compiled with the ucode version pinned in
+``nix/ucode.nix``. Reports syntax errors and imports of names that a
+repository module does not export, naming the file and line.
 
-The router's native modules (``fs``, ``uci``, ``ubus`` and the like)
-are not on the host: stand-ins take their place, each exporting what
-the programs import of it.
+Stand-in modules replace router-native modules (``fs``, ``uci``,
+``ubus`` and similar) on the host, exporting the names device code
+imports from them.
 """
 
 import re

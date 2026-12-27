@@ -1,97 +1,100 @@
 # Release flow
 
-How a release gets from upstream to the router (r4s-release-pipeline, board-model). Nothing in it needs a real board: the emulator drills every board's upgrade before it is published, and the router only syncs and installs what passed.
+Every release progresses from pinned upstream commits to router installation without requiring physical hardware in the loop: QEMU drills every board's upgrade from the latest stable release before publication, and routers sync and install only verified, signed releases.
 
 ```
-Monday: bump.yml ── upstream moved ──> pushes bump/<date> (its build runs), opens its PR (its check runs)
+Monday: bump.yml ── upstream moved ──> pushes bump/<date> (starts build.yml) and opens PR (starts check.yml)
   build: host -> firmware (per board) -> system-test (per board and suite)
-         -> sign            (every board's build, with main's code; waits for the maintainer's approval)
-         -> drill           (per board: the latest stable release upgraded to this candidate)
-         -> upgrade-drill   (the check: the system tests and every board's drill passed)
-         -> publish         (a pre-release: the candidate, with every board's assets, attested)
-  the PR merges once check and upgrade-drill passed
-main: the same pipeline -> sign (approval) -> upgrade-drill -> publish (the stable release)
-router: orbyt-sync (daily, through the proxy) -> /mnt/data/repo/current -> apk, orbyt-update
+         -> sign            (all boards, running main's code after maintainer approval)
+         -> drill           (per board: latest stable release upgraded to signed candidate)
+         -> upgrade-drill   (required gate: all system tests and signed drills passed)
+         -> publish         (attested pre-release candidate carrying all boards' assets)
+  PR merges once check and upgrade-drill pass
+main: identical pipeline -> sign (approval) -> drill -> upgrade-drill -> publish (immutable stable release)
+router: orbyt-sync (daily via proxy) -> /mnt/data/repo/current -> apk, orbyt-update
 ```
 
-The repository, its pipeline and its releases are all on GitHub (github.com/kiritantakechi/orbyt).
+Source code, CI pipelines, and releases are hosted at [github.com/kiritantakechi/orbyt](https://github.com/kiritantakechi/orbyt).
 
-## Step by step
+## Pipeline stages
 
-1. **The bump.** Every Monday at 03:23 UTC `.github/workflows/bump.yml` compares the heads of the sources in `upstream.lock` with it (`scripts/upstream-bump.sh`). When one moved, it pushes the new lock to `bump/<date>` and opens a pull request that names the old and new commit of each and lists the commits in between, both with the maintainer's token `BUMP_PUSH_TOKEN` (setting it up, below), which only that step gets: the push starts the branch's `build`, and the pull request its `check`. A workflow's own token would start neither, and a run started by hand (`gh workflow run`) counts for no pull request: only the checks of runs started by a push or by the pull request itself do. Without the secret the bump pushes nothing and fails, naming it. A branch of the day that exists already stays as it is, as it may carry the maintainer's commits; a second run that day only opens the pull request it lacks. When GitHub refuses the pull request, the run fails and says so; the branch's build runs regardless. Below the pull request's text, and in the run's summary every week, `just pin-audit` lists the pins the lock does not hold against upstream's (`docs/upstream-lock.md`).
+1. **Weekly upstream bump.** Every Monday at 03:23 UTC, `.github/workflows/bump.yml` runs `scripts/upstream-bump.sh` to compare `upstream.lock` against upstream default branches. When updates exist, it pushes `bump/<date>` and opens a pull request summarizing the SHA range and commit log for each repository, authenticating only the push/PR step with `BUMP_PUSH_TOKEN` so GitHub triggers `build.yml` on the branch push and `check.yml` on the pull request (`GITHUB_TOKEN` pushes do not trigger workflows). If `bump/<date>` already exists, re-running preserves any maintainer commits on the branch and opens only a missing pull request. Every run also executes `just pin-audit` ([upstream-lock.md](upstream-lock.md)), writing the dependency report to the workflow summary and appending it to bump pull requests.
 
-   Every commit pushed to the branch, the maintainer's fixes among them, starts the branch's build anew, and that run decides the pull request. The pull request's own run builds nothing (it cannot sign) and reports its drill job as `upgrade-drill of the branch`, so the required `upgrade-drill` waits for the branch's run. A commit that changes only documents no test reads starts no build, and leaves the pull request waiting on it: record a run in `docs/ci.md` on main after the merge.
-2. **The build.** `build.yml` builds the ci profile, the release build, of every board under `boards/`, and tests each board's build in the emulator with keys made for the run. A patch that no longer applies fails the host stage's `toolchain` job and names the patch; a patch whose change upstream has made, so that it applies in reverse, is named as such, to be dropped rather than refreshed.
-3. **The signing approval.** `sign` waits for the maintainer: GitHub asks for a review of the `release-signing` deployment in the run's page (Review deployments, then Approve and deploy). Before approving, check that the run is of the branch and commit you expect (the run's page names both), read what that commit changes against main (for a bump, `upstream.lock` and any patch refreshed), and that the system tests passed. `sign` then checks out main's code, whichever branch it signs, and runs the pinned signing tools (`nix run .#sign-tools`) on every board's unsigned artifacts and nothing else, all in this one approval; the keys exist only in that environment, and no branch's scripts, flake or actions run with them. Each artifact is signed as the board it is named after, whose manifest must say so; every file the manifest lists must match it, and only those files are passed on. Each board's package indexes and its upgrade image get signatures of their own, and an upgrade image without the metadata a router asks for stops the signing. The factory image gets none, as nothing on a router would read it: the signed manifest vouches for it, and the attestation below lets you check it before you write it (`docs/install.md`). Every manifest is signed as a release: its channel, `stable` on main and `candidate` elsewhere, and its sequence, the run's number, which grows with every run of `build.yml`. A newer run of the branch cancels one that still waits for its approval, so there is one deployment to approve per branch.
-4. **The upgrade drill.** For each board, `drill` boots the board's latest stable release in the emulator (this build itself before the first one), pushes a test configuration with `config-push`, as a router in use has it, syncs the signed candidate with `orbyt-sync --candidate`, upgrades with `orbyt-update` and waits for the health check to confirm the new slot. The configuration must still be there. Then the router is reset to factory, set up again and given the same configuration, and must end as the upgrade did: the same uci options, enabled and running services, listening ports and accounts, apart from the values a first boot generates (`GENERATED` in `tests/orbyt_tests/services/drill.py`). A kept configuration therefore never drifts from what a fresh install of the candidate makes of it. A candidate that is never confirmed is rolled back by U-Boot, and that board's drill fails. The check `upgrade-drill` passes only when the system tests and every board's drill passed. Every run drills its unsigned build too, in the `drill` suite of its system tests, signed with keys the tests make for the run, which the base trusts for the drill: a pull request, which never signs, is held to the same upgrade. A bump's pull request builds nothing, and its check is its branch's run's.
-5. **The candidate.** `publish`, with main's code too, makes the drilled candidate a pre-release, as its manifests were signed: routers on the candidate channel get it, the others do not, however the Release is marked later. A release carries each board's set: the factory and upgrade images, whose names carry the board's OpenWrt device (`friendlyarm_nanopi-r4s`, `friendlyarm_nanopi-r6s`), and the package repository, the manifest and its signature named after it (`<device>-repo.tar`, `<device>-manifest.json`, `<device>-manifest.json.sig`). One `SHA256SUMS` covers every asset. Boards built from different sources, or from different commits of this repository, are never published together, and the notes name the lock the builds were made from, read from the commit built. Nor are boards signed as different releases, or a channel from a branch that does not publish it: main publishes stable releases alone. A release is tagged on the commit that was built, and only while that commit is current for its branch: the branch holds it, or has moved past it by commits that change only files `build.yml` does not run for, as documentation commits do, which start no run of their own (`scripts/lib/runs.sh` holds `build.yml`'s `paths` for the scripts). A run its branch has moved past by a change the build reads, a re-run among them, publishes nothing: the newer run does.
+   Pushes to `bump/<date>` run the full signing-capable `build.yml` pipeline on the branch. The pull_request-triggered `build.yml` run cannot access signing secrets, so it skips building and delegates status via `upgrade-drill of the branch` while branch protection awaits the branch run's `upgrade-drill` check.
+2. **Build and unsigned emulation tests.** `build.yml` builds the `ci` profile for every board in `boards/` and runs all system-test suites in QEMU using ephemeral per-run test keys. Any patch conflict fails `toolchain` immediately, naming the conflicting patch (and noting explicitly when a patch applies in reverse because upstream already merged the fix).
+3. **Maintainer signing approval.** The `sign` job pauses on the protected `release-signing` GitHub environment for manual maintainer review. After verifying the target branch, commit diff, and green system-test results, approval runs `main`'s checkout of the pinned signing tools (`nix run .#sign-tools`) against the downloaded unsigned build artifacts—never executing scripts, Nix expressions, or actions from an unmerged branch with signing keys. For each board, `release-sign.sh` verifies every file digest against `manifest.json`, confirms upgrade-image device metadata, signs `apk` package indexes and the single-slot upgrade image, passes the factory image unchanged under the manifest's digest, and signs `manifest.json` with the release channel (`stable` on `main`, `candidate` on `bump/*`) and monotonic workflow run sequence number.
+4. **Signed upgrade drill.** For each board, `drill` boots the factory image of the latest published stable release in QEMU (falling back to the current build before a board's first stable release), applies a realistic router configuration via `config-push`, syncs the signed candidate with `orbyt-sync --candidate`, upgrades the inactive slot via `orbyt-update`, and verifies health-check slot confirmation and full configuration preservation. It then performs a factory reset, re-applies the same `config-push` configuration cleanly, and asserts state equivalence across UCI options, enabled/running services, listening ports, and system accounts (excluding first-boot generated identifiers listed in `GENERATED` in `tests/orbyt_tests/services/drill.py`). Pull requests also run this drill in `system-test` using ephemeral run keys so every code change is tested against real slot upgrades before merge.
+5. **Provenance attestation and candidate publication.** Running `main`'s tooling, `publish` stages all boards' signed artifacts and `SHA256SUMS` (`just release-assemble`), attests SLSA build provenance for every asset in `SHA256SUMS` via `actions/attest` (signed through Sigstore), and invokes `just release-publish`. Publication aborts if boards come from mismatched commits, locks, or signing sequences, if channel and branch disagree, if any asset diverges from `SHA256SUMS`, or if the branch has advanced past the built commit on any build-triggering path (`scripts/lib/runs.sh`). Published Releases are immutable, tagged `r<date>-<openwrt-sha>-<sequence>` on the built commit, and marked as pre-releases on `bump/*`.
+6. **Merge gate.** Branch rules on `main` require `check` and `upgrade-drill` to pass before merging.
+7. **Stable release.** Merging into `main` triggers the pipeline on `main`; following maintainer signing approval and passing signed upgrade drills, `publish` creates the immutable latest stable Release.
+8. **Device synchronization.** At 04:43 local router time each day, `orbyt-sync` downloads and verifies the board's latest stable release onto `/mnt/data/repo` (routed through the transparent proxy when enabled), staging it for offline `apk` installs and on-demand `orbyt-update` slot upgrades.
 
-   Before the Release exists, the job attests the build provenance of every asset `SHA256SUMS` lists (`actions/attest`: SLSA provenance, signed through Sigstore, kept by GitHub): which workflow run of this repository, at which commit of main's code, made it. `just release-publish` then publishes exactly those assets and `SHA256SUMS`, and nothing if one of them changed since or another one joined them. A published Release is immutable: its assets and tag never change, and GitHub attests the Release itself. A newer run lets a publish that has begun finish. One that failed midway is run again (Re-run failed jobs): it makes the same tag, removes the draft the first try left, and has nothing to do when the Release is there already.
-6. **The merge.** main's rules let the pull request merge only after `check` and `upgrade-drill` passed.
-7. **The stable release.** The push to main runs the pipeline again: another approval, another drill, and `publish` makes it the latest stable release, tagged `r<date>-<openwrt commit>-<sequence>`, the date being that of the commit built. Its notes name the upstream commits, the patch queue's hash and the kernel.
-8. **The router.** At 04:43 every day, in the router's time zone, `orbyt-sync` fetches its board's set of the newest stable release into the data disk, through the proxy, whose rules route the router's own traffic as they do the LAN's; `orbyt-update` upgrades to it when you choose.
+## Verifying a release externally
 
-## Verifying a release
-
-Anyone can check where an asset came from with `gh` (the quality shell's, `nix develop`), without the router's keys:
+Verify any downloaded release asset's SLSA build provenance and immutable Release membership with `gh` (`nix develop .#quality`) without needing the router's public keys:
 
 ```sh
 gh attestation verify orbyt-rockchip-armv8-friendlyarm_nanopi-r4s-erofs-sysupgrade.tar.gz \
-    --repo kiritantakechi/orbyt --signer-workflow kiritantakechi/orbyt/.github/workflows/build.yml
+  --repo kiritantakechi/orbyt --signer-workflow kiritantakechi/orbyt/.github/workflows/build.yml
 gh release verify r20261220-0123456-300 --repo kiritantakechi/orbyt
 gh release verify-asset r20261220-0123456-300 friendlyarm_nanopi-r4s-repo.tar --repo kiritantakechi/orbyt
 ```
 
-The first checks the asset's build provenance: it was made by `build.yml` of this repository, and the attestation names the run and the commit. The others check the Release's own attestation, which GitHub makes for an immutable release, and that a downloaded file is one of its assets.
+`gh attestation verify` confirms that `.github/workflows/build.yml` in `kiritantakechi/orbyt` produced the file; `gh release verify` and `gh release verify-asset` verify GitHub's immutable release attestation and asset digest.
 
-## On the router
+## Router-side sync and upgrades
 
-The router's first release is a flash of the stable release's factory image (`docs/install.md`). It trusts the release keys only: the image's `/etc/apk/keys` and `/etc/usign/keys` hold nothing else (`orbyt-keyring`).
+Production images trust exclusively the project's release public keys installed in `/etc/apk/keys` and `/etc/usign/keys` (`feed/utils/orbyt-keyring`).
 
 ```sh
-orbyt-sync                   # fetch the newest stable release; prints "<tag> is current"
-apk add kmod-dummy         # packages and kmods come from the local repository
-orbyt-update                 # upgrade to the current release (the other slot, on trial)
-orbyt-update -n              # the same, starting from the image's own settings
-orbyt-update -T              # only check the current release's upgrade image
+orbyt-sync                   # sync newest stable release; prints "<tag> is current"
+apk add kmod-dummy           # install packages and kmods from the local data-disk repo
+orbyt-update                 # write current release to inactive slot and reboot on trial
+orbyt-update -n              # upgrade inactive slot without preserving current settings
+orbyt-update -T              # validate the current release's upgrade image without flashing
 ```
 
-- **The local repository** is `/mnt/data/repo`: `releases/<tag>` for the three latest releases and `current` for the newest. apk reads `current`, so packages install with the WAN down; without the data disk apk finds no repository, and the router goes on routing.
-- **Nothing unverified becomes current.** The sync fetches the router's own board's set into `.incoming`, once the proxy holds the router's traffic if it is enabled: the manifest and its signature and the package repository named after the device its board name gives (`friendlyarm,nanopi-r6s` is `friendlyarm_nanopi-r6s`), and the upgrade image the manifest names. The router makes it current only once the manifest's signature verifies with the release keys, the manifest lists the upgrade image and the package indexes, and each of them matches it. An interrupted sync, or a file that differs from the manifest, leaves the previous release current, and what a sync downloaded goes when it ends, whether its release became current or not. `current` changes by one rename over the link, flushed to the disk before the sync reports it, so a power cut leaves one release current or the other.
-- **Nothing unsigned is installed.** sysupgrade refuses an upgrade image without a valid signature of a release key (`REQUIRE_IMAGE_SIGNATURE`), also when forced: `sysupgrade -F` and the web interface's "Force upgrade" do not write it, as the A/B image check reports such an image as broken. The signature's certificate is valid from the moment of signing, so the router's clock must be right: NTP sets it once the WAN is up.
-- **One upgrade at a time.** `orbyt-update` holds a lock until the router goes down, and ends by itself only where the upgrade failed, with the reason on its standard error; the web interface shows an upgrade that runs, and starts neither a sync nor another upgrade meanwhile.
-- **Candidates** come only on request: `uci set orbyt-sync.main.channel=candidate && uci commit orbyt-sync`, or once with `orbyt-sync --candidate`. Which channel a release is of comes from its signed manifest: a candidate marked as the latest stable Release is refused on the stable channel.
-- **Never backwards.** A release is taken only when its signed sequence is no lower than the current release's, so an older signed release published again, or one kept on the disk, is refused, and so is a manifest that names no release.
-- **An older release** of the three kept upgrades like the current one: `sysupgrade /mnt/data/repo/releases/<tag>/targets/*-sysupgrade.tar.gz`. Going back to the other slot needs no upgrade at all: `orbyt-slot switch`.
+- **Local repository layout (`/mnt/data/repo`)**: retains up to three verified releases under `releases/<tag>` with `current` symlinked to the active release. `apk` installs directly from `current` even when WAN is offline; without a mounted data disk, `apk` and `orbyt-sync` are unavailable while core routing continues unaffected.
+- **Atomic verification before activation**: `orbyt-sync` stages downloads in `.incoming` (waiting up to 120 seconds for the proxy datapath when enabled), verifies `manifest.json.sig` against `/etc/usign/keys`, checks upgrade-image and package-index SHA-256 digests against the signed manifest, flushes to disk, and atomically renames `current`. Interrupted or mismatched downloads leave the prior release active and clean up `.incoming`.
+- **Mandatory image signatures**: `sysupgrade` enforces `REQUIRE_IMAGE_SIGNATURE` unconditionally—even `sysupgrade -F` and LuCI forced upgrades reject unsigned or untrusted images. Accurate system time (via NTP) is required for `ucert` validity-time checks.
+- **Exclusive upgrade lock**: `orbyt-update` holds a lock until reboot, preventing concurrent syncs or duplicate upgrades from CLI or LuCI.
+- **Channel and rollback protection**: routers sync `stable` releases by default (opt in via `uci set orbyt-sync.main.channel=candidate && uci commit orbyt-sync` or one-shot `orbyt-sync --candidate`), validating the channel and monotonic sequence number inside the signed manifest rather than trusting mutable GitHub metadata. Any release with a sequence number below the current local release is rejected.
+- **Reverting to a previous build**: switch back to the other boot slot instantaneously with `orbyt-slot switch`, or flash one of the retained local releases via `sysupgrade /mnt/data/repo/releases/<tag>/targets/*-sysupgrade.tar.gz`.
 
-A dev image (`just build <board> dev`) requires signed upgrades as well; it trusts the key its build made, `${ORBYT_WORKDIR}/openwrt/key-build.pub`, and signs its upgrade image with it. To put a dev image onto a router of your own that runs a release, trust that key there first, under the name ucert looks it up by, then upgrade; or write the dev build's factory image:
+Local `dev` builds (`just build <board> dev`) also enforce signed upgrades using the per-build key `${ORBYT_WORKDIR}/openwrt/key-build.pub`. To upgrade a release-keyed test router to a local `dev` image without reflashing the factory image, register `key-build.pub` on the router first:
 
 ```sh
 ssh root@10.0.0.1 'cat >/tmp/dev.pub && cp /tmp/dev.pub "/etc/usign/keys/$(usign -F -p /tmp/dev.pub)"' \
-    <"${ORBYT_WORKDIR}/openwrt/key-build.pub"
+  <"${ORBYT_WORKDIR}/openwrt/key-build.pub"
 ```
 
-## Setting it up
+## Repository and signing setup
 
-Once, in this order. Each step is the maintainer's; `just github-audit` reads back what GitHub holds.
+Perform one-time repository setup in order; `just github-audit` verifies the resulting GitHub configuration:
 
-1. **GitHub.** The `release-signing` environment with the maintainer as required reviewer, which administrators may not bypass, and `main` and `bump/*` as its only deployment branches; a ruleset on main that requires the checks `check` and `upgrade-drill` and restricts deletions and blocks force pushes, which administrators bypass for pull requests alone, never for a push; a tag ruleset for `refs/tags/r*` that restricts updates and deletions, with no bypass; release immutability (Settings, General, Releases: Enable release immutability), so that a published Release's assets never change; and the repository secret `BUMP_PUSH_TOKEN`, a fine-grained personal access token of the maintainer for this repository only, with read and write access to Contents and Pull requests and nothing else (no Workflows, no Administration). Note its expiry date and renew it before then: an expired token makes the bump's push fail, and `just github-audit` sees only that the secret exists. Workflows need not be allowed to create pull requests (Settings, Actions, General); the bump no longer opens its own with the workflow's token. On the same page: the workflows' token read-only by default (each workflow asks for what it needs), approval required for workflows of outside contributors, and, once every workflow on main names its actions by commit, actions required to be pinned to a full-length commit SHA. `just github-audit` reads the rulesets back, and with the maintainer's token the immutability too; the bypass lists and the Actions settings only the maintainer can read.
-2. **The release keys**, on the maintainer's own machine, Linux or macOS, in the quality shell (`nix develop`), signed in to GitHub with `gh`:
+1. **GitHub protections and secrets:**
+   - Create the `release-signing` environment requiring maintainer review (with administrator bypass disabled) and restricting deployment branches to `main` and `bump/*`.
+   - Create a branch ruleset on `main` requiring `check` and `upgrade-drill`, blocking deletions and force-pushes.
+   - Create a tag ruleset on `refs/tags/r*` blocking updates and deletions with zero bypass actors.
+   - Enable **Release immutability** under **Settings → General → Releases**.
+   - Store a fine-grained maintainer PAT scoped exclusively to this repository (`Contents: Read and write`, `Pull requests: Read and write`) in repository secret `BUMP_PUSH_TOKEN`, and rotate it before expiration.
+   - Under **Settings → Actions → General**, set default `GITHUB_TOKEN` permissions to read-only, require approval for outside-contributor workflows, and require actions to be pinned to full commit SHAs.
+2. **Generate and upload release signing keys** from a trusted workstation inside `nix develop .#quality`:
 
    ```sh
    just release-keys ~/Projects/orbyt-release-keys --upload
    ```
 
-   It makes the apk key (EC P-256) and the firmware key (usign's format) in that new directory, with OpenSSL alone, puts their public halves into `feed/utils/orbyt-keyring/files`, and with `--upload` stores the private halves as the environment's secrets `RELEASE_APK_KEY` and `RELEASE_FW_KEY`, replacing any there. Back the directory up offline, then delete it; commit the public keys, and remove any key no router needs (keys that never signed a release a router runs).
-3. **Signing on.** The repository variable `RELEASE_SIGNING` set to `enabled` (Settings, Secrets and variables, Actions, Variables). Until then `sign` and what follows are skipped.
-4. **The first stable release** is the first run of main after that: approve it, and it is drilled from this build and published.
+   This generates an ECDSA P-256 `apk` keypair and an Ed25519 `usign` firmware keypair using OpenSSL, writes the public keys into `feed/utils/orbyt-keyring/files`, and uploads the private keys to `release-signing` environment secrets `RELEASE_APK_KEY` and `RELEASE_FW_KEY`. Back up the private key directory offline, remove it from the workstation, and commit the public keys.
+3. **Enable signing** by setting repository variable `RELEASE_SIGNING=enabled`.
+4. **Publish the baseline stable release** by pushing to `main`, approving `release-signing`, and letting the drill and publish stages complete.
 
 ### Withdrawing a release
 
-Delete the Release on GitHub, not its tag: the tag ruleset keeps `r*` tags, so a tag never comes to name another commit, and an immutable Release's tag name stays taken once it is deleted. Its assets cannot be replaced. Routers that took the release keep it until a newer one comes; withdrawing rolls none back, and publishing an older release again does not either, since routers refuse it. To leave a bad release, publish a fixed one: it has a higher sequence.
+Delete the GitHub Release entry while leaving its `r*` tag intact (both the tag ruleset and GitHub immutable releases prevent tag reuse or asset replacement). Routers never downgrade automatically; supersede a faulty release by merging a fix and publishing a newer sequence number.
 
-### Rotating a key
+### Rotating release keys
 
-1. Make the new pair with `just release-keys` (without `--upload`); keep both public keys in `orbyt-keyring` and publish a release signed with the old key: routers now trust both.
-2. Once the routers run it, upload the new private keys (`gh secret set RELEASE_APK_KEY --env release-signing` and the same for `RELEASE_FW_KEY`). The next release is signed with the new keys.
-3. When no router needs the old key, remove its public half from `orbyt-keyring`.
+1. Generate a new keypair with `just release-keys <dir>` (without `--upload`), commit the new public keys alongside the existing ones in `feed/utils/orbyt-keyring/files`, and publish a transition release signed with the old private keys so active routers trust both sets.
+2. Once routers have upgraded to the transition release, upload the new private keys to `RELEASE_APK_KEY` and `RELEASE_FW_KEY` in the `release-signing` environment.
+3. After no active router relies on the old keys, remove the retired public keys from `feed/utils/orbyt-keyring/files`.

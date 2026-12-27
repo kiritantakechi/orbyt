@@ -1,13 +1,9 @@
-// luci.orbyt: the backend of the pages of Orbyt's own tools in the web
-// interface (web-pages D4, luci-apps D3), each page's operations a module of its
-// own, luci.orbyt.<page>. Each page reads one operation named after it (slots,
-// releases, disk, pods) and acts through operations named after it and the
-// command they run (slot_switch runs orbyt-slot switch). An operation reads what
-// its tool reads, or runs the tool as its command line would, with arguments
-// checked here against what exists: none takes a command, a path or a file's
-// contents. What outlasts a call (a sync, an upgrade, a disk set up or taken in, a
-// Pod started or stopped) runs detached, its output in the system log under the
-// tool's name, and the page follows it through the state it reads.
+// luci.orbyt: rpcd backend for Orbyt's system and storage pages, composed from
+// one ucode module per page (luci.orbyt.<page>). Each page polls one status
+// method named after it (slots, releases, disk, pods) and triggers fixed
+// operations validated against live router state; no method accepts arbitrary
+// commands, file paths, or file contents. Long-running operations execute
+// detached and log to syslog under their tool tag while the page polls status.
 'use strict';
 
 import { methods as disk } from 'luci.orbyt.disk';

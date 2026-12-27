@@ -73,13 +73,11 @@ def delete_service(router: Router, name: str) -> None:
 
 @contextmanager
 def triggers_held(router: Router) -> Generator[None]:
-    """Hold the commands of procd's triggers inside the block.
+    """Block ``procd``'s serial trigger queue inside the block.
 
-    procd runs them one at a time, in the order they came: a command
-    of the harness's own, which waits for a file, holds every one
-    that comes after it until the block ends, as a slow service's
-    command does on a busy router. On leaving, the held commands
-    are free to run, and may still be queued.
+    Registers a temporary ``procd`` service whose trigger script loops
+    while ``HOLD`` exists, stalling subsequent trigger commands in FIFO
+    order until the context exits.
     """
     wait = f"while [ -e {HOLD} ]; do sleep 1; done"
     service = {
@@ -88,20 +86,22 @@ def triggers_held(router: Router) -> Generator[None]:
     }
     event = {"type": HOLD_EVENT, "data": {}}
     router.run(f"touch {HOLD}")
-    set_service(router, service)
-    router.run(f"ubus call service event {shlex.quote(json.dumps(event))}")
-    until(
-        lambda: "running" in router.triggered(wait),
-        timeout=HOLD_TIMEOUT,
-        what="procd's trigger commands held",
-    )
     try:
+        set_service(router, service)
+        router.run(f"ubus call service event {shlex.quote(json.dumps(event))}")
+        until(
+            lambda: "running" in router.triggered(wait),
+            timeout=HOLD_TIMEOUT,
+            what="procd's trigger commands held",
+        )
         yield
     finally:
-        router.run(f"rm -f {HOLD}")
-        until(
-            lambda: not router.triggered(wait),
-            timeout=HOLD_TIMEOUT,
-            what="the command holding procd's trigger commands ended",
-        )
-        delete_service(router, HOLDER)
+        try:
+            router.run(f"rm -f {HOLD}")
+            until(
+                lambda: not router.triggered(wait),
+                timeout=HOLD_TIMEOUT,
+                what="the command holding procd's trigger commands ended",
+            )
+        finally:
+            delete_service(router, HOLDER)

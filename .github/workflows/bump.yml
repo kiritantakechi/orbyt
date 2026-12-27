@@ -1,14 +1,10 @@
-# The weekly bump of upstream.lock (r4s-release-pipeline D5): when a repository
-# of the lock moved, a pull request from bump/<date> with the new lock, the old
-# and new SHAs and the commits in between. The workflow's token starts no
-# workflow with its pushes and pull requests, and a dispatched run counts for no
-# pull request, so the bot pushes and opens the pull request with the
-# maintainer's BUMP_PUSH_TOKEN: the push starts the branch's build, which signs
-# the candidate, drills the upgrade to it and publishes it as a pre-release, and
-# the pull request starts its check; main's rules merge nothing before the
-# branch's drill passed (bump-branch-runs D2). A branch of the day that exists
-# stays as it is, as it may carry the maintainer's commits; a run then only opens
-# the pull request it lacks (release-integrity D5).
+# Weekly bump of upstream.lock: when an upstream repository moves, pushes
+# bump/<date> and opens a pull request containing the updated lockfile and
+# commit summary. Because GITHUB_TOKEN pushes do not trigger downstream
+# workflows, the final step pushes and opens the PR using BUMP_PUSH_TOKEN so
+# the bump branch's build (signing, upgrade drill, pre-release) and PR check
+# workflows run automatically. Existing bump/<date> branches are left intact so
+# maintainer fixup commits are never overwritten.
 name: bump
 
 on:
@@ -16,7 +12,7 @@ on:
     - cron: "23 3 * * 1"
   workflow_dispatch:
 
-# The workflow's own token only reads: BUMP_PUSH_TOKEN pushes and opens.
+# Default GITHUB_TOKEN is read-only; BUMP_PUSH_TOKEN is scoped to the push step.
 permissions:
   contents: read
 
@@ -33,8 +29,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
-      # The workflow's token checks out and stays out of the checkout: only the
-      # step that pushes sees BUMP_PUSH_TOKEN (release-chain-hardening D3).
+      # Checkout stores no credentials; only the final step receives BUMP_PUSH_TOKEN.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -44,9 +39,8 @@ jobs:
       - name: Bump upstream.lock
         run: nix develop .#quality -c just upstream-bump "$RUNNER_TEMP/pull-request.md"
 
-      # The pins the lock does not hold, against upstream's (pin-audit D2): in
-      # the run's summary every week, and below the pull request's text when
-      # upstream moved.
+      # Report external pin drift in the step summary every week, and append it
+      # to the pull request body whenever upstream.lock moved.
       - name: Audit the other pins
         run: nix develop .#quality -c just pin-audit --into "$RUNNER_TEMP/pull-request.md" >>"$GITHUB_STEP_SUMMARY"
 

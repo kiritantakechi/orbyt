@@ -1,27 +1,27 @@
-//! The URLs that are fetched, `http` and `https` alone.
+//! HTTP and HTTPS URL parser and relative-redirect resolver for subscription fetches.
 
 use std::{fmt, net::Ipv6Addr};
 
 use crate::{text, word::Word};
 
-/// An `http` or `https` URL, as a subscription's is written.
+/// Validated `http` or `https` URL.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Url {
     pub(super) scheme: Scheme,
     pub(super) host: String,
     pub(super) port: u16,
-    /// The path and query.
+    /// Request target (`path` and optional `?query`).
     pub(super) target: String,
 }
 
-/// How a URL is fetched. Closed: the two schemes a subscription has.
+/// Supported subscription transport schemes. Closed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Scheme {
     Http,
     Https,
 }
 
-/// Why a URL is not one.
+/// URL validation failure.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub(crate) enum UrlError {
     #[error("not an http or https URL")]
@@ -37,12 +37,13 @@ pub(crate) enum UrlError {
 }
 
 impl Url {
-    /// `text` as a URL.
+    /// Parses `text` as an `http` or `https` URL.
     ///
     /// # Errors
     ///
-    /// When it is not an `http` or `https` URL with a host, or holds a user
-    /// and password, or a character a URL percent-encodes.
+    /// Returns [`UrlError`] if `text` is not `http`/`https`, lacks a valid
+    /// host, embeds userinfo credentials, has a malformed port or trailing
+    /// authority characters, or contains unencoded whitespace/quotes/controls.
     pub(crate) fn parse(text: &str) -> Result<Self, UrlError> {
         if text.contains(char::is_whitespace) || text.contains(text::breaks_quotes) {
             return Err(UrlError::Character);
@@ -59,7 +60,11 @@ impl Url {
             Some(bracketed) => {
                 let (host, after) = bracketed.split_once(']').ok_or(UrlError::Host)?;
                 host.parse::<Ipv6Addr>().map_err(|_| UrlError::Host)?;
-                (host, after.strip_prefix(':'))
+                let port = match after {
+                    "" => None,
+                    _ => Some(after.strip_prefix(':').ok_or(UrlError::Port)?),
+                };
+                (host, port)
             }
             None => authority
                 .split_once(':')
@@ -85,7 +90,7 @@ impl Url {
         })
     }
 
-    /// Where a redirect's `location` leads from this URL.
+    /// Resolves an HTTP `Location` redirect target relative to `self`.
     pub(super) fn join(&self, location: &str) -> Result<Self, UrlError> {
         if is_absolute(location) {
             return Self::parse(location);
@@ -94,11 +99,17 @@ impl Url {
         if location.starts_with("//") {
             return Self::parse(&format!("{scheme}:{location}"));
         }
-        // From the root, with this URL's path, or from its directory.
+        let stripped = location.split('#').next().unwrap_or_default();
+        if stripped.is_empty() {
+            if location.contains(char::is_whitespace) || location.contains(text::breaks_quotes) {
+                return Err(UrlError::Character);
+            }
+            return Ok(self.clone());
+        }
         let path = self.target.split('?').next().unwrap_or_default();
-        let base = if location.starts_with('/') {
+        let base = if stripped.starts_with('/') {
             ""
-        } else if location.starts_with('?') {
+        } else if stripped.starts_with('?') {
             path
         } else {
             path.rfind('/')
@@ -109,7 +120,8 @@ impl Url {
         Self::parse(&format!("{scheme}://{authority}{base}{location}"))
     }
 
-    /// The host, and the port unless it is the scheme's: the Host header.
+    /// Formats the HTTP `Host` header (`host` or `[ipv6]`, appending `:port`
+    /// only when non-default for the scheme).
     pub(super) fn authority(&self) -> String {
         let host = if self.host.contains(':') {
             format!("[{}]", self.host)
@@ -124,15 +136,14 @@ impl Url {
     }
 }
 
-/// Whether a redirect's `location` starts with a scheme: with letters, digits,
-/// `+`, `-` and `.` before its first `:`.
+/// Returns `true` when `location` begins with an RFC 3986 scheme (`ALPHA *( ALPHA / DIGIT / "+" / "-" / "." ) ":"`).
 fn is_absolute(location: &str) -> bool {
-    location
-        .split_once(':')
-        .is_some_and(|(scheme, _)| text::is_made_of(scheme, "+-."))
+    location.split_once(':').is_some_and(|(scheme, _)| {
+        scheme.starts_with(|c: char| c.is_ascii_alphabetic()) && text::is_made_of(scheme, "+-.")
+    })
 }
 
-/// The URL with its path and query left out: they may hold a token.
+/// Redacts the path and query (which frequently carry subscription tokens) when displayed.
 impl fmt::Display for Url {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
@@ -145,7 +156,6 @@ impl fmt::Display for Url {
 }
 
 impl Scheme {
-    /// The port of a URL that gives none.
     const fn port(self) -> u16 {
         match self {
             Self::Http => 80,
@@ -204,6 +214,8 @@ mod tests {
             ("https://example.net:0/", UrlError::Port),
             ("https://example.net:99999/", UrlError::Port),
             ("https://example.net:+443/", UrlError::Port),
+            ("https://[2001:db8::1]garbage/", UrlError::Port),
+            ("https://[2001:db8::1]:0/", UrlError::Port),
             ("https://user:pw@example.net/", UrlError::Credentials),
             ("https://example.net/a b", UrlError::Character),
             ("https://[nope]/", UrlError::Host),
@@ -219,6 +231,8 @@ mod tests {
         assert_eq!(url.join("/b").unwrap().target, "/b");
         assert_eq!(url.join("c?d").unwrap().target, "/x/c?d");
         assert_eq!(url.join("?d").unwrap().target, "/x/y?d");
+        assert_eq!(url.join("#frag").unwrap().target, "/x/y?z");
+        assert_eq!(url.join("").unwrap().target, "/x/y?z");
         assert_eq!(url.join("//b.example/e").unwrap().host, "b.example");
         assert_eq!(
             url.join("http://c.example:81/").unwrap().authority(),

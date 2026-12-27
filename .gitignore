@@ -1,18 +1,17 @@
-# What runs inside the checkout leaves there; the build's tree and its outputs
-# live outside it ($ORBYT_WORKDIR).
-# nix build's links to its results
+# Build trees and artifacts live outside the checkout ($ORBYT_WORKDIR); ignore
+# local tool outputs generated inside the working tree.
+# nix build result symlinks
 /result
 /result-*
-# Claude Code's worktrees of this repository
+# Claude Code worktrees
 /.claude/worktrees/
 .DS_Store
-# The tests project's Python state: uv's environment when uv runs there without
-# the one use_tests_venv names, bytecode, pytest's and ruff's caches, and the
-# reports of the runs.
+# Test harness Python state: local uv venv (when ORBYT_TESTS_VENV is unset),
+# bytecode, pytest/ruff caches, and test reports.
 /tests/.venv/
 __pycache__/
 .pytest_cache/
 .ruff_cache/
 /tests/.reports/
-# cargo's builds of the Rust daemons (crates/), outside a firmware build
+# Cargo build artifacts for Rust daemons outside a firmware build
 /crates/target/

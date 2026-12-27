@@ -1,7 +1,8 @@
-# Classes LuCI's stock theme (bootstrap) styles and luci-theme-corona does not, each
-# with its reason (orbyt-theme D8). tests/firmware/test_web_theme.py fails on a
-# class missing from both the theme and this list, and on an entry the theme now
-# styles or bootstrap no longer does.
+# Classes styled by LuCI's stock bootstrap theme that luci-theme-corona
+# intentionally omits, each with its rationale.
+# tests/firmware/test_web_theme.py fails if a bootstrap class is missing
+# from both the theme and this list, or if an entry here becomes styled
+# by corona or dropped by bootstrap.
 
 [[class]]
 class = "nav"
@@ -33,10 +34,10 @@ reason = "the separators of bootstrap's footer list of modes"
 
 [[class]]
 class = "cbi-rowstyle-2"
-reason = "bootstrap's striped rows; the theme separates a table's rows by hairlines alone (orbyt-theme D3)"
+reason = "bootstrap's striped rows; the theme separates table rows by hairlines alone"
 
-# Styled by bootstrap, named by no view, script or template of LuCI's feed or this
-# repository's (orbyt-theme D3).
+# Styled by bootstrap, but referenced by no view, script or template in
+# LuCI's feed or this repository.
 
 [[class]]
 class = "cbi-button-find"

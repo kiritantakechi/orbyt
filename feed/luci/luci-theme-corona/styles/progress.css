@@ -40,7 +40,7 @@
 }
 
 .spinning::before {
-	--spinner-icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' stroke='%23000' stroke-width='3' fill='none'><circle cx='10' cy='10' r='8' stroke-opacity='.25'/><path d='M10 2c4 0 8 4 8 8'><animateTransform attributeName='transform' type='rotate' dur='1s' from='0 10 10' to='360 10 10' repeatCount='indefinite'/></path></svg>");
+	--spinner-icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' stroke='%23000' stroke-width='3' stroke-linecap='round' fill='none'><circle cx='10' cy='10' r='8' stroke-opacity='.25'/><path d='M10 2a8 8 0 0 1 8 8'/></svg>");
 
 	content: " ";
 	position: absolute;
@@ -50,6 +50,7 @@
 	height: 18px;
 	background: var(--on-color, var(--accent));
 	mask: var(--spinner-icon) center/cover no-repeat;
+	animation: glyph-turn 1s linear infinite;
 }
 
 @keyframes flash {

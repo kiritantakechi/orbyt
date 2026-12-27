@@ -1,9 +1,8 @@
-"""A daemon between its wrapper's setup and its cleaning.
+"""Unit tests for the ``orbyt_run`` daemon supervision wrapper.
 
-(feed/utils/orbyt-run/files/orbyt-run.sh)
-
-The function runs in the host's sh. The wrapper and the daemon say each
-step they take on the same standard output.
+Exercises ``feed/utils/orbyt-run/files/orbyt-run.sh`` under POSIX ``sh``
+with ``set -eu``, verifying setup and cleanup hooks, signal forwarding,
+exit-status preservation, and force-kill timeouts.
 """
 
 import signal
@@ -13,22 +12,23 @@ from orbyt_tests.model.repository import FEED_DIR
 from orbyt_tests.model.shell import clean_environment
 
 LIBRARY = FEED_DIR / "utils" / "orbyt-run" / "files" / "orbyt-run.sh"
-# A daemon that does not end is killed 1 s after it was told to.
-WRAPPER = """
+# Wrapper matching production callers (set -eu, 1 s kill timeout).
+WRAPPER = """\
+set -eu
 . "$LIBRARY"
 setup() { echo setup; return "$SETUP"; }
 clean() { echo clean; }
 orbyt_run setup clean 1 sh -c "$DAEMON"
 """
-# A daemon that waits for signals: after each it traps, too.
+# Loop that prints readiness and yields between signal traps.
 WAITS = "echo waits; while :; do sleep 0.05; done"
 
 
 def _run(daemon: str, *signals: signal.Signals, setup: int = 0) -> tuple[int, str]:
-    """Run ``daemon``, a script, and return the status and the steps.
+    """Run ``daemon`` under ``orbyt_run`` and return status and output.
 
-    The wrapper is sent one of ``signals`` each time the daemon says
-    that it waits. ``setup`` is the status its setup returns.
+    Sends the next signal in ``signals`` to the wrapper each time the
+    daemon prints ``waits``. ``setup`` sets the ``setup`` return code.
     """
     remaining = list(signals)
     said: list[str] = []
@@ -68,6 +68,14 @@ def test_the_signals_reach_the_daemon() -> None:
     steps = "clean setup waits rereads waits ends clean"
     ended = _run(f"{traps}; {WAITS}", signal.SIGHUP, signal.SIGTERM)
     assert ended == (5, steps)
+
+
+def test_an_immediate_exit_on_sigterm_keeps_its_status() -> None:
+    daemon = (
+        "trap 'kill \"$idle\" 2>/dev/null || true; echo ends; exit 5' TERM; "
+        'echo waits; sleep 60 >/dev/null 2>&1 & idle=$!; wait "$idle"'
+    )
+    assert _run(daemon, signal.SIGTERM) == (5, "clean setup waits ends clean")
 
 
 def test_a_daemon_that_does_not_end_is_killed() -> None:

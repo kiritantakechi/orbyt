@@ -1,7 +1,4 @@
-"""Run the shell library's functions and awk programs.
-
-The library is scripts/lib/ (module-boundaries D1, D3).
-"""
+"""Run shell library modules and awk scripts under ``scripts/lib/``."""
 
 import os
 from typing import TYPE_CHECKING

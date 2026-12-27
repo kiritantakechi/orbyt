@@ -1,16 +1,15 @@
-# The emulator's U-Boot (r4s-ab-rollback D3): qemu_arm64 built from the
-# same U-Boot as the boards', with the same A/B slot logic (board-model D3). A
-# test artifact: it installs nothing, scripts/build.sh takes it from the image
-# staging directory.
+# Emulator U-Boot target: qemu_arm64 built from the same upstream U-Boot tree
+# and A/B slot environment logic as the hardware boards. Exported only into
+# STAGING_DIR_IMAGE for emulation tests, never installed into the rootfs.
 
 include $(TOPDIR)/rules.mk
 
-# Version, hash and patches come from uboot-rockchip, so the two builds cannot
-# drift apart; a changed patch prepares this one again too.
+# Share version, hash, and patches with uboot-rockchip so emulator and board
+# bootloaders stay lockstep.
 UBOOT_ROCKCHIP:=$(TOPDIR)/package/boot/uboot-rockchip
 PKG_VERSION:=$(shell sed -n 's/^PKG_VERSION:=//p' $(UBOOT_ROCKCHIP)/Makefile)
 PKG_HASH:=$(shell sed -n 's/^PKG_HASH:=//p' $(UBOOT_ROCKCHIP)/Makefile)
-PKG_RELEASE:=2
+PKG_RELEASE:=3
 PATCH_DIR:=$(UBOOT_ROCKCHIP)/patches
 PKG_FILE_DEPENDS+=$(PATCH_DIR)/
 

@@ -1,7 +1,4 @@
-"""Unit tests of orbyt_tests.device.prepare (board-model D7).
-
-The module is the machine standing in for each board.
-"""
+"""Unit tests of QEMU machine description and emulation preparation."""
 
 import gzip
 import shlex

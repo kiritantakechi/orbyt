@@ -1,9 +1,8 @@
-# luci-app-orbyt: the web pages of Orbyt's own tools (luci-apps D1): the boot
-# slots, release updates, the data disk and the containers, served by its rpcd
-# backend of fixed operations (web-pages D4), and the terminal, served by
-# orbyt-terminal's own object (rust-daemons D2). Each page's menu entry depends
-# on its tool's file, so a page shows only where its tool is installed. Builds
-# on LuCI's luci.mk from the luci feed, as LuCI's own apps do.
+# luci-app-orbyt: web interface pages for Orbyt's system and storage tools:
+# boot slots, release updates, the data disk, and containers, served by an rpcd
+# backend of fixed operations, plus the web terminal served by orbyt-terminal's
+# ubus object. Each menu entry depends on its tool binary so pages appear only
+# where their underlying tool is installed.
 
 include $(TOPDIR)/rules.mk
 

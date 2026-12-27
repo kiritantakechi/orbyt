@@ -1,28 +1,22 @@
 #!/bin/sh
-# cache-prune: delete the caches a run leaves superseded, and on the default branch those of merged branches and closed pull requests.
+# cache-prune: delete superseded caches for the current ref, and on the default branch prune merged branches and closed pull requests.
 # Usage: scripts/cache-prune.sh <toolchain key>   (GH_REPO, GITHUB_REF and GITHUB_SHA set)
-# Only a run that is current for its branch prunes, as publishing reads it: a
-# run its branch has moved past by a change the build reads, a re-run of an older
-# run among them, leaves every cache to the newer run (release-freshness D3).
-# Of the run's own ref's caches, the current toolchain stays, and so do the
-# newest download cache, the newest emulator and the newest compiler cache of
-# each stage, the host's and each board's. A compiler cache's stage is its key without the settings
-# hash and the run, the last two fields, so that a board id with a hyphen is one
-# stage (release-integrity D6). A run on the default branch also deletes every
-# cache of a branch that no longer exists or that is merged into it, and of a
-# pull request that is closed. A branch is merged when the compare API finds it
-# behind the default branch or identical (build-integrity D6), or when a merged
-# pull request's head is the branch's head: a rebase or squash merge writes new
-# commits on the default branch and leaves the branch diverged from it. Caches
-# go by id or by ref, never by key alone, which other refs' caches may share. A
-# cache GitHub evicted meanwhile is gone either way.
+# Only a run current for its branch prunes: if newer commits modified files read
+# by build.yml, pruning is left to the newer run. For the run's own ref, retains
+# the active toolchain key plus the newest download cache, emulator cache, and
+# per-stage compiler cache (derived by stripping the trailing settings hash and
+# run ID so hyphenated board IDs stay intact). On the default branch, also
+# removes caches belonging to deleted branches, closed pull requests, and merged
+# branches (including squash or rebase merges matched via closed PR head SHAs).
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
 use runs
 
-# An empty key, of a step that did not run, would leave no toolchain current.
-[ "$#" -eq 1 ] && [ -n "$1" ] || usage
+# Refuse an empty key so pruning never treats every toolchain cache as stale.
+if [ "$#" -ne 1 ] || [ -z "$1" ]; then
+	usage
+fi
 toolchain=$1
 : "${GH_REPO:?must be set}" "${GITHUB_REF:?must be set}" "${GITHUB_SHA:?must be set}"
 
@@ -39,9 +33,12 @@ case "${GITHUB_REF}" in
 esac
 
 # The ids of the superseded caches of the run's ref, newest first.
-superseded=$(
+listed=$(
 	gh cache list --ref "${GITHUB_REF}" --limit 100 --sort created_at --order desc \
-		--json id,key --jq '.[] | "\(.id) \(.key)"' |
+		--json id,key --jq '.[] | "\(.id) \(.key)"'
+)
+superseded=$(
+	printf '%s\n' "${listed}" |
 		awk -v toolchain="${toolchain}" '
 			$2 ~ /^toolchain-/ { if ($2 != toolchain) print $1; next }
 			$2 ~ /^dl-/ { if (kept["dl"]++) print $1; next }

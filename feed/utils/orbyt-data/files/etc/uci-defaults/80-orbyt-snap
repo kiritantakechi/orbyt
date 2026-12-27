@@ -1,7 +1,9 @@
 #!/bin/sh
-# The data disk's daily snapshots (orbyt-snap) in root's crontab, at 03:17; the
-# output goes to the system log.
+# Schedule daily read-only btrfs snapshots and pruning at 03:17 in root's crontab.
+set -eu
+
 crontab=/etc/crontabs/root
+mkdir -p "${crontab%/*}"
 grep -qs orbyt-snap "${crontab}" ||
 	echo '17 3 * * * { /usr/sbin/orbyt-snap now && /usr/sbin/orbyt-snap prune; } 2>&1 | logger -t orbyt-snap' >>"${crontab}"
 exit 0

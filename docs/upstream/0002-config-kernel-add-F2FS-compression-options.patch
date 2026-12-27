@@ -24,10 +24,10 @@ Upstream-Status: Pending
  2 files changed, 33 insertions(+), 1 deletion(-)
 
 diff --git a/config/Config-kernel.in b/config/Config-kernel.in
-index 0c9dd4f..958f3a4 100644
+index 7c531ce..a19dfb6 100644
 --- a/config/Config-kernel.in
 +++ b/config/Config-kernel.in
-@@ -1458,6 +1458,36 @@ config KERNEL_EROFS_FS_ZIP_LZMA
+@@ -1426,6 +1426,36 @@ config KERNEL_EROFS_FS_ZIP_LZMA
  	bool
  	default y if KERNEL_EROFS_FS
  
@@ -65,10 +65,10 @@ index 0c9dd4f..958f3a4 100644
  	config USE_FS_ACL_ATTR
  		bool "Use filesystem ACL and attr support by default"
 diff --git a/package/kernel/linux/modules/fs.mk b/package/kernel/linux/modules/fs.mk
-index ff132aa..2cacf16 100644
+index b16b777..9ec0dba 100644
 --- a/package/kernel/linux/modules/fs.mk
 +++ b/package/kernel/linux/modules/fs.mk
-@@ -262,7 +262,9 @@ $(eval $(call KernelPackage,fs-ext4))
+@@ -256,7 +256,9 @@ $(eval $(call KernelPackage,fs-ext4))
  define KernelPackage/fs-f2fs
    SUBMENU:=$(FS_MENU)
    TITLE:=F2FS filesystem support

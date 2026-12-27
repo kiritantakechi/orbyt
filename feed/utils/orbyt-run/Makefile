@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=orbyt-run
 PKG_VERSION:=1
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 PKG_MAINTAINER:=Takechi Kiritan <kiritantakechi@gmail.com>
 PKG_LICENSE:=GPL-2.0-only
@@ -17,10 +17,9 @@ define Package/orbyt-run
 endef
 
 define Package/orbyt-run/description
-  What the scripts around the firmware's daemons share (failure-paths D5, D7):
-  for the wrappers of einat and sing-box, a daemon run as the wrapper's child
-  that, however it ends, takes with it what the wrapper had set up in the kernel
-  for it; and for an init script, the wait for its daemon's end.
+  Shared shell lifecycle helpers for firmware daemons: a supervised wrapper
+  (used by einat and sing-box) that guarantees kernel state teardown whenever a
+  daemon exits, and a cgroup-aware termination wait for init scripts.
 endef
 
 define Build/Compile

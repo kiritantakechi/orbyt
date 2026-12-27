@@ -1,18 +1,17 @@
 #!/bin/sh
-# drill-check: decide the check main's rules require, from a run's results.
+# drill-check: evaluate main's required upgrade-drill check from workflow job results.
 # Usage: scripts/drill-check.sh [--bump-pull-request] <system-test> <sign> <drill>
-# Each of the three is a job's result. It passes when the system tests passed,
-# the upgrade drill of every board's build among them, and so did the drill of
-# every signed candidate, or signing, and with it those drills, did not run: a
-# pull request, or no release keys yet. A failed or rejected signing skips the
-# drills too, and fails here (board-model D9). A bump's pull request builds
-# nothing and passes: the push run of its branch reports the check
-# (bump-branch-runs D3).
+# Passes when system-test succeeded and either both sign and drill succeeded or
+# both were skipped (pull requests or repositories with RELEASE_SIGNING unset).
+# Fails if signing failed, was rejected, or skipped drill after running. On a
+# bump/* pull_request event (--bump-pull-request), passes immediately because
+# the bump branch's push run executes the signed drill and reports upgrade-drill.
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
 
 if [ "${1:-}" = --bump-pull-request ]; then
+	[ "$#" -eq 1 ] || [ "$#" -eq 4 ] || usage
 	info "a bump's pull request builds nothing: its branch's push run reports the drills"
 	exit 0
 fi

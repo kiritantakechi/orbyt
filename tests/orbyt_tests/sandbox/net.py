@@ -1,16 +1,14 @@
-"""The rootless network sandbox around the emulator.
+"""Rootless network sandbox around the board emulator.
 
-``scripts/test.sh`` starts pytest inside ``unshare --user
---map-root-user --net --mount`` (r4s-build-foundation D14), so
-everything here runs as root of a private user namespace and changes
-nothing on the host. ``Network`` builds a topology (``topology``) and
-takes it down.
+``scripts/test.sh`` launches pytest inside ``unshare --user
+--map-root-user --net --mount``, so every operation here runs as root in
+a private user, network, and mount namespace without touching the host.
+``Network`` constructs and tears down a ``Topology``.
 
-A namespace is held by a ``sleep`` process started with ``unshare
---net``; commands enter it with ``nsenter``, each with a mount namespace
-of its own whose /sys is the namespace's sysfs, as ``ip netns exec``
-gives one. No named namespaces, so no /run/netns and no real root are
-needed.
+Each child network namespace is held open by a ``sleep`` process started
+under ``unshare --net``. Commands enter via ``nsenter`` in a fresh mount
+namespace with a private ``/sys`` sysfs mount, matching ``ip netns
+exec`` without requiring ``/run/netns`` or host root privileges.
 """
 
 import json
@@ -31,17 +29,16 @@ if TYPE_CHECKING:
     from types import TracebackType
 
 UDHCPC_SCRIPT = Path(__file__).with_name("udhcpc.sh")
-# How long a daemon may take to be ready, and how long one with no
-# readiness of its own must run to count as started.
+# Maximum wait for daemon readiness, and settle window for daemons that
+# expose no listening socket or marker file.
 DAEMON_READY_TIMEOUT = 30
 DAEMON_SETTLE = 0.5
-# How long a new namespace's holder may take to unshare.
+# Maximum wait for a newly spawned namespace holder to complete unshare.
 NAMESPACE_TIMEOUT = 5
-# What a command in a namespace runs under: a mount namespace of its own
-# with the namespace's sysfs on /sys, so that /sys/class/net lists the
-# namespace's links (wireguard-go's multiqueue TUN, tailscaled's, opens
-# its queues there). The command keeps the process, so a signal to it
-# reaches the command.
+# Run each namespace command in a private mount namespace with its own
+# sysfs mounted on /sys so /sys/class/net reflects the namespace's links
+# (required by multiqueue TUN users such as wireguard-go/tailscaled).
+# exec preserves the PID so signals reach the target process directly.
 OWN_SYSFS = (
     "unshare",
     "--mount",
@@ -54,15 +51,15 @@ OWN_SYSFS = (
 
 
 def ip(*args: str) -> str:
-    """Run ``ip`` in the sandbox's own namespace; return its output."""
+    """Run ``ip`` in the root sandbox namespace and return stdout."""
     return process.run("ip", *args)
 
 
 class Netns(AbstractContextManager["Netns"]):
-    """A network namespace held open by a sleeping process."""
+    """Network namespace held open by a background process."""
 
     def __init__(self, name: str) -> None:
-        """Create the namespace; it lives until the context exits."""
+        """Create namespace ``name``, kept alive until context exit."""
         self.name = name
         self._daemons = ExitStack()
         own = Path("/proc/self/ns/net").stat().st_ino
@@ -75,33 +72,29 @@ class Netns(AbstractContextManager["Netns"]):
                 what=f"namespace {name}",
             )
         except BaseException:
-            # What a setup starts, it ends when it fails
-            # (test-hygiene D3).
+            # Clean up the holder process on setup failure.
             self._holder.kill()
             self._holder.wait()
             raise
 
     @property
     def path(self) -> str:
-        """The namespace file of the holder process."""
+        """Return the ``/proc`` network namespace path of the holder."""
         return f"/proc/{self._holder.pid}/ns/net"
 
     @property
     def pid(self) -> int:
-        """The holder process's pid.
-
-        ``ip link set ... netns <pid>`` moves links here.
-        """
+        """Return the holder PID for ``ip link set ... netns <pid>``."""
         return self._holder.pid
 
     def argv(self, *command: str) -> list[str]:
-        """Prefix a command line to run it inside this namespace."""
+        """Return ``command`` prefixed to run inside this namespace."""
         return ["nsenter", f"--net={self.path}", "--", *OWN_SYSFS, *command]
 
     def run(self, *command: str, timeout: float = 30) -> str:
-        """Run a command inside the namespace; return its output.
+        """Run ``command`` inside the namespace and return stdout.
 
-        A failure carries the command's output and the namespace's name.
+        Annotate failures with the namespace name.
         """
         try:
             return process.run(*self.argv(*command), timeout=timeout)
@@ -115,33 +108,29 @@ class Netns(AbstractContextManager["Netns"]):
         stdin: int = subprocess.DEVNULL,
         stdout: int | None = None,
     ) -> subprocess.Popen[bytes]:
-        """Start a long-running command inside the namespace.
-
-        ``stdin`` and ``stdout`` may be, e.g., PIPE.
-        """
+        """Spawn a background command inside the namespace."""
         return subprocess.Popen(self.argv(*command), stdin=stdin, stdout=stdout)
 
     def probe(self, *args: str, timeout: float = 30) -> netprobe.Seen:
-        """Run a netprobe client in the namespace; return its output."""
+        """Run a ``netprobe`` subcommand here and return parsed JSON."""
         output = self.run(
             sys.executable, "-m", "orbyt_tests.sandbox.netprobe", *args, timeout=timeout
         )
         return cast("netprobe.Seen", json.loads(output))
 
     def try_probe(self, *args: str) -> netprobe.Seen | None:
-        """Return what a netprobe client saw, None without an answer."""
+        """Run ``probe``, returning None on non-zero exit."""
         try:
             return self.probe(*args)
         except subprocess.CalledProcessError:
             return None
 
     def start(self, daemon: Daemon, layout: Layout) -> subprocess.Popen[bytes]:
-        """Start ``daemon`` here; return it once it is ready.
+        """Start ``daemon`` in this namespace and wait until ready.
 
-        Its files are in the namespace's directory of ``layout``. It
-        runs until the namespace's context exits. A daemon that exits
-        while it starts fails the setup at once; its output is the test
-        run's.
+        State files live under this namespace's directory in ``layout``.
+        The process terminates when the namespace context exits. Early
+        exit during startup aborts setup immediately.
         """
         places = {"workdir": layout.namespace(self.name), "pki": layout.pki}
         command = tuple(argument.format(**places) for argument in daemon.command)
@@ -157,7 +146,8 @@ class Netns(AbstractContextManager["Netns"]):
                 return bool(self.run("ss", *daemon.listening).strip())
             if daemon.makes is not None:
                 return Path(daemon.makes.format(**places)).exists()
-            # Its service, the tests await themselves.
+            # Daemons without a readiness probe must stay alive across
+            # the settle window; callers await service readiness later.
             try:
                 started.wait(timeout=DAEMON_SETTLE)
             except subprocess.TimeoutExpired:
@@ -179,10 +169,7 @@ class Netns(AbstractContextManager["Netns"]):
         exc: BaseException | None,
         tb: TracebackType | None,
     ) -> None:
-        """Stop the daemons, then the holder.
-
-        The namespace disappears with the holder.
-        """
+        """Terminate daemons first, then kill the namespace holder."""
         try:
             self._daemons.close()
         finally:
@@ -191,13 +178,10 @@ class Netns(AbstractContextManager["Netns"]):
 
 
 class Network(AbstractContextManager["Network"]):
-    """The sandbox topology, built on entry and torn down on exit."""
+    """Sandbox topology built on context entry and torn down on exit."""
 
     def __init__(self, topology: Topology, workdir: Path) -> None:
-        """Remember what to build.
-
-        ``workdir`` holds the sandbox's files, as ``layout`` lays out.
-        """
+        """Initialize sandbox state rooted at ``workdir``."""
         self.topology = topology
         self.layout = Layout(workdir)
         self._stack = ExitStack()
@@ -205,17 +189,16 @@ class Network(AbstractContextManager["Network"]):
         self._dhcp: dict[str, subprocess.Popen[bytes]] = {}
 
     def __getitem__(self, name: str) -> Netns:
-        """Return a namespace of the topology by name."""
+        """Return namespace ``name``."""
         return self._namespaces[name]
 
     @override
     def __enter__(self) -> Self:
-        """Create bridges, taps and namespaces, then start services.
+        """Create bridges, taps, and namespaces, then start services.
 
-        The services are the DHCP clients and the daemons. A setup that
-        fails halfway stops what it started before it fails: Python
-        calls no ``__exit__`` for an ``__enter__`` that raised
-        (test-hygiene D3).
+        If setup fails partway through, unwind already-started resources
+        before propagating because ``__exit__`` does not run when
+        ``__enter__`` raises.
         """
         try:
             self._isolate()
@@ -236,17 +219,15 @@ class Network(AbstractContextManager["Network"]):
         return self
 
     def _isolate(self) -> None:
-        """Give the sandbox its own accounts, hosts and service setup.
+        """Bind-mount sandbox accounts, hosts, and service configs.
 
-        The setup covers the ISP's /etc/ppp and the servers'.
-
-        The sandbox has one uid, 0, which is the invoking user outside.
-        Its own passwd and group make every account that uid, with a
-        private home: daemons that switch to an account (rp-pppoe drops
-        to nobody) or read a dotfile (pppd reads ~/.ppprc) stay inside
-        the sandbox. The host's name service cache would answer with the
-        host's accounts, so its socket is hidden. Its own hosts file
-        names the emulated internet's servers.
+        Inside the user namespace only UID 0 is mapped. Providing
+        private ``/etc/passwd`` and ``/etc/group`` maps both ``root``
+        and ``nobody`` to UID 0 with an isolated ``$HOME``, keeping
+        privilege-dropping daemons (``rp-pppoe``) and dotfile readers
+        (``pppd``) inside the sandbox. Masking ``/var/run/nscd`` blocks
+        host account lookups, and a private ``/etc/hosts`` names the
+        emulated internet servers.
         """
         etc = self.layout.etc
         home = self.layout.home
@@ -265,11 +246,10 @@ class Network(AbstractContextManager["Network"]):
             process.run("mount", "-t", "tmpfs", "tmpfs", "/var/run/nscd")
 
     def add(self, namespace: Namespace) -> Netns:
-        """Add a namespace to the running sandbox.
+        """Add ``namespace`` to the sandbox and start its daemons.
 
-        It lives as long as the sandbox. A namespace that fails to come
-        up takes its daemons and itself down again (test-hygiene D3);
-        its links go with it.
+        On partial failure, started daemons and the namespace holder are
+        torn down immediately along with its veth links.
         """
         self.layout.namespace(namespace.name).mkdir(parents=True, exist_ok=True)
         with ExitStack() as stack:

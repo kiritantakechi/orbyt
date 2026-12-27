@@ -1,42 +1,33 @@
 #!/bin/sh
-# orbyt-containers: run the Pods declared on the data disk (r4s-services D4).
+# orbyt-containers: reconcile Podman pods declared on the USB data disk.
 # Usage: orbyt-containers apply|serve|abandon
-# Each /mnt/data/containers/pods/<name>.yaml is a Kubernetes Pod named <name>;
-# <name>.options next to it, if any, holds more options of podman kube play, such
-# as --ip for a fixed address (docs/services.md). A declaration that changed since
-# its Pod was made is played again (podman kube play --replace), once the images it
-# lacks are here: the Pod it replaces runs until then, and stays if one cannot be
-# had. An unchanged one only has its Pod started, and a Pod no longer declared goes.
-# Every Pod joins podman's own network, podman (bridge podman0: the fw4 zone podman,
-# which the proxy serves), not the network kube play would make for Pods. A Pod that
-# does not come up keeps no other from coming up (device-integrity D4): apply, a
-# push's and the page's, then fails, naming each such Pod; serve, the service's,
-# tries those again.
+# Each /mnt/data/containers/pods/<name>.yaml defines a Kubernetes Pod <name>,
+# with optional extra `podman kube play` flags in <name>.options (docs/services.md).
+# Modified declarations are replaced once missing images are pulled, preserving
+# the running Pod if an image pull fails; unchanged Pods are started, and
+# undeclared Pods are removed. All Pods join the `podman` bridge network
+# (podman0, fw4 zone podman). Failures on one Pod never block sibling Pods:
+# `apply` exits nonzero listing failed Pods, while `serve` retries them with
+# exponential backoff.
 set -eu
 # shellcheck source=feed/utils/orbyt-data/files/lib/functions/orbyt-data.sh
 . /lib/functions/orbyt-data.sh
 
 PODS="${ORBYT_DATA}/containers/pods"
-# A file for each Pod made, on the data disk with it: the hash of the declaration
-# it was made from, or nothing while it is being replaced (failure-paths D13).
 APPLIED="${ORBYT_DATA}/containers/applied"
-# Held by the one run that changes the Pods; the web interface looks at it.
 LOCK=/var/lock/orbyt-containers.lock
-# Seconds serve waits before it tries again what did not come up: at first, twice
-# as long each time, and at the most.
 FIRST_PAUSE=60
 LAST_PAUSE=3600
-
-# The cgroup podman puts every container and its conmon in.
 CGROUP=/sys/fs/cgroup/libpod_parent
 
+# die <message...>: print an error message to stderr and exit with status 1.
 die() {
 	echo "orbyt-containers: $*" >&2
 	exit 1
 }
 
-# locked <function> [argument]...: run it while no other run changes the Pods. What
-# it starts has no part in the lock, which a container's conmon would hold on.
+# locked <function> [argument...]: run <function> under LOCK without passing the
+# open lock descriptor into spawned container processes (such as conmon).
 locked() {
 	exec 9>"${LOCK}"
 	flock 9
@@ -44,23 +35,25 @@ locked() {
 	exec 9>&-
 }
 
-# known: the names of the Pods declared, and of those made of a declaration.
+# known: list valid Pod names currently declared or previously applied, sorted in C locale.
 known() {
 	for path in "${PODS}"/*.yaml "${APPLIED}"/*; do
-		[ -e "${path}" ] || continue
+		[ -f "${path}" ] || continue
 		name=${path##*/}
-		printf '%s\n' "${name%.yaml}"
-	done | sort -u
+		name=${name%.yaml}
+		case "${name}" in
+			'' | [!A-Za-z0-9]* | *[!A-Za-z0-9._-]*) continue ;;
+			*) printf '%s\n' "${name}" ;;
+		esac
+	done | LC_ALL=C sort -u
 }
 
-# images <name>: the images the declaration of the Pod <name> names, each on a line
-# of its own.
+# images <name>: extract container image references declared in <name>.yaml.
 images() {
 	sed -n "s/^[[:space:]-]*image:[[:space:]]*[\"']\{0,1\}\([^\"'[:space:]]*\).*/\1/p" "${PODS}/$1.yaml"
 }
 
-# up <name>: bring the Pod <name> up, as its declaration is now. Its status is its
-# last command's: the caller tests it, so set -e does not hold inside.
+# up <name>: start or replace Pod <name> to match its current declaration.
 up() {
 	options=
 	[ ! -e "${PODS}/$1.options" ] || options=$(cat "${PODS}/$1.options")
@@ -72,20 +65,19 @@ up() {
 		return
 	fi
 	images=$(images "$1")
-	# shellcheck disable=SC2086 # the images and the options are separate words
+	# shellcheck disable=SC2086 # images and options split into word arguments
 	{ [ -z "${images}" ] || podman pull --quiet --policy=missing ${images} >/dev/null; } &&
 		true >"${APPLIED}/$1" &&
 		podman kube play --replace --network=podman ${options} "${PODS}/$1.yaml" >/dev/null &&
-		echo "${hash}" >"${APPLIED}/$1"
+		printf '%s\n' "${hash}" >"${APPLIED}/$1"
 }
 
-# remove <name>: remove the Pod <name>, whose declaration is gone.
+# remove <name>: force-remove an undeclared Pod and clear its applied hash.
 remove() {
 	podman pod rm --force --ignore "$1" >/dev/null && rm -f "${APPLIED}/$1"
 }
 
-# bring <name>...: bring each Pod up, or remove it once it is no longer declared,
-# and set left to those that are not as declared.
+# bring <name>...: reconcile each named Pod and record any failures in ${left}.
 bring() {
 	left=
 	for name in "$@"; do
@@ -104,69 +96,65 @@ bring() {
 	[ -z "${left}" ] || echo "orbyt-containers: not as declared:${left}" >&2
 }
 
-# bring_all: bring every Pod the data disk knows of (bring); fail without the disk.
+# bring_all: reconcile all known Pods on the mounted data disk.
 bring_all() {
-	# shellcheck disable=SC2310 # a predicate: its status is its answer
+	# shellcheck disable=SC2310 # predicate status checks data-disk mount
 	orbyt_data_mounted || die "the data disk is not mounted"
 	mkdir -p "${APPLIED}"
 	names=$(known)
-	# shellcheck disable=SC2086 # the names are separate words
+	# shellcheck disable=SC2086 # Pod names are validated identifier tokens
 	locked bring ${names}
 }
 
-# apply: the Pods as they are declared; fail if one is not.
+# apply: reconcile all Pods once and exit nonzero if any Pod failed.
 apply() {
 	bring_all
 	[ -z "${left}" ]
 }
 
-# serve: the Pods as they are declared, and those that are not tried again until
-# they are: one yet to be made needs the WAN, the clock and the proxy for its images,
-# which may all come up after the disk. The others are left alone, one that somebody
-# stopped among them. Told to end, it ends between two of podman's commands: one
-# cut short leaves behind what fails the Pod's next start (abandon).
+# serve: reconcile all Pods and retry any failed Pods with exponential backoff,
+# terminating cleanly between podman commands or immediately during backoff sleep.
 serve() {
-	trap exit TERM
+	sleep_pid=
+	trap 'kill "${sleep_pid:-}" 2>/dev/null || true; exit 130' INT
+	trap 'kill "${sleep_pid:-}" 2>/dev/null || true; exit 143' TERM
 	bring_all
 	pause=${FIRST_PAUSE}
 	while [ -n "${left}" ]; do
-		# A trap waits for a command, but ends a wait.
 		sleep "${pause}" &
-		wait "$!"
-		# shellcheck disable=SC2310 # a predicate: its status is its answer
+		sleep_pid=$!
+		wait "${sleep_pid}" || true
+		sleep_pid=
+		# shellcheck disable=SC2310 # predicate status checks data-disk mount
 		orbyt_data_mounted || return 0
-		# shellcheck disable=SC2086 # the names are separate words
+		# shellcheck disable=SC2086 # Pod names are validated identifier tokens
 		locked bring ${left}
 		pause=$((pause * 2))
 		[ "${pause}" -le "${LAST_PAUSE}" ] || pause=${LAST_PAUSE}
 	done
 }
 
-# abandon: end whatever podman runs and forget it, as a power cut does. It is for
-# a data disk that has gone: without its storage podman can stop nothing, the
-# containers run on over a filesystem that is no more, and what a command cut
-# short leaves in RAM (a container in crun, an address, a network namespace)
-# fails the Pod's next start (containers-follow-data-disk D1).
+# abandon: forcefully terminate all running podman processes, container cgroups,
+# netns mounts, and volatile runtime state after an unexpected data-disk removal.
 abandon() {
-	# The commands first, since they start what the rest ends, with whatever
-	# they had not put in the cgroup yet.
-	for pid in $(pgrep -f '/orbyt-containers (apply|serve)'); do
-		kill -KILL "${pid}" || true
+	pids=$(pgrep -f '/orbyt-containers (apply|serve)' || true)
+	for pid in ${pids}; do
+		[ "${pid}" = "$$" ] || kill -KILL "${pid}" 2>/dev/null || true
 	done
 	killall -q -KILL podman conmon crun netavark aardvark-dns || true
-	[ ! -e "${CGROUP}" ] || echo 1 >"${CGROUP}/cgroup.kill"
+	[ ! -e "${CGROUP}/cgroup.kill" ] || echo 1 >"${CGROUP}/cgroup.kill" 2>/dev/null || true
 	for netns in /run/netns/netns-*; do
 		[ -e "${netns}" ] || continue
 		umount -l "${netns}" || true
 		rm -f "${netns}"
 	done
-	# What podman and crun keep in RAM of what runs, and podman makes anew after
-	# a boot. The registries' logins, in /run/containers/0, stay.
+	# Clear volatile container state while preserving registry auth in /run/containers/0.
 	rm -rf /run/libpod /run/crun /run/containers/storage \
 		/run/containers/networks /dev/shm/libpod_lock
 }
 
-case "${1:-}" in
+[ "$#" -eq 1 ] || die "usage: orbyt-containers apply|serve|abandon"
+case "$1" in
 	apply) apply ;;
 	serve) serve ;;
 	abandon) abandon ;;

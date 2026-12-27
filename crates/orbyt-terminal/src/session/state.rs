@@ -1,70 +1,65 @@
-//! A terminal's state: whether its output is read, when its page is asked how
-//! far it is, and when the terminal ends. It has no terminal and no clock;
-//! the session tells it what happened, and when.
+//! Pure state machine governing PTY read backpressure, SSE keepalive pings,
+//! and terminal session timeouts.
 
 use std::time::{Duration, Instant};
 
-/// How many bytes of output are sent ahead of the page's acknowledgement.
+/// Maximum unacknowledged output bytes sent ahead of client `ack` calls.
 const WINDOW: u64 = 256 * 1024;
 
-/// How long a terminal waits for its first subscriber, or for the next.
+/// Idle deadline waiting for the first subscriber or reconnection after the
+/// last subscriber disconnects.
 const UNSUBSCRIBED_LIMIT: Duration = Duration::from_secs(30);
 
-/// How long the output of a shell that exited is still read.
+/// Drain window for reading remaining PTY output after the child process exits.
 const DRAIN_LIMIT: Duration = Duration::from_secs(1);
 
-/// How long a shell has to exit once every end of its terminal is closed.
+/// Deadline for the child process to exit after all PTY slave descriptors close.
 const CLOSED_LIMIT: Duration = Duration::from_secs(3);
 
-/// How long a subscription goes without a notification: proxies in front
-/// of uhttpd close a stream that is silent for long.
+/// SSE heartbeat interval keeping reverse proxies in front of `uhttpd` from
+/// closing idle event streams.
 const HEARTBEAT: Duration = Duration::from_secs(30);
 
-/// Why a session ended, which decides how its shell is stopped.
+/// Terminal exit state determining whether the child still needs signaling.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum End {
-    /// The shell exited with this code.
+    /// Child process already exited with this shell status code.
     Exited(i32),
-    /// The shell runs on, and is hung up on.
+    /// Child process is still running and must be signaled and reaped.
     Running,
 }
 
-/// What a session does once it is due.
+/// Timer action due at or before a given `Instant`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Due {
-    /// The session is over.
+    /// Session reached its termination deadline.
     End(End),
-    /// The page is told how far the output is, which it acknowledges.
+    /// Emit a `ping` notification carrying the current cumulative output offset.
     Ping(u64),
 }
 
-/// Where the shell and its terminal are, each state with when it ends the
-/// session.
+/// Lifecycle phase of the child shell and its slave PTY descriptors.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Shell {
-    /// The shell has its terminal; the session ends then, unless a page
-    /// follows it.
+    /// Slave PTY remains open; holds the unsubscribed timeout when no client is attached.
     Open(Option<Instant>),
-    /// The shell runs on with every end of its terminal closed.
+    /// All slave PTY descriptors closed (`EIO`/EOF) while the child has not yet exited.
     Closed(Instant),
-    /// The shell exited with this code, and what it wrote is still read.
+    /// Child exited with status code; draining any buffered PTY output until deadline.
     Exited(i32, Instant),
 }
 
-/// The state of a session while its shell runs.
+/// Pure session state decoupled from async I/O and wall-clock syscalls.
 #[derive(Debug)]
 pub(super) struct State {
     shell: Shell,
-    /// How many bytes of output were sent.
     sent: u64,
-    /// Up to where of them the page is.
     acked: u64,
-    /// When the page is told how far the output is; never without one.
     ping: Option<Instant>,
 }
 
 impl State {
-    /// The state of a session that starts.
+    /// Initializes state for a newly started session at `now`.
     pub(super) fn new(now: Instant) -> Self {
         Self {
             shell: Shell::Open(Some(now + UNSUBSCRIBED_LIMIT)),
@@ -74,25 +69,27 @@ impl State {
         }
     }
 
-    /// Whether the output is read on: a page follows it, and is not too far
-    /// behind.
+    /// Returns `true` when PTY output should be polled: a subscriber is
+    /// attached, the slave PTY has not closed, and the unacknowledged window is
+    /// not full.
     pub(super) fn is_reading(&self) -> bool {
         self.ping.is_some()
             && !matches!(self.shell, Shell::Closed(_))
             && self.sent - self.acked < WINDOW
     }
 
-    /// Whether the shell has not exited yet.
+    /// Returns `true` while the child process has not yet reported exit.
     pub(super) fn is_running(&self) -> bool {
         !matches!(self.shell, Shell::Exited(..))
     }
 
-    /// When something is due next.
+    /// Returns the earliest pending timer deadline, if any.
     pub(super) fn next_due(&self) -> Option<Instant> {
         self.deadline().into_iter().chain(self.ping).min()
     }
 
-    /// What is due by `now`. A ping is due again after [`HEARTBEAT`].
+    /// Pops the next action due at or before `now`, rescheduling `ping` by
+    /// [`HEARTBEAT`] when a heartbeat fires.
     pub(super) fn pop_due(&mut self, now: Instant) -> Option<Due> {
         if self.deadline().is_some_and(|deadline| deadline <= now) {
             return Some(Due::End(self.end()));
@@ -102,9 +99,11 @@ impl State {
         Some(Due::Ping(self.sent))
     }
 
-    /// The terminal gained its first page, or lost its last. What was on its
-    /// way to an earlier page is lost with it: a new page is told at once how
-    /// far the output is, so that its acknowledgement covers what no page gets.
+    /// Updates subscriber attachment state.
+    ///
+    /// Schedules an immediate `ping` when a subscriber attaches so a newly
+    /// connected page learns the current cumulative byte offset and advances
+    /// `acked` past any output lost while unsubscribed.
     pub(super) fn subscribed(&mut self, active: bool, now: Instant) {
         self.ping = active.then_some(now);
         if let Shell::Open(deadline) = &mut self.shell {
@@ -112,7 +111,8 @@ impl State {
         }
     }
 
-    /// `count` bytes of output are sent. Returns where the output is then.
+    /// Advances cumulative `sent` bytes by `count`, resets the heartbeat timer,
+    /// and returns the new cumulative offset.
     pub(super) fn sent(&mut self, count: usize, now: Instant) -> u64 {
         self.sent = self
             .sent
@@ -121,12 +121,13 @@ impl State {
         self.sent
     }
 
-    /// The page has taken the output up to `end`.
+    /// Advances `acked` monotonically up to `end`, clamped to `self.sent`.
     pub(super) fn acknowledged(&mut self, end: u64) {
         self.acked = self.acked.max(end.min(self.sent));
     }
 
-    /// Every end of the terminal is closed: the shell exited, or has to.
+    /// Records PTY master EOF/`EIO`, ending immediately if the child already
+    /// exited or starting [`CLOSED_LIMIT`] otherwise.
     pub(super) fn closed(&mut self, now: Instant) -> Option<End> {
         match self.shell {
             Shell::Exited(..) => return Some(self.end()),
@@ -136,8 +137,8 @@ impl State {
         None
     }
 
-    /// The shell exited with `code`. The session ends with it, once what the
-    /// shell wrote is read.
+    /// Records child exit with `code`, ending immediately if the PTY slave is
+    /// already closed or draining output for [`DRAIN_LIMIT`] otherwise.
     pub(super) fn exited(&mut self, code: i32, now: Instant) -> Option<End> {
         if matches!(self.shell, Shell::Closed(_)) {
             return Some(End::Exited(code));
@@ -146,7 +147,7 @@ impl State {
         None
     }
 
-    /// How the session ends when it ends now.
+    /// Returns the [`End`] state if the session terminates immediately.
     pub(super) fn end(&self) -> End {
         match self.shell {
             Shell::Exited(code, _) => End::Exited(code),
@@ -166,7 +167,6 @@ impl State {
 mod tests {
     use super::*;
 
-    /// A session a page has followed since `now`, its first ping gone.
     fn followed(now: Instant) -> State {
         let mut state = State::new(now);
         state.subscribed(true, now);
@@ -182,7 +182,7 @@ mod tests {
         assert!(!state.is_reading());
         state.acknowledged(end - 1);
         assert!(state.is_reading());
-        // An acknowledgement of what was never sent covers what was.
+        // Over-acknowledgement clamps to bytes actually sent.
         state.acknowledged(u64::MAX);
         state.sent(1, now);
         assert_eq!((state.sent, state.acked), (end + 1, end));

@@ -1,7 +1,7 @@
 #!/bin/sh
-# The image's theme is LuCI's default on a fresh install, after bootstrap's own
-# script has set its own. Once luci.themes.Corona exists, the administrator's
-# choice of theme stays (orbyt-theme D7).
+# Select Corona as LuCI's default theme on a fresh install after bootstrap's
+# uci-defaults script registers itself. Once luci.themes.Corona is recorded,
+# leave the administrator's selected theme untouched across upgrades.
 
 uci -q get luci.themes.Corona >/dev/null && exit 0
 uci set luci.themes.Corona=/luci-static/corona

@@ -1,8 +1,9 @@
-# Hand interactive login shells over to zsh. The login shell in /etc/passwd stays
-# /bin/ash, so SSH and serial logins keep working if zsh is missing or broken,
-# and non-interactive commands (ssh host cmd) never read this file. Only the ash
-# login shell is handed over: an explicit `bash -l` stays in bash.
-case $- in
+# Hand interactive login shells over to zsh. /etc/passwd keeps /bin/ash so SSH
+# and serial logins continue to work if zsh is absent or broken, and
+# non-interactive commands (ssh host cmd) skip /etc/profile altogether. An
+# explicit `bash -l` stays in bash.
+# shellcheck shell=sh
+case "$-" in
 	*i*)
 		if [ -t 0 ] && [ -z "${ZSH_VERSION:-}${BASH_VERSION:-}" ] && [ -x /usr/bin/zsh ] &&
 			/usr/bin/zsh -fc true 2>/dev/null; then

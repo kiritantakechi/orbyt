@@ -1,8 +1,9 @@
-"""The fixtures of the network around the board (module-boundaries D6).
+"""Pytest fixtures for the network sandbox surrounding the board.
 
-The sandbox's namespaces and bridges around the emulated board, the
-emulated ISP, the test app image in the emulated internet's registry,
-and the signed build's package repository on the runner's LAN address.
+Provides the network namespaces and bridges around the emulated board,
+the emulated ISP, the test application container image in the emulated
+registry, and the signed APK package repository served on the runner's
+LAN address.
 """
 
 import functools
@@ -29,7 +30,7 @@ if TYPE_CHECKING:
 class _QuietHandler(SimpleHTTPRequestHandler):
     @override
     def log_message(self, format: str, *args: object) -> None:
-        """Keep the test output free of access logs."""
+        """Suppress HTTP access logs in test output."""
 
 
 @pytest.fixture(scope="session")
@@ -43,7 +44,7 @@ def network(
 
 @pytest.fixture(scope="session")
 def isp(network: Network) -> ISP:
-    """Return the handle on the emulated ISP's sessions."""
+    """Return the handle for the emulated ISP's PPPoE sessions."""
     return ISP(network["isp"], network.layout.namespace("isp"))
 
 
@@ -51,7 +52,7 @@ def isp(network: Network) -> ISP:
 def firmware_root(
     emulation_dir: Path, tmp_path_factory: pytest.TempPathFactory
 ) -> Path:
-    """Return slot A's root filesystem of the factory disk."""
+    """Extract slot A's root filesystem from the factory disk."""
     return extract_root(
         emulation_dir / "disk.raw", tmp_path_factory.mktemp("firmware") / "root"
     )
@@ -61,7 +62,7 @@ def firmware_root(
 def app_image(
     network: Network, firmware_root: Path, tmp_path_factory: pytest.TempPathFactory
 ) -> str:
-    """Push the app image to the emulated registry; return its ref."""
+    """Push the test app image to the registry and return its ref."""
     layout = image_layout(firmware_root, tmp_path_factory.mktemp("oci") / "layout")
     reference = f"{REGISTRY[0]}/{IMAGE}:{TAG}"
     push(network["inet"], layout, TAG, reference, network.layout)
@@ -70,7 +71,7 @@ def app_image(
 
 @pytest.fixture
 def fresh_image(network: Network, firmware_root: Path, tmp_path: Path) -> str:
-    """Push an app image no router holds a layer of; return its ref."""
+    """Push a uniquely stamped app image and return its ref."""
     stamp = uuid.uuid4().hex
     layout = image_layout(firmware_root, tmp_path / "layout", stamp, stamp)
     reference = f"{REGISTRY[0]}/{IMAGE}:{stamp}"
@@ -84,9 +85,13 @@ def repository(signed_repo: Path, network: Network) -> Iterator[str]:
 
     Yield the base URL.
     """
-    del network  # requested for the runner's LAN address
+    del network  # ensures the runner's LAN bridge address is configured
     handler = functools.partial(_QuietHandler, directory=str(signed_repo))
     with ThreadingHTTPServer((RUNNER_ADDRESS, 0), handler) as server:
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        yield f"http://{RUNNER_ADDRESS}:{server.server_address[1]}"
-        server.shutdown()
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield f"http://{RUNNER_ADDRESS}:{server.server_address[1]}"
+        finally:
+            server.shutdown()
+            thread.join()

@@ -22,10 +22,10 @@ Upstream-Status: Pending
  2 files changed, 16 insertions(+), 1 deletion(-)
 
 diff --git a/config/Config-images.in b/config/Config-images.in
-index a62e351..2f7a5b9 100644
+index 3639842..efbf644 100644
 --- a/config/Config-images.in
 +++ b/config/Config-images.in
-@@ -105,6 +105,21 @@ menu "Target Images"
+@@ -106,6 +106,21 @@ menu "Target Images"
  			  Specify the EROFS physical cluster size (must be equal
  			  to or a multiple of the filesystem block size).
  
@@ -48,10 +48,10 @@ index a62e351..2f7a5b9 100644
  		bool "ext4"
  		default y if USES_EXT4
 diff --git a/include/image.mk b/include/image.mk
-index f65a835..29ee8f2 100644
+index 6f11065..3013546 100644
 --- a/include/image.mk
 +++ b/include/image.mk
-@@ -107,7 +107,7 @@ EROFSOPT := -Efragments,dedupe,ztailpacking -Uclear --all-root
+@@ -114,7 +114,7 @@ EROFSOPT := -Efragments,dedupe,ztailpacking -Uclear --all-root
  EROFSOPT += $(if $(SOURCE_DATE_EPOCH),-T$(SOURCE_DATE_EPOCH) --ignore-mtime)
  EROFSOPT += $(if $(CONFIG_SELINUX),,-x-1)
  EROFSCOMP := lz4hc,12

@@ -1,21 +1,27 @@
 #!/bin/sh
-# einat's check for orbyt-healthcheck (r4s-ebpf-datapath D10): while einat starts
-# at boot, it runs and, once the WAN interface is connected (has an address), sits
-# on its tc ingress and egress, and its table keeps what it translates from the
-# firewall's masquerade. An interface that is not connected is no failure:
-# pppoe-wan exists from PPPoE discovery on, while the login may still be going on,
-# or failing.
-enabled=$(uci -q get einat.config.enabled)
-[ "${enabled}" = 1 ] && /etc/init.d/einat enabled || exit 0
+# Health check for einat: when enabled, verify that einat is running and, once
+# the WAN interface has an IPv4 address, that its tcx ingress/egress programs
+# and nftables masquerade-bypass table are active. Disconnected WAN interfaces
+# (e.g., PPPoE discovery or ISP outage) are not treated as system failures.
+set -eu
+
+enabled=$(uci -q get einat.config.enabled || true)
+case "${enabled}" in
+	1 | on | true | yes | enabled) ;;
+	*) exit 0 ;;
+esac
+/etc/init.d/einat enabled || exit 0
 pidof einat >/dev/null || exit 1
-# Without it, einat does not start.
 ifname=$(uci -q get einat.config.ifname) || exit 1
-# Asked of sysfs: ip, asking the kernel for a device that is not there, would
-# have it run the module loader for a module of the device's name first.
+# Query sysfs before invoking ip/bpftool so the kernel does not trigger kmod
+# autoload attempts for an absent interface name.
 [ -e "/sys/class/net/${ifname}" ] || exit 0
 ip -4 addr show dev "${ifname}" 2>/dev/null | grep -q ' inet ' || exit 0
-programs=$(bpftool net show dev "${ifname}")
+if ! programs=$(bpftool net show dev "${ifname}" 2>/dev/null); then
+	[ ! -e "/sys/class/net/${ifname}" ] && exit 0
+	exit 1
+fi
 for hook in "tcx/ingress ingress_rev_snat" "tcx/egress egress_snat"; do
-	echo "${programs}" | grep -q " ${hook} " || exit 1
+	printf '%s\n' "${programs}" | grep -q " ${hook} " || exit 1
 done
 nft list table ip einat >/dev/null 2>&1

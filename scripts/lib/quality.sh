@@ -26,10 +26,9 @@ format_files() (
 	files=$(repo_files)
 	case "$1" in
 		shell)
-			{
-				printf '%s\n' "${files}" | xargs shfmt -f
-				printf '%s\n' "${files}" | grep '/lib/preinit/'
-			} | LC_ALL=C sort -u
+			shfmt_files=$(printf '%s\n' "${files}" | xargs shfmt -f)
+			preinit_files=$(printf '%s\n' "${files}" | grep '/lib/preinit/' || true)
+			printf '%s\n' "${shfmt_files}" "${preinit_files}" | grep -v '^$' | LC_ALL=C sort -u
 			;;
 		nix) printf '%s\n' "${files}" | grep -E '\.nix$' ;;
 		rust) printf '%s\n' "${files}" | grep -E '^crates/.+\.rs$' ;;
@@ -39,9 +38,9 @@ format_files() (
 
 # rust_edition: the Rust daemons' edition (crates/Cargo.toml), which rustfmt
 # reads the files by.
-rust_edition() {
+rust_edition() (
 	sed -n 's/^edition = "\([0-9]*\)"$/\1/p' "${REPO_DIR}/crates/Cargo.toml"
-}
+)
 
 # chosen <kind> <all> [name...]: the names a script was asked for of <all> it
 # knows, every one when it was asked for none; one it does not know fails.
@@ -57,20 +56,17 @@ chosen() (
 	printf '%s\n' "${*:-${all}}"
 )
 
-# use_tests_venv: point uv at the tests' virtual environment for this OS and
-# architecture: macOS and the Linux VM share the repository, and a virtual
-# environment only works on the host that created it. It lives outside the
-# repository, one per checkout: a copy of the tree (a flake's path: source,
-# which takes ignored files too, a test's scratch repository) must not carry
-# it (python-style D5). ORBYT_TESTS_VENV, when set, names it, as a scratch
-# copy shares its original's. Its Python warns of every text I/O that names no
-# encoding (PYTHONWARNDEFAULTENCODING), which the tests' own modules turn into
-# an error (tests/pytest.toml).
+# use_tests_venv: point uv at the host-specific test virtual environment stored
+# outside the repository so macOS and the Linux VM (or scratch repository copies)
+# never share binaries. Honors ORBYT_TESTS_VENV when preset and enables
+# PYTHONWARNDEFAULTENCODING so implicit text encodings fail under pytest.
 use_tests_venv() {
 	if [ -z "${ORBYT_TESTS_VENV:-}" ]; then
-		host=$(uname -sm | tr 'A-Z ' 'a-z-')
-		checkout=$(printf '%s' "${REPO_DIR}" | cksum | cut -d ' ' -f 1)
-		ORBYT_TESTS_VENV="${XDG_CACHE_HOME:-${HOME}/.cache}/orbyt/tests-${checkout}-${host}"
+		ORBYT_TESTS_VENV=$(
+			host=$(uname -sm | tr 'A-Z ' 'a-z-')
+			checkout=$(printf '%s' "${REPO_DIR}" | cksum | cut -d ' ' -f 1)
+			printf '%s\n' "${XDG_CACHE_HOME:-${HOME}/.cache}/orbyt/tests-${checkout}-${host}"
+		)
 	fi
 	UV_PROJECT_ENVIRONMENT=${ORBYT_TESTS_VENV}
 	PYTHONWARNDEFAULTENCODING=1

@@ -5,10 +5,8 @@
 # shellcheck shell=sh
 : "${REPO_DIR:?load scripts/lib/core.sh first}"
 
-# source_commit <repository>: the commit of the git repository a build ran in,
-# -dirty when its working tree differs from it in any way: a tracked file changed,
-# a change staged, or a file neither tracked nor ignored, as git status lists it
-# (release-integrity D1, release-freshness D4).
+# source_commit <repository>: print HEAD commit SHA of <repository>, suffixed
+# with -dirty if the working tree has staged, unstaged, or untracked changes.
 source_commit() (
 	commit=$(git -C "$1" rev-parse HEAD)
 	changes=$(git -C "$1" status --porcelain)
@@ -21,11 +19,8 @@ source_date() (
 	TZ=UTC0 git -C "$1" log -1 --no-show-signature --date=short-local --format=%cd
 )
 
-# manifest_files_check <manifest.json>: fail unless the manifest lists files, each
-# by a plain path inside its build with its sha256 (release-integrity D2). A
-# plain path has no leading slash, no empty, . or .. component, and nothing but
-# letters, digits and ._+~- between its slashes, so that a script may read,
-# copy and sign a file by its name and stays inside the build.
+# manifest_files_check <manifest.json> [label]: fail unless the manifest lists
+# files, each by a plain relative path inside its build with a 64-hex sha256.
 manifest_files_check() (
 	jq -e '
 		.files | type == "object" and length > 0 and all(
@@ -33,17 +28,12 @@ manifest_files_check() (
 			(.key | test("\\A[A-Za-z0-9._+~-]+(/[A-Za-z0-9._+~-]+)*\\z")
 				and (split("/") | all(. != "." and . != "..")))
 			and (.value | type == "string" and test("\\A[0-9a-f]{64}\\z")))
-	' "$1" >/dev/null || die "$1 lists a file that is no plain path inside its build, or no sha256 of one"
+	' "$1" >/dev/null || die "${2:-$1} lists a file that is no plain path inside its build, or no sha256 of one"
 )
 
-# manifest_write <dir> [<list>]: write <dir>/manifest.json, the object on the
-# standard input with files the sha256 of each file <list> names, one path in
-# <dir> on each line, or of every file in <dir> but the manifest itself, and
-# check it (manifest_files_check). The object goes to jq as a file: a release's
-# manifest, with every package of every board, is past what one argument may
-# hold. sha256sum escapes a name with a backslash or a line break, and starts
-# its line with a backslash, which the capture below would misread: no such name
-# is listed. Names that are no plain paths fail the check.
+# manifest_write <dir> [<list>]: write <dir>/manifest.json from the JSON object
+# on standard input plus the sha256 map of <list> (or all files in <dir> except
+# manifest.json), validating before placing the manifest on disk.
 # shellcheck disable=SC2154 # scratch, which scratch_dir sets
 manifest_write() (
 	dir=$1 list=${2:-}
@@ -53,8 +43,8 @@ manifest_write() (
 		[ -s "${list}" ] || die "manifest_write: ${list} names no file"
 		hashes=$(cd "${dir}" && xargs sha256sum -- <"${list}")
 	else
-		hashes=$(cd "${dir}" && find . -type f ! -path ./manifest.json -exec sha256sum -- {} + |
-			sed 's|  \./|  |')
+		raw_hashes=$(cd "${dir}" && find . -type f ! -path ./manifest.json -exec sha256sum -- {} +)
+		hashes=$(printf '%s\n' "${raw_hashes}" | sed 's|  \./|  |')
 	fi
 	case "${hashes}" in
 		*\\*) die "a file's name holds a backslash or a line break: ${hashes}" ;;
@@ -62,8 +52,9 @@ manifest_write() (
 	esac
 	printf '%s\n' "${hashes}" | LC_ALL=C sort -k 2 | jq -R -n --slurpfile fields "${scratch}/fields.json" '
 		$fields[0] + {files: [inputs | capture("^(?<sha>[0-9a-f]+)  (?<path>.+)$") | {(.path): .sha}] | add}
-	' >"${dir}/manifest.json"
-	manifest_files_check "${dir}/manifest.json"
+	' >"${scratch}/manifest.json"
+	manifest_files_check "${scratch}/manifest.json" "${dir}/manifest.json"
+	cp "${scratch}/manifest.json" "${dir}/manifest.json"
 )
 
 # manifest_fact <file> <what>: a fact of the build for its manifest, the contents
@@ -93,9 +84,8 @@ manifest_flags() (
 	printf '%s\n' "${flags}"
 )
 
-# release_check <manifest.json>: fail unless the manifest names the release it
-# was signed as: its channel, stable or candidate, and its sequence, a whole
-# number from 1 that grows with every release (release-chain-hardening D5).
+# release_check <manifest.json>: fail unless the manifest records its signed
+# release metadata: channel (stable or candidate) and positive integer sequence.
 release_check() (
 	jq -e '
 		.release | type == "object" and keys == ["channel", "sequence"]
@@ -114,9 +104,11 @@ manifest_checksums() (
 )
 
 # manifest_verify <manifest.json> <dir> [<pattern>]: fail unless <dir> holds the
-# files the manifest lists (manifest_checksums), each with its sha256.
+# files the manifest lists (manifest_checksums), each matching its sha256.
 manifest_verify() (
-	manifest_checksums "$1" "${3:-}" | (cd "$2" && sha256sum --check --quiet --strict) ||
+	checksums=$(manifest_checksums "$1" "${3:-}")
+	[ -n "${checksums}" ] || die "the files in $2 are not those $1 lists"
+	printf '%s\n' "${checksums}" | (cd "$2" && sha256sum --check --quiet --strict) ||
 		die "the files in $2 are not those $1 lists"
 )
 
@@ -136,10 +128,10 @@ list_files() (
 	cd "$1" && find . -type f | sed 's|^\./||' | LC_ALL=C sort
 )
 
-# write_checksums <dir>: write <dir>/SHA256SUMS, which lists every other file in
-# <dir>.
+# write_checksums <dir>: write <dir>/SHA256SUMS listing every other file in <dir>.
 write_checksums() (
-	files=$(list_files "$1" | grep -vFx SHA256SUMS) || die "$1 holds no file to list"
+	listed=$(list_files "$1")
+	files=$(printf '%s\n' "${listed}" | grep -vFx SHA256SUMS) || die "$1 holds no file to list"
 	sums=$(cd "$1" && printf '%s\n' "${files}" | xargs sha256sum --)
 	printf '%s\n' "${sums}" >"$1/SHA256SUMS"
 )

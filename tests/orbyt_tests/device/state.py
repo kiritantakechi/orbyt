@@ -1,11 +1,9 @@
-"""What the router is, as its configuration leaves it (general-tests).
+"""Observable router configuration and runtime state snapshot.
 
-Its uci options, its enabled init scripts, the instances procd holds and
-of those it starts again the ones that run, its listening sockets and
-its accounts: the drill compares an upgraded router with a fresh install
-of the same release by them (general-tests D1). Its processes, its
-sockets and the bus's objects also tell whether a service that was
-killed came back (general-tests D4).
+Captures UCI options, enabled init scripts, ``procd`` instances and
+running respawning daemons, fixed-port listening sockets, and system
+accounts so upgrade drills can compare an upgraded router against a
+fresh installation and supervision tests can verify daemon recovery.
 """
 
 import re

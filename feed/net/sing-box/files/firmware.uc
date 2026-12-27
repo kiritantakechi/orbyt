@@ -1,48 +1,42 @@
 #!/usr/bin/ucode
-// sing-box-firmware: the firmware's part of sing-box's configuration, beside
-// a copy of the configuration rendered from the proxy's model
-// (sing-box-backend D4).
+// sing-box-firmware: write the firmware layer of sing-box's configuration
+// alongside a validated copy of the rendered proxy configuration.
 // Usage: sing-box-firmware <configuration file> <directory> <bypass mark> <LAN device>...
-// Writes <directory>/00-firmware.json and the configuration as
-// <directory>/50-config.json. sing-box merges the files in name order: it takes
-// a setting from the first that has it, so the firmware's win, and appends
-// arrays, so the firmware's rules come first. Fails, saying why, for a
-// configuration that is no JSON object or has listeners of its own (inbounds,
-// endpoints, services but the API): those are the firmware's. The API's
-// dashboard is the firmware's copy.
+// Writes <directory>/00-firmware.json and <directory>/50-config.json. sing-box
+// merges files in lexicographic order, taking scalar settings from the first
+// file that defines them and concatenating arrays so firmware rules run first.
+// Rejects non-object configurations or configurations defining listeners owned
+// by the firmware (inbounds, endpoints, or services other than api).
 'use strict';
 
 import { access, readfile, writefile } from 'fs';
 
 const FIRMWARE = '00-firmware.json';
 const CONFIG = '50-config.json';
-// honk's own private set, in a file sing-box reads as a rule-set.
+// Private IPv4/IPv6 CIDR rule-set matching honk's private address set.
 const PRIVATE = '/usr/share/sing-box/private.json';
-// The users whose sockets never enter sing-box, the router's lifelines:
-// busybox's ntpd, dnsmasq, whose queries to the WAN's resolvers are its DNS
-// while sing-box's does not answer, and the tunnel's connector.
+// System accounts whose sockets always bypass sing-box: ntpd, dnsmasq, and cloudflared.
 const LIFELINE_USERS = [ 'ntp', 'dnsmasq', 'cloudflared' ];
 const LISTENERS = [ 'inbounds', 'endpoints' ];
-// The sing-box dashboard the firmware ships (sing-box-backend D10). sing-box
-// serves a directory without its own .etag as it is, never downloading or
-// updating it; it would download one into a missing or empty directory.
+// Prebuilt sing-box-dashboard static directory; without a .etag file, sing-box
+// serves it directly without attempting network downloads or updates.
 const DASHBOARD = '/usr/share/sing-box-dashboard';
 
-// fail(message): say what went wrong, and stop.
+// fail(message): print an error message to stderr and exit with status 1.
 function fail(message) {
 	warn(`sing-box-firmware: ${message}\n`);
 	exit(1);
 }
 
-// uids(names): the user ids of those of names that have an account.
+// uids(names): return numeric UIDs for the accounts in names present in /etc/passwd.
 function uids(names) {
 	let found = {};
 
 	for (let line in split(readfile('/etc/passwd') ?? fail('cannot read /etc/passwd'), '\n')) {
 		let fields = split(line, ':');
 
-		if (length(fields) > 2 && fields[0] in names)
-			found[fields[0]] = +fields[2];
+		if (length(fields) > 2 && fields[0] in names && match(fields[2], /^[0-9]+$/))
+			found[fields[0]] = int(fields[2], 10);
 	}
 
 	return filter(map(names, (name) => found[name]), (uid) => uid != null);
@@ -138,7 +132,7 @@ function write(path, value) {
 	writefile(path, sprintf('%.J\n', value)) ?? fail(`cannot write ${path}`);
 }
 
-if (length(ARGV) < 3)
+if (length(ARGV) < 4)
 	fail('usage: sing-box-firmware <configuration file> <directory> <bypass mark> <LAN device>...');
 
 let file = ARGV[0], directory = ARGV[1], bypass = ARGV[2], lan = slice(ARGV, 3);

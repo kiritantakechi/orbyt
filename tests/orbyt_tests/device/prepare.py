@@ -1,16 +1,12 @@
-"""emu-prepare: a build's outputs as what the emulator boots.
+"""Prepare QEMU disk, firmware, DTB, and labgrid config from a build.
 
-(r4s-build-foundation D14, r4s-ab-rollback D7, board-model D7)
-
-``emu-prepare`` turns the outputs of a build into what the emulator
-boots, as the board the build is for: the factory image as the board's
-kind of boot disk (an SD card or an eMMC), which every test run overlays
-with copy-on-write; the emulator's U-Boot as firmware; a device tree
-with the board's identity, which U-Boot hands on to the kernel it starts
-from the slot; and the labgrid target description of the machine, from
-the board's description. The output directory is keyed by the image, the
-firmware and the board, and reused; directories of builds that have
-since changed, and what an interrupted run left, are removed.
+``emu-prepare`` converts a build's factory image and QEMU U-Boot binary
+into an emulation directory matching the target board: an SD or eMMC raw
+base image backed by per-run copy-on-write overlays, QEMU firmware, a
+patched DTB carrying the board's ``compatible``, ``model``, and CPU
+capacity properties, and a labgrid ``target.yaml``. Directories are
+content-addressed by image, firmware, and board definition, while stale
+or incomplete directories are pruned under an exclusive flock.
 """
 
 import argparse
@@ -46,7 +42,7 @@ if TYPE_CHECKING:
 
 FACTORY_IMAGE = "targets/*-factory.img.gz"
 FIRMWARE = "u-boot-qemu.bin"
-# The files of an emulator directory.
+# Files written to an emulation directory.
 DISK_FILE = "disk.raw"
 OVERLAY_FILE = "overlay.qcow2"
 FIRMWARE_FILE = "u-boot.bin"
@@ -54,24 +50,19 @@ DTB_FILE = "board.dtb"
 TARGET_FILE = "target.yaml"
 QEMU = "qemu-system-aarch64"
 MACHINE = "virt,gic-version=3"
-# The boot disk's device, which throttled_writes() slows down.
+# QEMU block backend ID targeted by Emulator.throttled_writes().
 BOOT_DISK_ID = "boot-disk"
 
 
 @dataclass(frozen=True, slots=True)
 class BootDisk:
-    """A kind of boot disk as the emulator attaches it.
-
-    ``device`` is QEMU's device on the SD host controller, ``size`` the
-    disk's size, a power of two as QEMU wants it.
-    """
+    """QEMU SDHCI device type and power-of-two byte capacity."""
 
     device: str
     size: int
 
 
-# An SD card as small as an image must fit, and an eMMC as large as the
-# boards'.
+# Minimum SD card capacity for factory images and board-sized eMMC.
 BOOT_DISKS = frozendict(
     {"sd": BootDisk("sd-card", 4 << 30), "emmc": BootDisk("emmc", 32 << 30)}
 )
@@ -79,18 +70,15 @@ BOOT_DISKS = frozendict(
 
 @dataclass(frozen=True, slots=True)
 class Machine:
-    """The QEMU machine that stands in for a board (board-model D7)."""
+    """QEMU ``virt`` machine definition modeling ``board``."""
 
     board: Board
 
     def dump_dtb(self, output: Path, firmware: Path) -> None:
-        """Write the device tree QEMU generates for this machine.
+        """Dump QEMU's generated DTB for this machine and ``firmware``.
 
-        The machine runs ``firmware``.
-
-        The firmware belongs to the machine: with one, QEMU replaces the
-        PL061 GPIO with an ACPI event device, and a device tree without
-        it would describe a device the kernel faults on.
+        Passing ``-bios`` is required because QEMU replaces PL061 GPIO
+        with an ACPI ged event device when firmware is present.
         """
         emulator, cores = self.board.emulator, len(self.board.soc.cores)
         process.run(
@@ -102,14 +90,11 @@ class Machine:
         )
 
     def description(self, directory: Path) -> JSONObject:
-        """Return the labgrid target description of the machine.
+        """Return the labgrid target config booting ``directory``.
 
-        The machine boots ``directory``'s files.
-
-        The boot disk is the board's kind on an SD host controller; each
-        of the board's ports is a virtio NIC in the board's order, on
-        its segment's tap. The xHCI controller takes the USB data disks
-        the tests plug in and out (r4s-services D10).
+        Attaches the board's SD/eMMC boot disk on SDHCI, one ``virtio``
+        NIC per board port in port order, an ``i6300esb`` watchdog, and
+        a ``qemu-xhci`` controller for hot-plugged USB data disks.
         """
         emulator = self.board.emulator
         nics = [
@@ -157,9 +142,8 @@ class Machine:
                             "dtb": "dtb",
                             "extra_args": " ".join(arguments),
                         },
-                        # The first boot of a slot creates dropbear's
-                        # host keys, which takes a while under TCG,
-                        # before the first connection is accepted.
+                        # First boot generates Dropbear host keys under
+                        # TCG before accepting the initial connection.
                         "SSHDriver": {"connection_timeout": 120.0},
                     },
                 },
@@ -174,10 +158,7 @@ class Machine:
 
 @dataclass(frozen=True, slots=True)
 class Build:
-    """The outputs of one build that the emulator boots.
-
-    The build's manifest lists them.
-    """
+    """Verified build artifacts required to boot the emulator."""
 
     directory: Path
     board: Board
@@ -186,10 +167,7 @@ class Build:
 
     @classmethod
     def read(cls, directory: Path) -> Self:
-        """Find the board, the factory image and the firmware.
-
-        Check both against the manifest.
-        """
+        """Locate and verify build files against ``manifest.json``."""
         images = sorted(directory.glob(FACTORY_IMAGE))
         if len(images) != 1:
             msg = f"expected one {FACTORY_IMAGE} in {directory}, found {len(images)}"
@@ -205,10 +183,7 @@ class Build:
 
 
 def _make(build: Build, source: EmulationSource, directory: Path) -> None:
-    """Write the emulator's files of ``build`` to ``directory``.
-
-    ``source`` is the record of what they are made from.
-    """
+    """Write disk image, firmware, DTB, and source metadata."""
     disk_file, disk = directory / DISK_FILE, BOOT_DISKS[build.board.boot_disk]
     with build.image.open("rb") as image, disk_file.open("wb") as target:
         gunzip_first_member(image, target)
@@ -224,8 +199,8 @@ def _make(build: Build, source: EmulationSource, directory: Path) -> None:
         "fdtput", "-t", "s", str(dtb), "/", "compatible", build.board.board_name
     )
     process.run("fdtput", "-t", "s", str(dtb), "/", "model", build.board.model)
-    # Each core's capacity as on the SoC, so that the kernel knows the
-    # big cores.
+    # Stamp per-core capacity-dmips-mhz so the asymmetric CPU topology
+    # matches the physical SoC.
     cpus = sorted(
         (
             node
@@ -248,7 +223,7 @@ def _make(build: Build, source: EmulationSource, directory: Path) -> None:
 
 
 def prepare(build: Build, root: Path) -> Path:
-    """Build (or reuse) a build's emulator directory and return it."""
+    """Build or reuse the emulation directory for ``build``."""
     source = EmulationSource(
         build=build.directory,
         board=build.board.id,
@@ -263,16 +238,15 @@ def prepare(build: Build, root: Path) -> Path:
     )
     directory = root / hashlib.sha256(identity.encode()).hexdigest()[:16]
     if not directory.is_dir():
-        # Whole or not at all: it takes its place once it is made.
         with tempfile.TemporaryDirectory(dir=root) as scratch:
             made = Path(scratch) / directory.name
             made.mkdir()
             _make(build, source, made)
             made.rename(directory)
     description = Machine(build.board).description(directory)
-    (directory / TARGET_FILE).write_text(
-        yaml.safe_dump(description, sort_keys=False), encoding="utf-8"
-    )
+    staged = directory / f".{TARGET_FILE}.new"
+    staged.write_text(yaml.safe_dump(description, sort_keys=False), encoding="utf-8")
+    staged.replace(directory / TARGET_FILE)
     return directory
 
 

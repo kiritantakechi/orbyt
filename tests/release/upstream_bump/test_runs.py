@@ -13,8 +13,7 @@ from orbyt_tests.model.workflows import Workflow
 
 CAPABILITY = "release/upstream-bump"
 BUMP = "--bump-pull-request"
-# The condition that tells a bump pull request's run in build.yml, the
-# same in every place that tests it (bump-branch-runs D3).
+# Workflow expression matching a pull_request run for a bump/* branch.
 BUMP_PULL_REQUEST = (
     "github.event_name == 'pull_request' && startsWith(github.head_ref, 'bump/')"
 )

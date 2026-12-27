@@ -1,21 +1,24 @@
 # Global zshrc for interactive shells, installed by the zsh-plugins package.
 
-HISTFILE=${HOME}/.zsh_history
+HISTFILE="${HOME}/.zsh_history"
 HISTSIZE=5000
 SAVEHIST=5000
 setopt hist_ignore_all_dups share_history interactive_comments
 
-# The completion dump in the user's own cache (XDG): compinit sources the dump
-# it finds, so it lives where no other user can write. compinit writes it again
-# only when the completion functions change.
-zcompdump=${XDG_CACHE_HOME:-${HOME}/.cache}/zsh/zcompdump
-[[ -d ${zcompdump:h} ]] || mkdir -p -m 700 ${zcompdump:h}
-autoload -Uz compinit && compinit -d ${zcompdump}
+# Keep the completion dump inside the user's private XDG cache directory (0700)
+# so no other user can tamper with a file compinit sources.
+zcompdump="${XDG_CACHE_HOME:-${HOME}/.cache}/zsh/zcompdump"
+[[ -d "${zcompdump:h}" ]] || mkdir -p -m 700 -- "${zcompdump:h}"
+autoload -Uz compinit && compinit -d "${zcompdump}"
 unset zcompdump
 
 bindkey -e
 PROMPT='%F{green}%n@%m%f:%F{blue}%~%f%# '
 
-source /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh
+if [[ -r /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh ]]; then
+	source /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh
+fi
 # zsh-syntax-highlighting must be sourced last.
-source /usr/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
+if [[ -r /usr/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ]]; then
+	source /usr/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
+fi

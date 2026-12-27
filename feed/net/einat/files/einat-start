@@ -1,19 +1,30 @@
 #!/bin/sh
-# einat-start: einat's instance (r4s-ebpf-datapath D2): while einat runs, the
-# TCP, UDP and ICMP that leave by its device skip the firewall's masquerade,
-# and once it has exited, by any means, the masquerade translates them.
-# Usage: einat-start <device> <einat's other arguments>   (procd's command for einat)
+# einat-start: run einat wrapped by an nftables masquerade bypass rule so
+# outbound WAN traffic uses einat while running and falls back to fw4 masquerade
+# immediately whenever einat exits.
+# Usage: einat-start <device> [einat-arg...]
+set -eu
 
 # shellcheck source=feed/utils/orbyt-run/files/orbyt-run.sh
 . /lib/functions/orbyt-run.sh
 
+if [ "$#" -lt 1 ]; then
+	echo "usage: einat-start <device> [einat-arg...]" >&2
+	exit 1
+fi
 ifname=$1
 shift
+case "${ifname}" in
+	'' | */* | *\"* | *\\* | *[[:space:]]*)
+		echo "einat-start: invalid interface name '${ifname}'" >&2
+		exit 1
+		;;
+	*) ;;
+esac
 
-# setup: what leaves by einat's device translated to the address it has, ahead
-# of the firewall's masquerade: the kernel asks no further chain once one has
-# translated, whereas an accept would hand the packet on to the masquerade.
-# shellcheck disable=SC2329 # orbyt_run calls it
+# setup: perform identity SNAT ahead of fw4's postrouting masquerade so the
+# kernel stops NAT traversal for packets einat translates in tc egress.
+# shellcheck disable=SC2329 # invoked by orbyt_run
 setup() {
 	nft -f - <<-EOT
 		table ip einat {
@@ -25,10 +36,10 @@ setup() {
 	EOT
 }
 
-# clean: the table gone.
-# shellcheck disable=SC2329 # orbyt_run calls it
+# clean: delete the bypass table when einat exits.
+# shellcheck disable=SC2329 # invoked by orbyt_run
 clean() {
-	nft delete table ip einat 2>/dev/null
+	nft delete table ip einat 2>/dev/null || true
 }
 
 orbyt_run setup clean 5 /usr/bin/einat --ifname "${ifname}" "$@"

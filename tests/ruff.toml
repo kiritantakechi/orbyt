@@ -1,7 +1,7 @@
-# ruff configuration of the system tests (python-style D2): the Python style
-# standard's, every rule, and each exception says why. Pinned with ruff itself
-# (pyproject.toml): `select = ["ALL"]` means a release that adds a rule
-# changes what the check enforces.
+# Ruff configuration for the test suite and harness: all stable rules
+# enabled, with every exclusion documented. Pinned with ruff in
+# pyproject.toml because `select = ["ALL"]` tracks rule additions across
+# releases.
 target-version = "py315"
 line-length = 88
 indent-width = 4

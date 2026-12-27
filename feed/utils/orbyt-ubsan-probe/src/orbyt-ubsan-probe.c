@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * orbyt-ubsan-probe: overflow a signed integer on purpose (toolchain-o3 D5).
+ * orbyt-ubsan-probe: trigger a deliberate signed integer overflow.
  *
  * The addend comes from the command line (1 without one), so the compiler
  * cannot fold the overflow away. Built with -fsanitize=undefined

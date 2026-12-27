@@ -1,10 +1,10 @@
-# merge-seeds: the lines of the seed files in order, each option only in the last
-# line that sets it (CONFIG_X=..., or "# CONFIG_X is not set"), where that line
-# stands. A line CONFIG_X+="text" appends text to the string option's value so far,
-# and stands as CONFIG_X="value text" (firmware-hygiene D7); an option with no
-# string value yet has nothing to append to. Only a quoted value appends, so a
-# name with a plus in it (CONFIG_PACKAGE_g++=y) is no append. Comments and blank
-# lines stay (scripts/lib/seeds.sh: merge_seeds).
+# merge-seeds: merge seed files in order, retaining only the final line that
+# sets each option (CONFIG_X=... or "# CONFIG_X is not set") in place. A line
+# CONFIG_X+="text" appends text to an existing quoted string value, emitting
+# CONFIG_X="value text"; appending to an unset or non-string option is an error.
+# Only quoted values append, so package names containing "+" (CONFIG_PACKAGE_g++=y)
+# remain plain assignments. Comments and blank lines are preserved
+# (scripts/lib/seeds.sh: merge_seeds).
 
 function appends(text) {
 	return text ~ /^CONFIG_[^= ]+\+="/

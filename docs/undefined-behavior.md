@@ -1,89 +1,91 @@
 # Undefined behavior
 
-Target packages build at `-O3` (`config/toolchain.seed`). The more a compiler optimizes, the more it relies on the program having no undefined behavior: an out-of-bounds read, a signed overflow or a read of an uninitialized variable that happened to work at `-O2` can turn into wrong code. Such code is fixed where it is wrong, never masked by a shared compiler flag such as `-fwrapv` or `-fno-strict-aliasing` (spec quality/undefined-behavior).
+Orbyt compiles all target userspace packages at `-O3` (`config/toolchain.seed`). Aggressive compiler optimizations assume strict adherence to C and C++ language rules: signed integer overflows, out-of-bounds accesses, unaligned pointer dereferences, or uninitialized reads that appeared benign at `-O2` can miscompile silently under `-O3` and LTO. Orbyt fixes undefined behavior in source code via upstream-bound patches rather than masking it behind global flags such as `-fwrapv` or `-fno-strict-aliasing` (`quality/undefined-behavior`).
 
-Two independent checks find it: GCC's warnings at build time, and UBSan at run time.
+Two complementary mechanisms enforce this standard: compile-time GCC UB-indicative warning audits and weekly runtime UBSan trap runs.
 
-## UB-indicative warnings
+## Compile-time UB-indicative warnings
 
-GCC diagnoses some undefined behavior while it optimizes. These options are the UB-indicative ones (`UB_WARNINGS` in `scripts/lib/warnings.sh`):
+`UB_WARNINGS` in `scripts/lib/warnings.sh` tracks the fourteen GCC diagnostics indicative of undefined behavior during optimization:
 
-| Undefined behavior | Options |
+| Category | GCC warning flags |
 |---|---|
 | Out-of-bounds access | `-Warray-bounds`, `-Wstringop-overflow`, `-Wstringop-overread`, `-Waggressive-loop-optimizations` |
-| Uninitialized read | `-Wuninitialized`, `-Wmaybe-uninitialized` |
-| Lifetime | `-Wuse-after-free`, `-Wdangling-pointer`, `-Wfree-nonheap-object` |
-| Shifts | `-Wshift-count-overflow`, `-Wshift-count-negative`, `-Wshift-negative-value` |
+| Uninitialized reads | `-Wuninitialized`, `-Wmaybe-uninitialized` |
+| Object lifetime | `-Wuse-after-free`, `-Wdangling-pointer`, `-Wfree-nonheap-object` |
+| Bit shifts | `-Wshift-count-overflow`, `-Wshift-count-negative`, `-Wshift-negative-value` |
 | Aliasing and alignment | `-Wstrict-aliasing`, `-Waddress-of-packed-member` |
 
-Packages that do not enable `-Wall` would miss several of them, and `-Wshift-negative-value` is not even in `-Wall`, so `CONFIG_TARGET_OPTIMIZATION` (`config/toolchain.seed`) enables those explicitly for every target package. The rest are on by default. The kernel builds with its own flags, and is outside this check.
+Because some upstream packages omit `-Wall` (and `-Wshift-negative-value` is outside `-Wall`), `CONFIG_TARGET_OPTIMIZATION` in `config/toolchain.seed` enables the non-default flags explicitly across all target packages. The Linux kernel compiles under its own Kbuild warning set and is outside this register.
 
-### The report
+### Warning collection (`warnings.json`)
 
-`scripts/build.sh` writes `out/<board>/<profile>/warnings.json`: every warning of these options in the build of a package the image ships, with its package, option, file, function and line.
+At the end of every target build, `scripts/build.sh` emits `out/<board>/<profile>/warnings.json` listing every UB-indicative diagnostic emitted by packages shipped in the image:
 
-- **Package**: the source package, named after the directory of its Makefile.
-- **File**: the path as GCC printed it, without the build's directories. A file of the package's build directory is named relative to it (`src/cache.c`), and one of the toolchain or staging directory relative to that (`include/fortify/string.h`).
-- **Function**: the one GCC names before the warning. For code inlined into another function, it is the outermost function, and the file and line are those of its call. It is empty outside any function.
+- **Package**: source package identifier (its `Makefile` directory name).
+- **File**: source path stripped of build-directory prefixes (package-relative such as `src/cache.c`, or toolchain-relative such as `include/fortify/string.h`).
+- **Function**: enclosing function reported by GCC (for inlined code, the outermost caller and call-site line; empty string at file scope).
 
-The build reads each package's log (`logs/<package>/compile.txt`). GCC takes most warning options for the code it generates at an LTO link from the link's command line, and libtool passes the compile's `-W*` options on to it from 2.6.2, so a package that links through libtool shows those findings too. What GCC finds while it links an LTO package depends on the order in which the linker hands it the input files: mold hands them over in the command line order, since 2.42.1, so that every link of the same objects finds the same warnings. Make writes each job's output to the log whole (patch 0016), and so does the make that GCC runs for a link's LTO jobs (LTRANS, patch 0020), so that diagnostics do not interleave in the log; the parser also drops a chain of inlined calls that its diagnostic does not follow, so an interleaved warning would lose its function rather than take another's. OpenWrt rewrites the log of every package whose compile step it runs: also of one it finds up to date, which then holds only make's time line, and of one it only packs again (its apk gone from the output directory, or its packaging rules changed), which then holds the packing's lines and no compiler output. So after every make, a failed one included, the build records the warnings of each package its time log says it compiled (a compile stage, `logs/build-time-<build>.tsv`), and keeps the record of every other; a package that compiles without a word, as base-files does, gets an empty record. The records stay in the board's build directory (`build_dir/target-*/orbyt-warnings`) as long as the objects they describe, and an incremental build reports the warnings of every package, not only of those it compiled.
+Reliable extraction under parallel LTO builds relies on deterministic linker and job-output serialization:
 
-### The checks
+- `libtool` 2.6.2+ forwards `-W*` flags to LTO link steps, and `mold` 2.42.1+ passes input objects in deterministic command-line order so LTO link-time diagnostics are reproducible;
+- GNU Make job synchronization is enabled for both package builds (openwrt patch 0005) and GCC LTRANS parallel jobs (openwrt patch 0015) so multi-line inline-expansion traces never interleave in `logs/<package>/compile.txt`;
+- because OpenWrt overwrites `compile.txt` even on no-op or repack-only passes, `scripts/build.sh` updates persisted per-package warning snapshots in `build_dir/target-*/orbyt-warnings` strictly for packages that executed a `compile` stage according to `logs/build-time-<build>.tsv`, preserving accurate full-image reports across incremental builds.
 
-The system tests check every build's report against the register, `tests/reviewed-warnings.toml` (`tests/quality/test_undefined_behavior.py`):
+### Automated warning gate
 
-- **Unreviewed warning**: a warning no review covers fails, named with its package, option and location.
-- **Stale review**: a review that matches no warning of the build fails, named. The code changed, upstream fixed it, or a patch did, and the review goes.
+`tests/quality/test_undefined_behavior.py` compares `warnings.json` against `tests/reviewed-warnings.toml`:
 
-To run just these checks against a build: `just test r4s dev quality/test_undefined_behavior.py`.
+- **Unreviewed warning**: any diagnostic absent from `tests/reviewed-warnings.toml` fails the suite with package, flag, file, function, and line.
+- **Stale review**: any `tests/reviewed-warnings.toml` entry no longer emitted by the build fails the suite so resolved entries are removed promptly.
 
-### Reviewing a warning
+Run the warning audit standalone against a built board with `just test r4s dev quality/test_undefined_behavior.py`.
 
-1. Read the code at the warning, and the paths that lead to it. For a `-Wmaybe-uninitialized` or a `-Wstringop-*` warning, follow the values GCC assumed, which the warning's notes name.
-2. If it is undefined behavior, fix the code with a patch in the package's patch directory (in `patches/packages` for the packages feed, in the OpenWrt series for OpenWrt's own packages). Its status is `Pending`, with a write-up in `docs/patches.md`, as for every patch meant for upstream. The warning then leaves the report.
-3. If it is not, add a review to the register: the package, option, file and function as the report names them, the reason, and the date. The reason says why the code is defined, for example the invariant that keeps an index in bounds, or the path that GCC cannot rule out but the caller does. A review matches on package, option, file and function, never on the line, so it survives upstream moving code around. If only some boards' builds emit the warning (GCC's findings depend on the optimization, and so on `-mcpu`), `boards` limits the review to them.
+### Triaging a warning
 
-A warning is never silenced in the code (`#pragma GCC diagnostic`), and no `-Wno-*` option is added for it.
+1. Inspect the flagged source function and every call path leading into it, paying particular attention to value-range assumptions noted in GCC's `-Wmaybe-uninitialized` or `-Wstringop-*` sub-notes.
+2. **Real defect**: patch the package (`patches/openwrt/` or `patches/packages/`) with `Upstream-Status: Pending` and document it in [patches.md](patches.md).
+3. **False positive**: record an entry in `tests/reviewed-warnings.toml` naming `package`, `option`, `file`, `function`, and a precise proof of the invariant that keeps the code well-defined (entries match by function rather than line number so unrelated line shifts do not break reviews; set `boards` when `-mcpu` scheduling differences emit the warning on one board only).
 
-## UBSan at run time
+Warnings are never suppressed with `#pragma GCC diagnostic` or `-Wno-*` flags.
 
-GCC warns only of what it sees while compiling. The `ubsan` profile instruments every target package with UBSan, so undefined behavior that the system tests make the code run stops the process (toolchain-o3 D5).
+## Runtime UBSan verification
 
-**What it builds.** The ci profile, what CI tests and ships, with `config/ubsan.seed` after it: `CONFIG_TARGET_OPTIMIZATION` gains `-fsanitize=undefined -fsanitize-trap=undefined`. Every check then compiles to a trap instruction (`brk #0x3e8` on arm64) instead of a call into libubsan, which OpenWrt's musl toolchain does not have. The seed is board-only (after the `|` in `config/profiles`): the toolchain is the ci profile's, under the same key, so that a CI run of this profile takes main's toolchain, and musl, libgcc and libstdc++ stay uninstrumented, and so does the kernel, which that option never reaches. The build has directories of its own (`build_dir/target-*_r4s_ubsan`), and its outputs go to `out/<board>/ubsan`. Its programs and libraries keep their symbol tables (`strip --strip-debug` in place of sstrip), for the reports below; kernel modules are stripped as in ci.
+Static dataflow warnings cannot catch every dynamic path. The `ubsan` build profile instruments every target package with trapping UndefinedBehaviorSanitizer so any undefined operation executed during system tests terminates the offending process immediately.
 
-**Traps under LTO.** GCC expands UBSan's checks where it generates the code, which under LTO is the link, and takes `-fsanitize-trap` from the link line alone. So the link needs the sanitizer options too: OpenWrt's package build links with those of the compile (patch 0017), which covers links that take `LDFLAGS`, make's built-in rule and meson's among them, and libtool passes every `-fsanitize` option on, `-fsanitize-trap` among them (patch 0019); and a package that links with its own copy of libtool, which drops them, gets the build's libtool instead (patch 0021), or, as binutils and db, whose build systems do not regenerate, the same change in their copies (patch 0056, packages 0047), and the build stops at a package whose configure made a libtool that drops them; and a Rust package's link, where C that a crate builds joins it, takes them as link arguments (patch 0073). The profile thus keeps LTO, as the shipped builds do. After the build, `build.sh` fails if any file of the root filesystem calls into a runtime (`__ubsan_*`).
+- **Profile composition (`config/ubsan.seed`)**: appends `-fsanitize=undefined -fsanitize-trap=undefined` to `CONFIG_TARGET_OPTIMIZATION` as a board-stage seed (`config/profiles`). Checks compile directly to `brk #0x3e8` instructions on `arm64` without requiring `libubsan` (absent on `musl`). Because the seed applies only at the board stage, `ubsan` reuses the standard `ci` toolchain (leaving `musl`, `libgcc`, `libstdc++`, and the kernel uninstrumented), builds into isolated `build_dir/target-*_<board>_ubsan` and `out/<board>/ubsan` directories, and retains ELF symbol tables (`strip --strip-debug` instead of `sstrip`) for trap symbolization.
+- **Preserving traps across LTO links**: GCC emits UBSan trap checks during LTO code generation at link time and requires `-fsanitize=undefined -fsanitize-trap=undefined` on the linker command line. OpenWrt's build rules forward sanitizer flags to `LDFLAGS` (openwrt patch 0006), `libtool` preserves `-fsanitize*` flags (openwrt patch 0013), packages shipping stale bundled `libtool` scripts are switched to the host `libtool` or patched directly (`binutils` in openwrt patch 0048, `db` in packages patch 0002, enforced by a build-time check in openwrt patch 0007), and Rust links forward sanitizer flags for C FFI crates (openwrt patch 0010). After building, `scripts/build.sh` verifies that zero ELF binaries in the rootfs reference unresolved `__ubsan_*` runtime symbols.
+- **Trap capture and symbolization**: `ubsan` images include `orbyt-ubsan-probe`, which enables arm64 `debug.exception-trace` so `SIGTRAP` kills log process name, PID, binary path, and file offset to `dmesg`. After every test (and before VM snapshot rollback or across reboots), `tests/orbyt_tests/device/ubsan.py` scans the kernel log, resolves offsets against the unstripped rootfs binaries, and fails the responsible test with the exact trapping function (`orbyt-ubsan-probe` intentionally triggers a signed overflow in the `"Trap during a system test"` test to prove end-to-end trap detection).
 
-**How a trap shows.** The process dies with `SIGTRAP`. The image of this profile alone holds `orbyt-ubsan-probe`, which turns on the kernel's report of processes killed by a signal they do not handle (`debug.exception-trace`, off by default on arm64), so the kernel log names the process, its pid and the address: the process by the first fifteen characters of its name, which is all the kernel keeps, and the address by the file it is in and its offset there. The harness reads that file from the image, whose root filesystem it extracts at the first trap, and adds the function the address is in, from the file's symbols (weekly-ubsan D3). The harness reads that log after every test that used the router, before the snapshot erases it, and fails the test with what trapped; a trap in a fixture that keeps the router for a module, outside its tests, fails the module's last test, and a trap while the router booted fails every test that uses it (`tests/orbyt_tests/device/ubsan.py`). The probe overflows a signed integer on purpose, and the test of the scenario "Trap during a system test" runs it and expects that failure: a run without any trap could otherwise just mean the instrumentation never happened.
+Run a full local UBSan build and test pass with:
 
-**Running it.** On each board:
-
-```
+```sh
 just build r4s ubsan
 just test r4s ubsan
 ```
 
-The register checks of the warnings skip in this profile: it ships nothing, and the instrumentation changes what GCC warns of. Locally its build and staging directories take about 18 GB per board.
+(`test_undefined_behavior.py` skips the static warning-register comparison under `ubsan` because sanitizer instrumentation alters GCC's middle-end value-range diagnostics.)
 
-**Every week in CI.** A second full build per board does not fit beside a pull request's or main's own, so this profile has a workflow of its own, `ubsan.yml`, which runs on main every Saturday at 18:00 UTC, or when it is started by hand. It calls the stages `build.yml` does: it restores main's caches, builds every board with this profile, then puts each through every system test suite, each module's tests last to first (`just test r4s ubsan --reversed`), the upgrade drill from the build itself; a trap fails the test it happened in, and the run with it. It saves no compiler cache and prunes none, since its objects are instrumented and main's newest cache of a stage is the one the prune keeps; it audits no image, and signs and publishes nothing (weekly-ubsan D1, D2). A failed weekly run is fixed as a failed main run is, a trap with a patch as below.
+### Weekly CI schedule
 
-**A trap** is undefined behavior in code the image runs. It is fixed in that code, with a patch meant for upstream, its status `Pending`, like a warning that is undefined behavior; alignment findings included, since the compiler may assume alignment, and vectorized code does. It then joins the table below.
+`.github/workflows/ubsan.yml` runs every Saturday at 18:00 UTC (and via manual dispatch) against `main`, restoring `main`'s cached toolchain, building both boards under `ubsan`, and executing every system-test suite in reversed test order (`--reversed`). Because its objects carry sanitizer traps, `ubsan.yml` saves zero compiler caches, prunes no caches, and signs or publishes nothing.
 
-### Traps found
+### Defects uncovered by UBSan
 
-What the runs of this profile found in the code the image runs, each fixed by the patch the row names (`docs/patches.md`):
+Every runtime trap uncovered in upstream packages shipped by Orbyt is fixed at the source with a `Pending` upstream patch ([patches.md](patches.md)):
 
-| Where | What trapped | Patch |
+| Component | Fault caught by UBSan | Patch |
 |---|---|---|
-| busybox `printf` | A subtraction from a null pointer, in every script that runs it | openwrt 0022 |
-| libubox, `ubus call` | A 64-bit value read off its alignment | openwrt 0025 |
-| netifd | A node taken from a null pointer, as it adds a delegated prefix | openwrt 0026 |
-| pppd | A signed overflow in its seed, at every start | openwrt 0027 |
-| nft, `ct_print()` | Nothing of its own: GCC took the size of a flexible array without its initializer | openwrt 0028 |
-| odhcp6c | An array of zero length, in its first Solicit | openwrt 0029 |
-| fstools, `block info` | A UUID read off its alignment, on the data disk's btrfs | openwrt 0030 |
-| ucode's ubus module | A 64-bit value read off its alignment, in the web server and the metrics | openwrt 0031 |
-| qosify | A DNS reply's IP header, two bytes off its alignment | openwrt 0032 |
-| ucode, `ucode -c` | An empty vector written from a null pointer, for each precompiled LuCI template | openwrt 0067 |
-| ncurses, `convert_32bits()` | A shift into an `int`'s sign bit, as zsh starts in a web terminal | openwrt 0071 |
-| LuCI's string hash | A shift of a negative value, on a page in Simplified Chinese | luci 0002 |
-| `luci-bwc` | A load record's time read off its alignment | luci 0010 |
+| `nftables` (`ct_print()`) | Flexible-array object-size check without explicit initializer | openwrt 0016 |
+| `fstools` (`block info`) | Unaligned UUID read while probing Btrfs superblocks | openwrt 0042 |
+| `libubox` (`ubus call`) | Unaligned 64-bit integer read | openwrt 0049 |
+| `ncurses` (`convert_32bits()`) | Left shift into signed `int` sign bit during `zsh` startup in web terminal | openwrt 0050 |
+| `busybox` (`printf`) | Null-pointer subtraction on every `printf` invocation | openwrt 0053 |
+| `ucode` (`ubus` module) | Unaligned 64-bit read during `uhttpd` and metrics `ubus` replies | openwrt 0054 |
+| `ucode` (`ucode -c`) | `memcpy` from null pointer on empty vector while precompiling LuCI templates | openwrt 0055 |
+| `netifd` | Container-of offset calculation from null pointer when adding delegated IPv6 prefixes | openwrt 0057 |
+| `qosify` | Unaligned IP header access (2-byte offset) while parsing DNS replies | openwrt 0060 |
+| `odhcp6c` | Zero-length VLA instantiation when building initial DHCPv6 Solicit | openwrt 0063 |
+| `pppd` | Signed integer overflow during RNG seeding on startup | openwrt 0067 |
+| LuCI string hash | Left shift of negative signed byte on Simplified Chinese pages | luci 0003 |
+| `luci-bwc` | Unaligned timestamp read in bandwidth/load ring buffer | luci 0004 |

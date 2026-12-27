@@ -1,10 +1,8 @@
-//! A subscription's GET: HTTP/1.1 over TCP, or over TLS for https, every
-//! socket direct (proxy-engine D4), following redirects.
+//! Direct HTTP/1.1 and HTTPS `GET` client for subscription downloads.
 //!
-//! One request at a time, with blocking sockets: the command fetches a
-//! handful of subscriptions in a run, one after the other. Each has one
-//! deadline, from its first lookup to its last byte, however slowly a server
-//! answers.
+//! Uses blocking bypass-marked sockets with redirect handling, fetching
+//! configured subscriptions sequentially under a single end-to-end deadline per
+//! subscription from initial DNS lookup through final response byte.
 
 mod response;
 mod url;
@@ -100,8 +98,7 @@ impl Client {
         }
         #[expect(
             deprecated,
-            reason = "ring has no post-quantum key exchange, and aws-lc-rs, which has, builds C \
-                      with cmake for every target (proxy-engine D4)"
+            reason = "ring lacks post-quantum key exchange, whereas aws-lc-rs requires CMake and C++ across every cross-compilation target"
         )]
         let provider = rustls::crypto::ring::default_provider();
         let tls = ClientConfig::builder_with_provider(Arc::new(provider))

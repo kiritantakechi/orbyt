@@ -1,8 +1,6 @@
-# The tests' emulator, the patched QEMU and Pebble and the signing tools that no
-# binary cache holds (tooling-hygiene D3): the host stage packs it into an
-# artifact of the run (`just emulator-pack`), and every job that emulates imports
-# it from there into the Nix store before its dev shell starts, which then
-# neither builds them nor fetches their sources.
+# Import the run's custom emulator bundle (patched QEMU, patched Pebble, and
+# release signing tools) packed by the host stage (`just emulator-pack`) into
+# the runner's Nix store before entering the dev shell.
 name: Emulator
 description: Import the run's emulator, which the host stage packed.
 runs:

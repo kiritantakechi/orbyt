@@ -1,5 +1,5 @@
-//! ubus's messages: an eight-byte header, then one blob attribute that holds
-//! attributes of ubus's own ids (ubusmsg.h).
+//! `ubus` message framing: 8-byte transport header followed by a single outer
+//! `blob` container holding `ubusmsg.h` attributes.
 
 use super::{
     FormatError,
@@ -7,17 +7,16 @@ use super::{
     blobmsg::{ArgType, Table, Value},
 };
 
-/// The length of a message's header: version, type, sequence number, peer.
+/// Wire length of `struct ubus_msghdr` (version, type, seq, peer).
 pub(super) const HEADER_LEN: usize = 8;
 
-/// The length of what is read before a message's length is known: its
-/// header and the header of its blob attribute.
+/// Fixed prefix read to determine total frame length (`ubus_msghdr` + outer `blob_attr`).
 pub(super) const PREFIX_LEN: usize = HEADER_LEN + blob::HEADER_LEN;
 
-/// The largest message ubusd sends or takes (`UBUS_MAX_MSGLEN`).
+/// Maximum `ubus` frame size enforced by `ubusd` (`UBUS_MAX_MSGLEN`).
 pub(super) const MAX_LEN: usize = 1 << 20;
 
-/// The types of message (`enum ubus_msg_type`) this client meets.
+/// `enum ubus_msg_type` wire constants.
 mod kind {
     pub(super) const HELLO: u8 = 0;
     pub(super) const STATUS: u8 = 1;
@@ -28,7 +27,7 @@ mod kind {
     pub(super) const NOTIFY: u8 = 10;
 }
 
-/// The attributes (`enum ubus_msg_attr`) this client reads or writes.
+/// `enum ubus_msg_attr` wire constants.
 mod attr {
     pub(super) const STATUS: u8 = 1;
     pub(super) const OBJPATH: u8 = 2;
@@ -38,28 +37,28 @@ mod attr {
     pub(super) const DATA: u8 = 7;
     pub(super) const ACTIVE: u8 = 9;
     pub(super) const NO_REPLY: u8 = 10;
-    /// One past the last attribute ubus defines.
+    /// `UBUS_ATTR_MAX` upper bound on recognized attribute IDs.
     pub(super) const END: usize = 14;
 }
 
-/// The status of a reply (`enum ubus_msg_status`), as callers see it.
+/// `enum ubus_msg_status` RPC status codes returned to callers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Status {
-    /// The call did what it asked.
+    /// Request succeeded (`UBUS_STATUS_OK`).
     Ok,
-    /// An argument is missing or out of range.
+    /// Missing or invalid method argument (`UBUS_STATUS_INVALID_ARGUMENT`).
     InvalidArgument,
-    /// The object has no such method.
+    /// Unknown method name (`UBUS_STATUS_METHOD_NOT_FOUND`).
     MethodNotFound,
-    /// The terminal named does not exist.
+    /// Target terminal ID does not exist (`UBUS_STATUS_NOT_FOUND`).
     NotFound,
-    /// The caller does not own the terminal it named.
+    /// Caller's LuCI session does not own the terminal (`UBUS_STATUS_PERMISSION_DENIED`).
     PermissionDenied,
-    /// The terminal has more waiting than it takes.
+    /// Session input queue is full (`UBUS_STATUS_TIMEOUT`).
     Timeout,
-    /// The daemon could not do what was asked.
+    /// Internal execution failure (`UBUS_STATUS_UNKNOWN_ERROR`).
     UnknownError,
-    /// The daemon runs as many terminals as it takes.
+    /// Maximum concurrent terminal limit reached (`UBUS_STATUS_NO_MEMORY`).
     NoMemory,
 }
 
@@ -78,7 +77,7 @@ impl Status {
     }
 }
 
-/// A message's header, as read.
+/// Parsed 8-byte `ubus` message header.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Header {
     kind: u8,
@@ -86,8 +85,7 @@ pub(super) struct Header {
     peer: u32,
 }
 
-/// Reads the prefix of a message: its header, and how many bytes of
-/// attributes follow.
+/// Decodes the 12-byte frame prefix into `(Header, body_byte_len)`.
 pub(super) fn read_prefix(prefix: [u8; PREFIX_LEN]) -> Result<(Header, usize), FormatError> {
     let [version, kind, seq @ .., p0, p1, p2, p3, top, l0, l1, l2] = prefix;
     let raw_len = blob::raw_len([top, l0, l1, l2]);
@@ -105,68 +103,56 @@ pub(super) fn read_prefix(prefix: [u8; PREFIX_LEN]) -> Result<(Header, usize), F
     Ok((header, raw_len - blob::HEADER_LEN))
 }
 
-/// A call to one of this client's objects, as its reply names it.
+/// Addressing metadata for an incoming RPC `INVOKE` call needed to send its reply.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Invocation {
-    /// The caller's sequence number, which the reply carries back.
     seq: u16,
-    /// The caller's client id, which the reply goes to.
     caller: u32,
-    /// The object called.
     pub(crate) object: u32,
-    /// The method called; one that is not UTF-8 is read as no method there
-    /// is.
+    /// Invoked method name (non-UTF-8 bytes are replaced with `U+FFFD` so the
+    /// call still receives a `MethodNotFound` reply rather than dropping the bus).
     pub(crate) method: String,
-    /// Whether the caller waits for no reply.
     no_reply: bool,
 }
 
-/// A message from ubusd, read into what this client acts on.
+#[cfg(test)]
+impl Invocation {
+    pub(crate) fn for_test(seq: u16) -> Self {
+        Self {
+            seq,
+            caller: 1,
+            object: 1,
+            method: "input".to_owned(),
+            no_reply: false,
+        }
+    }
+}
+
+/// Decoded `ubusd` message dispatched to the server loop.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Incoming {
-    /// The greeting that names this client.
-    Hello {
-        /// This client's id.
-        client: u32,
-    },
-    /// The end of a reply to a request of this client's.
-    Status {
-        /// The request's sequence number.
-        seq: u16,
-        /// Its status; 0 is success.
-        status: i32,
-    },
-    /// The data of a reply to a request of this client's.
-    Data {
-        /// The request's sequence number.
-        seq: u16,
-        /// The object the reply names, as an added object's id.
-        object: Option<u32>,
-    },
-    /// A call to one of this client's objects.
+    /// Initial `HELLO` frame assigning this client's peer ID.
+    Hello { client: u32 },
+    /// Terminal `STATUS` frame completing a request originated by this client.
+    Status { seq: u16, status: i32 },
+    /// `DATA` payload preceding `STATUS` on a request originated by this client.
+    Data { seq: u16, object: Option<u32> },
+    /// Incoming RPC `INVOKE` targeting one of this client's objects.
+    ///
+    /// Argument decoding errors are isolated per call (`Err(FormatError)`)
+    /// because `ubusd` forwards caller `DATA` payloads verbatim.
     Invoke {
-        /// The call.
         call: Invocation,
-        /// Its arguments, or why they cannot be read: ubusd passes on what a
-        /// caller sent as it is, so it costs that call alone.
         args: Result<Table, FormatError>,
     },
-    /// Whether an object of this client's has subscribers now.
-    Subscribers {
-        /// The object.
-        object: u32,
-        /// Whether anyone is subscribed.
-        active: bool,
-    },
-    /// A message this client does not act on.
-    Ignored {
-        /// Its type.
-        kind: u8,
-    },
+    /// Subscriber status update (`UBUS_MSG_NOTIFY` carrying `UBUS_ATTR_ACTIVE`).
+    Subscribers { object: u32, active: bool },
+    /// Message type not acted upon by this client.
+    Ignored { kind: u8 },
 }
 
 impl Incoming {
-    /// Reads the attributes of a message whose prefix was `header`.
+    /// Decodes a message body given its parsed prefix `header`.
     pub(super) fn decode(header: Header, body: &[u8]) -> Result<Self, FormatError> {
         let attrs = Attrs::read(body)?;
         let message = match header.kind {
@@ -203,7 +189,7 @@ impl Incoming {
     }
 }
 
-/// The attributes of one message, by id.
+/// Indexed view over top-level `ubus_msg_attr` attributes of one message.
 #[derive(Debug)]
 struct Attrs<'a> {
     by_id: [Option<&'a [u8]>; attr::END],
@@ -214,7 +200,7 @@ impl<'a> Attrs<'a> {
         let mut by_id = [None; attr::END];
         for attr in blob::attrs(body) {
             let attr = attr?;
-            // An attribute a newer ubus added is skipped, as libubus skips it.
+            // Skip higher attribute IDs added by newer `ubus` releases, matching `libubus`.
             if let Some(slot) = by_id.get_mut(usize::from(attr.id)) {
                 *slot = Some(attr.data);
             }
@@ -255,19 +241,17 @@ impl<'a> Attrs<'a> {
     }
 }
 
-/// A method of an object, as `ubus -v list` shows it: its name, and the
-/// name and blobmsg type of each argument.
+/// Method signature advertised in `UBUS_ATTR_SIGNATURE` (visible via `ubus -v list`).
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Method {
-    /// The method's name.
     pub(crate) name: &'static str,
-    /// Its arguments.
     pub(crate) args: &'static [(&'static str, ArgType)],
 }
 
-/// A request to ubusd to add an object at `path` with `methods`. The
-/// signature goes even when it is empty: ubusd gives an object without one
-/// no type, and lookups skip an object without a type.
+/// Encodes an `ADD_OBJECT` request for `path` with `methods`.
+///
+/// Always includes `UBUS_ATTR_SIGNATURE` (even when `methods` is empty),
+/// because `ubusd` omits untyped objects from name lookups.
 pub(crate) fn add_object(seq: u16, path: &str, methods: &[Method]) -> Result<Vec<u8>, FormatError> {
     let mut buf = BlobBuf::default();
     put_string(&mut buf, attr::OBJPATH, path);
@@ -286,15 +270,15 @@ pub(crate) fn add_object(seq: u16, path: &str, methods: &[Method]) -> Result<Vec
     encode(kind::ADD_OBJECT, seq, 0, buf)
 }
 
-/// A request to ubusd to remove the object `object`.
+/// Encodes a `REMOVE_OBJECT` request for `object`.
 pub(crate) fn remove_object(seq: u16, object: u32) -> Result<Vec<u8>, FormatError> {
     let mut buf = BlobBuf::default();
     buf.put(attr::OBJID, false, &object.to_be_bytes());
     encode(kind::REMOVE_OBJECT, seq, 0, buf)
 }
 
-/// The reply to `call`: its data, when there is any, then its status. A call
-/// that asked for no reply gets nothing.
+/// Encodes the reply to `call` (an optional `DATA` frame followed by `STATUS`),
+/// returning an empty buffer when `call.no_reply` is set.
 pub(super) fn reply(
     call: &Invocation,
     data: Option<&Table>,
@@ -321,8 +305,7 @@ pub(super) fn reply(
     Ok(bytes)
 }
 
-/// A notification of `object`'s subscribers, which ubusd answers with
-/// nothing.
+/// Encodes a `NO_REPLY` `NOTIFY` broadcast to `object`'s subscribers.
 pub(super) fn notify(object: u32, method: &str, data: &Table) -> Result<Vec<u8>, FormatError> {
     let mut buf = BlobBuf::default();
     buf.put(attr::OBJID, false, &object.to_be_bytes());
@@ -341,8 +324,7 @@ fn put_string(buf: &mut BlobBuf, id: u8, string: &str) {
     buf.close(nest);
 }
 
-/// A whole message: the header, then `attrs` in the one attribute that holds
-/// them.
+/// Wraps `attrs` in the outer `blob` container and prepends the 8-byte `ubus` header.
 fn encode(kind: u8, seq: u16, peer: u32, attrs: BlobBuf) -> Result<Vec<u8>, FormatError> {
     let attrs = attrs.into_bytes();
     let len = PREFIX_LEN + attrs.len();
@@ -380,8 +362,6 @@ mod tests {
         }
     }
 
-    /// The call of `method` with the arguments `args` writes, as ubusd passes
-    /// it on.
     fn invoke(method: &[u8], args: impl FnOnce(&mut BlobBuf)) -> Vec<u8> {
         let mut buf = BlobBuf::default();
         buf.put(attr::OBJID, false, &0x55_u32.to_be_bytes());
@@ -448,8 +428,8 @@ mod tests {
 
     #[test]
     fn arguments_that_cannot_be_read_leave_their_call() {
-        // As uhttpd writes a null, which has no blobmsg type, and a string in
-        // Latin-1.
+        // Malformed inputs (such as blobmsg type 0 or non-UTF-8 strings) fail
+        // only the individual call's argument decode.
         for (id, payload, error) in [
             (0, &b""[..], FormatError::UnknownType(0)),
             (3, &b"\xe9\0"[..], FormatError::Utf8),
@@ -470,7 +450,7 @@ mod tests {
     #[test]
     fn method_that_is_not_utf8_leaves_its_call() {
         let Incoming::Invoke { call, .. } = read(&invoke(b"op\xe9n\0", |_| {})) else {
-            panic!("a call reads as something else");
+            panic!("invocation did not decode as Incoming::Invoke");
         };
         assert_eq!(call.method, "op\u{fffd}n");
     }

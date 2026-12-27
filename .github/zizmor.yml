@@ -1,9 +1,7 @@
-# zizmor's audits of the workflows and actions (static-checks D4): its default
-# set, but one.
+# zizmor security audits for GitHub Actions workflows and composite actions.
 rules:
-  # The self-repository syntax (uses: $/...) would replace ./ for the
-  # repository's own actions, but actionlint 1.7.12 refuses it; and sign and
-  # publish take those actions from main's checkout on purpose
-  # (release-chain-hardening D2), which $/ would not.
+  # Keep ./ local action paths: actionlint rejects uses: $/..., and the sign and
+  # publish jobs intentionally execute local actions from their checked-out main
+  # tree rather than the caller's ref.
   self-repository:
     disable: true

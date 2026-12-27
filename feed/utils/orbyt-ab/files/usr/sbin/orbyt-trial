@@ -1,21 +1,18 @@
 #!/usr/bin/ucode
-// orbyt-trial: give a trial boot a deadline that no boot script can hold off
-// (trial-guards D1).
-// Usage: orbyt-trial   (once per boot, from /etc/init.d/orbyt-trial, the first boot script)
-// On a trial boot of the running slot it waits for the deadline, counted on the
-// monotonic clock from the kernel's start, then reboots, which U-Boot counts:
-// unless the health check has recorded a result for the boot by then, or the
-// environment no longer names the running slot on trial. A boot that is not a
-// trial, or whose environment cannot be read, it leaves at once, as the health
-// check never reboots for a trial state it cannot know. It writes to the kernel
-// log: logd starts after it, and the console shows the kernel log of a boot whose
-// scripts never got as far as SSH.
+// orbyt-trial: enforce a monotonic deadline on trial boots independent of later
+// boot scripts.
+// Usage: orbyt-trial   (started once at boot by /etc/init.d/orbyt-trial)
+// When the running slot is on trial, waits until the monotonic deadline from
+// kernel start and reboots unless orbyt-healthcheck has already recorded a
+// decision or the U-Boot environment no longer marks the running slot on trial.
+// Exits immediately on non-trial boots or when the environment is unreadable.
+// Logs directly to /dev/kmsg because logd has not started yet at S00.
 'use strict';
 
 import { access, writefile } from 'fs';
 import { RESULT, condition, seconds, slot, time_setting, variables } from 'orbyt.ab';
 
-// The deadline, in seconds, where /etc/config/orbyt-ab sets none.
+// Fallback trial-boot deadline in seconds when unset in /etc/config/orbyt-ab.
 const DEADLINE = 900;
 
 // log(priority, message): a line of the kernel log, at a syslog priority.

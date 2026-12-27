@@ -1,6 +1,5 @@
-/* The overview (web-redesign D3): LuCI's sections, each named by the include that
- * fills it, as rows of cards. The cards of a row are of one height, and one alone
- * in its row fills it, so the edges meet whichever sections a router has. */
+/* Status → Overview: arrange LuCI status includes into equal-height card rows
+ * that span the full content width regardless of which sections are present. */
 [data-page="admin-status-overview"] {
 	#maincontent > #view {
 		flex-flow: row wrap;

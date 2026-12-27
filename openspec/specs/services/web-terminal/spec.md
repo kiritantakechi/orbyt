@@ -1,76 +1,75 @@
 # services/web-terminal Specification
 
 ## Purpose
-
-Defines the terminal for the router's shell in the web interface: the shell behind the web interface's own login, its output paced by the page that follows it, how a terminal ends, its restart when it ends, and its page.
+Define `orbyt-terminal`, the browser-based interactive `root` shell integrated directly behind LuCI session authentication with zero standalone network sockets, binary-clean byte forwarding, client-acknowledged flow control, deterministic session teardown, and full Simplified Chinese localization.
 
 ## Requirements
 
 ### Requirement: The shell behind the web interface's login
-The web interface SHALL give a logged-in administrator the router's shell, as root, through the web server's own endpoint, with no port and no login of its own. A terminal SHALL be opened, typed into, resized, followed or closed only in a logged-in session, and typed into, resized or closed only in the session that opened it.
+LuCI SHALL expose an interactive `root` PTY shell served exclusively through `uhttpd`'s authenticated endpoints without opening any extra TCP/UDP port or separate login prompt. Opening, reading/following, writing, resizing, and closing a terminal MUST require an active LuCI admin session, and mutating actions (input, resize, close) MUST be restricted strictly to the LuCI session that opened that terminal.
 
 #### Scenario: A shell for a logged-in administrator
-- **WHEN** a LAN host logs in to the web interface, opens a terminal and types a command
-- **THEN** the command runs as root, and its output streams back
+- **WHEN** an authenticated LuCI administrator opens the web terminal and enters a shell command
+- **THEN** the command executes as `root` and streams its PTY output back to the browser
 
 #### Scenario: Without a session
-- **WHEN** a terminal is opened, typed into, resized, acknowledged, closed or followed without a logged-in session
-- **THEN** each is refused
+- **WHEN** unauthenticated HTTP/RPC calls attempt to open, write, resize, acknowledge, follow, or close a terminal
+- **THEN** every unauthenticated call is rejected
 
 #### Scenario: Another session's terminal
-- **WHEN** a session types into, resizes or closes a terminal another session opened
-- **THEN** each is refused, and the terminal runs on
+- **WHEN** a second authenticated LuCI session attempts to write to, resize, or close a terminal owned by the first session
+- **THEN** every cross-session call is rejected while the owning session's terminal continues running uninterrupted
 
 #### Scenario: No port of its own
-- **WHEN** the router's listening sockets are read while terminals run
-- **THEN** the terminal's daemon holds none
+- **WHEN** active listening sockets on the router are inspected while web terminals are open
+- **THEN** `orbyt-terminal` holds zero network listening ports
 
 ### Requirement: Every byte typed arrives
-A terminal SHALL give its shell what is typed byte for byte, whether or not it is text.
+Terminal input forwarding SHALL deliver arbitrary raw byte sequences—including `NUL` bytes and non-UTF-8 binary escape sequences—verbatim to the underlying PTY master.
 
 #### Scenario: A key and a mouse report that are no text
-- **WHEN** Ctrl+Space is typed, which is a NUL, and a program that asked for mouse reports gets one that is not UTF-8
-- **THEN** the shell reads those bytes, and all that is typed after them
+- **WHEN** a client sends `Ctrl+Space` (`0x00`) followed by non-UTF-8 raw terminal mouse-tracking bytes and subsequent ASCII text
+- **THEN** the PTY foreground process receives every byte in exact sequence
 
 ### Requirement: Output paced by the page
-A terminal SHALL send its output only while a page follows it, and no more than 260 KiB past what the page acknowledged drawing (a 256 KiB window and the one read past it), so that a page that stops drawing holds the shell's output back instead of the router's memory filling. Output lost with a connection SHALL NOT hold back what comes after it.
+`orbyt-terminal` SHALL stream PTY output strictly while a browser tab follows the session and SHALL pause reading the PTY master once unacknowledged in-flight output reaches `260 KiB` (a `256 KiB` window plus one read buffer), applying kernel PTY backpressure to stalling commands rather than exhausting router RAM. Reconnecting after a dropped stream SHALL resynchronize byte offsets without deadlocking subsequent output.
 
 #### Scenario: A page that stops drawing
-- **WHEN** a shell writes a megabyte while its page acknowledges nothing
-- **THEN** the page receives no more than 260 KiB, and the rest once it acknowledges
+- **WHEN** a shell command writes `1 MiB` of output while the browser withholds render acknowledgments
+- **THEN** at most `260 KiB` streams before pausing, and the remaining bytes stream cleanly once acknowledgments resume
 
 #### Scenario: Followed again while output flows
-- **WHEN** a page loses its connection with a full window of output on its way, and follows the terminal again
-- **THEN** the terminal says where its output is, and sends on once the page has acknowledged that
+- **WHEN** a browser's SSE stream disconnects with a full unacknowledged output window and reconnects to follow the session
+- **THEN** `orbyt-terminal` reports the current stream offset and resumes streaming once the reconnected client acknowledges it
 
 ### Requirement: A terminal ends with its shell or its page
-A terminal SHALL end when its shell exits, when its page closes it, and when no page has followed it for 30 seconds. Its page SHALL be told when the shell exits, and the shell of a terminal that ends otherwise SHALL be hung up, then killed.
+A terminal session SHALL terminate automatically whenever its child shell exits, its owning page explicitly closes it, or zero clients follow its output stream for 30 consecutive seconds. Shell-initiated exits SHALL notify the connected page, while page-close or idle-timeout teardowns SHALL deliver `SIGHUP` followed by `SIGKILL` to reap the PTY process group.
 
 #### Scenario: The shell exits
-- **WHEN** the shell of a terminal a page follows exits
-- **THEN** the page is told that the terminal ended, and the terminal is gone
+- **WHEN** the shell process inside an actively followed terminal exits
+- **THEN** the browser receives an explicit session-ended event and the terminal instance is cleaned up
 
 #### Scenario: The page goes
-- **WHEN** a page closes its terminal, and when a page stops following its terminal for 30 seconds
-- **THEN** the terminal is gone, and so is its shell
+- **WHEN** a browser explicitly closes a terminal, or disconnects without reconnecting for 30 seconds
+- **THEN** `orbyt-terminal` destroys the session and terminates its backing shell process
 
 ### Requirement: A call that ends no terminal
-A call whose arguments the terminal's daemon cannot read SHALL be answered as invalid, and every terminal SHALL run on.
+Malformed RPC calls carrying unreadable or invalid arguments (such as `null` fields, invalid UTF-8 strings, or excessively nested `ubus` tables) SHALL return a clean invalid-argument error without crashing `orbyt-terminal` or disrupting active terminal sessions.
 
 #### Scenario: An argument without a type
-- **WHEN** a call carries a null, a string that is not UTF-8 or tables nested too deep
-- **THEN** the call is answered as one with an invalid argument, and the terminals run on
+- **WHEN** an RPC call passes `null`, non-UTF-8 string bytes, or deeply nested tables to `orbyt-terminal`
+- **THEN** `orbyt-terminal` replies with an invalid-argument error while existing terminals continue operating normally
 
 ### Requirement: The terminal restarted when it ends
-The router SHALL start the terminal's daemon again when it ends unexpectedly, without a restart by hand.
+Unexpected termination of `orbyt-terminal` SHALL trigger automatic `procd` respawn so administrators can immediately open new web terminals without manual service intervention.
 
 #### Scenario: The server killed
-- **WHEN** the terminal's daemon is killed
-- **THEN** a terminal can be opened from the web interface again
+- **WHEN** `orbyt-terminal` is killed with `SIGKILL`
+- **THEN** `procd` respawns `orbyt-terminal` automatically and LuCI opens new terminal sessions normally
 
 ### Requirement: The terminal in the web interface
-The web interface SHALL offer a page with the terminal, in Simplified Chinese when that is the interface's language.
+LuCI SHALL expose the interactive web terminal page in the administrator menu with complete Simplified Chinese (`zh-cn`) translations.
 
 #### Scenario: The pages
-- **WHEN** a logged-in administrator looks for the terminal in the web interface
-- **THEN** its page is there, with its Simplified Chinese strings
+- **WHEN** an authenticated administrator navigates LuCI's menu in Simplified Chinese
+- **THEN** the web terminal entry and view render with localized Simplified Chinese strings

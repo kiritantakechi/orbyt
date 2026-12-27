@@ -1,16 +1,12 @@
-"""Undefined behavior that traps in a ``ubsan`` build (toolchain-o3 D5).
+"""UndefinedBehaviorSanitizer kernel trap detection in ``ubsan`` builds.
 
-In the ``ubsan`` profile, every target package is built with UBSan in
-trap mode: undefined behavior executes ``brk #0x3e8``, and the kernel
-kills the process with SIGTRAP. That image turns on the kernel's report
-of unhandled signals (``debug.exception-trace``, which orbyt-ubsan-probe
-sets from early boot), so each trap leaves its process, pid and address
-in the kernel log, until the router reboots or the emulator returns to
-its snapshot, and on the console, whose record the session keeps: the
-image prints the kernel's reports there (console level 7, ``pr_info``).
-The image keeps its programs' and libraries' symbols, so that the
-report names the function too, read from the image's own file
-(weekly-ubsan D3).
+In the ``ubsan`` build profile, target packages compile with UBSan in
+trap mode (``brk #0x3e8`` on arm64, delivering ``SIGTRAP``). Early boot
+enables ``debug.exception-trace`` via ``orbyt-ubsan-probe`` and prints
+``pr_info`` kernel messages to the serial console, recording process
+name, PID, and faulting instruction offset across both ``dmesg`` and the
+persistent console log. Unstripped ELF symbol tables in the factory
+rootfs resolve faulting offsets back to function names.
 """
 
 import re
@@ -30,28 +26,22 @@ if TYPE_CHECKING:
 
 PROFILE = "ubsan"
 PROBE = "orbyt-ubsan-probe"
-# arm64_show_signal: "<comm>[<pid>]: unhandled exception: ... User debug
-# trap in <file>[<start>+<size>]", then the registers, the user-space pc
-# among them.
+# arm64_show_signal format: "<comm>[<pid>]: unhandled exception: ...
+# User debug trap in <file>[<start>+<size>]" followed by register dump.
 _UNHANDLED = re.compile(
     r"^(?:\[\s*(?P<time>[0-9.]+)\] )?(?P<process>.+?)\[(?P<pid>[0-9]+)\]: "
     r"unhandled exception: .*User debug trap(?P<where>.*)$"
 )
 _PC = re.compile(r"^(?:\[\s*[0-9.]+\] )?pc : (?P<pc>[0-9a-f]+)$")
-# Where the address is, " in <file>[<offset>,<start>+<size>]": the
-# file's name and the address's offset in it.
+# Faulting binary mapping " in <file>[<offset>,<start>+<size>]".
 _WHERE = re.compile(r"^ in (?P<file>[^\[]+)\[(?P<offset>[0-9a-f]+),")
-# The registers follow the report within this many lines.
+# Maximum lines scanned after the exception banner to locate `pc :`.
 _REGISTERS = 8
 
 
 @dataclass(frozen=True, slots=True)
 class Trap:
-    """A process the kernel killed for a trap.
-
-    It records the process's name, pid and address, and when; and the
-    function the address is in, once named.
-    """
+    """User-space ``SIGTRAP`` exception logged by the kernel."""
 
     process: str
     pid: int
@@ -62,26 +52,19 @@ class Trap:
 
     @property
     def place(self) -> tuple[str, int] | None:
-        """Return the file the address is in, and its offset there.
-
-        None if the kernel's report does not say.
-        """
+        """Return ``(file, offset)`` parsed from ``where``, or None."""
         found = _WHERE.match(self.where)
         return (str(found["file"]), int(found["offset"], 16)) if found else None
 
     @override
     def __str__(self) -> str:
-        """Render the trap.
-
-        The form is ``process[pid] at pc <pc> in <file>[<mapping>]``,
-        then the function in parentheses once named.
-        """
+        """Format process, PID, PC, mapping, and function name."""
         named = f" ({self.function})" if self.function else ""
         return f"{self.process}[{self.pid}] at pc {self.pc}{self.where}{named}"
 
 
 def parse(log: str) -> list[Trap]:
-    """Return the user-space traps the kernel log ``log`` reports."""
+    """Extract user-space debug traps from kernel log ``log``."""
     lines = log.splitlines()
     traps = []
     for index, line in enumerate(lines):
@@ -102,18 +85,12 @@ def parse(log: str) -> list[Trap]:
 
 
 class Traps:
-    """The traps of a ``ubsan`` build's router (test-controls D7).
+    """Deduplicating UBSan trap collector across ``dmesg`` and serial.
 
-    Each trap is reported once.
-
-    Read from two records of the kernel's reports: the kernel log, whole
-    for the router's current boot whenever the router answers, and the
-    serial console's, which keeps the reports of every boot of the
-    session, so that a reboot, a power cut, a return to the snapshot or
-    an SSH session that failed takes none of them away. A report is one
-    trap by its process, pid and kernel time, taken from the kernel log
-    first, where it never arrives in part. ``functions``, given a file's
-    name and an offset in it, names the function there (Functions).
+    Reads ``dmesg`` first (guaranteed line-intact for the current boot)
+    and then the cumulative session serial console buffer (preserving
+    traps across reboots, power cuts, and VM snapshot restores), keying
+    each unique trap by ``(process, pid, kernel_timestamp)``.
     """
 
     def __init__(

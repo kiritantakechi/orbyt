@@ -1,109 +1,105 @@
 # testing/emulation Specification
 
 ## Purpose
-Boot the shipped image itself in QEMU as the board it was built for, with a repeatable network topology and fault injection, so that every system-level scenario is verified without the device.
+Boot the unmodified shipped board factory image in QEMU with matching CPU architecture, MMC storage layout, multi-NIC network namespaces, USB 3 UAS hotplug, and deterministic fault injection so every system-level scenario is verified without physical hardware.
 
 ## Requirements
 
 ### Requirement: Boot the shipped artifacts
-The emulator SHALL boot the shipped factory image of a board itself, through the bootloader chain: the firmware is `uboot-orbyt-qemu`, built from the same U-Boot source and slot logic as the boards' bootloaders (firmware/boot-rollback), and U-Boot selects the slot, loads that slot's kernel FIT and passes the kernel command line, as on the board. The emulator MUST NOT use a separately built kernel or root filesystem.
+QEMU SHALL boot each board's unmodified shipped factory image directly through `uboot-orbyt-qemu`—compiled from the same U-Boot source and A/B slot script as physical boards (`firmware/boot-rollback`)—so U-Boot selects the active slot, loads that slot's kernel FIT, and supplies the kernel command line identically to hardware. Emulation MUST NOT pass an external kernel or rootfs image.
 
 #### Scenario: Verify artifact provenance
-- **WHEN** an emulation run starts
+- **WHEN** an emulator session starts
 - **THEN**:
-  - the log records the sha256 of the image and of the emulator's U-Boot, and they match the values in the build manifest;
-  - the running kernel is the one in the current slot's kernel FIT;
-  - its command line carries `orbyt.slot=a` and `fstools_overlay_compression_type=zstd`
+  - session logs record SHA-256 digests of the factory image and `uboot-orbyt-qemu` matching the build manifest;
+  - the booted kernel comes directly from the active slot's FIT partition;
+  - `/proc/cmdline` contains `orbyt.slot=a` and `fstools_overlay_compression_type=zstd`
 
 ### Requirement: The image as the board's boot disk
-The emulator's boot disk SHALL be the shipped image, attached as the board's kind of disk (an SD card or an eMMC) through an SD host controller, so U-Boot and Linux both see an MMC device and the U-Boot environment sits at the same offset as on the board. The emulator MUST NOT pass a kernel or kernel command line to QEMU itself.
+The factory image SHALL attach to QEMU over an emulated SD/MMC host controller matching the target board's boot media type (SD card on NanoPi R4S; eMMC on NanoPi R6S) so both U-Boot and Linux access an MMC block device with identical environment byte offsets. QEMU MUST NOT be invoked with `-kernel`, `-initrd`, or `-append` flags.
 
 #### Scenario: The machine given to QEMU
-- **WHEN** the machine that stands in for a board is described to QEMU
-- **THEN** its boot disk is the board's kind of disk on an SD host controller, and QEMU is given the firmware and a device tree, and no kernel, initial RAM disk or kernel command line
+- **WHEN** QEMU command-line arguments generated for a board are inspected
+- **THEN** the factory image attaches as the board's SD or eMMC device on an SDHCI controller alongside `uboot-orbyt-qemu` and the machine DTB, with zero `-kernel`, `-initrd`, or `-append` flags
 
 ### Requirement: Boot with the board identity
-The emulated machine SHALL boot with the board name of the board whose image it runs (`friendlyarm,nanopi-r4s` or `friendlyarm,nanopi-r6s`). Board scripts, port role assignment and the board check of upgrade images then follow the same paths as on the device.
+The emulated machine SHALL expose the target board's exact DT compatible string (`friendlyarm,nanopi-r4s` or `friendlyarm,nanopi-r6s`) so OpenWrt `board.d` network setup, device scripts, and `sysupgrade` board-metadata checks execute the exact same code paths as physical hardware.
 
 #### Scenario: Read board name
-- **WHEN** the system's board information is read in the emulator
-- **THEN** the board name is the one of the board the image was built for
+- **WHEN** `/tmp/sysinfo/board_name` (or `ubus call system board`) is queried inside the emulator
+- **THEN** it reports the exact board identifier of the built image
 
 ### Requirement: Instruction set matches the device
-The emulated CPU SHALL support the instruction set the board's image is compiled for, so that userspace programs run unchanged: Cortex-A72 with the crypto extension for the NanoPi R4S, and Cortex-A76 with the crypto extension for the NanoPi R6S.
+QEMU SHALL emulate an Arm CPU model supporting the full instruction set targeted by the board's compiled binaries (`cortex-a72` with crypto extensions for NanoPi R4S; `cortex-a76` with crypto extensions for NanoPi R6S) so `-mcpu`-tuned userspace packages execute unmodified.
 
 #### Scenario: Run userspace programs
-- **WHEN** programs from the image run in the emulator
-- **THEN** they run normally, with no illegal instruction errors
+- **WHEN** board-optimized binaries in the shipped image run inside the emulator
+- **THEN** they execute cleanly with zero `SIGILL` illegal-instruction faults
 
 ### Requirement: Repeatable network topology
-The emulator SHALL provide the board's network ports, in the board's order and with its roles:
-- the NanoPi R4S: WAN, LAN;
-- the NanoPi R6S: LAN, WAN, LAN.
-
-Each port SHALL be connected to its own isolated network namespace, in which an "upstream network" and "LAN clients" can run; a second LAN port gets a LAN segment of its own. The whole topology SHALL be set up without root privileges.
+The emulator SHALL provision `virtio-net` ports matching each board's physical port count, order, and default roles (`WAN, LAN` on NanoPi R4S; `LAN, WAN, LAN` on NanoPi R6S). Each port SHALL wire into an isolated unprivileged Linux user/network namespace hosting emulated ISP services or LAN clients (giving multi-LAN boards independent LAN segments bridged by the router) without requiring host `root` or `sudo`.
 
 #### Scenario: LAN client gets an address
-- **WHEN** after the emulator finishes booting, a client in the LAN namespace requests DHCP
-- **THEN** the client gets an address in 10.0.0.0/24 and can reach 10.0.0.1
+- **WHEN** a client inside the emulated LAN namespace requests DHCP after router boot completes
+- **THEN** it receives a `10.0.0.0/24` lease and reaches `10.0.0.1`
 
 #### Scenario: No root privileges needed
-- **WHEN** the emulation tests are started as a regular user
-- **THEN** both the topology and the VM come up without sudo
+- **WHEN** the emulator test suite runs under an unprivileged regular user account
+- **THEN** both namespace network topologies and QEMU instances launch cleanly without `sudo`
 
 #### Scenario: Clients on both LAN ports share one LAN
-- **WHEN** the board has two LAN ports, and a client on each port's segment requests DHCP
-- **THEN** both clients get addresses in 10.0.0.0/24 and reach each other through the router
+- **WHEN** clients attached to both LAN port segments on a dual-LAN board request DHCP leases
+- **THEN** both receive `10.0.0.0/24` addresses and communicate across `br-lan` through the emulated router
 
 ### Requirement: Fault injection
-The emulator SHALL provide the following means of fault injection:
-- forced power cut (terminate the VM immediately);
-- a hardware watchdog device;
-- keystrokes sent to the serial console during boot;
-- restoring the disk to its initial state between tests.
+The emulation harness SHALL support deterministic fault injection:
+- immediate hard power cut (terminating QEMU without guest shutdown);
+- hardware watchdog reset via the emulated PCI watchdog;
+- early-boot serial console keystroke injection;
+- fast disk/VM restoration to clean initial state between tests.
 
-The emulator SHALL log every action of its watchdog and every shutdown it is asked for, with the time, next to the console log and for the whole session, so that a reset the console does not explain is named there.
+Every watchdog trigger and guest/host shutdown event SHALL be timestamped in a session sidecar log beside the serial console log to explain silent resets.
 
 #### Scenario: Tests are isolated
-- **WHEN** a test changes the configuration, and then the next test starts
-- **THEN** the next test sees the disk in the image's initial state
+- **WHEN** one test mutates router configuration and the next test starts
+- **THEN** the subsequent test observes the clean initial image state
 
 #### Scenario: Forced power cut
-- **WHEN** a test forces a power cut on the running system and then restarts the VM
-- **THEN** the VM reboots from the same disk, and content already written to disk before the power cut is still there
+- **WHEN** a test triggers an immediate power cut on a running VM and restarts it
+- **THEN** QEMU cold-boots from the same disk image preserving blocks flushed prior to power loss
 
 #### Scenario: Watchdog reset logged
-- **WHEN** userspace stops feeding the watchdog and the watchdog resets the machine
-- **THEN** the emulator's log names the watchdog's action, while the console shows no shutdown
+- **WHEN** userspace stops feeding `/dev/watchdog` and the emulated watchdog resets the VM
+- **THEN** the emulator sidecar log records the watchdog reset timestamp even though serial console output shows no clean shutdown
 
 ### Requirement: USB storage
-The emulator SHALL provide a USB 3 host controller on which a test plugs a disk in, on a port it chooses, and pulls it out again while the system runs. The disk SHALL be attached through USB Attached SCSI, as the boards' data disks are, so that the image's own UAS driver serves it. A disk SHALL stay plugged in through a forced power cut, as a disk in its port does, until the test pulls it out.
+QEMU SHALL expose an xHCI USB 3 SuperSpeed controller supporting runtime hot-plug and hot-unplug of virtual disks on selectable ports over USB Attached SCSI (`uas`), exercising the firmware's own UAS storage stack. Hot-plugged USB disks SHALL remain attached across forced VM power cuts until explicitly unplugged by the test.
 
 #### Scenario: Hot-plug a USB disk
-- **WHEN** a test plugs a disk in and then pulls it out
-- **THEN** the kernel binds it to the `uas` driver at SuperSpeed and shows it as a block device, and after the removal the block device is gone
+- **WHEN** a test hot-plugs a virtual USB drive into a running VM and subsequently unplugs it
+- **THEN** Linux binds the drive to the `uas` driver at SuperSpeed exposing `/dev/sd*`, and unplugging removes the block device cleanly
 
 #### Scenario: Power cut with a disk plugged in
-- **WHEN** a test forces a power cut while a disk is plugged in, and then restarts the VM
-- **THEN** the system that comes back finds the disk plugged in
+- **WHEN** a test forces a hard power cut while a virtual USB disk is plugged in and boots the VM back up
+- **THEN** the rebooted guest enumerates the still-attached USB disk automatically
 
 ### Requirement: The board's cores
-The emulated machine SHALL have the cores of the board's SoC, each with the capacity the SoC's device tree gives it, so that the kernel reports the board's big cores as it does on the board.
+QEMU SHALL instantiate the target SoC's core count and populate per-CPU `capacity-dmips-mhz` DT properties matching the physical SoC so Linux's scheduler and `/sys/devices/system/cpu/cpu*/cpu_capacity` identify the board's performance (`big`) cores identically to hardware.
 
 #### Scenario: Read core capacities
-- **WHEN** the capacities of the cores are read in the emulator
-- **THEN** they are the SoC's, scaled so that the highest is 1024, and the highest belong to the board's big cores
+- **WHEN** `/sys/devices/system/cpu/cpu*/cpu_capacity` values are read inside the emulator
+- **THEN** capacities match the SoC's big.LITTLE ratio normalized to `1024` on the board's performance cores
 
 ### Requirement: The router back at its snapshot
-When the harness returns the router to its post-boot snapshot, the router SHALL answer the runner at once, and its clock SHALL be the runner's within two seconds, whatever the router went through since the snapshot, a boot into failsafe mode on another link-layer address included.
+Restoring the emulated router to its post-boot VM snapshot SHALL resume host-to-guest connectivity immediately and synchronize the guest clock to within `2` seconds of the test runner, regardless of intervening guest state changes (including boots into failsafe mode using a different MAC address).
 
 #### Scenario: Back from failsafe mode
-- **WHEN** the router has booted into failsafe mode, and the harness returns it to its snapshot
-- **THEN** the return takes seconds, not the half minute a stale link-layer address costs, and the router's clock is within two seconds of the runner's
+- **WHEN** a test boots the router into OpenWrt failsafe mode and the harness restores the post-boot snapshot
+- **THEN** network reachability recovers within seconds (without waiting out stale ARP neighbor timeouts) and the guest clock sits within `2` seconds of host time
 
 ### Requirement: The console's end is known
-The emulator SHALL read the serial console for as long as the machine runs, and SHALL notice when the console ends, because QEMU exited, or can no longer be read. A wait for console output SHALL then fail at once and say why, instead of waiting out its time limit.
+The harness SHALL drain the VM serial console continuously while QEMU runs and detect EOF/closure immediately whenever QEMU exits. Any in-flight wait for serial console output MUST fail immediately explaining that the console closed rather than hanging until timeout.
 
 #### Scenario: QEMU exits while a test waits for the console
-- **WHEN** QEMU exits while a test waits for a line on the console
-- **THEN** the wait fails at once, saying that the console ended
+- **WHEN** QEMU terminates unexpectedly while a test is awaiting a serial console pattern
+- **THEN** the console wait aborts immediately reporting premature console EOF

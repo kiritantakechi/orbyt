@@ -3,9 +3,8 @@
 'require view';
 'require page';
 
-// System → Boot slots (web-pages D5, web-redesign D5): the A/B state as orbyt-slot
-// status shows it, the two slots, with the manual switch on the one that does not
-// run, and the health check's time limits.
+// System → Boot slots: A/B boot slot status, manual switch to the standby slot,
+// and post-boot health check and trial boot timeout settings.
 
 const call = page.operations('luci.orbyt', {
 	slots: [],
@@ -14,12 +13,12 @@ const call = page.operations('luci.orbyt', {
 	unknown: _('The U-Boot environment cannot be read: the slot cannot be switched.')
 });
 
-// slotName(slot): a slot's name as the page writes it.
+// slotName(slot): format a slot identifier in uppercase.
 function slotName(slot) {
 	return slot ? slot.toUpperCase() : '?';
 }
 
-// summary(state): what the slots' state means for the next boot.
+// summary(state): describe active slot state and next-boot behavior.
 function summary(state) {
 	const running = slotName(state.slot), other = slotName(state.other);
 
@@ -40,7 +39,7 @@ function summary(state) {
 	}
 }
 
-// health(checked): the last health check's result and time.
+// health(checked): render the latest health check verdict and timestamp.
 function health(checked) {
 	if (!checked)
 		return page.label('busy', _('Pending'));
@@ -58,8 +57,7 @@ function handleSwitch(state) {
 		page.rebooting(_('The router is rebooting into slot %s. This page reloads once it is back.').format(slotName(state.other)), call.slots)));
 }
 
-// slot(name, state): a slot's card: what it is for, and the switch on the one
-// that does not run.
+// slot(name, state): render a card for the active or standby boot slot.
 function slot(name, state) {
 	const title = _('Slot %s').format(slotName(name));
 
@@ -88,7 +86,7 @@ return view.extend({
 			draw: (state) => [
 				summary(state),
 				state.unreadable != null ? E('pre', {}, [ state.unreadable ]) : [
-					page.cards([ state.slot, state.other ].sort().map((name) => slot(name, state))),
+					page.cards([ state.slot, state.other ].filter(Boolean).sort().map((name) => slot(name, state))),
 					page.facts([
 						[ _('Last health check'), health(state.health) ],
 						[ _('Failed checks'), state.health?.failed?.length ? state.health.failed.join(', ') : null ]

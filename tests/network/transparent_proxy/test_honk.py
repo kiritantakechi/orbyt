@@ -71,9 +71,9 @@ FLOW_SOURCES = 1000
 # a second the emulated router fell behind activating them one by one,
 # and honk exited within minutes (honk #638).
 STREAM_SECONDS = 180
-# Restarts of a pinned honk: an old honk that exits before procd has
-# the new instance has procd free the service, its cgroup with it, about
-# one restart in eight on the emulated R4S (firmware-hygiene D4).
+# Repeated restart count for CPU-pinned honk: if an exiting instance
+# terminates before procd registers the replacement, procd must not
+# tear down the service cgroup prematurely.
 PINNED_RESTARTS = 20
 # How soon new UDP flows go direct again once the flows that waited have
 # been decided: honk drops a flow it cannot decide in time, and a client
@@ -93,9 +93,9 @@ CGROUP_PROGRAMS = frozenset(
         ("cgroup_udp6_sendmsg", "tproxy_wan_cg_sendmsg6"),
     }
 )
-# What honk's datapath takes, and all honk holds (service-privileges
-# D2): its eBPF programs and their events, the network's administration,
-# raw and low-port sockets, and the mounts and namespace of its netns.
+# Exact capability set retained by honk: eBPF program loading and
+# events, network configuration, raw and privileged-port sockets, and
+# isolated mount/network namespace setup.
 DATAPATH_CAPABILITIES = frozenset(
     {
         "CAP_BPF",

@@ -1,7 +1,4 @@
-"""testing/emulation: the emulator boots the shipped image as its board.
-
-See r4s-build-foundation D14 and board-model D7.
-"""
+"""testing/emulation: boot the shipped image as its target board."""
 
 import ipaddress
 import lzma
@@ -34,9 +31,8 @@ if TYPE_CHECKING:
 CAPABILITY = "testing/emulation"
 DHCP_TIMEOUT = 60.0
 LAN = ipaddress.ip_network(LAN_PREFIX)
-# A return to the snapshot takes seconds, 16 s on four host cores that
-# stress-ng slows as CI's slow runners; a stale link-layer address for
-# the router costs half a minute more (snapshot-return D3).
+# Returning to the snapshot completes within seconds even on loaded CI
+# runners once neighbor entries are refreshed cleanly.
 RETURN_SECONDS = 25.0
 # How soon a wait on a console that ended fails: at once, not at its
 # time limit.

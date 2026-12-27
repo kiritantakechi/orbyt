@@ -34,10 +34,10 @@ CAPABILITY = "network/transparent-proxy"
 # after 3 s, Linux's net.mptcp.syn_retrans_before_tcp_fallback of 2.
 FIRST_PACKET = 2
 SING_BOX_DATAPATH = "sing-box's TUN takes the LAN side and the router's own traffic"
-# What sing-box's datapath takes, and all it and its wrapper hold, as
-# its own user (sing-box-backend D1): the network's administration (its
-# TUN, routes, rules and table), raw and low-port sockets, and another
-# process's /proc (a rule's process name).
+# Exact capability set retained by sing-box and its wrapper running as
+# the dedicated sing-box user: network configuration (TUN, routes,
+# policy rules, and nftables), raw and privileged-port sockets, and
+# /proc process-name inspection for routing rules.
 SING_BOX_CAPABILITIES = frozenset(
     {
         "CAP_NET_ADMIN",
@@ -47,9 +47,9 @@ SING_BOX_CAPABILITIES = frozenset(
         "CAP_DAC_READ_SEARCH",
     }
 )
-# The routing rules of sing-box's datapath (sing-box-backend D3): the
-# one at priority 1 for its redirect routes, its marks' from 9000 on,
-# the wrapper's for the router's own traffic, and sing-box's fallback.
+# Policy-routing rule priorities installed by sing-box's datapath:
+# priority 1 for redirect routes, 9000..9002 for mark and router-local
+# traffic rules, and 32768..32769 for fallback lookups.
 SING_BOX_RULES = (1, 9000, 9001, 9002, 32768, 32769)
 # The addresses of sing-box's TUN, where its stack listens for what the
 # TUN carries.

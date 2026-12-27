@@ -1,7 +1,7 @@
 {#
-	luci-theme-corona: closes the shell the header opened, with LuCI's and the
-	distribution's versions as links, and loads the menu (orbyt-theme D2).
-	Licensed under the Apache License 2.0, as LuCI.
+	luci-theme-corona: closes the page shell opened by header.ut, renders LuCI and
+	distribution version links, and loads menu-corona.
+	Licensed under the Apache License 2.0.
 -#}
 
 		{% if (!blank_page): %}

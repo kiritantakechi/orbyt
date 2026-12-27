@@ -2,29 +2,29 @@
 
 ## Context
 
-- The publish job (build.yml) runs main's code after every board's drill: `just release-publish <signed> <release> --lock built/upstream.lock --upload` assembled the release and created it with `gh release create` in one step.
-- `actions/attest` v4 makes SLSA build provenance by default, for subjects given by path, by digest or by a checksums file, and needs `id-token: write` (Sigstore's certificate for the run) and `attestations: write` (GitHub's store). The public repository's attestations go to Sigstore's public transparency log.
-- GitHub's immutable releases (generally available since 2025-10-28) are a repository setting: from then on a published Release's assets and tag cannot change, and GitHub attests the Release. Drafts stay mutable: `gh release create` with assets creates a draft, uploads, then publishes. A deleted immutable Release leaves its tag name unusable, which the tag ruleset already does for `r*`. Reading the setting (`GET repos/{repo}/immutable-releases`) needs administration access.
+- The `publish` job in `.github/workflows/build.yml` runs `main`'s tooling after every board passes the upgrade drill. Previously, a single script assembled the release directory and invoked `gh release create` in one step.
+- `actions/attest` v4 generates SLSA build provenance predicates signed via Sigstore for subjects specified by path, digest, or a checksums file. It requires `id-token: write` (to obtain the workflow OIDC certificate) and `attestations: write` (to store attestations on GitHub and in Sigstore's public transparency log).
+- GitHub immutable releases permanently lock a published Release's tag and assets upon publication and attach a GitHub release attestation. Draft releases remain mutable while assets upload (`gh release create` stages a draft, uploads assets, and publishes atomically). Deleting an immutable Release permanently retires its tag name, matching the repository's `r*` tag ruleset. Querying `GET repos/{repo}/immutable-releases` requires repository administration read access.
 
 ## Decisions
 
-### D1. The assets are attested between assembling and publishing
+### D1. Attest release assets between assembly and publication
 
-The publish job runs `just release-assemble`, then `actions/attest` with `subject-checksums` of the release's `SHA256SUMS`, then `just release-publish`. So no Release exists without its assets' provenance: when the attestation fails, nothing is published, and a re-run assembles and attests anew. The subjects are exactly the files `SHA256SUMS` lists, the ones a user checks with it; `SHA256SUMS` itself is published beside them and verified through them. The action's default predicate, SLSA build provenance, names the workflow, the run and the commit of main's code that published; the Release's tag names the commit built.
+The `publish` job runs `just release-assemble`, invokes `actions/attest` with `subject-checksums` pointing at the staged `SHA256SUMS`, and only then runs `just release-publish`. No GitHub Release can exist without asset provenance: if attestation fails, nothing is published, and re-running the job reassembles and attests cleanly. Attesting via `SHA256SUMS` restricts subjects to the exact published files (`release.json` is internal staging metadata and is not attested or uploaded). The SLSA provenance predicate records the publishing workflow run on `main`, while the Release tag identifies the built source commit.
 
-Alternatives: attesting after `gh release create` leaves a Release without provenance when the attestation fails, and an immutable one cannot be published again; `subject-path` with a glob would attest `release.json`, which is not published.
+Alternatives considered: attesting after `gh release create` could leave an immutable published Release without provenance if attestation failed; using `subject-path` globs would inadvertently attest internal staging files such as `release.json`.
 
-### D2. Assembling and publishing are two scripts
+### D2. Separate `release-assemble` and `release-publish` scripts
 
-`release-assemble.sh <signed> <release> [--boards] [--lock]` is the former `release-publish.sh` without `--upload`, unchanged otherwise. `release-publish.sh <release>` publishes what was assembled: tag, notes and assets from `release.json`, the commit and channel from the boards' signed manifests in the release, the commit's and branch's checks as before (release-integrity D1, release-freshness D2). It first checks the assets against `SHA256SUMS` (`sha256sum --check --strict`) and that `release.json`'s assets are exactly what `SHA256SUMS` lists, with `SHA256SUMS` and `release.json` beside them, so it publishes nothing that was not attested.
+`release-assemble.sh <signed> <release> [--boards] [--lock]` stages all per-board assets, `SHA256SUMS`, and `release.json` into `<release>` without uploading. `release-publish.sh <release>` validates `SHA256SUMS` with `sha256sum --check --strict`, verifies that the asset list in `release.json` matches `SHA256SUMS` one-to-one (plus `SHA256SUMS` itself), re-verifies commit currency and channel authorization from the signed manifests, and publishes the Release. This guarantees that only attested bytes can be uploaded.
 
-Alternative: keeping one script with `--upload` taking an existing release would need the assembly to be reproducible to compare against, and a tag that names the day could change between the two steps.
+Alternative considered: keeping `--upload` on a single script would either require deterministic re-assembly across steps or risk tag-date skew across UTC midnight.
 
-### D3. Immutable releases, read back where the token can
+### D3. Audit release immutability when token permissions allow
 
-Release immutability is set on the repository (Settings, General, Releases). `scripts/github-audit.sh` reads `repos/{repo}/immutable-releases`: enabled passes, disabled fails; when the token cannot read it, as the weekly check's cannot, the audit notes it, as it does for the bump's secret.
+Release immutability is enabled in GitHub repository settings (Settings → General → Releases). `scripts/github-audit.sh` queries `repos/{repo}/immutable-releases`: an enabled response passes, a disabled response fails, and an HTTP 403/404 from an unprivileged workflow token is reported explicitly without failing the weekly scheduled audit.
 
 ## Risks / Trade-offs
 
-- A Release published by mistake can no longer be changed, only deleted, and its tag name is gone: the same as the tag ruleset already makes it, and withdrawing stays deleting the Release (docs/release-flow.md).
-- The attestations are public, in Sigstore's log: the repository is public, and they hold what its runs already show.
+- A Release published in error cannot be edited in place; withdrawing it requires deleting the Release and publishing a newer sequence number (`docs/release-flow.md`), which matches the existing `r*` tag immutability policy.
+- Sigstore transparency log entries for public repositories are world-readable, exposing only build metadata already public in GitHub Actions logs.

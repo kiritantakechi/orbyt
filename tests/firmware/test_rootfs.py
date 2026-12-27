@@ -27,11 +27,9 @@ if TYPE_CHECKING:
     from orbyt_tests.model.boards import Board
 
 CAPABILITY = "firmware/rootfs"
-# Digest of every file of the read-only root, independent of the overlay
-# above it. It reads and decompresses the whole image, after a reboot
-# with none of it cached; on a runner 1.4 times slower than usual that
-# took longer than the harness's default 60 s (run 47845638802), so it
-# has room for one 1.8 times slower and more.
+# SHA-256 over every file in the read-only root, independent of the
+# overlay. Decompressing the uncached EROFS image under TCG emulation
+# after reboot can exceed the default 60 s command timeout.
 ROM_DIGEST = "find /rom -xdev -type f | sort | xargs sha256sum | sha256sum"
 ROM_DIGEST_TIMEOUT = 180
 # The SoC's boot ROM reads the loader (DRAM setup and SPL) from this

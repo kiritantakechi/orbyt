@@ -1,8 +1,7 @@
-"""Facts the firmware must state in more than one place agree.
+"""Verify constants duplicated across languages and configuration files.
 
-A value read at a different time, or in another language, is written
-again where it is read; each copy is bound to its source here
-(firmware-hygiene D5, D7).
+Values shared between U-Boot, shell, ucode, Rust, Nix and OpenWrt
+makefiles are cross-checked against their authoritative definitions.
 """
 
 import base64
@@ -30,7 +29,7 @@ IMAGES = (
     REPO_DIR
     / "patches"
     / "openwrt"
-    / "0004-rockchip-A-B-factory-and-single-slot-upgrade-images.patch"
+    / "0023-rockchip-integrate-Orbyt-s-A-B-slot-layout.patch"
 )
 TOOLS = FEED_DIR / "utils"
 PAGES = FEED_DIR / "luci" / "luci-app-orbyt" / "ucode" / "orbyt"
@@ -189,9 +188,8 @@ def test_a_rule_set_starts_from_the_package_s_empty_one() -> None:
 
 @pytest.mark.build_tree
 def test_ci_leaves_out_the_kmods_the_kernel_cannot_build() -> None:
-    # A kmod whose symbol config/kernel.config leaves out has no module
-    # to package: ci.seed excludes exactly those from "every kmod"
-    # (firmware-hygiene D7).
+    # A kmod whose symbol config/kernel.config disables has no module
+    # to package: ci.seed excludes exactly those from CONFIG_ALL_KMODS.
     tree = openwrt_tree()
     left_out = set(
         re.findall(
@@ -222,8 +220,8 @@ def test_ci_leaves_out_the_kmods_the_kernel_cannot_build() -> None:
 
 @pytest.mark.build_tree
 def test_the_host_takes_openwrt_s_tools_as_the_tree_packages_them() -> None:
-    # What signs an index reads it as what wrote it did, and the ucode
-    # check compiles what the image runs (failure-paths D20).
+    # Signing tools and the host ucode compiler stay pinned to the exact
+    # revisions and patches packaged by the OpenWrt tree.
     tools = json.loads((NIX / "openwrt-tools.json").read_text(encoding="utf-8"))
     for name, tool in tools.items():
         package = openwrt_tree() / tool["directory"]

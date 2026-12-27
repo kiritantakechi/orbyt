@@ -13,6 +13,11 @@ from orbyt_tests.model.workflows import Workflow
 
 CAPABILITY = "testing/harness"
 SUITE = REPO_DIR / "scripts" / "suite.sh"
+# Marks deselected by `just unit-test` and left to `just test`.
+UNIT_TEST = REPO_DIR / "scripts" / "unit-test.sh"
+NEEDS_BUILD = ("emulation", "test_environment", "build_tree")
+# Nested collection runs disable pytest's cache provider.
+COLLECT = ("-p", "no:cacheprovider")
 
 
 @spec(CAPABILITY, "Tests that need the build tree", "The system suite on CI")
@@ -26,14 +31,6 @@ def test_ci_runs_the_build_tree_tests_where_the_tree_is() -> None:
     # ...and the system tests' suites leave them out.
     assert "just suite " in jobs["system-test/system-test"].step("System tests")["run"]
     assert '-m "not build_tree"' in SUITE.read_text(encoding="utf-8")
-
-
-# What just unit-test deselects: the marks of what only just test runs
-# (unit-tests-early D2), as scripts/unit-test.sh names them.
-UNIT_TEST = REPO_DIR / "scripts" / "unit-test.sh"
-NEEDS_BUILD = ("emulation", "test_environment", "build_tree")
-# A collection run inside a test run writes no cache of its own.
-COLLECT = ("-p", "no:cacheprovider")
 
 
 def _collected(*args: str) -> list[str]:
@@ -85,7 +82,8 @@ def test_the_weekly_run_turns_each_module_around() -> None:
     assert "reversed" not in tests["build"].definition["with"]
     assert tests["ubsan"].definition["with"]["reversed"] is True
     suite = Workflow.load("system-test").jobs["system-test"].step("System tests")
-    assert "${{ inputs.reversed && '--reversed' || '' }}" in suite["run"]
+    assert suite["env"]["REVERSED"] == "${{ inputs.reversed && '--reversed' || '' }}"
+    assert '${REVERSED:+"$REVERSED"}' in suite["run"]
     # The WAN's first two tests reset the router, which none may once
     # the rest keep it.
     nat = _collected("network/test_nat.py")

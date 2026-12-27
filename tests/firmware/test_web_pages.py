@@ -1,19 +1,15 @@
-"""firmware/web-pages: the image's own pages in the web interface.
+"""firmware/web-pages: custom LuCI pages in the web interface.
 
-They come as LuCI apps, one for each software they drive and one for
-Orbyt's own tools (luci-apps D1), the proxy's for its engine, whichever
-backend runs it (proxy-page D1), and one library for what the apps share
-(shared-parts D1): each package's files and catalogue, the stylesheet
-the pages share, and each app's backend and grants. The files and the
-catalogues are read from this repository's feed, and the grants, the
-backends' operations and the themes' stylesheets from the router, called
-as LuCI's pages call them; every granted operation must be called so by
-a test of this repository. What a page makes of a state that cannot be
-read, and of a router that reboots or does not, is seen in a browser,
-which stands in for the router's answers. How each page looks, its
-order, its refresh and its confirmations, is verified in a browser by
-hand (verified-elsewhere); each page's own scenarios are in its
-capability's module.
+Custom pages ship as LuCI apps — one per external service, one for
+Orbyt's built-in tools, one for the proxy engine regardless of active
+backend, and one shared library (``luci-lib-page``) providing common
+layout styles and command helpers. Tests inspect package layouts and
+translation catalogues in the feed, verify installed ACL grants, ubus
+operations, and theme CSS variables on the router, and exercise
+unread-state and reboot-tracking flows in a browser against mocked ubus
+responses. Visual layout and interactive polish are recorded in
+``verified-elsewhere.toml``, while feature-specific page scenarios live
+in each capability's test module.
 """
 
 import json
@@ -58,21 +54,17 @@ if TYPE_CHECKING:
 
 CAPABILITY = "firmware/web-pages"
 LUCI_DIR = FEED_DIR / "luci"
-# What the apps share: the module their views draw with and the one
-# their backends run commands with.
+# Shared library providing view rendering and backend command helpers.
 LIBRARY = LUCI_DIR / "luci-lib-page"
 VIEWS_USE = "'require page';"
 BACKENDS_USE = "from 'luci.page';"
-# Where luci.mk installs a package's catalogue for Simplified Chinese,
-# and where rpcd reads an access grant.
+# Installed Simplified Chinese catalogue path and rpcd ACL directory.
 ROUTER_CATALOGUES = "/usr/lib/lua/luci/i18n"
 GRANTS = "usr/share/rpcd/acl.d"
-# Where LuCI reads its menu's entries, each package's in its own file.
+# Directory where LuCI reads per-package menu definitions.
 MENU = "usr/share/luci/menu.d"
-# How the parts the library draws lie on a page, which each page's menu
-# entry names for the theme to link (web-redesign D4); the terminal's
-# names its emulator's instead, which draws the terminal's cells alone
-# (rust-daemons D2).
+# Shared page layout stylesheet referenced by each menu entry; the web
+# terminal links xterm.js's cell stylesheet instead.
 STYLESHEET = "page.css"
 EMULATOR_PAGE = "orbyt/terminal"
 EMULATOR_STYLESHEET = "xterm/xterm.css"
@@ -195,10 +187,9 @@ APPS = (
     App("einat", LUCI_EINAT, "status", frozenset({"einat"})),
     App("orbyt-proxy", LUCI_ORBYT_PROXY, "status", frozenset()),
 )
+PACKAGES = (*(app.directory for app in APPS), LIBRARY)
 BY_SOFTWARE = pytest.mark.parametrize("app", APPS, ids=lambda app: app.software)
-BY_PACKAGE = pytest.mark.parametrize(
-    "package", [*(app.directory for app in APPS), LIBRARY], ids=lambda path: path.name
-)
+BY_PACKAGE = pytest.mark.parametrize("package", PACKAGES, ids=lambda path: path.name)
 
 
 def _files(package: Path) -> dict[str, str]:

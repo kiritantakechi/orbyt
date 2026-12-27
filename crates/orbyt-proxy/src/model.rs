@@ -1,12 +1,10 @@
-//! The model: one description of the proxy for every backend
-//! (proxy-engine D2), as the files of its directory give it.
+//! Backend-independent proxy model loaded and merged from a directory of TOML files.
 //!
-//! Every `*.toml` of the directory is read, in name order, and each may say
-//! a part of anything: the files are merged, tables key by key,
-//! subscriptions, groups and DNS servers by their names, nodes and rules one
-//! after another, and a value set twice is an error (proxy-chains D4). The
-//! merged model is then checked whole, so that a model that loads is one
-//! every backend can render.
+//! Every non-hidden `*.toml` file in the directory is parsed in lexicographic
+//! name order and merged: tables key by key, named subscriptions/groups/DNS
+//! servers by name, and unnamed node/rule lists sequentially, rejecting any
+//! duplicate scalar assignment. The merged model is then validated as a whole
+//! so every accepted model renders cleanly for either backend.
 
 mod check;
 mod dns_address;
@@ -48,8 +46,8 @@ pub(crate) struct General {
     pub(crate) check_url: Option<String>,
     /// How often the health check runs.
     pub(crate) check_interval: Option<Duration>,
-    /// The resolver the backend asks for its nodes' addresses, and the
-    /// engine for its subscriptions' (proxy-engine D4), direct.
+    /// Direct DNS resolver used by the backend for node domains and by
+    /// `orbyt-proxy` for subscription downloads.
     pub(crate) bootstrap_resolver: Option<SocketAddr>,
 }
 
@@ -87,8 +85,8 @@ pub(crate) struct Group {
     pub(crate) policy: Policy,
     /// Which nodes are members: those any filter selects.
     pub(crate) filters: Vec<Filter>,
-    /// The way its nodes are dialed: from the router, or through whatever
-    /// another group chooses, as the next node of a chain (proxy-chains D1).
+    /// Upstream route for dialing this group's nodes: `direct` from the router,
+    /// or chained through whatever another group selects.
     pub(crate) via: Target,
     /// The other members: groups, `direct` and `block`.
     pub(crate) members: Vec<Target>,

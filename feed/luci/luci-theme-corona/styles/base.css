@@ -96,11 +96,16 @@ a:hover {
 	color: var(--ink);
 }
 
-/* The focus ring (orbyt-theme D1); the outline is transparent so that forced
- * colors still show one. */
+/* Keyboard focus ring; transparent outline preserves visibility in forced-colors mode. */
 :focus-visible {
 	outline: 2px solid transparent;
+	outline-offset: 2px;
 	box-shadow: var(--focus-ring);
+}
+
+#maincontent:focus {
+	outline: none;
+	box-shadow: none;
 }
 
 ul, ol {
@@ -221,7 +226,7 @@ fieldset legend {
 	letter-spacing: 0;
 }
 
-/* The mark (orbyt-theme D4): mark.svg, inline, which holds its own colors. */
+/* Inline brand mark from mark.svg, carrying its own color-scheme-aware stops. */
 .orbyt-mark {
 	width: 32px;
 	height: 32px;

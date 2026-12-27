@@ -1,7 +1,6 @@
-// push.undo: what a service had before a push changes it, on the router's disk
-// until the push of the service is over (failure-paths D11). A push that ends
-// without putting it back, as the power goes or the router restarts, is undone from
-// there: as the router boots, before its services start, or else by the next push.
+// push.undo: persist a service's previous state on disk while its push is in
+// flight so interrupted pushes (power loss or unexpected reboot) roll back at
+// early boot before services start, or on the next push.
 'use strict';
 
 import { chmod, dirname, lsdir, lstat, readfile, writefile } from 'fs';
@@ -38,16 +37,17 @@ export function forget(name) {
 export function save(name, paths) {
 	let directory = `${SAVED}/${name}`;
 	let record = map(paths, (path, i) => ({ path, copy: lstat(path) ? `${directory}/${i}` : null }));
-	let is_saved = run(`mkdir -p -m 700 ${UNDO} && cp -R ${PUSH}/push.uc ${PUSH}/push ${UNDO}/` +
+	let is_saved = run(`mkdir -p -m 700 ${UNDO} && rm -rf ${UNDO}/push.uc ${UNDO}/push` +
+		` && cp -R ${PUSH}/push.uc ${PUSH}/push ${UNDO}/` +
 		` && rm -rf ${quoted(directory)} && mkdir -p ${quoted(directory)}`);
 
 	for (let each in record)
 		is_saved = is_saved && (!each.copy || run(`cp -a ${quoted(each.path)} ${quoted(each.copy)}`));
 
 	is_saved = is_saved &&
-		put(HOOK, (made) => writefile(made, `#!/bin/sh\nexec ucode -L '${UNDO}/*.uc' ${UNDO}/push.uc undo\n`) &&
+		put(HOOK, (made) => writefile(made, `#!/bin/sh\nexec ucode -L '${UNDO}/*.uc' ${UNDO}/push.uc undo\n`) != null &&
 			chmod(made, 0700)) &&
-		put(`${directory}/${RECORD}`, (made) => writefile(made, sprintf('%J', record))) &&
+		put(`${directory}/${RECORD}`, (made) => writefile(made, sprintf('%J', record)) != null) &&
 		run('sync');
 
 	if (!is_saved) {

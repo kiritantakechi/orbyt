@@ -25,8 +25,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
-# Network namespaces, and the sandbox's dnsmasq and openssl
-# (unit-tests-early D2).
+# Requires network namespaces plus the sandbox's dnsmasq and openssl.
 pytestmark = pytest.mark.test_environment
 
 # How long the servers of a test may take to listen.
@@ -49,6 +48,8 @@ with socket.create_server((address, int(port))) as listener:
         secured.recv(1024)
 """
 HANG_UP_PORT = 40002
+# A second of new flows, 50 of them.
+FLOW_RATE = 50
 
 
 class Pair(NamedTuple):
@@ -96,13 +97,13 @@ def pair(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Pair]:
                 "--host-record=probe.example.net,{},{}".format(*SERVER),
             ),
         ]
-        until(
-            lambda: server.run("ss", "-Hln", f"sport = :{PORT}"),
-            timeout=LISTEN_TIMEOUT,
-            what="the servers listening",
-            every=0.1,
-        )
         try:
+            until(
+                lambda: server.run("ss", "-Hln", f"sport = :{PORT}"),
+                timeout=LISTEN_TIMEOUT,
+                what="the servers listening",
+                every=0.1,
+            )
             yield Pair(client, server)
         finally:
             for daemon in daemons:
@@ -188,10 +189,6 @@ def test_http_reports_the_peer(client: Netns, family: int) -> None:
     fetch = f"import urllib.request as u; print(u.urlopen('http://{host}/').read().decode())"
     seen = json.loads(client.run(sys.executable, "-c", fetch))
     assert seen["address"] == CLIENT[family]
-
-
-# A second of new flows, 50 of them.
-FLOW_RATE = 50
 
 
 @pytest.mark.parametrize("sources", [(), ("--sources", "4")], ids=["fresh", "pooled"])

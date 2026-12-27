@@ -1,7 +1,7 @@
-"""A backend of the proxy, as the tests find it on the router.
+"""Descriptor for a transparent proxy backend running on the router.
 
-``services.honk`` and ``services.sing_box`` describe one each;
-``services.proxy`` runs the one under test.
+``services.honk`` and ``services.sing_box`` each define a ``Backend``
+instance; ``services.proxy`` selects and drives the active backend.
 """
 
 from dataclasses import dataclass
@@ -16,13 +16,11 @@ if TYPE_CHECKING:
 
     from orbyt_tests.device.router import Router
 
-# The router's lifelines, which the proxy sends direct whatever the
-# configuration says (honk-router-traffic D2), by the names of their
-# processes.
+# Control-plane lifeline processes that always bypass the proxy and
+# egress directly regardless of proxy routing rules.
 LIFELINES = ("udhcpc", "odhcp6c", "ntpd", "dnsmasq", "tailscaled", "cloudflared")
-# Whether the queue $queue is bound by a socket of process $pid: its
-# peer port names a netfilter netlink socket (/proc/net/netlink:
-# protocol 12), whose inode the process holds among its descriptors.
+# Shell predicate verifying that NFQUEUE $queue is bound to a netfilter
+# netlink socket (protocol 12) owned by process $pid.
 QUEUE_OWNED = (
     "port=$(awk -v queue=$queue '$1 == queue { print $2 }'"
     " /proc/net/netfilter/nfnetlink_queue)"
@@ -34,70 +32,55 @@ QUEUE_OWNED = (
 
 @dataclass(frozen=True, slots=True)
 class Backend:
-    """A backend of the proxy, as the tests find it on the router.
+    """Runtime and datapath descriptor for a proxy backend."""
 
-    The tests run against one, ``BACKEND`` (sing-box-backend D9).
-    """
-
-    # Its service's name, which its rc.d links, its health check and the
-    # proxy's selection (PROXY_SELECTION) take.
+    # Service name used by /etc/rc.d, healthchecks, and UCI selection.
     name: str
-    # The file its process runs, by which busybox's pidof finds that
-    # process alone: by its name pidof would also find the jail procd
-    # runs it in, which takes the service's name (sing-box's).
+    # Executable path passed to pidof so ujail wrapper processes sharing
+    # the service name are not matched.
     program: str
-    # The command that prints its version, and the release it prints.
+    # Version command and expected upstream release string.
     version: str
     release: str
-    # Its configuration, where the engine renders it.
+    # Rendered backend configuration path written by orbyt-proxy.
     rendered: str
-    # The file it holds open in its data directory, on the data disk and
-    # in RAM (/var/lib, which the kernel names by /var's target, /tmp).
+    # Open state file path keyed by storage tier ("data disk" or "RAM").
     state: Mapping[str, str]
-    # A command that succeeds while any of its datapath is left, and one
-    # that shows its datapath, for a failed wait's notes.
+    # Shell command succeeding while residual datapath hooks remain, and
+    # diagnostic command dumping datapath state on timeout.
     left: str
     shown: str
-    # Its programs on the tc hooks: of a bridge of the LAN side (br-lan,
-    # podman0), of a device of it without Ethernet headers (tailscale0,
-    # wg0), and of the WAN. sing-box puts none anywhere.
+    # Expected tc BPF programs on LAN bridges (br-lan, podman0), L3 LAN
+    # tunnels (tailscale0, wg0), and WAN. Empty for sing-box.
     lan_bridge: Mapping[str, list[str]]
     lan_tunnel: Mapping[str, list[str]]
     wan: Mapping[str, list[str]]
-    # Its own nftables tables.
+    # Backend-owned nftables tables.
     tables: tuple[str, ...]
-    # The lifelines it tells by their processes or their users: sing-box
-    # tells the DHCP clients by their ports alone (sing-box-backend D3).
+    # Lifelines matched by process name or UID (sing-box exempts DHCP
+    # clients by UDP port instead).
     lifelines: tuple[str, ...]
-    # Whether the process of a pid has set up its datapath.
+    # Readiness check confirming that PID has installed its datapath.
     ready: Callable[[Router, str], bool]
-    # Its web UI's path under its API's address.
+    # Web dashboard path served on the backend API port.
     web_ui: str
 
     @property
     def alone(self) -> pytest.MarkDecorator:
-        """Return the mark of a test of this backend's own.
-
-        It runs against no other (sing-box-backend D9).
-        """
+        """Return a pytest marker restricting a test to this backend."""
         return pytest.mark.proxy_backend(self.name)
 
     @property
     def service(self) -> str:
-        """Return its init script."""
+        """Return the backend's init script path."""
         return f"/etc/init.d/{self.name}"
 
     @property
     def healthcheck(self) -> str:
-        """Return its check for orbyt-healthcheck."""
+        """Return the backend's ``orbyt-healthcheck`` script path."""
         return health_check(f"50-{self.name}")
 
     @property
     def log(self) -> str:
-        """Return the command that shows the end of its log.
-
-        Its debug lines are left out: the test configuration turns them
-        on, and they bury the rest (honk writes " DEBUG ", sing-box
-        "DEBUG[<seconds>]").
-        """
+        """Return a command printing recent non-debug syslog lines."""
         return f"logread -e {self.name} | grep -v -E ' DEBUG( |\\[)' | tail -n 40"

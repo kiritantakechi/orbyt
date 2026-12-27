@@ -1,9 +1,8 @@
-"""The web interface's terminal, orbyt-terminal, on the router.
+"""Web terminal daemon (``orbyt-terminal``) and LAN session helpers.
 
-Its daemon as procd runs it, its terminals as ubus lists them, and
-sessions from a LAN client as a browser holds them: logged in to the
-web interface, through the web server's ubus endpoint
-(rust-daemons D3).
+Inspects ``procd`` supervision and registered ``orbyt.terminal.*`` ubus
+objects, and drives authenticated terminal sessions from LAN clients
+through ``uhttpd``'s JSON-RPC and SSE endpoints.
 """
 
 import http.client

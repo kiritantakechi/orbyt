@@ -1,22 +1,23 @@
 #!/bin/sh
-# config-init: create the private configuration repository (r4s-release-pipeline D6).
+# config-init: create the private configuration repository.
 # Usage: scripts/config-init.sh <directory>
-# The repository config-push reads ($ORBYT_CONFIG_DIR), made from config-init.d:
-# .sops.yaml naming the age recipient, secrets/secrets.enc.yaml (credentials,
-# encrypted), proxy/*.toml.enc (the proxy's model, encrypted: its subscriptions,
-# nodes and API token are secrets; it starts as the image's, PROXY_MODEL),
-# uci/*.uci.tmpl (uci batches, filled in from the secrets at push time) and
-# pods/ (Pod declarations). The age key comes from where sops looks for it, and
-# is created there if missing, post-quantum: $SOPS_AGE_KEY_FILE, else
-# sops/age/keys.txt in $XDG_CONFIG_HOME, else in ~/Library/Application Support on
-# macOS and ~/.config elsewhere. Back it up offline (docs/ops.md), as nothing
-# decrypts the secrets without it.
-# Nothing is committed in plain text.
+# Scaffolds the repository read by config-push ($ORBYT_CONFIG_DIR) from
+# config-init.d: .sops.yaml naming the age recipient, secrets/secrets.enc.yaml,
+# proxy/*.toml.enc (seeded from the image's default proxy model),
+# uci/*.uci.tmpl, and pods/. Uses the age key from $SOPS_AGE_KEY_FILE,
+# $XDG_CONFIG_HOME/sops/age/keys.txt, ~/Library/Application Support/sops/age/keys.txt
+# on macOS, or ~/.config/sops/age/keys.txt elsewhere, generating a post-quantum
+# key there if none exists. Back the key up offline (docs/ops.md).
+# Plaintext secrets are never written into the target repository.
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
 
 [ "$#" -eq 1 ] || usage
+case "$1" in
+	-* | '') usage ;;
+	*) ;;
+esac
 repo=$1
 skeleton="$(dirname -- "$0")/config-init.d"
 PROXY_MODEL="${REPO_DIR}/feed/utils/orbyt-daemons/files/orbyt-proxy/usr/share/orbyt-proxy"
@@ -33,36 +34,48 @@ else
 fi
 if [ ! -f "${key}" ]; then
 	mkdir -p "$(dirname -- "${key}")"
-	# -pq by name: age 1.3 makes an X25519 key without it (age-post-quantum D1)
-	(umask 077 && age-keygen -pq -o "${key}" 2>/dev/null)
+	# Explicit -pq flag: age 1.3 generates an X25519 key without it.
+	(umask 077 && age-keygen -pq -o "${key}.tmp" 2>/dev/null && mv "${key}.tmp" "${key}") || {
+		rm -f -- "${key}.tmp"
+		die "cannot generate age key in ${key}"
+	}
 	info "new age key in ${key}: back it up offline (docs/ops.md)"
 fi
-# The recipient of the file's first post-quantum key (age-post-quantum D2).
 recipients=$(age-keygen -y "${key}")
 recipient=$(printf '%s\n' "${recipients}" | awk '/^age1pq1/ { print; exit }')
 [ -n "${recipient}" ] ||
 	die "${key} holds no post-quantum key: make one beside it with age-keygen -pq -o, and append its lines (docs/ops.md)"
 
-mkdir -p "${repo}/pods" "${repo}/proxy"
-cp -R "${skeleton}/secrets" "${skeleton}/uci" "${repo}/"
-cp "${PROXY_MODEL}"/*.toml "${repo}/proxy/"
+complete=0
+# finish: remove partially created repository directory if initialization fails.
+finish() {
+	[ "${complete}" -eq 0 ] || return 0
+	rm -rf -- "${repo}"
+}
+trap finish EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+mkdir -p "${repo}/pods" "${repo}/proxy" "${repo}/secrets"
+cp -R "${skeleton}/uci" "${repo}/"
 cp "${skeleton}/gitignore" "${repo}/.gitignore"
 sed "s/@recipient@/${recipient}/" "${skeleton}/sops.yaml" >"${repo}/.sops.yaml"
 touch "${repo}/pods/.keep"
 
-# encrypt <plain> <encrypted>: the skeleton's plain file becomes its encrypted
-# self, for the recipient .sops.yaml names.
-encrypt() {
-	(cd "${repo}" && sops encrypt --filename-override "$2" /dev/stdin) <"${repo}/$1" >"${repo}/$2"
-	rm "${repo}/$1"
-}
-encrypt secrets/secrets.yaml secrets/secrets.enc.yaml
-for part in "${repo}"/proxy/*.toml; do
-	name=proxy/${part##*/}
-	encrypt "${name}" "${name}.enc"
+# encrypt <source> <encrypted>: encrypt <source> directly into <repo>/<encrypted>
+# using the recipient configured in .sops.yaml.
+encrypt() (
+	(cd "${repo}" && sops encrypt --filename-override "$2" /dev/stdin) <"$1" >"${repo}/$2"
+)
+encrypt "${skeleton}/secrets/secrets.yaml" secrets/secrets.enc.yaml
+for part in "${PROXY_MODEL}"/*.toml; do
+	encrypt "${part}" "proxy/${part##*/}.enc"
 done
 
 git -C "${repo}" init -q
 git -C "${repo}" add -A
-git -C "${repo}" -c user.name=orbyt -c user.email=orbyt@localhost commit -q -m "orbyt-config: skeleton"
+git -C "${repo}" -c user.name=orbyt -c user.email=orbyt@localhost -c commit.gpgsign=false \
+	commit -q -m "orbyt-config: skeleton"
+complete=1
 info "private configuration repository in ${repo}; edit with: sops ${repo}/secrets/secrets.enc.yaml"

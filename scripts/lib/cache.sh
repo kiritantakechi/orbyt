@@ -1,5 +1,5 @@
-# cache: the compiler caches a build tree links to: ccache, sccache and Go's
-# build cache (build-acceleration D6), their statistics and their trimming.
+# cache: compiler caches linked into a build tree (ccache, sccache, and Go's
+# build cache), statistics reporting, and cache eviction.
 # Usage: use cache   (POSIX sh; sourced)
 # shellcheck shell=sh
 : "${REPO_DIR:?load scripts/lib/core.sh first}"

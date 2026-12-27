@@ -1,22 +1,20 @@
-"""netprobe: the probes the tests run inside the sandbox's namespaces.
+"""Network probe server and clients executed inside sandbox namespaces.
 
-(r4s-ebpf-datapath D11)
-
-``python -m orbyt_tests.sandbox.netprobe <command>`` is one of them
-(``__main__``). ``serve`` runs on the emulated internet and reports what
-it sees of a flow (``server``). Every other command is a client and
-prints one JSON object: of the server and of any other (``client``), of
-a DNS server (``dns``), of what answers on a link (``link``,
-``discovery``), and of the web interface's terminal (``terminal``).
+Invoked via ``python -m orbyt_tests.sandbox.netprobe <command>``
+(``__main__``). ``serve`` runs in ``inet`` and reports flow metadata
+(``server``). All other subcommands run as clients and emit one JSON
+object covering transport probes (``client``), DNS queries (``dns``),
+link-layer and discovery protocols (``link``, ``discovery``), and the
+web terminal session stream (``terminal``).
 """
 
-# The ports of the probes' server: its report's, over TCP and UDP, the
-# same over HTTP, and its downloads'.
+# Probe server ports: flow-metadata responder (TCP/UDP), HTTP mirror,
+# and bulk TCP stream generator.
 PORT = 8007
 HTTP_PORT = 80
 BULK_PORT = 8008
-# How long a probe waits for an answer.
+# Default per-probe response timeout in seconds.
 TIMEOUT = 5.0
 
-# What a probe saw: the JSON object it prints.
+# JSON object emitted by a probe subcommand.
 type Seen = dict[str, object]

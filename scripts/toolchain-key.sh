@@ -1,14 +1,14 @@
 #!/bin/sh
 # toolchain-key: print the cache key of a profile's toolchain as key=<value>.
 # Usage: scripts/toolchain-key.sh [profile] >>"$GITHUB_OUTPUT"   (default dev)
-# The key covers exactly the inputs that change the cached host tools and cross
-# toolchain of the profile (r4s-build-foundation D11): among them the configuration
-# toolchain-build.sh builds it from.
+# Hashes every input affecting the cached host tools and board-neutral cross,
+# Rust, and Go toolchains for <profile>.
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
 use seeds toolchain tree
 
+[ "$#" -le 1 ] || usage
 profile=${1:-dev}
 
 require_linux
@@ -18,39 +18,26 @@ ensure_fhs build "$@"
 require_sources "${tree}"
 
 arch=$(uname -m)
-# The generic kernel files go with toolchain/: the toolchain's kernel headers come
-# from them. Every kernel version's count, a superset of what the toolchain's own
-# record covers, so that the key moves whenever that record would (build-integrity D4).
+# Generic kernel definitions and headers feed into the toolchain's kernel headers.
 trees=$(git -C "${tree}" rev-parse HEAD:tools HEAD:toolchain HEAD:target/linux/generic)
 golang=$(git -C "${tree}/feeds/packages" rev-parse HEAD:lang/golang)
-# OpenWrt's build files and build scripts, whole: the host tools' and the
-# toolchain's makefiles include them, some through variables only make resolves,
-# and run the scripts; they pin Rust, which tools/ installs; and they name the
-# stamps of the host builds, which the archive carries (build-acceleration D2,
-# release-freshness D5).
+# Top-level build rules, include/*.mk (including Rust pins), and build scripts.
 build_files=$(git -C "${tree}" rev-parse HEAD:rules.mk HEAD:include HEAD:scripts)
-# The board-neutral configuration of the profile, as toolchain-build.sh composes
-# it: every seed of the profile and every board's device (board-model D2). Its
-# options alone (config_options): a comment of a seed changes no tool.
+# Effective board-neutral configuration options (ignoring seed comments).
 scratch_dir orbyt-toolchain-key
 configuration="${scratch}/configuration"
 compose_seeds "${tree}" "${profile}" "" "${configuration}"
-seed=$(config_options "${configuration}" | sha256)
-# The target and subtarget the configuration selects, by their makefiles, which
-# name what the toolchain is built for: the architecture, the CPU type, the
-# features and the kernel version, whose headers the toolchain carries
-# (release-integrity D6). The devices are defined elsewhere (image/).
+options=$(config_options "${configuration}")
+seed=$(printf '%s\n' "${options}" | sha256)
+# Target and subtarget Makefiles (architecture, baseline CPU, kernel version).
 target=$(sed -n 's/^CONFIG_TARGET_\([a-z0-9]*\)=y$/\1/p' "${configuration}")
 subtarget=$(sed -n "s/^CONFIG_TARGET_${target}_\\([a-z0-9]*\\)=y\$/\\1/p" "${configuration}")
 definition=$(git -C "${tree}" rev-parse \
 	"HEAD:target/linux/${target}/Makefile" "HEAD:target/linux/${target}/${subtarget}/target.mk") ||
 	die "the configuration selects no target and subtarget of ${tree}: '${target}' '${subtarget}'"
-# Build environment fingerprint (nix/build-tools.nix: inputsId): the store paths
-# of the host packages plus the build profile. Test and quality tooling are not
-# part of it, so adding them keeps the cached toolchain.
+# Host Nix build environment fingerprint (nix/build-tools.nix: inputsId).
 environment=$(toolchain_environment)
-# The scripts that build and pack the archive decide what it holds, and so do the
-# library modules they load (module-boundaries D8).
+# Scripts and transitive shell library modules that build and pack the archive.
 set -- "${REPO_DIR}/scripts/toolchain-build.sh" "${REPO_DIR}/scripts/toolchain-pack.sh"
 modules=$(loaded_modules "$@")
 # shellcheck disable=SC2086 # modules is a newline-separated list of plain paths

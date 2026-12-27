@@ -16,6 +16,9 @@ from orbyt_tests.sandbox.topology import Daemon, Namespace, Port
 if TYPE_CHECKING:
     from orbyt_tests.sandbox.net import Network
 
+# Creating Netns instances requires user and network namespace unshare.
+pytestmark = pytest.mark.test_environment
+
 CAPABILITY = "testing/harness"
 # How long the kernel may take to destroy a namespace after its last
 # process.

@@ -1,5 +1,5 @@
 #!/bin/sh /etc/rc.common
-# orbyt-terminal: the shells of LuCI's terminal page, over ubus (rust-daemons D3).
+# orbyt-terminal: PTY shell multiplexer for LuCI's terminal page over ubus.
 
 # shellcheck disable=SC2034 # read by /etc/rc.common
 START=95

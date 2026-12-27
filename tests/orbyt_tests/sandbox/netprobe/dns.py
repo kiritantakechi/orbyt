@@ -28,24 +28,26 @@ RESOLVE_TIMEOUT = 6.0
 
 
 def _skip_name(message: bytes, offset: int) -> int:
-    """Return the offset after a DNS name.
-
-    A name is labels up to an empty one, or a pointer.
-    """
-    length = message[offset]
-    if length == 0:
-        return offset + 1
-    if length >= DNS_POINTER:
-        return offset + 2
-    return _skip_name(message, offset + 1 + length)
-
-
-def _name(message: bytes, offset: int) -> str:
-    """Return the DNS name at ``offset``, its pointers followed."""
-    labels: list[str] = []
+    """Return the byte offset right after a wire-format DNS name."""
     at = offset
     while length := message[at]:
         if length >= DNS_POINTER:
+            return at + 2
+        at += 1 + length
+    return at + 1
+
+
+def _name(message: bytes, offset: int) -> str:
+    """Decode the DNS name at ``offset``, following pointers."""
+    labels: list[str] = []
+    seen: set[int] = set()
+    at = offset
+    while length := message[at]:
+        if length >= DNS_POINTER:
+            if at in seen:
+                msg = "compression pointer cycle in DNS message"
+                raise ValueError(msg)
+            seen.add(at)
             at = int.from_bytes(message[at : at + 2]) & DNS_OFFSET
             continue
         labels.append(message[at + 1 : at + 1 + length].decode())

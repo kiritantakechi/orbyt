@@ -69,10 +69,9 @@ def proxy_api(
     return int(status), body
 
 
-# sing-box's API (sing-box-backend D8) is gRPC, which a page calls as
-# gRPC-Web; its text form carries the frames base64-encoded. A method
-# without an argument takes an empty message, a frame of five zero
-# bytes; a trailer frame's flags have the high bit.
+# sing-box exposes a gRPC control API invoked by browser clients via
+# base64-encoded gRPC-Web text frames: unary empty requests send five
+# zero bytes, and trailer frames set the high flag bit (0x80).
 SING_BOX_API = "daemon.StartedService"
 EMPTY_MESSAGE = base64.b64encode(bytes(5)).decode()
 TRAILER = 0x80

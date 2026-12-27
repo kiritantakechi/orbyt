@@ -1,9 +1,9 @@
-"""The A/B slots as the tests see them (r4s-ab-rollback D1, D4).
+"""A/B firmware slot inspection and U-Boot environment helpers.
 
-Everything goes through the router: the running slot from the kernel
-command line, U-Boot variables through fw_printenv and fw_setenv, and
-checksums of disk regions read with dd, so a test can tell which slot
-booted and what an upgrade wrote without stopping the emulator.
+Inspects the active slot from ``/proc/cmdline``, reads and writes
+redundant U-Boot environment copies via ``fw_printenv`` and
+``orbyt_ab_setenv``, and hashes raw partition regions over SSH so tests
+verify slot state without halting the emulator.
 """
 
 import shlex
@@ -16,40 +16,32 @@ from orbyt_tests.model.image import SLOT_PARTITIONS
 if TYPE_CHECKING:
     from orbyt_tests.device.router import Router
 
-# The emulator's boot disk, an SD card or an eMMC on its SD host
-# controller.
+# Emulated SD/eMMC boot disk device on the guest SDHCI controller.
 BOOT_DEVICE = "/dev/mmcblk0"
-# The copies of the U-Boot environment on the boot disk
-# (r4s-ab-rollback D1, trial-boot-resilience D1): their offsets and
-# their size in bytes.
+# Redundant U-Boot environment offsets and byte size on the boot disk.
 ENV_COPIES, ENV_SIZE = (0x3F8000, 0x400000), 0x8000
-# A copy's serial flag, after its CRC: U-Boot reads the valid copy with
-# the higher.
+# Byte offset of the monotonic redundancy serial flag following the CRC.
 ENV_FLAG = 4
-# Where fw_printenv and fw_setenv read where the copies are: a device,
-# an offset and a size to a line.
+# Configuration file mapping device, offset, and size for fw_printenv.
 FW_ENV = "/etc/fw_env.config"
-# The area U-Boot and the partition table occupy before boot-A, without
-# the environment: MBR, loader (sector 64 on) and u-boot.itb (8 MiB on).
+# Bootloader regions preceding boot-A excluding the U-Boot environment:
+# MBR, SPL/loader (from sector 64), and u-boot.itb (from 8 MiB).
 BOOT_AREA = ((0, 0x200), (0x8000, ENV_COPIES[0]), (0x800000, 0x2000000))
 READ_BLOCK = 1 << 20
-# The boots U-Boot gives a slot on trial before it falls back
-# (CONFIG_BOOTCOUNT_BOOTLIMIT, orbyt-slot's BOOTLIMIT).
+# Trial boot attempts allowed by U-Boot before automatic fallback
+# (CONFIG_BOOTCOUNT_BOOTLIMIT / orbyt-slot BOOTLIMIT).
 BOOT_LIMIT = 3
-# How long the router may take to check an upgrade image, whose every
-# byte it reads for the signature, the metadata and the members in turn:
-# on a slow runner over 120 s (run 50963084081, r4s).
+# Upper bound for full-image signature, metadata, and member validation
+# under software emulation.
 VALIDATION_LIMIT = 300
-# How long an upgrade may take until the router is back: sysupgrade
-# checks the image and procd checks it once more, and the slot is
-# written and booted within the time any boot has.
+# Total upgrade budget: sysupgrade check + procd re-check + boot.
 UPGRADE_TIMEOUT = 2 * VALIDATION_LIMIT + BOOT_TIMEOUT
-# How long a trial boot may take until the health check confirms it.
+# Maximum wait for orbyt-healthcheck to confirm a trial boot.
 CONFIRM_TIMEOUT = 400
 
 
 def slot(router: Router) -> str:
-    """Return the slot the router runs from, a or b."""
+    """Return the active boot slot identifier (``a`` or ``b``)."""
     arguments = router.run("cat /proc/cmdline").split()
     (running,) = [
         argument.removeprefix("orbyt.slot=")
@@ -60,18 +52,18 @@ def slot(router: Router) -> str:
 
 
 def other(running: str) -> str:
-    """Return the other slot."""
+    """Return the inactive counterpart of slot ``running``."""
     return "b" if running == "a" else "a"
 
 
 def status(router: Router) -> dict[str, str]:
-    """Return what ``orbyt-slot status`` shows, by its lines' names."""
+    """Return ``orbyt-slot status`` parsed as key-value pairs."""
     lines = router.run("orbyt-slot status").splitlines()
     return dict(line.split(": ", 1) for line in lines)
 
 
 def wait_confirmed(router: Router, which: str) -> None:
-    """Wait until the health check confirms the trial slot ``which``."""
+    """Wait until ``orbyt-healthcheck`` confirms slot ``which``."""
     router.wait_logged(
         f"slot {which} passed its trial boot and is confirmed",
         by="orbyt-healthcheck",
@@ -81,18 +73,13 @@ def wait_confirmed(router: Router, which: str) -> None:
 
 
 def getenv(router: Router, name: str) -> str | None:
-    """Return a stored U-Boot variable, or None when it is not set."""
+    """Return stored U-Boot variable ``name``, or None if unset."""
     code = router.returncode(f"fw_printenv -n {name} >/dev/null 2>&1")
     return router.run(f"fw_printenv -n {name}") if code == 0 else None
 
 
 def setenv(router: Router, **variables: str | int) -> None:
-    """Write U-Boot variables with the router's own helper.
-
-    The helper is the one orbyt-slot and sysupgrade use.
-
-    Each value is one word for the helper, whatever spaces it holds.
-    """
+    """Set U-Boot environment ``variables`` via ``orbyt_ab_setenv``."""
     pairs = " ".join(
         f"{name} {shlex.quote(str(value))}" for name, value in variables.items()
     )
@@ -100,10 +87,10 @@ def setenv(router: Router, **variables: str | int) -> None:
 
 
 def newest_env_copy(router: Router) -> int:
-    """Return the offset of the environment copy the latest write used.
+    """Return the offset of the most recently written U-Boot env copy.
 
-    Each write goes to the other copy with a serial flag one higher, so
-    the newest copy holds the higher flag, counting on from 255 to 0.
+    Each write alternates copies and increments the 8-bit serial flag
+    modulo 256.
     """
     flags = {
         offset: int(
@@ -119,13 +106,10 @@ def newest_env_copy(router: Router) -> int:
 
 
 def region_sha256(router: Router, device: str, start: int, end: int) -> str:
-    """Return the SHA-256 of bytes ``start`` to ``end`` of a device.
+    """Return the SHA-256 digest of ``device`` bytes ``[start, end)``.
 
-    The device is a block device.
-
-    dd reads in the largest block (up to 1 MiB) both ends are a multiple
-    of: a sector at a time, the emulated boot disk takes minutes for a
-    slot.
+    Reads using the largest power-of-two block size (up to 1 MiB)
+    dividing both ``start`` and ``end`` to avoid sector-by-sector I/O.
     """
     block = READ_BLOCK
     while start % block or end % block:
@@ -139,12 +123,12 @@ def region_sha256(router: Router, device: str, start: int, end: int) -> str:
 
 
 def partition(number: int) -> str:
-    """Return the device of a partition of the boot disk."""
+    """Return the block device path for boot partition ``number``."""
     return f"{BOOT_DEVICE}p{number}"
 
 
 def erofs_size(router: Router, device: str) -> int:
-    """Return the size of the EROFS image a partition starts with."""
+    """Return the byte size of the EROFS image starting ``device``."""
     superblock = router.run(
         f"dd if={device} bs={erofs.SUPERBLOCK} skip=1 count=1 2>/dev/null"
         " | hexdump -v -e '1/1 \"%02x\"'"
@@ -153,10 +137,7 @@ def erofs_size(router: Router, device: str) -> int:
 
 
 def slot_sha256(router: Router, which: str) -> dict[str, str]:
-    """Checksums of what an upgrade must not touch in a slot.
-
-    These are the slot's boot partition and its system.
-    """
+    """Return SHA-256 digests of slot ``which``'s boot and rootfs."""
     boot, root = (partition(number) for number in SLOT_PARTITIONS[which])
     size = (
         int(router.run(f"cat /sys/class/block/{boot.removeprefix('/dev/')}/size")) * 512
@@ -168,10 +149,7 @@ def slot_sha256(router: Router, which: str) -> dict[str, str]:
 
 
 def boot_area_sha256(router: Router) -> str:
-    """Checksum of the partition table, loader and U-Boot.
-
-    The environment is not part of it.
-    """
+    """Return comma-joined SHA-256 digests of MBR, SPL, and U-Boot."""
     return ",".join(
         region_sha256(router, BOOT_DEVICE, start, end) for start, end in BOOT_AREA
     )

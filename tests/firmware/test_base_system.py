@@ -97,9 +97,8 @@ UCODE_KINDS = frozenset(
     }
 )
 
-# The instances the test kills not, each with why (general-tests D4):
-# the bus, and the one-shots, which end by design and are not started
-# again. Any other instance runs for good, and procd respawns it.
+# Instances excluded from SIGKILL respawn checks, with the reason for
+# each. Any other instance runs continuously and procd respawns it.
 NOT_KILLED = frozendict(
     {
         "ubus/instance1": (
@@ -113,19 +112,15 @@ NOT_KILLED = frozendict(
         "urandom_seed/urandom_seed": "the seed of the random pool, written once",
     }
 )
-# How long procd may take to run a killed instance again and the service
-# to listen and offer its objects again: within 21 s on the emulated
-# R4S, under TCG.
+# Maximum time for procd to respawn a killed instance and restore its
+# listening sockets and ubus objects under TCG emulation.
 RESPAWN_TIMEOUT = 120
-# How long an instance keeps its process, with no command of its own
-# service's triggers queued, before the test kills it. What an earlier
-# kill set off runs on after that instance is back: netifd's interfaces
-# come up again, and their events start nlbwmon and the metrics exporter
-# again, between the test's reading of a process and its kill (main's
-# run 49487678307). Other services' commands do not count:
-# packet_steering and sysntpd reload on every interface event, which
-# kept procd's queue busy past RESPAWN_TIMEOUT on the emulated R6S while
-# cron held still (main's runs 50076636842 and 50305118942).
+# Quiet window during which an instance's PID stays unchanged, with no
+# command from its own service triggers queued in procd, before sending
+# SIGKILL. Prior kills trigger netifd interface events that restart
+# nlbwmon and the metrics exporter asynchronously; unrelated services
+# such as packet_steering and sysntpd reload on every interface event
+# and must not block this stability window.
 SETTLED = 5
 # How often the test starts dnsmasq, and how many signals each start
 # gets, one after another, while ujail sets up its jail.
@@ -333,15 +328,14 @@ def _daemons(router: Router, instance: Instance) -> list[int]:
 
 
 def _listening(router: Router, pids: Collection[int] | None = None) -> frozenset[str]:
-    """Return the listening sockets, by their addresses' devices.
+    """Return listening sockets keyed by their bound device or wildcard.
 
-    Only those of ``pids``, when given, and of those only the ones on
-    every address or on an address a device holds. A device made again
-    has another link-local address, as podman's bridge and a Pod's veth
-    have when the Pod starts again: the device is what stays. A socket
-    on an address that went with its device, as the proxy's own goes
-    while the proxy starts again, listens on nothing, and no daemon
-    started again can bind it (general-tests D1, D4).
+    Restrict to ``pids`` when given, keeping only wildcard bindings or
+    addresses assigned to a live interface. Recreated virtual devices
+    such as the Podman bridge or a Pod veth acquire new link-local
+    addresses across restarts while keeping the device name, whereas
+    addresses removed with a transient interface cannot be rebound
+    until that interface returns.
     """
     devices = parse_devices(router.run(ADDRESSES))
     return frozenset(
@@ -508,6 +502,8 @@ def _killed(
     script = f"/etc/init.d/{name.partition('/')[0]}"
     if router.triggered(script) or (before := _running(router, name)) is None:
         return None
+    # Measure a quiet window inside this poll.until probe so transient
+    # trigger-driven restarts return None for another attempt.
     time.sleep(SETTLED)
     if router.triggered(script) or _running(router, name) != before:
         return None

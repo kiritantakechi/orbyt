@@ -19,8 +19,8 @@ HONK_LAN_L2 = frozendict(
 HONK_LAN_L3 = frozendict(
     {"tcx/ingress": ["lan_ingress_l3"], "tcx/egress": ["lan_egress_l3"]}
 )
-# honk's WAN programs on pppoe-wan, the default route's device, which
-# has no Ethernet headers (honk-router-traffic D1).
+# honk's L3 WAN programs attached to pppoe-wan (default-route device
+# without L2 Ethernet headers).
 HONK_WAN = frozendict(
     {"tcx/ingress": ["wan_ingress_l3"], "tcx/egress": ["wan_egress_l3"]}
 )

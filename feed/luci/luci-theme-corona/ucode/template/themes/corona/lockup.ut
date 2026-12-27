@@ -1,9 +1,8 @@
 {#
-	luci-theme-corona: the lockup (orbyt-theme D2, D4): the mark, "Orbyt", and the
-	hostname and model of board, the router's, below it, over the sidebar as the link
-	home and on the login as it is. The mark is its file, mark.svg, printed inline so
-	that its colors follow the page's color scheme. One lockup on a page: the mark's
-	ids are its own. Licensed under the Apache License 2.0, as LuCI.
+	luci-theme-corona: brand lockup pairing inline mark.svg with "Orbyt" and the
+	router's hostname and board model. Rendered once per page (as a home link in
+	the top bar or a static heading on the login card) so inline SVG gradient IDs
+	stay unique. Licensed under the Apache License 2.0.
 -#}
 
 {%

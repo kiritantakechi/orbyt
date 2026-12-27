@@ -1,9 +1,8 @@
 #!/bin/sh
 # toolchain-push: publish a toolchain's archive in the registry under its key; main's run alone, after attesting it.
 # Usage: scripts/toolchain-push.sh <key> <archive.tar.zst>   (GH_TOKEN and GITHUB_ACTOR set)
-# The source annotation links the package to the repository, whose visibility
-# it takes: public, so that every run reads it without a login
-# (toolchain-registry D1).
+# Links the OCI package to the GitHub repository via org.opencontainers.image.source
+# so it inherits public read visibility for unauthenticated CI pulls.
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"

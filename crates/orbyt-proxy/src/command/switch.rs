@@ -42,11 +42,10 @@ impl Service {
     }
 }
 
-/// Makes `to` the proxy's backend: renders its configuration from the model,
-/// which its check must pass, selects it, and then brings the services to
-/// where it alone runs the proxy (sing-box-backend D2). A backend that is not
-/// selected refuses to start, so the selection comes first. What a switch cut
-/// short has left undone, the next does.
+/// Switches the active proxy backend to `to`: renders and validates `to`'s
+/// configuration first, updates the UCI selection (since unselected backends
+/// refuse to start), and transitions service enablement and running state so
+/// `to` alone runs the proxy, completing any previously interrupted switch.
 pub(super) fn run(model: &Model, cache: &Cache, to: Backend) -> Result<(), Failure> {
     if !is_installed(to) {
         return Err(Failure::NotInstalled(to));

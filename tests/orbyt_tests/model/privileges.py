@@ -1,11 +1,8 @@
-"""What a process may do: its user and its capabilities.
+"""Parse Linux process credentials and capability sets from procfs.
 
-The kernel shows them in ``/proc/<pid>/status``: the real, effective,
-saved and file-system user (``Uid``), each capability set as a
-hexadecimal mask (``CapEff``, ``CapPrm``, ``CapBnd``, and ``CapAmb``,
-what an exec passes on to a program without file capabilities), and
-whether an exec can give the process a privilege it lacks
-(``NoNewPrivs``) (service-privileges D1).
+Reads real, effective, saved and filesystem UIDs (``Uid``), hexadecimal
+capability masks (``CapEff``, ``CapPrm``, ``CapBnd``, ``CapAmb``), and
+``NoNewPrivs`` from ``/proc/<pid>/status``.
 """
 
 from dataclasses import dataclass

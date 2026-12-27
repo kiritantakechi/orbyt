@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=orbyt-containers
 PKG_VERSION:=1
-PKG_RELEASE:=9
+PKG_RELEASE:=10
 
 PKG_MAINTAINER:=Takechi Kiritan <kiritantakechi@gmail.com>
 PKG_LICENSE:=GPL-2.0-only
@@ -18,11 +18,10 @@ define Package/orbyt-containers
 endef
 
 define Package/orbyt-containers/description
-  The app containers of r4s-services: Kubernetes Pod declarations in
-  /mnt/data/containers/pods, played by podman when the data disk is mounted
-  and played again only when a declaration changes; and their network,
-  10.0.10.0/24. netavark installs no firewall rules; fw4 and einat handle the
-  container network.
+  Declarative Podman orchestration on the USB data disk: Kubernetes Pod
+  manifests in /mnt/data/containers/pods are played when the data disk mounts,
+  re-played only when their content hash changes, and attached to the 10.0.10.0/24
+  podman bridge network managed by fw4 and einat.
 endef
 
 define Package/orbyt-containers/conffiles

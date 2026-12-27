@@ -1,4 +1,5 @@
-//! The responder: which step its names are at, and what it sends when.
+//! mDNS responder state machine: probing, announcing, conflict resolution, and
+//! query answering.
 
 use std::{
     net::SocketAddr,
@@ -18,33 +19,32 @@ use crate::{
     schedule::Schedule,
 };
 
-/// How many probes go out, how far apart, before the names are taken.
+/// Number of probe queries and spacing before claiming candidate names.
 const PROBES: u32 = 3;
 const PROBE_INTERVAL: Duration = Duration::from_millis(250);
-/// How many announcements go out, how far apart.
+/// Number of gratuitous announcements and spacing after probing succeeds.
 const ANNOUNCEMENTS: u32 = 2;
 const ANNOUNCEMENT_INTERVAL: Duration = Duration::from_secs(1);
-/// How long an answer of shared records waits, at random, so others'
-/// answers can suppress it (RFC 6762 §6).
+/// Random response jitter for shared records so peer answers can suppress
+/// duplicates (RFC 6762 §6).
 const SHARED_DELAY: Range<Duration> = Duration::from_millis(20)..Duration::from_millis(120);
-/// How many other names are tried before the responder waits, and how long it
-/// waits before it starts over (RFC 6762 §8.1 asks for less: 5 s after 15
-/// conflicts).
+/// Maximum rename attempts before pausing and restarting from the base name
+/// (more conservative than RFC 6762 §8.1's 5 s pause after 15 conflicts).
 const MAX_RENAMES: u32 = 14;
 const TAKEN_PAUSE: Duration = Duration::from_mins(1);
 
-/// Where the responder is with its names.
+/// Current lifecycle phase for the responder's candidate names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Phase {
-    /// Asking whether anyone has the names; this many probes went out.
+    /// Probing candidate names; holds the count of probes sent so far.
     Probing(u32),
-    /// The names are the responder's; this many announcements went out.
+    /// Names claimed; holds the count of announcements sent so far.
     Announcing(u32),
-    /// Answering.
+    /// Names announced and actively answering queries.
     Running,
 }
 
-/// What takes the router's names on its links and answers for them.
+/// Stateful mDNS/DNS-SD responder over the active multicast links.
 #[derive(Debug)]
 pub(super) struct Responder<'a> {
     host: &'a Host,
@@ -57,7 +57,8 @@ pub(super) struct Responder<'a> {
 }
 
 impl<'a> Responder<'a> {
-    /// The responder of `host`'s names on `links`, about to probe them.
+    /// Creates a responder for `host` over `links`, scheduled to send its
+    /// initial probe after random startup jitter.
     pub(super) fn new(host: &'a Host, links: &'a [Link]) -> Self {
         let renames = Renames::default();
         Self {
@@ -71,8 +72,8 @@ impl<'a> Responder<'a> {
         }
     }
 
-    /// When the responder has something to do next, unless a datagram comes
-    /// first.
+    /// Returns the next timer deadline across scheduled responses and
+    /// probe/announcement transitions.
     pub(super) fn next_due(&self) -> Option<Instant> {
         [self.next_step, self.schedule.next_due()]
             .into_iter()
@@ -80,20 +81,25 @@ impl<'a> Responder<'a> {
             .min()
     }
 
-    /// Does what is due: sends the answers that waited, and takes the names'
-    /// next step.
+    /// Flushes due scheduled responses and advances probing/announcing state.
     pub(super) async fn catch_up(&mut self) {
         self.send_due().await;
         self.step().await;
     }
 
-    /// Takes in a datagram: another host's response, which may take one of
-    /// the names, or a query, which is answered once the names are taken. A
-    /// response from another port than mDNS's is none (RFC 6762 §6).
+    /// Processes an inbound mDNS datagram.
+    ///
+    /// Ignores malformed packets and messages with non-zero `OPCODE` or `RCODE`
+    /// (RFC 6762 §18.3, §18.11). Responses originating from port 5353 are
+    /// checked for name conflicts (RFC 6762 §6), and queries are answered once
+    /// probing has completed.
     pub(super) fn receive(&mut self, datagram: &Datagram) {
         let Ok(message) = Message::read(&datagram.bytes) else {
             return;
         };
+        if !message.is_standard() {
+            return;
+        }
         if message.is_response() {
             if datagram.from.port() == PORT {
                 self.contend(&message);
@@ -103,7 +109,7 @@ impl<'a> Responder<'a> {
         }
     }
 
-    /// Multicasts that the records are gone, if they were announced.
+    /// Multicasts zero-TTL goodbye records if the names were already announced.
     pub(super) async fn say_goodbye(&self) {
         if matches!(self.phase, Phase::Probing(_)) {
             return;
@@ -112,7 +118,7 @@ impl<'a> Responder<'a> {
         log::info!("said goodbye to Apple devices");
     }
 
-    /// Sends the answers that are due.
+    /// Transmits all scheduled outbound answers whose deadlines have passed.
     async fn send_due(&mut self) {
         let now = Instant::now();
         while let Some(outgoing) = self.schedule.pop_due(now) {
@@ -122,8 +128,7 @@ impl<'a> Responder<'a> {
         }
     }
 
-    /// Takes the names' next step when it is due: the next probe, or the
-    /// next announcement.
+    /// Advances probing or announcing when `next_step` is reached.
     async fn step(&mut self) {
         let now = Instant::now();
         if self.next_step.is_none_or(|step| step > now) {
@@ -141,8 +146,8 @@ impl<'a> Responder<'a> {
         }
     }
 
-    /// Multicasts every record, after `sent` announcements of them, and
-    /// says when the next is due.
+    /// Multicasts a full announcement of all records and schedules the next
+    /// announcement or transitions to [`Phase::Running`].
     async fn announce(&mut self, now: Instant, sent: u32) {
         if sent == 0 {
             log::info!(
@@ -162,10 +167,13 @@ impl<'a> Responder<'a> {
         };
     }
 
-    /// Takes in a `response` that may show another host to have one of the
-    /// names. A name in use is probed again: its other host may be gone, and
-    /// defends it if not (RFC 6762 §9). A name being probed is left for the
-    /// next one; what is not probed yet, the probe finds out.
+    /// Handles a peer mDNS response that may conflict with our unique records.
+    ///
+    /// If already running or announcing, re-enters probing on the current names
+    /// to verify whether the peer still defends them (RFC 6762 §9). If a probe
+    /// has already been sent (`Probing(1..)`), advances the conflicted name to
+    /// the next suffix. Any pending scheduled answers for the unverified or old
+    /// names are cleared so no response is sent while probing (RFC 6762 §8.1).
     fn contend(&mut self, response: &Message) {
         let taken = self.records.conflicts(response);
         if !taken.any() || self.phase == Phase::Probing(0) {
@@ -175,25 +183,26 @@ impl<'a> Responder<'a> {
             self.rename(taken);
         } else {
             log::warn!(
-                "another host on the LAN says it is {} or {}: probing again",
+                "another host on the LAN claims {} or {}: probing again",
                 self.records.host_name,
                 self.records.instance_name
             );
             self.next_step = Some(first_probe());
         }
+        self.schedule = Schedule::default();
         self.phase = Phase::Probing(0);
     }
 
-    /// Leaves the names that are `taken` for the next ones, which are probed
-    /// next; once every other name is tried, the first ones after a while.
+    /// Increments the suffix counter for each conflicted name, wrapping back to
+    /// the base name after [`TAKEN_PAUSE`] once [`MAX_RENAMES`] are exhausted.
     fn rename(&mut self, taken: Conflicts) {
         if taken.host {
-            log::warn!("another host on the LAN is {}", self.records.host_name);
+            log::warn!("another host on the LAN uses {}", self.records.host_name);
             self.renames.host += 1;
         }
         if taken.instance {
             log::warn!(
-                "another service on the LAN is {}",
+                "another service on the LAN uses {}",
                 self.records.instance_name
             );
             self.renames.instance += 1;
@@ -201,7 +210,7 @@ impl<'a> Responder<'a> {
         let first = first_probe();
         self.next_step = Some(
             if self.renames.host.max(self.renames.instance) > MAX_RENAMES {
-                log::warn!("every name tried is taken on the LAN: trying again in a minute");
+                log::warn!("every candidate mDNS name is taken on the LAN: retrying in 1 minute");
                 self.renames = Renames::default();
                 first + TAKEN_PAUSE
             } else {
@@ -211,8 +220,8 @@ impl<'a> Responder<'a> {
         self.records = Records::new(self.host, self.renames);
     }
 
-    /// Answers `query`: unicast to a legacy resolver or a question that asks
-    /// for it, multicast otherwise.
+    /// Schedules unicast (for legacy resolvers or `QU` questions) and multicast
+    /// answers for `query`.
     fn answer(&mut self, query: &Message, datagram: &Datagram) {
         let now = Instant::now();
         let is_legacy = datagram.from.port() != PORT;
@@ -253,7 +262,7 @@ impl<'a> Responder<'a> {
             message: message.into(),
         };
         if !self.schedule.add(at, outgoing) {
-            log::debug!("too much to send: dropped an answer to {to}");
+            log::debug!("send queue full: dropped mDNS answer to {to}");
         }
     }
 
@@ -264,8 +273,7 @@ impl<'a> Responder<'a> {
     }
 }
 
-/// When names not probed yet are first probed: after a random delay of up to
-/// one interval (RFC 6762 §8.1).
+/// Computes the initial probe timestamp with 0–250 ms random jitter (RFC 6762 §8.1).
 fn first_probe() -> Instant {
     Instant::now() + random::delay(Duration::ZERO..PROBE_INTERVAL)
 }
@@ -275,7 +283,7 @@ mod tests {
     use std::net::{Ipv4Addr, SocketAddrV4};
 
     use super::*;
-    use crate::mdns::dns::{Data, Name, RESPONSE, Record};
+    use crate::mdns::dns::{Data, Name, Question, RESPONSE, Record, kind};
 
     fn host() -> Host {
         Host {
@@ -286,13 +294,12 @@ mod tests {
         }
     }
 
-    /// The datagram from `port` by which another host says it is `name`.
-    fn claim(name: &Name, port: u16) -> Datagram {
+    fn claim_with_flags(name: &Name, port: u16, flags: u16) -> Datagram {
         let address = Ipv4Addr::new(10, 0, 0, 2);
         Datagram {
             link: 0,
             bytes: Message {
-                flags: RESPONSE,
+                flags,
                 answers: vec![Record {
                     name: name.clone(),
                     flush: true,
@@ -306,6 +313,10 @@ mod tests {
         }
     }
 
+    fn claim(name: &Name, port: u16) -> Datagram {
+        claim_with_flags(name, port, RESPONSE)
+    }
+
     #[test]
     fn a_name_in_use_is_left_once_another_host_defends_it() {
         let host = host();
@@ -315,18 +326,57 @@ mod tests {
         responder.receive(&claim(&name, PORT));
         assert_eq!(responder.phase, Phase::Probing(0));
         assert_eq!(responder.records.host_name, name);
-        // What comes before the probe is no answer to it.
+        // Responses arriving before the first re-probe is sent do not trigger a rename.
         responder.receive(&claim(&name, PORT));
         assert_eq!(responder.records.host_name, name);
         responder.phase = Phase::Probing(1);
         responder.receive(&claim(&name, PORT));
         assert_eq!(responder.phase, Phase::Probing(0));
         assert_eq!(responder.records.host_name, Name::new(["orbyt-2", "local"]));
-        // The service's name is the router's still.
         assert_eq!(
             responder.records.instance_name,
             Name::new(["orbyt", "_smb", "_tcp", "local"])
         );
+    }
+
+    #[test]
+    fn scheduled_answers_are_dropped_when_probing_resumes() {
+        let host = host();
+        let mut responder = Responder::new(&host, &[]);
+        responder.phase = Phase::Running;
+        let query = Datagram {
+            link: 0,
+            bytes: Message {
+                questions: vec![Question {
+                    name: responder.records.host_name.clone(),
+                    kind: kind::A,
+                    unicast: true,
+                }],
+                ..Message::default()
+            }
+            .write(),
+            from: SocketAddrV4::new(Ipv4Addr::new(10, 0, 0, 3), PORT).into(),
+        };
+        responder.receive(&query);
+        assert!(responder.schedule.next_due().is_some());
+
+        let name = responder.records.host_name.clone();
+        responder.receive(&claim(&name, PORT));
+        assert_eq!(responder.phase, Phase::Probing(0));
+        assert_eq!(responder.schedule.next_due(), None);
+    }
+
+    #[test]
+    fn messages_with_nonzero_opcode_or_rcode_are_ignored() {
+        let host = host();
+        let mut responder = Responder::new(&host, &[]);
+        let name = responder.records.host_name.clone();
+        responder.phase = Phase::Running;
+        // Non-zero OPCODE (status = 2 << 11) and non-zero RCODE (NXDOMAIN = 3).
+        for flags in [RESPONSE | (2 << 11), RESPONSE | 3] {
+            responder.receive(&claim_with_flags(&name, PORT, flags));
+            assert_eq!(responder.phase, Phase::Running, "flags={flags:#x}");
+        }
     }
 
     #[test]

@@ -1,10 +1,9 @@
 #!/bin/sh
-# emulator-unpack: import the emulator emulator-pack put into a directory.
+# emulator-unpack: import the emulator closure exported by emulator-pack.
 # Usage: scripts/emulator-unpack.sh <directory>
-# The store then holds the flake's emulator, which the test environment takes
-# instead of building it. The directory's binary cache carries no signature:
-# the importing user must be trusted, as CI's runner user is (tooling-hygiene
-# D3).
+# Populates the local Nix store with the flake's emulator closure so entering
+# the test devShell requires no compilation. Unsigned file:// imports require
+# the calling user to be trusted by the Nix daemon (as configured in CI).
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
@@ -12,6 +11,8 @@ set -eu
 [ "$#" -eq 1 ] || usage
 directory=$1
 require_linux
+[ -d "${directory}" ] || die "no emulator directory ${directory}"
+directory=$(CDPATH='' cd -- "${directory}" && pwd)
 emulator=$(nix eval --raw "${REPO_DIR}#emulator.outPath")
 nix copy --no-check-sigs --from "file://${directory}" "${emulator}"
 info "emulator ${emulator} imported"

@@ -1,6 +1,6 @@
-# ty configuration of the system tests (python-style D2): the Python style
-# standard's. ty may change its diagnostics in any release: it is pinned exactly
-# (pyproject.toml), and moving the pin is a reviewed event.
+# Type-checker configuration for the test suite and harness. Pin ty
+# exactly in pyproject.toml and review rule changes on every version
+# bump.
 
 [environment]
 python-version = "3.15"

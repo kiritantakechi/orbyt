@@ -1,19 +1,14 @@
 #!/bin/sh
-# release-publish: publish on GitHub the release release-assemble assembled (r4s-release-pipeline D3, release-provenance D2).
+# release-publish: publish an assembled release on GitHub.
 # Usage: scripts/release-publish.sh <release>
-# Creates the release (gh release create) with the assets of <release> as they
-# were assembled, the ones the publish job attested (release-provenance D1):
-# every asset SHA256SUMS lists, each still matching it, and SHA256SUMS itself;
-# a release holding any other asset is not published. Its tag and notes are
-# release.json's; what the release is, its manifests say, as they were signed
-# (release-chain-hardening D5). It is tagged on the commit that was built, which
-# must be clean and, in CI, still current for the branch it publishes from
-# (GITHUB_REF): its head, or a commit the head is past by documentation alone; a
-# run its branch has moved past by a change the build reads never publishes
-# (release-integrity D1, release-freshness D2). A stable release comes from main
-# alone, and only a stable release becomes the latest. Publishing again finishes
-# what an earlier try began: a draft it left goes, and a release it published
-# stays, with nothing left to do (failure-paths D20).
+# Publishes <release> via `gh release create` using the exact attested assets
+# listed in SHA256SUMS (plus SHA256SUMS itself), refusing the directory if any
+# checksum mismatches or extra asset is present. Reads tag, prerelease flag, and
+# release notes from release.json and verifies the built commit is clean and
+# still current for GITHUB_REF (at branch HEAD or behind solely by non-build
+# documentation changes). Stable releases publish from main alone and update the
+# `latest` pointer; candidate pre-releases publish from bump/*. Idempotent on
+# retry: deletes any leftover draft for the tag and exits 0 if already published.
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"

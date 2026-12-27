@@ -1,18 +1,28 @@
-//! Base64 (RFC 4648).
+//! Base64 encoding and permissive RFC 4648 decoding.
 
 use std::iter;
 
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
-/// Base64, the text that bytes take where only text goes, as on ubus and in a
-/// link. It has no values; it names the two ways between them. It writes the
-/// standard alphabet with padding, and reads what others write: that alphabet
-/// or the URL-safe one, padded or not, broken into lines or not.
+/// Namespace for Base64 encoding and decoding (RFC 4648).
+///
+/// [`Base64::encode`] emits standard padded Base64, while [`Base64::decode`]
+/// accepts both standard (`+/`) and URL-safe (`-_`) alphabets, with or without
+/// `=` padding, ignoring ASCII whitespace.
+///
+/// # Examples
+/// ```
+/// use orbyt_daemon::Base64;
+///
+/// let encoded = Base64::encode(b"orbyt");
+/// assert_eq!(encoded, "b3JieXQ=");
+/// assert_eq!(Base64::decode_text(&encoded).as_deref(), Some("orbyt"));
+/// ```
 #[derive(Debug)]
 pub enum Base64 {}
 
 impl Base64 {
-    /// `bytes` in base64.
+    /// Encodes `bytes` using the standard Base64 alphabet with `=` padding.
     #[must_use]
     pub fn encode(bytes: &[u8]) -> String {
         let (triples, rest) = bytes.as_chunks::<3>();
@@ -29,9 +39,12 @@ impl Base64 {
         encoded
     }
 
-    /// The bytes `text` holds, its ASCII whitespace ignored; `None` unless
-    /// every other character is a symbol and the length is one base64 can
-    /// have.
+    /// Decodes `text` from standard or URL-safe Base64, ignoring ASCII
+    /// whitespace.
+    ///
+    /// Returns `None` if any non-whitespace byte is outside the Base64
+    /// alphabets, the symbol count has remainder 1 modulo 4, or `=` padding is
+    /// present without completing a 4-character quantum.
     #[must_use]
     pub fn decode(text: &str) -> Option<Vec<u8>> {
         let symbols: Vec<u8> = text
@@ -42,7 +55,8 @@ impl Base64 {
             .strip_suffix(b"==")
             .or_else(|| symbols.strip_suffix(b"="))
             .unwrap_or(&symbols);
-        if data.len() % 4 == 1 || symbols.len() - data.len() > (4 - data.len() % 4) % 4 {
+        let pad = symbols.len() - data.len();
+        if data.len() % 4 == 1 || (pad != 0 && pad + data.len() % 4 != 4) {
             return None;
         }
         let sextets: Vec<u8> = data
@@ -61,15 +75,15 @@ impl Base64 {
         Some(decoded)
     }
 
-    /// The text that `text` holds; `None` when it is not base64, or not of a
-    /// text.
+    /// Decodes `text` as Base64 and converts the resulting bytes to UTF-8,
+    /// returning `None` if either Base64 or UTF-8 decoding fails.
     #[must_use]
     pub fn decode_text(text: &str) -> Option<String> {
         String::from_utf8(Self::decode(text)?).ok()
     }
 }
 
-/// Pushes the first `count` symbols that encode `triple`.
+/// Appends the first `count` Base64 characters encoding `triple` onto `encoded`.
 fn push(encoded: &mut String, [a, b, c]: [u8; 3], count: usize) {
     let sextets = [
         a >> 2,
@@ -86,7 +100,7 @@ fn push(encoded: &mut String, [a, b, c]: [u8; 3], count: usize) {
     );
 }
 
-/// The value of one symbol, in either alphabet.
+/// Maps a single standard or URL-safe Base64 character to its 6-bit value.
 fn sextet(symbol: u8) -> Option<u8> {
     match symbol {
         b'A'..=b'Z' => Some(symbol - b'A'),
@@ -103,7 +117,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn rfc_4648_vectors_go_both_ways() {
+    fn rfc_4648_vectors_round_trip() {
         let vectors = [
             ("", ""),
             ("f", "Zg=="),
@@ -120,13 +134,14 @@ mod tests {
     }
 
     #[test]
-    fn every_byte_goes_both_ways() {
+    fn every_byte_value_round_trips() {
         let bytes: Vec<u8> = (0..=255).collect();
         assert_eq!(Base64::decode(&Base64::encode(&bytes)), Some(bytes));
     }
 
     #[test]
-    fn padding_lines_and_url_safe_symbols_are_taken() {
+    fn unpadded_multiline_and_url_safe_inputs_decode() {
+        assert_eq!(Base64::decode("Zg").unwrap(), b"f");
         assert_eq!(Base64::decode("Zm9vYg").unwrap(), b"foob");
         assert_eq!(Base64::decode("Zm9v\nYmFy\r\n").unwrap(), b"foobar");
         assert_eq!(Base64::decode("-_8=").unwrap(), [0xfb, 0xff]);
@@ -134,8 +149,18 @@ mod tests {
     }
 
     #[test]
-    fn other_text_is_refused() {
-        for text in ["Zm9v!", "Z", "Zm9vY===", "vless://x@y:1"] {
+    fn malformed_inputs_are_refused() {
+        for text in [
+            "Zm9v!",
+            "Z",
+            "Zg=",
+            "Zm8==",
+            "Zm9v=",
+            "==",
+            "=",
+            "Zm9vY===",
+            "vless://x@y:1",
+        ] {
             assert_eq!(Base64::decode(text), None, "{text:?}");
         }
         assert_eq!(Base64::decode_text("/w=="), None);

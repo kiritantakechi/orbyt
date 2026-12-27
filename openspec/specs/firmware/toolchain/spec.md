@@ -1,99 +1,99 @@
 # firmware/toolchain Specification
 
 ## Purpose
-Define the compiler version, linker, and optimization flags for target packages, so that each board's system is optimized for its big.LITTLE CPU cores, built with one toolchain that every board shares.
+Define the target compiler toolchain, linker, binary hardening flags, and per-board `big.LITTLE` CPU optimizations applied across C/C++, Rust, Go, and Linux kernel builds from one shared cross-toolchain.
 
 ## Requirements
 
 ### Requirement: Target toolchain version
-The target toolchain SHALL use GCC 15 and musl libc.
+The shared target cross-toolchain SHALL use GCC 15 paired with `musl` libc.
 
 #### Scenario: Check toolchain version
-- **WHEN** the version of the built target cross compiler is inspected
-- **THEN** the GCC major version is 15 and the C library is musl
+- **WHEN** the compiled target cross-compiler is queried for its version and C library
+- **THEN** the GCC major version is `15` and the target C library is `musl`
 
 ### Requirement: Optimization flags for big.LITTLE cores
-Target userspace packages SHALL be compiled with `-O3` and the `-mcpu` of the board they are built for: `cortex-a72.cortex-a53+crypto` for the NanoPi R4S, `cortex-a76.cortex-a55+crypto` for the NanoPi R6S. These two flags MUST come after the default `-Os` and generic CPU flags, so that they take effect. Only packages that explicitly declare an opt-out are exempt.
+Target C/C++ userspace packages SHALL compile with `-O3` and the board's heterogeneous `-mcpu` tuning (`cortex-a72.cortex-a53+crypto` on NanoPi R4S; `cortex-a76.cortex-a55+crypto` on NanoPi R6S), appended after OpenWrt's baseline `-Os` and generic architecture flags so they take precedence. Only packages declaring an explicit per-package opt-out are exempt.
 
 #### Scenario: Check compile command
-- **WHEN** the actual compile command of any target userspace package that has not declared an opt-out is inspected
-- **THEN** the command contains `-O3` and the `-mcpu` of the board it is built for, positioned after `-Os`
+- **WHEN** compiler command lines for non-exempt target userspace packages are inspected
+- **THEN** `-O3` and the board's `-mcpu` flag appear after baseline `-Os` flags
 
 ### Requirement: Rust packages compiled as the C packages
-Target Rust packages, and the standard library they link, SHALL be compiled at the optimization level of the target C packages, and for the board's CPU: the LITTLE core of its `-mcpu`, `cortex-a53` for the NanoPi R4S and `cortex-a55` for the NanoPi R6S, whose instructions the big core runs as well.
+Target Rust crates—and the target Rust standard library linked into them—SHALL match the optimization level of target C packages (`-C opt-level=3`) and target the LITTLE core of the board's big.LITTLE pair (`cortex-a53` on NanoPi R4S; `cortex-a55` on NanoPi R6S), ensuring instruction compatibility across all cores.
 
 #### Scenario: Check a Rust package's flags
-- **WHEN** the release profile and the compiler flags a target Rust package's build hands to cargo are inspected
-- **THEN** its optimization level is that of the C packages' last `-O`, and the flags name the LITTLE core of the board's `-mcpu` as the target CPU, and no other
+- **WHEN** the Cargo release profile and `RUSTFLAGS` passed to a target Rust build are inspected
+- **THEN** the optimization level matches the C packages' final `-O` level and `-C target-cpu` names strictly the board's LITTLE core
 
 ### Requirement: Go packages for the board's cores
-Target Go packages SHALL be compiled for the Arm architecture level that both cores of the board implement (`GOARM64`): `v8.0` for the NanoPi R4S, `v8.2` for the NanoPi R6S.
+Target Go packages SHALL compile with `GOARM64` set to the highest Armv8 architecture level supported across both core types on the board (`v8.0` on NanoPi R4S; `v8.2` on NanoPi R6S).
 
 #### Scenario: Check a Go package's level
-- **WHEN** the `GOARM64` a target Go package's build hands to the Go compiler is inspected
-- **THEN** it is the lower level of the two cores of the board's `-mcpu`
+- **WHEN** the `GOARM64` environment value passed to target Go package builds is inspected
+- **THEN** it matches the common Armv8 ISA baseline shared by the board's big and LITTLE cores
 
 ### Requirement: Kernel at its supported optimization level
-The kernel and its modules SHALL be compiled with `-O2`, the optimization level upstream Linux supports, whatever level the target packages use, and with the `-mcpu` of the board they are built for.
+The Linux kernel and all `kmod-*` packages SHALL compile at `-O2` (the highest optimization level supported by upstream Linux) alongside the target board's `-mcpu` tuning, independent of userspace `-O3` settings.
 
 #### Scenario: Check the kernel's flags
-- **WHEN** the flags a board's build adds to the kernel's compiler flags are inspected
-- **THEN** the last optimization flag among them is `-O2`, and they carry the board's `-mcpu`
+- **WHEN** board-injected kernel compiler flags are inspected
+- **THEN** `-O2` is the effective optimization level and the board's `-mcpu` flag is present
 
 ### Requirement: No relaxed floating-point semantics
-No target package and no kernel code SHALL be compiled with an option that relaxes IEEE floating-point semantics: `-Ofast`, `-ffast-math`, `-funsafe-math-optimizations`, `-ffinite-math-only`, `-fno-signed-zeros`, `-fno-trapping-math` or `-fassociative-math`.
+Neither target userspace packages nor kernel code SHALL compile with flags that violate strict IEEE 754 floating-point semantics: `-Ofast`, `-ffast-math`, `-funsafe-math-optimizations`, `-ffinite-math-only`, `-fno-signed-zeros`, `-fno-trapping-math`, or `-fassociative-math`.
 
 #### Scenario: Check for relaxed floating point
-- **WHEN** the compiler flags of the target packages and of the kernel of a board's build are inspected
-- **THEN** none of the relaxing options is among them
+- **WHEN** target package and kernel compiler invocations for a board build are audited
+- **THEN** none of the prohibited non-IEEE floating-point flags appears
 
 ### Requirement: LTO, mold, and gc-sections by default
-Target packages SHALL use link-time optimization (LTO), the mold linker, and garbage collection of unused sections (gc-sections) by default. A package that fails to build with these options MUST opt out of the relevant option in its own build definition, rather than disabling it globally.
+Target userspace packages SHALL enable link-time optimization (LTO), link via `mold`, and garbage-collect unused sections (`--gc-sections`) by default. Any package incompatible with one of these options MUST opt out locally in its own package Makefile or patch rather than disabling the optimization globally.
 
 #### Scenario: Package incompatible with LTO
-- **WHEN** a package fails to build under LTO
-- **THEN** only that package disables LTO, the opt-out is recorded in its package definition or the corresponding patch, and all other packages still use LTO
+- **WHEN** a specific upstream package cannot link under LTO
+- **THEN** LTO is disabled solely in that package's Makefile or patch while remaining active across all other packages
 
 ### Requirement: Hardened packages
-Target packages SHALL be compiled with the strong stack protector, as position-independent code linked into position-independent executables, and with `_FORTIFY_SOURCE=3`, and linked with full RELRO. The toolchain's fortify headers SHALL implement level 3, which also checks buffers whose size is known only at run time. Only a package that cannot be built so opts out, in its own Makefile. No program of the image SHALL be linked at a fixed address or have its code relocated.
+Target packages SHALL compile with `-fstack-protector-strong`, PIC/PIE (`-fPIC`/PIE executables), and `-D_FORTIFY_SOURCE=3` against level-3 fortify headers (covering runtime-sized buffers), and link with full RELRO (`-z relro -z now`), subject only to explicit per-package Makefile opt-outs. Shipped rootfs images MUST NOT contain fixed-address executables (`ET_EXEC`) or read-only text relocations (`TEXTREL`).
 
 #### Scenario: Check a package's hardening flags
-- **WHEN** the compiler flags of a target package that has not opted out are inspected, as its own build evaluates them
-- **THEN** the last stack protector option among them is `-fstack-protector-strong`, the last position-independence option `-fPIC`, the last `_FORTIFY_SOURCE` definition `-D_FORTIFY_SOURCE=3`, and they link with `-z now` and `-z relro`
+- **WHEN** resolved compiler and linker flags of a non-exempt target package are inspected
+- **THEN** the effective flags set `-fstack-protector-strong`, `-fPIC`, `-D_FORTIFY_SOURCE=3`, `-z now`, and `-z relro`
 
 #### Scenario: Check the toolchain's fortify headers
-- **WHEN** the version of the fortify headers a board's build compiles against is read
-- **THEN** it is 3 or later
+- **WHEN** the `fortify-headers` package version used by a board build is checked
+- **THEN** it implements `_FORTIFY_SOURCE` level `3` or newer
 
 #### Scenario: Read the image's programs
-- **WHEN** the ELF header of every 64-bit ELF file of the root filesystem is read
-- **THEN** no arm64 program is of the fixed-address type (`ET_EXEC`)
+- **WHEN** ELF headers of all 64-bit binaries in the rootfs image are inspected
+- **THEN** zero AArch64 executables use fixed-address `ET_EXEC` type
 
 #### Scenario: Read the image's dynamic entries
-- **WHEN** the dynamic entries of every 64-bit ELF file of the root filesystem are read
-- **THEN** none marks relocations in a read-only segment (`DT_TEXTREL`, or `DF_TEXTREL` in `DT_FLAGS`)
+- **WHEN** dynamic sections of all 64-bit ELF objects in the rootfs image are inspected
+- **THEN** zero ELF objects carry `DT_TEXTREL` or `DF_TEXTREL` in `DT_FLAGS`
 
 ### Requirement: Calls within a shared library bound at build time
-Target packages SHALL be compiled with `-fno-semantic-interposition`, so that a shared library's calls of the functions it exports itself are bound, and may be inlined, at build time. Only a package that declares it needs interposition opts out. The toolchain's libraries and the kernel SHALL NOT be compiled with it: the C library keeps `malloc` and its siblings replaceable.
+Target userspace packages SHALL compile with `-fno-semantic-interposition` (unless a package explicitly opts out) so intra-library calls to exported symbols bind locally and inline at compile time. Core toolchain libraries (`musl`) and the Linux kernel MUST NOT use `-fno-semantic-interposition`, preserving `malloc` family interposability.
 
 #### Scenario: Check a package's flags
-- **WHEN** the compiler flags of a target package that has not opted out are inspected, as its own build evaluates them
-- **THEN** they contain `-fno-semantic-interposition`
+- **WHEN** resolved compiler flags of a non-exempt target package are inspected
+- **THEN** `-fno-semantic-interposition` is present
 
 #### Scenario: Check the toolchain's and the kernel's flags
-- **WHEN** the flags the toolchain was built with and the flags a board's build adds to the kernel's are inspected
-- **THEN** neither contains `-fno-semantic-interposition`
+- **WHEN** toolchain build flags and board-injected kernel compiler flags are inspected
+- **THEN** neither includes `-fno-semantic-interposition`
 
 ### Requirement: Packed relative relocations
-Every dynamically linked program and library of the image SHALL keep its relative relocations packed, in a RELR table, whether its package is written in C, Go or Rust. Only GCC's C++ library, which the toolchain's own build links, is exempt.
+Every dynamically linked ELF binary and shared library in the rootfs image—across C/C++, Go, and Rust builds—SHALL pack relative relocations into a `DT_RELR` (`.relr.dyn`) table, excepting only `libstdc++.so` linked during initial cross-toolchain bootstrap.
 
 #### Scenario: Read the image's dynamic objects
-- **WHEN** the dynamic section of every 64-bit ELF file of the root filesystem is read
-- **THEN** every file whose RELA table holds relative relocations has a RELR table, but GCC's C++ library
+- **WHEN** ELF dynamic tables across all 64-bit binaries and shared libraries in the rootfs image are inspected
+- **THEN** every object carrying relative relocations (other than GCC's `libstdc++`) includes a `RELR` relocation table
 
 ### Requirement: Optimization through configuration only
-All of the toolchain and optimization settings above SHALL be implemented through build configuration, and MUST NOT modify the upstream build system file that defines the default compiler flags (`include/target.mk`).
+All compiler, linker, and hardening defaults above SHALL be configured via OpenWrt Kconfig seeds and feed build helpers without patching OpenWrt's core flag-definition file `include/target.mk`.
 
 #### Scenario: Audit patch queue
-- **WHEN** the files modified by the openwrt patch queue are listed
-- **THEN** they do not include `include/target.mk`
+- **WHEN** files touched by `patches/openwrt/` are listed
+- **THEN** `include/target.mk` is untouched

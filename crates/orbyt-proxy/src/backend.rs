@@ -1,5 +1,5 @@
-//! The backends: what each is called, where its service and configuration
-//! are, and what it renders (sing-box-backend D2).
+//! Proxy backends: names, service/configuration paths, and configuration
+//! rendering dispatch.
 
 use std::{fmt, str::FromStr};
 
@@ -11,29 +11,27 @@ use crate::{
     word::Word,
 };
 
-/// A backend of the proxy. Closed: the two the firmware ships.
+/// Supported proxy backend engines shipped in the firmware. Closed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Backend {
     SingBox,
     Honk,
 }
 
-/// What a rendering made: the configuration, and the nodes the backend
-/// cannot dial, which it leaves out.
+/// Rendered backend configuration paired with any nodes omitted as unsupported.
 #[derive(Debug)]
 pub(crate) struct Rendering {
     pub(crate) text: String,
     pub(crate) left_out: Vec<LeftOut>,
 }
 
-/// A name that is no backend's.
+/// Error returned when parsing an unrecognized backend identifier.
 #[derive(Debug, thiserror::Error)]
 #[error("{0:?} is no backend: sing-box or honk")]
 pub(crate) struct UnknownBackend(pub(crate) String);
 
 impl Backend {
-    /// The backend that runs the proxy until another is selected
-    /// (sing-box-default D1).
+    /// Default backend used until `/etc/config/orbyt-proxy` selects another.
     pub(crate) const DEFAULT: Self = Self::SingBox;
 
     /// The backend's service, which checks a configuration as it would run

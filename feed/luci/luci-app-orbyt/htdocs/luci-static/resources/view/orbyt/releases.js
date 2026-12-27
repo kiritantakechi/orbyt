@@ -3,12 +3,11 @@
 'require view';
 'require page';
 
-// System → Release updates (web-pages D5, web-redesign D5): the current release of
-// the local repository on the data disk, with the sync and the upgrade to it; the
-// releases the repository keeps; the channel and how many to keep.
+// System → Release updates: active release in the local repository on the data
+// disk, on-demand sync and A/B upgrade controls, retained releases, and
+// repository sync settings.
 
-// Where the router answers after an upgrade without its settings: the image's
-// LAN address and its name there (config/system.seed, 90-orbyt-defaults).
+// Fallback LAN addresses probed after an upgrade that resets configuration.
 const DEFAULT_HOSTS = [ '10.0.0.1', 'orbyt.internal' ];
 
 const FAILURES = {
@@ -35,12 +34,16 @@ function handleUpgrade(state) {
 		E('p', {}, [ _('The router checks release %s, writes it to the slot that is not running, then reboots into it on trial. The health check confirms it; if three boots in a row go unconfirmed, the router goes back to the running system.').format(state.current) ]),
 		E('p', {}, [ E('label', {}, [ keep, ' ', _('Keep the settings') ]) ]),
 		E('p', {}, [ _('Without them, the router comes back with the image\'s defaults, at %s.').format(DEFAULT_HOSTS[0]) ])
-	], _('Upgrade and reboot'), () => call.release_upgrade(keep.checked).then(() =>
-		page.rebooting(_('The router is writing the upgrade and will reboot. Do not power it off. This page reloads once it is back.'),
-			call.releases, { running: (state) => state.upgrading, hosts: keep.checked ? [] : DEFAULT_HOSTS })));
+	], _('Upgrade and reboot'), () => {
+		const keepSettings = keep.checked;
+
+		return call.release_upgrade(keepSettings).then(() =>
+			page.rebooting(_('The router is writing the upgrade and will reboot. Do not power it off. This page reloads once it is back.'),
+				call.releases, { running: (next) => next.upgrading, hosts: keepSettings ? [] : DEFAULT_HOSTS }));
+	});
 }
 
-// summary(state): the release an upgrade would install, or why there is none.
+// summary(state): render repository status and sync/upgrade actions.
 function summary(state) {
 	const busy = state.syncing || state.upgrading;
 	const buttons = [
@@ -74,7 +77,7 @@ return view.extend({
 			draw: (state) => [
 				summary(state),
 				page.facts([
-					[ _('Running system'), page.list([ state.system.name, state.system.build ].filter((part) => part)) ],
+					[ _('Running system'), page.list([ state.system?.name, state.system?.build ].filter((part) => part)) ],
 					[ _('Device'), state.device ],
 					[ _('Release channel'), state.channel == 'candidate' ? _('Candidates and stable releases') : _('Stable releases') ],
 					[ _('Last sync'), state.synced || state.syncing ? null : _('None since the last boot') ]
@@ -85,7 +88,7 @@ return view.extend({
 
 		const kept = m.section(page.Panel, {
 			title: _('Local repository'),
-			draw: (state) => page.table([ _('Release'), _('Build'), _('Current since') ], state.releases.map((release) => [
+			draw: (state) => page.table([ _('Release'), _('Build'), _('Current since') ], (state.releases ?? []).map((release) => [
 				page.line([ E('strong', {}, [ release.tag ]), release.tag == state.current ? page.label('good', _('Current')) : null ]),
 				E('code', {}, [ release.commit?.substring(0, 12) ?? '-' ]),
 				page.time(release.time) ?? '-'

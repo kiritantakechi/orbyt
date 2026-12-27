@@ -1,9 +1,9 @@
 {#
-	luci-theme-corona: the page's shell (web-redesign D2): the lockup over the
-	sidebar, which holds the menu's filter, the menu, filled by menu-corona.js, and
-	at its foot the light/dark switch and logout; beside it the page's place and
-	LuCI's indicators over #maincontent. A blank page (the login) gets none of it.
-	Licensed under the Apache License 2.0, as LuCI.
+	luci-theme-corona: page shell template: brand lockup above the sidebar (search
+	filter, collapsible navigation populated by menu-corona.js, appearance toggle,
+	and logout) alongside the sticky top bar (breadcrumbs and LuCI indicators) and
+	#maincontent. Blank pages such as login omit the shell chrome.
+	Licensed under the Apache License 2.0.
 -#}
 
 {%
@@ -18,17 +18,27 @@
 <html lang="{{ dispatcher.lang }}">
 	<head>
 		<meta charset="utf-8">
+		<meta name="color-scheme" content="light dark">
 		<title>{{ striptags(`${board.hostname ?? '?'}${dispatched?.title ? ` | ${_(dispatched.title)}` : ''}`) }}</title>
 		<script>
-			/* Dark mode as LuCI's modules read it, before the first paint: pinned in
-			 * this browser, else the browser's preference, which it then follows. */
+			/* Apply light/dark state before first paint from any pinned choice in
+			 * localStorage, otherwise follow prefers-color-scheme and cross-tab updates. */
 			(function () {
 				var root = document.documentElement;
 				var query = window.matchMedia('(prefers-color-scheme: dark)');
 				var key = 'luci-theme-corona';
 				var pinned = null;
 
-				try { pinned = localStorage.getItem(key); } catch (e) {}
+				function readPinned() {
+					try {
+						var value = localStorage.getItem(key);
+						return (value === 'light' || value === 'dark') ? value : null;
+					} catch (e) {
+						return null;
+					}
+				}
+
+				pinned = readPinned();
 
 				function apply() {
 					var dark = pinned === 'dark' || (pinned !== 'light' && query.matches);
@@ -37,6 +47,12 @@
 				}
 
 				query.addEventListener('change', apply);
+				window.addEventListener('storage', function (ev) {
+					if (!ev.key || ev.key === key) {
+						pinned = readPinned();
+						apply();
+					}
+				});
 				apply();
 
 				window.coronaTheme = function (choice) {
@@ -77,12 +93,11 @@
 			</header>
 
 			<aside class="sidebar" id="sidebar" aria-label="{{ _('Menu') }}">
-				<input class="menu-filter" id="menu-filter" type="search" placeholder="{{ _('Search') }}" aria-label="{{ _('Search') }}" aria-controls="mainmenu" autocomplete="off" spellcheck="false">
+				<input class="menu-filter" id="menu-filter" type="search" placeholder="{{ _('Search') }}" aria-label="{{ _('Search') }}" aria-controls="mainmenu" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
 				<nav class="mainmenu" id="mainmenu"></nav>
 				<div class="sidebar-foot" id="sidebar-foot">
-					{# Bare strings are luci-base's, in all its languages. luci-base has no
-						plain Light, Dark or Appearance, so these come from the theme's own
-						catalog (po/), under the context corona. #}
+					{# Unqualified strings use luci-base's translations; strings absent from
+						luci-base (Appearance, Light, Dark) come from Corona's own catalog. #}
 					<div class="segmented" id="theme-switch" role="group" aria-label="{{ _('Appearance', 'corona') }}">
 						<button type="button" data-choice="auto" title="{{ _('Automatic') }}" aria-label="{{ _('Automatic') }}">
 							<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20h7"/></svg>
@@ -99,7 +114,7 @@
 			<div class="scrim" id="scrim"></div>
 
 			<div class="main">
-				<div id="maincontent" class="container">
+				<div id="maincontent" class="container" tabindex="-1">
 					{% if (getuid() == 0 && getspnam('root')?.pwdp === ''): %}
 						<div class="alert-message warning">
 							<h4>{{ _('No password set!') }}</h4>

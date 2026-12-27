@@ -62,10 +62,10 @@ def sharing(online: Online, smb_user: tuple[str, str]) -> Online:
 
 @pytest.fixture(autouse=True)
 def settled(sharing: Online) -> Iterator[None]:
-    """Leave procd with nothing to run after each test.
+    """Drain procd's trigger queue after each test.
 
-    What a test set off, procd has run before the next test starts,
-    which can then act on what comes next (test-hygiene D4).
+    Ensure asynchronous service reloads triggered by one test finish
+    before the next test begins.
     """
     yield
     smb.wait_queue_empty(sharing.router)

@@ -23,11 +23,13 @@ FETCHED_FROM = ".from"
 
 
 def offer(root: Path, name: str, links: Sequence[str]) -> None:
-    """Serve ``links`` as subscription ``name``; forget its fetches."""
+    """Serve ``links`` as subscription ``name`` and reset its log."""
     directory = root / SUBSCRIPTIONS
     directory.mkdir(parents=True, exist_ok=True)
     body = base64.b64encode("".join(f"{link}\n" for link in links).encode())
-    (directory / name).write_bytes(body)
+    staged = directory / f".{name}.new"
+    staged.write_bytes(body)
+    staged.replace(directory / name)
     (directory / f"{name}{FETCHED_FROM}").unlink(missing_ok=True)
 
 

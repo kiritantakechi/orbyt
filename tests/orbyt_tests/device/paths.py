@@ -1,8 +1,7 @@
-"""Paths on the router that the harness and the tests share.
+"""Well-known filesystem paths on the router under test.
 
-What the tests bring to the router, or have it write for them, goes to
-its scratch directory, /tmp: RAM, which a reboot clears and the
-emulator's snapshot takes back (test-hygiene D5).
+Transient test artifacts live in ``/tmp`` (tmpfs), which is cleared on
+reboot and rolled back whenever the emulator restores its VM snapshot.
 """
 
 from pathlib import PurePosixPath

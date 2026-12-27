@@ -3,34 +3,26 @@
 'require rpc';
 'require ui';
 
-// The router's shell in the web interface (rust-daemons D2): orbyt-terminal
-// runs it on a pseudo-terminal, and this page draws it with xterm.js, which
-// orbyt-terminal installs among LuCI's resources. Everything goes through
-// uhttpd's ubus with the page's own session, which rpcd checks against the
-// app's grant: calls for what is typed, the terminal's size and the output
-// drawn, and a subscription to the terminal's own object, whose notifications
-// uhttpd streams as server-sent events. No port and no login of its own.
+// System → Terminal: browser shell backed by orbyt-terminal over uhttpd's
+// authenticated ubus endpoint and server-sent event subscriptions, rendered
+// with xterm.js without opening an extra network port or separate login.
 
-// The daemon's object; each terminal's is below it, by the terminal's id.
+// Root ubus object of orbyt-terminal; per-session objects live at orbyt.terminal.<id>.
 const OBJECT = 'orbyt.terminal';
 
-// Bytes of output drawn between two acknowledgements: the daemon reads no more
-// than 256 KiB past the last one, so a page that stops drawing stops the shell.
+// Output byte interval between flow-control acknowledgements (daemon window is 256 KiB).
 const ACK_EVERY = 64 * 1024;
 
-// The most bytes one call of input carries (the daemon takes 64 KiB).
+// Maximum payload bytes per input RPC call (daemon limit is 64 KiB).
 const INPUT_MAX = 8 * 1024;
 
-// The fewest rows the terminal has, however short the window.
+// Minimum terminal height in rows regardless of viewport height.
 const MIN_ROWS = 10;
 
-// The terminal's face: the system's own monospace where the browser knows one,
-// before its generic one, which some browsers draw in Courier.
+// System monospace font stack avoiding fallback to Courier where possible.
 const FONT = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 
-// xterm.js and its addon that sizes the terminal to its element, as ES
-// modules; the page's menu entry links the emulator's own css, which draws the
-// terminal's cells.
+// xterm.js core and fit addon ES module paths under LuCI resources.
 const EMULATOR = 'xterm/xterm.js';
 const FIT = 'xterm/addon-fit.js';
 
@@ -39,23 +31,18 @@ const callInput = rpc.declare({ object: OBJECT, method: 'input', params: [ 'id',
 const callResize = rpc.declare({ object: OBJECT, method: 'resize', params: [ 'id', 'rows', 'cols' ] });
 const callAck = rpc.declare({ object: OBJECT, method: 'ack', params: [ 'id', 'end' ] });
 
-// Output and input are bytes, which the calls carry in base64. A string of
-// bytes, a character for each, is what atob gives and btoa takes, and what
-// xterm.js gives a mouse report as.
-
-// bytes(text): the bytes a base64 text holds.
+// bytes(text): decode base64 text into a Uint8Array.
 function bytes(text) {
 	return Uint8Array.from(window.atob(text), (c) => c.charCodeAt(0));
 }
 
-// utf8(text): text in UTF-8, as a string of bytes.
+// utf8(text): encode text as a binary byte string suitable for btoa().
 function utf8(text) {
 	return Array.from(new window.TextEncoder().encode(text), (byte) => String.fromCharCode(byte)).join('');
 }
 
-// events(response, handle): read a stream of server-sent events, handing each
-// one's name and its data, parsed, to handle(name, data), until the stream
-// ends.
+// events(response, handle): parse an SSE stream, delivering each complete
+// event's type and JSON payload to handle(name, data) until EOF.
 async function events(response, handle) {
 	const reader = response.body.pipeThrough(new window.TextDecoderStream()).getReader();
 	let buffered = '';
@@ -66,19 +53,31 @@ async function events(response, handle) {
 		if (done)
 			return;
 
-		buffered += value.replace(/\r\n/g, '\n');
+		buffered = (buffered + value).replace(/\r\n/g, '\n');
 
 		for (let end = buffered.indexOf('\n\n'); end >= 0; end = buffered.indexOf('\n\n')) {
-			const fields = Object.fromEntries(buffered.slice(0, end).split('\n').map((line) => {
+			let event = '';
+			const data = [];
+
+			for (const line of buffered.slice(0, end).split('\n')) {
 				const colon = line.indexOf(':');
 
-				return [ line.slice(0, colon), line.slice(colon + 1).trimStart() ];
-			}));
+				if (colon <= 0)
+					continue;
+
+				const field = line.slice(0, colon);
+				const rest = line.slice(colon + 1).replace(/^ /, '');
+
+				if (field == 'event')
+					event = rest;
+				else if (field == 'data')
+					data.push(rest);
+			}
 
 			buffered = buffered.slice(end + 2);
 
-			if (fields.event && fields.data)
-				handle(fields.event, JSON.parse(fields.data));
+			if (event && data.length)
+				handle(event, JSON.parse(data.join('\n')));
 		}
 	}
 }
@@ -100,12 +99,16 @@ return view.extend({
 		this.terminal.loadAddon(this.fitter);
 		this.terminal.onData((text) => this.type(utf8(text)));
 		this.terminal.onBinary((data) => this.type(data));
-		this.terminal.onResize(({ rows, cols }) => this.id && callResize(this.id, rows, cols));
+		this.terminal.onResize(({ rows, cols }) => {
+			if (this.id)
+				callResize(this.id, rows, cols).catch(() => {});
+		});
 
 		window.requestAnimationFrame(() => {
 			this.terminal.open(this.screen);
 			this.size();
-			new window.ResizeObserver(() => this.size()).observe(this.screen.parentNode);
+			if (this.screen.parentNode)
+				new window.ResizeObserver(() => this.size()).observe(this.screen.parentNode);
 			window.addEventListener('resize', () => this.size());
 			window.addEventListener('pagehide', () => this.leave());
 			this.start();
@@ -120,9 +123,7 @@ return view.extend({
 		]);
 	},
 
-	// size(): as many columns as the page's width takes, and as many rows as
-	// the window has room for below the terminal's top; taken again as either
-	// changes.
+	// size(): fit terminal columns to container width and rows to remaining viewport height.
 	size() {
 		const proposed = this.fitter.proposeDimensions();
 
@@ -137,19 +138,20 @@ return view.extend({
 			this.terminal.resize(proposed.cols, rows);
 	},
 
-	// start(): open a terminal of the screen's size and follow its output.
+	// start(): open a fresh PTY session matching the terminal grid and stream its output.
 	async start() {
 		this.say('');
 		this.terminal.reset();
 		this.id = null;
 		this.typed = '';
+		this.sending = false;
 		this.acked = 0;
 
 		try {
 			this.id = await callOpen(this.terminal.rows, this.terminal.cols);
 		}
 		catch (e) {
-			return this.stopped(_('The terminal could not be opened: %s').format(e.message));
+			return this.stopped(_('The terminal could not be opened: %s').format(e?.message ?? String(e)));
 		}
 
 		if (!this.id)
@@ -159,8 +161,7 @@ return view.extend({
 		this.follow();
 	},
 
-	// follow(): the terminal's output, drawn as it comes, until the terminal
-	// ends or the connection is lost.
+	// follow(): subscribe to the terminal's SSE stream until exit or disconnect.
 	async follow() {
 		const id = this.id;
 		let exited = false;
@@ -171,8 +172,7 @@ return view.extend({
 				cache: 'no-store'
 			});
 
-			// uhttpd answers a refused or unknown subscription with JSON: the
-			// terminal is no more, as one that exited.
+			// uhttpd answers refused or expired subscriptions with a JSON body rather than an event stream.
 			if (!response.ok || !(response.headers.get('Content-Type') ?? '').startsWith('text/event-stream'))
 				exited = true;
 			else
@@ -186,14 +186,12 @@ return view.extend({
 				});
 		}
 		catch {
-			// A connection lost is said below, as a stream that ended.
+			// Surface transport drops below as a resumable disconnect.
 		}
 
 		if (id != this.id)
 			return;
 
-		// The exit's status is login's, 0 whatever the shell's was: login
-		// waits for the shell as its child.
 		if (exited) {
 			this.id = null;
 			this.stopped(_('The terminal has ended.'));
@@ -203,16 +201,14 @@ return view.extend({
 		}
 	},
 
-	// resume(): follow the terminal again after a connection lost, which is
-	// no longer said.
+	// resume(): reconnect to the existing PTY session after a transient stream drop.
 	resume() {
 		this.say('');
 		this.terminal.focus();
 		this.follow();
 	},
 
-	// draw(output, end): draw a chunk of output, which ends at end in the
-	// terminal's output, and acknowledge it once enough is drawn.
+	// draw(output, end): write PTY bytes into xterm.js and advance the flow-control window.
 	draw(output, end) {
 		this.terminal.write(output, () => {
 			if (end - this.acked >= ACK_EVERY)
@@ -220,16 +216,16 @@ return view.extend({
 		});
 	},
 
-	// acknowledge(end): tell the daemon that the output is drawn up to end.
-	// The daemon's ping, which comes once nothing was sent for a while, says
-	// where the output is, so neither output lost with a connection nor an
-	// acknowledgement lost on the way stalls the shell for good.
+	// acknowledge(end): notify the daemon that output through byte offset end has been rendered.
 	acknowledge(end) {
+		if (!this.id)
+			return;
+
 		this.acked = end;
 		callAck(this.id, end).catch(() => {});
 	},
 
-	// type(data): send bytes typed, a call at a time, in order.
+	// type(data): enqueue outgoing input bytes for serialized transmission.
 	type(data) {
 		if (!this.id)
 			return;
@@ -240,34 +236,44 @@ return view.extend({
 			this.send();
 	},
 
-	// send(): send the next part of what was typed, then the rest.
+	// send(): transmit queued input chunks sequentially for the active session.
 	send() {
+		const id = this.id;
+
+		if (!id) {
+			this.typed = '';
+			this.sending = false;
+
+			return;
+		}
+
 		const part = this.typed.slice(0, INPUT_MAX);
 
 		this.typed = this.typed.slice(INPUT_MAX);
 		this.sending = part != '';
 
 		if (this.sending)
-			callInput(this.id, window.btoa(part)).finally(() => this.send());
+			callInput(id, window.btoa(part)).catch(() => {}).finally(() => {
+				if (this.id == id)
+					this.send();
+			});
 	},
 
-	// stopped(message, resumable): say why the terminal stopped, with a button
-	// that starts a new one or, while the terminal may still run, follows it
-	// again.
+	// stopped(message, resumable): show session termination status with reconnect or reopen action.
 	stopped(message, resumable) {
 		this.say(message, E('button', {
+			'type': 'button',
 			'class': 'cbi-button cbi-button-action',
 			'click': ui.createHandlerFn(this, () => resumable ? this.resume() : this.start())
 		}, [ resumable ? _('Connect again') : _('Open a new terminal') ]));
 	},
 
-	// say(message, button): a line above the terminal; nothing for none.
+	// say(message, button): update the status banner above the terminal viewport.
 	say(message, button) {
 		this.state.replaceChildren(...(message ? [ E('p', {}, [ message, ' ', button ?? '' ]) ] : []));
 	},
 
-	// leave(): close the terminal as the page goes, in a request the browser
-	// sends after it; without it, the terminal ends shortly after anyway.
+	// leave(): send a best-effort close RPC beacon on page unload.
 	leave() {
 		if (this.id)
 			window.navigator.sendBeacon(L.env.ubuspath, JSON.stringify({

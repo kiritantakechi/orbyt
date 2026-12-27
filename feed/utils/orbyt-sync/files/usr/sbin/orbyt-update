@@ -1,14 +1,10 @@
 #!/bin/sh
-# orbyt-update: upgrade to the current release of the local repository
-# (r4s-release-pipeline D4).
+# orbyt-update: flash the active local release's upgrade image onto the inactive slot.
 # Usage: orbyt-update [-n | -T]
-# sysupgrade writes the release's upgrade image to the inactive slot and boots it
-# on trial (r4s-ab-rollback), with -n without the settings; it refuses the image
-# unless a trusted firmware key signed it, and orbyt-update never forces it. -T
-# only checks the image, as sysupgrade does before it writes. The image is the one
-# the release's signed manifest names, whatever else its directory holds
-# (device-integrity D3). An upgrade ends with the router going down: orbyt-update
-# ends by itself only where there is none, and no other runs meanwhile.
+# Invokes sysupgrade against the upgrade image named in /mnt/data/repo/current's
+# signed manifest (`-n` discards configuration; `-T` runs preflight image
+# validation without writing). Never passes `-F`, so ucert signature verification
+# is always enforced.
 set -eu
 # shellcheck source=feed/utils/orbyt-data/files/lib/functions/orbyt-data.sh
 . /lib/functions/orbyt-data.sh
@@ -16,45 +12,39 @@ set -eu
 . /lib/functions/orbyt-sync.sh
 
 LOCK=/var/lock/orbyt-update.lock
-# sysupgrade's copy of the image in RAM, from which the upgrade writes the slot;
-# sysupgrade leaves it there when it refuses the image.
 COPY=/tmp/sysupgrade.img
-# How long the router has to go down once procd was asked for the upgrade.
 DOWN_SECONDS=300
 current="${ORBYT_DATA}/repo/current"
 
+# die <message...>: print an error message to stderr and exit with status 1.
 die() {
 	echo "orbyt-update: $*" >&2
 	exit 1
 }
 
-case "$*" in
-	'' | -n | -T) ;;
+case "$#:$*" in
+	0: | 1:-n | 1:-T) ;;
 	*) die "usage: orbyt-update [-n | -T]" ;;
 esac
 
-# The web interface takes the lock for a moment to see whether an upgrade runs, so
-# the wait is a few seconds.
 exec 9>"${LOCK}"
 timeout 5 flock 9 || die "another upgrade runs"
-device=$(orbyt_sync_device)
+# shellcheck disable=SC2310 # failure triggers die with a clear message
+device=$(orbyt_sync_device) || die "cannot determine board device name"
 image=$(/usr/libexec/orbyt-sync/manifest image "${current}/manifest.json" "${device}" 2>/dev/null) ||
 	die "no local release; run orbyt-sync"
 image="${current}/targets/${image}"
 echo "orbyt-update: ${image}"
 
-# Checked where it lies, without a copy.
 if [ "$*" = -T ]; then
 	VERBOSE=1 /usr/libexec/validate_firmware_image "${image}" |
-		ucode -e "import { stdin } from 'fs'; exit(json(stdin).valid ? 0 : 1);" ||
+		ucode -e "import { stdin } from 'fs'; try { exit(json(stdin)?.valid ? 0 : 1); } catch (e) { exit(1); }" ||
 		die "Image check failed."
 	exit 0
 fi
 
-# sysupgrade ends with 1 where it refuses the image or cannot do its part, and
-# says why. With any other status it has asked procd, which checks the image too
-# and gives its place to the upgrade without an answer: the request ends when it
-# has waited 30 seconds, or with the rest of the system, and the upgrade goes on.
+# sysupgrade exits with 1 when preflight validation fails; any other return means
+# procd accepted the upgrade request and is shutting the system down.
 asked=0
 sysupgrade "$@" "${image}" || asked=$?
 if [ "${asked}" -ne 1 ]; then

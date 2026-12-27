@@ -1,65 +1,63 @@
 # A/B slots
 
-The boot disk holds two complete systems, slot A and slot B: the SD card on the NanoPi R4S, the eMMC on the NanoPi R6S. The layout is the same on both. U-Boot boots the slot named by `boot_slot`; an upgrade writes the other slot and makes it a trial slot, which the health check confirms or U-Boot rolls back (r4s-ab-rollback).
+Each board's boot disk holds two complete, independent system slots—slot A and slot B—on the microSD card (NanoPi R4S) or onboard eMMC (NanoPi R6S). Both boards share an identical disk layout. U-Boot boots the slot designated by `boot_slot`; firmware upgrades write exclusively to the inactive slot and mark it as a trial boot, which the post-boot health check confirms or U-Boot automatically rolls back.
 
-## Layout
+## Disk layout
 
-| Offset | Content | Size |
+| Offset | Contents | Size |
 |---|---|---|
-| `0x8000` | idbloader: the SoC's loader (TPL and SPL on the RK3399; rkbin's DRAM initialization and SPL on the RK3588S) | < 4 MiB |
-| `0x3F8000` | U-Boot environment, first copy | 32 KiB |
-| `0x400000` | U-Boot environment, second copy | 32 KiB |
-| `0x800000` | u-boot.itb (U-Boot + TF-A) | < 24 MiB |
-| 32 MiB | p1 boot-A (ext4: `kernel.img`, the configuration handed over on upgrade) | 64 MiB |
-| | p2 root-A (EROFS, then its f2fs overlay from the next 64 KiB boundary) | 1024 MiB |
-| | p3 boot-B | 64 MiB |
-| | p4 root-B | 1024 MiB |
+| `0x8000` | `idbloader`: SoC early loader (TPL + SPL from source on RK3399; `rkbin` DRAM init + SPL on RK3588S) | < 4 MiB |
+| `0x3F8000` | Redundant U-Boot environment, copy 1 | 32 KiB |
+| `0x400000` | Redundant U-Boot environment, copy 2 | 32 KiB |
+| `0x800000` | `u-boot.itb` (U-Boot proper + TF-A `BL31`) | < 24 MiB |
+| 32 MiB | `p1` `boot-A` (ext4: `kernel.img` FIT and staged upgrade configuration backup) | 64 MiB |
+| | `p2` `root-A` (read-only EROFS followed at the next 64 KiB boundary by writable zstd F2FS overlay) | 1024 MiB |
+| | `p3` `boot-B` | 64 MiB |
+| | `p4` `root-B` | 1024 MiB |
 
-The whole image is 2.2 GiB, so any 4 GB SD card holds it; on the R6S's 32 GB eMMC the rest stays unused. U-Boot is shared by both slots and only changes when the factory image is written again.
+The complete image occupies 2.2 GiB and fits any 4 GB microSD card; remaining space on the R6S's 32 GB eMMC stays unallocated. U-Boot is shared across both slots and modified only when flashing a full factory image.
 
-## Variables
+## Environment variables
 
-U-Boot reads only these three from the stored environment; the logic that uses them is built into U-Boot (`uboot/orbyt-ab.env`).
+Persistent U-Boot storage exposes only three mutable runtime variables; slot selection and rollback logic is compiled directly into U-Boot (`uboot/orbyt-ab.env`) and cannot be overridden from stored environment data.
 
 | Variable | Meaning |
 |---|---|
-| `boot_slot` | `a` or `b`: the slot to boot. Missing or anything else means `a`. |
-| `upgrade_available` | `1` while the slot is on trial, `0` or missing once it is confirmed. |
-| `bootcount` | Boots of the trial slot so far; U-Boot counts and saves it only while `upgrade_available` is 1. |
+| `boot_slot` | Active target slot (`a` or `b`); unset or invalid values default to `a` |
+| `upgrade_available` | `1` while the target slot is in trial mode; `0` (or unset) once confirmed |
+| `bootcount` | Consecutive unconfirmed trial boots; incremented and saved by U-Boot only while `upgrade_available=1` |
 
-`bootlimit` is 3 and built in. Linux reads and writes the variables with `fw_printenv` and `fw_setenv`; `orbyt-slot status` shows them.
+`bootlimit` is compiled in as `3`. Userspace inspects and updates the variables via `fw_printenv`, `fw_setenv`, and `orbyt-slot status`.
 
-The environment is stored twice. Each write, U-Boot's or Linux's, replaces the older copy and gives it a serial flag one higher, and U-Boot reads the valid copy with the higher flag; with neither valid, it uses its built-in default, which boots slot A. A reset in the middle of a write, by a power cut or the watchdog, so leaves the previous state in effect. U-Boot names its copies on the kernel command line, `orbyt.env=0x8000@0x3F8000,0x8000@0x400000` (size and offset of each), next to `orbyt.slot=`, and the system points `fw_printenv` and `fw_setenv` there on every boot, in preinit, before the first boot script (`/lib/preinit/81_orbyt_ab_environment`), whatever the configuration it kept names: a backup made on another boot disk names that one. Under a U-Boot that names none, the system leaves the environment alone, and an upgrade refuses.
+Both 32 KiB environment copies carry a generation counter and CRC. Every write—from U-Boot or Linux—overwrites the older generation, so a power cut or watchdog reset mid-write leaves the previous valid copy active; if both copies are corrupt, U-Boot falls back to its compiled-in default (slot A). U-Boot passes the environment layout on the kernel command line (`orbyt.env=0x8000@0x3F8000,0x8000@0x400000` alongside `orbyt.slot=`), and `/lib/preinit/81_orbyt_ab_environment` configures `/etc/fw_env.config` from those parameters on every boot before init scripts run—ignoring any stale `/etc/fw_env.config` restored from another device's backup. If the bootloader omits `orbyt.env`, userspace refuses to touch the environment and `sysupgrade` aborts before writing.
 
-## States
+## State transitions
 
 ```
-confirmed ──sysupgrade / orbyt-slot switch──▶ trial of the other slot
-trial ──health check passes──▶ confirmed (this slot)
-trial ──health check fails, panic, watchdog, or undecided at the deadline: reboot──▶ trial, bootcount + 1
-trial ──4th unconfirmed boot (bootcount > 3)──▶ U-Boot switches back: confirmed (the previous slot)
+confirmed ──sysupgrade / orbyt-slot switch──▶ trial on inactive slot (upgrade_available=1, bootcount=0)
+trial ──health check passes──▶ confirmed on running slot (upgrade_available=0, bootcount=0)
+trial ──health check fails, panic, watchdog reset, or trial deadline──▶ reboot (bootcount + 1)
+trial ──4th unconfirmed boot (bootcount > 3)──▶ U-Boot reverts boot_slot to previous slot, confirmed
 ```
 
-Within one power cycle U-Boot also falls back to the other slot when a slot's kernel does not load; if neither loads, it stops at its prompt instead of looping. It saves nothing of a fallback, so `boot_slot` goes on naming the slot that did not boot, and the next start tries that one first again: one misread of the disk does not take a router back to its older release and the settings of its time for good. Meanwhile the log, `orbyt-slot status` and the web page say so (`fallback: slot b, which U-Boot tries first, did not boot`). A slot that runs because a trial slot did not load is confirmed by the health check, as the trial is over.
+Within a single power cycle, if the selected slot's kernel FIT fails to load, U-Boot automatically attempts the alternate slot (halting at the U-Boot prompt rather than reboot-looping if neither loads). U-Boot does not overwrite `boot_slot` on a one-shot load fallback so a transient storage read error never permanently reverts firmware or configuration; `orbyt-slot status`, syslog, and LuCI report the fallback (`fallback: slot b, which U-Boot tries first, did not boot`). If the failed slot was on trial, the health check confirms the fallback slot and ends the trial.
 
-An upgrade first makes the running slot the confirmed boot slot, whichever the environment named, and writes nothing when it cannot. Only once the other slot is whole, its overlay cleared and the configuration's backup on its boot partition, does it point `boot_slot` there, as a trial. A power cut before that leaves an environment that names a slot that boots. The backup stays on the boot partition until the new slot's first boot has its copy on the disk.
+Before writing anything, `sysupgrade` pins the currently running slot as confirmed in the U-Boot environment (aborting immediately if the environment cannot be written). Only after the inactive slot's kernel, EROFS root, clean overlay marker, and preserved configuration archive are flushed to disk does `sysupgrade` switch `boot_slot` to the new slot with `upgrade_available=1`. Any power loss prior to that final environment commit boots the intact previous slot. The configuration archive remains on the new slot's boot partition until first-boot restoration commits it to the new overlay.
 
-The health check passes once all of this holds, and every check in `/etc/healthcheck.d` passes; the WAN is never a criterion:
+The post-boot health check (`orbyt-healthcheck`) passes once all built-in criteria and all executable checks in `/etc/healthcheck.d` succeed (WAN connectivity is intentionally excluded so ISP outages never roll back firmware upgrades):
 
-- the settings are kept on a disk: `/overlay` is mounted from one, not left to the overlay in RAM that the system falls back to;
-- the LAN is up with an address;
-- the firewall's ruleset is loaded;
-- dnsmasq, SSH and the web server listen on the LAN's address, on the ports their configuration names: the `port` of dnsmasq's instances, the `Port` of dropbear's, and `uhttpd.main`'s `listen_http` and `listen_https`. A configuration that moves the web interface, to 20080 and 20443 say, so keeps its upgrades.
+- `/overlay` is backed by persistent storage rather than a RAM fallback tmpfs;
+- `br-lan` is up with its configured IPv4 address;
+- `fw4` has loaded the nftables ruleset;
+- `dnsmasq`, `dropbear`, and `uhttpd` are listening on the LAN address across their configured ports (honoring custom HTTP/HTTPS/SSH/DNS ports and skipping services explicitly disabled by the administrator).
 
-What an administrator turned off, a service disabled at boot or an instance in its configuration, is not asked for.
+Every trial boot is bounded by a monotonic deadline (`orbyt-ab.trial.deadline`, 900 seconds from kernel boot by default). `orbyt-trial`, the earliest boot script, sleeps until that deadline and triggers a reboot if `orbyt-healthcheck` has not recorded a decision while the running slot remains on trial. Consequently, even a hung boot script that blocks `rc.d` before `orbyt-healthcheck` starts consumes one counted trial boot rather than wedging the slot indefinitely; procd terminates any still-running boot scripts when shutdown begins (openwrt patch 0034, [patches.md](patches.md)) and logs the timeout to `/dev/kmsg` for serial visibility.
 
-A trial boot has a deadline, `orbyt-ab.trial.deadline` seconds from the kernel's start on the monotonic clock (900 by default). `orbyt-trial`, the first boot script, waits for it on a trial boot of the running slot, and reboots when the health check has recorded no result by then and the environment still names the running slot on trial: a boot script that never returns, which keeps the health check (the last boot script) from ever starting, so costs one counted boot, and three of them roll back, instead of holding the slot on trial for ever. The reboot cancels the hung script: procd's shutdown stops the boot scripts still running before it runs its own (patch 0048, `docs/patches.md`). It writes to the kernel log, which the console shows on a boot that never got as far as SSH.
+While the running slot is on trial, `sysupgrade` and `orbyt-update` refuse to overwrite the inactive rollback slot. Just before clearing `upgrade_available`, `orbyt-healthcheck` re-reads the U-Boot environment and skips confirmation if `boot_slot` changed concurrently (such as via `orbyt-slot switch`).
 
-While the running slot is on trial, sysupgrade refuses to write the other slot, the one a rollback returns to (`Slot a is on trial: ...`); `orbyt-update` never forces past it. The health check confirms a trial only while the environment still names the slot it named when the checks began: an `orbyt-slot switch` written meanwhile stays.
+## Manual recovery over serial console
 
-## Recovering by hand over the serial console
-
-Connect to the board's debug UART (1500000 baud on both boards; the emulator's console is the PL011), press a key while U-Boot counts down, and make a slot the confirmed one:
+Connect a 3.3V USB-TTL adapter to the board's debug UART (`1500000` baud on both NanoPi R4S and R6S; `PL011` in QEMU), interrupt U-Boot autoboot, and force confirmation of a known-good slot:
 
 ```
 => setenv boot_slot a
@@ -69,4 +67,4 @@ Connect to the board's debug UART (1500000 baud on both boards; the emulator's c
 => run orbyt_boot
 ```
 
-Replace `a` with `b` for slot B. From a running system, `orbyt-slot switch` does the same for the other slot, as a trial that the health check confirms.
+Substitute `b` to boot slot B. From a booted Linux shell, `orbyt-slot switch` switches to the alternate slot on trial without manual U-Boot commands.

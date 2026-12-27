@@ -1,10 +1,8 @@
-"""The fixtures of the online router (module-boundaries D6).
+"""Pytest fixtures for an online router and its network services.
 
-They cover what runs on it too.
-
-A module dials in at the emulated ISP once; the transparent proxy (the
-backend under test, proxy.BACKEND), the emulated internet's names and
-CA, and the test app's Pod build on that session.
+Dials the emulated PPPoE ISP once per module and layers transparent
+proxy setup (``proxy.BACKEND``), DNS rebind exemptions, sandbox CA
+trust, and the test application Pod on top of that session.
 """
 
 from collections.abc import (
@@ -31,16 +29,12 @@ if TYPE_CHECKING:
     from orbyt_tests.sandbox.net import Network
 
 
-# What reads the datapath's state, kept with the module that dials in.
+# Stash key storing the datapath state reader for dialed modules.
 DATAPATH = pytest.StashKey[Callable[[], str]]()
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    """Skip each test of the proxy that is not for ``BACKEND``.
-
-    Such a test carries ``proxy_backend`` with the names of the backends
-    it is for.
-    """
+    """Skip ``proxy_backend`` tests not targeting ``BACKEND``."""
     for item in items:
         marker = item.get_closest_marker("proxy_backend")
         if marker is not None and BACKEND.name not in marker.args:
@@ -52,12 +46,7 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 def pytest_runtest_makereport(
     item: pytest.Item, call: pytest.CallInfo[None]
 ) -> Generator[None, pytest.TestReport, pytest.TestReport]:
-    """Add the datapath's state to the report of a failed test.
-
-    The test's module had dialled in at the ISP, or was dialling in
-    (failure-diagnostics D3). A fixture that fails setting the router up
-    or putting it back is such a failure as well.
-    """
+    """Attach a ``datapath`` report section on online test failure."""
     del call
     report = yield
     if report.failed:
@@ -71,30 +60,26 @@ def pytest_runtest_makereport(
 def online(
     request: pytest.FixtureRequest, module_router: Router, isp: ISP, network: Network
 ) -> Online:
-    """Dial in at the ISP for the module."""
+    """Dial the emulated ISP and return the online router handle."""
     request.node.stash[DATAPATH] = partial(datapath_state, module_router, isp, network)
     return Online.dial(module_router, isp, network)
 
 
 @pytest.fixture(scope="module")
 def internet_zone(online: Online) -> Online:
-    """Let the emulated internet through dnsmasq's rebind protection.
-
-    (Online.let_internet_through)
-    """
+    """Allow sandbox domains past ``dnsmasq`` rebind protection."""
     online.let_internet_through()
     return online
 
 
 @pytest.fixture(scope="module")
 def proxy(online: Online) -> Iterator[Online]:
-    """Run the transparent proxy for the module.
-
-    The backend under test runs with the test configuration.
-    """
+    """Start the transparent proxy backend under test for the module."""
     proxy_start(online.router)
-    yield online
-    proxy_stop(online.router)
+    try:
+        yield online
+    finally:
+        proxy_stop(online.router)
 
 
 @pytest.fixture(scope="module")

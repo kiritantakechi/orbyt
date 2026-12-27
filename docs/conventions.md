@@ -1,212 +1,213 @@
 # Code standards
 
-Every rule is enforced by `just check`; the `check` workflow in CI runs the same command and fails if it does not pass. `just fmt` does the formatting and maps one-to-one onto the format checks in `just check`. Both commands run on Linux and on macOS on Apple silicon (Nixpkgs builds nothing for Intel Macs since 26.11), with the tools provided by `nix develop .#quality`; on NixOS they automatically run inside `orbyt-test-fhs`, because the Python tools that uv installs are generic Linux binaries.
+Every repository rule is enforced automatically by `just check`, which runs identically on developer machines and in CI (`check.yml`). `just fmt` applies every formatter and corresponds one-to-one with the formatting checks in `just check`. Both commands run on Linux and on Apple-silicon macOS using `nix develop .#quality`; on NixOS they automatically re-enter `orbyt-test-fhs` so generic Linux Python wheels managed by `uv` execute cleanly.
 
 ## Rules and checks
 
-The "Check name" column in the table below uses the names that `scripts/check.sh` prints; the two correspond one-to-one.
+The **Check name** column matches the check identifiers accepted and printed by `scripts/check.sh`.
 
 | Rule | Check name | Formatter |
 |---|---|---|
-| Shell script format: POSIX dialect, tab indentation, indented case branches (`.editorconfig`) | `shfmt` | `shfmt -w` |
-| Shell script static analysis: `shell=sh`, all optional checks except `require-double-brackets` (`.shellcheckrc`) | `shellcheck` | — |
-| Nix format | `nixfmt` | `nixfmt` |
-| GitHub Actions workflows, including shellcheck of their `run:` blocks | `actionlint` | — |
-| GitHub Actions workflows' security: zizmor's default audits, offline, one turned off with its reason in `.github/zizmor.yml` | `zizmor` | — |
-| All text: UTF-8, LF, final newline, no trailing whitespace, indent style (`.editorconfig`) | `editorconfig-checker` | — |
-| No secrets in history or in files about to be committed | `gitleaks` | — |
-| Build steps must not execute or apply downloaded content, and must not modify upstream files in place with `sed -i` | `forbidden-patterns` | — |
-| Script skeleton, and one-to-one naming between scripts and just recipes; a comment naming every shell function; an init script's opening (see Device code) | `skeleton` | — |
-| Shell library: every script and module loads the modules whose functions it calls, and every library function has a caller | `modules` | — |
-| A module's functions in order: each defined before the first function that calls it, in the tests' Python and in the scripts and modules (see Order and naming in a module) | `order` | — |
-| Files of the repository that the README, `docs/`, the specs and `tests/verified-elsewhere.toml` name: each is there; an upstream's file they name is listed in the check | `paths` | — |
-| Packet marks of the configuration templates against `config/marks.tsv` | `marks` | — |
-| Board descriptions against their schema (`boards/*.json`) | `board-schema` | — |
-| Python format (`tests/`) | `ruff-format` | `ruff format` |
-| Python static analysis: `select = ["ALL"]`, with exclusions listed in `tests/ruff.toml` together with their reasons | `ruff-check` | — |
-| Python type checking: all rules treated as errors (`tests/ty.toml`) | `ty` | — |
-| Test harness layering: no module imports from a layer above its own (`tests/tach.toml`) | `tach` | — |
-| LuCI JavaScript (`feed/luci`): ESLint's recommended rules, every one an error, each file linted inside the wrapper LuCI loads it in, so a `require` directive declares its name (`feed/luci/eslint.config.mjs`) | `eslint` | — |
-| Device ucode (the feed's programs, modules and rpcd plugins, the theme's templates, config-push's device side) compiles with the ucode OpenWrt pins, and imports only what the repository's modules export; Linux only, as Nixpkgs builds no ucode for macOS | `ucode` | — |
-| Rust format (`crates/`), at the quality shell's rustfmt | `rustfmt` | `cargo fmt` |
-| Rust static analysis: the workspace's lints (`crates/Cargo.toml`, `crates/clippy.toml`), clippy's pedantic group among them, every warning an error, at the quality shell's Rust, which is the workspace's minimum; Linux only, as the daemons build for Linux alone | `clippy` | — |
-| Spec-to-test structure: markers point to existing scenarios, one test per scenario, directory rules (r4s-build-foundation D13) | `spec-coverage` | — |
-| Specs and changes: OpenSpec's strict validation, and the lifecycle actions of `openspec/config.yaml` | `openspec` | — |
+| POSIX shell formatting: tab indentation and indented `case` branches (`.editorconfig`) | `shfmt` | `shfmt -w` |
+| POSIX shell static analysis: `shell=sh` with all optional checks except `require-double-brackets` (`.shellcheckrc`) | `shellcheck` | — |
+| Nix expression formatting | `nixfmt` | `nixfmt` |
+| GitHub Actions workflow validation, including `shellcheck` on inline `run:` blocks | `actionlint` | — |
+| GitHub Actions security audit via `zizmor` offline default rules (`.github/zizmor.yml` documents any disabled rule) | `zizmor` | — |
+| Text hygiene: UTF-8, LF line endings, final newline, no trailing whitespace, indentation style (`.editorconfig`) | `editorconfig-checker` | — |
+| Secret scanning across git history and all tracked or staged files | `gitleaks` | — |
+| Forbidden patterns: no piped remote execution or `sed -i` in build scripts; no `jsonfilter`, `jshn`, or `/etc/opkg` in device code; no historical `<change> Dn` or `(Dn)` decision citations outside `openspec/changes/archive/` | `forbidden-patterns` | — |
+| Script opening skeleton, 1:1 parity between `scripts/<name>.sh` and `justfile` recipes, `# <func>` comments on shell functions, and procd init-script headers | `skeleton` | — |
+| Shell library dependencies: every script and module loads the modules it calls via `use`, and every library function has at least one caller | `modules` | — |
+| Top-down function ordering: every helper defined before its first caller across shell scripts and modules and Python tests and harness | `order` | — |
+| Repository path integrity: every repository path named in `README.md`, `docs/*.md`, `openspec/specs/`, and `tests/verified-elsewhere.toml` exists | `paths` | — |
+| Packet-mark consistency across configuration files and `config/marks.tsv` | `marks` | — |
+| Board JSON validation against the board schema (`boards/*.json`) | `board-schema` | — |
+| Python formatting (`tests/`) | `ruff-format` | `ruff format` |
+| Python static analysis: `select = ["ALL"]`, with documented exclusions in `tests/ruff.toml` | `ruff-check` | — |
+| Python strict type checking: all diagnostics treated as errors (`tests/ty.toml`) | `ty` | — |
+| Test-harness architecture: strict four-layer downward imports (`tests/tach.toml`) | `tach` | — |
+| LuCI JavaScript (`feed/luci`): ESLint recommended rules enforced as errors inside LuCI's module wrapper (`feed/luci/eslint.config.mjs`) | `eslint` | — |
+| Device `ucode` compilation with OpenWrt's pinned `ucode` and export verification across local `ucode` modules (Linux only) | `ucode` | — |
+| Rust formatting (`crates/`) at the quality environment's `rustfmt` | `rustfmt` | `cargo fmt` |
+| Rust static analysis (`crates/Cargo.toml`, `crates/clippy.toml`), including pedantic Clippy lints with `-D warnings` at the workspace MSRV (Linux only) | `clippy` | — |
+| Spec-to-test mapping: valid `@spec` markers, one test or `verified-elsewhere.toml` entry per scenario, module directory layout, no unused harness modules | `spec-coverage` | — |
+| OpenSpec strict validation across specs, changes, and `openspec/config.yaml` lifecycle rules | `openspec` | — |
 
-The repository's own checks, `forbidden-patterns`, `skeleton`, `modules`, `order`, `paths`, `board-schema` and `ucode`, are one command of the test harness's, `code-check <name>`, with a module for each in `tests/orbyt_tests/model/checks`, whose docstring says what it holds the code to; a new one is a module there and a line in its table.
+Repository-specific checks (`forbidden-patterns`, `skeleton`, `modules`, `order`, `paths`, `board-schema`, and `ucode`) run through the `code-check <name>` entry point, implemented as individual modules under `tests/orbyt_tests/model/checks`.
 
-Files exempt from these rules, listed once, in `repo_files` (`scripts/lib/quality.sh`), from which every check takes its files: `patches/` and `docs/upstream/` (upstream patches are kept verbatim), and `.agents/` and `.claude/` (tool-generated: OpenSpec's skills, which `.claude/skills` links to). editorconfig-checker also leaves out the lock files, which their tools write. OpenWrt package `Makefile`s, and the `.mk` files they include, mix tabs and two spaces by upstream convention, so their indent style is not checked.
+`repo_files` in `scripts/lib/quality.sh` defines the canonical file set scanned by checks, excluding `patches/` and `docs/upstream/` (upstream diff payloads) as well as `.agents/` and `.claude/` (generated skill directories). `editorconfig-checker` additionally excludes tool-generated lockfiles, and OpenWrt `Makefile` / `*.mk` files leave `indent_style` unset because upstream OpenWrt mixes tabs in recipes with two-space indentation inside `define` blocks.
 
 ## Script skeleton
 
-Every script under `scripts/` is organized in this order:
+Every executable script under `scripts/` follows a fixed structure:
 
 ```sh
 #!/bin/sh
 # <name>: <one-line purpose>.
 # Usage: scripts/<name>.sh [args]
-# (optional further comment lines)
+# (optional additional header comments)
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
-use <module>...   # the library modules it calls beyond core, if any
+use <module>...   # library modules required beyond core, if any
 
 <argument parsing>
-require_linux; tree=$(workdir_tree); ensure_fhs build "$@"   # only the guards it needs
+require_linux; tree=$(workdir_tree); ensure_fhs build "$@"   # only the guards needed
 <main>
 ```
 
-- `<name>` matches the file name; the second line ends with a period.
-- A script checks its usage with its arguments, before the guards; but a build entry point that fetches or compiles source (`fetch`, `patch`, `config`, `build`, `toolchain-build`) refuses a host that is not Linux before anything else, a missing argument included (build/environment, "Build only on Linux hosts").
-- Scripts must be executable. The library modules under `scripts/lib/` are sourced, not executed, and are not executable; their first two lines are `# <module>: ...` and `# Usage: ...`.
-- The exit status of a command substitution must not be swallowed (shellcheck's `check-extra-masked-returns`): assign it to a variable first, then use the variable.
-- POSIX sh has no local variables. Variable names used inside a function must not clash with the caller's; when isolation is needed, use a subshell.
-- A script's own constants are named in capitals and set before it reads its arguments (`CHECKS` in `check.sh`, `FORMATTERS` in `fmt.sh`).
+- `<name>` matches the filename stem, and line 2 ends with a period.
+- Scripts validate arguments (`usage`) before running environment guards, except for the five Linux-only build entry points that fetch or compile sources (`fetch`, `patch`, `config`, `build`, `toolchain-build`), which call `require_linux` first so non-Linux hosts fail immediately even when invoked without arguments (`build/environment`, "Build only on Linux hosts").
+- Entry-point scripts under `scripts/` are executable (`0755`). Library modules under `scripts/lib/` are sourced, remain non-executable (`0644`), and open with `# <module>: ...` and `# Usage: ...`.
+- Command-substitution exit codes must never be masked (`check-extra-masked-returns`): assign command substitutions to a variable separately before passing or testing the value.
+- POSIX `sh` lacks `local`. Functions must avoid clobbering caller variables and run inside `( ... )` subshells whenever state isolation is needed.
+- Script constants use `UPPER_SNAKE_CASE` and are defined before argument parsing (such as `CHECKS` in `check.sh` and `FORMATTERS` in `fmt.sh`).
 
 ## Shell style
 
-What the scripts and modules under `scripts/` say one way:
+Conventions shared across `scripts/` and `scripts/lib/`:
 
-- **Failing and reporting.** A script fails with `die <text>` and says what it does or found with `info <text>`, both on standard error. What a check found goes as a second argument, one finding a line, which both print indented below the text: `die "defconfig dropped or changed these seed lines:" "${missing}"`.
-- **Printing a value** takes `printf '%s\n'`; `echo` prints fixed text only, since `echo` treats a value that starts with `-` or holds a backslash differently from shell to shell.
-- **A flag** that a script keeps for itself holds `0` or `1` and is tested with `-eq`; a value from outside, an argument, a variable of the environment or a setting, is compared as the string it is.
-- **An order that matters**, a list that is printed, compared or checksummed, comes from `LC_ALL=C sort`, so that every host sorts alike; the awk programs beside the modules run under `LC_ALL=C` too.
-- **A function** is introduced by a comment whose first line names it, then its arguments and what it does: `# die <text> [lines]: fail with an error`.
-- **Options** that all take a value are read in one loop that checks each has its value first, `[ "$#" -ge 2 ] || usage`, and shifts both (`upstream-bump.sh`); a flag among them shifts alone, and an option beside it checks its value in its own branch (`release-keys.sh`).
-- **A signal** ends a script that cleans up on its way out as it would end a shell: `HUP` with 129, `INT` with 130, `TERM` with 143 (`scratch_dir`).
-- **A suppression says why**, here and in every other file: a shellcheck directive, a `noqa` or a `ty: ignore` gives its reason after a second `#` on its line, or in the comment above it when the line cannot hold it. Of a run of the same directive, as on an init script's `START`, `STOP` and `USE_PROCD`, the first gives it.
-- **A wrong command line** fails with `usage`, which prints the arguments the script's own `# Usage:` line names: the header says them once.
+- **Diagnostics and failure.** Fail with `die <text> [lines]` and log progress with `info <text> [lines]`, both writing to `stderr`. Multi-line details passed as the optional second argument are printed indented beneath the summary line.
+- **Output.** Print arbitrary values with `printf '%s\n'`. Reserve `echo` for fixed string literals containing no leading `-` or backslashes.
+- **Booleans and external strings.** Internal boolean flags hold `0` or `1` and are tested with `-eq`. External inputs (CLI arguments, environment variables, configuration values) are compared as strings (`=`, `!=`, `case`).
+- **Deterministic ordering.** Any list whose order affects output, comparison, or hashing is piped through `LC_ALL=C sort`; companion `awk` scripts likewise run under `LC_ALL=C`.
+- **Function headers.** Introduce every shell function with `# <name> [args]: <summary>` directly above its definition.
+- **Option parsing.** Loops over value-taking flags verify `[ "$#" -ge 2 ] || usage` before shifting twice (`upstream-bump.sh`); mixed boolean and value flags check argument counts per branch (`release-keys.sh`).
+- **Signal cleanup.** Scripts with temporary resources (`scratch_dir`) exit with standard shell signal codes (`129` for `HUP`, `130` for `INT`, `143` for `TERM`) after cleaning up unconditionally.
+- **Lint suppressions.** Every `shellcheck disable`, `# noqa`, or `# ty: ignore` directive states its rationale after a second `#` on the same line (or in the preceding comment when line length requires). For consecutive identical directives—such as `START`, `STOP`, and `USE_PROCD` in an init script—document the rationale on the first line.
+- **Usage errors.** Invalid invocations call `usage`, which extracts and prints the `# Usage:` header line from the script itself.
 
 ## Naming
 
 - **Pipeline stages** use a single verb: `fetch`, `patch`, `config`, `build`, `test`, `check`, `fmt`.
-- **Operations on a specific object** use "object-verb": `image-audit`, `toolchain-build`, `release-sign`, `config-push`, `upstream-bump`, and the rest of `just --list`.
-- **A recipe named by its object alone** lists or checks it: `boards`, `marks`.
-- **Paired operations** have symmetric names: `mount`/`unmount` (`workdir-`), `pack`/`unpack` (`toolchain-`, `emulator-`), `check`/`fmt`.
-- **A check's name is its recipe's** where it has one: `just check marks` runs what `just marks` runs.
-- **Every script has a just recipe of the same name**, and conversely every just recipe (except `default`) has a script of the same name; `skeleton` checks this. Just recipes are grouped into `build`, `image`, `test`, `quality`, `release`, `ops`, `ci` and `workdir`.
-- **Environment variables** all use the `ORBYT_` prefix.
+- **Object operations** use `<object>-<verb>`: `image-audit`, `toolchain-build`, `release-sign`, `config-push`, `upstream-bump`.
+- **Inspection/check recipes** named after an object alone list or verify it: `boards`, `marks`.
+- **Paired operations** use symmetric verbs: `workdir-mount` / `workdir-unmount`, `toolchain-pack` / `toolchain-unpack`, `emulator-pack` / `emulator-unpack`, `check` / `fmt`.
+- **Check names match recipes** wherever a standalone recipe exists (`just check marks` runs the same check as `just marks`).
+- **1:1 script/recipe parity**: every `scripts/<name>.sh` has a matching `justfile` recipe (and every recipe except `default` invokes `scripts/<name>.sh`), enforced by `skeleton`. Recipes are grouped into `build`, `image`, `test`, `quality`, `release`, `ops`, `ci`, and `workdir`.
+- **Environment variables** always carry the `ORBYT_` prefix.
 
 ## Shell library modules
 
-The scripts' shared functions live in `scripts/lib/`, one module per domain. A script loads core by its path and the other modules it calls by name, on one `use` line after core's; a module loads what it depends on with a `use` line of its own, and `use` loads each module once.
+Shared shell functions live in `scripts/lib/`, organized by domain. Scripts source `core.sh` by relative path and load additional modules on a single `use` line; library modules declare their own dependencies with `use`, which loads each module once.
 
 | Module | Domain |
 |---|---|
-| `core` | The repository's place (`REPO_DIR`), messages (`die`, `info`, and `message`, which both print through; `usage`, which fails with the arguments the script's header names), `use` and `loaded_modules`, the host and environment guards (`require_linux`, `require_root`, `ensure_fhs`), the build tree (`workdir_tree`), a script's scratch directory (`scratch_dir`), a checksum of the standard input (`sha256`), the build's job count (`build_jobs`) |
-| `boards` | The board descriptions (`BOARDS_DIR`, `board_ids`, `board_field`, `require_board`) and the table of them the A/B hooks read |
-| `tree` | The build tree: whether there is one (`require_tree`) with its sources (`require_sources`), links into it, files written only when they change, the one path a pattern names (`sole_path`), a value its makefiles evaluate (`makefile_value`), its configuration, read as its option lines (`config_options`), its outputs and the packages it no longer builds, the logs of its failed builds, and moving its checkout |
-| `kmods` | The kernel modules a configuration selects and the built kernel has nothing of, whose packages are empty |
-| `seeds` | A configuration composed from a profile's and a board's seeds; the LAN's address and subnet, which the system seed sets |
-| `cache` | The compiler caches the tree links to: running them, their statistics and their trimming |
-| `toolchain` | A tree's toolchain: the record of what it was built with, which part of it the record no longer names, whether it is the one every board shares (`require_toolchain`), and the stages of a build that built any of it |
-| `timing` | A build's time log, and the report of where its time went |
-| `warnings` | The UB-indicative warnings (`UB_WARNINGS`): read from a build's logs, recorded, and gathered for an image |
-| `upstream` | The sources pinned in `upstream.lock` (`LOCK_FILE`), fetched and patched |
-| `manifest` | A build's manifest: the commit it was built from, its writer, its facts, settings and compiler flags, and the check and checksums of the files it lists; a directory's own checksums (`write_checksums`) |
-| `audit` | An audit's findings, a line for each as it holds or not (`audit_expect`), and its verdict (`audit_end`) |
-| `quality` | The files the code standards read (`repo_files`, `format_files`), the tools a script was asked to run (`chosen`), the tests' virtual environment (`use_tests_venv`), and what goes before the tools run (`quality_prelude`) |
-| `suites` | The system tests' suites (`tests/suites.toml`): their names and a field of one |
-| `registry` | The toolchains the container registry keeps, by their cache keys |
-| `runs` | Which changes run the build workflow, read from the workflow's own path list, and which commits a newer run supersedes |
-| `github` | The GitHub repository the scripts talk to: CI's, or the clone's own |
+| `core` | Repository root (`REPO_DIR`), logging and error helpers (`die`, `info`, `message`, `usage`), module loader (`use`, `loaded_modules`), host/FHS guards (`require_linux`, `require_root`, `ensure_fhs`), build tree lookup (`workdir_tree`), temporary directories (`scratch_dir`), `sha256`, and job parallelism (`build_jobs`) |
+| `boards` | Board catalog (`BOARDS_DIR`, `board_ids`, `board_field`, `require_board`) and board table generation for A/B upgrade hooks |
+| `tree` | OpenWrt build tree helpers (`require_tree`, `require_sources`, symlink management, write-if-changed files, `sole_path`, `makefile_value`, `config_options`, stale package cleanup, failure log extraction, checkout movement) |
+| `kmods` | Detection of selected kernel module packages that produce empty packages because their Kconfig symbols are absent from the built kernel |
+| `seeds` | Profile and board seed composition plus LAN address/subnet extraction from `config/system.seed` |
+| `cache` | Compiler cache linking, execution statistics, and post-build trimming |
+| `toolchain` | Shared toolchain provenance records, drift detection, `require_toolchain` validation, and toolchain stage detection in build logs |
+| `timing` | Build stage timing logs and top-duration bottleneck reports |
+| `warnings` | GCC UB-indicative warning flags (`UB_WARNINGS`), log extraction, per-package persistence, and `warnings.json` aggregation |
+| `upstream` | `upstream.lock` parsing (`LOCK_FILE`), deterministic shallow fetching, and git object-database patch application |
+| `manifest` | Build `manifest.json` generation, metadata recording, compiler flag capture, and `SHA256SUMS` verification (`write_checksums`) |
+| `audit` | Structured expectation assertions (`audit_expect`) and summary exit handling (`audit_end`) |
+| `quality` | Tracked file discovery (`repo_files`, `format_files`), tool filtering (`chosen`), Python test virtualenv setup (`use_tests_venv`), and FHS re-entry (`quality_prelude`) |
+| `suites` | System test suite metadata queries (`tests/suites.toml`) |
+| `registry` | GHCR attested toolchain OCI artifact pull and push helpers |
+| `runs` | Build-triggering path matching derived from `.github/workflows/build.yml` and commit superseding checks |
+| `github` | Target GitHub `owner/repo` resolution from CI environment or local git remote |
 
-- **The tree is an argument.** `workdir_tree` checks `ORBYT_WORKDIR` and prints the tree's path; a script keeps it in its own variable, `tree=$(workdir_tree)`, and every function that works on a tree takes it first and checks it. The only globals are core's and each module's constants, derived from the repository's place.
-- **A module starts from core**, and says so: `: "${REPO_DIR:?load scripts/lib/core.sh first}"` after its header, before its `use` line.
-- **An awk program of more than ten lines** is a file beside its module (`ub-warnings.awk`, `image-logs.awk`, `merge-seeds.awk`, `stale-packages.awk`, `empty-kmods.awk`), which the function runs with `awk -f` and the unit tests run directly; a shorter one stays inline.
-- **`modules`** fails on a call of a library function that the modules a file loads do not provide, and on a function that no script, module, test, workflow or recipe calls. The toolchain's cache key hashes the modules its scripts load.
+- **Pass the build tree explicitly.** Call `tree=$(workdir_tree)` in the entry script and pass `"${tree}"` as the first argument to every tree-operating helper. Globals are restricted to `REPO_DIR` and read-only module constants derived from it.
+- **Guard module sourcing.** Every library module starts with `: "${REPO_DIR:?load scripts/lib/core.sh first}"` immediately after its header comments and before `use`.
+- **Extract multi-line `awk` programs.** `awk` scripts longer than ten lines live in standalone `.awk` files alongside their module (`ub-warnings.awk`, `image-logs.awk`, `merge-seeds.awk`, `stale-packages.awk`, `empty-kmods.awk`) so functions run `awk -f` and unit tests can exercise them directly.
+- **Enforce module hygiene.** `code-check modules` rejects calls to functions from unloaded modules as well as dead library functions with no callers. `scripts/toolchain-key.sh` hashes the exact transitive modules loaded by toolchain build scripts.
 
 ## First-boot defaults
 
-A uci-defaults script runs at every slot's first boot, over a configuration an upgrade carried over too, where the image's own defaults must leave an administrator's choices alone:
+`uci-defaults` scripts run on a slot's first boot—including after a config-preserving upgrade—so image defaults must never overwrite an administrator's existing settings:
 
-- **The image's defaults** for the packages it takes from upstream are one script, `90-orbyt-defaults` (first-release-baseline D1): a function for each subject, one commit, and one marker, `/etc/orbyt-defaults`. A configuration that has the marker is left as it is; the script writes it last, and keep.d carries it through upgrades with the configuration.
-- **A default a later release brings** is a script of its own, numbered after it, with a marker of its own named after it and on the same keep.d list, so that a router an earlier release configured takes it once. A default's new value goes the same way; the first script then sets it too, for a fresh configuration.
-- **A package of Orbyt's own feed** ships its defaults itself (`80-orbyt-data`, `82-orbyt-sync`, `83-orbyt-proxy`), each setting only what its configuration lacks, with no marker.
+- **Base image defaults** for upstream packages live in `files/etc/uci-defaults/90-orbyt-defaults`: one function per subsystem, a single UCI commit, and a completion marker at `/etc/orbyt-defaults` preserved across upgrades via `keep.d`. If `/etc/orbyt-defaults` already exists, the script exits without modifying preserved configuration.
+- **Defaults introduced in later releases** use a new higher-numbered script with its own `keep.d`-preserved marker so upgraded routers apply the new default once, while `90-orbyt-defaults` also sets it for fresh installations.
+- **Orbyt feed packages** ship package-scoped defaults (`80-orbyt-data`, `82-orbyt-sync`, `83-orbyt-proxy`) that populate only missing UCI sections or options without a marker file.
 
-A default never edits another package's file in place: what a package offers no option for, a patch to that package states.
+Defaults never edit another package's installed files in place; behavior that upstream packages do not expose through UCI is modified via a formal package patch.
 
 ## Device code
 
-The code that runs on the router, in busybox's shell, in ucode and as procd's init scripts, says these things one way:
+Code running on the router—POSIX `sh` under BusyBox, `ucode` scripts and modules, and `procd` init scripts—follows uniform rules:
 
-- **A command fails one way**: a shell command with its `die`, a ucode program with its `fail(message)`, each naming the command on standard error and leaving with status 1. Busybox has one `echo`, which prints values there as well.
-- **Structured data is ucode's**: JSON, a manifest or what ubus answers is read in ucode, never with jsonfilter, jshn or the package manager's files (`forbidden-patterns`).
-- **A ucode program or module** starts with `'use strict';` after its header comment (but the metrics exporter's collectors, fragments that it runs in its own scope), names its fixed values, paths, patterns and limits, in capitals with `const` and its variables with `let`, and writes strings in single quotes and arrays with a space inside the brackets (`[ 'reboot' ]`), as LuCI's own code does. Above every function, a comment names it with its arguments and says what it does: `// fail(message): say what went wrong, and stop.`
-- **An init script** names itself and its purpose on the line after the shebang, then sets `START`, `STOP` if the service stops, and `USE_PROCD`, in that order, within its first eleven lines: rpcd's list of services reads no further, and says nothing of whether a service runs when it finds no `USE_PROCD` there. What more its header has to say, and what it sources, follows them.
-- **A package whose installed files change** moves up one `PKG_RELEASE` in the same change, so that the version on the router tells which files it holds; a LuCI package takes its version from luci.mk.
+- **Consistent error exits.** Shell commands fail via `die` and `ucode` programs fail via `fail(message)`, each printing the program name and message to `stderr` and exiting with status `1`.
+- **Structured data in `ucode`.** JSON files, manifests, UCI trees, and `ubus` payloads are handled exclusively in `ucode`—never with `jsonfilter`, `jshn`, or `/etc/opkg` (`forbidden-patterns`).
+- **Strict `ucode` style.** Every `ucode` program and module begins with `'use strict';` after its header comment (except metric collector fragments evaluated inside the exporter's scope). Constants, paths, patterns, and limits use `UPPER_SNAKE_CASE` with `const`; mutable bindings use `let`; strings use single quotes and arrays include inner spaces (`[ 'reboot' ]`) matching upstream LuCI conventions. Precede every function with `// name(args): summary.`
+- **Init-script headers.** Line 2 states `# <name>: <purpose>.`, followed within lines 1–11 by `START`, optional `STOP`, and `USE_PROCD` in that exact order. `rpcd`'s service listing scans only the first 11 lines and omits runtime status if `USE_PROCD` appears later.
+- **Package release bumps.** Any change to a feed package's installed files increments `PKG_RELEASE` by `1` in that package's `Makefile` so installed package versions reflect exact file contents (LuCI packages derive their version automatically via `luci.mk`).
 
 ## Test harness layers
 
-The test harness, `tests/orbyt_tests`, is four packages, layered from the bottom up. A module imports only from its own layer and the layers below it, type-checking imports included; `tach` checks it with `tests/tach.toml`, which declares the layers and nothing more. A report means a module in the wrong layer, and is fixed by moving code, never by an exception in `tach.toml`.
+`tests/orbyt_tests` is structured into four strict layers from bottom to top, enforced by `tach` via `tests/tach.toml` (including `TYPE_CHECKING` imports). Layering violations are resolved by moving code to the appropriate layer, never by adding `tach.toml` exceptions.
 
-| Layer | Holds | A new module goes here when it |
+| Layer | Responsibility | Placement criterion |
 |---|---|---|
-| `model` | The repository and the build's and the release's outputs as data, and the harness's own utilities: the markers, the board descriptions, the specs and their coverage, the patches, the data files' schemas (`data`, `outputs`), the release keys | starts no process of the sandbox and no emulator, and touches no router |
-| `sandbox` | The network around the board: the namespaces, the ISP, the emulated internet with its CA and servers, the Releases stand-in, the test app image | builds or runs the board's surroundings |
-| `device` | The emulator and the router under test: its disks and slots, the traps of a ubsan build, its trust in the session's CA and keys | acts on the emulator or the router |
-| `services` | The router online and what runs on it: the datapath, the VPNs, the app, the upgrade drill, the pushed configuration | needs the router online |
+| `model` | Repository files, build/release artifacts, schemas (`data`, `outputs`), OpenSpec parsing and coverage, static checks, patches, polling helpers, and release keys | Spawns no sandbox process or emulator and touches no router |
+| `sandbox` | Emulated surrounding network: Linux network namespaces, PPPoE ISP, local CA, DNS/HTTP/ACME/Cloudflare/Release stand-ins, and OCI container registry | Builds or runs host-side network peers around the router |
+| `device` | QEMU lifecycle and router interaction: SSH/serial execution, A/B slot inspection, disk hotplug, UBSan trap decoding, and trust-anchor injection | Interacts directly with QEMU or the router OS |
+| `services` | Online service workflows: datapath probes, proxy backends, VPN peers, containers, SMB, `config-push`, `orbyt-sync`, and upgrade drills | Requires the router booted and online in the sandbox |
 
-The package root exports `spec` alone, which every test imports. The tests themselves are no layer's: a test may use every layer. Code that acts on the router belongs to `device` even when the data it puts there comes from below, as `device/trust.py` puts the sandbox's CA and the release keys on the router.
+`orbyt_tests` exports only the `spec` decorator at its top level. Test modules under `tests/<domain>/` sit above the harness and may import from any layer. Operations that mutate router state belong in `device` even when consuming artifacts from lower layers (for example, `device/trust.py` installing `sandbox` CA certificates on the router).
 
-What a test needs beyond the repository, its marks say, so that a suite deselects what it cannot run rather than a test skipping itself: `build_tree` a test that reads the build tree, `test_environment` a module that needs `orbyt-test-fhs`, its tools or a namespace's root, and `emulation`, which the marker plugin sets on every test whose fixtures read a build's emulator files. `just unit-test` runs the unit tests without any of the three.
+Pytest markers declare external prerequisites so suites deselect inapplicable tests cleanly instead of skipping at runtime: `build_tree` for tests reading `$ORBYT_WORKDIR/openwrt`, `test_environment` for tests requiring `orbyt-test-fhs` or namespace privileges, and `emulation` (applied automatically by the marker plugin when fixtures consume QEMU build artifacts). `just unit-test` runs pure unit tests requiring none of the three.
 
-A test waits for a condition with `model.poll.until`, whose probe answers with content once the condition holds: an empty answer, whether `None`, `False`, zero, an empty string or an empty collection, means not yet, as in an `if`. So a probe may return a command's output, a list of matches or a status field as it is, and a wait cannot end on the empty output of a command that found nothing. A claim that something stays so for a while, a service that keeps answering or a program that waits and asks nothing, is checked throughout that while with its counterpart `model.poll.holds`, which fails on the probe's first empty answer. A bare `time.sleep` only paces: a gap between connections, a window a count is taken over.
+Condition waits use `model.poll.until`, which retries a probe until it returns a truthy value (`None`, `False`, `0`, `""`, and empty collections all mean "not yet"). Stability assertions over an interval use `model.poll.holds`, which fails immediately if the probe ever returns a falsy value. Bare `time.sleep` calls are reserved strictly for deliberate pacing or measurement windows, never for awaiting asynchronous state transitions.
 
-What every service's tests ask of the router, the router answers once, in `device`: a service's instances as procd lists them (`Router.instances`, `Router.pids`), a batch of settings applied and committed, or reverted when uci refuses a line of it (`Router.uci`), a file's mode and owner (`Router.listed`), the system log's lines of one writer (`Router.log`), every process's arguments (`device.arguments.command_lines`), and a path in its scratch directory (`device.paths.scratch`). A service's module adds what is that service's alone: its names, its template's batch (`services.config.batch`), its waits.
+Common router primitives live once on `Router` and `device` helpers: `Router.instances` and `Router.pids` (procd state), `Router.uci` (atomic UCI batch commit with rollback on error), `Router.listed` (file permissions and ownership), `Router.log` (filtered syslog lines), `device.arguments.command_lines` (process `argv` inspection), and `device.paths.scratch`. Domain helpers in `services` add only service-specific configuration templates and readiness probes.
 
-Every text I/O of the tests names its encoding, `encoding="utf-8"`, and a process's takes it in place of `text=True`: the interpreter's default is the locale's once UTF-8 mode is off. The tests' Python warns of a call that names none (`PYTHONWARNDEFAULTENCODING`, which `use_tests_venv` sets), and `tests/pytest.toml` makes that warning an error in the tests' own modules, so the test that makes the call fails.
+All Python text I/O and text subprocesses pass `encoding="utf-8"` explicitly (never bare `text=True`). `use_tests_venv` exports `PYTHONWARNDEFAULTENCODING=1` and `tests/pytest.toml` promotes `EncodingWarning` to a test failure across project modules.
 
 ## What goes in a file
 
-A file has one subject, which its name and its first line give. Its length is no measure: one that has grown is split when it holds several subjects, and stays whole when it holds one (clear-structure). A split goes the same way everywhere:
+Each file covers one cohesive subject identified by its filename and opening comment or docstring. Files are split when responsibilities diverge, not to satisfy arbitrary line-count targets:
 
-- **A module that holds several topics becomes a directory of its name**, with a module for each topic, and keeps for itself what joins them: `mdns.rs` with `mdns/`, `push/services.uc` with `push/services/`, a capability's `test_<capability>.py` as `<capability>/test_<topic>.py`.
-- **Parts that do the same work have the same names and the same order**: the proxy's backends (`honk`, `sing_box`) each render a `node`, a `group`, `dns` and a `route`; the discovery protocols (`mdns`, `wsd`) each are the loop that serves them, a `responder` and their format; a format that is read and written has `read` and `write`.
-- **What several parts need goes below them**, in a module they all load, never in one of them for the others to reach into.
+- **Multi-topic modules split into same-named directories**: `mdns.rs` alongside `mdns/`, `push/services.uc` alongside `push/services/`, and `test_<capability>.py` becoming `<capability>/test_<topic>.py`.
+- **Parallel implementations mirror filenames and structure**: `honk/` and `sing_box/` in `orbyt-proxy` both organize `node`, `group`, `dns`, and `route`; `mdns/` and `wsd/` in `orbyt-discovery` both separate wire `read`/`write`, `responder`, and event loop.
+- **Shared dependencies live below consumers**, never inside one peer module imported laterally by another.
 
-| Where | How it is split |
+| Area | Organization |
 |---|---|
-| `.github/workflows` | A workflow for each thing that starts by itself, and one for each stage they share, called with its inputs; steps that several jobs repeat are an action (`docs/ci.md`) |
-| `nix/` | A list of tools or a package to a file; `flake.nix` says which shells and packages they make |
-| `scripts/` | A script is its steps, a function each; what two scripts need is a library module; a program for the router is a directory beside its script, `<script>.d` (`config-push.d`: `receive.sh`, `push.uc` and the modules `push.*`) |
-| `tests/<domain>` | One module for a capability, or a directory of one for each topic, whose `conftest.py` holds the fixtures they share (clear-structure D4); `tests/suites.toml` puts each in a suite |
-| `feed/luci` | A view to a page, and in an app of several pages a backend's module to a page; the theme's styles, a part for each kind of widget (see LuCI apps) |
+| `.github/workflows` | One workflow per trigger plus reusable stage workflows (`host.yml`, `firmware.yml`, `system-test.yml`); shared step sequences live in `.github/actions/` ([ci.md](ci.md)) |
+| `nix/` | One toolset or package derivation per file, composed into devShells and packages by `flake.nix` |
+| `scripts/` | Sequential step functions per script; shared logic in `scripts/lib/`; companion on-device payloads in `scripts/<script>.d/` (`config-push.d/`) |
+| `tests/<domain>` | Either `test_<capability>.py` or `<capability>/test_<topic>.py` with shared capability fixtures in `<capability>/conftest.py`; assigned to CI suites in `tests/suites.toml` |
+| `feed/luci` | One view per page, one `ucode` backend module per page in multi-page apps, and modular widget stylesheets under `styles/` |
 
 ## Order and naming in a module
 
-Every script and module of the shell, every harness module and every test module reads top-down, in this order:
+Every shell script, shell library module, Python harness module, and Python test module reads top-down:
 
-1. what it is for: its header comment, or its docstring;
-2. what it depends on: its `use` line, or its imports;
-3. its constants;
-4. its functions, each helper before the first function that calls it, so that a reader meets nothing undefined; `order` fails on one that comes after its caller.
+1. module purpose (header comment or module docstring);
+2. dependencies (`use` line or `import` statements);
+3. module-level constants;
+4. functions and classes, with every helper defined before its first caller (enforced by `code-check order`).
 
-A harness module's constants cannot be written to, since its threads share them: a mapping is a `frozendict`, a set a `frozenset`, a sequence a tuple, and a function that takes one reads it as a `Mapping`. A record is a dataclass with `slots=True`, frozen unless the test fills it in as it goes.
+Because Python tests run on free-threaded CPython `3.15t` without the GIL, module-level constants in `tests/` must be immutable: `frozendict` for mappings, `frozenset` for sets, `tuple` for sequences, and `@dataclass(frozen=True, slots=True)` for data records (omitting `frozen=True` only when a test state accumulator mutates fields intentionally).
 
-Operations that come in pairs are named and placed alike: `toolchain-pack` and `toolchain-unpack`, `workdir-mount` and `workdir-unmount`, `read_json` and `write_json`, `trust_ca` and `trust_keys`. A name says what a function returns or does, in its domain's words. What a change replaces goes in the same change, without an alias for the old name.
+Paired operations share symmetric names and adjacent placement (`toolchain-pack` / `toolchain-unpack`, `workdir-mount` / `workdir-unmount`, `read_json` / `write_json`, `trust_ca` / `trust_keys`). Superseded functions and files are deleted in the same change without compatibility shims.
 
 ## Rust daemons
 
-Orbyt's own daemons are Rust, in one workspace, `crates/` (rust-daemons D1): a crate for each daemon, named after it, and `orbyt-daemon` for what they share: the flags every daemon takes and its run from the command line to the exit status (`Daemon`), the log, the signals that stop it, how a failure is reported, the waits and randomness of the loops, and base64. They follow the rust-style standard: edition 2024, the workspace's lints, no `unsafe` (`unsafe_code = "forbid"`), no `unwrap`, `expect` or `panic!` outside the tests, a `thiserror` enum for each failure that is told apart, and `lexopt` for the command line. Async code runs on compio, on io_uring where the kernel has it and epoll where not, one thread for each daemon. The workspace's minimum Rust is the quality shell's (`nix/quality-tools.nix`); the image builds with OpenWrt's, which is newer. `feed/utils/orbyt-daemons` builds every daemon into a package of its own, from the workspace with its `Cargo.lock`. `docs/supply-chain/orbyt-daemons.md` reviews every crate, and a change of `Cargo.lock` repeats its checks: `just unit-test` holds the two together. `just unit-test` runs the crates' tests on Linux, before the harness's.
+Orbyt's custom daemons live in a single Cargo workspace under `crates/`: one binary crate per daemon (`orbyt-discovery`, `orbyt-proxy`, `orbyt-terminal`) plus the shared `orbyt-daemon` library crate providing CLI lifecycle (`Daemon`), syslog/stderr logging, signal handling, error reporting, timers, randomness, and Base64 decoding.
 
-What a daemon decides is apart from what it sends: what a message says and what follows from it are functions of their own modules, with no socket and no clock (`mdns/records.rs`, a format's `read` and `write`), which the tests ask directly.
+All crates target Rust 2024 edition with `unsafe_code = "forbid"`, pedantic Clippy lints (`-D warnings`), zero `unwrap` / `expect` / `panic!` / direct indexing outside tests, typed `thiserror` error enums, `lexopt` argument parsing, and single-threaded async I/O on `compio` (`io_uring` with `epoll` fallback). `nix/quality-tools.nix` pins the workspace MSRV checked by `just check`, while OpenWrt builds target binaries from the same locked `crates/Cargo.lock` via `feed/utils/orbyt-daemons`. `docs/supply-chain/orbyt-daemons.md` audits every crate in `Cargo.lock`, and `just unit-test` verifies lockfile parity and runs all Cargo unit tests before pytest.
+
+Protocol framing and state machines (`mdns/records.rs`, `wsd/soap/`, proxy model merging and backend rendering, terminal flow-control state) are pure functions independent of sockets and wall clocks so unit tests exercise them deterministically.
 
 ## LuCI apps
 
-The image's own pages come as LuCI's own apps do (firmware/web-pages, luci-apps D1):
+Orbyt's custom web pages follow upstream LuCI package conventions (`firmware/web-pages`):
 
-- **One app for each software** a page drives, `feed/luci/luci-app-<software>`, with that software's pages alone, and depending on the software; Orbyt's own tools share one, `luci-app-orbyt`, whose pages each show where their tool is installed. A page for a new tool of Orbyt's goes in `luci-app-orbyt`; a page for a program from outside goes in an app of its own, unless the feeds already have one, as qosify's; and a tool of Orbyt's that drives programs from outside has its page in an app of its own, named after the tool: the proxy's engine, `luci-app-orbyt-proxy`, whichever backend runs the proxy.
-- **Every part named after the software**: the menu entries in `menu.d/luci-app-<software>.json`, the ACL group of the package's name in `acl.d/luci-app-<software>.json`, the rpcd backend `luci.<software>`, the views under `view/<software>/`, a module of the app's own under `<software>/`, the catalogue `po/templates/<software>.pot` and `po/zh_Hans/<software>.po`. An app of one page has the menu entry `admin/<menu>/<software>` and the view `<software>/<software>`; its backend reads `status` and acts by the verb of the command it runs.
-- **A menu entry starts with a capital**, as LuCI's own do, whoever's app it is: a page named after its software takes the name with a capital (Tailscale), and one named after a daemon or a tool may name what it does instead (QoS for qosify, Proxy for orbyt-proxy); a patch to a feed's app does it where the feed does not.
-- **No app uses another**: not its module, its backend or its grant. What they share is a library, as LuCI's own `luci-lib-*` are, `luci-lib-page` (shared-parts D1): the module `page`, whose parts a view draws with, the stylesheet `page.css`, which lays them out, and the ucode module `luci.page`, with which a backend runs commands, detaches them and answers. A part two apps would each write goes there.
-- **A page has one order** (web-redesign D5): its `summary`, the state in a sentence with the operations on the whole beside it; then each thing it drives, as `cards` or a `table`, with the operations on that thing; then its settings. An operation stands beside what it acts on, and a tool's messages are a `log`, folded until the reader opens it.
-- **A view draws with LuCI's own widgets** and markup, through `page`, and has no style of its own (web-redesign D4). Its menu entry names the library's stylesheet, `"css": "page.css"`, which holds layout alone and takes every color from the variables that LuCI's stock theme sets, so that the page is right in any theme; the terminal's names its emulator's, xterm.js's, for the terminal's cells (rust-daemons D2). A new part goes in `page.js` with its rules in `page.css`.
-- **A line's end parts nothing that is read together** (web-redesign D7): a value with its state is a `page.line()`, and names with their values are LuCI's list of them, `ui.itemlist()`, never a sentence that joins them with commas.
-- **An operation fails one way** (shared-parts D2): its answer is `{ ok: true }` or `{ error }`, the failure's name, with `output`, what the command said, where one ran. A view declares its backend's operations with `page.operations()`, which names the failures, and the button or the dialog that ran one shows them; no view reads `error` itself. A state that cannot be read says so in a field of its own.
-- **A backend holds up nobody** (failure-paths D16): rpcd serves one call at a time, so a plugin hands it its operations through `served()` of `luci.page`, which runs each call in a process of its own beside rpcd. What may take rpcd's limit, 30 seconds, is `detached()`, and the page follows it through the state it reads. A backend keeps nothing from one call to the next.
-- **A view draws without its state** (failure-paths D16): `render()` makes the panels, and `page.follow()` reads the state and draws it in them. Settings that are not UCI's come from the state, through `page.settings()`.
-- **A daemon of Orbyt's own** may serve a page of `luci-app-orbyt` itself, over a ubus object named after it, `orbyt.<daemon>`, which the app's grant names beside `luci.orbyt` (the terminal's, `orbyt.terminal`, and `:subscribe` to the objects of its terminals).
-- **The catalogue** is LuCI's scanner's (`build/i18n-scan.pl` of the luci feed, run on the app as `applications/luci-app-<software>` and on the library as `libs/luci-lib-page`), merged into the package's `.po` with `msgmerge --no-wrap -N`, its header kept. A string several apps show has the same translation in each.
-- **A backend of several pages** has a module for each, `ucode/<software>/<page>.uc`, installed as `luci.<software>.<page>`, which exports its `methods`; the rpcd plugin only merges them (`luci.orbyt`, clear-structure D6).
-- **The theme** follows the same rule under its own name, Corona: `luci-theme-corona`, its files under `luci-static/corona/` and `themes/corona/`, `menu-corona.js`, `view/corona/sysauth.js`, `luci.themes.Corona`, the catalogue `corona`, so that luci.mk names its translations `luci-i18n-corona-*` with no `LUCI_BASENAME` set by hand (luci-apps D5). Orbyt's mark and name in its header are the firmware's, not the theme's. Its stylesheet is written in parts, `styles/<part>.css`, which the package joins in the order of its `STYLES` into the one file the browser loads: a rule goes in the part of the widget it draws, and one for narrow screens or the reader's settings in `narrow.css` or `preferences.css`, which come last.
+- **One package per driven subsystem (`feed/luci/luci-app-<software>`)**: `luci-app-orbyt` groups Orbyt's native management utilities (boot slots, release updates, data disk, containers, web terminal); `luci-app-orbyt-proxy` drives the unified proxy engine across both backends; `luci-app-einat` and `luci-app-tailscale` drive their respective services.
+- **Consistent internal naming**: `menu.d/luci-app-<software>.json`, `acl.d/luci-app-<software>.json`, `rpcd` plugin `luci.<software>`, views under `view/<software>/`, translations in `po/templates/<software>.pot` and `po/zh_Hans/<software>.po`. Single-page apps register at `admin/<section>/<software>` with view `<software>/<software>`.
+- **Title-cased menu labels**: menu titles begin with a capital letter across both Orbyt and upstream feed apps (such as `Tailscale`, `QoS`, `Proxy`).
+- **Strict app isolation via `luci-lib-page`**: LuCI apps never import another app's JS module, `rpcd` object, or ACL grant. Shared UI primitives (`page.js`), layout rules (`page.css`), and `rpcd` process helpers (`luci.page` in `page.uc`) live in `luci-lib-page`.
+- **Uniform page hierarchy**: each view renders a top-level status `summary` sentence with global actions, followed by managed entities (`cards` or `table`) with per-entity actions, followed by configuration `settings`, with tool output folded inside a collapsible `log`.
+- **Theme-agnostic layout**: views declare `"css": "page.css"` in their menu entry (except `terminal`, which loads `xterm.js`'s cell stylesheet) and emit zero inline styles aside from progress-bar widths. `page.css` specifies layout only and consumes color custom properties defined by both stock Bootstrap and Corona.
+- **Structured inline items**: paired status tokens use `page.line()` and key-value lists use `ui.itemlist()`, preventing awkward mid-pair line wraps.
+- **Uniform error contract**: mutating backend methods return `{ ok: true }` or `{ error, output }`. Views declare operations through `page.operations()`, which renders localized error dialogs and command output automatically.
+- **Non-blocking `rpcd` execution**: `rpcd` processes calls serially, so plugins wrap handlers with `served()` from `luci.page` to fork per-request worker processes and use `detached()` for operations that can outlast `rpcd`'s 30-second RPC timeout. Views render their shell synchronously in `render()` and populate live data via `page.follow()`.
+- **Direct daemon `ubus` objects**: stateful streaming services such as `orbyt-terminal` expose dedicated `orbyt.<daemon>` `ubus` objects declared alongside `luci.orbyt` in the app's ACL grant.
+- **Translation catalogues**: `.pot` templates are extracted with LuCI's `build/i18n-scan.pl` and merged into `po/zh_Hans/*.po` via `msgmerge --no-wrap -N`, keeping shared terminology identical across packages.
+- **Per-page backend modules**: multi-page apps place each page's `rpcd` methods in `ucode/<software>/<page>.uc` (installed as `luci.<software>.<page>`) and merge `methods` in the top-level `rpcd` plugin.
+- **Corona theme (`luci-theme-corona`)**: assets live under `luci-static/corona/` and `themes/corona/`, paired with `menu-corona.js`, `view/corona/sysauth.js`, and translation catalogue `corona`. Modular stylesheets under `styles/<part>.css` concatenate in `Makefile` `STYLES` order into a single served CSS file, ending with `narrow.css` and `preferences.css`.

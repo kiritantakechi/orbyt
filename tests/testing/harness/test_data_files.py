@@ -102,8 +102,8 @@ class _TOMLFile:
         return f"{self.table}[0]: {field}"
 
 
-# Every data file the tests read (module-boundaries D7), a real one of
-# each.
+# Every schema-checked data file the tests read, using one real file or
+# fixture of each kind.
 DATA_FILES = frozendict(
     {
         "board description": _JSONFile(

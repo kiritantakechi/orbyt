@@ -1,16 +1,9 @@
-"""The router's VPNs and their peers (r4s-services D6, D10).
+"""WireGuard and Tailscale VPN helpers against sandbox peers.
 
-The peers are on the emulated internet.
-
-The image presets no keys: the tests write them the way the config push
-does. ``WireGuard`` gives the router's wg0 its key and wg-peer as its
-one peer, whose end is a wireguard link of the host kernel in wg-peer's
-namespace. ``Tailnet`` logs the router and ts-peer into headscale with a
-preauth key; the router advertises the LAN and itself as an exit node,
-and headscale approves both, as an administrator would. Another of the
-router's networks reaches the tailnet only as a subnet route of its own
-(``Tailnet.serving``): tailscaled keeps the networks of the exit node's
-own interfaces out of the default routes, as a guest network would.
+``WireGuard`` configures ``wg0`` on the router paired with a kernel
+WireGuard interface in the ``wg-peer`` namespace. ``Tailnet`` joins both
+the router and ``ts-peer`` to the emulated ``headscale`` control server,
+advertising and approving the LAN subnet route and exit node.
 """
 
 import json
@@ -35,24 +28,19 @@ if TYPE_CHECKING:
     from orbyt_tests.services.online import Online
 
 WG_PORT = 51820
-# The router's and wg-peer's addresses in the tunnel.
+# Tunnel IPv4 addresses for the router and wg-peer.
 WG_ADDRESSES = ("10.0.80.1", "10.0.80.2")
 HEADSCALE_URL = f"https://{HEADSCALE[0]}"
 TAILNET_USER = "orbyt"
 EXIT_ROUTES = ("0.0.0.0/0", "::/0")
 TAILSCALE_TIMEOUT = 180
 HANDSHAKE_TIMEOUT = 60
-# What succeeds once the firewall forwards what comes through wg0: fw4
-# jumps to the wg zone's chain only from a device the zone has, and wg0
-# is the zone's only once the reload for its ifup has run.
+# fw4 forward-chain jump installed once wg0's ifup firewall reload runs.
 WG_FORWARDED = "nft list chain inet fw4 forward | grep -qF 'jump forward_wg '"
 
-# A table in nft's listing of a ruleset: its name with its family, and
-# its rules.
+# Regex matching top-level nftables table blocks.
 TABLE = re.compile(r"^(table \S+ \S+) \{(.*?)^\}", re.MULTILINE | re.DOTALL)
-# The tables whose rules carry tailscaled's marks over to a connection's
-# replies (its AddConnmarkSaveRule). Nothing else on the router has a
-# table of these names, and no chain in them has one of tailscaled's.
+# Mangle tables created by tailscaled's AddConnmarkSaveRule.
 CONNMARK_TABLES = frozenset({"table ip mangle", "table ip6 mangle"})
 
 
@@ -61,14 +49,14 @@ def _wg(*args: str, key: str | None = None) -> str:
 
 
 def key_pair() -> tuple[str, str]:
-    """Return a new WireGuard private key and its public key."""
+    """Generate a ``(private_key, public_key)`` WireGuard key pair."""
     private = _wg("genkey")
     return private, _wg("pubkey", key=private)
 
 
 @dataclass(frozen=True, slots=True)
 class WireGuard:
-    """wg-peer connected to the router's wg0."""
+    """WireGuard tunnel between ``wg-peer`` and router ``wg0``."""
 
     peer: Netns
 
@@ -82,21 +70,12 @@ class WireGuard:
         router_dials: bool = False,
         router_port: int = WG_PORT,
     ) -> Generator[Self]:
-        """Key both ends and bring the tunnel up for the context.
+        """Key both peers and bring ``wg0`` up inside the block.
 
-        wg-peer routes ``routes`` through it. wg-peer dials the router,
-        as a remote device does; with ``router_dials`` the router dials
-        wg-peer, as one end of a link between sites does, from its
-        listen port, ``router_port``, and wg-peer learns where the
-        router is from the handshake.
-
-        The context starts once the router's firewall forwards what
-        comes through the tunnel.
-
-        The context's end takes wg-peer's tunnel down again, as does a
-        failure on the way, so that the session's namespace holds none
-        for the next one (test-hygiene D3). The router's end goes back
-        with its snapshot.
+        Routes ``routes`` via ``wg-peer``'s ``wg0``. By default
+        ``wg-peer`` initiates to the router; when ``router_dials`` is
+        true, the router initiates from ``router_port``. Tears down
+        ``wg-peer``'s interface on exit or setup failure.
         """
         router_private, router_public = key_pair()
         peer_private, peer_public = key_pair()
@@ -124,8 +103,6 @@ class WireGuard:
         peer.run("ip", "link", "add", "wg0", "type", "wireguard")
         tunnel = cls(peer)
         try:
-            # The dialed end listens where the other dials it; the
-            # dialing end keeps the tunnel alive.
             listen: tuple[str, ...] = ("listen-port", str(WG_PORT))
             dial: tuple[str, ...] = (
                 *("endpoint", f"{online.wan_address}:{router_port}"),
@@ -143,8 +120,6 @@ class WireGuard:
             peer.run("ip", "link", "set", "wg0", "up")
             for route in routes:
                 peer.run("ip", "route", "add", route, "dev", "wg0")
-            # Past the limit, both ends as they stand, their private
-            # keys hidden by wg.
             until(
                 tunnel.has_handshaken,
                 timeout=HANDSHAKE_TIMEOUT,
@@ -154,9 +129,8 @@ class WireGuard:
                     f"router:\n{online.router.run('wg show wg0; ifstatus wg0')}",
                 ],
             )
-            # The handshake can come before the firewall's reload for
-            # wg0's ifup, which forwards nothing from the tunnel until
-            # it has run (run 48680771492, R4S services).
+            # Wait for fw4's asynchronous ifup reload to attach wg0 to
+            # the wg zone forward chain after the handshake completes.
             until(
                 lambda: online.router.returncode(WG_FORWARDED) == 0,
                 timeout=HANDSHAKE_TIMEOUT,
@@ -168,12 +142,12 @@ class WireGuard:
             peer.run("ip", "link", "del", "wg0")
 
     def router_endpoint(self) -> str:
-        """Return the router's address:port as wg-peer last saw it."""
+        """Return the router ``address:port`` seen by ``wg-peer``."""
         (line,) = self.peer.run("wg", "show", "wg0", "endpoints").splitlines()
         return line.split()[1]
 
     def has_handshaken(self) -> bool:
-        """Return whether wg-peer has handshaken with the router."""
+        """Return whether ``wg-peer`` completed a handshake."""
         handshakes = self.peer.run("wg", "show", "wg0", "latest-handshakes").split()
         return len(handshakes) == 2 and handshakes[1] != "0"  # noqa: PLR2004 # one peer: key, time
 
@@ -207,14 +181,11 @@ def _peer_tailscale(network: Network, *args: str, timeout: float = 60) -> str:
 
 
 def clear(network: Network) -> None:
-    """Remove every node from headscale, routes withdrawn first.
+    """Withdraw approved routes and delete all nodes from ``headscale``.
 
-    The tailnet starts empty.
-
-    headscale (0.27) lets go of the routes a node serves when their
-    approval changes or the node goes offline, not when it is deleted: a
-    router deleted while it serves the LAN route would keep the next one
-    from ever serving it.
+    ``headscale`` releases advertised subnet routes only on route
+    approval updates or node disconnect rather than node deletion, so
+    routes are cleared explicitly before deleting each node.
     """
     for node in _nodes(network):
         identifier = f"--identifier={node['id']}"
@@ -223,7 +194,7 @@ def clear(network: Network) -> None:
 
 
 def _user(network: Network) -> JSONObject:
-    """Return the tailnet's user, made first if headscale has none."""
+    """Return the ``headscale`` user, creating it on first use."""
     users = cast("list[JSONObject]", _headscale(network, "users", "list") or [])
     if not any(user["name"] == TAILNET_USER for user in users):
         _headscale(network, "users", "create", TAILNET_USER)
@@ -233,10 +204,7 @@ def _user(network: Network) -> JSONObject:
 
 
 def _approve(network: Network, prefixes: Sequence[str]) -> None:
-    """Approve the router's routes: ``prefixes`` and its exit node.
-
-    The approval replaces the one before: a route left out is withdrawn.
-    """
+    """Approve ``prefixes`` and exit-node routes on the router node."""
     _headscale(
         network,
         *("nodes", "approve-routes", f"--identifier={_node(network, 'router')}"),
@@ -245,10 +213,7 @@ def _approve(network: Network, prefixes: Sequence[str]) -> None:
 
 
 def preauth_key(network: Network) -> str:
-    """Return a new reusable preauth key of the tailnet's user.
-
-    The key is valid for an hour.
-    """
+    """Create and return a 1-hour reusable ``headscale`` preauth key."""
     created = _headscale(
         network,
         "preauthkeys",
@@ -261,12 +226,7 @@ def preauth_key(network: Network) -> str:
 
 
 def tailscale_tables(ruleset: str) -> dict[str, str]:
-    """Return tailscaled's tables of an nftables ruleset, by name.
-
-    They are the ones that hold its chains, named ts-*, and the ones of
-    its connection marks, which stay once it has left the tailnet, their
-    chains empty.
-    """
+    """Return ``tailscaled`` nftables tables found in ``ruleset``."""
     return {
         name: rules
         for name, rules in TABLE.findall(ruleset)
@@ -276,7 +236,7 @@ def tailscale_tables(ruleset: str) -> dict[str, str]:
 
 
 def wait_running(router: Router) -> None:
-    """Wait until the router's tailscaled is logged in to a tailnet."""
+    """Wait until ``tailscaled`` on ``router`` reaches ``Running``."""
 
     def is_running() -> bool:
         status = router.run("tailscale status --json 2>/dev/null || true")
@@ -287,11 +247,7 @@ def wait_running(router: Router) -> None:
 
 
 def register(network: Network, url: str) -> None:
-    """Register the node that waits on a login link, as the tailnet's.
-
-    This is what an administrator who opens the link does; headscale's
-    link ends in the registration's ID.
-    """
+    """Approve an interactive ``headscale`` registration URL."""
     _headscale(
         network,
         *("auth", "register", f"--auth-id={url.rsplit('/', 1)[-1]}"),
@@ -301,7 +257,7 @@ def register(network: Network, url: str) -> None:
 
 @dataclass(frozen=True, slots=True)
 class Tailnet:
-    """The router and ts-peer logged into headscale."""
+    """Active ``headscale`` tailnet for ``router`` and ``ts-peer``."""
 
     network: Network
     router: Router
@@ -309,24 +265,20 @@ class Tailnet:
 
     @property
     def peer(self) -> Netns:
-        """ts-peer's namespace."""
+        """Return the ``ts-peer`` namespace."""
         return self.network["ts-peer"]
 
     def peer_tailscale(self, *args: str, timeout: float = 60) -> str:
-        """Run the tailscale CLI against ts-peer's tailscaled."""
+        """Invoke the ``tailscale`` CLI against ``ts-peer``'s daemon."""
         return _peer_tailscale(self.network, *args, timeout=timeout)
 
     @classmethod
     @contextmanager
     def join(cls, online: Online) -> Generator[Self]:
-        """Log the router and ts-peer into the tailnet for the context.
+        """Join ``online.router`` and ``ts-peer`` to a clean tailnet.
 
-        The router is a subnet router and exit node.
-
-        The tailnet starts empty: a node an earlier module left behind
-        goes first. The context's end logs ts-peer out and empties the
-        tailnet again, as does a failure on the way (test-hygiene D3).
-        The router's login goes back with its snapshot.
+        Clears stale ``headscale`` state before joining and logs
+        ``ts-peer`` out while clearing ``headscale`` on exit or failure.
         """
         clear(online.network)
         try:

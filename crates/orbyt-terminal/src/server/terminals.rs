@@ -1,23 +1,23 @@
-//! The open terminals, found by their ids in calls and by their objects in
-//! ubusd's messages.
+//! Dual-indexed map of active terminal sessions keyed by session ID and
+//! `ubus` object ID.
 
 use std::collections::HashMap;
 
 use crate::session::Handle;
 
-/// A terminal, as the server knows it.
+/// Active terminal entry tracked by the server.
 #[derive(Debug)]
 pub(super) struct Terminal {
-    /// The LuCI session that opened it.
+    /// Owning LuCI session ID (`ubus_rpc_session`).
     pub(super) owner: Option<String>,
     pub(super) handle: Handle,
 }
 
-/// The open terminals, by id and by object, the two kept in step.
+/// Active terminals indexed both by 128-bit hex ID (for RPC calls) and by
+/// 32-bit `ubus` object ID (for subscriber notifications).
 #[derive(Debug, Default)]
 pub(super) struct Terminals {
     by_id: HashMap<String, Terminal>,
-    /// The id of each terminal's object.
     ids: HashMap<u32, String>,
 }
 
@@ -47,16 +47,22 @@ impl Terminals {
         self.by_id.values_mut()
     }
 
-    /// Removes the terminal of `object`, once its session has ended, and
-    /// waits for the session's task to finish.
+    /// Removes the terminal registered under `object` and awaits its session task.
     pub(super) async fn forget(&mut self, object: u32) {
         if let Some(terminal) = self
             .ids
             .remove(&object)
             .and_then(|id| self.by_id.remove(&id))
         {
-            // Telling the server was the session's last act.
             _ = terminal.handle.task.await;
+        }
+    }
+
+    /// Cancels and awaits all remaining terminal session tasks on shutdown timeout.
+    pub(super) async fn cancel_all(&mut self) {
+        self.ids.clear();
+        for (_, terminal) in self.by_id.drain() {
+            _ = terminal.handle.task.cancel().await;
         }
     }
 }

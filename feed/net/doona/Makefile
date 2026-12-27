@@ -1,14 +1,13 @@
-# doona (honk-datapath D3): honk's web UI, built from source and embedded
-# into honk by its native-ui feature. It is built as doona's own release is:
-# the dependencies its lockfile pins (integrity-checked by pnpm), both editions,
-# then tools/package.sh, which adds each edition's licence notices. Both
-# editions land in DOONA_DIR, as honk's ci/fetch-doona.sh lays them out.
+# doona: honk's web UI, built from source on the host and embedded into honk via
+# its native-ui feature. Builds both the standard and lite editions with
+# lockfile integrity verification, runs tools/package.sh to attach license
+# notices, and stages them in DOONA_DIR matching honk's expected layout.
 
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=doona
 PKG_VERSION:=0.1.0-rc.10
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/Zakkaus/doona/tar.gz/refs/tags/v$(PKG_VERSION)?

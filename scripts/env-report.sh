@@ -7,17 +7,19 @@ set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
 
+[ "$#" -eq 0 ] || usage
 require_linux
 ensure_fhs test "$@"
 
 # report <name> <command...>: the first dotted version number the command prints.
-report() {
+report() (
 	name=$1
 	shift
-	version=$("$@" 2>&1 | grep -oE '[0-9]+(\.[0-9]+)+' | head -n 1)
+	output=$("$@" 2>&1 || true)
+	version=$(printf '%s\n' "${output}" | grep -oE '[0-9]+(\.[0-9]+)+' | head -n 1 || true)
 	[ -n "${version}" ] || die "cannot read the ${name} version"
 	printf '%s %s\n' "${name}" "${version}"
-}
+)
 
 for input in nixpkgs nixpkgs-unstable; do
 	rev=$(jq -er --arg i "${input}" '.nodes[$i].locked.rev' "${REPO_DIR}/flake.lock")
@@ -58,10 +60,10 @@ report headscale headscale version
 report tailscale tailscale version
 report wg wg --version
 report smbclient smbclient --version
-# The emulated ISP runs pppd in the sandbox (r4s-ebpf-datapath D11), and
-# the WireGuard peer is a wireguard link of this kernel (r4s-services D10).
-[ -r /dev/ppp ] && [ -w /dev/ppp ] ||
+# User-namespace PPPoE and WireGuard test peers require /dev/ppp and wireguard.
+if [ ! -r /dev/ppp ] || [ ! -w /dev/ppp ]; then
 	die "/dev/ppp is missing or closed to regular users: run scripts/sandbox-prepare.sh as root"
+fi
 printf '%s %s\n' /dev/ppp rw
 [ -d /sys/module/wireguard ] ||
 	die "the wireguard module is not loaded: run scripts/sandbox-prepare.sh as root"

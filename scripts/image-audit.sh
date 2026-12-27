@@ -1,13 +1,12 @@
 #!/bin/sh
 # image-audit: check a built factory image against the base system, datapath and services specs.
 # Usage: scripts/image-audit.sh <openwrt-...-factory.img.gz>
-# The datapath part is r4s-ebpf-datapath task 1.4: its packages, and an einat
-# without libbpf or libelf. The services part: their packages, and no app that
-# belongs in a container (qBittorrent, Qt, libtorrent). No image but the ubsan
-# profile's holds orbyt-ubsan-probe (toolchain-o3 D5), and that one is not for release.
-# Reads the image offline: partition 2 (slot A's root) is extracted with the tree's
-# fsck.erofs and the package database is queried with the tree's apk. CI's
-# firmware job runs it on each board's factory image, after the build.
+# Audits offline rootfs contents of a release-profile factory image: required
+# base, datapath, and service packages; absence of excluded packages, container
+# workloads (qBittorrent, Qt, libtorrent), UPX binaries, and the ubsan probe;
+# einat linked without libbpf or libelf; LuCI served via uhttpd's ucode CGI
+# entry; empty root password; and default LAN IP. Extracts MBR partition 2
+# (slot A's EROFS root) using the build tree's fsck.erofs and apk tools.
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
@@ -55,8 +54,8 @@ dd if="${disk}" of="${scratch}/root.erofs" bs=512 skip="${start}" status=none
 "${host_bin}/fsck.erofs" --extract="${root}" "${scratch}/root.erofs" >/dev/null ||
 	die "partition 2 is not a readable EROFS image"
 
-"${host_bin}/apk" --root "${root}" --no-network --no-cache list --installed 2>/dev/null |
-	sed 's/-[0-9][^ ]* .*//' >"${scratch}/packages"
+installed_list=$("${host_bin}/apk" --root "${root}" --no-network --no-cache list --installed 2>/dev/null)
+printf '%s\n' "${installed_list}" | sed 's/-[0-9][^ ]* .*//' >"${scratch}/packages"
 [ -s "${scratch}/packages" ] || die "could not read the installed package list from the image"
 
 for package in ${ABSENT}; do

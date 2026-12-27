@@ -1,114 +1,113 @@
 # firmware/web-pages Specification
 
 ## Purpose
-
-Defines the image's own pages in the web interface: one LuCI app for each software they drive, the library the apps share, one order of state, operations and settings, drawn with LuCI's widgets and the library's one stylesheet, Simplified Chinese for every string, each app's backend of fixed operations granted to a logged-in administrator alone, confirmation before what cannot be undone, and what a page says when an operation fails or its state cannot be read.
+Define the architecture, UX conventions, security model, localization, and test coverage of Orbyt's custom LuCI web pages: one dedicated LuCI app per subsystem backed by `luci-lib-page`, uniform status-actions-settings layout, theme-variable styling, complete Simplified Chinese translations, least-privilege `rpcd` ACLs, confirmation dialogs for destructive actions, and resilient reboot/error handling.
 
 ## Requirements
 
 ### Requirement: One order on every page
-Each of the image's own pages SHALL say its state first, in a sentence, with the operations on the whole beside it, then show each thing it drives with the operations on that thing, then its settings. It SHALL keep its state current while it is open, and its tools' messages folded until the reader opens them or an operation fails for a reason only they hold.
+Every custom Orbyt LuCI page SHALL present sections in one fixed top-to-bottom order: a one-sentence summary of overall state paired with global actions, per-item status cards paired with item-level actions, and finally configuration settings. Open pages SHALL poll automatically to keep state fresh and keep verbose tool output collapsed unless expanded by the user or required to explain a failed action.
 
 #### Scenario: The pages in a browser
-- **WHEN** each page is opened in a browser, in the image's theme and in the stock theme, light and dark, at a desktop's width and at a phone's
-- **THEN** it says its state, shows what it drives with the operations on each, and its settings in that order, and its state follows a change made over SSH within ten seconds
+- **WHEN** each custom page is rendered in Corona and stock Bootstrap themes across light/dark modes and desktop/mobile widths
+- **THEN** overall status, managed items with actions, and settings appear in fixed order, and external state changes made over SSH reflect in the open page within 10 seconds
 
 ### Requirement: One stylesheet in the theme's colors
-The image's own pages SHALL draw with LuCI's own widgets and markup, and one stylesheet of the apps' library, which a page's menu entry names, SHALL lay their parts out. It MUST take every color from variables that both LuCI's stock theme and the image's own set. A page MUST NOT carry a style of its own but a progress bar's width; the terminal's page names its emulator's stylesheet instead, which draws the terminal's cells alone.
+Custom pages SHALL build on standard LuCI widgets and layout classes styled through `luci-lib-page`'s single shared stylesheet declared in each page's menu entry. That stylesheet MUST source all colors via CSS custom properties defined by both Corona and LuCI's stock theme. Views MUST NOT embed custom `<style>` blocks, extra stylesheets, or inline `style` attributes beyond dynamic progress-bar widths (except the web terminal view, which loads `xterm.js`'s cell stylesheet).
 
 #### Scenario: The pages' files
-- **WHEN** the files of the image's own pages and of their library are searched for a stylesheet, a style element or a style attribute
-- **THEN** none is found but the library's one stylesheet and a progress bar's width
+- **WHEN** custom LuCI app views and `luci-lib-page` sources are scanned for stylesheets, `<style>` elements, and inline `style` attributes
+- **THEN** only `luci-lib-page`'s single stylesheet and dynamic progress-bar width attributes appear
 
 #### Scenario: The menu's links
-- **WHEN** the menu entries of the image's own pages are read
-- **THEN** each names the library's stylesheet, but the terminal's, which names its emulator's
+- **WHEN** menu JSON descriptors of all custom pages are inspected
+- **THEN** every page declares `luci-lib-page`'s stylesheet except the web terminal entry, which declares its terminal emulator stylesheet
 
 #### Scenario: Colors of both themes
-- **WHEN** the stylesheet is compared with those of the image's theme and of LuCI's stock theme, as the router serves them
-- **THEN** it names no color, and both themes set every variable it takes from outside
+- **WHEN** `luci-lib-page`'s stylesheet is checked against the stylesheets served by Corona and stock Bootstrap themes
+- **THEN** `luci-lib-page` hardcodes zero color literals and both themes define every external CSS custom property it consumes
 
 ### Requirement: Simplified Chinese
-Every string the image's own pages show SHALL have a Simplified Chinese translation in the image, in the catalogue of the package that holds the string, an app or the apps' library, shown when that is the web interface's language.
+Every user-facing string in custom LuCI views, menu descriptors, and `luci-lib-page` SHALL ship a complete Simplified Chinese (`zh-cn`) translation compiled into that owning package's `.lmo` message catalog on the image.
 
 #### Scenario: Every string translated
-- **WHEN** the strings of each app's views and menu entries, and those of the apps' library, are compared with the package's Simplified Chinese catalogue
-- **THEN** each has a translation, and the router holds each package's catalogue
+- **WHEN** translatable strings across each custom LuCI app and `luci-lib-page` are checked against their respective `zh-cn` catalogs
+- **THEN** every string has a non-empty Simplified Chinese translation installed on the router
 
 ### Requirement: Fixed operations for a logged-in administrator
-Each app's pages SHALL reach the router through the fixed operations of the app's own backend, of its own software's daemons, and the configurations of its own software alone, each granted to a logged-in administrator alone. They MUST NOT be granted a command to run or a file to write; the terminal's page alone reaches a shell, through its daemon's operations.
+Each custom LuCI app SHALL interact with the router strictly through fixed, named `ubus`/`rpcd` methods on its own backend and managed service daemons plus its own UCI package ACLs, accessible exclusively to authenticated administrators. ACL grants MUST NOT authorize arbitrary shell command execution or raw file writes; only the web terminal view accesses an interactive shell through `orbyt-terminal`'s dedicated session RPCs.
 
 #### Scenario: Without a session
-- **WHEN** each operation of each app's backend and daemons is called without a logged-in session
-- **THEN** each is refused
+- **WHEN** any `ubus` method exposed by a custom LuCI backend or Orbyt daemon is invoked without an authenticated admin session
+- **THEN** `rpcd`/`ubusd` denies the request
 
 #### Scenario: The grants
-- **WHEN** the access each app is granted is read on the router
-- **THEN** it names the operations of the app's own backend and of its software's daemons, and its software's configurations, and no command and no file to write
+- **WHEN** `/usr/share/rpcd/acl.d/` grants for custom LuCI apps are audited on the booted image
+- **THEN** each grant authorizes strictly that app's dedicated `ubus` methods and UCI configs, with zero `file` exec or raw file-write permissions
 
 ### Requirement: Asked before what cannot be undone
-An operation of the pages that reboots the router, upgrades it or erases a disk SHALL run only once the administrator confirmed it in the page. Cancelled, it MUST NOT run.
+Any web action that reboots the router, flashes an upgrade, switches A/B slots, or formats/erases a disk SHALL prompt for explicit administrator confirmation before invoking the backend operation, performing no action if cancelled.
 
 #### Scenario: Asked first
-- **WHEN** a switch of slot, an upgrade or an erase is started in a page, and cancelled
-- **THEN** the page asked for confirmation first, and nothing ran
+- **WHEN** an administrator clicks slot switch, firmware upgrade, or disk format in LuCI and cancels the confirmation dialog
+- **THEN** a confirmation modal was presented first and zero backend state changes occurred
 
 ### Requirement: A failed operation says so
-An operation started in a page that fails SHALL show in that page what failed and, where a command ran, what the command said, however it failed: the command itself, the call, or a router that no longer answers it.
+Whenever an action triggered from a custom page fails—whether due to a nonzero tool exit status, an `rpcd`/`ubus` error, or loss of router connectivity—the page SHALL display an explicit failure banner including any diagnostic output returned by the underlying tool or RPC error.
 
 #### Scenario: An operation that fails
-- **WHEN** an operation whose command is missing on the router is started in a page, and one while rpcd is stopped
-- **THEN** the page shows for each that it failed, with the command's message or the call's error
+- **WHEN** a page triggers an operation whose backing binary is missing, or triggers an operation while `rpcd` is stopped
+- **THEN** both failures render visibly in the page with the tool's error output or RPC transport error
 
 ### Requirement: A page answers while a command runs
-A command that a page's operation runs SHALL hold up nothing but that operation: the web interface SHALL answer every other call meanwhile, and calls for the same operation SHALL share one run of its command.
+Long-running backend commands triggered by a custom page SHALL execute asynchronously outside `rpcd` so `rpcd` continues serving other LuCI requests concurrently, and duplicate concurrent polls/requests for the same in-flight operation SHALL coalesce onto that single running execution.
 
 #### Scenario: A command that hangs
-- **WHEN** the command behind the slots' page hangs, two pages ask for it and another page asks for its own state
-- **THEN** the other page is answered, and the command runs once
+- **WHEN** the CLI tool backing the A/B slots page blocks indefinitely while two browser tabs query slots and a third tab queries another page
+- **THEN** the unrelated page responds without delay and only a single instance of the blocking slots command runs
 
 ### Requirement: A page whose state cannot be read
-A page SHALL be drawn before its state is known. While it has not read any state yet and a reading fails, it SHALL say that the state cannot be read, and why, and SHALL keep trying; a state read before SHALL stay on the page.
+Custom pages SHALL render their shell immediately without blocking initial layout on slow state queries. If initial state polling fails before any snapshot has loaded, the page SHALL display an explicit read-error notice with the failure reason while continuing background retries; once state has loaded, transient poll errors SHALL retain the last known state on screen.
 
 #### Scenario: A first reading that fails
-- **WHEN** a page is opened whose first readings of its state fail, and a later one succeeds
-- **THEN** the page says that its state cannot be read, and then shows the state
+- **WHEN** a custom page opens while its initial state RPCs fail, and a subsequent background retry succeeds
+- **THEN** the page first displays the state-read error banner and automatically populates the live view once the retry succeeds
 
 ### Requirement: A reboot followed
-A page that reboots the router SHALL wait for it to go down and come back, at its address or, after an upgrade without the settings, at the image's own, and SHALL then load again. The router is back once it no longer knows the page's session; an answer that fails or is late says nothing of it. An upgrade that ended, or a router that answers on for three minutes after a switch, did not reboot: the page SHALL say so, and show what its tool said.
+After starting a rebooting action, the page SHALL poll the current host (plus `10.0.0.1` after non-preserving upgrades) and reload once the router invalidates the pre-reboot LuCI session, ignoring transient errors or timeouts. If an upgrade exits without rebooting or the pre-reboot session remains valid for 3 minutes after a switch, the page SHALL report failure with tool output.
 
 #### Scenario: A reboot that does not come
-- **WHEN** an upgrade started from the page ends before the reboot
-- **THEN** the page says that the router did not reboot, and shows the upgrade's messages
+- **WHEN** a firmware upgrade started from LuCI exits with an error prior to rebooting
+- **THEN** the page reports that the router did not reboot and displays the upgrade tool's diagnostic log
 
 #### Scenario: A router busy, then back
-- **WHEN** answers fail while the router works on what will reboot it, and it then no longer knows the page's session
-- **THEN** the page goes on waiting for the reboot, and then loads again
+- **WHEN** poll requests time out or error while the router prepares to reboot, followed by an HTTP/RPC response rejecting the old session token
+- **THEN** the page continues waiting across transient errors and reloads cleanly once session invalidation confirms the fresh boot
 
 ### Requirement: One LuCI app for each software
-The image's own pages SHALL come as LuCI apps built as LuCI's own are: one package for each software they drive, `luci-app-<software>`, with that software's pages alone, one, `luci-app-orbyt`, for Orbyt's own tools, and one, `luci-app-orbyt-proxy`, for the proxy's engine, whichever backend runs the proxy. Each app SHALL hold its own menu entries, access grant, backend, views and Simplified Chinese catalogue, each named after its software, and MUST NOT use another app's module, backend or grant.
+Custom LuCI pages SHALL follow upstream packaging boundaries under `feed/luci/`: `luci-app-<software>` per third-party service, `luci-app-orbyt` for Orbyt's core system views, and `luci-app-orbyt-proxy` for the backend-agnostic proxy engine. Each package SHALL ship self-contained menu JSON, ACL grants, `rpcd` ucode backend, JS views, and `zh-cn` catalog named after its domain, and MUST NOT import or reference another app's views, backend, or ACLs.
 
 #### Scenario: The apps in the feed
-- **WHEN** the image's feed of LuCI apps is read
-- **THEN** each app is named after one software, its menu entries, access grant, backend, views and catalogue carry that name, and none of its files names another app's module, backend or grant
+- **WHEN** packages under `feed/luci/` are audited
+- **THEN** every `luci-app-*` owns consistently named menu, ACL, backend, view, and translation files for one domain and references zero modules, backends, or ACLs from sibling apps
 
 ### Requirement: One library for what the apps share
-What more than one of the image's own apps needs SHALL be in one library package, `luci-lib-page`, as LuCI's own apps share `luci-lib-*`: a module for the views and one for the rpcd backends, with no page, backend or grant of its own. Each app SHALL depend on it, and draw its pages and answer their operations with it.
+Code shared across multiple custom LuCI apps SHALL live in `luci-lib-page` (mirroring upstream `luci-lib-*` conventions), providing one frontend view helper module and one `rpcd` ucode helper module plus its own `zh-cn` catalog, with zero menu pages, `rpcd` plugins, or ACLs of its own. Every custom `luci-app-*` SHALL depend on `luci-lib-page` and use both shared modules.
 
 #### Scenario: The library in the feed
-- **WHEN** the image's feed of LuCI apps is read
-- **THEN** it holds one library with the two modules and their Simplified Chinese catalogue, and each app depends on it and uses both
+- **WHEN** `feed/luci/luci-lib-page` and sibling `luci-app-*` packages are inspected
+- **THEN** `luci-lib-page` ships strictly the frontend helper, `rpcd` ucode helper, and `zh-cn` catalog, and every custom app depends on and imports both helpers
 
 ### Requirement: A menu in one case
-Every entry of the image's web interface menu, those of its own apps and those of the apps it takes from LuCI and its feeds, SHALL start with a capital letter, as LuCI's own do: a page named after its software, such as Tailscale, takes the name with a capital, and a page named after a daemon may take the name of what it does instead, as qosify's takes QoS.
+Every LuCI navigation menu title installed in the image—across both Orbyt's custom apps and upstream LuCI packages—SHALL begin with an uppercase Latin letter (or caseless script character): brand-named pages capitalize the software name (such as `Tailscale`), while daemon-named pages use capitalized capability titles (such as `QoS` for `qosify`).
 
 #### Scenario: The menu's entries
-- **WHEN** the menu entries the image installs are read
-- **THEN** each title starts with a capital letter or a character that has no case
+- **WHEN** all installed `/usr/share/luci/menu.d/*.json` titles in the firmware image are inspected
+- **THEN** every menu title starts with an uppercase letter or caseless character
 
 ### Requirement: Every operation of the pages tested
-Every operation an app's grant names SHALL have a system test that calls it as the app's pages call it, with a logged-in administrator's session.
+Every `ubus` operation authorized in any custom LuCI app's `rpcd` ACL grant SHALL be exercised end-to-end by at least one emulator system test invoking it over HTTP/JSON-RPC with an authenticated LuCI administrator session.
 
 #### Scenario: An operation no test calls
-- **WHEN** the operations the apps' grants name are compared with the operations the tests call as a page does
-- **THEN** each granted operation is called by a test
+- **WHEN** `ubus` methods granted across custom app ACL files are cross-checked against authenticated LuCI RPC calls in the system-test suite
+- **THEN** every granted operation has direct system-test coverage

@@ -1,13 +1,10 @@
-"""The build's and the release's outputs as data (module-boundaries D7).
+"""Pydantic schemas for build, toolchain, emulation and release records.
 
-``scripts/build.sh`` writes a build's ``manifest.json``; a release
-carries it as ``<device>-manifest.json``, and a drill base carries the
-manifest of the build its image comes from. ``emu-prepare`` records what
-an emulator directory was made from (``source.json``),
-``scripts/toolchain-build.sh`` what a toolchain was built with
-(``orbyt-toolchain.json``), and ``scripts/release-assemble.sh`` what a
-release is (``release.json``). Each is read through its model here,
-strict about unknown fields and types (``orbyt_tests.model.data``).
+``scripts/build.sh`` writes ``manifest.json`` (carried in releases as
+``<device>-manifest.json``), ``emu-prepare`` writes ``source.json``,
+``scripts/toolchain-build.sh`` writes ``orbyt-toolchain.json``, and
+``scripts/release-assemble.sh`` writes ``release.json``. Each is
+validated strictly through ``orbyt_tests.model.data``.
 """
 
 import hashlib
@@ -57,11 +54,7 @@ class _Record(BaseModel):
 
 
 class Stamp(_Record):
-    """The release a manifest was signed as.
-
-    That is its channel and its sequence, which grows with every release
-    (release-chain-hardening D5).
-    """
+    """The release channel and monotonic sequence a manifest carries."""
 
     channel: Literal["stable", "candidate"]
     sequence: Annotated[int, Field(ge=1)]
@@ -82,17 +75,15 @@ class Manifest(_Record):
     cflags: Flags
     kernel_cflags: Flags
     toolchain_cflags: Flags
-    # The flags as a package's own build evaluates them: a C package's,
-    # with what OpenWrt's package.mk adds; a Rust package's release
-    # opt-level and RUSTFLAGS; a Go package's GOARM64 (package-tuning
-    # D5). A build before them, such as a drill base's, records none.
+    # Per-language flags evaluated from package builds: C flags with
+    # OpenWrt's package.mk additions, Rust release opt-level and
+    # RUSTFLAGS, and Go's GOARM64. Older drill-base manifests omit them.
     package_cflags: Flags | None = None
     rust_opt_level: str | None = None
     rustflags: Flags | None = None
     goarm64: str | None = None
-    # The version of the toolchain's fortify headers, which decides what
-    # _FORTIFY_SOURCE checks (hardening-baseline D3). A build before it
-    # records none.
+    # Version of the toolchain's fortify headers governing
+    # _FORTIFY_SOURCE checks; omitted in older drill-base manifests.
     fortify_headers: str | None = None
     upstream_lock_sha256: SHA256
     patches_sha256: SHA256
@@ -123,11 +114,10 @@ class EmulationSource(_Record):
 
 
 class ToolchainRecord(_Record):
-    """What a toolchain was built with.
+    """Toolchain build metadata: flags, libc digest and host key.
 
-    That is the flags and its C library; ``environment`` names the host
-    environment the host side was built in, by the fingerprint
-    ``ORBYT_BUILD_INPUTS`` ends with (nixpkgs-2605 D4).
+    ``environment`` records the Nix store fingerprint at the end of
+    ``ORBYT_BUILD_INPUTS``.
     """
 
     cflags: Flags

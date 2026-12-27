@@ -4,17 +4,14 @@
 # environment holds the build's packages as well (environments.nix).
 { pkgs, unstable }:
 let
-  # What no public binary cache holds, since this repository alone builds it so:
-  # CI's host stage builds it, and every job that emulates takes that build
-  # (tooling-hygiene D3, failure-paths D20).
+  # Custom derivations absent from public binary caches: built once in CI's host
+  # stage and imported into every emulation job.
   own = [
-    # the emulator
+    # System emulator (aarch64-softmmu only, with patches/qemu)
     (import ./qemu.nix { pkgs = unstable; })
-    # an ACME certificate authority (acme-certificates D8): Let's Encrypt's
-    # test server
+    # Local ACME test server (Let's Encrypt Pebble, with patches/pebble)
     (import ./pebble.nix { inherit pkgs; })
-    # the release pipeline (r4s-release-pipeline D7): the signing tools the
-    # sign job uses, the tests signing with keys of their own
+    # Release signing tools shared between the sign job and test-key runs
     (import ./sign-tools.nix { inherit pkgs; })
   ];
 in
@@ -29,50 +26,45 @@ in
     ]
     ++ (with pkgs; [
       stdenv.cc.cc.lib
-      # reads the images' EROFS, so at least as new as the tree's mkfs.erofs
-      # (1.9.4), whose packed fragments an older one cannot extract
+      # EROFS image extraction; must stay at least as new as the tree's mkfs.erofs
+      # (1.9.4+) to unpack compressed fragments
       erofs-utils
-      # the build workflow's path list, which scripts/lib/runs.sh reads for
-      # the release and cache scripts the tests run
+      # YAML/TOML reader used by scripts/lib/runs.sh in release and cache tests
       yq-go
-      # boot partition reading (debugfs) and the network sandbox
+      # Boot partition inspection (debugfs) and network namespace sandbox tools
       e2fsprogs
       iproute2
       iputils
       procps
       tcpdump
       dnsmasq
-      # LAN clients take their address over DHCP; only this applet of
-      # busybox, which would otherwise shadow coreutils in the FHS.
+      # DHCP client for emulated LAN hosts; wrap only udhcpc so busybox does not
+      # shadow coreutils inside the FHS environment
       (writeShellScriptBin "udhcpc" ''exec ${busybox}/bin/busybox udhcpc "$@"'')
-      # the ISP: PPPoE in user mode, router advertisements, prefix delegation
+      # Emulated ISP: user-mode PPPoE, IPv6 router advertisements, and DHCPv6-PD
       rp-pppoe
       ppp
       radvd
       kea
-      # the internet: a socks5 exit and bulk transfers
+      # Emulated internet: SOCKS5 upstream exit and throughput probe
       microsocks
       iperf3
-      # the services' peers (r4s-services D10): a container registry and its
-      # image tools, a tailnet's control server and a node, the WireGuard
-      # peer's tools (its tunnel is the host kernel's) and an SMB client; the
-      # registry's and headscale's test CA is the build's openssl
+      # Service test peers: OCI registry and image client, Tailscale control
+      # server and client, WireGuard userspace tools, and SMB client
       distribution
       skopeo
       headscale
       tailscale
       wireguard-tools
       samba
-      # the private configuration's tools, and a secret scanner for its history
+      # Private configuration encryption and history secret scanning
       sops
       age
       gitleaks
-      # the router's half of config-push, which the unit tests run on the host;
-      # every job's shell has it already (quality-tools.nix)
+      # Device ucode interpreter and UCI library for host-side config-push tests
       (import ./ucode.nix { inherit pkgs; })
       uci
-      # the web pages drawn in a browser (general-tests D5): Playwright, a
-      # Python dependency of the tests, drives it by its path
+      # Headless browser driven by Playwright for LuCI web tests
       chromium
     ])
     ++ import ./ssh.nix { inherit pkgs; };

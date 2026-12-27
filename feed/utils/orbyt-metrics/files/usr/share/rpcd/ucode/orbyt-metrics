@@ -1,22 +1,17 @@
-// The host's filesystems for the node exporter (r4s-services D8), which runs in
-// a procd jail that sees only its own mounts: ubus call orbyt-metrics filesystems
-// statvfs()es every mount of the host but the virtual ones and, as node_exporter
-// does, those under /dev, /proc and /sys and each container's own; the jail's
-// scratch mount too. A count a filesystem does not keep (EROFS: inodes) is left
-// out rather than reported as -1.
+// rpcd ucode plugin exposing host statvfs() metrics over ubus (`orbyt-metrics
+// filesystems`) for the mount-jailed Prometheus node exporter. Skips virtual
+// filesystems, /dev, /proc, /sys, ujail scratch mounts, and container overlay
+// mounts; omits unsupported inode counts (such as -1 on EROFS).
 'use strict';
 
 import { open, statvfs } from 'fs';
 
-// The virtual filesystems, by type, and the mount points node_exporter leaves
-// out, each container's own and the jail's scratch mount among them.
 const VIRTUAL = /^(autofs|binfmt_misc|bpf|cgroup2?|configfs|debugfs|devpts|devtmpfs|fusectl|hugetlbfs|mqueue|nsfs|proc|pstore|securityfs|sysfs|tracefs)$/;
 const IGNORED = /^\/(dev|proc|sys|tmp\/\.ujail)($|\/)|\/containers\/storage\/./;
-// statvfs()'s flag of a filesystem mounted read-only (ST_RDONLY, <sys/statvfs.h>).
+// ST_RDONLY flag from <sys/statvfs.h>.
 const ST_RDONLY = 1;
 
-// unescape(field): a field of /proc/mounts, which escapes space, tab, newline
-// and backslash as octal.
+// unescape(field): decode octal escape sequences (\040, \011, \012, \134) in /proc/mounts.
 function unescape(field) {
 	return replace(field, /\\([0-7]{3})/g, (_, octal) => chr(int(octal, 8)));
 }
@@ -30,6 +25,10 @@ return {
 
 				for (let line = mounts?.read('line'); length(line); line = mounts.read('line')) {
 					let fields = split(rtrim(line, '\n'), ' ');
+
+					if (length(fields) < 3)
+						continue;
+
 					let mountpoint = unescape(fields[1]);
 
 					if (match(fields[2], VIRTUAL) || match(mountpoint, IGNORED))

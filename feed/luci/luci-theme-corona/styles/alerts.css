@@ -1,4 +1,4 @@
-/* Alerts and labels: the tone's tint, never a colored edge (orbyt-theme D3). */
+/* Alerts and status badges: soft tinted fills paired with subtle tone borders. */
 
 .alert-message {
 	--tone: var(--info);
@@ -6,7 +6,7 @@
 
 	position: relative;
 	padding: var(--space-4) var(--space-5);
-	border: 1px solid color-mix(in srgb, var(--tone) 30%, transparent);
+	border: 1px solid color-mix(in oklab, var(--tone) 30%, transparent);
 	border-radius: var(--r);
 	background: var(--tone-soft);
 	color: var(--ink);

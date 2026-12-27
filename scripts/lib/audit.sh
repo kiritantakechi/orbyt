@@ -24,15 +24,15 @@ audit_note() {
 	printf 'note  %s\n' "$*"
 }
 
-# audit_expect <holds> <fails> <command>...: the finding <holds> when the command
-# succeeds, and <fails> when it does not; what the command prints is no finding.
+# audit_expect <holds> <fails> <command>...: record <holds> when <command>
+# succeeds, or <fails> when it fails, discarding standard output.
 audit_expect() {
-	holds=$1 fails=$2
+	audit_holds=$1 audit_fails=$2
 	shift 2
 	if "$@" >/dev/null; then
-		audit_pass "${holds}"
+		audit_pass "${audit_holds}"
 	else
-		audit_fail "${fails}"
+		audit_fail "${audit_fails}"
 	fi
 }
 

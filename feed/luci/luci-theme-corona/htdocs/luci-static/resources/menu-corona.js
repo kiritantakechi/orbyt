@@ -2,19 +2,19 @@
 'require baseclass';
 'require ui';
 
-// luci-theme-corona's menu (web-redesign D2): the mode's first level as the
-// sidebar's groups, which fold, the page's own open; a filter over their
-// entries; the third level as tabs, the page's place as a breadcrumb in the
-// header; at the sidebar's foot the modes, the light/dark switch and logout.
-// Below 1200 pixels the sidebar is a drawer.
+// luci-theme-corona navigation controller: renders first-level categories as
+// collapsible sidebar groups (keeping the active page's group open and
+// persisting user-toggled folds in localStorage), filters entries live, renders
+// third-level tabs and header breadcrumbs, and wires the appearance switcher
+// and narrow-viewport navigation drawer.
 
-// The groups the reader opened or closed, by name, kept in this browser.
+// localStorage key recording user-toggled sidebar group states.
 const FOLDS = 'luci-theme-corona-menu';
 
-// The first level's node with a place of its own, at the sidebar's foot.
+// Reserved first-level menu entry rendered in the sidebar footer rather than mainmenu.
 const LOGOUT = 'logout';
 
-// stored(): the folds kept; none where the browser keeps nothing.
+// stored(): read persisted group fold map from localStorage.
 function stored() {
 	try {
 		return JSON.parse(window.localStorage.getItem(FOLDS)) ?? {};
@@ -24,17 +24,17 @@ function stored() {
 	}
 }
 
-// store(folds): keep the folds, where the browser keeps anything.
+// store(folds): persist group fold map to localStorage when available.
 function store(folds) {
 	try {
 		window.localStorage.setItem(FOLDS, JSON.stringify(folds));
 	}
 	catch {
-		// The groups then fold for this page alone.
+		// Fall back to in-memory fold state for the current document.
 	}
 }
 
-// icon(shape): a line icon of the shell's, its shape as a path.
+// icon(shape): build a 24x24 inline stroke SVG icon for shell chrome controls.
 function icon(shape) {
 	const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
 	const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -48,7 +48,7 @@ function icon(shape) {
 	return svg;
 }
 
-// link(href, title, current): an entry of the menu.
+// link(href, title, current): render a localized navigation link.
 function link(href, title, current) {
 	return E('a', { 'href': href, 'aria-current': current ? 'page' : null }, [ _(title) ]);
 }
@@ -89,12 +89,17 @@ return baseclass.extend({
 		this.renderCrumbs(trail);
 	},
 
-	// The page's own group is open; another as the reader left it, closed at
-	// first. A first level without pages of its own is an entry by itself.
+	// Open the current page's group by default and restore persisted folds for
+	// all other groups. Leaf first-level nodes render directly as links.
 	renderMenu(mode, path) {
 		const folds = stored();
+		const menu = document.querySelector('#mainmenu');
+		const filter = document.querySelector('#menu-filter');
 
-		document.querySelector('#mainmenu').append(...ui.menu.getChildren(mode).filter((node) => node.name !== LOGOUT).map((node) => {
+		if (!menu)
+			return;
+
+		menu.append(...ui.menu.getChildren(mode).filter((node) => node.name !== LOGOUT).map((node) => {
 			const pages = ui.menu.getChildren(node);
 			const active = path[1] === node.name;
 
@@ -111,19 +116,25 @@ return baseclass.extend({
 
 			group.open = active || folds[node.name] === true;
 
-			// A click folds a group for good; the filter folds them too, for
-			// as long as it holds.
-			group.firstChild.addEventListener('click', () => store({ ...stored(), [node.name]: !group.open }));
+			// Persist user clicks only when the search filter is empty so
+			// temporary filter expansion does not overwrite saved fold preferences.
+			group.firstChild.addEventListener('click', () => {
+				if (!filter?.value.trim())
+					store({ ...stored(), [node.name]: !group.open });
+			});
 
 			return group;
 		}));
 	},
 
-	// The filter shows the entries whose title, or whose group's, holds what
-	// is typed; Enter opens the first, Escape clears it, and "/" anywhere
-	// outside a field starts it.
+	// Filter menu entries by page or group title; Enter navigates to the first
+	// visible match, Escape clears the query, and "/" focuses the search input.
 	bindFilter() {
 		const filter = document.querySelector('#menu-filter');
+
+		if (!filter)
+			return;
+
 		const groups = [ ...document.querySelectorAll('.menu-group') ];
 		const holds = (node, typed) => node.textContent.toLowerCase().includes(typed);
 		let folds = null;
@@ -148,6 +159,9 @@ return baseclass.extend({
 
 		filter.addEventListener('input', apply);
 		filter.addEventListener('keydown', (ev) => {
+			if (ev.isComposing)
+				return;
+
 			if (ev.key === 'Enter') {
 				document.querySelector('.menu-group:not([hidden]) a:not([hidden])')?.click();
 			}
@@ -158,7 +172,7 @@ return baseclass.extend({
 			}
 		});
 		document.addEventListener('keydown', (ev) => {
-			if (ev.key !== '/' || ev.ctrlKey || ev.metaKey || ev.altKey || ev.target.closest('input, textarea, select, [contenteditable]'))
+			if (ev.isComposing || ev.key !== '/' || ev.ctrlKey || ev.metaKey || ev.altKey || ev.target.closest('input, textarea, select, [contenteditable]'))
 				return;
 
 			ev.preventDefault();
@@ -167,12 +181,13 @@ return baseclass.extend({
 		});
 	},
 
-	// The modes, where there is more than one, over the light/dark switch, and
-	// logout beside it: a first-level node of LuCI's menu, so where there is
-	// none there is no button.
+	// Render top-level modes (when multiple exist) and the logout button in the sidebar footer.
 	renderFoot(modes, current) {
 		const foot = document.querySelector('#sidebar-foot');
 		const logout = ui.menu.getChildren(current).find((node) => node.name === LOGOUT);
+
+		if (!foot)
+			return;
 
 		if (modes.length > 1)
 			foot.prepend(E('div', { 'class': 'modes' }, modes.map((node) => link(L.url(node.name), node.title, node === current))));
@@ -191,7 +206,7 @@ return baseclass.extend({
 		const children = ui.menu.getChildren(tree);
 		let activeNode = null;
 
-		if (children.length === 0)
+		if (!container || children.length === 0)
 			return;
 
 		const ul = E('ul', { 'class': 'tabs' }, children.map((child) => {
@@ -214,24 +229,36 @@ return baseclass.extend({
 		}
 	},
 
-	// The levels above the page link to it, as LuCI's own first pages of a level do.
 	renderCrumbs(trail) {
-		document.querySelector('#crumbs').append(...trail.map(({ node, url }, index) => index === trail.length - 1
+		document.querySelector('#crumbs')?.append(...trail.map(({ node, url }, index) => index === trail.length - 1
 			? E('span', { 'aria-current': 'page' }, [ _(node.title) ])
 			: E('a', { 'href': L.url(url) }, [ _(node.title) ])));
 	},
 
 	openDrawer(open) {
-		document.body.classList.toggle('drawer-open', open);
-		document.querySelector('#menu-toggle').setAttribute('aria-expanded', String(open));
+		const toggle = document.querySelector('#menu-toggle');
+		const sidebar = document.querySelector('#sidebar');
+		const active = Boolean(open && window.matchMedia('(max-width: 1199px)').matches);
+		const hadFocus = !active && sidebar?.contains(document.activeElement);
+
+		document.body.classList.toggle('drawer-open', active);
+		toggle?.setAttribute('aria-expanded', String(active));
+		if (hadFocus)
+			toggle?.focus();
 	},
 
 	bindDrawer() {
-		document.querySelector('#menu-toggle').addEventListener('click', () =>
+		const narrow = window.matchMedia('(max-width: 1199px)');
+
+		document.querySelector('#menu-toggle')?.addEventListener('click', () =>
 			this.openDrawer(!document.body.classList.contains('drawer-open')));
-		document.querySelector('#scrim').addEventListener('click', () => this.openDrawer(false));
+		document.querySelector('#scrim')?.addEventListener('click', () => this.openDrawer(false));
 		document.addEventListener('keydown', (ev) => {
-			if (ev.key === 'Escape')
+			if (!ev.isComposing && ev.key === 'Escape' && document.body.classList.contains('drawer-open'))
+				this.openDrawer(false);
+		});
+		narrow.addEventListener('change', (ev) => {
+			if (!ev.matches)
 				this.openDrawer(false);
 		});
 	},
@@ -248,6 +275,7 @@ return baseclass.extend({
 			window.coronaTheme(button.dataset.choice);
 			show();
 		}));
+		window.addEventListener('storage', show);
 		show();
 	}
 });

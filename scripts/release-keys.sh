@@ -1,23 +1,21 @@
 #!/bin/sh
-# release-keys: create release keys and put them where they belong (r4s-release-pipeline D1, D2).
+# release-keys: create release keys and install their public trust anchors.
 # Usage: scripts/release-keys.sh <directory> [--upload] [--keyring <dir>]   (on the maintainer's workstation)
-# Makes the two release keys in <directory>, which must not exist yet and belongs
-# on the offline backup medium:
-#  - the apk key, EC P-256, which signs package indexes: release-apk.key and its
-#    public half release-apk.pem, trusted as etc/apk/keys/orbyt-release-<id>.pem,
-#    <id> the first 8 hex digits of the public key's SHA-256; RELEASE_APK_KEY;
-#  - the firmware key, Ed25519 in usign's format, which signs images and
-#    manifests: release-fw.key and its public half release-fw.pub, trusted as
-#    etc/usign/keys/<fingerprint>; RELEASE_FW_KEY.
-# The public halves go into orbyt-keyring (feed/utils/orbyt-keyring/files, or
-# <dir>), next to any key there already, so that a rotation trusts old and new
-# keys until the old are removed. --upload stores the private halves as the
-# release-signing environment's secrets named above, and checks that it can
-# before any key is made. The private keys are never printed and never enter
-# the repository. A run that fails before the keys are in place leaves nothing
-# behind.
-# OpenSSL alone makes them, so that the quality shell does on Linux and macOS
-# alike (release-keys-anywhere D1, D2), with POSIX tools besides.
+# Generates the two release signing keypairs inside a new <directory> intended
+# for offline backup media:
+#  - apk key (EC P-256) for package index signatures: release-apk.key and
+#    release-apk.pem, installed as etc/apk/keys/orbyt-release-<id>.pem (<id> =
+#    first 8 hex digits of the public key's DER SHA-256); secret RELEASE_APK_KEY;
+#  - firmware key (Ed25519 in usign format) for sysupgrade images and manifests:
+#    release-fw.key and release-fw.pub, installed as etc/usign/keys/<fingerprint>;
+#    secret RELEASE_FW_KEY.
+# Public halves are added alongside any existing keys in orbyt-keyring
+# (feed/utils/orbyt-keyring/files or --keyring <dir>) to support seamless key
+# rotation. With --upload, verifies administrative access to the release-signing
+# GitHub environment before generating keys and uploads the private halves there.
+# Private keys are never printed or written into the repository, and any failure
+# before completion removes all generated files. Uses OpenSSL and POSIX tools so
+# key generation works identically on Linux and macOS.
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
@@ -117,9 +115,9 @@ trusted=
 # (trusted).
 finish() {
 	[ "${complete}" -eq 0 ] || return 0
-	rm -rf "${directory}"
+	rm -rf -- "${directory}"
 	for anchor in ${trusted}; do
-		rm -f "${keyring}/${anchor}"
+		rm -f -- "${keyring}/${anchor}"
 	done
 }
 trap finish EXIT

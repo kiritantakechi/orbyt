@@ -1,8 +1,6 @@
-# The host stage of a run, what every board's jobs after it share
-# (clear-structure D1): the boards and the test suites it runs over, the tests'
-# emulator, and the tools and every toolchain, board-neutral: the cross
-# toolchain, Rust's and Go's (build-acceleration D2). build.yml and
-# ubsan.yml call it.
+# Shared host stage for CI runs: enumerates target boards and test suites, packs
+# the custom emulator bundle, and restores or builds the board-neutral host tools
+# and cross/Rust/Go toolchains. Called by build.yml and ubsan.yml.
 name: host
 
 on:
@@ -55,11 +53,9 @@ jobs:
           suites=$(nix develop .#quality -c just suites)
           printf '%s\n' "boards=$boards" "suites=$suites" >> "$GITHUB_OUTPUT"
 
-  # The patched QEMU and Pebble and the tests' signing tools, which no binary
-  # cache holds: built here when their inputs changed, and handed to every job
-  # that emulates, which then builds none of them (tooling-hygiene D3). The
-  # cache carries them from run to run; the run's own jobs, which start hours
-  # later, take them from its artifact, which nothing evicts.
+  # Build the custom emulator bundle (patched QEMU, patched Pebble, and release
+  # signing tools) on cache miss and upload it as a run artifact so downstream
+  # emulation jobs remain immune to mid-run cache eviction.
   emulator:
     name: emulator
     runs-on: ubuntu-26.04
@@ -99,11 +95,11 @@ jobs:
           name: emulator
           path: ${{ runner.temp }}/emulator
           if-no-files-found: error
-          # Nix's archives are compressed already.
+          # Nix NAR archives are already compressed.
           compression-level: 0
 
-  # Cached by the inputs that affect it, and kept in the registry by main's
-  # runs (toolchain-registry D1): built only when neither holds it.
+  # Restore the toolchain archive from the Actions cache or container registry,
+  # rebuilding it only when absent from both.
   toolchain:
     name: toolchain
     runs-on: ubuntu-26.04
@@ -152,14 +148,14 @@ jobs:
       - name: Build tools and toolchains
         if: steps.caches.outcome == 'success'
         env:
-          # The stage's own cache: it keeps what this build used.
+          # Trim unused entries from the host stage's dedicated compiler cache.
           ORBYT_COMPILER_CACHE_TRIM: 1
         run: |
           nix develop .#build -c just toolchain-build "$ORBYT_PROFILE"
           nix develop .#build -c just toolchain-pack "$ORBYT_WORKDIR/toolchain-cache.tar.zst"
 
-      # Built or from the registry, for this run's firmware jobs, which
-      # restore it or fail: saved whatever room the quota leaves.
+      # Always save to the Actions cache when missing so downstream firmware
+      # jobs in this run can restore it directly.
       - name: Save toolchain
         if: steps.toolchain.outputs.cached != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -167,8 +163,8 @@ jobs:
           key: ${{ steps.key.outputs.key }}
           path: ${{ env.ORBYT_WORKDIR }}/toolchain-cache.tar.zst
 
-      # On main, a toolchain the registry lacks, built here or restored from
-      # the cache, goes to the job that publishes it (toolchain-registry D1).
+      # On pushes to main, forward any toolchain missing from the container
+      # registry to toolchain-publish for provenance attestation and push.
       - name: Registry holds the toolchain
         id: held
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.toolchain.outputs.published != 'true'

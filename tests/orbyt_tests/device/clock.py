@@ -1,7 +1,8 @@
-"""The router's clock, set to the runner's (snapshot-return D2).
+"""Router wall-clock synchronization against the test runner.
 
-The emulated internet has no time server, so the harness sets the
-router's clock itself, after each boot and each return to the snapshot.
+Because the sandbox internet provides no NTP server, the harness steps
+the router's system clock after every boot and every VM snapshot
+restore so X.509 and release timestamps validate against current time.
 """
 
 import time
@@ -11,29 +12,22 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from orbyt_tests.device.router import Router
 
-# How far the router's clock may be off the runner's at a return to the
-# snapshot (testing/emulation "The router back at its snapshot").
+# Maximum allowed wall-clock skew in seconds after restoring a snapshot.
 CLOCK_SKEW = 2.0
-# A reading of the router's clock counts as precise once its round trip
-# is this short, and is taken this often at most. date -s sets whole
-# seconds, half of one off at most once rounded, and the emulated clock
-# runs over a percent slow, a few tenths more by the time it is checked:
-# a second (snapshot-return D2).
+# Maximum SSH round-trip accepted immediately, sample count, and 1 s
+# resolution allowance for BusyBox `date -s` integer seconds plus TCG
+# timer drift.
 CLOCK_ROUND_TRIP = 1.0
 CLOCK_READINGS = 5
 CLOCK_RESOLUTION = 1.0
-# The router's clock to the nanosecond: the image's BusyBox date prints
-# whole seconds only (no FEATURE_DATE_NANO), ucode's clock() gives the
-# nanoseconds.
+# Read nanosecond wall-clock time via ucode because BusyBox `date`
+# prints whole seconds only.
 READ_CLOCK = "ucode -e 'printf(\"%d.%09d\", ...clock())'"
 
 
 @dataclass(frozen=True, slots=True)
 class ClockReading:
-    """The runner's clock minus the router's, plus its round trip.
-
-    The round trip is that of the reading that measured the offset.
-    """
+    """Measured clock offset (runner minus router) and round-trip."""
 
     offset: float
     round_trip: float
@@ -47,13 +41,10 @@ def _reading(router: Router) -> ClockReading:
 
 
 def read_clock(router: Router) -> ClockReading:
-    """Read how far the router's clock is behind the runner's.
+    """Measure how far the router's wall clock lags behind the runner.
 
-    The router read its clock somewhere within the reading's round
-    trip, so the offset is as precise as half of it. Of a few
-    readings the first quick one counts, else the quickest, as NTP
-    prefers its quickest exchanges; the first also makes a
-    connection that may take a while.
+    Samples up to ``CLOCK_READINGS`` times, returning the first sample
+    within ``CLOCK_ROUND_TRIP`` or otherwise the lowest-RTT sample.
     """
     best = _reading(router)
     for _ in range(CLOCK_READINGS - 1):
@@ -64,18 +55,11 @@ def read_clock(router: Router) -> ClockReading:
 
 
 def set_clock(router: Router) -> None:
-    """Set the router's clock to the runner's.
+    """Step the router's system clock to match the runner's wall clock.
 
-    NTP does the same on a router in service.
-
-    The emulated internet has no time server: a router boots with
-    the time of its newest file in /etc, and a restored snapshot
-    rewinds the clock to when it was taken. What is signed now (a
-    release's certificate) is valid from now on. The clock is
-    stepped by the offset a reading measured, relative to the
-    router's own, so how long the command takes to arrive does not
-    count, and a second reading checks it to the precision the two
-    readings allow (snapshot-return D2).
+    Applies the measured relative offset against the router's own clock
+    so command delivery latency does not skew the target timestamp, then
+    verifies the result with a second reading.
     """
     measured = read_clock(router)
     step = (

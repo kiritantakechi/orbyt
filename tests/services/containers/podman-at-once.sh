@@ -1,6 +1,5 @@
 #!/bin/sh
-# The containers module's podman commands at the same time, run on the router
-# (test_pods.py; device-robustness D4, container-storage-probes D3).
+# Concurrent podman invocations executed on the router (test_pods.py).
 # Usage: podman-at-once.sh round|clean <scratch> <root> <run root> <at once> <in a row>
 #
 # "round" starts <at once> commands at once, each running <in a row> of them in

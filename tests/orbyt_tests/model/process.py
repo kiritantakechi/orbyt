@@ -1,9 +1,7 @@
-"""Commands of the test environment, run with their output kept.
+"""Subprocess execution helpers that attach captured output on failure.
 
-A command that fails carries what it said, its standard output and its
-standard error, as notes of its error, so that a test expecting a
-failure names it by that output, and a report shows it
-(test-hygiene D1).
+Failed commands attach non-empty standard output and standard error as
+exception notes so failure reports always carry diagnostic output.
 """
 
 import subprocess

@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=orbyt-sync
 PKG_VERSION:=1
-PKG_RELEASE:=13
+PKG_RELEASE:=14
 
 PKG_MAINTAINER:=Takechi Kiritan <kiritantakechi@gmail.com>
 PKG_LICENSE:=GPL-2.0-only
@@ -18,11 +18,11 @@ define Package/orbyt-sync
 endef
 
 define Package/orbyt-sync/description
-  The device side of r4s-release-pipeline (D4): orbyt-sync fetches the newest
-  release into /mnt/data/repo, with the router's own traffic, which the proxy
-  routes by its rules, and activates it only once its signed manifest, its files
-  and its package indexes verify. apk installs from that repository; orbyt-update
-  upgrades to its image.
+  On-device release synchronization and upgrades: `orbyt-sync` downloads the
+  newest release for the router's board into /mnt/data/repo and activates it
+  atomically after verifying its signed manifest, upgrade image checksum, and
+  signed apk package indexes. `apk` installs packages from the active release,
+  and `orbyt-update` flashes its upgrade image onto the inactive slot.
 endef
 
 define Package/orbyt-sync/conffiles

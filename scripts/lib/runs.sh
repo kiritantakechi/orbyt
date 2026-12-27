@@ -1,5 +1,5 @@
-# runs: which changes run the build workflow (release-freshness D1), and which
-# commits a newer run supersedes (D2).
+# runs: evaluate build.yml path filters and check whether newer branch commits
+# supersede a workflow run.
 # Usage: use runs   (POSIX sh; sourced)
 # shellcheck shell=sh
 : "${REPO_DIR:?load scripts/lib/core.sh first}"
@@ -10,14 +10,13 @@ build_paths() (
 	yq -r '.on.push.paths[]' "${REPO_DIR}/.github/workflows/build.yml"
 )
 
-# build_reads <path>: whether a change to the repository's file <path> runs the
-# build workflow: the last of build_paths that matches it decides, one with a
-# leading ! keeping the build from running, as GitHub reads the list. Of the
-# pattern syntax it reads the forms build_paths uses: ** alone, <dir>/**,
-# **/<name>, whose name is matched against the path's end, and a plain path.
-# Another form says so and counts as read, so that no file goes unbuilt for it.
+# build_reads <path>: return 0 if modifying <path> triggers build.yml, 1
+# otherwise. Evaluates build_paths in order where the last matching pattern
+# wins and a leading ! negates. Supports **, <dir>/**, **/<name>, and literal
+# paths; unrecognized wildcard forms warn and return 0 conservatively.
 build_reads() (
-	build_paths | {
+	paths=$(build_paths) || exit 1
+	printf '%s\n' "${paths}" | {
 		reads=0
 		while IFS= read -r pattern; do
 			verdict=1
@@ -58,17 +57,16 @@ build_reads() (
 	}
 )
 
-# superseding_head <repository> <commit> <branch>: print the head of <branch> of
-# the GitHub repository when it supersedes a run of <commit>, nothing when
-# <commit> is current: the head itself, or one the head descends from by changes
-# to files the build workflow does not run for alone, as the compare API lists
-# them, each renamed file's former name too (release-freshness D2). GitHub lists
-# 300 files at most, so a comparison of that many may hide more and supersedes.
-# Dies when GitHub does not answer.
+# superseding_head <repository> <commit> <branch>: print the head of <branch>
+# when it supersedes a run of <commit>, or nothing when <commit> remains current
+# (either at HEAD or behind HEAD solely by files ignored by build.yml, checking
+# both current and previous filenames on renames). Comparisons reaching GitHub's
+# 300-file cap conservatively count as superseding.
 superseding_head() (
 	head=$(gh api "repos/$1/git/ref/heads/$3" --jq .object.sha) ||
 		die "cannot read the head of $3"
 	[ "${head}" != "$2" ] || exit 0
+	build_paths >/dev/null || die "cannot read build.yml paths"
 	compared=$(gh api "repos/$1/compare/$2...${head}" \
 		--jq '.status, (.files | length), (.files[] | .filename, (.previous_filename // empty))') ||
 		die "cannot compare $2 with the head of $3, ${head}"

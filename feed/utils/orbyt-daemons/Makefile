@@ -1,23 +1,22 @@
-# orbyt-daemons (rust-daemons D1): Orbyt's daemons and commands in Rust, built
-# from this repository's crates/ workspace in one cargo run each, into one
-# target directory: orbyt-terminal, the shells of LuCI's terminal page (D2,
-# D3), orbyt-discovery, which announces the file share to Windows and Apple
-# devices (D4, D5), and orbyt-proxy, the proxy's model and subscriptions, which
-# it renders into the configuration of the backend it selects (proxy-engine D1,
-# sing-box-backend D2). The terminal page draws with xterm.js, from npm, which
-# orbyt-terminal installs under LuCI's resources.
+# orbyt-daemons: Orbyt's Rust daemons and CLI engines built from crates/ into a
+# shared Cargo target directory:
+#   - orbyt-terminal: PTY session multiplexer over ubus for LuCI's terminal page
+#     (bundling xterm.js static assets);
+#   - orbyt-discovery: WS-Discovery and mDNS/DNS-SD SMB share announcer;
+#   - orbyt-proxy: unified proxy model and subscription manager rendering
+#     sing-box or honk configurations.
 
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=orbyt-daemons
 PKG_VERSION:=0.1.0
-PKG_RELEASE:=16
+PKG_RELEASE:=17
 
 PKG_MAINTAINER:=Takechi Kiritan <kiritantakechi@gmail.com>
 PKG_LICENSE:=GPL-3.0-only GPL-2.0-only MIT
 
 PKG_BUILD_PARALLEL:=1
-# The workspace, which a change of rebuilds the daemons.
+# Rebuild when any workspace crate or cargo.mk changes.
 CRATES:=$(CURDIR)/../../../crates
 PKG_FILE_DEPENDS:=$(CRATES) $(CURDIR)/../../devel/cargo.mk
 
@@ -96,8 +95,7 @@ define Package/orbyt-proxy/conffiles
 /etc/config/orbyt-proxy
 endef
 
-# The workspace without a local build's target directory, and the files of
-# xterm.js the page loads, with its licence.
+# Stage the workspace without any local target directory, alongside xterm.js.
 define Build/Prepare
 	$(TAR) -C $(CRATES) --exclude=./target -cf - . | $(TAR) -C $(PKG_BUILD_DIR) -xf -
 	mkdir -p $(PKG_BUILD_DIR)/xterm $(PKG_BUILD_DIR)/xterm-fit
@@ -113,8 +111,8 @@ define Build/Compile
 	$(call Build/Compile/Cargo,orbyt-proxy)
 endef
 
-# xterm.js's ES modules as .js: uhttpd serves .mjs with no type, and a browser
-# runs a module only with a script's.
+# Install xterm.js ES modules with .js extensions so uhttpd serves them with a
+# JavaScript MIME type required by browser module loaders.
 XTERM_DIR:=/www/luci-static/resources/xterm
 
 define Package/orbyt-terminal/install
@@ -132,8 +130,8 @@ define Package/orbyt-discovery/install
 	$(CP) ./files/orbyt-discovery/* $(1)/
 endef
 
-# The firmware's model (proxy-chains D6), and the directory of the one that
-# takes its place, root's alone: its subscriptions and nodes are secrets.
+# Ship default model templates in /usr/share/orbyt-proxy and create a 0700
+# root-only /etc/orbyt-proxy directory for pushed subscriptions and nodes.
 define Package/orbyt-proxy/install
 	$(INSTALL_DIR) $(1)/usr/bin $(1)/etc/config $(1)/etc/orbyt-proxy $(1)/etc/uci-defaults \
 		$(1)/lib/functions $(1)/lib/upgrade/keep.d $(1)/usr/share/orbyt-proxy

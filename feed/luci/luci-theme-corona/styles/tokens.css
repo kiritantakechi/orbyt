@@ -1,33 +1,31 @@
 /*
- * luci-theme-corona (orbyt-theme D1 to D5, web-redesign D1 to D3): a sidebar of
- * LuCI's menu under the lockup, a header with the page's place and LuCI's
- * indicators, and the page's sections as flat cards, a step lighter than the
- * ground they lie on, in light as in dark; emerald as the one action color. Dark
- * mode is LuCI's own :root[data-darkmode="true"]. System fonts only: nothing
- * loads from outside the router.
+ * luci-theme-corona: design tokens and light/dark color palettes.
+ * Layout pairs a collapsible sidebar beneath the brand lockup with a sticky
+ * breadcrumb header and flat surface cards elevated above the canvas in both
+ * light and dark schemes, using emerald as the primary accent. Dark mode tracks
+ * LuCI's :root[data-darkmode="true"] attribute. Uses system font stacks alone
+ * with zero external network requests.
  *
- * The rules that make LuCI's widgets work (dropdowns, tooltips, the modal, tab
- * panes, the file browser, tables stacked on phones) follow LuCI's bootstrap
- * theme, restyled here. !important stands where bootstrap's own rules have it,
- * and against a style LuCI writes inline (a zone's color, the realtime graphs,
- * a view's state colors); nowhere else but for reduced motion.
- * Licensed under the Apache License 2.0, as LuCI.
+ * Widget rules preserve LuCI's stock bootstrap behavioral contracts (dropdowns,
+ * tooltips, modals, tab panes, file browser, and narrow-viewport stacked
+ * tables). !important is reserved for matching bootstrap's structural overrides,
+ * neutralizing inline colors emitted by LuCI views, and enforcing reduced motion.
+ * Licensed under the Apache License 2.0.
  */
 
-/* The values are TouhouAsia's semantic layer (orbyt-theme D1): the ground, the
- * cards' (web-redesign D1), the ground of the sidebar, of fields and of tiles in a
- * card, a neutral tint, three inks, the accent, hairlines and the three tones. */
+/* Semantic palette tokens: canvas and card surfaces, sidebar/input/well fills,
+ * four text and icon hierarchy steps, emerald accent, hairlines, and status tones. */
 :root {
 	--canvas: #f5f8f7;
 	--surface: #ffffff;
 	--raised: #ffffff;
 	--sunken: #f1f5f9;
-	/* What a card holds apart: code, a tile, a chart. */
+	/* Inset surface inside a card for code blocks, tiles, and charts. */
 	--well: #f8fafc;
 	--ink: #0f172a;
 	--muted: #334155;
-	--faint: #64748b;
-	/* A device that is down, a port without link, a signal gone. */
+	--faint: #526071;
+	/* Inactive device, unlinked port, or absent wireless signal. */
 	--off: #94a3b8;
 	--line: #e2e8f0;
 	--line-strong: #64748b;
@@ -35,7 +33,7 @@
 	--rule: #059669;
 	--focus: #047857;
 	--focus-gap: var(--surface);
-	/* The focus ring: a gap in the ground's color, then the focus color. */
+	/* Two-layer focus ring: inner background gap surrounded by the focus stroke. */
 	--focus-ring: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--focus);
 	--selection: #a7f3d0;
 	--link-hover: #065f46;
@@ -51,10 +49,9 @@
 	--crit-ink: #ffffff;
 	--info: #1d4ed8;
 	--info-soft: #eff6ff;
-	/* The ink on a zone's own color, LuCI's light pastels, in either mode. */
+	/* High-contrast text over LuCI's pastel firewall zone fills in both schemes. */
 	--on-zone: #0f172a;
-	/* Series of LuCI's graphs (orbyt-theme D10): blue, orange, aqua, validated as a
-	 * set against each mode's surface. Red stays the color of errors. */
+	/* Realtime graph series colors: blue, orange, and teal, keeping red for errors. */
 	--chart-1: #2a78d6;
 	--chart-2: #eb6834;
 	--chart-3: #1baf7a;
@@ -62,8 +59,7 @@
 	--font-ui: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
 		"Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", Inter, sans-serif;
 	--font-code: ui-monospace, "SF Mono", Menlo, Consolas, "Monaspace Neon Var", monospace;
-	/* TouhouAsia's spacing scale. A component's own metrics, as its gaps of 6 and
-	 * 10 px, stay with the component, as in TouhouAsia's. */
+	/* Spacing scale; fine component-internal gaps stay local to their component rules. */
 	--space-1: 4px;
 	--space-2: 8px;
 	--space-3: 12px;
@@ -74,8 +70,7 @@
 	--space-10: 40px;
 	--space-12: 48px;
 	--space-16: 64px;
-	/* Rectangles take 8 px, the cards that hold them 12; inline code 4 px; buttons,
-	 * tags and rules are pills. */
+	/* Corner radii: 12 px cards, 8 px controls, 4 px inline code, pill buttons/tags. */
 	--r-sm: 4px;
 	--r: 8px;
 	--r-card: 12px;
@@ -84,17 +79,16 @@
 	--sidebar: 248px;
 	--page: 1200px;
 	--gutter: var(--space-8);
-	/* A field and a button; the small ones of a table. A finger gets 40 px
-	 * (narrow.css). */
+	/* Control heights on desktop; narrow.css enlarges targets for touch viewports. */
 	--field-height: 36px;
 	--button-small: 30px;
-	/* Motion is color, background, border and ring only (orbyt-theme D1). */
+	/* Color, border, background, and focus-ring transitions. */
 	--ease: cubic-bezier(.22, .61, .36, 1);
 	--slide: 220ms;
 	--motion: color 140ms var(--ease), background-color 140ms var(--ease),
 		border-color 140ms var(--ease), box-shadow 140ms var(--ease);
 
-	/* bootstrap's names, which LuCI applications' own styles use. */
+	/* Stock bootstrap custom properties consumed by LuCI application stylesheets. */
 	--background-color-high: var(--surface);
 	--background-color-medium: var(--well);
 	--background-color-low: var(--sunken);
@@ -123,11 +117,12 @@
 	--warn-color-medium: var(--warn);
 	--warn-color-low: var(--warn);
 	--on-warn-color: var(--ink);
-	/* For LuCI applications' own styles only: the theme never fades a state. */
+	/* Exposed for upstream LuCI app stylesheets; Corona styles disabled states directly. */
 	--disabled-opacity: .55;
 	--font-sans: var(--font-ui);
 	--font-mono: var(--font-code);
 
+	accent-color: var(--accent);
 	color-scheme: light;
 }
 
@@ -142,6 +137,7 @@
 	--faint: #94a3b8;
 	--off: #64748b;
 	--line: rgb(241 245 249 / .12);
+	--line-strong: #7c8ea6;
 	--outline: rgb(241 245 249 / .26);
 	--rule: #10b981;
 	--focus: #64ffda;

@@ -1,47 +1,46 @@
 # firmware/ab-slots Specification
 
 ## Purpose
-
-Defines what each slot keeps of its own and what an upgrade brings into the new one, a fresh overlay with the preserved configuration or the factory defaults, and how an administrator sees the slots and switches between them, with a command or in the web interface.
+Define per-slot overlay isolation, configuration migration across A/B upgrades, and administrative slot inspection and manual slot switching from both the CLI and the LuCI web interface.
 
 ## Requirements
 
 ### Requirement: New slot starts with a fresh overlay
-After the new system is written, the inactive slot's existing overlay SHALL be discarded, and on its first boot the new system SHALL create a fresh overlay that contains only the migrated config.
+Writing a firmware upgrade to the inactive slot SHALL discard any preexisting writable overlay in that slot so its first boot initializes a clean overlay containing solely migrated configuration (or factory defaults).
 
 #### Scenario: Leftover file in the old overlay
-- **WHEN** slot B's existing overlay contains a user file, and an upgrade then runs and boots into slot B
-- **THEN** the file does not exist in the new system
+- **WHEN** slot B's previous overlay holds an extra user file and an upgrade writes and boots into slot B
+- **THEN** that leftover file is absent from the newly booted slot B filesystem
 
 ### Requirement: Config migration
-When config is preserved (the default), the current system's config backup SHALL be placed where the new slot can read it on first boot, and restored on that first boot; it SHALL stay there until its copy is on the new slot's disk. When the user chooses not to preserve config, the new slot SHALL boot with the factory default config. The image's defaults SHALL NOT undo what a preserved configuration changed of them, a service turned off included.
+During a config-preserving upgrade (the default), the active slot's sysupgrade configuration archive SHALL be staged into the target slot so it restores automatically on first boot and remains staged until committed to the new slot's persistent overlay. When configuration preservation is disabled, the target slot SHALL initialize with factory defaults. Image `uci-defaults` scripts MUST NOT overwrite preserved user settings, including services explicitly disabled by the user.
 
 #### Scenario: Config-preserving upgrade
-- **WHEN** an upgrade runs the default way, with a service of the image turned off, and boots into the new slot
-- **THEN** the new system's config matches the config from before the upgrade, and the service is still off
+- **WHEN** a default config-preserving upgrade runs while a built-in service is disabled and reboots into the updated slot
+- **THEN** the updated slot restores the pre-upgrade configuration and keeps that service disabled
 
 #### Scenario: Upgrade without preserving config
-- **WHEN** an upgrade runs with config preservation turned off
-- **THEN** the new slot boots with the factory default config
+- **WHEN** an upgrade runs with configuration preservation disabled
+- **THEN** the newly booted slot starts with clean factory-default settings
 
 ### Requirement: Manual slot switch
-An administrator SHALL be able to switch to the other slot manually, for example to go back to the previous version. After the switch, that slot boots in the trial boot state.
+Administrators SHALL have a CLI command to switch the active boot target to the alternate slot (for example, to revert manually to the prior firmware release), booting that alternate slot in trial mode (`upgrade_available=1`).
 
 #### Scenario: Manually roll back to the previous version
-- **WHEN** an administrator runs the switch command on slot B
-- **THEN** the device reboots into slot A in the trial boot state, and the slot is confirmed after it passes the health check
+- **WHEN** an administrator invokes the manual slot-switch command while running on slot B
+- **THEN** the router reboots into slot A in trial mode and confirms slot A once post-boot health checks pass
 
 ### Requirement: The slots in the web interface
-The web interface SHALL show the slots as the slot status command does: the current slot, whether it is confirmed or on trial, and the most recent health check with its failed checks. It SHALL offer the manual switch, which then behaves as the switch command does, while it can read the U-Boot environment, and the health check's time limits and the trial's deadline as settings.
+The LuCI slots view SHALL display the same state reported by the CLI slot-status command—active slot, confirmed versus trial state, and latest health-check outcome including any failed checks—alongside editable health-check timeouts and trial-boot deadline settings. Whenever the U-Boot environment is readable, the page SHALL expose a manual slot-switch action matching the CLI switch command.
 
 #### Scenario: The slots' page
-- **WHEN** a logged-in administrator opens the slots' page
-- **THEN** it shows what the slot status command shows
+- **WHEN** an authenticated administrator opens the LuCI A/B slots page
+- **THEN** it displays the exact slot state, confirmation status, and health-check summary reported by the CLI status command
 
 #### Scenario: Switch from the page
-- **WHEN** the administrator switches slot from the page and confirms it
-- **THEN** the device reboots into the other slot in the trial boot state
+- **WHEN** an administrator triggers and confirms a manual slot switch from the LuCI slots page
+- **THEN** the router reboots into the alternate slot in trial mode
 
 #### Scenario: No switch without the environment
-- **WHEN** a switch of slot is asked for, from the page or with the switch command, while the U-Boot environment cannot be read
-- **THEN** it is refused before anything is written, the page saying why, and the device does not reboot
+- **WHEN** a manual slot switch is requested via LuCI or the CLI while the U-Boot environment cannot be read
+- **THEN** the switch is rejected before writing anything, LuCI surfaces the error reason, and the router does not reboot

@@ -1,5 +1,4 @@
-//! The command line: the interface, and the name, the workgroup and the
-//! addresses announced on it.
+//! Command-line argument parsing for `orbyt-discovery`.
 
 use std::{ffi::OsString, net::IpAddr};
 
@@ -8,10 +7,10 @@ use orbyt_daemon::{Flags, Request};
 
 use crate::host::{Host, HostName, Workgroup};
 
-/// The workgroup Windows puts a share in unless told otherwise.
+/// Default SMB workgroup expected by Windows clients when unconfigured.
 const WORKGROUP: &str = "WORKGROUP";
 
-/// What `--help` prints.
+/// Text printed for `--help`.
 pub(crate) const HELP: &str = "\
 orbyt-discovery: announces the router's file share on one interface, to
 Windows by WS-Discovery and to Apple devices by mDNS/DNS-SD.
@@ -36,8 +35,7 @@ Example: orbyt-discovery --syslog --interface br-lan --hostname OpenWrt
          --workgroup WORKGROUP --address 10.0.0.1
 ";
 
-/// The daemon's own flags, as parsed: one field per flag, beside the flags
-/// every daemon takes.
+/// Unvalidated flags collected from `lexopt` prior to domain checks.
 #[derive(Debug, Default)]
 struct LowArgs {
     flags: Flags,
@@ -47,30 +45,30 @@ struct LowArgs {
     addresses: Vec<IpAddr>,
 }
 
-/// Why the command line is wrong.
+/// Command-line validation failure.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum UsageError {
-    /// A flag is unknown, lacks its value, or its value is no address.
+    /// Unknown flag, missing flag value, or malformed IP address.
     #[error(transparent)]
     Flag(#[from] lexopt::Error),
-    /// A flag every run needs is missing.
+    /// Required flag omitted.
     #[error("--{0} is missing")]
     Missing(&'static str),
-    /// The host name is no DNS label.
+    /// Hostname is not a valid single DNS label.
     #[error("--hostname {0:?} is not one label of letters, digits and inner hyphens")]
     Hostname(String),
-    /// The workgroup is empty, longer than NetBIOS allows, or holds a
-    /// character an XML attribute or a DNS label would have to escape.
+    /// Workgroup exceeds NetBIOS limits or contains characters requiring XML/DNS escaping.
     #[error("--workgroup {0:?} is not 1 to 15 letters, digits, hyphens or underscores")]
     Workgroup(String),
 }
 
-/// Reads `args`, which follow the program's name.
+/// Parses `args` (excluding `argv[0]`) into a [`Request`].
 ///
 /// # Errors
 ///
-/// When a flag is unknown or lacks its value, a flag every run needs is
-/// missing, or a name is not one the LAN can be told.
+/// Returns [`UsageError`] when a flag is unknown, lacks a required value,
+/// omits a mandatory option, or supplies an invalid hostname, workgroup, or IP
+/// address.
 pub(crate) fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Request<Host>, UsageError> {
     let low = LowArgs::parse(Parser::from_args(args))?;
     low.flags.request(|| {
@@ -129,7 +127,6 @@ mod tests {
         parse(args.iter().map(OsString::from))
     }
 
-    /// What the required flags and `extra` ask for.
     fn serve(extra: &[&str]) -> Request<Host> {
         let args: Vec<&str> = REQUIRED.iter().chain(extra).copied().collect();
         parse_str(&args).unwrap()
@@ -137,14 +134,14 @@ mod tests {
 
     fn host(extra: &[&str]) -> Host {
         let Request::Serve { settings, .. } = serve(extra) else {
-            panic!("{extra:?} asks for no daemon");
+            panic!("{extra:?} did not produce Request::Serve");
         };
         settings
     }
 
     fn usage_error(args: &[&str]) -> UsageError {
         let Err(error) = parse_str(args) else {
-            panic!("{args:?} is taken");
+            panic!("{args:?} unexpectedly succeeded");
         };
         error
     }
@@ -179,15 +176,15 @@ mod tests {
     }
 
     #[test]
-    fn common_flags_mix_with_the_daemon_s_own() {
+    fn common_flags_mix_with_daemon_flags() {
         let Request::Serve { logging, settings } = serve(&["--syslog", "-v"]) else {
-            panic!("the common flags ask for no daemon");
+            panic!("common flags did not produce Request::Serve");
         };
         let Request::Serve {
             logging: default, ..
         } = serve(&[])
         else {
-            panic!("the required flags ask for no daemon");
+            panic!("required flags did not produce Request::Serve");
         };
         assert_ne!(logging, default);
         assert_eq!(settings, host(&[]));
@@ -242,7 +239,7 @@ mod tests {
     }
 
     #[test]
-    fn address_must_be_an_address() {
+    fn address_must_be_an_ip_address() {
         assert!(matches!(
             usage_error(&["--address", "lan"]),
             UsageError::Flag(_)
@@ -250,7 +247,7 @@ mod tests {
     }
 
     #[test]
-    fn stray_value_is_a_usage_error() {
+    fn stray_positional_argument_is_a_usage_error() {
         assert!(matches!(usage_error(&["br-lan"]), UsageError::Flag(_)));
     }
 }

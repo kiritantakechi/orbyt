@@ -1,8 +1,8 @@
-"""The UB-indicative warnings, collected and reviewed (toolchain-o3 D4).
+"""Unit tests of UB-indicative compiler warning collection and review.
 
-The build collects them from its logs (scripts/lib/warnings.sh); the
-system tests check them against the register
-(orbyt_tests.model.undefined_behavior).
+``scripts/lib/warnings.sh`` harvests warnings from package build logs;
+``orbyt_tests.model.undefined_behavior`` matches them against the
+reviewed register.
 """
 
 import json
@@ -136,9 +136,9 @@ execute_cmd.c:1197:7: warning: 'ofifo_list' may be used uninitialized \
 
 
 def test_an_interleaved_chain_is_dropped(tmp_path: Path) -> None:
-    # Jobs that write to the log at the same time interleave: before
-    # patch 0016 synced a package's jobs, bash's R4S build put another
-    # LTRANS job's chain and context lines before redir.c's warning.
+    # Parallel jobs writing concurrently to a log can interleave one
+    # job's inlining chain ahead of another translation unit's context
+    # line and warning.
     log = """\
 In function 'make_command',
     inlined from 'make_group_command' at make_cmd.c:321:11,

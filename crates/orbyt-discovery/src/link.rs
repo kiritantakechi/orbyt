@@ -1,25 +1,28 @@
-//! A protocol's links, one for each address family it is announced in, and
-//! the tasks that read their sockets into queues, so that a protocol's loop
-//! waits for a datagram, a connection, a timer and a stop at once and loses
-//! no datagram or connection when another of them comes first.
+//! Multicast link wrappers and socket-to-channel pump tasks.
+//!
+//! Pumping incoming UDP datagrams and accepted TCP streams into bounded
+//! channels lets each responder's main `select!` loop multiplex datagrams,
+//! connections, timers, and shutdown signals without cancelling an in-flight
+//! socket read when another branch fires first.
 
 use std::{io, net::SocketAddr, rc::Rc};
 
 use compio::{
     BufResult,
     net::{TcpListener, TcpStream, UdpSocket},
+    runtime::JoinHandle,
 };
 use futures_channel::mpsc;
 use futures_util::SinkExt;
 
 use crate::net::{self, Interface};
 
-/// The largest datagram either protocol takes: mDNS allows 9000 bytes, and
-/// SOAP-over-UDP's messages are smaller.
+/// Maximum UDP payload size for mDNS (RFC 6762 §17 allows up to 9000 bytes;
+/// SOAP-over-UDP messages are smaller).
 const MAX_DATAGRAM: usize = 9000;
 
-/// One of the address families a protocol is announced in: its multicast
-/// socket, and the group it joined.
+/// Multicast UDP socket joined to one address-family group on the target
+/// interface.
 #[derive(Debug)]
 pub(crate) struct Link {
     pub(crate) socket: UdpSocket,
@@ -27,12 +30,13 @@ pub(crate) struct Link {
 }
 
 impl Link {
-    /// Joins `group` on `interface`, its multicast leaving with `ttl`.
+    /// Opens a multicast UDP socket joined to `group` on `interface` with hop
+    /// limit `ttl`.
     ///
     /// # Errors
     ///
-    /// When the socket cannot be made, as when `interface` has no address
-    /// of `group`'s family.
+    /// Returns an [`io::Error`] if the socket cannot be created, bound, or
+    /// joined to `group` on `interface`.
     pub(crate) fn join(interface: &Interface, group: SocketAddr, ttl: u32) -> io::Result<Self> {
         Ok(Self {
             socket: net::multicast_socket(interface, group, ttl)?,
@@ -40,8 +44,8 @@ impl Link {
         })
     }
 
-    /// Sends `message` to `to`. A datagram that cannot go is lost, as UDP's
-    /// are.
+    /// Transmits `message` to `to`, logging and discarding transient UDP send
+    /// errors.
     pub(crate) async fn send(&self, to: SocketAddr, message: &[u8]) {
         let BufResult(sent, _) = self.socket.send_to(message.to_vec(), to).await;
         if let Err(error) = sent {
@@ -50,29 +54,27 @@ impl Link {
     }
 }
 
-/// A message to send on one of a protocol's links.
+/// Outbound UDP payload scheduled for delayed transmission on a link.
 #[derive(Debug)]
 pub(crate) struct Outgoing {
-    /// Which link, by its place among the protocol's.
+    /// Index into the protocol's `links` / `families` slice.
     pub(crate) link: usize,
     pub(crate) to: SocketAddr,
     pub(crate) message: Rc<[u8]>,
 }
 
-/// A datagram, and where it came from.
+/// Inbound UDP datagram tagged with the link index it arrived on.
 #[derive(Debug)]
 pub(crate) struct Datagram {
-    /// Which of the protocol's links it came in on, by any of its sockets.
+    /// Index into the protocol's `links` / `families` slice.
     pub(crate) link: usize,
-    /// Its bytes.
     pub(crate) bytes: Vec<u8>,
-    /// Its sender.
     pub(crate) from: SocketAddr,
 }
 
-/// Receives datagrams on `socket`, of the protocol's `link`th link, into
-/// `datagrams` until receiving fails, which is sent too, or the queue is
-/// gone.
+/// Reads UDP datagrams from `socket` for link `link` and forwards them to
+/// `datagrams` until a socket error occurs (which is forwarded once) or the
+/// receiver closes.
 pub(crate) async fn receive_datagrams(
     socket: UdpSocket,
     link: usize,
@@ -88,8 +90,9 @@ pub(crate) async fn receive_datagrams(
     }
 }
 
-/// Accepts connections on `listener` into `streams` until accepting fails,
-/// which is sent too, or the queue is gone.
+/// Accepts TCP connections from `listener` and forwards them to `streams`
+/// until an accept error occurs (which is forwarded once) or the receiver
+/// closes.
 pub(crate) async fn accept_streams(
     listener: TcpListener,
     mut streams: mpsc::Sender<io::Result<TcpStream>>,
@@ -100,5 +103,13 @@ pub(crate) async fn accept_streams(
         if streams.send(stream).await.is_err() || failed {
             return;
         }
+    }
+}
+
+/// Cancels and awaits every background reader/listener task so all owned
+/// sockets and file descriptors close before the caller returns.
+pub(crate) async fn stop_tasks(tasks: Vec<JoinHandle<()>>) {
+    for task in tasks {
+        _ = task.cancel().await;
     }
 }

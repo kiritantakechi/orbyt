@@ -1,12 +1,11 @@
 #!/bin/sh
 # workdir-mount: loop-mount the ext4 build volume inside the Linux VM.
 # Usage: scripts/workdir-mount.sh [--format [--owner <user>]] [image] [mountpoint]   (as root)
-# The image file lives on an external SSD (r4s-build-foundation D9), named by the argument or
-# by ORBYT_WORKDIR_IMAGE. Mounting twice is a no-op.
-# --format creates the filesystem once (never over one) and gives its top
-# directory to --owner, else to sudo's caller, else to the owner of this
-# repository. The filesystem keeps its owner, so a later mount changes nothing:
-# OrbStack shows the Mac's files as owned by whoever reads them, root included.
+# Mounts the sparse ext4 image file (stored on an external SSD and named by
+# [image] or ORBYT_WORKDIR_IMAGE) at [mountpoint] (default /mnt/orbyt).
+# Mounting an already-mounted path is a no-op. --format initializes an empty
+# image file once (never overwriting an existing filesystem) and assigns root
+# directory ownership to --owner, sudo's invoking user, or the checkout owner.
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
@@ -28,6 +27,10 @@ while [ "$#" -gt 0 ]; do
 	esac
 	shift
 done
+[ "$#" -le 2 ] || usage
+if [ "${format}" -eq 0 ] && [ -n "${owner}" ]; then
+	usage
+fi
 image=${1:-${ORBYT_WORKDIR_IMAGE:-}}
 mountpoint=${2:-/mnt/orbyt}
 
@@ -46,7 +49,7 @@ fstype=$(blkid -o value -s TYPE "${image}" 2>/dev/null || true)
 created=0
 if [ -z "${fstype}" ]; then
 	[ "${format}" -eq 1 ] || die "${image} has no filesystem; rerun with --format to create one"
-	[ -n "${owner}" ] || owner=${SUDO_UID:+${SUDO_UID}:${SUDO_GID}}
+	[ -n "${owner}" ] || owner=${SUDO_UID:+${SUDO_UID}:${SUDO_GID:-0}}
 	[ -n "${owner}" ] || owner=$(stat -c %u:%g "${REPO_DIR}")
 	[ "${owner%%:*}" -ne 0 ] || die "cannot tell whose the volume is; rerun with --owner <user>"
 	# Lazy init and no discard: the backing file lives on HFS+, which cannot punch holes.

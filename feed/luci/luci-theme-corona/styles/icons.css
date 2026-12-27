@@ -1,12 +1,9 @@
-/* luci-base's icons (icons/*.svg: devices, ports, signal strength, loading) and the
- * file browser's (cbi/*.svg), drawn in the theme's glyphs, icons/ beside the stylesheet
- * (orbyt-theme D9): the stock picture moves out of its box, and the box's
- * background, in the color of what the icon tells, shows through the glyph. An icon
- * named nowhere below gets the generic glyph; tests/firmware/test_web_theme.py has
- * every icon LuCI installs named. */
+/* Map LuCI's stock SVG icons (resources/icons/*.svg and resources/cbi/*.svg)
+ * onto Corona's monochrome mask glyphs so icon colors follow light/dark tokens.
+ * The original bitmap/vector image is shifted off-box while background-color
+ * paints through the mask; tests/firmware/test_web_theme.py verifies 1:1 coverage. */
 img:is([src*="/luci-static/resources/icons/"], [src*="/luci-static/resources/cbi/"])[src$=".svg"] {
-	/* A glyph keeps its size: under img's max-width of 100% a table would size its
-	 * column as if the icon had no width, and the badge around it overflowed. */
+	/* Prevent table layout from collapsing masked icons under img { max-width: 100% }. */
 	flex: none;
 	max-width: none;
 	object-position: -99999px 0;
@@ -14,9 +11,8 @@ img:is([src*="/luci-static/resources/icons/"], [src*="/luci-static/resources/cbi
 	mask: var(--glyph, url(icons/generic.svg)) center / contain no-repeat;
 }
 
-/* What an icon tells: a device disabled or down, a port without link and no signal
- * in the off color (orbyt-theme D1); the file browser's files and links in the
- * muted tone, its directories, which open, in the accent. */
+/* Semantic icon inks: inactive devices, down ports, and missing signal use --off;
+ * file-browser files and symlinks use --muted while folders use --accent. */
 img:is([src$="_disabled.svg"], [src$="/port_down.svg"], [src$="/port_pse_down.svg"], [src$="/signal-none.svg"]) {
 	--glyph-ink: var(--off);
 }

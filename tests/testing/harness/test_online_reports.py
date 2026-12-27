@@ -24,6 +24,10 @@ if TYPE_CHECKING:
 CAPABILITY = "testing/harness"
 # One part of a report's section: its heading, then its text.
 SECTION = re.compile(r"(?ms)^--- (.+?)\n(.*?)(?=^--- |\Z)")
+# Temporary nftables table dropping new SSH connections while keeping
+# existing connections open.
+NO_NEW_SSH = "orbyt_test_no_new_ssh"
+REPORT_SECONDS = 20.0
 
 
 def _report(
@@ -65,13 +69,6 @@ def test_a_failing_online_test_names_the_datapath(
     setup = dict(_report(request.node, "failed", "setup").sections)
     assert setup.keys() == sections.keys()
     assert _report(request.node, "passed").sections == []
-
-
-# A table of the test's own on the router, which drops new connections
-# to SSH: the router takes none, while the one open goes on
-# (test-fidelity D14).
-NO_NEW_SSH = "orbyt_test_no_new_ssh"
-REPORT_SECONDS = 20.0
 
 
 @spec(

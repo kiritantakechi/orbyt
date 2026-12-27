@@ -1,292 +1,292 @@
 # network/transparent-proxy Specification
 
 ## Purpose
-Provide rule-based transparent proxying for the LAN, containers, overlay-network devices and the router itself, by the backend the proxy runs: honk binds the LAN side and the WAN and forwards direct traffic entirely in the kernel; sing-box takes them into its TUN and sends direct by address, port, process or user in the kernel. Either way the router's lifelines go direct whatever the rules say, and a stopped backend leaves the traffic direct.
+Provide rule-based IPv4/IPv6 transparent proxying across LAN, container bridges, VPN overlays, and router-originated traffic via either `honk` (eBPF kernel-bypass direct forwarding) or `sing-box` (TUN + `nftables` kernel bypass for IP/port/process/user direct rules), while guaranteeing direct bypass for critical router lifelines and automatic fallback to direct kernel routing whenever stopped.
 
 ## Requirements
 
 ### Requirement: Bind the LAN side and the WAN
-honk SHALL bind br-lan, plus podman0, tailscale0 and wg0 when they exist, as the LAN side, with the ports of the bridges among them, and the interface that carries the IPv4 default route as the WAN, and no other interface: not the Ethernet port PPPoE runs on. An interface to bind that appears after honk starts, a redial's new WAN among them, SHALL be bound within 60 seconds of appearing, also while honk is still starting or reloading.
+`honk` SHALL attach LAN hooks strictly to `br-lan` (including its member bridge ports) plus `podman0`, `tailscale0`, and `wg0` when present, and WAN hooks strictly to the active IPv4 default-route egress interface (excluding the underlying raw Ethernet parent of `pppoe-wan`). Eligible interfaces created after `honk` starts—including recreated PPPoE interfaces—SHALL be bound within 60 seconds, even if appearing during startup or reload.
 
 #### Scenario: Check programs on each interface
-- **WHEN** honk is running and the BPF programs attached to each interface are inspected
-- **THEN** br-lan has honk's LAN programs and pppoe-wan its WAN programs, and no interface but the LAN side, its bridges' ports and pppoe-wan has any, the WAN's Ethernet port none
+- **WHEN** `honk` is running and eBPF attachments across all network interfaces are inspected
+- **THEN** `br-lan` (and bridge ports) carry `honk`'s LAN programs, `pppoe-wan` carries its WAN programs, and the underlying raw WAN Ethernet NIC carries none
 
 #### Scenario: Container bridge appears after the proxy
-- **WHEN** honk is already running and only then podman0 is created
-- **THEN** within 60 seconds honk programs appear on podman0, and container traffic starts being split by rule
+- **WHEN** `podman0` is created after `honk` is already running
+- **THEN** `honk` attaches its LAN eBPF programs to `podman0` within 60 seconds and splits container flows by rule
 
 #### Scenario: Container bridge appears while the proxy starts
-- **WHEN** podman0 is created right after honk was started anew, before honk is ready
-- **THEN** within 60 seconds honk programs appear on podman0
+- **WHEN** `podman0` appears immediately after `honk` starts, before initial readiness finishes
+- **THEN** `honk` attaches its programs to `podman0` within 60 seconds
 
 #### Scenario: The WAN after a redial
-- **WHEN** honk is running and PPPoE redials
-- **THEN** within 60 seconds of the new session honk's WAN programs are on the new pppoe-wan, and the router's traffic to a proxied target leaves through the proxy node again
+- **WHEN** PPPoE disconnects and redials while `honk` is running
+- **THEN** `honk` attaches its WAN programs to the new `pppoe-wan` device within 60 seconds and resumes proxying router-originated flows
 
 ### Requirement: sing-box's TUN takes the LAN side and the router's own traffic
-sing-box SHALL take, through its TUN, the traffic that comes in from br-lan, and from podman0, tailscale0 and wg0 whenever they exist, matched by their names, a device that appears later included, and the router's own, and no other interface's. Its routing rules SHALL come after Tailscale's, for IPv4 and IPv6, and it SHALL go on proxying through a redial's new WAN without a restart.
+`sing-box` SHALL steer traffic from `lo`, `br-lan`, and (when present or created later) `podman0`, `tailscale0`, and `wg0`—matched strictly by interface name—into its TUN interface, excluding all other interfaces. Its IPv4 and IPv6 policy-routing rules SHALL order after Tailscale's rules, and proxying SHALL survive PPPoE WAN redials automatically without restarting `sing-box`.
 
 #### Scenario: Check sing-box's datapath
-- **WHEN** sing-box runs and its nftables table and routing rules are inspected
-- **THEN** its table takes what comes in from lo, br-lan, podman0, tailscale0 and wg0 alone, by name, its pre-match chain is there, its routing rules are at priorities 1, 9000 to 9002, 32768 and 32769 for IPv4 and IPv6, and no honk program is attached anywhere
+- **WHEN** `sing-box` is running and its `nftables` table and `ip rule` entries are inspected
+- **THEN** its table matches ingress strictly from `lo`, `br-lan`, `podman0`, `tailscale0`, and `wg0` by name with its pre-match chain intact, IPv4/IPv6 policy rules sit at priorities `1`, `9000..9002`, `32768`, and `32769`, and zero `honk` eBPF hooks exist
 
 #### Scenario: The WAN after a redial
-- **WHEN** sing-box runs and PPPoE redials
-- **THEN** within 60 seconds of the new session the router's traffic to a proxied target leaves through the proxy node again, and so does the LAN's
+- **WHEN** PPPoE redials onto a new session while `sing-box` is running
+- **THEN** both router-originated and LAN flows to proxied destinations resume egressing through the proxy node within 60 seconds
 
 ### Requirement: Rule-based traffic splitting
-Traffic from bound interfaces SHALL be split by the proxy's rules, whichever backend runs:
-- Direct traffic that the rules decide by its address, port, process or user SHALL be forwarded by the kernel, without entering the backend's user space, and so SHALL, with honk, direct traffic decided by its name;
-- Proxied traffic SHALL leave through the configured proxy node.
+Traffic arriving on bound interfaces SHALL be split according to model routing rules under either backend:
+- `direct` flows matched by IP, port, process, or UID/user SHALL be forwarded directly in kernel space without entering backend userspace (and under `honk`, domain-matched `direct` flows as well);
+- proxied flows SHALL egress via the selected outbound proxy node.
 
 #### Scenario: Access a direct target
-- **WHEN** a LAN client accesses a target that the rules classify as direct
-- **THEN** the connection succeeds, the target sees the router's WAN address as the source, and the router shows no connection from the backend's process to that target
+- **WHEN** a LAN client connects to an external host matched by a `direct` rule
+- **THEN** the connection succeeds showing the router's WAN IP at the destination, with zero backend userspace sockets opened to that destination
 
 #### Scenario: Access a proxied target
-- **WHEN** a LAN client accesses a target that the rules classify as proxied
-- **THEN** the connection succeeds, and the target sees the proxy node's egress address as the source
+- **WHEN** a LAN client connects to an external host matched by a proxy rule
+- **THEN** the connection succeeds and the destination observes the upstream proxy node's egress IP
 
 ### Requirement: Router-originated traffic split by rule
-Traffic the router's own processes send out of the WAN SHALL be split by the proxy's rules as the LAN's is, after the router's lifelines. On the cgroup2 root honk SHALL attach only its `sock_ops` program, which acts only on sockets in honk's own network namespace, and its socket-identity programs, which record the process that owns a socket and allow every socket operation.
+Router-originated WAN traffic (outside bypassed lifelines) SHALL follow the same split-routing rules as LAN traffic. On the root `cgroup2` hierarchy, `honk` SHALL attach strictly its namespace-scoped `sock_ops` program and non-blocking socket-identity tracking programs (on socket create, `connect`, and `sendmsg`).
 
 #### Scenario: Router accesses a proxied target
-- **WHEN** a command on the router accesses a target that the rules classify as proxied
-- **THEN** the target sees the proxy node's egress address as the source
+- **WHEN** a local process on the router connects to a proxied destination
+- **THEN** the destination observes the proxy node's egress IP address
 
 #### Scenario: Router accesses a direct target
-- **WHEN** a command on the router accesses a target that the rules classify as direct
-- **THEN** the target sees an address of the router's own as the source: over IPv4 its WAN address, over IPv6 one of its global addresses
+- **WHEN** a local process on the router connects to a `direct` destination
+- **THEN** the destination observes the router's own WAN IPv4 or global IPv6 address
 
 #### Scenario: Check the cgroup programs
-- **WHEN** honk is running and the BPF programs attached to the cgroup2 root are inspected
-- **THEN** honk's programs there are its `sock_ops` program and its socket-identity programs on socket creation, `connect` and `sendmsg`, and nothing else
+- **WHEN** root `cgroup2` eBPF attachments are inspected while `honk` is running
+- **THEN** only `honk`'s `sock_ops` program and its socket-identity programs on socket creation, `connect`, and `sendmsg` are attached
 
 ### Requirement: The router's lifelines go direct
-Whatever the model's rules say, the traffic of the router's DHCP clients, its time sync, its DNS forwarder, its Tailscale daemon and its Cloudflare tunnel's connector SHALL go direct, and so SHALL each WireGuard interface's own packets, which carry the proxy's bypass mark, so that the router stays online, on time, resolving names and reachable while the proxy is not. Traffic without that mark, a LAN host's among it, SHALL go by the rules from any port.
+Regardless of user routing rules, critical router control-plane traffic—DHCP/DHCPv6 clients, NTP time sync, `dnsmasq` upstream queries, `tailscaled`, `cloudflared`, and `wg0` encrypted WireGuard transport packets carrying the proxy-bypass packet mark—SHALL always egress directly over WAN so connectivity, time, DNS, and remote access survive broken proxy nodes. Unmarked traffic (including LAN packets spoofing WireGuard's UDP port) SHALL still follow proxy rules.
 
 #### Scenario: Lifelines under a configuration that proxies everything
-- **WHEN** the proxy runs with rules that send every target through the proxy, and each lifeline's process the backend tells by its program or its user, and the WireGuard interface, reach an external target
-- **THEN** the target sees the router's WAN address as the source of each
+- **WHEN** routing rules proxy all destinations (`0.0.0.0/0` and `::/0`) and each lifeline daemon plus `wg0` contacts an external endpoint
+- **THEN** the external endpoint observes the router's direct WAN IP for every lifeline flow
 
 #### Scenario: A WireGuard listen port changed
-- **WHEN** the WireGuard interface's listen port is changed in the network configuration while the proxy runs with rules that send every target through the proxy
-- **THEN** the interface's packets from the new port go direct
+- **WHEN** `wg0`'s UDP listen port is changed in UCI network config while catch-all proxy rules are active
+- **THEN** `wg0`'s outer encrypted UDP packets from the new port still bypass the proxy directly
 
 #### Scenario: A LAN host on WireGuard's port
-- **WHEN** a LAN host sends UDP from WireGuard's listen port to a target the rules send through the proxy
-- **THEN** the datagram is not sent direct
+- **WHEN** a LAN host sends UDP packets using `wg0`'s listen port as its source port toward a proxied destination
+- **THEN** those unmarked LAN packets do not bypass the proxy
 
 ### Requirement: Cover both IPv4 and IPv6
-Splitting SHALL apply to both the IPv4 and the IPv6 traffic of the LAN.
+Rule-based traffic splitting SHALL apply uniformly to both IPv4 and IPv6 LAN traffic.
 
 #### Scenario: Access a proxied target over IPv6
-- **WHEN** a LAN client accesses a target that the rules classify as proxied, over IPv6
-- **THEN** the traffic leaves through the proxy node
+- **WHEN** a LAN client connects over IPv6 to a destination matched by a proxy rule
+- **THEN** the IPv6 connection egresses through the configured proxy node
 
 ### Requirement: The WAN's IPv6 stays its DHCPv6 client's
-Binding the WAN SHALL NOT turn on the kernel's own handling of router advertisements there: the WAN's IPv6 addresses and routes SHALL be those its DHCPv6 client configures.
+Attaching proxy hooks to WAN MUST NOT enable kernel autonomous Router Advertisement processing (`accept_ra`) on `pppoe-wan`; WAN IPv6 addressing and default routes SHALL remain managed solely by `odhcp6c`.
 
 #### Scenario: IPv6 on the WAN honk holds
-- **WHEN** honk holds pppoe-wan and wan6 is up
-- **THEN** pppoe-wan's `accept_ra` is 0, and the kernel has added no route from a router advertisement there
+- **WHEN** `honk` is attached to `pppoe-wan` with `wan6` up
+- **THEN** `accept_ra` on `pppoe-wan` remains `0` and zero kernel-installed RA routes exist on `pppoe-wan`
 
 ### Requirement: Optional CPU pinning
-honk SHALL be placed by the scheduler by default. An option SHALL pin it to the board's big cores instead: the CPUs with the highest capacity. These are the Cortex-A72 cores cpu4-5 on the NanoPi R4S, and the Cortex-A76 cores cpu4-7 on the NanoPi R6S.
+By default, the kernel scheduler SHALL place `honk` freely across all CPU cores. Enabling the big-core affinity option SHALL pin `honk` strictly to highest-capacity performance cores (`cpu4-5` Cortex-A72 on NanoPi R4S; `cpu4-7` Cortex-A76 on NanoPi R6S).
 
 #### Scenario: Enable CPU pinning
-- **WHEN** the pinning option is enabled and honk restarts
-- **THEN** honk runs only on the CPUs with the highest capacity, and its programs are on the bound interfaces again
+- **WHEN** CPU pinning is enabled and `honk` restarts
+- **THEN** `honk`'s CPU affinity mask restricts it strictly to the board's performance cores while its eBPF hooks reattach normally
 
 #### Scenario: Disable CPU pinning
-- **WHEN** the pinning option is disabled again and honk reloads
-- **THEN** honk runs on every CPU again
+- **WHEN** CPU pinning is subsequently disabled and `honk` reloads
+- **THEN** `honk`'s affinity mask spans all available CPUs again
 
 #### Scenario: Restart a pinned honk
-- **WHEN** the pinning option is enabled and honk restarts again and again
-- **THEN** every new honk runs only on the CPUs with the highest capacity
+- **WHEN** `honk` restarts repeatedly while CPU pinning is enabled
+- **THEN** every spawned `honk` instance inherits the big-core CPU affinity mask
 
 ### Requirement: Configuration from the proxy's model
-The selected backend SHALL run the configuration the proxy engine renders for it from the proxy's model, and a changed model SHALL reload it without ending its process. The full model (subscriptions, nodes and the API token) MUST NOT be preinstalled in the firmware image; its canonical copy lives in the private config repository. The backend SHALL start at boot only while its start-at-boot switch is on, and the image SHALL ship every backend off.
+The active backend SHALL run the configuration rendered by `orbyt-proxy` and apply model updates via live in-process reload without terminating its PID. Shipped firmware images MUST NOT bundle real subscriptions, nodes, or API tokens (which live in the private config repository), and SHALL ship both backends disabled at boot, starting a backend on boot strictly when its boot-enable switch is on.
 
 #### Scenario: A changed model
-- **WHEN** the proxy's model is changed on the router and the engine's update runs
-- **THEN** the backend reloads to apply it, the same process keeps running, and direct traffic is not interrupted during the reload
+- **WHEN** `/etc/orbyt-proxy` is updated on the router and `orbyt-proxy` updates
+- **THEN** the backend hot-reloads the new config inside the same PID without interrupting active `direct` flows
 
 #### Scenario: Inspect the image
-- **WHEN** the proxy's model in the firmware image is inspected
-- **THEN** it is a template alone, without subscriptions, nodes or an API token, it leaves the API off, the backend's check of what the engine renders from it, as the backend's service would run it, passes, and no backend starts at boot
+- **WHEN** built firmware image defaults are inspected
+- **THEN** only the empty fallback template (with no subscriptions, nodes, or API token and API disabled) exists, its rendered config passes backend validation, and neither backend is enabled at boot
 
 #### Scenario: Turn the proxy off
-- **WHEN** the backend runs, it is stopped on the proxy's page, and its start-at-boot switch is turned off there
-- **THEN** it stops, its datapath is gone, and it does not start at the next boot
+- **WHEN** a running backend is stopped and disabled at boot from LuCI
+- **THEN** the backend process exits, its kernel datapath tears down completely, and it stays stopped on next boot
 
 ### Requirement: A start that needs nothing from the internet
-The backend SHALL start, and hold its datapath, whether or not the lists its rules name can be fetched, as at a boot before the WAN is up. A rule whose list has not arrived SHALL match nothing, and the list SHALL be fetched in the background, a failed fetch tried again within a minute.
+Proxy backends SHALL start immediately and attach their kernel datapath even when remote rule-set lists are unreachable (such as at early boot before WAN dial-up). Rules referencing unfetched lists SHALL temporarily match nothing while background retries poll at least once per minute until fetched.
 
 #### Scenario: A list that cannot be fetched
-- **WHEN** the model's rules name a list by its code and nothing answers where the list is fetched from, and the backend is started
-- **THEN** it holds its datapath, and traffic to a proxied target leaves through the proxy node
+- **WHEN** routing rules reference a remote rule list whose download endpoint is unreachable and the backend starts
+- **THEN** the backend attaches its datapath immediately and routes non-list proxied destinations through the proxy node
 
 ### Requirement: A reload hands over what changed
-A reload of the backend's service SHALL render the model and make the running backend take its configuration only when that differs from the one it runs. A backend that ended, and is to be started again, SHALL start with that configuration. A configuration the backend's check refuses SHALL leave the backend running as it is. A stopped backend SHALL stay stopped.
+Reloading the backend init service SHALL re-render the model and signal the running daemon strictly when rendered output changed. If the daemon previously exited and is pending start, reload SHALL launch it with the latest rendered config; if validation rejects the new config, the running daemon SHALL keep serving its existing config uninterrupted; if administratively stopped, reload SHALL leave it stopped.
 
 #### Scenario: A reload without a change
-- **WHEN** the running backend's service is reloaded and nothing has changed
-- **THEN** the same process runs on, and nothing of its datapath is made anew
+- **WHEN** the active backend service reloads with zero configuration changes
+- **THEN** the existing daemon PID continues uninterrupted without recreating datapath hooks or TUN devices
 
 #### Scenario: A configuration the backend refuses
-- **WHEN** the backend's configuration becomes one its check refuses, and its service is reloaded
-- **THEN** the reload fails, the same process runs on, and traffic to a proxied target still leaves through the proxy node
+- **WHEN** rendered backend configuration fails native validation during a service reload
+- **THEN** the reload exits nonzero while the existing daemon PID continues forwarding proxied traffic
 
 #### Scenario: A reload between two runs of the backend
-- **WHEN** the backend is killed, and its service is reloaded with a changed model before the backend has been started again
-- **THEN** the backend starts with the configuration of the changed model
+- **WHEN** the backend process is killed and a service reload with an updated model runs before respawn completes
+- **THEN** the respawned backend launches immediately with the updated configuration
 
 ### Requirement: Fall back to direct when stopped
-When the backend stops or ends, what its datapath set up in the kernel SHALL be removed, and the traffic of the LAN and of the router SHALL fall back to direct forwarding by the kernel until the backend runs again. A stop of its service SHALL return once the backend and its datapath are gone, and a backend that ended by itself SHALL be started again however often it does.
+Whenever the active backend stops or crashes, all kernel datapath state (`tcx` programs, TUN devices, `nftables` tables, and `ip rule` entries) SHALL be removed so LAN and router traffic immediately fall back to direct kernel routing. `service stop` SHALL block until both process and datapath teardown complete, while unexpected crashes SHALL respawn automatically every 5 seconds without a give-up limit.
 
 #### Scenario: Stop the proxy
-- **WHEN** the backend's service is stopped
-- **THEN** its process and its datapath are gone when the stop returns, LAN clients and the router can still reach external networks, and all their traffic goes direct
+- **WHEN** the active proxy service is stopped
+- **THEN** both the daemon and its kernel datapath are gone before `stop` returns, and LAN plus router traffic flow direct over WAN
 
 #### Scenario: sing-box killed
-- **WHEN** sing-box is killed
-- **THEN** within 5 seconds its TUN, its tables and its routing rules are gone, and once procd has started it again the router holds one sing-box's routing rules, not two
+- **WHEN** `sing-box` is killed with `SIGKILL`
+- **THEN** its TUN interface, `nftables` table, and policy routes clean up within 5 seconds, and `procd` respawn installs a single clean set of routing rules without duplicates
 
 #### Scenario: A backend that ends again and again
-- **WHEN** the backend runs and the instance procd holds for it is inspected
-- **THEN** procd starts it again 5 seconds after each end, without a limit
+- **WHEN** `procd`'s registered respawn settings for the running proxy backend are inspected
+- **THEN** `procd` is configured to respawn 5 seconds after exit with unlimited retries
 
 ### Requirement: Register a health check
-Each backend SHALL register a check with the health check. While the backend is the proxy's and starts at boot, the check passes only when it is running and its datapath is in place: honk's programs attached to every bound interface that currently exists, the WAN among them; sing-box's TUN, up, and its table. Otherwise the check passes.
+Each proxy backend SHALL register a health check that passes immediately whenever that backend is unselected or disabled at boot. When selected and boot-enabled, the check SHALL pass strictly while the daemon is running with its complete datapath attached (`honk` programs on every existing target interface including WAN; `sing-box` TUN interface up plus its `nftables` table loaded).
 
 #### Scenario: Proxy not running
-- **WHEN** the health check runs while the backend runs without a part of its datapath, and again once the backend is stopped
-- **THEN** the backend's check fails both times
+- **WHEN** `orbyt-health` runs first while the active backend is missing part of its datapath and again while stopped
+- **THEN** the backend health check fails in both cases
 
 #### Scenario: Programs missing from the WAN
-- **WHEN** honk runs and one of its programs is detached from pppoe-wan
-- **THEN** the honk check fails
+- **WHEN** `honk` is running but one of its eBPF programs is detached from `pppoe-wan`
+- **THEN** `honk`'s health check fails
 
 #### Scenario: A backend that is not the proxy's
-- **WHEN** the backend that is not selected is enabled at boot too, and refuses to start
-- **THEN** its check passes
+- **WHEN** the unselected backend is erroneously enabled at boot and refuses to start
+- **THEN** that unselected backend's health check still reports pass
 
 ### Requirement: The router stays reachable from bound interfaces
-While the proxy runs, connections from a bound interface to the router's own addresses SHALL reach the router's services, over IPv4 and IPv6.
+While the transparent proxy is active, connections from bound LAN-side interfaces targeting any of the router's own IPv4 or IPv6 addresses SHALL reach local router daemons directly without interception.
 
 #### Scenario: Connect to the router from the LAN
-- **WHEN** the proxy runs, routing by address alone or with a domain rule, and a LAN client opens TCP connections to the router's web and SSH servers at each of its LAN addresses, IPv4 and IPv6, one to each every second for a minute
-- **THEN** every connection is accepted and answered by the router's service
+- **WHEN** the proxy is running (with IP-only or domain rules) and a LAN client connects every second for 60 seconds to `uhttpd` and SSH across the router's IPv4 and IPv6 LAN addresses
+- **THEN** every single TCP connection succeeds
 
 ### Requirement: Web UI through the native API in token mode
-honk's web UI SHALL be served only through honk's native API, and only in static-token mode. The native API SHALL be off unless the configuration enables it, MUST answer only from the LAN zone, and MUST NOT accept configuration writes; it SHALL take a page's calls from each allowed host's HTTPS origin, and no other site's. The firmware SHALL keep password login, anonymous loopback access and configuration writes off whatever the configuration on the router says, however it got there.
+`honk`'s web UI and native HTTP API SHALL remain disabled unless explicitly enabled with a non-empty static token, MUST accept traffic solely from the LAN zone, MUST enforce read-only operation (no config writes), and SHALL allow CORS requests exclusively from configured `https://<host>` origins. Firmware startup wrappers MUST force password login, anonymous loopback bypass, and config writes off regardless of on-disk config edits.
 
 #### Scenario: Native API enabled with a token
-- **WHEN** a configuration that enables the native API with a token is applied
-- **THEN** the web UI opens from a LAN client with that token, and an API request from the LAN without the token is refused
+- **WHEN** a model enabling `honk`'s native API with a static token is applied
+- **THEN** LAN requests presenting the token load the web UI and API, while unauthenticated LAN API calls are rejected
 
 #### Scenario: Native API from outside the LAN
-- **WHEN** the native API is enabled and a request to it comes from the WAN or from the container bridge
-- **THEN** it gets no response, while the same requests reach other destinations
+- **WHEN** the native API is enabled and HTTP requests arrive from WAN or `podman0`
+- **THEN** those requests are dropped/blocked while normal traffic from those zones reaches permitted destinations
 
 #### Scenario: Password login in the configuration
-- **WHEN** a configuration written on the router enables the native API with a token, password login, anonymous loopback access and configuration writes
-- **THEN** honk runs with the token alone: a LAN request without it is refused, and the API reports its configuration as not writable
+- **WHEN** an on-disk config file attempts to enable password auth, anonymous loopback access, and writable config alongside a static token
+- **THEN** `honk` overrides those flags, requiring the static token on LAN requests and reporting configuration read-only
 
 #### Scenario: A page under an allowed host
-- **WHEN** a page under a host the model allows, served through a TLS proxy that keeps that Host, calls the native API, and so does a page of another site
-- **THEN** the first call is answered, and the second is refused
+- **WHEN** cross-origin HTTPS requests call `honk`'s native API from an allowed host origin versus an unlisted origin
+- **THEN** the allowed origin succeeds while the unlisted origin is rejected
 
 ### Requirement: sing-box's API in token mode
-sing-box's own API SHALL be off unless the model enables it, SHALL answer only a call with the model's token, and only from the LAN zone, and SHALL take a page's calls from each allowed host's HTTPS origin, and no other site's. With the model's web UI it SHALL serve the sing-box dashboard the firmware ships, as it is: sing-box SHALL download no dashboard and update none.
+`sing-box`'s Clash-compatible HTTP API SHALL remain disabled unless enabled by the model, SHALL require the model's static bearer token, MUST accept connections solely from the LAN zone, and SHALL restrict CORS strictly to configured `https://<host>` origins. When its web UI is enabled, `sing-box` SHALL serve the local dashboard preinstalled in firmware without downloading or auto-updating external UI assets.
 
 #### Scenario: API enabled with a token
-- **WHEN** a model that enables the API with a token is applied
-- **THEN** a LAN call with the token gets sing-box's version, and one without it is refused as unauthenticated
+- **WHEN** a model enabling `sing-box`'s API with a static token is applied
+- **THEN** authenticated LAN API calls return `sing-box`'s version while unauthenticated calls fail with `401`
 
 #### Scenario: The dashboard from the firmware
-- **WHEN** a model that enables the API with its web UI is applied
-- **THEN** the LAN gets the firmware's copy of the dashboard, and sing-box downloads none
+- **WHEN** a model enabling `sing-box`'s API and web dashboard is applied
+- **THEN** LAN browsers receive the firmware-bundled dashboard files and `sing-box` initiates zero external UI downloads
 
 #### Scenario: A page under an allowed host
-- **WHEN** a page under a host the model allows, served through a TLS proxy, calls the API, and so does a page of another site
-- **THEN** the first page may call it, and the browser does not let the second
+- **WHEN** cross-origin browser requests call `sing-box`'s API from an allowed HTTPS host versus an unauthorized third-party origin
+- **THEN** CORS permits the allowed origin and blocks the unauthorized origin
 
 #### Scenario: API from outside the LAN
-- **WHEN** the API is enabled and a request to it comes from the WAN or from the container bridge
-- **THEN** it gets no response, while the same requests reach other destinations
+- **WHEN** `sing-box`'s API is enabled and requests arrive from WAN or `podman0`
+- **THEN** the firewall blocks those requests while permitting normal traffic elsewhere
 
 ### Requirement: honk's netfilter hook outlives firewall reloads
-honk's own nftables table SHALL stay in place, unchanged, through every reload of the firewall while honk runs, and SHALL be gone once honk has stopped. A firewall reload drops the packets waiting in honk's queue for its decision; honk SHALL keep running and deciding through it.
+`honk`'s standalone `nftables` table SHALL survive `fw4` firewall reloads intact while `honk` runs and be deleted cleanly when `honk` stops. Although `fw4` reloads flush packets transiently queued in `nfqueue` awaiting verdict, `honk` SHALL remain running and continue classifying subsequent packets without crashing.
 
 #### Scenario: Reload the firewall
-- **WHEN** honk runs and the firewall reloads
-- **THEN** honk's nftables table is still there with the same rules
+- **WHEN** `fw4` reloads while `honk` is running
+- **THEN** `honk`'s `nftables` table and rules remain intact
 
 #### Scenario: Reload the firewall while flows wait for honk
-- **WHEN** new UDP flows wait in honk's queue for its decision and the firewall reloads again and again
-- **THEN** the same honk process runs on, and once the flows that waited are decided, new UDP flows go direct again
+- **WHEN** `fw4` reloads repeatedly while bursty new UDP flows are queued awaiting `honk`'s classification verdict
+- **THEN** `honk`'s PID survives uninterrupted and subsequent direct UDP flows forward normally once queued packets drain
 
 #### Scenario: Stop the proxy after a reload
-- **WHEN** the firewall has reloaded and honk is then stopped
-- **THEN** honk's nftables table is gone
+- **WHEN** `honk` is stopped after one or more `fw4` reloads
+- **THEN** `honk`'s `nftables` table is completely removed
 
 ### Requirement: sing-box leaves the firewall alone
-sing-box SHALL neither write the firewall's rules nor reload the firewall, as it starts, stops or restarts: the firmware's own rules SHALL let in and through the TUN's traffic, and in the connections sing-box's table redirects to the router from each device of the LAN side, whatever else the device's zone may reach. sing-box's table SHALL stay in place, unchanged, through every reload of the firewall while sing-box runs.
+`sing-box` MUST neither write `/etc/nftables.d` fragments nor reload `fw4` when starting, stopping, or restarting. Firmware-shipped `fw4` hooks SHALL authorize TUN forwarding/input and redirected LAN-side proxy traffic regardless of per-zone input policies, while `sing-box`'s own `nftables` table SHALL survive `fw4` reloads intact while `sing-box` runs.
 
 #### Scenario: Restart sing-box
-- **WHEN** sing-box restarts
-- **THEN** the firewall's input chain keeps its rules, by their handles, `/etc/nftables.d` holds nothing, and the firmware's rule accepts what comes in from the TUN
+- **WHEN** `sing-box` restarts
+- **THEN** `fw4` input-chain rule handles remain unchanged, `/etc/nftables.d` stays empty, and firmware `fw4` rules accept TUN ingress traffic
 
 #### Scenario: Reload the firewall while sing-box runs
-- **WHEN** sing-box runs and the firewall reloads
-- **THEN** sing-box's table is still there with the same rules, and the LAN's traffic to a proxied target leaves through the proxy node
+- **WHEN** `fw4` reloads while `sing-box` is running
+- **THEN** `sing-box`'s `nftables` table remains intact and LAN traffic to proxied hosts continues traversing the proxy node
 
 ### Requirement: Multipath TCP clients do not wait for sing-box
-sing-box's datapath SHALL take a connection that a client of the LAN side opens with Multipath TCP as plain TCP, from its first packet on.
+`sing-box`'s datapath SHALL strip or downgrade MPTCP `MP_CAPABLE` options on initial SYN packets from bound LAN-side clients so connections establish immediately as standard TCP without waiting for client MPTCP fallback timeouts.
 
 #### Scenario: A Multipath TCP connection to a proxied target
-- **WHEN** a LAN client that asks for Multipath TCP connects to a target that the rules classify as proxied
-- **THEN** the connection is made within 2 seconds, before the client would try without Multipath TCP, and the target sees the proxy node's egress address
+- **WHEN** an MPTCP-enabled LAN client connects to a proxied destination
+- **THEN** the connection completes within 2 seconds (ahead of client MPTCP fallback) and egresses via the proxy node
 
 ### Requirement: honk withstands a stream of new flows
-honk SHALL keep running while new flows wait for its decision faster than it decides them; a flow it cannot decide in time SHALL be dropped, and SHALL NOT end the process.
+Under sustained bursts of new flows exceeding userspace verdict throughput, `honk` SHALL shed excess undecidable packets cleanly by dropping them without crashing, panicking, or wedging subsequent flow classification.
 
 #### Scenario: New UDP flows faster than honk decides them
-- **WHEN** new UDP flows wait for honk's decision at 200 a second for three minutes
-- **THEN** the same honk process runs on, and once the flows that waited are decided, new UDP flows go direct again
+- **WHEN** new unclassified UDP flows arrive at 200 flows/second continuously for 3 minutes
+- **THEN** `honk`'s PID remains alive throughout and new direct UDP flows classify and forward normally afterward
 
 ### Requirement: No other listeners
-In the router's own network namespace, the backend SHALL listen on no port other than its DNS listener on the loopback address and, when enabled, its API. sing-box SHALL also listen where its own table sends what it redirects, refusing there every connection it did not redirect, and on its TUN's addresses.
+Within the router's root network namespace, proxy backends SHALL expose zero listening sockets beyond the `127.0.0.1` DNS listener and (when enabled) the LAN-restricted HTTP API—plus, for `sing-box`, its TUN stack endpoints and local TPROXY/redirect ports (whose `nftables` input guard rejects direct non-redirected packets).
 
 #### Scenario: Inspect honk's sockets
-- **WHEN** honk runs with the native API off and the listening sockets of the router's network namespace are inspected
-- **THEN** honk's only listener there is the DNS listener on 127.0.0.1
+- **WHEN** root-namespace listening sockets are listed while `honk` runs with its native API disabled
+- **THEN** `honk`'s sole root-namespace listener is DNS on `127.0.0.1`
 
 #### Scenario: Inspect sing-box's sockets
-- **WHEN** sing-box runs with its API off and the listening sockets of the router's network namespace are inspected
-- **THEN** sing-box's listeners there are the DNS listener on 127.0.0.1, its stack on its TUN's addresses, and the ports its table redirects to, which its input chain refuses every connection it did not redirect
+- **WHEN** root-namespace listening sockets are listed while `sing-box` runs with its API disabled
+- **THEN** `sing-box` listens strictly on `127.0.0.1` DNS, its TUN addresses, and its local redirect ports protected against non-redirected connections
 
 ### Requirement: honk with its datapath's capabilities alone
-The router SHALL run honk as root with the capabilities its datapath takes as its only ones, effective, permitted and bounding alike: eBPF and performance monitoring, the network's administration, raw sockets, binding low ports, and system administration for its network namespace's mounts. It SHALL keep honk from gaining another through a program it runs (no_new_privs).
+`honk` SHALL run as UID `0` restricted strictly to the Linux capabilities its datapath requires (`CAP_BPF`, `CAP_PERFMON`, `CAP_NET_ADMIN`, `CAP_NET_RAW`, `CAP_NET_BIND_SERVICE`, and `CAP_SYS_ADMIN` for netns mounts) across effective, permitted, and bounding sets, with `no_new_privs` enforced.
 
 #### Scenario: Inspect honk's privileges
-- **WHEN** honk runs with the test configuration
-- **THEN** honk runs as root with CAP_BPF, CAP_PERFMON, CAP_NET_ADMIN, CAP_NET_RAW, CAP_NET_BIND_SERVICE and CAP_SYS_ADMIN alone in its effective, permitted and bounding sets, and has no_new_privs set
+- **WHEN** `/proc/<pid>/status` of a running `honk` instance is inspected
+- **THEN** effective, permitted, and bounding capability masks contain exclusively those six capabilities and `NoNewPrivs` equals `1`
 
 ### Requirement: sing-box with its datapath's capabilities alone
-The router SHALL run sing-box, and the wrapper procd starts it with, as the user `sing-box`, with the capabilities sing-box's datapath takes as their only ones, effective, permitted, bounding and ambient alike: the network's administration, raw sockets, binding low ports, and reading another process's `/proc` for a rule's process name. It SHALL keep them from gaining another through a program they run (no_new_privs).
+`sing-box` and its `procd` startup wrapper SHALL execute under the dedicated non-root `sing-box` user account holding strictly `CAP_NET_ADMIN`, `CAP_NET_RAW`, `CAP_NET_BIND_SERVICE`, `CAP_SYS_PTRACE`, and `CAP_DAC_READ_SEARCH` (for `/proc` process-rule attribution) across effective, permitted, bounding, and ambient sets, with `no_new_privs` enforced.
 
 #### Scenario: Inspect sing-box's privileges
-- **WHEN** sing-box runs with the test model
-- **THEN** sing-box and its wrapper run as the user `sing-box` with CAP_NET_ADMIN, CAP_NET_RAW, CAP_NET_BIND_SERVICE, CAP_SYS_PTRACE and CAP_DAC_READ_SEARCH alone in their effective, permitted, bounding and ambient sets, and have no_new_privs set
+- **WHEN** `/proc/<pid>/status` of `sing-box` and its wrapper is inspected
+- **THEN** both run as user `sing-box` with strictly those five capabilities across effective, permitted, bounding, and ambient sets and `NoNewPrivs` set to `1`
 
 ### Requirement: A client never gets a connection its target has closed
-The backend MAY connect to a proxied target ahead of the client the connection is for. A connection made ahead that its target has closed SHALL NOT be given to a client, whatever the target sent on it before closing: the client's connection SHALL then be made anew. A connection made ahead whose target has sent bytes and keeps it open MAY be given to a client, with those bytes.
+Backends MAY speculatively pre-connect upstream streams ahead of client requests, and MAY hand off a pre-established stream carrying initial server-first greeting bytes if still open; however, any speculative connection already closed by the remote target MUST be discarded and redialed fresh rather than delivering stale pre-close bytes to a new client socket.
 
 #### Scenario: Connect repeatedly to a target that answers and closes
-- **WHEN** a LAN client connects again and again, seconds apart, to a proxied target that answers each connection at once and closes it
-- **THEN** no answer the client reads was made more than a second before the client connected
+- **WHEN** a LAN client connects repeatedly a few seconds apart to a proxied server that immediately writes a timestamped greeting and closes the socket
+- **THEN** every response read by the client carries a timestamp generated within 1 second of that client connection

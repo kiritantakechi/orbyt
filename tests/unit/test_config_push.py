@@ -118,12 +118,14 @@ def _power_cut(workstation: Workstation) -> Generator[None]:
     router.hold()
     with workstation.start() as pushing:
         router.wait_held()
+        pid = int(router.read(f"{UPLOAD}/process"))
         router.write("address", "")
-        os.killpg(int(router.read(f"{UPLOAD}/process")), signal.SIGKILL)
+        # Rename /var/run before killing the push so runtime files
+        # vanish before the lock releases; open fds write to lost.
+        lost = (router.root / "var/run").rename(router.root / "lost")
+        os.killpg(pid, signal.SIGKILL)
         router.release()
-        # What is in RAM goes at once: a connection that is still open
-        # writes there to the last.
-        shutil.rmtree((router.root / "var/run").rename(router.root / "lost"))
+        shutil.rmtree(lost)
         yield
         router.run(HOOK)
         (router.root / "var/run").mkdir()
@@ -281,6 +283,74 @@ def test_what_leaves_the_repository_leaves_the_router(
     # Of the Pods there is nothing left to push.
     _, said = workstation.push()
     assert said.count(": unchanged") == 1
+
+
+@pytest.mark.parametrize(
+    ("secrets", "refusal"),
+    [
+        pytest.param(
+            {"tailscale": {"auth_key": "two words"}},
+            "tailscale.auth_key must be a single token without whitespace",
+            id="auth key with whitespace",
+        ),
+        pytest.param(
+            {
+                "tailscale": {
+                    "login_server": "https://headscale.test --exit-node=1.2.3.4"
+                }
+            },
+            "tailscale.login_server is no https URL",
+            id="login server with an option",
+        ),
+        pytest.param(
+            {"tailscale": {"login_server": "http://headscale.test"}},
+            "tailscale.login_server is no https URL",
+            id="login server over http",
+        ),
+        pytest.param(
+            {"tailscale": ["not-an-object"]},
+            "tailscale.auth_key must be a single token without whitespace",
+            id="non-object tailscale",
+        ),
+        pytest.param(
+            {"smb": {"users": [{"name": "share:0:0", "password": PASSWORD}]}},
+            "smb.users: a name is lowercase letters",
+            id="share user with passwd fields",
+        ),
+        pytest.param(
+            {"smb": {"users": [{"name": "share", "password": "one\nother 1"}]}},
+            "a password is a line of its own",
+            id="password of two lines",
+        ),
+        pytest.param(
+            {
+                "smb": {
+                    "users": [
+                        {"name": "share", "password": PASSWORD},
+                        {"name": "share", "password": PASSWORD},
+                    ]
+                }
+            },
+            "smb.users: duplicate user name",
+            id="duplicate share user",
+        ),
+        pytest.param(
+            {"smb": "not-an-object"},
+            "smb.users: a name is lowercase letters",
+            id="non-object smb",
+        ),
+    ],
+)
+def test_a_value_for_a_shell_or_an_account_is_refused(
+    workstation: Workstation, secrets: dict[str, object], refusal: str
+) -> None:
+    workstation.repository.write_secrets(secrets)
+    status, said = workstation.push()
+    assert status == 1
+    assert said.startswith("error: "), said
+    assert refusal in said, said
+    assert not (workstation.router.root / "calls").exists()
+    assert workstation.router.names("var/run") == []
 
 
 def test_a_system_account_is_no_share_user(workstation: Workstation) -> None:

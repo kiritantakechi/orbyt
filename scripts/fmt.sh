@@ -1,5 +1,5 @@
 #!/bin/sh
-# fmt: format the files that have a formatter in r4s-build-foundation D12.
+# fmt: format repository files with the configured code formatters.
 # Usage: scripts/fmt.sh [formatter...]   (all formatters when none is named)
 # The writing counterpart of the format checks in scripts/check.sh, under the
 # same names: shfmt, nixfmt, ruff-format and rustfmt.

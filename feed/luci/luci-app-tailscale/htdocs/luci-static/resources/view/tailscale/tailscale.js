@@ -3,12 +3,11 @@
 'require page';
 'require view';
 
-// VPN → Tailscale (web-pages D5, D9; web-redesign D5; luci-apps D1): the node, with
-// a login through a link or with an auth key, a logout, a connect and a
-// disconnect; its peers; its settings: its name, the routes it advertises, whether
-// it offers itself as an exit node and whether it takes the routes other nodes
-// advertise. A login keeps the settings; the configuration push's own login sets
-// them anew (web-pages D6).
+// VPN → Tailscale: local node status, interactive link or auth-key login,
+// logout, connect/disconnect actions, tailnet peer directory, and live node
+// settings (hostname, advertised subnets, exit node offer, route acceptance).
+// Interactive logins preserve current settings; config-push logins apply the
+// pushed configuration anew.
 
 const call = page.operations('luci.tailscale', {
 	status: [],
@@ -29,40 +28,40 @@ const call = page.operations('luci.tailscale', {
 	down: _('The node did not disconnect.')
 });
 
-// The control server a login names by default: Tailscale's.
+// Default Tailscale control plane URL shown as placeholder.
 const CONTROL = 'https://controlplane.tailscale.com';
-// A node's name in the tailnet: a DNS label, or nothing for the hostname.
+// Valid node hostname label in the tailnet, or empty for the system hostname.
 const HOSTNAME = /^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)?$/;
-const SERVER = /^(https?:\/\/[A-Za-z0-9.-]+(:[0-9]+)?(\/[A-Za-z0-9._~\/-]*)?)?$/;
-// The default routes, which the exit node's setting advertises.
+const SERVER = /^(https?:\/\/([A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\])(:[0-9]+)?(\/[A-Za-z0-9._~\/-]*)?)?$/;
+// Default routes advertised via the exit node flag rather than subnet routes.
 const EXIT_ROUTES = [ '0.0.0.0/0', '::/0' ];
 
-// approval(approved): whether the tailnet's administrator approved what the
-// node offers.
+// approval(approved): render tailnet administrator approval badge.
 function approval(approved) {
 	return approved ? page.label('good', _('Approved')) : page.label('warn', _('Waiting for approval'));
 }
 
-// routes(state): the routes the node advertises, each with its approval.
+// routes(state): list advertised subnet routes with approval state.
 function routes(state) {
-	if (!state.settings.routes.length)
+	const configured = state.settings?.routes ?? [];
+
+	if (!configured.length)
 		return _('None');
 
-	return page.list(state.settings.routes.map((route) => page.line([ route, approval(state.self?.routes.includes(route)) ])));
+	return page.list(configured.map((route) => page.line([ route, approval(state.self?.routes?.includes(route)) ])));
 }
 
-// exitNode(state): whether the node offers itself as an exit node, with its
-// approval.
+// exitNode(state): render exit-node offer and approval status.
 function exitNode(state) {
-	return state.settings.exit_node ? page.line([ _('Offered'), approval(state.self?.exit_node) ]) : _('Not offered');
+	return state.settings?.exit_node ? page.line([ _('Offered'), approval(state.self?.exit_node) ]) : _('Not offered');
 }
 
-// seen(peer): online, or when the peer was last seen.
+// seen(peer): render online badge or offline badge with last-seen timestamp.
 function seen(peer) {
 	return peer.online ? page.label('good', _('Online')) : page.line([ page.label('', _('Offline')), page.time(peer.seen) ]);
 }
 
-// reached(peer): how the node reaches the peer.
+// reached(peer): describe direct endpoint or DERP relay path to peer.
 function reached(peer) {
 	if (peer.address)
 		return _('Directly, at %s').format(peer.address);
@@ -78,13 +77,16 @@ function handleLogin() {
 		E('p', {}, [ _('Without an auth key, this page shows a link to log in through, for an administrator of the tailnet to open. With a key, the node logs in at once. The node keeps its settings below.') ]),
 		page.field(_('Control server'), server, _('Empty for Tailscale\'s; another, such as Headscale, by its address.')),
 		page.field(_('Auth key'), key, _('Optional. Written to a file only root reads while the login runs, then removed.'))
-	], _('Log in'), () => call.login(server.value.trim(), key.value.trim()).then(() =>
-		page.done(key.value.trim() ? _('The node is logging in.') : _('The login link appears on this page in a moment.'))),
+	], _('Log in'), () => {
+		const controlServer = server.value.trim();
+		const authKey = key.value.trim();
+
+		return call.login(controlServer, authKey).then(() =>
+			page.done(authKey ? _('The node is logging in.') : _('The login link appears on this page in a moment.')));
+	},
 	() => SERVER.test(server.value.trim()));
 }
 
-// The logout asks first, as an operation that cannot be undone does (web-pages
-// D7).
 function handleLogout() {
 	page.ask(_('Log out of the tailnet?'), [
 		E('p', {}, [ _('The node leaves the tailnet: its peers no longer reach the router or the routes it advertises, and its settings go back to Tailscale\'s defaults. Logging in again takes a link or an auth key.') ])
@@ -99,8 +101,7 @@ function handleDown() {
 	return call.down().then(() => page.done(_('The node is disconnected.')));
 }
 
-// summary(state): Tailscale's backend state, as the page says it, with what the
-// node can do next.
+// summary(state): map Tailscale BackendState to a summary banner and actions.
 function summary(state) {
 	const login = page.button('action important', _('Log in…'), handleLogin);
 	const logout = page.button('negative', _('Log out…'), handleLogout);
@@ -110,7 +111,7 @@ function summary(state) {
 
 	switch (state.state) {
 	case 'Running':
-		return page.summary('good', _('Connected to %s').format(state.tailnet), _('The peers reach the router, and through it the routes it advertises.'),
+		return page.summary('good', _('Connected to %s').format(state.tailnet || 'Tailscale'), _('The peers reach the router, and through it the routes it advertises.'),
 			[ page.button('action', _('Disconnect'), handleDown), logout ]);
 	case 'Starting':
 	case 'NoState':
@@ -139,7 +140,7 @@ return view.extend({
 				summary(state),
 				page.facts([
 					[ _('Node'), state.self ? page.list([ state.self.name, state.self.dns ].filter((part) => part)) : null ],
-					[ _('Addresses'), state.self?.addresses.length ? page.list(state.self.addresses) : null ],
+					[ _('Addresses'), state.self?.addresses?.length ? page.list(state.self.addresses) : null ],
 					[ _('Key expiry'), state.self ? (page.time(state.self.expiry) ?? _('Does not expire')) : null ],
 					[ _('Advertised routes'), state.self ? routes(state) : null ],
 					[ _('Exit node'), state.self ? exitNode(state) : null ],
@@ -154,7 +155,7 @@ return view.extend({
 			draw: (state) => page.table([ _('Peer'), _('Addresses'), _('System'), _('Seen'), _('Reached') ], (state.peers ?? []).map((peer) => [
 				[
 					page.line([ E('strong', {}, [ peer.name ?? '?' ]), peer.exit_node ? page.label('', _('Exit node')) : null ]),
-					E('small', {}, [ peer.dns ?? '' ])
+					peer.dns ? E('small', {}, [ peer.dns ]) : ''
 				],
 				page.list(peer.addresses),
 				peer.os ?? '-',
@@ -163,8 +164,8 @@ return view.extend({
 			]), state.logged_in ? _('No peer.') : _('The node is not in a tailnet.'))
 		});
 
-		// A login or a logout changes the settings the form shows: the page
-		// loads again to show them.
+		// Reload when daemon availability or authentication state transitions so
+		// the settings form reflects the post-transition preferences.
 		const reload = {
 			update(state) {
 				this.first ??= state;
@@ -174,7 +175,6 @@ return view.extend({
 			}
 		};
 
-		// The settings, through tailscale set, while tailscaled runs.
 		const settings = page.settings((state) => {
 			if (!state.running)
 				return null;

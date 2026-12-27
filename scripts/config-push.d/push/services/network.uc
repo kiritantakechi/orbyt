@@ -8,11 +8,9 @@ import { uci_service } from 'push.uci';
 // Seconds the WAN has to come up in after the network's push.
 const WAN_WAIT = 60;
 
-// online(): wait until the WAN is up, for at most WAN_WAIT: a new PPPoE account
-// dials once the network's push is in, and the services pushed after it reach
-// the internet through it. A WAN that stays down is said, and fails nothing:
-// the network came back (first-push D2). A router without a WAN that starts on
-// its own has none to wait for.
+// online(): wait up to WAN_WAIT seconds for WAN connectivity after applying
+// network changes so downstream services can reach the internet; logs a warning
+// without rolling back if WAN stays down while LAN management remains up.
 function online() {
 	let up = within(WAN_WAIT, () => {
 		let wan = ubus_call('network.interface.wan', 'status');

@@ -1,6 +1,6 @@
-//! The nodes honk dials behind another, as the exit of a group that chooses
-//! the one before (proxy-chains D3). honk refuses the whole configuration for
-//! an exit that it cannot dial behind every node that may be before it.
+//! Compatibility checks for chaining `honk` exit nodes behind upstream groups.
+//! `honk` rejects an entire configuration if any chained exit cannot be dialed
+//! over every candidate front node.
 
 use super::entry::Entry;
 use crate::{

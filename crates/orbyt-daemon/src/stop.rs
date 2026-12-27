@@ -1,4 +1,4 @@
-//! The signals that stop a daemon.
+//! Graceful shutdown signal listener for `SIGTERM` and `SIGINT`.
 
 use std::{io, pin::pin};
 
@@ -6,20 +6,21 @@ use compio::signal::unix::signal;
 use futures_util::future::{self, Either};
 use rustix::process::Signal;
 
-/// The signals that stop a daemon: SIGTERM, as procd sends it, and SIGINT,
-/// from a terminal. It has no values; it names what the two share.
+/// Namespace for waiting on daemon termination signals (`SIGTERM` from `procd`
+/// and `SIGINT` from an interactive terminal).
 #[derive(Debug)]
 pub enum Stop {}
 
 impl Stop {
-    /// Waits until the daemon is asked to stop.
+    /// Resolves when the process receives `SIGTERM` or `SIGINT`.
     ///
-    /// The handlers are in place from the first poll until the future is
-    /// dropped, so poll it for as long as the daemon runs.
+    /// Signal handlers are installed on first poll and unregistered when the
+    /// returned future is dropped, so callers should keep polling the future
+    /// for the duration of the server loop.
     ///
     /// # Errors
     ///
-    /// When a handler cannot be installed.
+    /// Returns an [`io::Error`] if either signal handler cannot be registered.
     pub async fn requested() -> io::Result<()> {
         let terminate = pin!(signal(Signal::TERM.as_raw()));
         let interrupt = pin!(signal(Signal::INT.as_raw()));

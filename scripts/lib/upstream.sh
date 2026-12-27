@@ -36,9 +36,9 @@ lock_feeds() (
 	lock_names | awk '$1 != "openwrt"'
 )
 
-# fetch_locked <name> <dir>: make the pinned commit of <name> available in <dir>,
-# shallow-fetched once, and check it out when <dir> is a new tree. An existing
-# tree stays where it is, for patch_tree to move (build-acceleration D5).
+# fetch_locked <name> <dir>: shallow-fetch the pinned commit of <name> into
+# <dir> and check it out if <dir> is newly initialized; leaves an existing
+# checkout untouched until patch_tree moves it.
 fetch_locked() (
 	dir=$2
 	url=$(lock_field "$1" url)
@@ -55,17 +55,15 @@ fetch_locked() (
 	git -C "${dir}" rev-parse -q --verify HEAD >/dev/null || move_tree "${dir}" "${sha}"
 )
 
-# series_commit <patch dir> <repository> <base>: print the commit of <base> with
-# <patch dir>/*.patch applied in name order. It is made in the object database,
-# on an index of its own, so the work tree stays as it is: what git am makes of
-# the series, with each patch's author, its date for both dates, and a fixed
-# committer, so the same series always gives the same commit. git reads neither
-# the user's nor the system's configuration, which could fix whitespace, sign
-# or otherwise change it (release-integrity D8). Dies naming the first patch
-# that does not apply, and saying so when it applies in reverse: upstream has
-# its change, and the patch can go (upstreamed-patches D1).
+# series_commit <patch dir> <repository> <base>: apply <patch dir>/*.patch onto
+# <base> in byte-sorted order using a private git index, leaving the work tree
+# untouched. Preserves each patch's author and timestamp with a deterministic
+# committer while ignoring user and system gitconfig. Dies naming the first
+# patch that fails to apply, noting when it applies in reverse (already upstream).
 # shellcheck disable=SC2154 # scratch, which scratch_dir sets
 series_commit() (
+	LC_ALL=C
+	export LC_ALL
 	dir=$1 repository=$2 commit=$3
 	scratch_dir orbyt-series
 	export GIT_INDEX_FILE="${scratch}/index" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \

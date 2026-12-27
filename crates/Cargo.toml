@@ -1,7 +1,7 @@
-# Orbyt's own Rust daemons (rust-daemons D1). Built for the image by
-# feed/utils/orbyt-daemons with OpenWrt's Rust, and checked by `just check` and
-# `just unit-test` with the quality shell's (nix/quality-tools.nix): the older of
-# the two is the MSRV. docs/conventions.md has the rules.
+# Workspace for Orbyt's Rust daemons and CLI utilities. Built for the firmware
+# image by `feed/utils/orbyt-daemons` with OpenWrt's Rust toolchain, and checked
+# on the host by `just check` and `just unit-test` (`nix/quality-tools.nix`).
+# `rust-version` tracks the older of the two toolchains; see `docs/conventions.md`.
 
 [workspace]
 resolver = "3"
@@ -98,5 +98,5 @@ redundant_pub_crate = "allow"
 [workspace.lints.rustdoc]
 broken_intra_doc_links = "deny"
 
-# No [profile.release]: the image's comes from OpenWrt's rust-values.mk
-# (CARGO_PROFILE_RELEASE_*, openwrt patch 0074), which overrides this file.
+# Release profile settings for firmware images come from OpenWrt's
+# `rust-values.mk` (`CARGO_PROFILE_RELEASE_*`), which overrides Cargo.toml.

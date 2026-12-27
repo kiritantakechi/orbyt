@@ -24,8 +24,8 @@ OPENING = "Open the pull request"
 # The day a bump runs on, and so its branch.
 DAY = "2026-10-26"
 BRANCH = f"bump/{DAY}"
-# The secret the bot pushes and opens the pull request with
-# (bump-branch-runs D2).
+# GitHub Actions secret supplying the token that pushes bump branches
+# and opens their pull requests.
 PUSH_CREDENTIAL = "secrets.BUMP_PUSH_TOKEN"
 # Stand-ins for the bump's step: a date of DAY, and a gh that records
 # its calls in gh.calls, lists the pull requests that pulls holds, and
@@ -202,9 +202,8 @@ def test_a_pull_request_that_cannot_be_opened_leaves_the_checks_running(
     "No token that starts workflows",
 )
 def test_a_bump_without_its_token_pushes_nothing(tmp_path: Path) -> None:
-    # The bot's push and its gh take the secret, in the one step that
-    # pushes; the checkout, with the workflow's token, keeps no
-    # credential for any other step (release-chain-hardening D3).
+    # Only the PR-opening step receives BUMP_PUSH_TOKEN, while checkout
+    # disables persisted credentials for subsequent steps.
     job = Workflow.load("bump").jobs["bump"]
     (checkout,) = job.using("actions/checkout")
     assert checkout["with"] == {"persist-credentials": False}

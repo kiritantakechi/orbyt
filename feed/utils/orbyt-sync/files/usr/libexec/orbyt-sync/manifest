@@ -1,45 +1,44 @@
 #!/usr/bin/ucode
-// manifest: what a release's signed manifest lists for the router
-// (r4s-release-pipeline D4, board-model D10, release-chain-hardening D5).
+// manifest: inspect and validate signed release manifests for the router's board.
 // Usage: manifest image|checksums <manifest.json> <device>
 //        manifest admit <manifest.json> <device> <channel> [<current manifest.json>]
-// image prints the name of the upgrade image; checksums prints the checksums of
-// the upgrade image and of every package index, as sha256sum -c reads them.
-// Either fails unless the manifest is of a build for <device> and lists one
-// upgrade image and an index: neither another board's build nor a manifest that
-// lists nothing ever verifies. admit fails unless the router may take the
-// release: one of a channel it follows (stable takes stable releases alone,
-// candidate takes either) and none older than the current release, whose
-// manifest is the last argument when there is one.
+// `image` prints the single sysupgrade archive basename; `checksums` prints
+// SHA-256 lines for the sysupgrade archive and every `packages.adb` index. Both
+// fail unless the manifest targets <device> and lists exactly one upgrade image
+// plus at least one package index. `admit` enforces channel policy (`stable`
+// accepts only stable releases; `candidate` accepts stable or candidate) and
+// monotonic release sequence numbers relative to any active current manifest.
 'use strict';
 
 import { readfile } from 'fs';
 
 const IMAGE = /^targets\/([^\/]+-sysupgrade\.tar\.gz)$/;
 const INDEX = /\/packages\.adb$/;
-// The releases each channel takes.
+const DIGEST = /^[0-9a-f]{64}$/;
 const CHANNELS = { stable: [ 'stable' ], candidate: [ 'stable', 'candidate' ] };
 
-// fail(message): say what went wrong, and stop.
+// fail(message): print an error message to stderr and exit with status 1.
 function fail(message) {
 	warn(`manifest: ${message}\n`);
 	exit(1);
 }
 
-// load(path): the manifest at path.
+// load(path): read and parse the JSON manifest object at path.
 function load(path) {
 	let text = readfile(path) ?? fail(`cannot read ${path}`);
+	let parsed;
 
 	try {
-		return json(text);
+		parsed = json(text);
 	}
 	catch (error) {
 		fail(`${path} is no manifest`);
 	}
+
+	return type(parsed) == 'object' ? parsed : fail(`${path} is no manifest`);
 }
 
-// release(path, manifest): the release the manifest at path was signed as, its
-// channel and sequence.
+// release(path, manifest): validate and return the release { channel, sequence } stamp.
 function release(path, manifest) {
 	let stamp = manifest?.release;
 	let valid = type(stamp) == 'object' && stamp.channel in CHANNELS &&
@@ -57,8 +56,8 @@ if (!(length(ARGV) in (arity ?? [])))
 
 let manifest = load(path);
 
-if (manifest?.device != device)
-	fail(`${path} is of a build for ${manifest?.device ?? 'no device'}, not for ${device}`);
+if (!length(device) || manifest.device != device)
+	fail(`${path} is of a build for ${manifest.device ?? 'no device'}, not for ${device}`);
 
 if (command == 'admit') {
 	let channel = ARGV[3];
@@ -78,12 +77,16 @@ if (command == 'admit') {
 	exit(0);
 }
 
-let files = manifest.files ?? {};
+let files = type(manifest.files) == 'object' ? manifest.files : {};
 let images = filter(keys(files), (file) => match(file, IMAGE));
 let indexes = sort(filter(keys(files), (file) => match(file, INDEX)));
 
 if (length(images) != 1 || !length(indexes))
 	fail(`${path} does not list one upgrade image and a package index`);
+
+for (let file in [ ...images, ...indexes ])
+	if (!match(files[file], DIGEST))
+		fail(`${path} has no valid SHA-256 digest for ${file}`);
 
 if (command == 'image')
 	print(match(images[0], IMAGE)[1], '\n');

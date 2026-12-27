@@ -70,12 +70,14 @@ def connector(internet_zone: Online) -> Iterator[Tunnel]:
         dials=tuple(cloudflare_edge.contacts(root)),
         refused=_refused(online),
     )
-    router.uci(tunnel.batch(tunnel.TOKEN), tunnel.SERVICE)
-    router.run("reload_config")
-    running = Tunnel(online, root, preset, ())
-    running.wait_dialed()
-    yield replace(running, dialed=tuple(running.dials()))
-    cloudflare_edge.forget(root)
+    try:
+        router.uci(tunnel.batch(tunnel.TOKEN), tunnel.SERVICE)
+        router.run("reload_config")
+        running = Tunnel(online, root, preset, ())
+        running.wait_dialed()
+        yield replace(running, dialed=tuple(running.dials()))
+    finally:
+        cloudflare_edge.forget(root)
 
 
 @spec(CAPABILITY, "No tunnel until configured", "A fresh install")

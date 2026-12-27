@@ -1,13 +1,12 @@
 #!/bin/sh
-# suite: run one suite of the system tests against a board's build (clear-structure D3).
+# suite: run one suite of the system tests against a board's build.
 # Usage: scripts/suite.sh <board> <profile> <suite> [pytest args]
-# tests/suites.toml describes the suite: its test modules, which run as
-# test.sh runs them, and the proxy's backend they run against. A suite that
-# starts from the latest stable release boots that in place of the build, which
-# it upgrades to (drill-base.sh, with GH_TOKEN); only the ci profile's builds
-# follow a release, so any other profile's starts from itself. The tests that
-# read the build tree run where the tree is (test-hygiene D8), and no test sees
-# the token.
+# Reads suite definitions from tests/suites.toml (test modules, base image mode,
+# and active proxy backend). For suites starting from the latest stable release
+# under the ci profile, prepares out/<board>/drill-base via drill-base.sh using
+# GH_TOKEN and clears GH_TOKEN before invoking pytest; non-ci profiles boot
+# directly from themselves. Excludes build_tree tests, which run inside the
+# firmware build job.
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"

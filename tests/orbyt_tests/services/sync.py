@@ -8,6 +8,7 @@ orbyt/sync, where the router's orbyt-sync is pointed.
 import itertools
 import shutil
 import subprocess
+import threading
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Self
@@ -35,32 +36,30 @@ if TYPE_CHECKING:
 
 REPOSITORY = "orbyt/sync"
 LOCAL = f"{MOUNT}/repo"
-# The upgrade image, in a build and in a release.
+# Glob matching the sysupgrade archive inside a build or release.
 UPGRADE = "targets/*-sysupgrade.tar.gz"
 TIMEOUT = 900
-# What the router logged around a failed sync: its fetch goes through
-# the proxy, which can refuse it.
+# Syslog excerpt captured when a proxied orbyt-sync run fails.
 LOG = f"logread | grep -E 'orbyt-sync|{BACKEND.name}' | tail -n 40"
 
 
 @dataclass(frozen=True, slots=True)
 class Releases:
-    """The stand-in's repository, and the router that syncs it."""
+    """Release repository on the stand-in and the syncing router."""
 
     online: Online
     assembled: Path
     root: Path
-    runs: Iterator[int] = field(default_factory=lambda: itertools.count(1))
+    runs: Iterator[int] = field(
+        default_factory=lambda: threading.serialize_iterator(itertools.count(1))
+    )
 
     @classmethod
     @contextmanager
     def serve(
         cls, online: Online, board: Board, signed_boards: Path, directory: Path
     ) -> Generator[Self]:
-        """Assemble the signed build, and have the router sync it.
-
-        orbyt-sync points to the stand-in, which is emptied afterwards.
-        """
+        """Assemble ``signed_boards`` and point ``orbyt-sync`` at it."""
         assembled = directory / "release"
         subprocess.run(
             [ASSEMBLE, signed_boards, assembled, "--boards", board.id],
@@ -73,19 +72,18 @@ class Releases:
             "orbyt-sync",
         )
         root = online.network.layout.releases
-        yield cls(online, assembled, root)
-        shutil.rmtree(root / REPOSITORY, ignore_errors=True)
+        try:
+            yield cls(online, assembled, root)
+        finally:
+            shutil.rmtree(root / REPOSITORY, ignore_errors=True)
 
     @property
     def router(self) -> Router:
-        """The router that syncs."""
+        """Return the router under test."""
         return self.online.router
 
     def publish(self, release: Path | None = None, *, prerelease: bool = False) -> str:
-        """Publish the build (or ``release``) as a new release.
-
-        It is the newest release now. Return its tag.
-        """
+        """Publish ``release`` (or ``assembled``) under a fresh tag."""
         release = release or self.assembled
         tag = read_json(release / RELEASE_FILE, Release).tag
         return releases.publish(
@@ -97,10 +95,7 @@ class Releases:
         )
 
     def signed_as(self, release: Stamp | None, keys: Keys, target: Path) -> Path:
-        """Return a copy of the build signed as ``release``.
-
-        With None, its manifest names no release.
-        """
+        """Return a copy of ``assembled`` re-signed with ``release``."""
         copy = linked_copy(self.assembled, target)
         (manifest,) = copy.glob("*-manifest.json")
         content = read_json(manifest, Manifest)
@@ -109,12 +104,12 @@ class Releases:
         return copy
 
     def downloads(self, tag: str) -> list[str]:
-        """Return the assets of release ``tag`` that were fetched."""
+        """Return downloaded asset filenames recorded for ``tag``."""
         return releases.downloads(self.root, REPOSITORY, tag)
 
     @contextmanager
     def candidates(self) -> Generator[None]:
-        """Have the router ask for candidates too, for the context."""
+        """Select the ``candidate`` channel inside the block."""
         self.router.uci("set orbyt-sync.main.channel=candidate", "orbyt-sync")
         try:
             yield
@@ -122,10 +117,7 @@ class Releases:
             self.router.uci("set orbyt-sync.main.channel=stable", "orbyt-sync")
 
     def sync(self) -> tuple[bool, str]:
-        """Run orbyt-sync; return whether it succeeded and what it said.
-
-        A failed sync's text ends with what the router logged around it.
-        """
+        """Run ``orbyt-sync`` and return ``(ok, combined_output)``."""
         output = self.router.run(
             "orbyt-sync 2>&1; echo $?", timeout=TIMEOUT
         ).splitlines()
@@ -135,13 +127,11 @@ class Releases:
         return ok, said
 
     def settled(self) -> None:
-        """Wait for what the data disk's mount set off to end.
+        """Wait for data-disk mount triggers and auto-sync to finish.
 
-        The mount restarts the proxy onto the disk and starts a sync of
-        its own, through procd's triggers, which may run after the mount
-        shows: another sync during the restart loses its datapath
-        halfway (run 48290797563), and one after the mount's own waits
-        for its lock.
+        Mounting the data disk asynchronously restarts the proxy backend
+        onto persistent storage and triggers an initial ``orbyt-sync``;
+        waiting avoids datapath interruptions or lock contention.
         """
         proxy_on(self.router, "data disk")
         until(

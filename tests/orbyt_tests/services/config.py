@@ -1,14 +1,10 @@
-"""The private configuration and config-push (r4s-release-pipeline D6).
+"""Config repository helpers for ``config-init`` and ``config-push``.
 
-Here they are as the tests drive them.
-
-``ConfigRepository.create`` runs scripts/config-init.sh with an age key
-of the test's own. Its secrets, the proxy's model and uci templates
-are then written the way an administrator does, sops encrypting each
-file for the recipient in .sops.yaml, and ``push`` runs
-scripts/config-push.sh against the router. ``batch`` is what the push
-makes of one uci template, for a test that writes a service's
-configuration without a push.
+``ConfigRepository.create`` initializes a repository via
+``scripts/config-init.sh`` with an ephemeral ``age`` key, encrypts SOPS
+secrets, proxy models, and pod manifests, and pushes to the router via
+``scripts/config-push.sh``. ``batch`` renders a UCI template locally for
+single-service tests.
 """
 
 import json

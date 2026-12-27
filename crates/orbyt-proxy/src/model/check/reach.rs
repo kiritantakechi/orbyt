@@ -1,6 +1,6 @@
-//! What a group reaches through its members, its fallback and its nodes' way
-//! (proxy-chains D5): no group again, no chain longer and no nesting deeper
-//! than every backend follows.
+//! Group reachability validation across members, fallbacks, and `via` chains:
+//! rejects cycles, node chains exceeding four hops, and group nesting exceeding
+//! eight levels.
 
 use std::collections::HashMap;
 

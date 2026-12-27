@@ -1,62 +1,61 @@
 # services/traffic-accounting Specification
 
 ## Purpose
-
-Defines the router's accounting of each LAN device's traffic: what is counted of the connections the router forwards itself, what is not counted of those the transparent proxy takes (a mitigation, until the router counts at the LAN's edge), the counts kept through restarts and upgrades, accounting resumed after its daemon ends, and the counts in the web interface.
+Define per-LAN-host IPv4 and IPv6 traffic accounting (`nlbwmon`): accurate byte attribution across kernel-forwarded, flowtable-offloaded, NAT-translated, and `sing-box`-proxied flows without cross-device misattribution, hourly persistence across reboots and A/B upgrades, automatic crash supervision, and localized LuCI reporting.
 
 ## Requirements
 
 ### Requirement: Each LAN device's forwarded traffic counted
-The router SHALL count, for each device of the LAN's subnets, the bytes it sends and receives over the connections the router forwards itself, over IPv4 and IPv6, offloaded and translated ones among them, with the transparent proxy running or not. A connection SHALL be counted once, for the LAN device at its end, however many there are at the time.
+The router SHALL account sent and received bytes per LAN-subnet host across all kernel-forwarded IPv4 and IPv6 connections—including software-flowtable-offloaded and `einat`-translated flows, whether or not the transparent proxy is active—attributing each connection once to its originating LAN endpoint regardless of concurrent connection volume.
 
 #### Scenario: A download over IPv4
-- **WHEN** a LAN device downloads a file of known size from the internet over IPv4 and the counts are read
-- **THEN** the device's received bytes have grown by the file's size and by no more than its packets' headers add
+- **WHEN** a LAN host downloads a payload of known size over IPv4 and traffic counters are queried
+- **THEN** that host's IPv4 received-byte counter increases by the payload size (plus at most packet framing/header overhead)
 
 #### Scenario: A download over IPv6
-- **WHEN** a LAN device downloads a file of known size from the internet over IPv6 and the counts are read
-- **THEN** the device's received bytes over IPv6 have grown by the file's size and by no more than its packets' headers add
+- **WHEN** a LAN host downloads a payload of known size over IPv6 and traffic counters are queried
+- **THEN** that host's IPv6 received-byte counter increases by the payload size (plus at most packet framing/header overhead)
 
 #### Scenario: An upload
-- **WHEN** a LAN device uploads data of known size to the internet and the counts are read
-- **THEN** the device's sent bytes have grown by that size and by no more than its packets' headers add
+- **WHEN** a LAN host uploads a payload of known size to an external host and traffic counters are queried
+- **THEN** that host's sent-byte counter increases by the payload size (plus at most packet framing/header overhead)
 
 #### Scenario: Many connections at once
-- **WHEN** a LAN device opens hundreds of connections to the internet at once, over IPv4 and IPv6, sends data of known size over each, and the counts are read
-- **THEN** the device's sent bytes over each family have grown by the size of all of its connections' packets
+- **WHEN** a LAN host opens hundreds of concurrent IPv4 and IPv6 connections transferring known byte volumes and counters are queried
+- **THEN** the host's IPv4 and IPv6 byte totals reflect the combined packet bytes across all concurrent connections
 
 ### Requirement: What the proxy takes counted for no other device
-A connection sing-box takes SHALL be counted once, for the LAN device at its end. One honk takes is not counted, which makes a device's counts a lower bound of its traffic while honk runs: a mitigation, until the router counts at the LAN's edge, ahead of the proxy, in a change of its own. With either, its bytes SHALL NOT be counted as another device's or as the router's own: the LAN's subnets alone SHALL be counted as devices.
+Connections proxied through `sing-box` SHALL be counted once against the originating LAN client. Connections intercepted in eBPF by `honk` bypass `conntrack` accounting and remain uncounted (making recorded totals a lower bound while `honk` runs). Under neither backend MUST proxied bytes ever be misattributed to another LAN host or to the router itself; accounting SHALL track strictly configured LAN subnets.
 
 #### Scenario: A download through sing-box
-- **WHEN** a LAN device downloads a file of known size through a connection sing-box takes, and the counts are read
-- **THEN** the device's received bytes have grown by the file's size and by no more than its packets' headers add, no other entry has grown by it, and the subnets counted are the LAN's alone
+- **WHEN** a LAN host downloads a known-size payload over a `sing-box`-proxied connection and counters are read
+- **THEN** solely that LAN host's received-byte counter grows by the payload size (within packet-header bounds) and tracked subnets remain restricted to the LAN
 
 #### Scenario: A download through honk
-- **WHEN** a LAN device downloads a file of known size through a connection honk takes, and the counts are read once the accounting has refreshed them
-- **THEN** no entry has grown by the file's size, the device's own among them, and the subnets counted are the LAN's alone
+- **WHEN** a LAN host downloads a known-size payload over a `honk`-proxied connection and accounting flushes its counters
+- **THEN** zero host entries grow by the proxied payload size and tracked subnets remain restricted strictly to the LAN
 
 ### Requirement: Counts kept through restarts and upgrades
-The counts SHALL be kept on the boot disk's writable layer: a restart of the accounting or of the router SHALL keep what was counted before it, and an upgrade SHALL carry the counts to the new system. The accounting SHALL write them every hour and when it is stopped, so that a power cut loses an hour of them at most.
+Traffic accounting databases SHALL persist on the active slot's writable overlay, flushing automatically every hour and on clean daemon shutdown (bounding power-loss data loss to at most one hour) while surviving daemon restarts, router reboots, and config-preserving A/B firmware upgrades.
 
 #### Scenario: After a restart of the router
-- **WHEN** a device's traffic has been counted and the router restarts
-- **THEN** the counts read after the restart hold what was counted before it
+- **WHEN** LAN host traffic is recorded and the router reboots cleanly
+- **THEN** post-reboot accounting totals retain the pre-reboot byte counts
 
 #### Scenario: On the upgrade's list
-- **WHEN** the counts have been written and the files an upgrade keeps are listed
-- **THEN** the list holds the counts' files, and the accounting writes them to that place every hour
+- **WHEN** persisted accounting files exist and `sysupgrade` backup paths plus commit intervals are inspected
+- **THEN** the accounting database directory is included in preserved upgrade files and configured for hourly writes
 
 ### Requirement: Accounting resumes after its daemon ends
-The router SHALL start the accounting again when its daemon ends unexpectedly, without a restart by hand.
+Unexpected termination of the accounting daemon SHALL trigger automatic `procd` respawn without manual intervention, resuming from its last persisted database checkpoint.
 
 #### Scenario: The daemon killed
-- **WHEN** the accounting's daemon is killed
-- **THEN** a daemon runs again, with what it had counted at its last refresh, and a device's traffic after that is counted
+- **WHEN** the traffic-accounting daemon is terminated with `SIGKILL`
+- **THEN** `procd` respawns the daemon restoring its last flushed counters and continues accounting subsequent LAN traffic
 
 ### Requirement: The counts in the web interface
-The web interface SHALL offer a page of the counts by device, in Simplified Chinese when that is the interface's language.
+LuCI SHALL provide a per-device traffic-accounting view localized into Simplified Chinese (`zh-cn`) when selected by the browser/UI language.
 
 #### Scenario: The pages and their data
-- **WHEN** a logged-in administrator opens the accounting's pages after a device's traffic was counted
-- **THEN** the pages are there, and the page's source gives the device's counts
+- **WHEN** an authenticated administrator opens the LuCI traffic-accounting view after LAN traffic has been recorded
+- **THEN** the view renders cleanly and exposes the recorded per-device byte counters

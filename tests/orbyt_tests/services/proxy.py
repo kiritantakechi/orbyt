@@ -53,43 +53,34 @@ LAN_SIDE = ("br-lan", "podman0", "tailscale0", "wg0")
 LIFELINE_USERS = frozendict(
     {"ntpd": "ntp", "dnsmasq": "dnsmasq", "cloudflared": "cloudflared"}
 )
-# The proxy in the tests: the socks5 exit on the emulated internet is
-# the only node; PROXIED_TARGET goes through it, and so does the
-# Releases stand-in, as GitHub does for an administrator whose ISP
-# reaches it badly (r4s-release-pipeline D4); everything else goes
-# direct. DNS goes to the resolver the ISP hands out. Debug logging
-# leaves the most for a failed test's report. honk drops new flows to a
-# node its health check finds dead, so the check asks the emulated
-# internet's HTTP server through the node rather than a public URL it
-# does not serve.
+# Test proxy routing policy: route PROXIED_TARGET and the Releases
+# stand-in through the SOCKS5 exit node and send all other destinations
+# direct. Point node healthchecks at the sandbox HTTP probe server so
+# the exit node stays marked healthy offline.
 PROXIED = (*PROXIED_TARGET, RELEASES[1])
-# A domain the rules send through the proxy: it keeps every new direct
-# UDP flow's route open until honk has seen the flow's first packet,
-# which waits in honk's queue meanwhile, as with any configuration that
-# routes by domain.
+# Domain suffix routed through the proxy; keeps first-packet UDP domain
+# classification active via NFQUEUE.
 PROXIED_DOMAIN = "example.org"
-# The proxy's model on the router (proxy-engine D2), the file the tests
-# write it to, the firmware's, which is the model while there is none
-# (proxy-chains D6), its engine, and the backend the engine renders for
-# (/etc/config/orbyt-proxy, sing-box-backend D2).
+# Router paths for active proxy models, shipped fallback defaults, the
+# orbyt-proxy engine binary, and the UCI backend selector option.
 PROXY_MODEL_DIR = "/etc/orbyt-proxy"
 SHIPPED_MODEL_DIR = "/usr/share/orbyt-proxy"
 PROXY_MODEL_FILE = f"{PROXY_MODEL_DIR}/proxy.toml"
 PROXY_ENGINE = "/usr/bin/orbyt-proxy"
 PROXY_SELECTION = "orbyt-proxy.proxy.backend"
-# The model's own node, the socks5 exit, and the one that takes
-# connections from that exit alone.
+# Primary SOCKS5 exit node and chained landing node accepting traffic
+# exclusively from PROXY_EXIT.
 PROXY_EXIT = f"socks5://{PROXY[0]}:{PROXY_PORT}#exit"
 PROXY_LANDING = f"socks5://{LANDING}:{PROXY_PORT}#landing"
 BACKENDS = frozendict({backend.name: backend for backend in (SING_BOX, HONK)})
-# The variable that names the backend under test (a suite's backend).
+# Environment variable selecting the proxy backend for the active suite.
 BACKEND_ENV = "ORBYT_PROXY_BACKEND"
 
 
 def backend_under_test(environ: Mapping[str, str] = os.environ) -> Backend:
-    """Return the backend $ORBYT_PROXY_BACKEND names.
+    """Return the ``Backend`` selected by ``$ORBYT_PROXY_BACKEND``.
 
-    That is sing-box, the router's default, where it names none.
+    Defaults to ``sing-box`` when unset or empty.
     """
     name = environ.get(BACKEND_ENV) or SING_BOX.name
     try:
@@ -102,10 +93,9 @@ def backend_under_test(environ: Mapping[str, str] = os.environ) -> Backend:
 
 
 BACKEND = backend_under_test()
-# Marks a test, or a module, that runs against each backend in turn: in
-# every suite, whichever its backend is (tests/suites.toml).
+# Pytest marker for tests running across every supported proxy backend.
 EACH_BACKEND = pytest.mark.proxy_backend(*BACKENDS)
-# The one a switch goes to, and back from.
+# Alternate backend targeted by live backend-switch tests.
 OTHER = next(backend for backend in BACKENDS.values() if backend is not BACKEND)
 
 
@@ -117,16 +107,11 @@ def proxy_model(
     nodes: Sequence[str] = (PROXY_EXIT,),
     subscriptions: Mapping[str, str] = frozendict(),
 ) -> str:
-    """Return the proxy's test model, proxying ``proxied``.
+    """Render a TOML ``orbyt-proxy`` test model.
 
-    ``proxied`` (addresses) go through the proxy.
-    ``domains`` (and their subdomains) go through the proxy too. A
-    domain rule leaves the route of a new direct UDP flow open until
-    honk has seen its first packet, which waits in honk's queue
-    (NFQUEUE) for honk's decision. The rest goes the ``fallback`` way:
-    "proxy" sends everything through the proxy. The proxy's group
-    holds the own ``nodes`` (share links) and those of the
-    ``subscriptions`` (name to URL).
+    Routes ``proxied`` CIDRs/IPs and ``domains`` suffixes to group
+    ``"proxy"`` (populated from ``nodes`` and ``subscriptions``) and
+    sends remaining traffic to ``fallback``.
     """
     sources = "".join(
         f"\n[[subscription]]\nname = {json.dumps(name)}\nurl = {json.dumps(url)}\n"
@@ -160,11 +145,10 @@ address = "udp://{RESOLVER[0]}:{DNS_PORT}"
 
 
 PROXY_MODEL = proxy_model()
-# The test's model with a rule to a group it does not declare, which the
-# engine refuses: a backend runs the configuration that is there.
+# Invalid model referencing an unknown group, rejected by orbyt-proxy.
 MISSING_GROUP = "no-such-group"
 REFUSED_MODEL = PROXY_MODEL.replace('to = "proxy"', f'to = "{MISSING_GROUP}"', 1)
-# The test's model with a rule for a list that the backend fetches.
+# Model referencing a remote geosite rule-set fetched by the backend.
 LISTED_MODEL = f"""{PROXY_MODEL}
 [[route.rule]]
 geosite = ["cn"]
@@ -173,20 +157,17 @@ to = "direct"
 
 
 def proxy_pid(router: Router) -> str:
-    """Return the pid of the backend's running process, or ""."""
+    """Return the PID of ``BACKEND``'s running daemon, or ``""``."""
     return router.run(f"pidof {BACKEND.program} || true")
 
 
 def as_lifeline(router: Router, name: str) -> str:
-    """Return a command running uclient-fetch as the lifeline ``name``.
+    """Return a command running ``uclient-fetch`` as lifeline ``name``.
 
-    It runs a copy of uclient-fetch named after the lifeline's process,
-    as the lifeline's user if it has one of its own: honk tells a
-    lifeline by its process's name, sing-box by its program's file name
-    or its user. What the command fetches is that lifeline's traffic:
-    direct, whatever the proxy's configuration says (honk-router-traffic
-    D2). It is the router's direct path where the rules send the target
-    through the proxy. The command takes uclient-fetch's arguments.
+    Copies ``uclient-fetch`` under ``name`` and executes it under the
+    lifeline's dedicated UID when applicable so both ``honk`` (process
+    comm match) and ``sing-box`` (executable name / UID match) treat its
+    connections as direct lifeline traffic bypassing proxy rules.
     """
     directory = scratch("lifeline")
     path = f"{directory}/{name}"
@@ -194,8 +175,6 @@ def as_lifeline(router: Router, name: str) -> str:
     user = LIFELINE_USERS.get(name)
     if user is None:
         return path
-    # busybox's start-stop-daemon runs the program itself, in the
-    # foreground, with its status.
     return f"start-stop-daemon -S -c {user} -x {path} --"
 
 

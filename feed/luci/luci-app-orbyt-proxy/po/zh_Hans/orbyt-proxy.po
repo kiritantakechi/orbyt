@@ -8,7 +8,7 @@ msgstr ""
 
 #: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:138
 msgid "%s cannot dial %d of the nodes, which it leaves out:"
-msgstr "%s 连不了其中 %d 个节点，会把它们略去："
+msgstr "%s 无法连接其中 %d 个节点，已将其略去："
 
 #: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:160
 msgid "%s is not installed"
@@ -40,7 +40,7 @@ msgstr "正在重新获取所有订阅，完成时间会显示在本页。"
 
 #: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:104
 msgid "Fetched"
-msgstr "获取于"
+msgstr "上次获取"
 
 #: applications/luci-app-orbyt-proxy/root/usr/share/rpcd/acl.d/luci-app-orbyt-proxy.json:3
 msgid "Grant access to the proxy"
@@ -152,7 +152,7 @@ msgstr "API 只监听路由器的环回地址；请通过 SSH 隧道打开："
 
 #: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:164
 msgid "The LAN, the containers, the tailnet and the router itself go by the model's rules."
-msgstr "局域网、容器、tailnet 和路由器自身的流量都按模型的规则走。"
+msgstr "局域网、容器、tailnet 及路由器自身的流量均按模型规则转发。"
 
 #: applications/luci-app-orbyt-proxy/htdocs/luci-static/resources/view/orbyt-proxy/orbyt-proxy.js:28
 msgid "The backend could not be kept from starting at boot."

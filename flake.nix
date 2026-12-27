@@ -43,9 +43,9 @@
           default = environments.orbyt-build-fhs;
           # `nix run .#sign-tools`
           sign-tools = import ./nix/sign-tools.nix { inherit pkgs; };
-          # What the jobs that emulate take and no binary cache holds, the tests'
-          # patched QEMU and Pebble and their signing tools: CI builds it once per
-          # run and hands it to them (tooling-hygiene D3).
+          # Custom emulator bundle (patched QEMU, patched Pebble, and release
+          # signing tools) uncached by public binary caches; CI builds it once
+          # per run in the host stage and imports it into emulation jobs.
           emulator =
             pkgs.linkFarmFromDrvs "orbyt-emulator"
               (import ./nix/test-tools.nix { inherit pkgs unstable; }).own;

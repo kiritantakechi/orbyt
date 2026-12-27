@@ -1,7 +1,9 @@
-//! The addresses of a subscription's host, asked of a resolver directly
-//! (proxy-engine D4): the model's bootstrap resolver, else the WAN's, over
-//! UDP with the bypass mark, and over TCP when the answer does not fit. The
-//! router's own resolver would ask the proxy.
+//! Direct DNS resolution for subscription hosts.
+//!
+//! Queries the model's `general.bootstrap_resolver` (or WAN resolvers written
+//! by `netifd`) directly using sockets carrying the proxy bypass mark, falling
+//! back from UDP to TCP on truncated (`TC`) responses so subscription lookups
+//! never depend on or loop through a running proxy.
 
 use std::{
     fs,
@@ -15,29 +17,31 @@ use socket2::Type;
 
 use crate::net::{Deadline, Direct};
 
-/// Where netifd writes the resolvers the WAN's DHCP or PPP gave.
+/// File where `netifd` records upstream DNS servers learned via WAN DHCP/PPP.
 pub(crate) const WAN_RESOLVERS: &str = "/tmp/resolv.conf.d/resolv.conf.auto";
-/// How long a query sent over UDP waits for its answer before it is sent
-/// again, and then before the next resolver is asked.
+/// Per-attempt UDP DNS query timeout before retrying once and advancing to the
+/// next resolver.
 const QUERY_TIMEOUT: Duration = Duration::from_secs(3);
-/// A DNS message over UDP, at most.
+/// Maximum UDP DNS response buffer size.
 const MESSAGE: usize = 4096;
-/// The Internet class.
+/// Maximum uncompressed wire length of a DNS domain name (RFC 1035 §2.3.4).
+const MAX_WIRE_NAME: usize = 255;
+/// DNS Internet class (`IN`).
 const IN: u16 = 1;
 
-/// Why no address was found.
+/// Failure resolving a subscription host's IP addresses.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum ResolveError {
-    /// No resolver to ask.
+    /// Neither `general.bootstrap_resolver` nor WAN resolvers were available.
     #[error(
         "no resolver: the WAN has none in {WAN_RESOLVERS}, and the model sets no \
          general.bootstrap_resolver"
     )]
     NoResolver,
-    /// A resolver says that the name has no address.
+    /// Authoritative/recursive answer returned no `A` or `AAAA` records.
     #[error("no address for {0}")]
     NoAddress(String),
-    /// No resolver answered; why the last one did not.
+    /// All configured resolvers failed to answer before the deadline.
     #[error("no answer from {resolver} for {host}")]
     Unanswered {
         host: String,
@@ -47,45 +51,48 @@ pub(crate) enum ResolveError {
     },
 }
 
-/// The records asked for. Closed: IP's two families.
+/// Queried IP address family. Closed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Family {
     V4,
     V6,
 }
 
-/// A question for a resolver.
+/// Serialized DNS query packet and expected response correlation metadata.
 #[derive(Debug)]
 struct Query {
-    /// What its answer starts with.
     id: [u8; 2],
     family: Family,
     message: Vec<u8>,
 }
 
-/// The resolvers in a resolv.conf's text, by its `nameserver` lines.
+/// Extracts `nameserver <ip>` entries on port 53 from `resolv.conf` text.
 pub(crate) fn resolvers(text: &str) -> Vec<SocketAddr> {
     text.lines()
-        .filter_map(|line| line.trim().strip_prefix("nameserver"))
-        .filter_map(|address| address.trim().parse::<IpAddr>().ok())
+        .filter_map(|line| {
+            let line = line.split('#').next()?;
+            let mut fields = line.split_whitespace();
+            (fields.next() == Some("nameserver")).then_some(fields.next()?)
+        })
+        .filter_map(|address| address.parse::<IpAddr>().ok())
         .map(|address| SocketAddr::new(address, 53))
         .collect()
 }
 
-/// The WAN's resolvers, as netifd last wrote them; none when it wrote none.
+/// Reads the router's current WAN DNS resolvers from [`WAN_RESOLVERS`], or an
+/// empty list if the file is absent or unreadable.
 pub(crate) fn wan_resolvers() -> Vec<SocketAddr> {
-    fs::read_to_string(WAN_RESOLVERS)
-        .map(|text| resolvers(&text))
-        .unwrap_or_default()
+    fs::read_to_string(WAN_RESOLVERS).map_or_default(|text| resolvers(&text))
 }
 
-/// The addresses of `host`, an IP address or a name: the name's IPv4
-/// addresses, then its IPv6 ones, from the first of `resolvers` that answers
-/// before `deadline`.
+/// Resolves `host` (either an IP literal or a domain name) to its IPv4
+/// addresses followed by its IPv6 addresses using the first responsive
+/// server in `resolvers` before `deadline`.
 ///
 /// # Errors
 ///
-/// When there is no resolver, none answers, or the name has no address.
+/// Returns [`ResolveError`] if `resolvers` is empty, every resolver times out
+/// or errors, or `host` has no `A`/`AAAA` records.
 pub(crate) fn resolve(
     host: &str,
     resolvers: &[SocketAddr],
@@ -114,8 +121,8 @@ pub(crate) fn resolve(
     Err(failure)
 }
 
-/// The addresses `resolver` gives for `host`. One that answers for IPv4 and
-/// not for IPv6 has answered: some drop the queries they do not know.
+/// Queries `resolver` for `host`'s `A` and `AAAA` records; tolerates `AAAA`
+/// query drops once `A` succeeds because some upstream servers drop IPv6 queries.
 fn ask(host: &str, resolver: SocketAddr, deadline: Deadline) -> io::Result<Vec<IpAddr>> {
     let mut socket = Direct::connect(resolver, Type::DGRAM, deadline)?;
     let mut lookup = |family| {
@@ -137,9 +144,8 @@ fn ask(host: &str, resolver: SocketAddr, deadline: Deadline) -> io::Result<Vec<I
     Ok(addresses)
 }
 
-/// The answer to `query` over UDP: sent twice at most, `wait` apart. What is
-/// no answer to it is passed over, and an answer to the first sending is one
-/// however late it comes.
+/// Exchanges `query` over UDP with up to one retransmission after `wait`,
+/// ignoring stray packets and accepting a delayed reply to the initial attempt.
 fn exchange(
     socket: &mut Direct,
     query: &Query,
@@ -161,7 +167,7 @@ fn exchange(
     send().or_else(|_: io::Error| send())
 }
 
-/// The answer to `query` over TCP, where each message follows its length.
+/// Exchanges `query` over TCP using 2-byte big-endian length framing (RFC 1035 §4.2.2).
 fn exchange_framed(stream: &mut (impl Read + Write), query: &Query) -> io::Result<Vec<u8>> {
     let length = u16::try_from(query.message.len()).map_err(io::Error::other)?;
     stream.write_all(&[length.to_be_bytes().as_slice(), &query.message].concat())?;
@@ -177,7 +183,6 @@ fn exchange_framed(stream: &mut (impl Read + Write), query: &Query) -> io::Resul
 }
 
 impl Family {
-    /// The type of the family's records.
     const fn record(self) -> u16 {
         match self {
             Self::V4 => 1,
@@ -185,7 +190,6 @@ impl Family {
         }
     }
 
-    /// The address a record of the family holds.
     fn address(self, data: &[u8]) -> Option<IpAddr> {
         match self {
             Self::V4 => <[u8; 4]>::try_from(data).ok().map(IpAddr::from),
@@ -195,31 +199,36 @@ impl Family {
 }
 
 impl Query {
-    /// The query for `host`'s addresses of `family`, recursion desired.
+    /// Builds a recursive (`RD`) DNS query packet for `host` in `family`.
     ///
     /// # Errors
     ///
-    /// When `host` is no host name.
+    /// Returns [`io::ErrorKind::InvalidInput`] if `host` has empty or `>63`-byte
+    /// labels or exceeds 255 octets in DNS wire representation.
     fn new(host: &str, family: Family) -> io::Result<Self> {
+        let invalid = || {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("{host} is no host name"),
+            )
+        };
         let id = Random::bytes()?;
         let mut message = Vec::with_capacity(host.len() + 18);
         message.extend(id);
-        // Recursion desired; one question.
+        // Header: standard query with RD=1 and QDCOUNT=1.
         message.extend([0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]);
         for label in host.trim_end_matches('.').split('.') {
             let length = u8::try_from(label.len())
                 .ok()
                 .filter(|&length| (1..64).contains(&length))
-                .ok_or_else(|| {
-                    io::Error::new(
-                        io::ErrorKind::InvalidInput,
-                        format!("{host} is no host name"),
-                    )
-                })?;
+                .ok_or_else(invalid)?;
             message.push(length);
             message.extend(label.as_bytes());
         }
         message.push(0);
+        if message.len() - 12 > MAX_WIRE_NAME {
+            return Err(invalid());
+        }
         message.extend(family.record().to_be_bytes());
         message.extend(IN.to_be_bytes());
         Ok(Self {
@@ -229,21 +238,23 @@ impl Query {
         })
     }
 
-    /// Whether `message` is an answer, and to this query.
+    /// Returns `true` when `message` carries `QR=1` and matches `self.id`.
     fn is_answered_by(&self, message: &[u8]) -> bool {
         message.starts_with(&self.id) && message.get(2).is_some_and(|flags| flags & 0x80 != 0)
     }
 
-    /// The addresses `answer` gives; empty when the name has none.
+    /// Extracts matching `A` or `AAAA` addresses from `answer`, returning an
+    /// empty vector on `NXDOMAIN` (`RCODE=3`).
     ///
     /// # Errors
     ///
-    /// When the resolver says that it failed, or the answer is malformed.
+    /// Returns an [`io::Error`] if `RCODE` indicates server failure or `answer`
+    /// is malformed.
     fn addresses(&self, answer: &[u8]) -> io::Result<Vec<IpAddr>> {
         match answer.get(3).map(|flags| flags & 0x0f) {
             Some(0) => records(answer, self.family)
                 .ok_or_else(|| io::Error::other("the answer is malformed")),
-            // NXDOMAIN: no address.
+            // NXDOMAIN: domain does not exist.
             Some(3) => Ok(Vec::new()),
             Some(code) => Err(io::Error::other(format!("the lookup failed: code {code}"))),
             None => Err(io::Error::other("the answer is malformed")),
@@ -251,13 +262,12 @@ impl Query {
     }
 }
 
-/// Whether `answer` was cut to fit its datagram.
+/// Returns `true` when the DNS header `TC` (truncated) flag is set.
 fn is_truncated(answer: &[u8]) -> bool {
     answer.get(2).is_some_and(|flags| flags & 0x02 != 0)
 }
 
-/// The addresses of `family` in `answer`'s records; `None` when it is
-/// malformed.
+/// Parses the answer section of `answer` and collects records matching `family`.
 fn records(answer: &[u8], family: Family) -> Option<Vec<IpAddr>> {
     let field = |at: usize| {
         answer
@@ -269,30 +279,46 @@ fn records(answer: &[u8], family: Family) -> Option<Vec<IpAddr>> {
     let records = field(6)?;
     let mut at = 12;
     for _ in 0..questions {
-        at = skip_name(answer, at)? + 4;
+        at = skip_name(answer, at)?.checked_add(4)?;
+        answer.get(..at)?;
     }
     let mut addresses = Vec::new();
     for _ in 0..records {
         at = skip_name(answer, at)?;
         let (record, class, length) = (field(at)?, field(at + 2)?, usize::from(field(at + 8)?));
-        let data = answer.get(at + 10..at + 10 + length)?;
+        let end = at.checked_add(10)?.checked_add(length)?;
+        let data = answer.get(at + 10..end)?;
         if record == family.record() && class == IN {
             addresses.extend(family.address(data));
         }
-        at += 10 + length;
+        at = end;
     }
     Some(addresses)
 }
 
-/// Where the name at `at` ends: after its labels and their zero, or after
-/// the pointer that ends it.
+/// Advances past the wire-encoded domain name starting at `at`, validating
+/// label lengths (`1..=63`), total uncompressed length (`<= 255`), and
+/// 2-byte compression pointers (`0xc0..=0xff`).
 fn skip_name(message: &[u8], mut at: usize) -> Option<usize> {
+    let mut total = 1_usize;
     loop {
         let length = *message.get(at)?;
         match length {
             0 => return Some(at + 1),
-            _ if length & 0xc0 == 0xc0 => return Some(at + 2),
-            _ => at += 1 + usize::from(length),
+            1..=63 => {
+                let step = 1 + usize::from(length);
+                total += step;
+                if total > MAX_WIRE_NAME {
+                    return None;
+                }
+                at += step;
+                message.get(..at)?;
+            }
+            0xc0..=0xff => {
+                message.get(at + 1)?;
+                return Some(at + 2);
+            }
+            64..=0xbf => return None,
         }
     }
 }
@@ -304,7 +330,6 @@ mod tests {
     use super::*;
     use crate::testing::Peer;
 
-    /// A deadline no test reaches.
     fn later() -> Deadline {
         Deadline::after(Duration::from_secs(60))
     }
@@ -318,7 +343,7 @@ mod tests {
 
     #[test]
     fn resolv_conf_names_the_resolvers() {
-        let text = "search lan\nnameserver 203.0.113.53\nnameserver 2001:db8::53\nnameserver bad\n";
+        let text = "search lan\nnameserver 203.0.113.53 # wan\nnameservers 1.1.1.1\nnameserver 2001:db8::53\nnameserver bad\n";
         assert_eq!(
             resolvers(text),
             [
@@ -341,7 +366,7 @@ mod tests {
     }
 
     #[test]
-    fn query_asks_one_question() {
+    fn query_asks_one_question_and_rejects_overlong_names() {
         let query = Query::new("releases.example.net", Family::V6).unwrap();
         let message = query.message;
         assert_eq!(message.get(..2), Some(query.id.as_slice()));
@@ -352,10 +377,24 @@ mod tests {
             Some([0, 28, 0, 1].as_slice())
         );
         assert!(Query::new("a..b", Family::V4).is_err());
+        let overlong = [
+            "a".repeat(63),
+            "b".repeat(63),
+            "c".repeat(63),
+            "d".repeat(63),
+            "ee".to_owned(),
+        ]
+        .join(".");
+        assert!(Query::new(&overlong, Family::V4).is_err());
     }
 
-    /// The answer `code` to `query`, a query for sub.example.net: a CNAME,
-    /// then the addresses.
+    #[test]
+    fn skip_name_rejects_truncated_pointers_and_reserved_label_bits() {
+        assert_eq!(skip_name(&[0xc0], 0), None);
+        assert_eq!(skip_name(&[0x40, b'a', 0], 0), None);
+        assert_eq!(skip_name(&[0xc0, 0x0c], 0), Some(2));
+    }
+
     fn answer(query: &[u8], code: u8, addresses: &[[u8; 4]]) -> Vec<u8> {
         let count = u8::try_from(addresses.len() + 1).unwrap();
         let mut message: Vec<u8> = query
@@ -365,7 +404,6 @@ mod tests {
             .chain([0x81, 0x80 | code, 0, 1, 0, count, 0, 0, 0, 0])
             .chain(query.iter().copied().skip(12))
             .collect();
-        // sub.example.net CNAME cdn.example.net, the name by a pointer.
         message.extend([
             0xc0, 12, 0, 5, 0, 1, 0, 0, 0, 60, 0, 6, 3, b'c', b'd', b'n', 0xc0, 16,
         ]);
@@ -391,8 +429,6 @@ mod tests {
         assert!(query.addresses(two.get(..20).unwrap()).is_err());
     }
 
-    /// A socket connected to `resolver`, without the mark, which takes a
-    /// capability.
     fn socket(resolver: &UdpSocket) -> Direct {
         let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
         socket.connect(resolver.local_addr().unwrap()).unwrap();
@@ -410,7 +446,6 @@ mod tests {
                 let (length, client) = resolver.recv_from(&mut first).unwrap();
                 resolver.recv_from(&mut [0; MESSAGE]).unwrap();
                 let answer = answer(first.get(..length).unwrap(), 0, &[[203, 0, 113, 50]]);
-                // Another query's answer, before the one waited for.
                 let stray: Vec<u8> = answer.iter().map(|byte| !byte).collect();
                 resolver.send_to(&stray, client).unwrap();
                 resolver.send_to(&answer, client).unwrap();

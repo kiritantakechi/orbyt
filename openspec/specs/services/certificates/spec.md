@@ -1,72 +1,71 @@
 # services/certificates Specification
 
 ## Purpose
-
-Defines the router's certificate from an ACME certificate authority: its issuance by the DNS-01 challenge at Cloudflare and its renewal, the web interface served with it, the secrecy of the API token it is obtained with, the image starting with no certificate configured, and the certificates in the web interface.
+Define automated ACME TLS certificate issuance and renewal via Cloudflare DNS-01 challenges, ECDSA P-384 key enforcement, zero-downtime `uhttpd` HTTPS certificate activation, strict API token confidentiality, empty factory defaults, and LuCI management.
 
 ## Requirements
 
 ### Requirement: A certificate by DNS-01 at Cloudflare
-For each enabled certificate, the router SHALL obtain a certificate for the configured names from the configured ACME certificate authority, proving control of each name by the DNS-01 challenge with a TXT record at Cloudflare. It SHALL offer no service to the internet for the challenge, and SHALL remove the challenge's record once the authority has validated it.
+For each enabled certificate entry, the router SHALL obtain a TLS certificate covering the configured domain names from the configured ACME CA by completing DNS-01 validation via temporary TXT records at Cloudflare, exposing zero inbound internet listeners and deleting each challenge TXT record once validation finishes.
 
 #### Scenario: Issued once configured
-- **WHEN** a certificate is configured with its name, enabled, and the configuration reloaded
-- **THEN** the router holds a certificate for the name with its key and chain, issued by the authority, and the zone holds no challenge record afterwards
+- **WHEN** an ACME certificate entry is configured, enabled, and reloaded
+- **THEN** the router obtains the signed certificate, private key, and chain from the CA and removes the temporary DNS-01 challenge TXT record from Cloudflare
 
 ### Requirement: Keys on ECDSA P-384
-The router's certificates and its ACME account SHALL use ECDSA keys on the P-384 curve: the configuration's certificate names that key type, and a certificate that names none gets it by default. A key made on P-256 before SHALL be replaced by a P-384 key at its certificate's next renewal.
+Both ACME account keys and issued certificate private keys SHALL use ECDSA on the NIST `P-384` curve—defaulting omitted key-type settings to `ec-384` (`P-384`) and automatically replacing any preexisting `P-256` certificate key with a fresh `P-384` key upon its next renewal.
 
 #### Scenario: The keys of an issued certificate
-- **WHEN** the certificate has been issued
-- **THEN** its private key and the ACME account's key are ECDSA keys on P-384
+- **WHEN** an ACME certificate completes issuance
+- **THEN** both the certificate's private key and the ACME account key use ECDSA `P-384`
 
 ### Requirement: The web interface over HTTPS
-With the web server configured for a certificate, the web interface SHALL be served over HTTPS with that certificate as soon as it is issued, without a restart by hand, to a client that reaches the router by the certificate's name, whatever the web server served over HTTPS before. Until then the web interface SHALL stay reachable over HTTP, and over HTTPS it answers with a certificate the router signed itself.
+When `uhttpd` is configured to use an ACME certificate, LuCI SHALL begin serving that certificate over HTTPS automatically upon issuance—without requiring a manual `uhttpd` restart—to clients connecting via the certificate's hostname, replacing any prior certificate. Prior to issuance, LuCI SHALL remain reachable over HTTP while serving a local self-signed fallback certificate over HTTPS.
 
 #### Scenario: Before the certificate is issued
-- **WHEN** the web server is configured for a certificate that is not issued yet
-- **THEN** the web interface answers over HTTP on the LAN, and what answers over HTTPS holds no certificate of the authority's
+- **WHEN** `uhttpd` references a configured ACME certificate that has not yet been issued
+- **THEN** LuCI responds over HTTP on LAN and serves its local self-signed certificate rather than a CA-issued certificate over HTTPS
 
 #### Scenario: Served once issued
-- **WHEN** the certificate is issued while the web server is configured for it
-- **THEN** a LAN client that connects to the router by the certificate's name over HTTPS verifies the certificate against the authority's root and gets the web interface's page
+- **WHEN** ACME issuance completes for `uhttpd`'s configured certificate
+- **THEN** a LAN client connecting to LuCI over HTTPS by the certificate's domain name verifies the chain against the CA root and loads the web interface
 
 ### Requirement: Renewed when due
-The router SHALL check each certificate nightly and renew one that is due by the authority's renewal information, and the web server SHALL serve the renewed certificate without a restart by hand. While no certificate is due it SHALL order none and ask Cloudflare for nothing.
+A nightly scheduled job SHALL evaluate configured certificates and renew any certificate due according to ACME renewal metadata, hot-reloading `uhttpd` automatically to serve the renewed certificate. When no certificate is due for renewal, the nightly check SHALL place zero ACME orders and issue zero Cloudflare API calls.
 
 #### Scenario: A certificate due for renewal
-- **WHEN** the nightly check runs with a certificate due for renewal
-- **THEN** the router holds a new certificate for the same name, and a LAN client is served the new one
+- **WHEN** the nightly renewal check runs with an active certificate inside its renewal window
+- **THEN** the router obtains a renewed certificate for that hostname and `uhttpd` serves the new certificate to HTTPS clients
 
 #### Scenario: A certificate not yet due
-- **WHEN** the nightly check runs with no certificate due
-- **THEN** Cloudflare is asked for nothing and the certificate stays as it is
+- **WHEN** the nightly renewal check runs while no certificate is due for renewal
+- **THEN** zero requests are sent to Cloudflare and existing certificate files remain unchanged
 
 ### Requirement: No certificate asked for until configured
-The image SHALL start with no certificate configured: the examples its package ships SHALL be gone, and the router SHALL ask no certificate authority for anything until one is configured.
+Firmware images SHALL ship with zero configured ACME certificates—stripping upstream package sample sections—and MUST contact no ACME authority until an administrator configures and enables a certificate.
 
 #### Scenario: A fresh install
-- **WHEN** a freshly installed router has booted
-- **THEN** its certificate configuration holds no certificate
+- **WHEN** a freshly flashed router finishes booting
+- **THEN** UCI ACME configuration contains zero certificate entries
 
 ### Requirement: The API token kept secret
-The image SHALL carry no Cloudflare API token. On the router every file that holds the token SHALL be readable by root alone, and the token MUST NOT appear in any process's arguments or in the system log, with the certificates' logging at its most detailed.
+Firmware images MUST NOT embed any Cloudflare API token. On a configured router, every file storing the API token SHALL have root-only permissions, and the token MUST NOT appear in process command-line arguments (`argv`) or in syslog output even at maximum ACME debug verbosity.
 
 #### Scenario: Readable by root alone
-- **WHEN** a certificate has been issued with the token
-- **THEN** every file on the router that holds the token is root's and readable by root alone
+- **WHEN** a certificate has been issued using a pushed Cloudflare API token
+- **THEN** every on-disk file containing that token is owned and readable exclusively by `root`
 
 #### Scenario: No process's arguments
-- **WHEN** a certificate is issued, logging as it is
-- **THEN** no process the issuance starts has the token among its arguments, none has it while a request to Cloudflare waits for its answer, and the requests carry it
+- **WHEN** ACME issuance executes and sends authenticated HTTPS requests to Cloudflare
+- **THEN** zero spawned processes carry the API token in `argv` at any point during execution while HTTPS requests still authenticate properly
 
 #### Scenario: Not in the logs
-- **WHEN** a certificate has been issued with its logging at the most detailed level
-- **THEN** the system log does not hold the token
+- **WHEN** ACME certificate issuance runs with maximum debug logging enabled
+- **THEN** the Cloudflare API token does not appear anywhere in syslog
 
 ### Requirement: Certificates in the web interface
-The web interface SHALL offer the certificates' configuration under Services, to an administrator, in Simplified Chinese when that is the interface's language.
+LuCI SHALL expose ACME certificate configuration and issued-certificate status under the `Services` menu for authenticated administrators, complete with Simplified Chinese (`zh-cn`) translations.
 
 #### Scenario: The issued certificates
-- **WHEN** the page's backend lists the certificates
-- **THEN** the issued certificate is among them, and the page is in the administrator's menu under Services, with its Simplified Chinese strings
+- **WHEN** the LuCI certificates backend queries current certificates after issuance
+- **THEN** the issued certificate is listed and the page appears under `Services` with complete Simplified Chinese strings

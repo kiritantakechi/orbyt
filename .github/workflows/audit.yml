@@ -1,5 +1,4 @@
-# Weekly: read back the settings the release pipeline relies on
-# (r4s-release-pipeline D7), which no push changes.
+# Weekly audit of the GitHub repository settings required by the release pipeline.
 name: audit
 
 on:

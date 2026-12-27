@@ -23,7 +23,7 @@ from orbyt_tests.model.trees import linked_copy, replace
 from orbyt_tests.sandbox import releases
 from orbyt_tests.sandbox.internet import RELEASES
 from orbyt_tests.services import sync
-from orbyt_tests.services.proxy import BACKEND, as_lifeline
+from orbyt_tests.services.proxy import BACKEND, as_lifeline, wait_proxy
 from orbyt_tests.services.sync import LOCAL, REPOSITORY, UPGRADE
 
 if TYPE_CHECKING:
@@ -115,6 +115,7 @@ def test_the_sync_waits_for_the_proxy(repository: Releases, isp: ISP) -> None:
             )
         finally:
             router.run(f"{BACKEND.service} start")
+            wait_proxy(router)
         status = until(
             lambda: router.try_run(f"cat {SYNC_STATUS}"),
             timeout=sync.TIMEOUT,

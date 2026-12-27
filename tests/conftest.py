@@ -1,14 +1,14 @@
-"""Every system test's fixtures, composed from the harness's layers.
+"""Root pytest configuration composing fixtures from the harness layers.
 
-Each layer of ``orbyt_tests`` provides the fixtures of its domain as a
-pytest plugin, from the build under test as data up to the router
-online; this file composes them and defines none of its own. A suite's
-own fixtures live in its directory's conftest. See module-boundaries D6.
+Each layer of ``orbyt_tests`` provides domain fixtures as a pytest
+plugin, from build data up to the online router; this file composes
+those plugins without defining fixtures of its own. Suite-specific
+fixtures live in their suite directory's ``conftest.py``.
 """
 
-pytest_plugins = [
+pytest_plugins = (
     "orbyt_tests.model.fixtures",
     "orbyt_tests.sandbox.fixtures",
     "orbyt_tests.device.fixtures",
     "orbyt_tests.services.fixtures",
-]
+)

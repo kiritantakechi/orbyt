@@ -1,18 +1,17 @@
 #!/bin/sh
 # patch: put the sources on the pinned commits with patches/<repo>/*.patch applied.
 # Usage: scripts/patch.sh
-# Each repository's patched commit is made in the object database first, then
-# its work tree moves there in one checkout (build-acceleration D5): a file
-# whose content the patches leave as it was keeps its modification time, so
-# make rebuilds only what changed. The first patch that does not apply stops
-# the step, named, before any file changes; the resulting HEAD is the same on
-# every run.
+# Applies each repository's patch series in the git object database first and
+# switches the work tree in a single detached checkout so unchanged files retain
+# their modification times. Aborts before touching the work tree if any patch
+# fails to apply.
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
 use upstream
 
 require_linux
+[ "$#" -eq 0 ] || usage
 tree=$(workdir_tree)
 ensure_fhs build "$@"
 

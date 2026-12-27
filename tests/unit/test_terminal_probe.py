@@ -1,9 +1,8 @@
-"""Unit tests of the probe's web terminal session.
+"""Unit tests of the netprobe web terminal session client.
 
-A stand-in for the web server's ubus endpoint and the terminal's daemon
-behind it (rust-daemons D3), on a local HTTP server: the login, the
-calls, and the subscription's stream of server-sent events
-(orbyt_tests.sandbox.netprobe.terminal).
+Exercises ``orbyt_tests.sandbox.netprobe.terminal`` against a local
+HTTP server standing in for ``uhttpd``'s ubus JSON-RPC endpoint and
+server-sent event stream.
 """
 
 import base64
@@ -40,12 +39,13 @@ TIMEOUT = 10.0
 type Event = tuple[str, dict[str, object]] | None
 
 
+# Mutated across concurrent HTTP request and worker threads.
 @dataclass(slots=True)
 class Shell:
-    """The stand-in's terminal, and what the probe asked of it.
+    """Simulated terminal session state and recorded RPC calls.
 
-    ``answer`` prints what a line typed shows. The stream ends at a
-    None among ``events``.
+    ``answer`` emits output for each input line. A ``None`` item on
+    ``events`` closes the SSE stream.
     """
 
     answer: Callable[[Shell, str], None]
@@ -54,19 +54,38 @@ class Shell:
     follower: str = ""
     end: int = 0
     acked: threading.Event = field(default_factory=threading.Event)
+    # Guards calls, follower and end across HTTP and worker threads.
+    _lock: threading.Lock = field(default_factory=threading.Lock)
+
+    def record_call(self, method: str, arguments: dict[str, object]) -> None:
+        """Record one RPC ``method`` invocation thread-safely."""
+        with self._lock:
+            self.calls.append((method, arguments))
+
+    def set_follower(self, authorization: str) -> None:
+        """Record the SSE subscriber's ``Authorization`` header."""
+        with self._lock:
+            self.follower = authorization
+
+    def current_end(self) -> int:
+        """Return the total output byte offset queued so far."""
+        with self._lock:
+            return self.end
 
     def print(self, text: str) -> None:
         """Send ``text`` as the terminal's output, in chunks."""
         data = text.encode()
-        for start in range(0, len(data), CHUNK):
-            chunk = data[start : start + CHUNK]
-            self.end += len(chunk)
-            encoded = base64.b64encode(chunk).decode()
-            self.events.put(("output", {"data": encoded, "end": self.end}))
+        with self._lock:
+            for start in range(0, len(data), CHUNK):
+                chunk = data[start : start + CHUNK]
+                self.end += len(chunk)
+                encoded = base64.b64encode(chunk).decode()
+                self.events.put(("output", {"data": encoded, "end": self.end}))
 
     def methods(self, name: str) -> list[dict[str, object]]:
         """Return the arguments of each call of the method ``name``."""
-        return [arguments for method, arguments in self.calls if method == name]
+        with self._lock:
+            return [arguments for method, arguments in self.calls if method == name]
 
 
 class Server(ThreadingHTTPServer):
@@ -101,7 +120,7 @@ class Handler(BaseHTTPRequestHandler):
             result = [0, {"ubus_rpc_session": SESSION}]
         else:
             assert (session, path) == (SESSION, TERMINAL_OBJECT)
-            shell.calls.append((method, arguments))
+            shell.record_call(method, arguments)
             if method == "open":
                 result = [0, {"id": TERMINAL_ID}]
                 shell.print(PROMPT)
@@ -122,7 +141,7 @@ class Handler(BaseHTTPRequestHandler):
         """Stream a terminal's events, or refuse the subscription."""
         shell = self.stand_in.shell
         assert self.path == f"{UBUS_PATH}/subscribe/{TERMINAL_OBJECT}.{TERMINAL_ID}"
-        shell.follower = self.headers["Authorization"]
+        shell.set_follower(self.headers["Authorization"])
         self.send_response(200)
         if not self.stand_in.streams:
             self.send_header("Content-Type", "application/json")
@@ -176,7 +195,7 @@ def _held(shell: Shell, line: str) -> None:
         shell.print("flooded\r\n")
 
     shell.print(f"{line}\r\n" + "x" * FLOOD)
-    shell.events.put(("ping", {"end": shell.end}))
+    shell.events.put(("ping", {"end": shell.current_end()}))
     threading.Thread(target=rest, daemon=True).start()
 
 

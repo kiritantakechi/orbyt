@@ -1,10 +1,8 @@
-"""The emulated board: power, disk snapshots and the serial console.
+"""QEMU board emulator control: power, VM snapshots, and serial console.
 
-(r4s-build-foundation D14, r4s-ab-rollback D7)
-
-``Emulator`` drives the machine that ``emu-prepare``
-(orbyt_tests.device.prepare) made a directory for; ``Console`` drains
-its serial console.
+``Emulator`` drives the QEMU target prepared by ``emu-prepare``
+(``orbyt_tests.device.prepare``); ``Console`` continuously drains its
+serial console into memory and a persistent log file.
 """
 
 import re
@@ -29,11 +27,8 @@ if TYPE_CHECKING:
 
     from orbyt_tests.model.data import JSONObject
 
-# QEMU's own account of the machine, beside the console log: its
-# watchdog's actions and the shutdowns it is asked for, with the time,
-# so that a reset the console does not explain is named there
-# (trial-boot-resilience D5). QEMU writes each run's anew; the session's
-# log keeps every run's.
+# Per-run and cumulative QEMU trace logs recording watchdog resets and
+# shutdown requests alongside timestamps.
 QEMU_LOG = "qemu.log"
 QEMU_RUN_LOG = "qemu-run.log"
 QEMU_TRACES = ("watchdog_perform_action", "qemu_system_shutdown_request")
@@ -41,40 +36,35 @@ UNPLUG_TIMEOUT = 30
 
 
 class ConsoleEndedError(Exception):
-    """The console ended or cannot be read: no more output will come."""
+    """Raised when the serial console closes or fails during a wait."""
 
 
 class Console:
-    """Drain the serial console for as long as the machine runs.
+    """Background reader that drains the guest serial console.
 
-    QEMU's PL011 writes one byte at a time, and on the labgrid socket
-    every byte takes a whole socket-buffer slot, so an unread console
-    stalls the guest within a few hundred bytes. A thread reads it
-    continuously into memory and a log file; tests wait for console
-    output against that record. A console that ends, as QEMU exits, or
-    cannot be read ends the waits at once (test-fidelity D12).
+    QEMU's PL011 UART emits one byte per write, each consuming a socket
+    buffer slot on labgrid's UNIX socket; leaving it unread stalls the
+    guest within a few hundred bytes. A daemon thread drains output into
+    an in-memory buffer and appends to ``log``. If QEMU exits or reading
+    errors out, active ``wait_for`` calls abort immediately.
     """
 
     def __init__(self, read: Callable[[int, float], bytes], log: Path) -> None:
-        """Read the console with ``read(size, timeout)`` into memory.
+        """Drain ``read(size, timeout)`` into memory and ``log``.
 
-        The console is also appended to ``log``.
-
-        ``read`` raises pexpect's TIMEOUT when nothing came, and returns
-        nothing once the console has ended.
+        ``read`` raises ``pexpect.TIMEOUT`` when idle and returns
+        ``b""`` on EOF.
         """
         self._read = read
         self._log = log
         self._data = bytearray()
-        self._changed = threading.Condition()
+        self._changed = threading.Condition()  # guards: self._data and self._ended
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
-        # Why the console gave out, and the error that did it, if one
-        # did.
         self._ended: tuple[str, BaseException | None] | None = None
 
     def start(self) -> None:
-        """Start draining; call after the machine is powered on."""
+        """Start the console reader thread after powering on the VM."""
         self._stop.clear()
         with self._changed:
             self._ended = None
@@ -82,7 +72,7 @@ class Console:
         self._thread.start()
 
     def stop(self) -> None:
-        """Stop draining; call before the machine is powered off."""
+        """Stop and join the console reader thread before power-off."""
         self._stop.set()
         if self._thread is not None:
             self._thread.join()
@@ -95,9 +85,8 @@ class Console:
                     chunk = self._read(4096, 0.2)
                 except TIMEOUT:
                     continue
-                # Whatever stops the reading is the waits' to raise:
-                # unread, it would end this thread alone, and every wait
-                # at its time limit.
+                # Propagate unexpected read failures to waiting callers
+                # rather than letting them hang until timeout.
                 except Exception as error:  # noqa: BLE001
                     self._end("the console cannot be read", error)
                     return
@@ -111,15 +100,12 @@ class Console:
                     self._changed.notify_all()
 
     def mark(self) -> int:
-        """Return the current end of the record.
-
-        wait_for() can search from here.
-        """
+        """Return the current byte offset in the console buffer."""
         with self._changed:
             return len(self._data)
 
     def text(self, since: int = 0) -> str:
-        """Return the console output after ``since``, as text."""
+        """Return decoded console output from byte offset ``since``."""
         with self._changed:
             return self._data[since:].decode(errors="replace")
 
@@ -131,8 +117,8 @@ class Console:
     def wait_for(self, pattern: str, *, since: int, timeout: float) -> str:
         """Wait until regex ``pattern`` appears after ``since``.
 
-        Raise ConsoleEndedError at once when the console ended without
-        it.
+        Raise ``ConsoleEndedError`` immediately if the console closes
+        before matching.
         """
         regex = re.compile(pattern.encode())
         deadline = time.monotonic() + timeout
@@ -152,27 +138,23 @@ class Console:
 
 @dataclass(frozen=True, slots=True)
 class PluggedDisk:
-    """A disk plugged in on an emulator xHCI port: image and port."""
+    """USB disk image attached to an emulated xHCI port."""
 
     image: Path
     port: int
 
 
 class Emulator:
-    """Power, disk snapshots and serial console of the board."""
+    """Power, VM snapshots, USB hotplug, and serial console of QEMU."""
 
     SNAPSHOT = "booted"
 
     def __init__(self, target: Target, directory: Path, console_log: Path) -> None:
-        """Bind to the QEMUDriver of ``target``.
-
-        ``directory`` is the prepared one.
-        """
+        """Bind to ``target``'s ``QEMUDriver`` in ``directory``."""
         self.target = target
         self.qemu: QEMUDriver = target.get_driver("QEMUDriver", activate=False)
         self.console = Console(self._read_console, console_log)
-        # The machines powered on so far: a limit set on one ends with
-        # it.
+        # Monotonic power-on count used to scope per-VM I/O throttles.
         self.runs = 0
         self.log = console_log.with_name(QEMU_LOG)
         self.run_log = console_log.with_name(QEMU_RUN_LOG)
@@ -182,15 +164,11 @@ class Emulator:
         )
         self.disk = directory / DISK_FILE
         self.overlay = directory / OVERLAY_FILE
-        # The disks plug_disk() plugged in, by name: they stay through a
-        # power cut.
+        # Hot-plugged USB disks re-attached across power cycles.
         self.plugged: dict[str, PluggedDisk] = {}
 
     def reset_disk(self) -> None:
-        """Start from the shipped disk again, on a fresh overlay.
-
-        The overlay is copy-on-write.
-        """
+        """Create a fresh copy-on-write qcow2 overlay over the disk."""
         process.run(
             "qemu-img",
             *("create", "-q", "-f", "qcow2"),
@@ -198,29 +176,30 @@ class Emulator:
         )
 
     def _read_console(self, size: int, timeout: float) -> bytes:
-        # _read is the console primitive every labgrid console driver
-        # implements; read() would record each call as a test step.
+        # Call _read directly so continuous background polling does not
+        # emit labgrid step events on every 200 ms poll.
         return cast("bytes", self.qemu._read(size=size, timeout=timeout))  # noqa: SLF001
 
     def power_on(self) -> None:
-        """Start the machine and drain its console.
+        """Start QEMU, re-attach USB disks, and drain the console.
 
-        The disks plugged in are plugged in again: QEMU starts anew,
-        without the devices added while it ran, where a power cut leaves
-        a disk in its port (test-fidelity D17).
+        A fresh QEMU process starts without QMP-attached USB devices,
+        whereas physical USB disks remain plugged across a power cut.
         """
         self.target.activate(self.qemu)
         self.qemu.on()
         self.runs += 1
-        for name, disk in self.plugged.items():
-            self._attach(name, disk)
-        self.console.start()
+        try:
+            for name, disk in self.plugged.items():
+                self._attach(name, disk)
+            self.console.start()
+        except BaseException:
+            self.console.stop()
+            self.qemu.off()
+            raise
 
     def power_cut(self) -> None:
-        """Kill the machine without any shutdown.
-
-        The disk keeps what was written.
-        """
+        """Terminate QEMU immediately while preserving disk state."""
         self.console.stop()
         self.qemu.off()
         if self.run_log.exists():
@@ -229,10 +208,7 @@ class Emulator:
             self.run_log.unlink()
 
     def logged(self) -> str:
-        """Return what QEMU logged in this session.
-
-        That includes the running machine's log.
-        """
+        """Return cumulative QEMU trace output across all runs."""
         return "".join(
             path.read_text(encoding="utf-8")
             for path in (self.log, self.run_log)
@@ -240,7 +216,7 @@ class Emulator:
         )
 
     def _monitor(self, command_line: str) -> None:
-        # HMP reports failures as output text, not as a QMP error.
+        # HMP reports errors as non-empty output text, not QMP errors.
         output = str(
             self.qemu.monitor_command(
                 "human-monitor-command", {"command-line": command_line}
@@ -251,11 +227,11 @@ class Emulator:
             raise RuntimeError(msg)
 
     def save(self) -> None:
-        """Snapshot memory and disk of the running machine."""
+        """Save VM memory and disk state to the post-boot snapshot."""
         self._monitor(f"savevm {self.SNAPSHOT}")
 
     def restore(self) -> None:
-        """Return to the snapshot taken by save()."""
+        """Restore VM memory and disk from the post-boot snapshot."""
         self._monitor(f"loadvm {self.SNAPSHOT}")
 
     def _limit_writes(self, bps: int) -> None:
@@ -266,10 +242,10 @@ class Emulator:
 
     @contextmanager
     def throttled_writes(self, bps: int) -> Generator[None]:
-        """Limit boot disk writes to ``bps`` bytes/s in the block.
+        """Limit boot-disk writes to ``bps`` bytes/s within the block.
 
-        The limit ends with the context, however it ends, or with the
-        power cut that ends the QEMU holding it (test-fidelity D11).
+        Clears the limit on context exit if the same QEMU instance is
+        still running.
         """
         run = self.runs
         self._limit_writes(bps)

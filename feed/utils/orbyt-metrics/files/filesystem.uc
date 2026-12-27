@@ -1,9 +1,8 @@
-// Size and use of the mounted filesystems, named as node_exporter names them
-// (r4s-services D8): the boot disk's overlay and the data disk above all. The
-// exporter's jail sees only its own mounts, so the host's come over ubus.
+// Host filesystem capacity and usage metrics under standard node_exporter names,
+// queried over ubus from rpcd outside the exporter's mount-isolated jail.
 let reply = ubus.call('orbyt-metrics', 'filesystems');
 
-if (!reply)
+if (type(reply?.filesystems) != 'array')
 	return false;
 
 let m_size = gauge('node_filesystem_size_bytes');
@@ -19,7 +18,9 @@ for (let fs in reply.filesystems) {
 	m_size(labels, fs.size);
 	m_free(labels, fs.free);
 	m_avail(labels, fs.avail);
-	m_files(labels, fs.files);
-	m_files_free(labels, fs.files_free);
+	if (fs.files != null)
+		m_files(labels, fs.files);
+	if (fs.files_free != null)
+		m_files_free(labels, fs.files_free);
 	m_readonly(labels, fs.readonly);
 }

@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Provenance of every Release
-Before a Release is created, the publishing flow SHALL attest the build provenance of every asset the checksum file lists, with GitHub's artifact attestations, so that anyone can verify that the asset was built and published by this repository's workflow. A Release SHALL carry exactly the assets attested: when an asset no longer matches the checksum file, or the Release would carry an asset the checksum file does not list, no Release is created.
+Before creating a GitHub Release, the publishing flow SHALL attest the build provenance of every asset listed in `SHA256SUMS` using GitHub artifact attestations so anyone can verify that this repository's workflow built and published the asset. A Release SHALL contain strictly the attested assets: if any asset differs from `SHA256SUMS` or `release.json` lists an asset absent from `SHA256SUMS`, publishing MUST fail without creating a Release.
 
 #### Scenario: Attested before it is published
 - **WHEN** the publish job runs
@@ -20,7 +20,7 @@ Before a Release is created, the publishing flow SHALL attest the build provenan
 ## MODIFIED Requirements
 
 ### Requirement: Main and the release tags do not move
-main SHALL be neither deleted nor rewritten, and a Release's tag SHALL be neither moved nor deleted, by anyone, the maintainer's tokens included. A published Release's assets SHALL NOT change: releases are immutable. The weekly audit SHALL read these rules back, and the releases' immutability wherever its token may read it.
+The `main` branch SHALL be neither deleted nor force-pushed, and `r*` release tags SHALL be neither moved nor deleted, even by repository administrators. Published Releases SHALL be immutable so their assets and tags cannot change after publication. The weekly audit SHALL verify the branch and tag rulesets, and SHALL verify release immutability whenever its token has permission to read that setting.
 
 #### Scenario: The repository's rules
 - **WHEN** the weekly audit reads the repository's rules

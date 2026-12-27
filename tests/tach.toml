@@ -1,6 +1,6 @@
-# The test harness's layers (module-boundaries D5), from the top: a module
-# imports only from its own layer and the layers below it, type-checking imports
-# included. The tests themselves are no module: a test uses every layer.
+# Test harness layer boundaries, ordered from top to bottom: each module
+# imports only from its own layer and layers below it, type-checking
+# imports included. Test suites sit above all layers and may use any.
 layers = ["services", "device", "sandbox", "model"]
 source_roots = ["."]
 exclude = [".venv*", "**/__pycache__", "fixtures"]

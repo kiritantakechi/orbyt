@@ -1,8 +1,7 @@
-"""The share's announcer as ksmbd's service opens it.
+"""Unit tests of the SMB share announcer hook opened by ksmbd's init.
 
-The function orbyt-discovery installs for the service (rust-daemons D5),
-with procd's functions and network.sh's getters stood in for: what of a
-network it announces, and what starts it anew.
+Tests ``orbyt_discovery_instance`` with stand-ins for ``procd`` and
+``network.sh``, verifying address selection and netdev reload triggers.
 """
 
 from typing import TYPE_CHECKING

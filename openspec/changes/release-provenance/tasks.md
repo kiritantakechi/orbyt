@@ -1,26 +1,26 @@
 # Tasks
 
-## 1. Publishing (design D1, D2)
+## 1. Two-step assembly, attestation, and publication (design D1, D2)
 
-- [x] 1.1 `scripts/release-publish.sh` becomes `scripts/release-assemble.sh` without `--upload`; `just release-assemble`.
-- [x] 1.2 New `scripts/release-publish.sh <release>`: the assets against `SHA256SUMS`, then the commit's and branch's checks and `gh release create`; `just release-publish`.
-- [x] 1.3 build.yml's publish job: Assemble, `actions/attest` with `subject-checksums`, Publish; `id-token: write`, `attestations: write`.
-- [x] 1.4 `tests/release/test_publishing.py`: assembling then publishing; one test per new scenario; the drill and the sync tests assemble with `release-assemble.sh`.
-- [x] 1.5 `docs/release-flow.md`: the attestation step and verifying a release; `docs/ci.md`: the publish job.
+- [x] 1.1 Split local staging into `scripts/release-assemble.sh` (removing `--upload`) and expose `just release-assemble`.
+- [x] 1.2 Add `scripts/release-publish.sh <release>` verifying `SHA256SUMS` coverage and digests before running branch/commit checks and `gh release create`; expose `just release-publish`.
+- [x] 1.3 Update the `publish` job in `.github/workflows/build.yml` to assemble, run `actions/attest` with `subject-checksums`, and publish with `id-token: write` and `attestations: write`.
+- [x] 1.4 Update `tests/release/publishing/test_publishing.py` and release staging callers to cover two-step assembly and publication and all provenance scenarios.
+- [x] 1.5 Document release attestation and verification commands in `docs/release-flow.md`, `docs/install.md`, and `docs/ci.md`.
 
-  Verify: `just check` and `just unit-test` pass; the new scenarios' tests need no build and pass locally (`pytest release/test_publishing.py`, deselecting the build's).
+  Verify: `just check` and `just unit-test` pass; `pytest release/publishing/test_publishing.py` passes locally without a firmware build.
 
 ## 2. Immutable releases (design D3)
 
-- [x] 2.1 `scripts/github-audit.sh` reads the setting; `tests/unit/test_github_audit.py`.
-- [x] 2.2 `docs/release-flow.md`: setting immutability up.
-- [x] 2.3 Release immutability enabled on the repository.
+- [x] 2.1 Check `repos/{repo}/immutable-releases` in `scripts/github-audit.sh` and cover enabled, disabled, and unprivileged-token responses in `tests/unit/test_github_audit.py`.
+- [x] 2.2 Document enabling repository release immutability in `docs/release-flow.md`.
+- [x] 2.3 Enable release immutability in the GitHub repository settings.
 
-  Verify: `just github-audit` with the maintainer's token reports it.
+  Verify: `just github-audit` with the maintainer's token confirms release immutability is enabled.
 
 ## 3. Verification
 
-- [x] 3.1 CI on the branch: the check job, and every suite on both boards.
-- [ ] 3.2 The first release published after the merge carries attestations.
+- [x] 3.1 Pass CI on the branch across `check` and every system-test suite on both boards.
+- [ ] 3.2 Verify that the first Release published after merging carries valid SLSA provenance attestations.
 
-  Verify: every job passes; `gh attestation verify` accepts the first release's assets.
+  Verify: every CI job passes, and `gh attestation verify` succeeds against the published release assets.

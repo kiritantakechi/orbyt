@@ -1,12 +1,11 @@
-"""A container image of the shipped firmware's own programs.
+"""OCI container image built from the shipped firmware's binaries.
 
-The tests' app container serves HTTP with uhttpd and makes requests with
-busybox's nc and uclient-fetch, as the firmware's busybox has neither
-httpd nor wget. Its image comes from slot A's root filesystem of the
-factory disk, so it is arm64 like the router and needs no download: one
-layer with busybox and its applet links, uhttpd, uclient-fetch and the
-shared libraries they need, in an OCI image layout that skopeo copies to
-the emulated internet's registry (r4s-services D10).
+The test application container serves HTTP via ``uhttpd`` and issues
+requests via BusyBox ``nc`` and ``uclient-fetch``. Its rootfs is packed
+directly from slot A of the factory disk image, producing an ``arm64``
+OCI layout without external downloads: BusyBox with its applet symlinks,
+``uhttpd``, ``uclient-fetch``, and their required shared libraries,
+pushed to the emulated internet registry via ``skopeo``.
 """
 
 import gzip
@@ -32,36 +31,38 @@ TAG = "1"
 APPLETS = ("sh", "cat", "echo", "ls", "mkdir", "nc", "nslookup", "sleep", "true")
 PROGRAMS = ("bin/busybox", "usr/sbin/uhttpd", "bin/uclient-fetch")
 LIBRARY_DIRECTORIES = ("lib", "usr/lib")
-# musl's dynamic loader is its libc.
+# musl's dynamic loader doubles as libc.so.
 LOADER = ("lib/ld-musl-aarch64.so.1", "libc.so")
-# The file that sets a stamped image's layer apart.
+# Marker file distinguishing a uniquely stamped image layer.
 STAMP = "stamp"
 MEDIA = "application/vnd.oci.image"
 
 
 def extract_root(disk: Path, output: Path) -> Path:
-    """Extract a factory image's slot A root filesystem to ``output``.
+    """Extract slot A's root filesystem from ``disk`` into ``output``.
 
-    Only the EROFS image is copied out: its superblock gives its size,
-    and the rest of the partition is the overlay area.
+    Reads the exact EROFS image byte count from the superblock and skips
+    the trailing overlay region of the partition.
     """
     image = output.with_suffix(".erofs")
-    with disk.open("rb") as raw, image.open("wb") as copy:
-        number = SLOT_PARTITIONS["a"][1]
-        root = read_mbr(raw.read(SECTOR)).partition(number)
-        raw.seek(root.start + erofs.SUPERBLOCK)
-        try:
-            remaining = erofs.size(raw.read(erofs.FIELDS.size))
-        except ValueError as error:
-            error.add_note(f"partition {number} of {disk}")
-            raise
-        raw.seek(root.start)
-        while remaining:
-            chunk = raw.read(min(remaining, 1 << 20))
-            copy.write(chunk)
-            remaining -= len(chunk)
-    process.run("fsck.erofs", f"--extract={output}", image)
-    image.unlink()
+    try:
+        with disk.open("rb") as raw, image.open("wb") as copy:
+            number = SLOT_PARTITIONS["a"][1]
+            root = read_mbr(raw.read(SECTOR)).partition(number)
+            raw.seek(root.start + erofs.SUPERBLOCK)
+            try:
+                remaining = erofs.size(raw.read(erofs.FIELDS.size))
+            except ValueError as error:
+                error.add_note(f"partition {number} of {disk}")
+                raise
+            raw.seek(root.start)
+            while remaining:
+                chunk = raw.read(min(remaining, 1 << 20))
+                copy.write(chunk)
+                remaining -= len(chunk)
+        process.run("fsck.erofs", f"--extract={output}", image)
+    finally:
+        image.unlink(missing_ok=True)
     return output
 
 

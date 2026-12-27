@@ -19,7 +19,7 @@
 	opacity: 0;
 }
 
-.cbi-tooltip-container:hover .cbi-tooltip:not(:empty) {
+.cbi-tooltip-container:is(:hover, :focus-within) .cbi-tooltip:not(:empty) {
 	left: auto;
 	opacity: 1;
 }

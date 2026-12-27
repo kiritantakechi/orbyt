@@ -40,7 +40,7 @@ msgstr "操作失败。"
 
 #: libs/luci-lib-page/htdocs/luci-static/resources/page.js:426
 msgid "The router did not reboot. Its recent messages say why."
-msgstr "路由器没有重启，原因见最近消息。"
+msgstr "路由器未能重启，原因见最近消息。"
 
 #: libs/luci-lib-page/htdocs/luci-static/resources/page.js:128
 msgid "The state cannot be read"
@@ -48,4 +48,4 @@ msgstr "无法读取状态"
 
 #: libs/luci-lib-page/htdocs/luci-static/resources/page.js:128
 msgid "This page keeps trying."
-msgstr "本页面会继续尝试。"
+msgstr "本页面将持续重试。"

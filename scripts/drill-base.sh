@@ -1,16 +1,12 @@
 #!/bin/sh
-# drill-base: prepare the image a board's upgrade drill starts from (r4s-release-pipeline D5, board-model D10).
+# drill-base: prepare the base image a board's upgrade drill boots from.
 # Usage: scripts/drill-base.sh <board>
-# out/<board>/drill-base gets the board's factory image of the latest stable
-# release on GitHub, the one the board's manifest in that release names, checked
-# against it. While no stable release carries the board, before the first
-# release or when the board is new, it gets this build's own (out/<board>/ci).
-# Either comes with this build's emulator firmware, and with the manifest of
-# the build the image comes from, profile drill-base, its files those two: as
-# emu-prepare reads a build, the drill boots it and upgrades to the signed
-# candidate. Only GitHub's answer that there is no stable release counts as none:
-# any other failure to look it up stops here, rather than let the drill start
-# from the candidate itself.
+# Populates out/<board>/drill-base with the board's verified factory image from
+# the latest stable GitHub release, or falls back to this run's own ci build
+# when GitHub reports HTTP 404 (no stable release yet) or when a newly added
+# board is not yet present in the latest stable release. Any other GitHub API or
+# download failure aborts immediately. Pairs the base image with this build's
+# QEMU U-Boot binary and writes a drill-base manifest for emu-prepare.
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"

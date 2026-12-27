@@ -28,10 +28,9 @@ in
   orbyt-test-fhs = fhs {
     kind = "test";
     inherit (import ./test-tools.nix { inherit pkgs unstable; }) packages;
-    # The browser's fonts (general-tests D5). The host's fontconfig looks in the
-    # FHS's /usr, which holds none, and Chromium aborts on the first text it
-    # finds no font for. DejaVu Sans Mono has Menlo's metrics: a page's monospace
-    # is as wide as on a Mac.
+    # Browser font configuration: host fontconfig searches FHS /usr (which has no
+    # fonts), and Chromium aborts without a fallback font. DejaVu Sans Mono
+    # matches Menlo's advance width across Linux and macOS.
     profile = ''
       export FONTCONFIG_FILE=${pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; }}
     '';

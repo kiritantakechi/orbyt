@@ -1,4 +1,4 @@
-//! A pseudo-terminal, and the shell started on it.
+//! Pseudo-terminal allocation, window sizing, and child shell spawning.
 
 use std::{
     ffi::OsString,
@@ -16,10 +16,10 @@ use rustix::{
     termios::{self, Winsize},
 };
 
-/// What the shell's terminal says it is: xterm.js speaks xterm's sequences.
+/// `TERM` value exported to spawned shells (`xterm.js` emulates 256-color xterm).
 const TERM: &str = "xterm-256color";
 
-/// The size of a terminal, in characters.
+/// Validated terminal grid dimensions in character cells.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Size {
     rows: u16,
@@ -27,10 +27,10 @@ pub(crate) struct Size {
 }
 
 impl Size {
-    /// The most rows or columns a terminal has.
+    /// Upper bound on terminal rows and columns accepted from RPC callers.
     const MAX: u16 = 1000;
 
-    /// The size of `rows` and `cols`, when each is 1 to 1000.
+    /// Constructs a [`Size`] when both `rows` and `cols` lie in `1..=1000`.
     pub(crate) fn new(rows: i64, cols: i64) -> Option<Self> {
         let fits = |count: i64| {
             u16::try_from(count)
@@ -44,21 +44,20 @@ impl Size {
     }
 }
 
-/// A pseudo-terminal's two ends: the master this daemon reads and writes,
-/// nonblocking, and the slave the shell gets as its terminal.
+/// Allocated pseudo-terminal master/slave pair prior to child process spawn.
 #[derive(Debug)]
 pub(crate) struct Pty {
-    /// The end this daemon keeps.
+    /// Non-blocking PTY master retained by the daemon.
     pub(crate) master: OwnedFd,
     slave: OwnedFd,
 }
 
 impl Pty {
-    /// Opens a pseudo-terminal of `size`.
+    /// Allocates and unlocks a new pseudo-terminal initialized to `size`.
     ///
     /// # Errors
     ///
-    /// When the kernel has no pseudo-terminal to give.
+    /// Returns an [`io::Error`] if the kernel cannot allocate or configure the PTY.
     pub(crate) fn open(size: Size) -> io::Result<Self> {
         let flags = OpenptFlags::RDWR | OpenptFlags::NOCTTY | OpenptFlags::CLOEXEC;
         let master = pty::openpt(flags)?;
@@ -70,13 +69,16 @@ impl Pty {
         Ok(Self { master, slave })
     }
 
-    /// Starts `command` with the slave as its standard streams, and gives
-    /// back the master. `command` makes the slave its controlling terminal
-    /// itself (`setsid -c`), so nothing runs between fork and exec.
+    /// Spawns `command` attached to the PTY slave on `stdin`, `stdout`, and
+    /// `stderr`, consuming the slave descriptor and returning `(master, child)`.
+    ///
+    /// Invoking `/usr/bin/setsid -c` inside `command` acquires the controlling
+    /// terminal after `exec`, avoiding `pre_exec` hooks between `fork` and `exec`.
     ///
     /// # Errors
     ///
-    /// When `command` is empty or cannot be started.
+    /// Returns an [`io::Error`] if `command` is empty, duplicating the slave
+    /// descriptor fails, or spawning the child process fails.
     pub(crate) fn spawn(self, command: &[OsString]) -> io::Result<(OwnedFd, Child)> {
         let (program, args) = command
             .split_first()
@@ -91,12 +93,12 @@ impl Pty {
     }
 }
 
-/// Sets the size of the terminal whose master is `master`; the kernel tells
-/// its foreground processes with SIGWINCH.
+/// Updates the window dimensions on `master`, triggering `SIGWINCH` in the
+/// terminal's foreground process group.
 ///
 /// # Errors
 ///
-/// When `master` is not a terminal's.
+/// Returns an [`io::Error`] if `tcsetwinsize` fails on `master`.
 pub(crate) fn resize(master: impl AsFd, size: Size) -> io::Result<()> {
     let winsize = Winsize {
         ws_row: size.rows,
@@ -107,8 +109,8 @@ pub(crate) fn resize(master: impl AsFd, size: Size) -> io::Result<()> {
     Ok(termios::tcsetwinsize(master, winsize)?)
 }
 
-/// The status a shell reports for `status`: its exit code, or 128 and the
-/// signal that killed it.
+/// Converts a Unix [`ExitStatus`] into shell status conventions: the exit code,
+/// or `128 + signal` when terminated by a signal.
 pub(crate) fn exit_code(status: ExitStatus) -> i32 {
     status
         .code()

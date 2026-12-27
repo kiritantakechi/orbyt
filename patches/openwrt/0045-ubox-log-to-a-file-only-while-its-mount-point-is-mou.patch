@@ -1,0 +1,106 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Mon, 14 Dec 2026 08:00:00 +0800
+Subject: [PATCH] ubox: log to a file only while its mount point is mounted
+
+The log service skips a configured log file when its fstab mount
+point is unmounted only during boot. A later start or reload
+creates the parent directory on the root filesystem and logs onto
+flash underneath the mount point, and nested fstab mount points
+were satisfied when any outer one was mounted. Nothing stopped the
+file's logread when the mount point was unmounted either, leaving
+the open descriptor on the detached filesystem and preventing a
+new reader from starting when the mount returned.
+
+Skip the file whenever procd_mountpoints_ready reports any
+enclosing fstab mount point unmounted, register triggers ahead of
+that check with procd_set_triggers, and pair the mount start
+trigger with an unmount trigger running stop_file to terminate
+logfile unconditionally before any queued remount start runs.
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ package/system/ubox/Makefile       |  2 +-
+ package/system/ubox/files/log.init | 32 ++++++++++++++++++++----------
+ 2 files changed, 22 insertions(+), 12 deletions(-)
+
+diff --git a/package/system/ubox/Makefile b/package/system/ubox/Makefile
+index 6f41ebf..2eed14a 100644
+--- a/package/system/ubox/Makefile
++++ b/package/system/ubox/Makefile
+@@ -1,7 +1,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=ubox
+-PKG_RELEASE:=1
++PKG_RELEASE:=2
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/ubox.git
+diff --git a/package/system/ubox/files/log.init b/package/system/ubox/files/log.init
+index e02cc27..801f9a8 100644
+--- a/package/system/ubox/files/log.init
++++ b/package/system/ubox/files/log.init
+@@ -8,6 +8,8 @@ PIDCOUNT=0
+ 
+ USE_PROCD=1
+ PROG=/sbin/logread
++EXTRA_COMMANDS="stop_file"
++EXTRA_HELP="	stop_file	Stop writing the log to its file until the next start"
+ 
+ validate_log_section()
+ {
+@@ -52,12 +54,9 @@ start_service_file()
+ 	}
+ 	[ -z "${log_file}" ] && return
+ 
+-	local mountpoint="$(procd_get_mountpoints "${log_file}")"
+-
+-	[ "$_BOOT" = "1" ] &&
+-		[ "$mountpoint" ] &&
+-		! grep -q ".* $mountpoint " /proc/mounts &&
+-		return 0
++	# A log file on a mount point that is not mounted would go to the
++	# directory underneath; the mount trigger starts it once it is mounted.
++	procd_mountpoints_ready "${log_file}" || return 0
+ 
+ 	mkdir -p "$(dirname "${log_file}")"
+ 
+@@ -92,7 +91,21 @@ start_service_remote()
+ 
+ register_mount_trigger()
+ {
+-	[ -n "${log_file}" ] && procd_add_action_mount_trigger start "${log_file}"
++	[ -z "${log_file}" ] && return
++	procd_add_action_mount_trigger start "${log_file}"
++	# The reader holds the file open: once its mount point is unmounted,
++	# it writes to a filesystem that is gone, and still would when the
++	# mount point is mounted again. procd runs its triggers' commands one
++	# at a time, so the unmount's may run only once the mount point is
++	# back: it stops the reader whatever is mounted by then, and the
++	# mount's, which runs after it, starts a new one.
++	procd_add_action_unmount_trigger stop_file "${log_file}"
++}
++
++stop_file()
++{
++	procd_lock
++	procd_kill log logfile
+ }
+ 
+ service_triggers()
+@@ -105,12 +118,9 @@ service_triggers()
+ 
+ start_service()
+ {
++	procd_set_triggers
+ 	config_load system
+ 	config_foreach validate_log_daemon system start_service_daemon
+ 	config_foreach validate_log_section system start_service_file
+ 	config_foreach validate_log_section system start_service_remote
+ }
+-
+-boot() {
+-	_BOOT=1 start
+-}

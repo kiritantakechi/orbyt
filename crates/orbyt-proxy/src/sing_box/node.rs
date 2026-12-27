@@ -1,7 +1,8 @@
-//! A node's outbound for sing-box, built from its share link (sing-box-backend
-//! D6). A link that asks for something sing-box cannot do is left out, with
-//! the reason, rather than dialed differently, and so is one with a part that
-//! sing-box would refuse the whole configuration for.
+//! Share-link translation into `sing-box` outbound objects.
+//!
+//! Any link requesting a protocol, transport, or option `sing-box` lacks or
+//! would reject at startup is omitted with an explicit reason rather than
+//! silently downgraded.
 
 mod quic;
 mod shadowsocks;

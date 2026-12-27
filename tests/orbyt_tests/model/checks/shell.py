@@ -1,9 +1,8 @@
-"""The repository's shell scripts, as the checks read them.
+"""The repository's shell scripts, as the static checks parse them.
 
-They are the scripts, ``scripts/*.sh``, and the library modules those
-load, ``scripts/lib/*.sh`` (module-boundaries D1). shfmt lays them out,
-so that a function starts with ``name() {`` or ``name() (`` on a line of
-its own and ends with the bracket alone.
+Covers ``scripts/*.sh`` and the domain library modules under
+``scripts/lib/*.sh``. ``shfmt`` formats every function with ``name() {``
+or ``name() (`` on its own line and the closing bracket alone.
 """
 
 import re

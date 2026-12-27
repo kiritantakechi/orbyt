@@ -1,4 +1,4 @@
-//! The methods callers call, and what their arguments ask for.
+//! `ubus` method signatures and argument extraction for `orbyt.terminal`.
 
 use orbyt_daemon::Base64;
 
@@ -8,13 +8,13 @@ use crate::{
     ubus::{ArgType, Invocation, Method, Status, Table, Value},
 };
 
-/// The most bytes one call of `input` carries.
+/// Maximum decoded byte length accepted in a single `input` RPC call.
 const MAX_INPUT: usize = 64 * 1024;
 
-/// The argument uhttpd adds to every call: the caller's LuCI session.
+/// Attribute name injected by `uhttpd-mod-ubus` carrying the caller's LuCI session ID.
 const SESSION_ARG: &str = "ubus_rpc_session";
 
-/// The methods of [`OBJECT`](super::OBJECT).
+/// Registered method signatures advertised on [`OBJECT`](super::OBJECT).
 pub(super) const METHODS: &[Method] = &[
     Method {
         name: "open",
@@ -42,19 +42,19 @@ pub(super) const METHODS: &[Method] = &[
     },
 ];
 
-/// The LuCI session a call came from, as uhttpd added it.
+/// Extracts the caller's LuCI session ID injected by `uhttpd`, if present.
 pub(super) fn owner(args: &Table) -> Option<&str> {
     args.get(SESSION_ARG).and_then(Value::as_str)
 }
 
-/// The size a call asks for.
+/// Parses and validates `rows` and `cols` from `args`.
 pub(super) fn size(args: &Table) -> Option<Size> {
     let count = |name| args.get(name).and_then(Value::as_integer);
     Size::new(count("rows")?, count("cols")?)
 }
 
-/// The bytes of a call of `input`, which come in base64: a string of ubus's
-/// is text and ends at a NUL, and a key or a mouse report may be neither.
+/// Decodes Base64 `data` for an `input` call (`blobmsg` strings are UTF-8 and
+/// NUL-terminated, whereas terminal input may contain arbitrary bytes).
 fn input(args: &Table) -> Option<Vec<u8>> {
     args.get("data")
         .and_then(Value::as_str)
@@ -62,8 +62,9 @@ fn input(args: &Table) -> Option<Vec<u8>> {
         .filter(|data| data.len() <= MAX_INPUT)
 }
 
-/// The command `call`, with `args`, asks a terminal for, with the call when
-/// the server answers it; or the call back with the status it gets.
+/// Translates an incoming RPC `call` and `args` into a session [`Command`],
+/// returning `None` for the `Invocation` when the session task itself owns
+/// sending the delayed reply (`input`).
 pub(super) fn command(
     call: Invocation,
     args: &Table,

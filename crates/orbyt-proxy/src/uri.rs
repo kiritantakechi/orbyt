@@ -1,40 +1,40 @@
-//! A share link's parts: `scheme://userinfo@host:port/path?query#fragment`.
+//! Share-link URI parser: `scheme://userinfo@host:port/path?query#fragment`.
 
 use orbyt_daemon::Base64;
 
 use crate::text;
 
-/// The settings that say whether the server's certificate goes unchecked.
+/// Query parameter aliases disabling TLS server certificate verification.
 pub(crate) const INSECURE: [&str; 3] = ["allowInsecure", "allow_insecure", "insecure"];
 
-/// A share link, split into its parts. The parts are as written but for the
-/// scheme, lowercased, the host, without an IPv6 address's brackets, the
-/// query's names and values and the fragment, decoded.
+/// Decomposed share-link URI with lowercased scheme, unbracketed IPv6 host, and
+/// percent-decoded query parameters and fragment.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Uri<'a> {
     scheme: String,
-    /// All between `://` and the query or the fragment.
+    /// Substring between `://` and `?query` or `#fragment`.
     body: &'a str,
     user: Option<&'a str>,
     host: &'a str,
     port: Option<&'a str>,
     path: &'a str,
-    /// The query as written.
+    /// Raw query string as written.
     settings: &'a str,
     query: Vec<(String, String)>,
     fragment: Option<String>,
 }
 
 impl<'a> Uri<'a> {
-    /// `text` split into its parts; `None` when it has no `scheme://`.
+    /// Splits `text` into URI components, returning `None` if `text` lacks
+    /// `scheme://` or has malformed bracketed IPv6 authority syntax.
     pub(crate) fn parse(text: &'a str) -> Option<Self> {
         let (scheme, rest) = text.split_once("://")?;
         let (rest, fragment) = rest
             .split_once('#')
             .map_or((rest, None), |(rest, fragment)| (rest, Some(fragment)));
         let (body, settings) = rest.split_once('?').unwrap_or((rest, ""));
-        // The user information may hold a `/`, as Shadowsocks' base64 does:
-        // the path starts after the host.
+        // Base64 userinfo (e.g. Shadowsocks) may contain `/`, so locate `@`
+        // before splitting the path after the server authority.
         let (user, rest) = body
             .rsplit_once('@')
             .map_or((None, body), |(user, rest)| (Some(user), rest));
@@ -44,7 +44,12 @@ impl<'a> Uri<'a> {
         let (host, port) = match server.strip_prefix('[') {
             Some(bracketed) => {
                 let (host, after) = bracketed.split_once(']')?;
-                (host, after.strip_prefix(':'))
+                let port = if after.is_empty() {
+                    None
+                } else {
+                    Some(after.strip_prefix(':')?)
+                };
+                (host, port)
             }
             None => server
                 .rsplit_once(':')
@@ -71,61 +76,63 @@ impl<'a> Uri<'a> {
         })
     }
 
-    /// The scheme, lowercased.
+    /// Returns the lowercased URI scheme.
     pub(crate) fn scheme(&self) -> &str {
         &self.scheme
     }
 
-    /// The body: all between `://` and the query.
+    /// Returns the raw substring between `://` and `?query` / `#fragment`.
     pub(crate) const fn body(&self) -> &'a str {
         self.body
     }
 
-    /// The body of a link that is base64 as a whole, decoded; `None` when it
-    /// is not.
+    /// Decodes a whole-body Base64 payload (handling percent-escaped Base64 and
+    /// optional trailing `/` before `?query`), returning `None` if `body` is not
+    /// Base64-encoded UTF-8.
     pub(crate) fn encoded_body(&self) -> Option<String> {
-        Base64::decode_text(self.body)
+        if let Some(plain) = Base64::decode_text(self.body) {
+            return Some(plain);
+        }
+        let decoded = percent_decode(self.body);
+        Base64::decode_text(&decoded)
+            .or_else(|| decoded.strip_suffix('/').and_then(Base64::decode_text))
     }
 
-    /// The user information before `@`, decoded; `None` when there is none.
+    /// Returns percent-decoded userinfo before `@`, or `None` if absent/empty.
     pub(crate) fn user(&self) -> Option<String> {
         self.user
             .filter(|user| !user.is_empty())
             .map(percent_decode)
     }
 
-    /// The two parts a `:` divides the user information into, which some
-    /// links write in base64; `None` when it has no `:`.
+    /// Splits userinfo on its first `:`, supporting both plain `id:secret` and
+    /// (optionally percent-encoded) Base64 `base64(id:secret)`.
     pub(crate) fn user_pair(&self) -> Option<(String, String)> {
-        self.user
-            .and_then(Base64::decode_text)
-            .as_deref()
-            .and_then(pair)
-            .or_else(|| self.user().as_deref().and_then(pair))
+        let user = self.user()?;
+        pair(&user).or_else(|| Base64::decode_text(&user).as_deref().and_then(pair))
     }
 
-    /// The host: a name, or an address without brackets.
+    /// Returns the host (domain name or unbracketed IP literal).
     pub(crate) const fn host(&self) -> &'a str {
         self.host
     }
 
-    /// The port as written: a number, or for a link that hops, a list.
+    /// Returns the raw port text (single port or port-hopping range list).
     pub(crate) const fn port_text(&self) -> Option<&'a str> {
         self.port
     }
 
-    /// The port, when it is one number.
+    /// Parses the port when it is a single non-zero 16-bit integer.
     pub(crate) fn port(&self) -> Option<u16> {
         self.port.and_then(text::parse_port)
     }
 
-    /// The path, from its `/`, as written.
+    /// Returns the raw path starting at `/`, or `""` when absent.
     pub(crate) const fn path(&self) -> &'a str {
         self.path
     }
 
-    /// The first value of the query's `name`, decoded; `None` when it is
-    /// not there or empty.
+    /// Returns the first non-empty percent-decoded query value for `name`.
     pub(crate) fn query(&self, name: &str) -> Option<&str> {
         self.query
             .iter()
@@ -134,42 +141,42 @@ impl<'a> Uri<'a> {
             .filter(|value| !value.is_empty())
     }
 
-    /// The query's settings, `name=value`, as written, in order.
+    /// Iterates over raw `&`-delimited query segments in wire order.
     pub(crate) fn settings(&self) -> impl Iterator<Item = &'a str> {
         self.settings.split('&')
     }
 
-    /// The query's names and values, decoded, in order.
+    /// Iterates over percent-decoded `(name, value)` query pairs in wire order.
     pub(crate) fn pairs(&self) -> impl Iterator<Item = (&str, &str)> {
         self.query
             .iter()
             .map(|(name, value)| (name.as_str(), value.as_str()))
     }
 
-    /// Whether the link leaves the server's certificate unchecked.
+    /// Returns `true` if any certificate-skip query flag is enabled.
     pub(crate) fn is_insecure(&self) -> bool {
         INSECURE.iter().any(|name| self.flag(name))
     }
 
-    /// Whether the query's `name` says yes: `1` or `true`.
+    /// Returns `true` when query parameter `name` is `"1"` or ASCII `"true"`.
     pub(crate) fn flag(&self, name: &str) -> bool {
         self.query(name)
             .is_some_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
     }
 
-    /// The fragment, decoded; `None` when there is none.
+    /// Returns the percent-decoded `#fragment`, if present.
     pub(crate) fn fragment(&self) -> Option<&str> {
         self.fragment.as_deref()
     }
 }
 
-/// What is before the first `:` of `text`, and what is after it.
+/// Splits `text` at its first `:`.
 pub(crate) fn pair(text: &str) -> Option<(String, String)> {
     text.split_once(':')
         .map(|(first, second)| (first.to_owned(), second.to_owned()))
 }
 
-/// `text` with its `%XX` escapes decoded; invalid UTF-8 is replaced.
+/// Decodes `%XX` hex escapes in `text`, replacing invalid UTF-8 sequences with `U+FFFD`.
 fn percent_decode(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut decoded = Vec::with_capacity(bytes.len());
@@ -190,8 +197,7 @@ fn percent_decode(text: &str) -> String {
     String::from_utf8_lossy(&decoded).into_owned()
 }
 
-/// `text` with every byte escaped as `%XX` but those that mean themselves
-/// anywhere in a URI: letters, digits and `-._~`.
+/// Percent-encodes every byte outside RFC 3986 unreserved characters (`ALPHA / DIGIT / "-" / "." / "_" / "~"`).
 pub(crate) fn percent_encode(text: &str) -> String {
     text.bytes()
         .map(|byte| {
@@ -204,7 +210,6 @@ pub(crate) fn percent_encode(text: &str) -> String {
         .collect()
 }
 
-/// The value of a hexadecimal digit.
 fn digit(byte: u8) -> Option<u8> {
     char::from(byte)
         .to_digit(16)
@@ -238,12 +243,13 @@ mod tests {
     }
 
     #[test]
-    fn pairs_are_plain_or_in_base64() {
+    fn pairs_are_plain_or_in_base64_including_percent_encoded_padding() {
         let user_pair = |link: &str| Uri::parse(link).unwrap().user_pair();
         let pair = Some(("user".to_owned(), "p:w".to_owned()));
         assert_eq!(user_pair("socks5://user:p%3Aw@s.example:1"), pair);
-        // base64(user:p:w)
+        // base64(user:p:w) = dXNlcjpwOnc= (raw and percent-encoded `=`)
         assert_eq!(user_pair("socks5://dXNlcjpwOnc=@s.example:1"), pair);
+        assert_eq!(user_pair("socks5://dXNlcjpwOnc%3D@s.example:1"), pair);
         assert_eq!(user_pair("socks5://user@s.example:1"), None);
         assert_eq!(user_pair("socks5://s.example:1"), None);
     }
@@ -257,18 +263,26 @@ mod tests {
             uri.encoded_body().as_deref(),
             Some("aes-128-gcm:pw@ss.example:8388")
         );
+        // Percent-encoded padding and trailing `/` before query parameters.
+        let escaped =
+            Uri::parse("ss://YWVzLTI1Ni1nY206cHdAcy5leGFtcGxlOjgzODg%3D/?plugin=x").unwrap();
+        assert_eq!(
+            escaped.encoded_body().as_deref(),
+            Some("aes-256-gcm:pw@s.example:8388")
+        );
         let plain = Uri::parse("trojan://pw@a.example:443").unwrap();
         assert_eq!(plain.encoded_body(), None);
     }
 
     #[test]
-    fn ipv6_hosts_lose_their_brackets() {
+    fn ipv6_hosts_lose_their_brackets_and_reject_trailing_garbage() {
         let uri = Uri::parse("trojan://pw@[2001:db8::1]:8443?sni=a.example").unwrap();
         assert_eq!(uri.host(), "2001:db8::1");
         assert_eq!(uri.port(), Some(8443));
         let bare = Uri::parse("socks5://[2001:db8::2]").unwrap();
         assert_eq!(bare.host(), "2001:db8::2");
         assert_eq!(bare.port(), None);
+        assert_eq!(Uri::parse("socks5://[2001:db8::2]garbage"), None);
     }
 
     #[test]

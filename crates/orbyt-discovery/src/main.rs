@@ -1,11 +1,12 @@
-//! orbyt-discovery: announces the router's file share on the LAN, to
-//! Windows by WS-Discovery and to Apple devices by mDNS/DNS-SD.
+//! `orbyt-discovery`: announces the router's SMB file share on the LAN via
+//! WS-Discovery (Windows Explorer) and mDNS/DNS-SD (macOS Finder).
 //!
-//! Windows lists the router under Network once a WS-Discovery Hello or
-//! ProbeMatch names it as a computer and its metadata, served over HTTP on
-//! port 5357, gives its name and workgroup. Finder lists it once
-//! `_smb._tcp.local` points at `<name>.local`, whose address the same
-//! responder answers. One daemon, no privileges, on one interface.
+//! Windows discovers the router under Network once a WS-Discovery `Hello` or
+//! `ProbeMatches` advertises it as a computer and its HTTP metadata exchange
+//! on port 5357 reports its hostname and workgroup. Apple devices discover it
+//! once `_smb._tcp.local` points at `<name>.local` and the mDNS responder
+//! resolves that host's LAN addresses. Both responders run unprivileged inside
+//! a single daemon bound to one network interface.
 
 mod args;
 mod host;
@@ -28,32 +29,33 @@ use orbyt_daemon::{Daemon, ErrorExt as _, Stop};
 
 use crate::{host::Host, net::Interface};
 
-/// The daemon, as its records and messages name it.
+/// Binary metadata used for CLI output and log prefixes.
 const DAEMON: Daemon = Daemon::new("orbyt-discovery", env!("CARGO_PKG_VERSION"), args::HELP);
 
-/// How long a protocol whose responder failed waits before it starts again.
+/// Backoff delay before restarting a protocol responder after a socket error.
 const RETRY_PAUSE: Duration = Duration::from_secs(30);
 
-/// Why the daemon stopped serving.
+/// Top-level failure terminating the daemon.
 #[derive(Debug, thiserror::Error)]
 enum ServeError {
-    /// The interface to announce on is not there.
+    /// Target network interface could not be resolved by name.
     #[error("no interface {name}")]
     Interface {
         name: String,
         #[source]
         source: io::Error,
     },
-    /// The stop signals cannot be caught.
+    /// Termination signal handlers could not be installed.
     #[error("cannot catch the stop signals")]
     Signal(#[source] io::Error),
 }
 
-/// Why a protocol's responder ended before it was asked to.
+/// Transient responder failure logged before restarting after [`RETRY_PAUSE`].
 #[derive(Debug, thiserror::Error)]
-#[error("{protocol} failed; it starts again in {} s", RETRY_PAUSE.as_secs())]
+#[error("{protocol} failed; restarting in {} s", RETRY_PAUSE.as_secs())]
 struct ProtocolError {
     protocol: &'static str,
+    #[source]
     source: io::Error,
 }
 
@@ -63,8 +65,8 @@ fn main() -> ExitCode {
     })
 }
 
-/// Announces the router by both protocols until a signal asks the daemon to
-/// stop, and both have said goodbye.
+/// Runs both WS-Discovery and mDNS responders until `SIGTERM` or `SIGINT`,
+/// sending goodbye announcements before exiting.
 async fn serve(host: &Host) -> Result<(), ServeError> {
     let interface = Interface::find(&host.interface).map_err(|source| ServeError::Interface {
         name: host.interface.clone(),
@@ -75,7 +77,7 @@ async fn serve(host: &Host) -> Result<(), ServeError> {
     let signalled = async {
         let signalled = Stop::requested().await;
         log::info!("stopping");
-        // The responders wait for it until they get it.
+        // Best effort: both responders hold receivers until shutdown completes.
         let _ = sender.send(());
         signalled
     };
@@ -92,8 +94,8 @@ async fn serve(host: &Host) -> Result<(), ServeError> {
     signalled.map_err(ServeError::Signal)
 }
 
-/// Runs `protocol`'s responder until `stop`, and starts it again when it
-/// fails: neither protocol ends with the other's trouble.
+/// Supervises a single protocol responder until `stop` fires, restarting after
+/// [`RETRY_PAUSE`] on failure so one protocol's error never takes down the other.
 async fn keep(
     protocol: &'static str,
     stop: &Shared<oneshot::Receiver<()>>,

@@ -1,8 +1,7 @@
-# uv's cache of the tests' environment: the interpreter, and the distributions
-# built from source for it, once per lock (python-style D1). The job whose restore
-# misses builds the environment and saves the cache before it goes on, so that a
-# cache is whole or is not saved (failure-paths D20): only what was built from
-# source stays, the rest downloads again (tooling-hygiene D2).
+# Restore uv's cache for the test environment (the Python interpreter and any
+# source-built wheels, keyed by tests/uv.lock and tests/.python-version). On a
+# cache miss, sync and prune the cache immediately so only complete source-built
+# distributions are saved.
 name: uv cache
 description: Restore uv's cache of the tests' environment, or build and save it.
 runs:

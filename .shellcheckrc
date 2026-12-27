@@ -1,4 +1,4 @@
-# shellcheck configuration (r4s-build-foundation D12). Every script is POSIX sh.
+# ShellCheck configuration: every script targets POSIX sh.
 shell=sh
 external-sources=true
 source-path=SCRIPTDIR

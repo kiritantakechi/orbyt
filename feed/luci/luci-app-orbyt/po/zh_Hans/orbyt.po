@@ -8,7 +8,7 @@ msgstr ""
 
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/pods.js:91
 msgid "%d of %d Pods run"
-msgstr "%d 个 Pod 在运行，共 %d 个"
+msgstr "%d 个 Pod 运行中，共 %d 个"
 
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/pods.js:105
 msgid "%s is restarting."
@@ -40,7 +40,7 @@ msgstr "已经挂载了一块数据盘。"
 
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/disk.js:61
 msgid "A disk is being set up"
-msgstr "正在准备一块磁盘"
+msgstr "正在初始化磁盘"
 
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/disk.js:20
 msgid "A disk is being set up or taken in already."
@@ -160,7 +160,7 @@ msgstr "清空并初始化"
 
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/disk.js:112
 msgid "Every day at 03:17 the router takes a read-only snapshot of the containers and the shares, and keeps those of the last seven days. A file comes back by copying it out of a snapshot, under /mnt/data/.snapshots."
-msgstr "路由器每天 03:17 给容器和共享各拍一个只读快照，保留最近七天的快照。要找回文件，从 /mnt/data/.snapshots 下的快照中复制出来即可。"
+msgstr "路由器每天 03:17 为容器和文件共享各创建一份只读快照，并保留最近七天的快照。如需恢复文件，从 /mnt/data/.snapshots 下的快照中复制即可。"
 
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/disk.js:43
 msgid "Everything on %s (%s, %s) is erased. It becomes the data disk: a btrfs filesystem with the subvolumes for the containers, downloads, shares and logs, mounted at /mnt/data, and the services that wait for it start."
@@ -376,7 +376,7 @@ msgstr "正在运行槽 %s，已确认"
 
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:39
 msgid "Slot %s runs; whether it is confirmed is unknown"
-msgstr "正在运行槽 %s，不清楚是否已确认"
+msgstr "正在运行槽 %s，确认状态未知"
 
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/disk.js:111
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/disk.js:114
@@ -389,7 +389,7 @@ msgstr "快照需要数据盘。"
 
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/disk.js:36
 msgid "Snapshots taken."
-msgstr "快照已拍好。"
+msgstr "快照已创建。"
 
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/releases.js:79
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/releases.js:103
@@ -446,7 +446,7 @@ msgstr "接管"
 
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/disk.js:113
 msgid "Take snapshots now"
-msgstr "立即拍快照"
+msgstr "立即创建快照"
 
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/terminal.js:115
 #: applications/luci-app-orbyt/root/usr/share/luci/menu.d/luci-app-orbyt.json:31
@@ -575,11 +575,11 @@ msgstr "路由器正在写入升级并将重启，请勿断电。恢复后本页
 
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/releases.js:71
 msgid "The router keeps the newest releases of its channel, synced once a day through the proxy, and upgrades and installs packages from them."
-msgstr "路由器每天经代理同步一次，保留所选通道里最新的几个版本，升级和安装软件包都从这里取。"
+msgstr "路由器每天经代理同步一次，保留所选通道的最新版本，并从中升级系统和安装软件包。"
 
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:85
 msgid "The router keeps two systems, in the slots A and B, so that an upgrade never touches the one that runs."
-msgstr "路由器在 A、B 两个槽里各存一个系统，升级不会动到正在运行的那个。"
+msgstr "路由器在 A、B 两个槽中各保留一套系统，升级时不会改动正在运行的系统。"
 
 #: applications/luci-app-orbyt/htdocs/luci-static/resources/view/orbyt/slots.js:56
 msgid "The router reboots into slot %s, on trial. The health check confirms it; if three boots in a row go unconfirmed, the router goes back to slot %s by itself."

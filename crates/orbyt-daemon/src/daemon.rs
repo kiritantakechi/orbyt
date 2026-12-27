@@ -1,9 +1,10 @@
-//! A program's run, from its command line to its exit status.
+//! Process entry points mapping CLI requests and execution outcomes to exit codes.
 
 use std::{
     error::Error,
     fmt::Display,
-    io::{self, Write as _},
+    io::{self, Write},
+    iter,
     process::ExitCode,
 };
 
@@ -15,24 +16,23 @@ use crate::{
     report::ErrorExt as _,
 };
 
-/// A daemon, or a command that logs as one does: the name its records and
-/// messages carry, its version, and the help its `--help` prints.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Metadata identifying a daemon or CLI command: its program name, version
+/// string, and `--help` text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Daemon {
     name: &'static str,
     version: &'static str,
     help: &'static str,
 }
 
-/// How a run ends. Closed: the three statuses the daemons document.
+/// Process exit codes shared by all Orbyt daemons and commands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Exit {
-    /// The program did its work, served until it was stopped, or printed what
-    /// it was asked.
+    /// Completed normally, printed help/version, or stopped on a signal.
     Done = 0,
-    /// The program failed, and logged why.
+    /// Failed during startup or execution after argument validation.
     Failed = 1,
-    /// The arguments were wrong, and the program said why.
+    /// Rejected invalid command-line arguments.
     Usage = 2,
 }
 
@@ -42,7 +42,7 @@ impl From<Exit> for ExitCode {
     }
 }
 
-/// Why a run failed once its command line was read.
+/// Top-level execution failure after command-line parsing succeeded.
 #[derive(Debug, thiserror::Error)]
 enum Failure<E> {
     #[error("cannot start the logger")]
@@ -56,8 +56,8 @@ enum Failure<E> {
 }
 
 impl Daemon {
-    /// The daemon called `name`, at `version`, whose `--help` prints
-    /// `help`.
+    /// Creates metadata for the binary `name` at `version` with `--help`
+    /// text `help`.
     #[must_use]
     pub const fn new(name: &'static str, version: &'static str, help: &'static str) -> Self {
         Self {
@@ -67,13 +67,12 @@ impl Daemon {
         }
     }
 
-    /// Runs the daemon on what its command line asks for: prints the help or
-    /// the version, or installs the logger and runs `serve` on the settings,
-    /// on a compio runtime, until it returns.
+    /// Executes an asynchronous daemon from a parsed command-line `request`.
     ///
-    /// The status is 0 when that ends well, 1 when it fails, each cause of
-    /// the failure logged, and 2 when the command line was refused, why
-    /// printed on standard error.
+    /// Prints `--help` or `--version` when requested; otherwise installs the
+    /// process logger, starts a `compio` runtime, and runs `serve` to
+    /// completion. Returns exit status `0` on success, `1` on runtime failure
+    /// (reporting the full error cause chain), or `2` on usage errors.
     pub fn main<T, U: Display, E: Error + 'static>(
         self,
         request: Result<Request<T>, U>,
@@ -85,9 +84,9 @@ impl Daemon {
         })
     }
 
-    /// Runs a command as [`Self::main`] runs a daemon, `work` with blocking
-    /// calls on the calling thread: no runtime is started, whose `io_uring`
-    /// would interrupt them.
+    /// Executes a synchronous CLI command using the same flag, logging, and
+    /// exit-code conventions as [`Self::main`], without starting an async
+    /// runtime on the calling thread.
     pub fn command<T, U: Display, E: Error + 'static>(
         self,
         request: Result<Request<T>, U>,
@@ -96,7 +95,6 @@ impl Daemon {
         self.answer(request, |settings| work(settings).map_err(Failure::Work))
     }
 
-    /// The status of a run that does `work` when `request` asks for it.
     fn answer<T, U: Display, E: Error + 'static>(
         self,
         request: Result<Request<T>, U>,
@@ -106,13 +104,21 @@ impl Daemon {
             Ok(request) => request,
             Err(error) => {
                 let Self { name, .. } = self;
-                eprintln!("{name}: {error}\nTry '{name} --help'.");
+                // Best effort: stderr may already be closed, and the exit code
+                // still reports the usage error.
+                let _ = writeln!(io::stderr().lock(), "{name}: {error}\nTry '{name} --help'.");
                 return Exit::Usage.into();
             }
         };
         match self.run(request, work) {
             Ok(()) => Exit::Done.into(),
-            Err(failure) => {
+            Err(failure @ (Failure::Logger(_) | Failure::Stdout(_))) => {
+                // No process logger is installed on these paths, so write the
+                // error chain directly to stderr.
+                report_stderr(&mut io::stderr().lock(), self.name, &failure);
+                Exit::Failed.into()
+            }
+            Err(failure @ (Failure::Runtime(_) | Failure::Work(_))) => {
                 failure.report();
                 Exit::Failed.into()
             }
@@ -135,23 +141,77 @@ impl Daemon {
     }
 }
 
-/// Writes `text` to standard output, and flushes it.
+/// Writes `text` to standard output and flushes it, treating a closed reader
+/// pipe (`EPIPE`) as normal completion.
 fn print<E>(text: &str) -> Result<(), Failure<E>> {
-    let mut stdout = io::stdout().lock();
-    stdout
-        .write_all(text.as_bytes())
-        .and_then(|()| stdout.flush())
-        .map_err(Failure::Stdout)
+    write_stdout(&mut io::stdout().lock(), text).map_err(Failure::Stdout)
+}
+
+fn write_stdout(out: &mut impl Write, text: &str) -> io::Result<()> {
+    match out.write_all(text.as_bytes()).and_then(|()| out.flush()) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
+        Err(error) => Err(error),
+    }
+}
+
+/// Formats `error` and its `source()` chain directly to `stderr` when no
+/// `log` logger has been installed yet.
+fn report_stderr(stderr: &mut impl Write, ident: &str, error: &(dyn Error + 'static)) {
+    let _ = writeln!(stderr, "{ident}: error: {error}");
+    for cause in iter::successors(error.source(), |&cause| cause.source()) {
+        let _ = writeln!(stderr, "{ident}: error: caused by: {cause}");
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    struct BrokenPipeWriter;
+
+    impl Write for BrokenPipeWriter {
+        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+            Err(io::ErrorKind::BrokenPipe.into())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Err(io::ErrorKind::BrokenPipe.into())
+        }
+    }
+
     #[test]
     fn exit_codes_are_the_documented_ones() {
         assert_eq!(ExitCode::from(Exit::Done), ExitCode::SUCCESS);
         assert_eq!(ExitCode::from(Exit::Failed), ExitCode::FAILURE);
         assert_eq!(ExitCode::from(Exit::Usage), ExitCode::from(2));
+    }
+
+    #[test]
+    fn usage_error_exits_with_code_two() {
+        let daemon = Daemon::new("orbyt-test", "0.1.0", "help\n");
+        let status = daemon.command(Err::<Request<()>, _>("bad flag"), |()| {
+            Ok::<(), io::Error>(())
+        });
+        assert_eq!(status, ExitCode::from(2));
+    }
+
+    #[test]
+    fn broken_pipe_on_stdout_succeeds_cleanly() {
+        assert!(write_stdout(&mut BrokenPipeWriter, "help\n").is_ok());
+    }
+
+    #[test]
+    fn pre_logger_failure_writes_full_cause_chain_to_stderr() {
+        let root = io::Error::new(io::ErrorKind::NotFound, "socket missing");
+        let failure: Failure<io::Error> = InstallError::Syslog(root).into();
+        let mut stderr = Vec::new();
+        report_stderr(&mut stderr, "orbyt-test", &failure);
+        assert_eq!(
+            String::from_utf8(stderr).unwrap(),
+            "orbyt-test: error: cannot start the logger\n\
+             orbyt-test: error: caused by: cannot reach the system log at /dev/log\n\
+             orbyt-test: error: caused by: socket missing\n"
+        );
     }
 }

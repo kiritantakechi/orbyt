@@ -36,9 +36,9 @@ export default {
 	reload: function() {
 		let server = trim(readfile(SERVER) ?? '');
 
-		return run(`tailscale up --reset --force-reauth --auth-key=file:${KEY}` +
+		return run(`tailscale up --reset --force-reauth --auth-key=file:${quoted(KEY)}` +
 			(length(server) ? ` --login-server=${quoted(server)}` : '') +
-			` --advertise-routes=${lan_prefix()} --accept-dns=false --timeout=60s`);
+			` --advertise-routes=${quoted(lan_prefix())} --accept-dns=false --timeout=60s`);
 	},
 
 	back: () => system('tailscale status >/dev/null 2>&1') == 0,
@@ -47,7 +47,6 @@ export default {
 	// earlier login may be spent.
 	restored: () => run('/etc/init.d/tailscale restart'),
 
-	// The auth key served its login, which tailscaled keeps
-	// (release-chain-hardening D6).
+	// Remove the one-time auth key file once tailscaled has persisted its state.
 	finished: () => unlink(KEY)
 };

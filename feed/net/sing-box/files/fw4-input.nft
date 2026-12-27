@@ -1,6 +1,5 @@
-# What comes into the router for sing-box, whatever the zone it comes from lets
-# in (sing-box-backend D3): what sing-box's TUN hands back, as sing-box itself
-# would accept it, and the LAN side's TCP connections its table redirects to it
-# (ORBYT_PROXY_LAN), which are the router's once they are translated.
+# Accept packets returning from sing-box's TUN interface and DNAT-redirected
+# TCP connections from LAN-side interfaces (ORBYT_PROXY_LAN) bound for
+# sing-box's local auto_redirect listener.
 iifname "sing-box0" accept
 iifname { "br-lan", "podman0", "tailscale0", "wg0" } meta l4proto tcp ct status dnat accept

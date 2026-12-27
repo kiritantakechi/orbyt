@@ -1,5 +1,4 @@
-//! What is announced: the router's name, its workgroup, and the addresses
-//! of the LAN interface the share is on.
+//! Announced router identity: hostname, SMB workgroup, and stable LAN addresses.
 
 use std::{
     fmt,
@@ -8,21 +7,21 @@ use std::{
 
 use crate::random;
 
-/// The router as the LAN sees it.
+/// Router identity advertised on a single LAN interface.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Host {
-    /// The interface everything is announced on, and listened for.
+    /// Network interface name used for multicast and HTTP metadata sockets.
     pub(crate) interface: String,
-    /// The router's name.
+    /// Single-label router hostname.
     pub(crate) name: HostName,
-    /// The SMB workgroup Windows groups the router under.
+    /// NetBIOS/SMB workgroup reported to Windows clients.
     pub(crate) workgroup: Workgroup,
-    /// The addresses announced, IPv4 or unique local, which stay.
+    /// Stable LAN addresses (IPv4 and IPv6 ULA) advertised in records and `XAddrs`.
     pub(crate) addresses: Vec<IpAddr>,
 }
 
 impl Host {
-    /// The IPv4 addresses announced.
+    /// Returns an iterator over the advertised IPv4 addresses.
     pub(crate) fn ipv4(&self) -> impl Iterator<Item = Ipv4Addr> {
         self.addresses.iter().filter_map(|address| match address {
             IpAddr::V4(address) => Some(*address),
@@ -30,7 +29,7 @@ impl Host {
         })
     }
 
-    /// The IPv6 addresses announced.
+    /// Returns an iterator over the advertised IPv6 addresses.
     pub(crate) fn ipv6(&self) -> impl Iterator<Item = Ipv6Addr> {
         self.addresses.iter().filter_map(|address| match address {
             IpAddr::V4(_) => None,
@@ -38,9 +37,9 @@ impl Host {
         })
     }
 
-    /// The router's WS-Discovery endpoint: a UUID that its name alone
-    /// decides, so Windows knows it again after a restart. Version 8 (RFC
-    /// 9562's custom version), from FNV-1a over the name.
+    /// Derives a deterministic RFC 9562 version-8 UUID for WS-Discovery from
+    /// the router's lowercased hostname using 128-bit FNV-1a, so Windows
+    /// recognizes the same endpoint across restarts.
     pub(crate) fn endpoint(&self) -> String {
         const OFFSET: u128 = 0x6c62_272e_07bb_0142_62b8_2175_6295_c58d;
         const PRIME: u128 = 0x0000_0000_0100_0000_0000_0000_0000_013b;
@@ -55,13 +54,13 @@ impl Host {
     }
 }
 
-/// A host's name of one DNS label, of letters, digits and inner hyphens, as
-/// it has to be for `<name>.local`.
+/// Validated single-label DNS hostname (1–63 ASCII letters, digits, and
+/// interior hyphens) suitable for `<name>.local`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct HostName(String);
 
-/// A NetBIOS workgroup of 1 to 15 letters, digits, hyphens or underscores,
-/// which no message it is sent in has to escape.
+/// Validated NetBIOS workgroup name (1–15 ASCII letters, digits, hyphens, or
+/// underscores).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Workgroup(String);
 
@@ -78,7 +77,7 @@ impl Workgroup {
 }
 
 impl TryFrom<String> for HostName {
-    /// The text refused.
+    /// Returns the rejected input string on failure.
     type Error = String;
 
     fn try_from(name: String) -> Result<Self, Self::Error> {
@@ -93,7 +92,7 @@ impl TryFrom<String> for HostName {
 }
 
 impl TryFrom<String> for Workgroup {
-    /// The text refused.
+    /// Returns the rejected input string on failure.
     type Error = String;
 
     fn try_from(name: String) -> Result<Self, Self::Error> {
@@ -139,13 +138,13 @@ mod tests {
     }
 
     #[test]
-    fn endpoint_follows_the_name_alone() {
+    fn endpoint_depends_only_on_lowercased_name() {
         assert_eq!(host("Orbyt").endpoint(), host("orbyt").endpoint());
         assert_ne!(host("Orbyt").endpoint(), host("Other").endpoint());
     }
 
     #[test]
-    fn endpoint_is_version_8() {
+    fn endpoint_is_rfc_9562_version_8() {
         let endpoint = host("Orbyt").endpoint();
         assert_eq!(endpoint.chars().nth(14), Some('8'));
         assert!(matches!(
@@ -165,7 +164,7 @@ mod tests {
     }
 
     #[test]
-    fn host_name_takes_letters_digits_and_inner_hyphens() {
+    fn host_name_accepts_letters_digits_and_inner_hyphens() {
         assert_eq!(host_name("Orbyt-R4S").unwrap().as_str(), "Orbyt-R4S");
         for name in ["", "-orbyt", "orbyt-", "orbyt.lan", &"a".repeat(64)] {
             assert_eq!(host_name(name), Err(name.to_owned()));
@@ -173,7 +172,7 @@ mod tests {
     }
 
     #[test]
-    fn workgroup_takes_what_needs_no_escaping() {
+    fn workgroup_accepts_1_to_15_safe_characters() {
         assert_eq!(workgroup("HOME_LAN-2").unwrap().as_str(), "HOME_LAN-2");
         for name in ["", "A<B", "WORK&GROUP", "SIXTEENLETTERSXX"] {
             assert_eq!(workgroup(name), Err(name.to_owned()));

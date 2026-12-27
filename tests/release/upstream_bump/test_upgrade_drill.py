@@ -1,19 +1,17 @@
-"""release/upstream-bump: the upgrade drill, on a configured router.
+"""release/upstream-bump: upgrade drill on a configured router.
 
-The router is online, resolves and trusts the emulated internet, and has
-a data disk for its local repository. Before the drill it gets the
-configuration an administrator would push, with config-push from a
-private repository of the test's own: the ISP account, the proxy's
-model, WireGuard's key and a share user, and the web interface, DNS,
-firewall and traffic accounting as a router in use has them
-(general-tests D3). The drill checks that it is still there on the
-upgraded slot, and pushes it again to the fresh install it compares the
-upgrade with.
+The router runs online, resolves and trusts the emulated internet, and
+mounts a data disk for its local package repository. Before upgrading,
+the test pushes a representative operator configuration via
+``config-push`` — PPPoE credentials, proxy model, WireGuard key, SMB
+share user, custom LuCI ports, DNS rules, firewall rules, and traffic
+accounting networks — verifies that the upgraded slot preserves all of
+it, and compares the upgraded state against a fresh install pushed with
+the same configuration.
 
-The suite ``drill`` (scripts/suite.sh) boots the latest stable release,
-where there is one, and upgrades it to the run's build, signed with the
-session's keys, or, on main and the bump branches, to the candidate
-signed with the production keys.
+The ``drill`` suite boots the latest stable release when one exists and
+upgrades to the current run's build (signed with session keys on PRs, or
+production keys on ``main`` and ``bump/*`` branches).
 """
 
 import hashlib

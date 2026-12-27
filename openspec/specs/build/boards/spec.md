@@ -1,96 +1,96 @@
 # build/boards Specification
 
 ## Purpose
-Describe each supported board once, as data, and build, test and release every board from the same tree, so that adding a board means adding its description rather than changing code.
+Define each supported board once as structured data under `boards/` and build, test, and release every board from a single shared source tree so adding a board requires only adding its board description and U-Boot fragment.
 
 ## Requirements
 
 ### Requirement: A board's facts in its description
-Every fact that differs between boards SHALL be declared once, in that board's description under `boards/`:
-- the OpenWrt device, the board name and the SoC;
-- the CPU tuning;
-- the U-Boot variant and the directory its environment is built into;
-- the boot disk and its kind (SD card or eMMC);
-- the network ports with their roles and kernel drivers;
-- the emulator's CPU model, core count, memory, boot disk kind and network ports.
+Every board-specific property SHALL be declared once in that board's JSON description under `boards/`:
+- OpenWrt device identifier, board name, and SoC;
+- target CPU tuning;
+- U-Boot variant and target environment build directory;
+- boot storage device and media type (SD card or eMMC);
+- network interfaces with their assigned roles and kernel drivers;
+- emulator CPU model, core count, memory size, boot disk type, and network interfaces.
 
 #### Scenario: A malformed description
-- **WHEN** a board description lacks a required field, or has a field of the wrong kind
-- **THEN** the code-standard checks fail and name the board and the field
+- **WHEN** a board description omits a required field or gives a field an invalid type
+- **THEN** the code-standard checks fail and report both the board and the offending field
 
 ### Requirement: Boards named in their descriptions alone
-The build, the bootloader glue, the emulator, the tests, CI and the release tooling SHALL take the facts that differ between boards from the board descriptions. Apart from the descriptions, the per-board U-Boot fragments and the files the tests keep as a build and a release wrote them (`tests/fixtures`), no script, configuration, package, patch or test of the project SHALL name a board; documentation and specs may.
+Build scripts, bootloader integration, emulation, tests, CI workflows, and release tooling SHALL derive all board-specific parameters from `boards/`. Aside from `boards/`, per-board U-Boot fragments, and build/release test fixtures under `tests/fixtures`, no script, configuration seed, package, patch, or test SHALL hardcode a board identifier; documentation and specifications MAY reference board names directly.
 
 #### Scenario: No board named outside its description
-- **WHEN** the project's scripts, configuration, packages, patches and tests are searched for the supported boards' OpenWrt devices, board names and SoCs
-- **THEN** they appear only in the board descriptions, the per-board U-Boot fragments and the files the tests keep as a build and a release wrote them
+- **WHEN** scripts, configuration seeds, packages, patches, and tests are searched for supported OpenWrt device IDs, board names, and SoC identifiers
+- **THEN** matches appear only in `boards/`, per-board U-Boot fragments, and `tests/fixtures`
 
 ### Requirement: Supported boards
 The project SHALL support two boards:
-- the FriendlyElec NanoPi R4S: RK3399, booting from its SD card;
-- the FriendlyElec NanoPi R6S: RK3588S, booting from its eMMC.
+- FriendlyElec NanoPi R4S (`RK3399`, booting from SD card);
+- FriendlyElec NanoPi R6S (`RK3588S`, booting from eMMC).
 
-Every supported board SHALL be built, tested in the emulator, drilled and published in every run of the build workflow. No board may be left out of a run.
+Every supported board SHALL be built, tested in the emulator, upgrade-drilled, and published on every full run of the build workflow; no supported board MAY be omitted.
 
 #### Scenario: Every board goes through the pipeline
-- **WHEN** the build workflow's definition is inspected
-- **THEN** its firmware, system-test and upgrade-drill jobs run once per board of `boards/`, and the publish job requires the asset set of each of them
+- **WHEN** the build workflow definition is inspected
+- **THEN** the firmware, system-test, and upgrade-drill jobs execute for every board in `boards/`, and the publish job requires the complete asset set from each board
 
 ### Requirement: One build per board from one tree
-Each board SHALL be configured, built and tested by name (`just config`, `just build` and `just test`, given the board and a profile). Each board SHALL build in its own build, staging and output directories within the same source tree, so that building one board neither rebuilds nor overwrites another board's build. Each board's outputs SHALL go to `out/<board>/<profile>`.
+Each board SHALL be configured, built, and tested by board name and profile (`just config`, `just build`, and `just test`). Within a shared source tree, each board SHALL use isolated build, staging, and output directories so building one board neither rebuilds nor overwrites another board's state. Final build artifacts SHALL be written to `out/<board>/<profile>`.
 
 #### Scenario: Two boards in one tree
-- **WHEN** one board is built and then another in the same tree
-- **THEN** the second build uses its own build, staging and output directories, and the first board's outputs and build objects stay as they were
+- **WHEN** one board is built followed by a second board in the same source tree
+- **THEN** the second build uses separate build, staging, and output directories while leaving the first board's artifacts and build objects intact
 
 #### Scenario: Build an unknown board
-- **WHEN** a build is started for a board that has no description
-- **THEN** it fails before configuring anything, and names the boards that have one
+- **WHEN** a build is invoked for a board name with no description under `boards/`
+- **THEN** the command fails before configuration and lists the valid board names
 
 ### Requirement: One toolchain shared by the boards
-All boards SHALL be built with the same toolchain: the cross toolchain for C and C++, and the Go and Rust toolchains that compile Go and Rust packages for the target. It SHALL be built once, from a configuration that carries no board's CPU flags, so that the C library it builds runs on every board. A board's CPU tuning SHALL apply only to the packages built for that board, Rust's standard library among them. A board's build MUST NOT compile any part of the toolchain.
+All boards SHALL share a single toolchain comprising the C/C++ cross-toolchain plus the Go and Rust target toolchains. The toolchain SHALL be built once from a board-neutral configuration without board-specific CPU flags so its target C library runs on every supported board. Per-board CPU tuning SHALL apply only when compiling target packages for that board (including Rust's target standard library). Board firmware builds MUST NOT compile any toolchain component.
 
 #### Scenario: Toolchain free of board flags
-- **WHEN** the flags the toolchain of a board's build was built with are inspected
-- **THEN** they contain the `-mcpu` of no board, and they are the same for every board's build
+- **WHEN** the compiler flags recorded for the toolchain used by a board build are inspected
+- **THEN** they contain no board-specific `-mcpu` flag and are identical across all boards
 
 #### Scenario: Boards share the toolchain
-- **WHEN** two boards are built one after the other from the same tree
-- **THEN** neither build compiles any part of the toolchain, and a build that does fails, naming what it compiled
+- **WHEN** two boards are built sequentially from the same source tree
+- **THEN** neither board build compiles any toolchain component, and any attempt to compile one fails the build naming the component
 
 ### Requirement: A toolchain built anew when it is not the one configured
-A build MUST refuse a toolchain that was built with a board's CPU flags. A toolchain built with other flags than the configuration's SHALL be built anew, and so SHALL a toolchain built in another host environment than the build's, with the host tools and host packages built in it, as CI's key names the environment too. A failed build of the Go toolchain SHALL keep the cross toolchain built before it.
+A board build MUST reject any toolchain compiled with board-specific CPU flags. When the recorded toolchain flags differ from the board-neutral configuration, or when the host environment differs from the recorded build environment (matching CI's host cache key), the toolchain SHALL be rebuilt cleanly—along with host tools and host packages whenever the host environment changed. If the Go toolchain build fails, the previously built C/C++ cross-toolchain SHALL be preserved.
 
 #### Scenario: A toolchain built for a board
-- **WHEN** a board's build starts on a toolchain that has no record of its flags, whose recorded flags hold a board's `-mcpu`, whose C library is not the one its record names, or that was built in another host environment
-- **THEN** the build fails before building anything, and says to rebuild the toolchain
+- **WHEN** a board build starts against a toolchain lacking flag metadata, carrying a board-specific `-mcpu`, mismatched against its recorded C library, or built in a different host environment
+- **THEN** the build fails before compiling targets and instructs the user to rebuild the toolchain
 
 #### Scenario: Rebuild a changed toolchain
-- **WHEN** the toolchain is built while its C library is not the one its record names, as after a board's build rebuilt it, while the configuration's flags differ from those recorded, or in another host environment than the one recorded
-- **THEN** it is built anew from the board-neutral configuration, never recorded as it is; in another environment, the host tools and the host packages are built anew with it
+- **WHEN** a toolchain build runs after the C library diverged from its recorded metadata, after board-neutral compiler flags changed, or inside a new host environment
+- **THEN** the toolchain is rebuilt from the board-neutral configuration rather than re-recording stale artifacts, and host tools and host packages are also rebuilt if the host environment changed
 
 #### Scenario: Keep the cross toolchain when Go fails
-- **WHEN** the toolchain is built and the Go toolchain fails after the cross toolchain was built
-- **THEN** the cross toolchain is recorded, and the next build of the toolchain keeps it and builds only what failed
+- **WHEN** the Go stage fails after the C/C++ cross-toolchain finishes building
+- **THEN** the completed cross-toolchain remains recorded so a subsequent toolchain build reuses it and retries only the failed stage
 
 ### Requirement: A toolchain kept while its inputs are the tree's
-A build MUST keep a cross toolchain built from the tree's own toolchain inputs, in every profile and however many makes run at once. Each board's build directories SHALL record the toolchain they were built with, and SHALL be built anew when, and only when, that is not the toolchain at hand.
+Builds MUST retain an existing cross-toolchain across all build profiles and parallel `make` invocations while the tree's toolchain inputs remain unchanged. Each board's build directories SHALL record the toolchain stamp they were compiled with and SHALL be rebuilt when—and only when—that stamp differs from the active toolchain.
 
 #### Scenario: Keep the toolchain in buildbot mode
-- **WHEN** a toolchain built for any profile is used by a board's build with the release profile, which builds in buildbot mode
-- **THEN** the toolchain's record names the content of the tree's toolchain inputs, as in every mode, so it stays, and so do the boards' build directories that record it
+- **WHEN** a toolchain built under another profile is reused by a `release` profile build running in OpenWrt buildbot mode
+- **THEN** the toolchain stamp hashes the tree's toolchain inputs consistently across profiles, preserving both the toolchain and matching board build directories
 
 #### Scenario: Check the version from parallel makes
-- **WHEN** the makes of a parallel build check the toolchain's record of its inputs at the same time
-- **THEN** none of them deletes a toolchain whose record names the content of the tree's toolchain inputs, and a toolchain whose record names other content is still deleted
+- **WHEN** parallel `make` processes check the toolchain input stamp concurrently
+- **THEN** none deletes a toolchain whose stamp matches the current tree inputs, while a mismatched toolchain is still removed
 
 #### Scenario: Keep each board's build with its toolchain
-- **WHEN** a board's build starts after the toolchain was built, in any profile, for the board-neutral configuration or for another board
-- **THEN** the board's build and staging directories stay if they record the toolchain at hand, and are built anew if they record another; the other board's directories stay as they are
+- **WHEN** a board build starts after a toolchain step ran for any profile, for the board-neutral configuration, or for another board
+- **THEN** the board's build and staging directories are reused if their recorded toolchain matches the active toolchain and rebuilt only on mismatch, leaving other boards' directories untouched
 
 ### Requirement: U-Boot configured without asking
-A board's U-Boot and the emulator's SHALL be configured from their configuration fragments without asking anything. A number without a default that a fragment brings up SHALL take zero, as in Linux, unless a later fragment sets it, and neither the merge nor a configuration step after it SHALL wait for an answer.
+Target-board and emulator U-Boot builds SHALL merge their configuration fragments non-interactively without prompting on standard input. Numeric Kconfig symbols introduced without an upstream default SHALL resolve to `0` (matching Linux Kconfig behavior) unless overridden by a later fragment, and neither fragment merging nor subsequent configuration targets SHALL block waiting for interactive input.
 
 #### Scenario: A fragment leaves a question for the next
-- **WHEN** a fragment brings up a number that has no default, as the second environment copy's flash address when the defconfig keeps the environment in flash
-- **THEN** the merge ends within a minute with the number at zero, an `oldconfig` that reads no input ends after it without a change, and a later fragment's value replaces the zero
+- **WHEN** an earlier fragment enables a numeric Kconfig symbol lacking a default (such as a redundant flash environment offset) before a later fragment overrides it
+- **THEN** fragment merging completes within one minute defaulting the symbol to `0`, non-interactive `oldconfig` makes no further changes, and a later fragment's setting overrides `0`

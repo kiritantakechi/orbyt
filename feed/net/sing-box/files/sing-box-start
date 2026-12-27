@@ -1,17 +1,15 @@
 #!/bin/sh
-# sing-box-start: sing-box's instance (sing-box-backend D5): sing-box between
-# what its wrapper sets up in the kernel for it and the removal of what the two
-# left there, so that once sing-box has exited, by any means, the traffic goes
-# direct until procd starts it again.
-# Usage: sing-box-start <sing-box's arguments>   (procd's command for sing-box)
+# sing-box-start: run sing-box inside kernel routing/nftables setup and teardown
+# hooks so traffic reverts cleanly to direct routing whenever sing-box exits.
+# Usage: sing-box-start [sing-box-arg...]
+set -eu
 
 # shellcheck source=feed/utils/orbyt-run/files/orbyt-run.sh
 . /lib/functions/orbyt-run.sh
 # shellcheck source=feed/net/sing-box/files/sing-box.sh
 . /lib/functions/sing-box.sh
 
-# On OpenWrt, sing-box writes rules of its own into /etc/nftables.d and reloads
-# fw4 at every start and stop, if it finds fw4 on its PATH: the firmware ships
-# those rules, and sing-box runs with no /sbin on its PATH.
+# Omit /sbin from PATH so sing-box does not detect fw4 and write duplicate
+# rules into /etc/nftables.d or trigger fw4 reloads on start/stop.
 orbyt_run sing_box_setup sing_box_clean 25 \
 	env PATH=/usr/bin:/bin /usr/bin/sing-box "$@"

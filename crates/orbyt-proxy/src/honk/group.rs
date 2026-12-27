@@ -1,6 +1,5 @@
-//! The groups, each with the nodes the plan has for it. A node that is dialed
-//! through a group is one too: a group of that group alone, whose exit the
-//! node is (proxy-chains D3).
+//! `honk` group section rendering: model groups and single-exit relay groups
+//! representing nodes dialed via another group.
 
 use std::collections::HashMap;
 

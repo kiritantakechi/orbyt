@@ -55,8 +55,8 @@ def test_wan6_has_not_settled_without_both(status: dict[str, object]) -> None:
 def test_wan6_is_steady_once_up_long_enough_settled() -> None:
     settled = {"ipv6-prefix": [DELEGATED], "ipv6-address": [ADVERTISED]}
     assert is_wan6_steady({**settled, "uptime": WAN6_STEADY})
-    # Settled, but just up again: it went down and up once more, as in
-    # run 47518900393 (uptime 1).
+    # Settled, but recently bounced so its uptime has not yet reached
+    # WAN6_STEADY.
     assert not is_wan6_steady({**settled, "uptime": 1})
     assert not is_wan6_steady({**settled, "uptime": WAN6_STEADY - 1})
     # Down: netifd reports no uptime.

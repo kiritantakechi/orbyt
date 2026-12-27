@@ -1,5 +1,4 @@
-//! A DNS server's address: `scheme://host[:port][/path][?tls_server_name=…]`
-//! (sing-box-backend D7).
+//! DNS upstream address parser: `scheme://host[:port][/path][?tls_server_name=…]`.
 
 use std::{
     fmt,

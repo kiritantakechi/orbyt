@@ -1,71 +1,71 @@
 # firmware/ab-upgrade Specification
 
 ## Purpose
-Defines how an upgrade replaces the system: it checks the image before it writes anything, writes only the slot that is not running, and boots that slot on trial; nothing that goes wrong during an upgrade affects the running system.
+Define safe single-slot A/B firmware upgrades: validate signatures and target metadata before writing, modify strictly the inactive slot, stage configuration atomically, and enter trial boot so mid-upgrade failures or power cuts never disrupt the running slot.
 
 ## Requirements
 
 ### Requirement: Write only the inactive slot
-An upgrade SHALL write only the inactive slot's boot and root partitions. An upgrade MUST NOT modify the active slot, the U-Boot area, or the partition table. While the running slot is in the trial boot state, the inactive slot is the one a rollback returns to: an upgrade MUST then refuse before it writes anything, and say that the running slot is on trial.
+An upgrade SHALL write exclusively to the inactive slot's boot and root partitions and MUST NOT modify the running slot, U-Boot binaries, or the MBR partition table. While the running slot is still unconfirmed in trial mode (`upgrade_available=1`), the inactive slot serves as the rollback target; any upgrade attempt MUST abort before writing and report that the running slot is still on trial.
 
 #### Scenario: Upgrade from slot A
-- **WHEN** an upgrade runs while the system is running on slot A
-- **THEN** only the contents of boot-B and root-B change, and the checksums of boot-A, root-A, and the boot area match those from before the upgrade
+- **WHEN** a firmware upgrade executes while the router is running on confirmed slot A
+- **THEN** only `boot-B` and `root-B` change, while the checksums of `boot-A`, `root-A`, and the bootloader region remain identical
 
 #### Scenario: Power loss mid-upgrade
-- **WHEN** power is lost while the inactive slot is being written
-- **THEN** after power is restored, the device still boots normally from the original slot
+- **WHEN** power is cut mid-write while updating the inactive slot
+- **THEN** restoring power boots the router normally from the untouched active slot
 
 #### Scenario: Upgrade during a trial boot
-- **WHEN** an upgrade is started while the running slot is in the trial boot state
-- **THEN** the upgrade refuses, saying that the running slot is on trial, and neither slot nor the U-Boot environment changes
+- **WHEN** an upgrade is attempted while the active slot is still in trial mode
+- **THEN** the command aborts reporting that the active slot is on trial and leaves both slots and the U-Boot environment unchanged
 
 ### Requirement: Trial boot after a successful write
-After a successful write, the upgrade SHALL point `boot_slot` at the new slot, set `upgrade_available` to 1 and `bootcount` to 0, and then reboot. The new slot SHALL become the long-term slot only after the health check confirms it. When the configuration is preserved, it SHALL be in the new slot before the upgrade points `boot_slot` at it.
+Once inactive-slot flashing succeeds (and any preserved configuration archive is already written into the target slot's boot partition), the upgrade SHALL update the U-Boot environment to point `boot_slot` at the updated slot with `upgrade_available=1` and `bootcount=0`, then reboot. Permanent slot confirmation SHALL wait until post-boot health checks pass.
 
 #### Scenario: Reboot after upgrade
-- **WHEN** the upgrade finishes writing
-- **THEN** the device reboots into the new slot in the trial boot state
+- **WHEN** inactive-slot flashing and environment updates complete
+- **THEN** the router reboots into the updated slot in trial mode
 
 #### Scenario: Configuration in place before the switch
-- **WHEN** a config-preserving upgrade has pointed `boot_slot` at the new slot
-- **THEN** the new slot's boot partition already holds the configuration backup
+- **WHEN** a config-preserving upgrade updates `boot_slot` to the newly flashed slot
+- **THEN** the preserved configuration backup archive is already committed on the target slot's boot partition
 
 ### Requirement: The running slot booted again after a failed write
-Before its first write, an upgrade SHALL make the running slot the confirmed boot slot in the U-Boot environment, which may name the inactive one, and MUST NOT write a slot when it cannot. A write that fails anywhere, a slot's boot or root partition, its overlay or the preserved configuration, or that a power cut ends, MUST leave the environment so, and the device boots the running slot again.
+Before modifying the inactive slot, the upgrade SHALL record the currently running slot as the confirmed `boot_slot` (`upgrade_available=0`, `bootcount=0`) in the U-Boot environment—recovering cleanly if the environment previously pointed at an unbootable slot—and MUST abort without writing partitions if that environment update fails. Any subsequent write failure (boot, root, overlay reset, or config staging) or power loss MUST leave the running slot selected for next boot.
 
 #### Scenario: Write that fails
-- **WHEN** the U-Boot environment names the inactive slot, which did not boot, and an upgrade image's root member cannot be read to its end while the upgrade writes that slot
-- **THEN** the upgrade reports the failure, `boot_slot` names the running slot with `upgrade_available` and `bootcount` at 0, and the device boots the slot it ran before
+- **WHEN** the U-Boot environment previously named an unbootable inactive slot and flashing that slot fails mid-stream on a truncated rootfs payload
+- **THEN** the upgrade exits with an error, `boot_slot` remains pinned to the running slot with `upgrade_available=0` and `bootcount=0`, and rebooting returns to the running slot
 
 #### Scenario: Environment that cannot be written
-- **WHEN** the U-Boot environment cannot be written as an upgrade is about to write the inactive slot
-- **THEN** the upgrade reports the failure, and the inactive slot is unchanged
+- **WHEN** updating the U-Boot environment fails during pre-write preparation
+- **THEN** the upgrade aborts immediately with an error and leaves the inactive slot untouched
 
 ### Requirement: Reject mismatched images
-An upgrade MUST reject an image whose metadata does not match this device, and MUST reject any file that is not a single-slot upgrade image.
+Upgrade validation MUST reject any firmware image whose embedded board/device metadata mismatches the running router, as well as any file that is not a valid single-slot upgrade archive.
 
 #### Scenario: Image for another device
-- **WHEN** an upgrade is run with an image built for another device
-- **THEN** the upgrade is rejected and neither slot is written
+- **WHEN** `sysupgrade` runs against a single-slot upgrade image built for a different board
+- **THEN** validation rejects the image and writes nothing to either slot
 
 ### Requirement: The system stays responsive while it checks an image
-While the system validates an upgrade image, it SHALL go on feeding its watchdog and answering its other requests, however long the validation takes, and SHALL answer the validation request once the validation has ended.
+During upgrade-image verification (including cryptographic hashing and unpacking checks), the router SHALL continue servicing hardware/procd watchdogs and concurrent RPC/HTTP requests regardless of verification duration, returning the validation outcome once checks complete.
 
 #### Scenario: A validation slower than the watchdog
-- **WHEN** validating an upgrade image takes longer than the watchdog's timeout
-- **THEN** the router is not reset, the system answers other requests meanwhile, and the validation request is answered with its result once the validation ends
+- **WHEN** upgrade-image validation runs longer than the watchdog timeout interval
+- **THEN** the watchdog does not reset the router, concurrent requests continue receiving responses, and the validation call returns normally upon completion
 
 ### Requirement: The platform hands the upgrade to the A/B slots
-The platform's upgrade steps (checking an image, writing it, carrying the configuration over) SHALL be handed to the A/B upgrade by name. Which definition of a step runs MUST NOT depend on the order in which the upgrade's files are read, and the upgrade's checks, the device metadata check among them, MUST hold whatever the files are named.
+OpenWrt platform `sysupgrade` hooks (image verification, slot flashing, and config archive transfer) SHALL dispatch explicitly to the A/B upgrade implementation independent of lexical hook-file sourcing order under `/lib/upgrade/`, enforcing device metadata checks and single-slot writes regardless of script filenames.
 
 #### Scenario: The A/B upgrade's file read first
-- **WHEN** the A/B upgrade's file is renamed so that it is read before every other upgrade file, and an upgrade runs with a valid upgrade image and then with an image for another device
-- **THEN** the valid image is accepted and written to the inactive slot only, and the image for another device is rejected before anything is written
+- **WHEN** the A/B upgrade hook script is renamed to sort lexically ahead of all other `/lib/upgrade/` scripts and upgrades are attempted first with a valid image and then with a wrong-board image
+- **THEN** the valid image flashes strictly to the inactive slot while the wrong-board image is rejected before writing anything
 
 ### Requirement: No forcing past the image signature
-An upgrade image without a valid signature of a key the system trusts SHALL be refused also when the upgrade is forced (`sysupgrade -F`, the web interface's forced upgrade): the image check SHALL report it as one that cannot be forced.
+An upgrade image lacking a valid signature from a trusted release key MUST be rejected even when force mode is requested (`sysupgrade -F` or LuCI's force-upgrade option), with image validation marking signature failures as non-forceable (`allow_backup` / `forceable = false`).
 
 #### Scenario: A forced upgrade with an unsigned image
-- **WHEN** `sysupgrade -F` is run with an upgrade image whose signature was removed
-- **THEN** the upgrade is refused, naming the missing signature, and neither slot is written
+- **WHEN** `sysupgrade -F` is invoked on an upgrade image stripped of its `usign` signature
+- **THEN** validation refuses the forced upgrade naming the missing signature and writes nothing to either slot

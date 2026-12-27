@@ -1,31 +1,17 @@
 #!/bin/sh
-# release-sign: sign the outputs of one build for release (r4s-release-pipeline D2).
+# release-sign: sign the outputs of one build for release.
 # Usage: scripts/release-sign.sh <build> <signed> --board <board> --channel <channel> --sequence <n> --apk-key <file> --fw-key <file> [--keyring <dir>]
-# Runs with the pinned signing tools only (nix run .#sign-tools -- ...), never in
-# a job that builds. <build> is the unsigned output of one build of <board>, a
-# board of boards/: manifest.json, which must name that board, and the files it
-# lists (release-integrity D2). <signed> receives it signed, the listed files
-# and nothing else:
-#  - every listed file must be a plain path inside <build> and match its sha256
-#    in manifest.json, or nothing is signed;
-#  - every package index is signed with the apk key, its build key's signature
-#    dropped;
-#  - the upgrade image, which must carry fwtool metadata, or nothing is signed,
-#    gets a ucert chain in its trailer, a usign signature under a certificate of
-#    the firmware key, as SIGN_FIRMWARE would;
-#  - the factory image, in which nothing on a router reads a signature, stays as
-#    it was built: the signed manifest vouches for it, as for every other file
-#    (failure-paths D20);
-#  - every signature is checked against <keyring> (default: orbyt-keyring's files,
-#    what the release image trusts), so a key no device trusts fails here;
-#  - manifest.json gets the signed files' sha256 and the release it is signed
-#    as, its channel and sequence (release-chain-hardening D5), and is signed
-#    with the firmware key (manifest.json.sig); SHA256SUMS lists every file.
-# A router takes a release of its own channel (a candidate only when it asks
-# for candidates) and never one older than its current release: the sequence
-# grows with every release, as CI's run number does.
-# The same script signs releases with the production keys and, in the tests,
-# anything with keys made for the test.
+# Runs exclusively with pinned host signing tools (`nix run .#sign-tools -- ...`),
+# never inside a build environment. Verifies <build> against its manifest.json
+# for <board> and writes only the manifest-listed files into <signed>:
+#  - verifies every listed path is plain and matches its sha256 before signing;
+#  - signs every packages.adb index with --apk-key, stripping ephemeral build signatures;
+#  - appends a ucert certificate chain and usign signature under --fw-key to the
+#    sysupgrade image's fwtool trailer (requiring valid fwtool metadata);
+#  - preserves the factory image unchanged, covered by the signed manifest;
+#  - verifies all signatures against <keyring> (defaulting to orbyt-keyring);
+#  - updates manifest.json with post-signing digests and {channel, sequence},
+#    signs manifest.json.sig with --fw-key, and writes SHA256SUMS.
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
@@ -54,8 +40,10 @@ while [ "$#" -gt 0 ]; do
 	esac
 	shift 2
 done
-[ -n "${board}" ] && [ -n "${channel}" ] && [ -n "${sequence}" ] &&
-	[ -n "${apk_key}" ] && [ -n "${fw_key}" ] || usage
+if [ -z "${board}" ] || [ -z "${channel}" ] || [ -z "${sequence}" ] ||
+	[ -z "${apk_key}" ] || [ -z "${fw_key}" ]; then
+	usage
+fi
 require_board "${board}"
 case "${channel}" in
 	stable | candidate) ;;
@@ -71,12 +59,19 @@ jq -e --arg board "${board}" '.board == $board' "${manifest}" >/dev/null ||
 	die "the manifest of ${board}'s build names another board"
 [ ! -e "${signed}" ] || die "${signed} exists already"
 manifest_files_check "${manifest}"
-# apk reads its keys directory relative to its root, /.
+[ -d "${keyring}" ] || die "no keyring directory ${keyring}"
+# apk resolves --keys-dir relative to --root (/), requiring an absolute path.
 keyring=$(realpath "${keyring}")
 apk_keys="${keyring}/etc/apk/keys"
 fw_keys="${keyring}/etc/usign/keys"
 
-scratch_dir orbyt-sign
+complete=0
+# clean_incomplete: remove partially signed output directory on failure.
+clean_incomplete() {
+	[ "${complete}" -eq 0 ] || return 0
+	rm -rf -- "${signed}"
+}
+scratch_dir orbyt-sign clean_incomplete
 
 manifest_verify "${manifest}" "${build}"
 info "every artifact is the one manifest.json lists"
@@ -97,15 +92,15 @@ while IFS= read -r file; do
 	cp -- "${build}/${file}" "${signed}/${file}"
 done <"${scratch}/files"
 
-# sign_image <file>: a usign signature under the key's certificate, in the
-# fwtool trailer. ucert -A reports failure after appending (it returns the
-# write's true), so the verification below is what decides.
-sign_image() {
+# sign_image <file>: append a usign signature under the key's ucert certificate
+# to the fwtool trailer; verification below is authoritative (ucert -A returns
+# non-zero despite writing).
+sign_image() (
 	usign -S -m "$1" -s "${fw_key}" -x "${scratch}/image.sig"
 	cp "${scratch}/fw.ucert" "${scratch}/image.ucert"
 	ucert -A -c "${scratch}/image.ucert" -x "${scratch}/image.sig" || true
 	fwtool -S "${scratch}/image.ucert" "$1"
-}
+)
 
 while IFS= read -r file; do
 	path="${signed}/${file}"
@@ -119,8 +114,7 @@ while IFS= read -r file; do
 			;;
 		"${upgrade}")
 			sign_image "${path}"
-			# The chain against the firmware keys, as sysupgrade checks it
-			# (fwtool_check_signature).
+			# Verify the ucert chain against fw_keys as sysupgrade's fwtool_check_signature does.
 			rm -f "${scratch}/check.ucert"
 			fwtool -q -s "${scratch}/check.ucert" "${path}" || die "${file} has no signature"
 			fwtool -q -T -s /dev/null "${path}" |
@@ -132,8 +126,6 @@ while IFS= read -r file; do
 	esac
 done <"${scratch}/files"
 
-# The manifest with the signed files' hashes and the release, signed; SHA256SUMS
-# of everything.
 jq --arg channel "${channel}" --argjson sequence "${sequence}" \
 	'. + {release: {channel: $channel, sequence: $sequence}}' "${manifest}" >"${scratch}/fields.json"
 manifest_write "${signed}" "${scratch}/files" <"${scratch}/fields.json"
@@ -142,4 +134,5 @@ usign -S -m "${signed}/manifest.json" -s "${fw_key}" -x "${signed}/manifest.json
 usign -V -q -m "${signed}/manifest.json" -P "${fw_keys}" ||
 	die "manifest.json does not verify with ${fw_keys}"
 write_checksums "${signed}"
+complete=1
 info "signed release in ${signed}"

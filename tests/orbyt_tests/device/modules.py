@@ -1,6 +1,7 @@
-"""The modules the kernel is asked for (r4s-build-foundation D13).
+"""Kernel module-request interception via ``/proc/sys/kernel/modprobe``.
 
-``module_requests`` records them with the processes that asked.
+``module_requests`` records requested module aliases together with the
+waiting processes that triggered them.
 """
 
 import shlex
