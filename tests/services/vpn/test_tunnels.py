@@ -40,6 +40,10 @@ if TYPE_CHECKING:
 
 CAPABILITY = "services/vpn"
 MARKS = REPO_DIR / "config" / "marks.tsv"
+# The marks in a rule as nft lists it: the one a mark is compared with,
+# the one set in it, and the part of a mark that another is set to. The
+# rest of its own mark, which a rule keeps beside what it sets, is none.
+MARK_USED = re.compile(r"(?:==|\||set (?:ct|meta) mark &) (0x[0-9a-f]+)\b(?! \|)")
 # The router's services for the LAN alone: SSH and LuCI.
 LAN_ONLY_PORTS = (22, 80)
 BIND_TIMEOUT = 60
@@ -216,7 +220,7 @@ def test_tailscale_marks_are_registered(remote: Online, tailnet: Tailnet) -> Non
         for table in tailscale_tables(remote.router.run("nft list ruleset")).values()
         for line in table.splitlines()
         if "mark" in line
-        for value in re.findall(r"(?:==|\|) (0x[0-9a-f]+)", line)
+        for value in MARK_USED.findall(line)
     }
     assert marks
     assert all(mark & ~mask == 0 for mark in marks), [hex(mark) for mark in marks]

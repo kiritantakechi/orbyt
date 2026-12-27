@@ -114,7 +114,7 @@ def test_ruleset_is_fw4_only(pod: Online, lan_host: Netns) -> None:
     del lan_host  # serving on client-a
     router = pod.router
     # fw4's table and the datapath components': einat's, the proxy's,
-    # and tailscaled's while the router is in a tailnet.
+    # and tailscaled's once the router has been in a tailnet.
     ruleset = router.run("nft list ruleset")
     tables = set(router.run("nft list tables").splitlines())
     assert tables - tailscale_tables(ruleset).keys() == {
