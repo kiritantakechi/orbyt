@@ -869,21 +869,9 @@ What the patch does: `dist/ltmain.sh` passes `-fsanitize*` and `-fno-sanitize*` 
 
 Verification log: `db` configures and links cleanly under LTO in the `ubsan` profile with trapping checks and zero `libubsan` calls.
 
-### glib2: update to 2.90.2
-
-Patch: `patches/packages/0003-glib2-update-to-2.90.2.patch`, for openwrt/packages.
-
-Problem: The pinned feed packages `glib2` 2.88.1, which predates upstream fixes for a stack buffer overflow in `GRegex`, a buffer overflow in `g_unix_socket_address_to_native`, memory exhaustion on unterminated `GDBus` client authentication, a `GDBus` property-call use-after-free and `CVE-2026-15588`.
-
-Why it matters here: `glib2` is built into the container stack and must include current upstream memory-safety and `GDBus` security fixes.
-
-What the patch does: `libs/glib2/Makefile` updates to stable release 2.90.2 (API/ABI-compatible with 2.88) and refreshes line offsets in `006-c99.patch`.
-
-Verification log: `glib2` 2.90.2 compiles cleanly for both host and target across both boards.
-
 ### libcap-ng: update to 0.9.6
 
-Patch: `patches/packages/0004-libcap-ng-update-to-0.9.6.patch`, for openwrt/packages.
+Patch: `patches/packages/0003-libcap-ng-update-to-0.9.6.patch`, for openwrt/packages.
 
 Problem: The feed packages `libcap-ng` 0.8.4 from a legacy tarball URL, missing upstream fixes in 0.9.x that preserve existing securebits in `capng_lock()`, handle V3 file capabilities accurately and update supplementary groups thread-safely in `capng_change_id()`.
 
@@ -895,7 +883,7 @@ Verification log: `libcap-ng` 0.9.6 builds cleanly with LTO and musl for both ho
 
 ### acme-common: default key_type to ec384
 
-Patch: `patches/packages/0005-acme-common-make-ECDSA-P-384-keys-by-default.patch`, for openwrt/packages.
+Patch: `patches/packages/0004-acme-common-make-ECDSA-P-384-keys-by-default.patch`, for openwrt/packages.
 
 Problem: `acme.sh` 3.1.8 rejects new `ec-256` key generation unless `--force` is passed, following Let's Encrypt's recommendation to use P-384. Because `acme-common` defaults `key_type` to `ec256` and `acme-acmesh` passes `--keylength` from `key_type`, certificates that omit `key_type` fail initial issuance (`--keylength ec-256 is no longer recommended`).
 
@@ -907,7 +895,7 @@ Verification log: Default ACME configurations issue ECDSA P-384 certificates cle
 
 ### acme-acmesh: pass curl HTTP headers via a mode-0600 temporary file
 
-Patch: `patches/packages/0006-acme-acmesh-keep-request-headers-off-curl-s-command-.patch` (adds `net/acme-acmesh/patches/100-curl-take-the-request-headers-from-a-file.patch`), for acmesh-official/acme.sh, carried by openwrt/packages until upstreamed.
+Patch: `patches/packages/0005-acme-acmesh-keep-request-headers-off-curl-s-command-.patch` (adds `net/acme-acmesh/patches/100-curl-take-the-request-headers-from-a-file.patch`), for acmesh-official/acme.sh, carried by openwrt/packages until upstreamed.
 
 Problem: `acme.sh` passes `_H1`..`_H5` to `curl` via `-H` command-line arguments. DNS-01 providers place API credentials in those headers (such as `Authorization: Bearer <token>` for `dns_cf`), exposing secret tokens in `/proc/<pid>/cmdline` to all local processes while requests are in flight.
 
@@ -919,7 +907,7 @@ Verification log: `tests/services/test_certificates.py` (`No process's arguments
 
 ### acme-acmesh: replace pre-existing or dangling paths when linking issued certificates
 
-Patch: `patches/packages/0007-acme-acmesh-replace-whatever-stands-at-a-certificate.patch`, for openwrt/packages.
+Patch: `patches/packages/0006-acme-acmesh-replace-whatever-stands-at-a-certificate.patch`, for openwrt/packages.
 
 Problem: `link_certs()` in `net/acme-acmesh/files/hook.sh` creates symlinks under `/etc/ssl/acme` only when `[ ! -e ... ]`. If `uhttpd` started before initial issuance and wrote self-signed files at those paths—or if a dangling symlink remained (`[ ! -e ]` is true, causing plain `ln -s` to fail)—the newly issued certificate is never linked.
 
@@ -931,7 +919,7 @@ Verification log: `tests/services/test_certificates.py` (`Served once issued`) v
 
 ### acme-acmesh: retain only the most recent failed issuance directory per domain
 
-Patch: `patches/packages/0008-acme-acmesh-keep-the-state-of-the-last-failed-issuan.patch`, for openwrt/packages.
+Patch: `patches/packages/0007-acme-acmesh-keep-the-state-of-the-last-failed-issuan.patch`, for openwrt/packages.
 
 Problem: When an issuance attempt fails without a staging fallback, `hook.sh` moves `$domain_dir` to `$domain_dir.failed-$(date +%s)` and never prunes prior `.failed-*` directories. Nightly retries for an undelegated domain or expired token accumulate unbounded state directories across upgrades.
 
@@ -943,7 +931,7 @@ Verification log: Repeated failed ACME runs leave at most one `.failed-<timestam
 
 ### cloudflared: pass the tunnel token via TUNNEL_TOKEN instead of argv
 
-Patch: `patches/packages/0009-cloudflared-give-the-tunnel-token-in-the-environment.patch`, for openwrt/packages.
+Patch: `patches/packages/0008-cloudflared-give-the-tunnel-token-in-the-environment.patch`, for openwrt/packages.
 
 Problem: `cloudflared.init` appends `--token "$token"` to the daemon's command line, exposing the secret tunnel credential in `/proc/<pid>/cmdline` to every local user for the lifetime of the process.
 
@@ -955,7 +943,7 @@ Verification log: `tests/services/test_cloudflare_tunnel.py` verifies zero token
 
 ### cloudflared: disable unbounded /var/log/cloudflared.log in default config
 
-Patch: `patches/packages/0010-cloudflared-log-to-the-system-log-alone-by-default.patch`, for openwrt/packages.
+Patch: `patches/packages/0009-cloudflared-log-to-the-system-log-alone-by-default.patch`, for openwrt/packages.
 
 Problem: `cloudflared.config` sets `option logfile '/var/log/cloudflared.log'` by default. Because `cloudflared` never rotates a single `logfile` and `/var/log` resides on `tmpfs`, the file grows in RAM indefinitely—especially during WAN outages—duplicating lines already captured from stderr by `procd`'s fixed-size syslog ring.
 
@@ -967,7 +955,7 @@ Verification log: `tests/services/test_cloudflare_tunnel.py` (`Logged to the sys
 
 ### cloudflared: respawn the tunnel connector indefinitely across outages
 
-Patch: `patches/packages/0011-cloudflared-respawn-the-connector-without-a-limit.patch`, for openwrt/packages.
+Patch: `patches/packages/0010-cloudflared-respawn-the-connector-without-a-limit.patch`, for openwrt/packages.
 
 Problem: When DNS or WAN connectivity is unavailable at startup, `cloudflared` exits after ~30 seconds expecting its service supervisor to retry. Default `procd_set_param respawn` abandons the service permanently after 6 exits within the 3600-second threshold (~3.5 minutes of WAN outage).
 
@@ -979,7 +967,7 @@ Verification log: `tests/services/test_cloudflare_tunnel.py` (`Dialed after its 
 
 ### cloudflared: drop privileges to a dedicated user with empty capabilities
 
-Patch: `patches/packages/0012-cloudflared-run-the-connector-as-a-user-of-its-own.patch`, for openwrt/packages.
+Patch: `patches/packages/0011-cloudflared-run-the-connector-as-a-user-of-its-own.patch`, for openwrt/packages.
 
 Problem: `cloudflared` runs as `root` with full Linux capabilities even though it operates purely as an outbound client on unprivileged ports reading `TUNNEL_TOKEN` (or `/etc/cloudflared` credentials).
 
@@ -991,7 +979,7 @@ Verification log: `tests/services/test_cloudflare_tunnel.py` (`The connector wit
 
 ### ddns-scripts: keep credentials out of awk and sed command-line arguments
 
-Patch: `patches/packages/0013-ddns-scripts-no-password-on-awk-s-or-sed-s-command-l.patch`, for openwrt/packages.
+Patch: `patches/packages/0012-ddns-scripts-no-password-on-awk-s-or-sed-s-command-l.patch`, for openwrt/packages.
 
 Problem: `urlencode()` passes its input string to `awk -v str="$2"`, and `write_log()` redacts passwords from log lines with `sed -e "s/$URL_PASS/***PW***/g"`. Both place the plaintext or URL-encoded DDNS password/token in process arguments readable via `/proc/<pid>/cmdline` on every startup and log line.
 
@@ -1003,7 +991,7 @@ Verification log: `tests/services/test_dynamic_dns.py` (`No process's arguments`
 
 ### ddns-scripts: cloudflare: pass authentication headers to cURL in a root-only file
 
-Patch: `patches/packages/0014-ddns-scripts-cloudflare-pass-cURL-its-headers-in-a-f.patch`, for openwrt/packages.
+Patch: `patches/packages/0013-ddns-scripts-cloudflare-pass-cURL-its-headers-in-a-f.patch`, for openwrt/packages.
 
 Problem: `update_cloudflare_com_v4.sh` appends `Authorization: Bearer $password` or `X-Auth-Key: $password` directly to `curl`'s `--header` command-line arguments, exposing Cloudflare credentials in `/proc/<pid>/cmdline` while HTTPS requests run.
 
@@ -1015,7 +1003,7 @@ Verification log: `tests/services/test_dynamic_dns.py` holds Cloudflare API resp
 
 ### ddns-scripts: stop any existing updater before starting on hotplug ifup
 
-Patch: `patches/packages/0015-ddns-scripts-restart-an-updater-on-its-interface-s-i.patch`, for openwrt/packages.
+Patch: `patches/packages/0014-ddns-scripts-restart-an-updater-on-its-interface-s-i.patch`, for openwrt/packages.
 
 Problem: `netifd` queues at most one pending hotplug event per interface while another hotplug script is executing. During a fast PPPoE redial while earlier hotplug scripts (such as `firewall` or IPv6 alias teardown) are still running, a queued `ifdown` event is overwritten by the subsequent `ifup`. Receiving `ifup` alone, `/etc/init.d/ddns start` sees an unchanged running `procd` instance and does nothing, leaving the updater asleep on the stale IP until its 10-minute timer expires.
 
@@ -1027,7 +1015,7 @@ Verification log: `tests/services/test_dynamic_dns.py` verifies immediate DDNS r
 
 ### ksmbd-tools: export only mounted fstab shares and follow mount events
 
-Patch: `patches/packages/0017-ksmbd-tools-share-only-what-is-mounted-start-once-it.patch`, for openwrt/packages.
+Patch: `patches/packages/0016-ksmbd-tools-share-only-what-is-mounted-start-once-it.patch`, for openwrt/packages.
 
 Problem: `ksmbd.init` exports every configured share path regardless of whether its underlying `fstab` mount point is mounted, exposing the empty rootfs mount directory on flash when a USB disk is absent and continuing to serve detached paths after unmount.
 
@@ -1039,7 +1027,7 @@ Verification log: `tests/services/file_sharing/test_shares.py` verifies `ksmbd` 
 
 ### ksmbd-tools: enable procd respawn on ksmbd.mountd
 
-Patch: `patches/packages/0018-ksmbd-tools-respawn-the-user-space-server.patch`, for openwrt/packages.
+Patch: `patches/packages/0017-ksmbd-tools-respawn-the-user-space-server.patch`, for openwrt/packages.
 
 Problem: `ksmbd.init` starts `/usr/sbin/ksmbd.mountd --n` without `procd_set_param respawn`. If `ksmbd.mountd` crashes or is killed, the kernel `ksmbd` module leaves TCP port 445 open while every SMB authentication and tree-connect handshake requiring user-space RPC fails silently.
 
@@ -1051,7 +1039,7 @@ Verification log: Killing `ksmbd.mountd` causes `procd` to respawn it promptly, 
 
 ### ksmbd-tools: reset the kernel SMB server only when generated configuration changes
 
-Patch: `patches/packages/0019-ksmbd-tools-reset-the-server-only-for-a-new-configur.patch`, for openwrt/packages.
+Patch: `patches/packages/0018-ksmbd-tools-reset-the-server-only-for-a-new-configur.patch`, for openwrt/packages.
 
 Problem: `ksmbd.init` unconditionally stops and unloads the kernel `ksmbd` module (and kills `ksmbd.mountd`) on every reload—including unrelated `dhcp` or `system` UCI commits and transient interface state changes—dropping all active SMB sessions and file transfers and incrementing `procd`'s crash counter.
 
@@ -1063,7 +1051,7 @@ Verification log: Unrelated UCI reloads leave `ksmbd` and active SMB transfers u
 
 ### miniupnpd: enable procd respawn on the daemon instance
 
-Patch: `patches/packages/0021-miniupnpd-respawn-the-daemon.patch`, for openwrt/packages.
+Patch: `patches/packages/0020-miniupnpd-respawn-the-daemon.patch`, for openwrt/packages.
 
 Problem: `miniupnpd.init` starts `miniupnpd` without `procd_set_param respawn`. If the daemon exits unexpectedly, its nftables rules remain active in `fw4` with no process expiring leases or answering UPnP/PCP/NAT-PMP clients.
 
@@ -1075,7 +1063,7 @@ Verification log: `tests/network/test_port_mapping.py` (`The daemon killed`) kil
 
 ### miniupnpd: restore nftables port mappings after firewall4 reloads
 
-Patch: `patches/packages/0022-miniupnpd-restore-the-mappings-after-an-fw4-reload.patch`, for openwrt/packages.
+Patch: `patches/packages/0021-miniupnpd-restore-the-mappings-after-an-fw4-reload.patch`, for openwrt/packages.
 
 Problem: In `fw4` builds, `miniupnpd` populates chains inside `table inet fw4`, which `fw4` recreates empty on every firewall reload (including every WAN PPPoE dial and service firewall update). `miniupnpd` receives no notification and continues reporting leases whose nftables rules no longer exist.
 
@@ -1087,7 +1075,7 @@ Verification log: `tests/network/test_port_mapping.py` (`After a firewall reload
 
 ### miniupnpd: reject IPv6 PCP MAP pinholes to internal ports below 1024
 
-Patch: `patches/packages/0023-miniupnpd-no-PCP-pinhole-to-a-port-below-1024.patch` (adds `net/miniupnpd/patches/100-pcpserver-no-pinhole-below-1024.patch`), for miniupnp/miniupnp, carried by openwrt/packages until upstreamed.
+Patch: `patches/packages/0022-miniupnpd-no-PCP-pinhole-to-a-port-below-1024.patch` (adds `net/miniupnpd/patches/100-pcpserver-no-pinhole-below-1024.patch`), for miniupnp/miniupnp, carried by openwrt/packages until upstreamed.
 
 Problem: `CreatePCPMap_FW()` in `pcpserver.c` opens IPv6 firewall pinholes without checking `int_port` (because `upnppermissions` rules apply only to IPv4), allowing unauthenticated LAN hosts to expose privileged ports `< 1024` (SSH, SMB, DNS) to the internet, even though `miniupnpd`'s own IGD2 `AddPinhole` rejects `< 1024` in `PinholeVerification()`.
 
@@ -1099,7 +1087,7 @@ Verification log: `tests/network/test_port_mapping.py` (`A low port by PCP`) ver
 
 ### miniupnpd: anchor port delimiter when removing leases from lease files
 
-Patch: `patches/packages/0024-miniupnpd-remove-only-the-lease-of-the-port-itself.patch` (adds `net/miniupnpd/patches/101-remove-only-the-lease-of-the-port-itself.patch`), for miniupnp/miniupnp, carried by openwrt/packages until upstreamed.
+Patch: `patches/packages/0023-miniupnpd-remove-only-the-lease-of-the-port-itself.patch` (adds `net/miniupnpd/patches/101-remove-only-the-lease-of-the-port-itself.patch`), for miniupnp/miniupnp, carried by openwrt/packages until upstreamed.
 
 Problem: `lease_file_remove()` matches lines starting with `"%s:%u"` without a trailing `:` delimiter, so deleting or renewing port `4000` also strips leases for ports `40000`..`40009`. `lease_file6_remove()` has the same unanchored `"%s;%s;%u"` prefix bug and additionally truncates its match buffer at 32 bytes—inside most IPv6 addresses—wiping unrelated pinholes across the subnet.
 
@@ -1111,7 +1099,7 @@ Verification log: Deleting or renewing port `4000` leaves leases on `40000`..`40
 
 ### netavark: place aardvark-dns in its own cgroup v2 directory on non-systemd hosts
 
-Patch: `patches/packages/0025-netavark-give-aardvark-dns-its-own-cgroup-without-sy.patch` (adds `net/netavark/patches/010-aardvark-run-aardvark-dns-in-a-cgroup-of-its-own-without-systemd.patch`), for containers/netavark, carried by openwrt/packages until upstreamed.
+Patch: `patches/packages/0024-netavark-give-aardvark-dns-its-own-cgroup-without-sy.patch` (adds `net/netavark/patches/010-aardvark-run-aardvark-dns-in-a-cgroup-of-its-own-without-systemd.patch`), for containers/netavark, carried by openwrt/packages until upstreamed.
 
 Problem: `netavark` spawns `aardvark-dns` to outlive the `netavark` invocation and serve container DNS across all active pods. On systemd hosts it isolates `aardvark-dns` via `systemd-run --scope`, but without systemd it leaves `aardvark-dns` inside the calling service's cgroup. When a one-shot `procd` service starting pods finishes, `procd` kills remaining processes in that service cgroup, terminating `aardvark-dns` while leaving its stale PID file behind and breaking subsequent pod teardowns.
 
@@ -1123,7 +1111,7 @@ Verification log: `tests/services/containers/test_pods.py` (`The Pods' service e
 
 ### nlbwmon: enable procd respawn on the accounting daemon
 
-Patch: `patches/packages/0026-nlbwmon-respawn-the-daemon.patch`, for openwrt/packages.
+Patch: `patches/packages/0025-nlbwmon-respawn-the-daemon.patch`, for openwrt/packages.
 
 Problem: `nlbwmon.init` omits `procd_set_param respawn`, leaving traffic accounting permanently inactive after an unexpected daemon exit until manual restart or reboot.
 
@@ -1135,7 +1123,7 @@ Verification log: `tests/services/traffic_accounting/test_counts.py` (`The daemo
 
 ### nlbwmon: define STOP=40 so shutdown flushes the database before read-only remount
 
-Patch: `patches/packages/0027-nlbwmon-stop-the-daemon-while-its-database-can-be-wr.patch`, for openwrt/packages.
+Patch: `patches/packages/0026-nlbwmon-stop-the-daemon-while-its-database-can-be-wr.patch`, for openwrt/packages.
 
 Problem: `nlbwmon` commits its in-memory counters to disk every `commit_interval` (24 h by default) and on clean shutdown. Because `nlbwmon.init` defines `START=60` with no `STOP`, `rcS` never stops `nlbwmon` before `K90 umount` remounts filesystems read-only; when PID 1 later sends `SIGTERM`, `nlbwmon`'s final database write fails on the read-only filesystem.
 
@@ -1147,7 +1135,7 @@ Verification log: `tests/services/traffic_accounting/test_counts.py` (`After a r
 
 ### socat: initialize TUN ifreq address strictly as struct sockaddr_in
 
-Patch: `patches/packages/0028-socat-keep-the-TUN-address-within-the-interface-requ.patch` (adds `net/socat/patches/100-tun-initialize-the-interface-address-as-an-IPv4-address.patch`), for socat, carried by openwrt/packages until upstreamed.
+Patch: `patches/packages/0027-socat-keep-the-TUN-address-within-the-interface-requ.patch` (adds `net/socat/patches/100-tun-initialize-the-interface-address-as-an-IPv4-address.patch`), for socat, carried by openwrt/packages until upstreamed.
 
 Problem: `xioopen_tun()` in `xio-tun.c` casts `&ifr.ifr_addr` (16 bytes, with only 24 bytes remaining in `struct ifreq` on 64-bit systems) to `union sockaddr_union *` and calls `socket_init(pf, ...)`. With `pf=ip6` (28 bytes), `pf=unix` or an unknown family, `socket_init` writes past the end of `ifr` on the stack (`-Warray-bounds`), even though the immediately following `SIOCSIFADDR` / `SIOCSIFNETMASK` ioctls always populate an IPv4 `struct sockaddr_in`.
 
@@ -1159,7 +1147,7 @@ Verification log: `socat` compiles at `-O3` with zero `-Warray-bounds` diagnosti
 
 ### tailscale: bound tailscaled to CAP_NET_ADMIN, CAP_NET_BIND_SERVICE and CAP_NET_RAW
 
-Patch: `patches/packages/0029-tailscale-run-tailscaled-with-a-VPN-s-capabilities-a.patch`, for openwrt/packages.
+Patch: `patches/packages/0028-tailscale-run-tailscaled-with-a-VPN-s-capabilities-a.patch`, for openwrt/packages.
 
 Problem: `tailscaled` runs as `root` with the full Linux capability bounding set, even though VPN operation requires only network administration (TUN/routes/rules/nftables), raw sockets and low-port binding (`kmod-tun` is already loaded as a package dependency).
 
@@ -1171,7 +1159,7 @@ Verification log: `tests/services/vpn/test_tunnels.py` verifies `tailscaled` est
 
 ### bash: fix six undefined-behavior defects in bash 5.3
 
-Patch: `patches/packages/0030-bash-fix-the-undefined-behavior-of-six-places.patch` (adds `100` through `105` under `utils/bash/patches/`), for GNU bash, carried by openwrt/packages until upstreamed.
+Patch: `patches/packages/0029-bash-fix-the-undefined-behavior-of-six-places.patch` (adds `100` through `105` under `utils/bash/patches/`), for GNU bash, carried by openwrt/packages until upstreamed.
 
 Problem: Auditing `bash` 5.3 at `-O3` (`docs/undefined-behavior.md`) uncovered six undefined-behavior bugs:
 - `100`: `make_command` zeroes `temp->value.Simple->flags` through a 24-byte `SIMPLE_COM *` even when `pointer` points to a 16-byte `GROUP_COM` or `SUBSHELL_COM` (`-Warray-bounds`).
@@ -1189,7 +1177,7 @@ Verification log: `bash` 5.3 compiles at `-O3` with zero UB-indicative warnings 
 
 ### catatonit: link as a static PIE when supported by the toolchain
 
-Patch: `patches/packages/0031-catatonit-link-as-a-static-PIE.patch` (adds `utils/catatonit/patches/100-build-link-as-a-static-PIE-where-the-compiler-can.patch`), for openSUSE/catatonit, carried by openwrt/packages until upstreamed.
+Patch: `patches/packages/0030-catatonit-link-as-a-static-PIE.patch` (adds `utils/catatonit/patches/100-build-link-as-a-static-PIE-where-the-compiler-can.patch`), for openSUSE/catatonit, carried by openwrt/packages until upstreamed.
 
 Problem: `catatonit` hardcodes `-all-static` in `Makefile.am`, producing a non-relocatable `ET_EXEC` binary at a fixed load address without ASLR, even on toolchains with `rcrt1.o` that support `-static-pie`.
 
@@ -1201,7 +1189,7 @@ Verification log: `catatonit` links as a static `ET_DYN` PIE with zero dynamic l
 
 ### crun: update to 1.31
 
-Patch: `patches/packages/0032-crun-update-to-1.31.patch`, for openwrt/packages.
+Patch: `patches/packages/0031-crun-update-to-1.31.patch`, for openwrt/packages.
 
 Problem: The feed packages `crun` 1.28, which is vulnerable to `CVE-2026-115520` (CRIU external mount key host-path restore) and `CVE-2026-115521` (rootfs left writable via redirected read-only remount).
 
@@ -1213,7 +1201,7 @@ Verification log: `crun` 1.31 builds cleanly and passes all container and pod li
 
 ### crun: check json_gen_get_buf status in libcrun_container_update_from_values
 
-Patch: `patches/packages/0033-crun-check-the-generated-JSON-before-using-it.patch` (adds `utils/crun/patches/100-update-check-the-generated-JSON-before-using-it.patch`), for containers/crun, carried by openwrt/packages until upstreamed.
+Patch: `patches/packages/0032-crun-check-the-generated-JSON-before-using-it.patch` (adds `utils/crun/patches/100-update-check-the-generated-JSON-before-using-it.patch`), for containers/crun, carried by openwrt/packages until upstreamed.
 
 Problem: `libcrun_container_update_from_values()` in `src/libcrun/container.c` ignores the return code of `json_gen_get_buf(gen, &buf, &buf_len)`. If allocation fails, `buf` and `buf_len` remain uninitialized and are passed directly to `libcrun_container_update()` (`-Wmaybe-uninitialized` at `-O3`).
 
@@ -1225,7 +1213,7 @@ Verification log: `crun` compiles at `-O3` with zero `-Wmaybe-uninitialized` war
 
 ### podman: update to 6.2.1
 
-Patch: `patches/packages/0034-podman-update-to-6.2.1.patch`, for openwrt/packages.
+Patch: `patches/packages/0033-podman-update-to-6.2.1.patch`, for openwrt/packages.
 
 Problem: The feed packages `podman` 6.1.2, which is affected by `CVE-2026-121885` (malicious image labels triggering unit restarts in auto-update), `CVE-2026-111361` (digest/signature verification bypass) and `CVE-2026-123876` (default seccomp socket rule bypass).
 
@@ -1237,7 +1225,7 @@ Verification log: `podman` 6.2.1 builds cleanly with Go 1.27 and passes the `ser
 
 ### podman: pass -buildmode=pie through BUILDFLAGS when GO_PKG_ENABLE_PIE is set
 
-Patch: `patches/packages/0035-podman-build-as-a-PIE-where-Go-packages-are.patch`, for openwrt/packages.
+Patch: `patches/packages/0034-podman-build-as-a-PIE-where-Go-packages-are.patch`, for openwrt/packages.
 
 Problem: `podman` invokes `go build` through its own upstream `Makefile` rather than `GoPackage/Build/Compile`, omitting `-buildmode=pie` when `CONFIG_PKG_ASLR_PIE_ALL` is enabled. When `CONFIG_CCACHE` is also active, Go's linker probe runs only the first word of `CC` (`ccache`), fails to detect `-no-pie` support, and lets GCC's hardened PIE specs link non-PIC Go objects with text relocations that crash immediately with `SIGSEGV` under musl's dynamic loader.
 
@@ -1249,7 +1237,7 @@ Verification log: `podman`, `quadlet` and `rootlessport` build as clean relocata
 
 ### podman: libpod: short-circuit ValidateDBConfig when recorded and configured paths are identical
 
-Patch: `patches/packages/0036-podman-match-equal-database-paths-without-resolving-.patch` (adds `utils/podman/patches/020-libpod-match-equal-database-paths-without-resolving-them.patch`), for containers/podman, carried by openwrt/packages until upstreamed.
+Patch: `patches/packages/0035-podman-match-equal-database-paths-without-resolving-.patch` (adds `utils/podman/patches/020-libpod-match-equal-database-paths-without-resolving-them.patch`), for containers/podman, carried by openwrt/packages until upstreamed.
 
 Problem: `ValidateDBConfig` in `libpod/sqlite_state.go` resolves symlinks on `dbVal` and `ourVal` in two separate filesystem calls, even when both strings are identical (`/var/run/containers/storage` where `/var/run` -> `/tmp/run`). Because `EvalSymlinks` resolves a path only once it exists on disk, a concurrent `podman` command creating `/tmp/run/containers/storage` between the two calls makes the same path string resolve differently and fail with `database configuration mismatch`.
 
@@ -1261,7 +1249,7 @@ Verification log: `tests/services/containers/test_pods.py` (`podman-at-once.sh`)
 
 ### podman: storage/overlay: serialize home private-mount setup against lazy feature probes
 
-Patch: `patches/packages/0037-podman-lock-overlay-s-home-mount-for-lazy-feature-pr.patch` (adds `utils/podman/patches/021-overlay-lock-home-s-mount-for-the-lazy-feature-probes.patch`), for containers/storage (`go.podman.io/storage`), carried by openwrt/packages until upstreamed.
+Patch: `patches/packages/0036-podman-lock-overlay-s-home-mount-for-lazy-feature-pr.patch` (adds `utils/podman/patches/021-overlay-lock-home-s-mount-for-the-lazy-feature-probes.patch`), for containers/storage (`go.podman.io/storage`), carried by openwrt/packages until upstreamed.
 
 Problem: The overlay storage driver holds the store's graph lock during `Init` (which bind-mounts `home` onto itself via `mount.MakePrivate`) and `Cleanup`, but does not hold it during lazy kernel feature probes (`getSupportsVolatile`, `getSupportsDataOnly`, `supportsIDmappedMounts`) triggered by `Status` or layer creation. When a concurrent `podman` process runs `Init`'s `mount.MakePrivate(home)` while a lazy probe has a temporary mount under `home`, the bind mount shadows the probe's mount path so its `Unmount` fails with `EINVAL`, leaking busy mounts that block unmounting `/mnt/data`.
 
@@ -1381,17 +1369,17 @@ What the patch does: `view/qosify/main.js` and `view/status/include/75_qosify.js
 
 Verification log: QoS overview and app tables wrap cleanly between `ui.itemlist` pairs on narrow screens in both English and Simplified Chinese.
 
-### luci-app-upnp: match nftables counter rules and delete leases by protocol and port
+### luci-app-upnp: delete port-mapping leases by protocol and external port
 
-Patch: `patches/luci/0011-luci-app-upnp-list-and-delete-the-mappings-in-force.patch`, for openwrt/luci.
+Patch: `patches/luci/0011-luci-app-upnp-delete-a-mapping-by-its-protocol-and-p.patch`, for openwrt/luci.
 
-Problem: `luci.upnp` parses `nft --handle list chain inet fw4 upnp_prerouting` expecting `dnat` immediately after `th dport <port>`, whereas `miniupnpd` 2.3 emits `counter packets <n> bytes <n>` before `dnat`, causing LuCI to list zero active mappings. In addition, `delete_rule` deletes line `idx` by list position in `upnp.leases`, which diverges from nftables rule order whenever a mapping is renewed (moving its lease line to the end of the file) and deletes the wrong mapping.
+Problem: `luci-app-upnp` identifies a mapping to delete by its 1-based position in the active firewall rules list, and `delete_rule` in `luci.upnp` deletes that line number from `miniupnpd`'s lease file. Firewall rule order and lease-file line order match only until a mapping is renewed: renewal leaves the firewall rule in place while moving its lease line to the end of `upnp.leases`, so deleting one mapping removes a different mapping instead.
 
-Why it matters here: LuCI's UPnP page and overview card must list active `miniupnpd` 2.3 mappings and delete the exact mapping requested (`network/port-mapping`).
+Why it matters here: LuCI's UPnP page and overview card must delete the exact mapping requested (`network/port-mapping`).
 
-What the patch does: `luci.upnp` matches optional `counter packets <n> bytes <n> ` tokens in `upnp_prerouting`, identifies each rule by a `<PROTO>:<extport>` token (`^(TCP|UDP):[0-9]+$`), and deletes the matching `^<PROTO>:<extport>:` line from `upnp_lease_file` in `delete_rule`, with `upnp.js` and `80_upnp.js` passing `rule.token`.
+What the patch does: `luci.upnp` identifies each rule by a `<PROTO>:<extport>` token (`^(TCP|UDP):[0-9]+$`) and deletes the matching `^<PROTO>:<extport>:` line from `upnp_lease_file` in `delete_rule`, with `upnp.js` and `80_upnp.js` passing `rule.token` instead of a positional rule index.
 
-Verification log: `tests/network/test_port_mapping.py` verifies LuCI lists active mappings and deletes the targeted mapping accurately even after lease renewals reorder `upnp.leases`.
+Verification log: `tests/network/test_port_mapping.py` verifies LuCI deletes the targeted mapping accurately even after lease renewals reorder `upnp.leases`.
 
 ## QEMU
 

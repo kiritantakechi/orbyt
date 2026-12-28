@@ -1,33 +1,24 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Takechi Kiritan <kiritantakechi@gmail.com>
 Date: Sun, 29 Nov 2026 09:40:00 +0800
-Subject: [PATCH] luci-app-upnp: list and delete the mappings in force
+Subject: [PATCH] luci-app-upnp: delete a mapping by its protocol and port
 
-The backend reads the active mappings from miniupnpd's nftables
-chain, a line of `nft list` at a time, and expects `dnat` right after
-the port. miniupnpd 2.3 writes its rules with a counter:
+The page names a mapping to delete by its place in the active rules
+list, and the backend removes the line at that place from miniupnpd's
+lease file. The two share an order only until a mapping is renewed: its
+firewall rule stays where it is while its lease moves to the end of the
+file, so deleting one mapping removes another instead.
 
-  iif "wan" @nh,72,8 0x6 th dport 40000 counter packets 0 bytes 0 \
-  dnat ip to 192.168.1.20:8007
-
-No line matches, and the page lists no mapping, however many are in
-force. Read a rule with or without its counter.
-
-The page then names a mapping to delete by its place in that list, and
-the backend removes the line at that place from miniupnpd's lease file.
-The two have the same order only until a mapping is renewed: its rule
-stays where it is, and its lease goes to the end of the file. Deleting
-one mapping then takes another away. Name a mapping by its protocol and
-external port, which are one mapping's alone and start its lease's
-line.
+Identify each mapping by its protocol and external port, which uniquely
+key the mapping and anchor the start of its line in the lease file.
 
 Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
- .../resources/view/status/include/80_upnp.js  |  6 +++---
- .../luci-static/resources/view/upnp/upnp.js   |  8 +++----
- .../root/usr/share/rpcd/ucode/luci.upnp       | 21 +++++++++----------
- 3 files changed, 17 insertions(+), 18 deletions(-)
+ .../resources/view/status/include/80_upnp.js      |  6 +++---
+ .../luci-static/resources/view/upnp/upnp.js       |  8 ++++----
+ .../root/usr/share/rpcd/ucode/luci.upnp           | 15 +++++++--------
+ 3 files changed, 14 insertions(+), 15 deletions(-)
 
 diff --git a/applications/luci-app-upnp/htdocs/luci-static/resources/view/status/include/80_upnp.js b/applications/luci-app-upnp/htdocs/luci-static/resources/view/status/include/80_upnp.js
 index 3d6b88d..eb1d73d 100644
@@ -58,7 +49,7 @@ index 3d6b88d..eb1d73d 100644
  			];
  		});
 diff --git a/applications/luci-app-upnp/htdocs/luci-static/resources/view/upnp/upnp.js b/applications/luci-app-upnp/htdocs/luci-static/resources/view/upnp/upnp.js
-index 66752ce..03fde16 100644
+index 91aae15..4fcc18a 100644
 --- a/applications/luci-app-upnp/htdocs/luci-static/resources/view/upnp/upnp.js
 +++ b/applications/luci-app-upnp/htdocs/luci-static/resources/view/upnp/upnp.js
 @@ -19,12 +19,12 @@ const callUpnpDeleteRule = rpc.declare({
@@ -86,7 +77,7 @@ index 66752ce..03fde16 100644
  			];
  		});
 @@ -111,7 +111,7 @@ return view.extend({
- 					rule.descr,
+ 					'%h'.format(rule.descr),
  					E('button', {
  						'class': 'btn cbi-button-remove',
 -						'click': L.bind(handleDelRule, this, rule.num)
@@ -95,7 +86,7 @@ index 66752ce..03fde16 100644
  				];
  			});
 diff --git a/applications/luci-app-upnp/root/usr/share/rpcd/ucode/luci.upnp b/applications/luci-app-upnp/root/usr/share/rpcd/ucode/luci.upnp
-index f72b57b..f14770d 100644
+index 49d5247..d6b688a 100644
 --- a/applications/luci-app-upnp/root/usr/share/rpcd/ucode/luci.upnp
 +++ b/applications/luci-app-upnp/root/usr/share/rpcd/ucode/luci.upnp
 @@ -50,7 +50,6 @@ const methods = {
@@ -111,19 +102,16 @@ index f72b57b..f14770d 100644
  
  			if (nft) {
 -				for (let line = nft.read('line'), num = 1; length(line); line = nft.read('line')) {
--					let m = match(line, /^\t\tiif ".+" @nh,72,8 (0x6|0x11) th dport ([0-9]+) dnat ip to ([0-9.]+):([0-9]+)/);
 +				for (let line = nft.read('line'); length(line); line = nft.read('line')) {
-+					let m = match(line, /^\t\tiif ".+" @nh,72,8 (0x6|0x11) th dport ([0-9]+) (counter packets [0-9]+ bytes [0-9]+ )?dnat ip to ([0-9.]+):([0-9]+)/);
+ 					let m = match(line, /^\t\tiif ".+" @nh,72,8 (0x6|0x11) th dport ([0-9]+)( counter packets [0-9]+ bytes [0-9]+)? dnat ip to ([0-9.]+):([0-9]+)/);
  
  					if (m) {
  						push(rules, {
 -							num: `${num}`,
  							proto: (m[1] == '0x6') ? 'TCP' : 'UDP',
  							extport: +m[2],
--							intaddr: arrtoip(iptoarr(m[3])),
--							intport: +m[4],
-+							intaddr: arrtoip(iptoarr(m[4])),
-+							intport: +m[5],
+ 							intaddr: arrtoip(iptoarr(m[4])),
+ 							intport: +m[5],
  							descr: ''
  						});
 -
