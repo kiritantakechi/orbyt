@@ -1,8 +1,8 @@
 # `orbyt-daemons`: supply-chain review of Rust crates and `xterm.js`
 
-Reviewed: 2026-12-25. Covers every crate pinned in `crates/Cargo.lock` for `orbyt-terminal`, `orbyt-discovery`, and `orbyt-proxy`, together with `xterm.js` installed by `orbyt-terminal` for LuCI's web terminal page. All workspace crates forbid `unsafe` code.
+Reviewed: 2026-12-28. Covers every crate pinned in `crates/Cargo.lock` for `orbyt-terminal`, `orbyt-discovery`, and `orbyt-proxy`, together with `xterm.js` installed by `orbyt-terminal` for LuCI's web terminal page. All workspace crates forbid `unsafe` code.
 
-Reviewed lockfile: `crates/Cargo.lock`, sha256 `dfab4df904315402779d36788cb9e7149bdc2816ee43250a88cca73c7e01ccc8`. `just unit-test` fails whenever the lockfile hash changes until the checks [below](#re-check-on-upgrade) are repeated and this digest is updated.
+Reviewed lockfile: `crates/Cargo.lock`, sha256 `3a4aeef7cb62138d675fa5165adc3119516759481549d536a1374e5e378fd628`. `just unit-test` fails whenever the lockfile hash changes until the checks [below](#re-check-on-upgrade) are repeated and this digest is updated.
 
 ## Build inputs
 
@@ -18,14 +18,13 @@ Reviewed lockfile: `crates/Cargo.lock`, sha256 `dfab4df904315402779d36788cb9e714
 
 ## Versions
 
-As of 2026-12-25 against the crates.io index, no pinned crate is yanked. Crates not on their newest major/minor release fall into two categories. First, transitive pins held by upstream dependents or workspace constraints:
+As of 2026-12-28 against the crates.io index, no pinned crate is yanked. Crates not on their newest major/minor release fall into two categories. First, transitive pins held by upstream dependents or workspace constraints:
 
 | Crate | Pinned | Newest | Held by |
 |---|---|---|---|
 | `getrandom` | 0.2.17 | 0.4.4 | `ring` 0.17.14 |
 | `lock_api` | 0.4.14 | 0.5.0 | `spin` 0.9.9 |
 | `nix` | 0.31.4 | 0.32.0 | `compio-signal` 0.10.1 (Unix only) |
-| `quick-xml` | 0.42.0 | 0.43.0 | workspace manifest |
 | `smallvec` | 1.16.6 | 2.0.0 | `compio-driver` 0.12.5 |
 | `spin` | 0.9.9 | 0.12.3 | `flume` 0.12.0 |
 
