@@ -21,15 +21,15 @@ Upstream-Status: Pending
  create mode 100644 package/network/config/netifd/patches/100-netifd-take-container_of_safe-of-nodes-that-may-be-null.patch
 
 diff --git a/package/network/config/netifd/Makefile b/package/network/config/netifd/Makefile
-index 638b6c0..71b6121 100644
+index 71b6121..6cebf84 100644
 --- a/package/network/config/netifd/Makefile
 +++ b/package/network/config/netifd/Makefile
 @@ -1,7 +1,7 @@
  include $(TOPDIR)/rules.mk
  
  PKG_NAME:=netifd
--PKG_RELEASE:=1
-+PKG_RELEASE:=2
+-PKG_RELEASE:=2
++PKG_RELEASE:=3
  
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/netifd.git

@@ -166,7 +166,7 @@ chown alice:alice /mnt/data/shares
 /etc/init.d/ksmbd restart
 ```
 
-Unrelated UCI reloads and brief LAN link flaps preserve active SMB sessions and in-flight file transfers ([patches.md](patches.md)). While shares are active, `orbyt-discovery` runs as an unprivileged procd instance bound to `ksmbd` (packages patch 0020), announcing the router to Windows Explorer via WS-Discovery and to macOS Finder via mDNS/DNS-SD (`_smb._tcp`) on LAN IPv4 and IPv6 ULA addresses only (never advertising volatile ISP-delegated IPv6 prefixes). Clients can also connect directly at `\\10.0.0.1\shares` or `smb://10.0.0.1/shares`.
+Unrelated UCI reloads and brief LAN link flaps preserve active SMB sessions and in-flight file transfers ([patches.md](patches.md)). While shares are active, `orbyt-discovery` runs as an unprivileged procd instance bound to `ksmbd` (packages patch 0019), announcing the router to Windows Explorer via WS-Discovery and to macOS Finder via mDNS/DNS-SD (`_smb._tcp`) on LAN IPv4 and IPv6 ULA addresses only (never advertising volatile ISP-delegated IPv6 prefixes). Clients can also connect directly at `\\10.0.0.1\shares` or `smb://10.0.0.1/shares`.
 
 ## WireGuard and Tailscale VPNs
 

@@ -249,15 +249,6 @@ function = "ctrlp_disp"
 reason = "Both call-clearing cases call vector_search only after vector_contains found the same call id in conn->call by the same binary_search, with only logging between them, so the search finds the item and sets call; pptp.so is not in the image."
 reviewed = 2026-12-16
 
-# libgcrypt 1.12.4
-[[warning]]
-package = "libgcrypt"
-option = "-Wstringop-overflow"
-file = "basic.c"
-function = "check_one_cipher_ctr_reset"
-reason = "ivlen is at most 16, the largest block size of libgcrypt's ciphers, so iv[ivlen-(i+1)] stays in iv[16]; tests/basic is a build-time test, not in the image."
-reviewed = 2026-10-05
-
 # podman 6.2.1, its vendored SQLite 3.53.4
 [[warning]]
 package = "podman"
