@@ -82,7 +82,15 @@ fn vless(uri: &Uri<'_>) -> Result<(), Unsupported> {
 }
 
 fn is_multiplexed(uri: &Uri<'_>) -> bool {
-    uri.query("mux").is_some_and(|mux| mux != "off")
+    let positive = |name| {
+        uri.query(name)
+            .and_then(|value| value.parse::<i32>().ok())
+            .is_some_and(|count| count >= 1)
+    };
+    uri.query("mux")
+        .is_some_and(|mux| !mux.eq_ignore_ascii_case("off"))
+        || positive("concurrency")
+        || positive("xudpConcurrency")
 }
 
 /// Whether a Hysteria 2 link hops from port to port.
@@ -99,13 +107,27 @@ fn carries_quic(front: &Front<'_, Entry>, hops: bool) -> bool {
     let Some(uri) = Uri::parse(front.dialed.link()) else {
         return false;
     };
+    let tcp_network = || {
+        uri.query("network")
+            .is_none_or(|network| network.eq_ignore_ascii_case("tcp"))
+    };
     match uri.scheme() {
-        "trojan" | "hysteria2" | "hy2" | "tuic" | "juicity" => true,
-        "ss" | "socks5" | "anytls" => front.is_first,
+        "hysteria2" | "hy2" | "tuic" | "juicity" => true,
+        "trojan" => tcp_network(),
+        "anytls" => front.is_first && tcp_network(),
+        "ss" | "socks5" => front.is_first,
         "vless" => {
+            let allows_udp_443 = !uri
+                .query("xudpProxyUDP443")
+                .is_some_and(|policy| policy.eq_ignore_ascii_case("reject"));
             let is_native = matches!(uri.query("packetEncoding"), None | Some("auto" | "none"));
             let has_packets = uri.query("udp").is_none() || uri.flag("udp");
-            has_packets && !hops && !is_multiplexed(&uri) && (front.is_first || is_native)
+            tcp_network()
+                && allows_udp_443
+                && has_packets
+                && !hops
+                && !is_multiplexed(&uri)
+                && (front.is_first || (is_native && vless(&uri).is_ok()))
         }
         // VMess has packets of its own within a stream alone.
         _ => false,
@@ -184,6 +206,15 @@ mod tests {
                 Some("no VLESS multiplexing behind another node"),
             ),
             (
+                vless("security=tls&concurrency=8"),
+                Some("no VLESS multiplexing behind another node"),
+            ),
+            (
+                vless("security=tls&xudpConcurrency=4"),
+                Some("no VLESS multiplexing behind another node"),
+            ),
+            (vless("security=tls&concurrency=-1"), None),
+            (
                 format!(
                     "vless://{}?tls=1",
                     Base64::encode(format!("auto:{ID}@l.example:443").as_bytes())
@@ -207,6 +238,13 @@ mod tests {
     fn quic_goes_behind_what_carries_packets() {
         let vless = format!("vless://{ID}@f.example:443?security=tls");
         let tcp_alone = format!("{vless}&udp=0");
+        let vless_tcp_net = format!("{vless}&network=TCP");
+        let vless_ws_net = format!("{vless}&network=ws");
+        let vless_mux_conc = format!("{vless}&concurrency=4");
+        let vless_xudp_conc = format!("{vless}&xudpConcurrency=2");
+        let vless_reject_443 = format!("{vless}&xudpProxyUDP443=reject");
+        let vless_allow_443 = format!("{vless}&xudpProxyUDP443=allow");
+        let vless_vision = format!("{vless}&flow=xtls-rprx-vision");
         let hy2 = "hysteria2://pw@l.example:443";
         let hopping = "hysteria2://pw@l.example:443,5000-6000";
         for (link, fronts, is_dialed) in [
@@ -225,7 +263,19 @@ mod tests {
                 vec!["anytls://pw@f.example:1", "trojan://pw@g.example:1"],
                 true,
             ),
+            (hy2, vec!["anytls://pw@f.example:1?network=tcp"], true),
+            (hy2, vec!["anytls://pw@f.example:1?network=ws"], false),
+            (hy2, vec!["trojan://pw@f.example:1?network=tcp"], true),
+            (hy2, vec!["trojan://pw@f.example:1?network=ws"], false),
             (hy2, vec![tcp_alone.as_str()], false),
+            (hy2, vec![vless_tcp_net.as_str()], true),
+            (hy2, vec![vless_ws_net.as_str()], false),
+            (hy2, vec![vless_mux_conc.as_str()], false),
+            (hy2, vec![vless_xudp_conc.as_str()], false),
+            (hy2, vec![vless_reject_443.as_str()], false),
+            (hy2, vec![vless_allow_443.as_str()], true),
+            (hy2, vec![vless_vision.as_str()], true),
+            (hy2, vec![vless.as_str(), vless_vision.as_str()], false),
             (hy2, vec![vless.as_str(), vless.as_str()], true),
             (hopping, vec![vless.as_str()], false),
             (hopping, vec!["trojan://pw@f.example:1"], true),

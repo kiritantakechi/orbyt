@@ -10,10 +10,14 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from orbyt_tests.model import process
+from orbyt_tests.model.fake_router import ADDRESS, FakeRouter
 from orbyt_tests.services import certs, config, ddns, tunnel
+from orbyt_tests.services.config import ConfigRepository
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
 TEMPLATE = """\
 # A comment, which goes, as the blank line after it does.
@@ -22,6 +26,13 @@ set example.one.user='@account.user@'
 set example.one.password='@account.password@'
 # Another comment.
 set example.one.enabled='0'
+"""
+APP_TEMPLATE = """\
+# A comment, and an indented one below.
+  # Indented comment.
+
+set app.main.user='@account.user@'
+set app.main.port='@account.port@'
 """
 
 
@@ -47,6 +58,44 @@ def test_a_secret_is_quoted_for_uci() -> None:
 def test_a_placeholder_with_no_secret_fails() -> None:
     with pytest.raises(LookupError, match=r"no secret account\.password"):
         config.batch(TEMPLATE, {"account.user": "operator"})
+
+
+def test_a_multiline_secret_fails() -> None:
+    with pytest.raises(
+        ValueError, match=r"secret account\.password spans multiple lines"
+    ):
+        config.batch(TEMPLATE, {"account.user": "operator", "account.password": "a\nb"})
+
+
+def test_jq_renders_templates_and_rejects_missing_or_multiline_secrets(
+    tmp_path: Path,
+) -> None:
+    repository = ConfigRepository.create(tmp_path / "work")
+    repository.clear()
+    (repository.directory / "known_hosts").write_text(
+        "router ssh-ed25519 AAAA\n", encoding="utf-8"
+    )
+    repository.template("app").write_text(APP_TEMPLATE, encoding="utf-8")
+    router = FakeRouter.create(tmp_path / "router")
+    env = router.environment(repository.environment())
+
+    repository.write_secrets({"account": {"user": "it's", "port": 8080}})
+    pushed = process.result(router.scripts / "config-push.sh", ADDRESS, env=env)
+    assert pushed.returncode == 0, pushed.stderr
+    assert router.run("uci -q get app.main.user") == "it's"
+    assert router.run("uci -q get app.main.port") == "8080"
+
+    repository.write_secrets({"account": {"user": "it's"}})
+    missing = process.result(router.scripts / "config-push.sh", ADDRESS, env=env)
+    assert missing.returncode != 0
+    assert "no secret account.port" in missing.stderr
+    assert "cannot fill in app.uci.tmpl" in missing.stderr
+
+    repository.write_secrets({"account": {"user": "line1\nline2", "port": 8080}})
+    multiline = process.result(router.scripts / "config-push.sh", ADDRESS, env=env)
+    assert multiline.returncode != 0
+    assert "secret account.user spans multiple lines" in multiline.stderr
+    assert "cannot fill in app.uci.tmpl" in multiline.stderr
 
 
 def test_more_lines_follow_the_template_s_treated_alike() -> None:

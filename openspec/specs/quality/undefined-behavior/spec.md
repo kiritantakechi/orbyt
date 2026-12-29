@@ -17,7 +17,7 @@ Every compiler diagnostic emitted under a UB-indicative warning flag while build
 - **THEN** the warning audit fails and identifies the stale register entry
 
 #### Scenario: Package packed again without a compile
-- **WHEN** an incremental build repackages a target without recompiling its C/C++ sources (for example, after `.ipk` removal or packaging rule updates)
+- **WHEN** an incremental build repackages a target without recompiling its C/C++ sources (for example, after `.apk` removal or packaging rule updates)
 - **THEN** diagnostics recorded during that package's most recent compilation are still evaluated by the audit
 
 ### Requirement: The UB-indicative options

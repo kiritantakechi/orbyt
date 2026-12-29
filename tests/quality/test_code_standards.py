@@ -451,6 +451,13 @@ def test_a_document_that_names_a_file_that_is_gone_fails(repo: Path) -> None:
             "`tests/unit/test_split.py`, `unit/test_specs.py`, `split.yml`,"
             " `boards/<id>.json` and `scripts/{fetch,patch}.sh`.\n"
         )
+    paths_check = repo / "tests" / "orbyt_tests" / "model" / "checks" / "paths.py"
+    paths_check.write_text(
+        paths_check.read_text(encoding="utf-8").replace(
+            '"scripts/feeds",', '"scripts/feeds",\n        "scripts/stale-allowlist",'
+        ),
+        encoding="utf-8",
+    )
     result = _run(repo, "check.sh", "paths")
     assert result.returncode != 0
     assert "FAIL  paths" in result.stdout
@@ -459,6 +466,11 @@ def test_a_document_that_names_a_file_that_is_gone_fails(repo: Path) -> None:
         f"error: README.md:{line}: {path} is not in the repository"
         for path in ("tests/unit/test_split.py", "split.yml")
     ]
+    assert (
+        "error: tests/orbyt_tests/model/checks/paths.py:"
+        " scripts/stale-allowlist in ELSEWHERE is not named in any document"
+        in result.stderr
+    ), result.stderr
 
 
 @spec(CAPABILITY, "Layered test harness", "Harness module imports from a higher layer")

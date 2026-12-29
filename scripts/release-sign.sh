@@ -59,6 +59,7 @@ jq -e --arg board "${board}" '.board == $board' "${manifest}" >/dev/null ||
 	die "the manifest of ${board}'s build names another board"
 [ ! -e "${signed}" ] || die "${signed} exists already"
 manifest_files_check "${manifest}"
+manifest_provenance_check "${manifest}"
 [ -d "${keyring}" ] || die "no keyring directory ${keyring}"
 # apk resolves --keys-dir relative to --root (/), requiring an absolute path.
 keyring=$(realpath "${keyring}")

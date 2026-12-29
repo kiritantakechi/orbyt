@@ -6,6 +6,8 @@ and as its signed manifest lists it, of this board, or nothing of it.
 
 import io
 import shutil
+import subprocess
+import sys
 import tarfile
 from typing import TYPE_CHECKING
 
@@ -125,15 +127,58 @@ def test_the_sync_waits_for_the_proxy(repository: Releases, isp: ISP) -> None:
     assert repository.current() == tag
 
 
+PLAINTEXT_WATCH = """
+import pathlib, socket, sys
+with socket.create_server((sys.argv[1], 0)) as server:
+    print(server.getsockname()[1], flush=True)
+    connection, _ = server.accept()
+    connection.close()
+    pathlib.Path(sys.argv[2]).write_text("connected\\n", encoding="utf-8")
+"""
+
+
+def _refuse_plaintext_redirect(
+    repository: Releases, tag: str, previous: str, touched: Path
+) -> None:
+    """Verify an HTTPS-to-HTTP asset redirect is refused unfollowed."""
+    inet = repository.online.network["inet"]
+    with subprocess.Popen(
+        inet.argv(sys.executable, "-c", PLAINTEXT_WATCH, RELEASES[1], str(touched)),
+        stdout=subprocess.PIPE,
+        encoding="utf-8",
+    ) as watch:
+        try:
+            assert watch.stdout is not None
+            port = int(watch.stdout.readline().strip())
+            plain = f"http://{RELEASES[0]}:{port}/objects/{REPOSITORY}/{tag}/asset"
+            releases.redirect(repository.root, REPOSITORY, tag, plain)
+            try:
+                ok, said = repository.sync()
+            finally:
+                releases.redirect(repository.root, REPOSITORY, tag, None)
+        finally:
+            watch.kill()
+            watch.wait()
+    assert not ok
+    assert "the current release stays" in said
+    assert not touched.exists()
+    assert repository.downloads(tag) == []
+    assert repository.current() == previous
+    assert tag not in repository.kept()
+
+
 @spec(
     CAPABILITY,
     "A release current only when complete and verified",
     "Sync interrupted midway",
 )
-def test_an_interrupted_sync_changes_nothing(repository: Releases) -> None:
+def test_an_interrupted_sync_changes_nothing(
+    repository: Releases, tmp_path: Path
+) -> None:
     router = repository.router
     previous = repository.synced()
     tag = repository.publish()
+    _refuse_plaintext_redirect(repository, tag, previous, tmp_path / "plaintext")
     releases.cut(repository.root, REPOSITORY, tag, CUT)
     try:
         ok, said = repository.sync()

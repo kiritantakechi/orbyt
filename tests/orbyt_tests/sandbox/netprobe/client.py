@@ -16,6 +16,7 @@ from a pool of them in turn.
 import json
 import socket
 import ssl
+import struct
 import time
 from typing import cast
 
@@ -34,10 +35,19 @@ FLOW_SOURCE_BASE = 20000
 # Multipath TCP as Linux numbers it: uv's Python is built with headers
 # older than the name.
 IPPROTO_MPTCP = 262
+# Byte size and offset of tcpi_total_retrans in Linux struct tcp_info.
+TCP_INFO_SIZE = 104
+TCP_TOTAL_RETRANS_OFFSET = 100
 
 
 def _decode(data: bytes | str) -> Seen:
     return cast("Seen", json.loads(data))
+
+
+def _total_retrans(sock: socket.socket) -> int:
+    """Return ``tcpi_total_retrans`` from Linux ``TCP_INFO``."""
+    info = sock.getsockopt(socket.IPPROTO_TCP, socket.TCP_INFO, TCP_INFO_SIZE)
+    return int(struct.unpack_from("=I", info, TCP_TOTAL_RETRANS_OFFSET)[0])
 
 
 def tcp(host: str, port: int) -> Seen:
@@ -52,15 +62,21 @@ def tcp(host: str, port: int) -> Seen:
 def mptcp(host: str, port: int) -> Seen:
     """Connect using Multipath TCP and return the flow observation.
 
-    Include elapsed connection setup ``seconds``.
+    Include elapsed connection setup ``seconds`` and
+    ``tcpi_total_retrans`` from ``TCP_INFO``.
     """
     with socket.socket(family_of(host), socket.SOCK_STREAM, IPPROTO_MPTCP) as sock:
         sock.settimeout(TIMEOUT)
         start = time.monotonic()
         sock.connect((host, port))
         seconds = time.monotonic() - start
+        retrans = _total_retrans(sock)
         with sock.makefile(encoding="utf-8") as stream:
-            return {**_decode(stream.readline()), "seconds": seconds}
+            return {
+                **_decode(stream.readline()),
+                "seconds": seconds,
+                "tcpi_total_retrans": retrans,
+            }
 
 
 def download(host: str, size: int, *, bind: str = "") -> Seen:

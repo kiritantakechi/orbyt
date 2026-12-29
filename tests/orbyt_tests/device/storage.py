@@ -132,19 +132,26 @@ def wait_mounted(router: Router) -> set[str]:
     )
 
 
-def initialize(router: Router, disk: Disk, answer: str | None = None) -> int:
-    """Run ``orbyt-data init`` on ``disk``; return its exit status.
+def initialize_result(
+    router: Router, disk: Disk, answer: str | None = None
+) -> tuple[int, str]:
+    """Run ``orbyt-data init`` on ``disk``; return status and output.
 
-    It answers the command's question.
-
-    The answer is the device's own name unless ``answer`` says
-    otherwise.
+    The confirmation answer defaults to the device's full path unless
+    ``answer`` overrides it.
     """
     path = device(router, disk)
     typed = shlex.quote(path if answer is None else answer)
-    return router.returncode(
-        f"echo {typed} | orbyt-data init {path}", timeout=INIT_TIMEOUT
-    )
+    lines = router.run(
+        f"echo {typed} | orbyt-data init {path} 2>&1; echo $?",
+        timeout=INIT_TIMEOUT,
+    ).splitlines()
+    return int(lines[-1]), "\n".join(lines[:-1])
+
+
+def initialize(router: Router, disk: Disk, answer: str | None = None) -> int:
+    """Run ``orbyt-data init`` on ``disk``; return its exit status."""
+    return initialize_result(router, disk, answer=answer)[0]
 
 
 def failing_btrfs(router: Router) -> str:

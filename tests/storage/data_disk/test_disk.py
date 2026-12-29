@@ -6,6 +6,7 @@ when it goes; the router works without it.
 """
 
 import json
+import shlex
 import time
 from itertools import count
 from typing import TYPE_CHECKING
@@ -13,7 +14,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from orbyt_tests import spec
-from orbyt_tests.device.paths import HEALTH_RESULT
+from orbyt_tests.device.paths import HEALTH_RESULT, scratch
 from orbyt_tests.device.procd import triggers_held
 from orbyt_tests.device.storage import (
     BTRFS_FAILS,
@@ -26,7 +27,7 @@ from orbyt_tests.device.storage import (
     boot_disk_entries,
     device,
     failing_btrfs,
-    initialize,
+    initialize_result,
     mount_options,
     removed,
     subvolumes,
@@ -43,6 +44,7 @@ from orbyt_tests.services import app, dependents
 from orbyt_tests.services.proxy import wait_proxy
 
 if TYPE_CHECKING:
+    from orbyt_tests.device.router import Router
     from orbyt_tests.services.online import Online
 
 CAPABILITY = "storage/data-disk"
@@ -52,30 +54,54 @@ MOUNT_OPTIONS = frozenset(
     {"nosuid", "nodev", "compress=zstd:3", "noatime", "space_cache=v2"}
 )
 # How long a line logged takes to reach the persistent log.
-LOGGED_TIMEOUT = 30
+LOGGED_TIMEOUT = 60
 # The log's init script, as procd's trigger commands name it.
 LOG_SERVICE = "/etc/init.d/log"
 # The directories that mktemp made.
 TEMPORARY = "ls -d /tmp/tmp.* 2>/dev/null || true"
-# The Pods' links on podman's bridge.
-POD_LINKS = "/sys/class/net/podman0/brif/*"
+NETAVARK = "/usr/lib/podman/netavark"
+STOPPED_PODMAN = scratch("stopped-podman")
+PAUSE_PODMAN = (
+    "#!/bin/sh\n"
+    f'/rom{NETAVARK} "$@"\n'
+    "status=$?\n"
+    'case " $* " in\n'
+    f'  *" setup "*) echo "${{PPID}}" >{STOPPED_PODMAN} && kill -STOP "${{PPID}}" ;;\n'
+    "esac\n"
+    'exit "${status}"\n'
+)
 HEALTHCHECK = (
     "uci set orbyt-ab.healthcheck.total=30 && uci set orbyt-ab.healthcheck.interval=3"
     " && uci commit orbyt-ab && orbyt-healthcheck"
 )
 
 
+def _log_file_running(router: Router) -> bool:
+    """Return whether procd runs the persistent log reader at rest."""
+    return not router.triggered(LOG_SERVICE) and any(
+        instance.pid is not None and dependents.LOG in instance.command
+        for instance in router.instances("log").values()
+    )
+
+
 @pytest.fixture(scope="module")
 def rebooted(app_pod: Online) -> str:
     """Log a line persistently, then reboot; return the line."""
     router = app_pod.router
-    line = f"before the reboot {time.time_ns()}"
-    router.run(f"logger -t data-disk-test {line!r}")
     until(
-        lambda: router.returncode(f"grep -qF {line!r} {dependents.LOG}") == 0,
-        timeout=LOGGED_TIMEOUT,
-        what="the line in the persistent log",
+        lambda: _log_file_running(router),
+        timeout=dependents.TRIGGERS_TIMEOUT,
+        what="the persistent log reader running",
+        notes=lambda: [str(router.trigger_commands()), str(router.instances("log"))],
     )
+    line = f"before the reboot {time.time_ns()}"
+    lines = count()
+
+    def is_logged() -> bool:
+        router.run(f"logger -t data-disk-test '{line} {next(lines)}'")
+        return router.returncode(f"grep -qF {line!r} {dependents.LOG}") == 0
+
+    until(is_logged, timeout=LOGGED_TIMEOUT, what="the line in the persistent log")
     app_pod.reboot()
     return line
 
@@ -98,13 +124,18 @@ def test_the_data_disk_mounts_its_subvolumes(
 
     # orbyt-data init erases nothing that was not confirmed.
     spare.plug(3)
-    assert initialize(router, spare, answer="no") != 0
-    assert (
-        initialize(router, spare, answer=device(router, spare).removeprefix("/dev/"))
-        != 0
-    )
+    spare_path = device(router, spare)
+    for answer in ("no", spare_path.removeprefix("/dev/")):
+        status, said = initialize_result(router, spare, answer=answer)
+        assert status != 0
+        assert f"orbyt-data: not confirmed; {spare_path} is untouched" in said, said
     # Nor a disk that was confirmed, while the data disk is mounted.
-    assert initialize(router, spare) != 0
+    status, said = initialize_result(router, spare)
+    assert status != 0
+    assert (
+        f"orbyt-data: a data disk is mounted at {MOUNT} already;"
+        f" {spare_path} is untouched" in said
+    ), said
     assert spare.blank_still
 
 
@@ -225,21 +256,33 @@ def test_a_pod_cut_short_by_the_disk_s_removal_starts_again(
     pod: Online, data_disk: Disk
 ) -> None:
     router = pod.router
-    # podman is held as the Pod's link joins the bridge: the Pod has its
-    # address, as podman's state in RAM says, and podman's record on the
-    # disk does not yet.
-    podman = router.run(
-        f"{app.SERVICE} restart"
-        f' && until set -- {POD_LINKS} && [ -e "$1" ]; do :; done'
-        " && pids=$(pidof podman) && kill -STOP ${pids} && echo ${pids}",
-        timeout=app.START_TIMEOUT,
+    # Hold podman inside netavark setup right after the Pod's link and
+    # address are created in RAM and before podman writes its started
+    # state to the data disk.
+    podman = ""
+    router.run(
+        f"rm -f {STOPPED_PODMAN}"
+        f" && printf %s {shlex.quote(PAUSE_PODMAN)} >{NETAVARK}"
+        f" && chmod +x {NETAVARK}"
     )
     try:
+        podman = router.run(
+            f"{app.SERVICE} restart"
+            f" && until [ -s {STOPPED_PODMAN} ]; do ucode -e 'sleep(50)'; done"
+            f" && cat {STOPPED_PODMAN}",
+            timeout=app.START_TIMEOUT,
+        ).strip()
         dependents.pull_out(router, data_disk)
     finally:
-        # Terminate the stopped podman without cleanup, simulating an
-        # abrupt write failure on disk removal, then reattach the disk.
-        router.run(f"kill -KILL {podman} 2>/dev/null || true")
+        router.run(f"cp -a /rom{NETAVARK} {NETAVARK} && rm -f {STOPPED_PODMAN}")
+        if podman:
+            # Terminate the stopped podman without cleanup, simulating
+            # an abrupt write failure on disk removal, and ensure no
+            # stopped process remains before reattaching the disk.
+            router.run(
+                f"kill -KILL {podman} 2>/dev/null || true;"
+                f" kill -CONT {podman} 2>/dev/null || true"
+            )
         dependents.plug_in(router, data_disk)
 
 

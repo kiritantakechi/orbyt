@@ -31,6 +31,22 @@ manifest_files_check() (
 	' "$1" >/dev/null || die "${2:-$1} lists a file that is no plain path inside its build, or no sha256 of one"
 )
 
+# manifest_provenance_check <manifest.json>: fail unless the manifest's source
+# provenance fields have their expected shapes before signing or assembling.
+manifest_provenance_check() (
+	jq -e '
+		type == "object"
+		and (.commit | type == "string" and test("\\A[0-9a-f]{40}(-dirty)?\\z"))
+		and (.commit_date | type == "string" and test("\\A[0-9]{4}-[0-9]{2}-[0-9]{2}\\z"))
+		and (.openwrt_head | type == "string" and test("\\A[0-9a-f]{40}\\z"))
+		and (.patches_sha256 | type == "string" and test("\\A[0-9a-f]{64}\\z"))
+		and (.upstream_lock_sha256 | type == "string" and test("\\A[0-9a-f]{64}\\z"))
+		and (.kernel_version | type == "string"
+			and test("\\A[0-9]+\\.[0-9]+\\.[0-9]+([+~-][A-Za-z0-9._+~-]+)?\\z"))
+	' "$1" >/dev/null ||
+		die "$1 lacks valid source provenance (commit, commit_date, openwrt_head, patches_sha256, upstream_lock_sha256, or kernel_version)"
+)
+
 # manifest_write <dir> [<list>]: write <dir>/manifest.json from the JSON object
 # on standard input plus the sha256 map of <list> (or all files in <dir> except
 # manifest.json), validating before placing the manifest on disk.

@@ -18,6 +18,7 @@ from orbyt_tests.model.outputs import (
     ToolchainRecord,
 )
 from orbyt_tests.model.repository import TESTS_DIR
+from orbyt_tests.model.suites import SUITES, Suite
 from orbyt_tests.model.undefined_behavior import Diagnostic, Review
 
 if TYPE_CHECKING:
@@ -109,6 +110,7 @@ DATA_FILES = frozendict(
         "board description": _JSONFile(
             BOARDS_DIR / "r4s.json", lambda p: read_json(p, Description)
         ),
+        "suites": _TOMLFile(SUITES, "suite", Suite),
         "verified elsewhere": _TOMLFile(
             TESTS_DIR / "verified-elsewhere.toml", "scenario", VerifiedElsewhere
         ),

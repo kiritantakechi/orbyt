@@ -339,6 +339,36 @@ def test_what_leaves_the_repository_leaves_the_router(
             "smb.users: a name is lowercase letters",
             id="non-object smb",
         ),
+        pytest.param(
+            {"cloudflare": {"api_token": "tok'; touch /tmp/injected; '"}},
+            "cloudflare.api_token must be letters, digits, ., _ or -",
+            id="cloudflare api token shell injection",
+        ),
+        pytest.param(
+            {"cloudflare": ["not-an-object"]},
+            "cloudflare.api_token must be letters, digits, ., _ or -",
+            id="non-object cloudflare",
+        ),
+        pytest.param(
+            {"cloudflare": {"tunnel_token": "tok with space"}},
+            "cloudflare.tunnel_token must be a single ASCII token without whitespace",
+            id="cloudflare tunnel token with whitespace",
+        ),
+        pytest.param(
+            {"cloudflare": {"tunnel_token": "tok\nnext"}},
+            "cloudflare.tunnel_token must be a single ASCII token without whitespace",
+            id="cloudflare tunnel token multiline",
+        ),
+        pytest.param(
+            {"wireguard": {"private_key": "key'$(id)"}},
+            "wireguard.private_key must be base64 characters",
+            id="wireguard private key injection",
+        ),
+        pytest.param(
+            {"wireguard": "not-an-object"},
+            "wireguard.private_key must be base64 characters",
+            id="non-object wireguard",
+        ),
     ],
 )
 def test_a_value_for_a_shell_or_an_account_is_refused(
@@ -350,6 +380,38 @@ def test_a_value_for_a_shell_or_an_account_is_refused(
     assert said.startswith("error: "), said
     assert refusal in said, said
     assert not (workstation.router.root / "calls").exists()
+    assert workstation.router.names("var/run") == []
+
+
+@pytest.mark.parametrize(
+    ("name", "refusal"),
+    [
+        *(
+            (
+                reserved,
+                (
+                    f"uci/{reserved}.uci.tmpl: {reserved} is a non-UCI service of"
+                    " config-push, not a UCI batch template"
+                ),
+            )
+            for reserved in ("pods", "proxy", "smb", "tailscale")
+        ),
+        (
+            "Bad.Name",
+            (
+                "uci/Bad.Name.uci.tmpl: a template's name is lowercase letters,"
+                " digits, _ and -"
+            ),
+        ),
+    ],
+)
+def test_a_reserved_or_invalid_uci_template_name_is_refused(
+    workstation: Workstation, name: str, refusal: str
+) -> None:
+    workstation.configure(name, "set app.main.setting='1'")
+    status, said = workstation.push()
+    assert status == 1
+    assert refusal in said, said
     assert workstation.router.names("var/run") == []
 
 
@@ -422,6 +484,9 @@ def test_a_push_left_while_it_changes_a_service_puts_it_back(
         pushing.send_signal(signal.SIGINT)
         _, said = pushing.communicate(timeout=PUSH_TIMEOUT)
     assert "the push goes on on the router" in said
+    # Staged seen.new alongside seen from a concurrent follow() update
+    # must survive push.uc's end-of-push directory cleanup.
+    router.write(f"{UPLOAD}/seen.new", "12\n")
     router.release()
     until(
         lambda: "failed" in router.run(f"cat {UPLOAD}/state"),
@@ -433,8 +498,9 @@ def test_a_push_left_while_it_changes_a_service_puts_it_back(
     # What the router was told meanwhile, of another package, stays.
     assert _uci(router, "network.lan.mtu") == "1400"
     assert "app is back with its previous" in router.read(f"{UPLOAD}/log")
-    # What was sent went with the push.
+    # What was sent went with the push, while seen and seen.new stay.
     assert router.run(f"grep -r 'kept secret' {UPLOAD} || true") == ""
+    assert {"seen", "seen.new"} <= set(router.names(UPLOAD))
     assert workstation.push()[0] == 0
 
 

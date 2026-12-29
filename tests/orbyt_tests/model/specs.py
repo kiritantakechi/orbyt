@@ -114,9 +114,12 @@ def load_scenarios(openspec_dir: Path) -> list[Scenario]:
 
     An active change's ``MODIFIED`` requirement supersedes the archived
     requirement's scenarios so scenarios added, renamed or dropped by
-    the delta take effect without double-counting. A ``RENAMED``
-    requirement keeps its archived scenarios under the new name unless
-    also modified, and a ``REMOVED`` requirement has none.
+    the delta take effect without double-counting; any scenario whose
+    ``ScenarioId`` already lives in ``openspec/specs`` keeps
+    ``change=None`` so coverage stays enforced before the change is
+    archived. A ``RENAMED`` requirement keeps its archived scenarios
+    under the new name unless also modified, and a ``REMOVED``
+    requirement has none.
     """
     changes = openspec_dir / "changes"
     deltas = (
@@ -155,24 +158,32 @@ def load_scenarios(openspec_dir: Path) -> list[Scenario]:
         | modified
         | {(s.id.capability, s.id.requirement) for s in delta_scenarios}
     )
-    scenarios: list[Scenario] = []
     archived = openspec_dir / "specs"
-    for spec_file in sorted(archived.glob("*/*/spec.md")):
+    archived_scenarios = [
+        scenario
+        for spec_file in sorted(archived.glob("*/*/spec.md"))
         for scenario in parse_spec(
             spec_file, _capability(spec_file, archived), change=None
-        ):
-            key = (scenario.id.capability, scenario.id.requirement)
-            if key in superseded:
+        )
+    ]
+    archived_ids = {scenario.id for scenario in archived_scenarios}
+    scenarios: list[Scenario] = []
+    for scenario in archived_scenarios:
+        key = (scenario.id.capability, scenario.id.requirement)
+        if key in superseded:
+            continue
+        if (new := renamed.get(key)) is not None:
+            if (scenario.id.capability, new) in superseded:
                 continue
-            if (new := renamed.get(key)) is not None:
-                if (scenario.id.capability, new) in superseded:
-                    continue
-                scenarios.append(
-                    replace(scenario, id=replace(scenario.id, requirement=new))
-                )
-            else:
-                scenarios.append(scenario)
-    scenarios.extend(delta_scenarios)
+            scenarios.append(
+                replace(scenario, id=replace(scenario.id, requirement=new))
+            )
+        else:
+            scenarios.append(scenario)
+    scenarios.extend(
+        replace(scenario, change=None) if scenario.id in archived_ids else scenario
+        for scenario in delta_scenarios
+    )
     return scenarios
 
 

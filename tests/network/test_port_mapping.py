@@ -12,10 +12,14 @@ import json
 import sys
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
+from xml.sax.saxutils import escape
 
 import pytest
 
 from orbyt_tests import spec
+from orbyt_tests.device.browser import DESKTOP, DRAW_TIMEOUT, session
+from orbyt_tests.device.pages import longer_server_calls, page_answer
+from orbyt_tests.device.router import NULL_SESSION
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox.netprobe import HTTP_PORT, PORT
 from orbyt_tests.sandbox.topology import DIRECT_TARGET, INET_GATEWAY
@@ -41,8 +45,9 @@ MENU = "/usr/share/luci/menu.d/luci-app-upnp.json"
 VIEW = "/www/luci-static/resources/view/upnp/upnp.js"
 # LuCI's Simplified Chinese catalogue of the page.
 CATALOGUE = "/usr/lib/lua/luci/i18n/upnp.zh-cn.lmo"
-STATUS = "ubus call luci.upnp get_status"
-DELETE = "ubus call luci.upnp delete_rule"
+LUCI_UPNP = "luci.upnp"
+LEASE_FILE = "uci -q get upnpd.config.upnp_lease_file"
+XSS_DESCRIPTION = "<img src=x onerror=1>"
 INCLUDE = "uci -q get firewall.miniupnpd"
 
 
@@ -67,13 +72,21 @@ class Mapper:
         """That client's IPv4 address."""
         return self.online.addresses()[0]
 
-    def add(self, external: int, *, protocol: str = "tcp", to: str = "") -> Seen:
+    def add(
+        self,
+        external: int,
+        *,
+        protocol: str = "tcp",
+        to: str = "",
+        description: str = "orbyt test",
+    ) -> Seen:
         """Ask by UPnP for a public port to the server's."""
         return mapping.ask(
             self.host,
             "igd-add",
             *("--protocol", protocol, "--external", str(external)),
             *("--internal", str(PORT), "--client", to or self.own),
+            *("--description", description),
         )
 
 
@@ -281,36 +294,93 @@ def test_a_killed_daemon_is_back_with_its_mappings(mapper: Mapper) -> None:
     mapping.wait_carried(online, 40007)
 
 
-def _listed(router: Router) -> dict[int, dict[str, object]]:
-    """Return the mappings the page's backend lists, by public port."""
-    return {rule["extport"]: rule for rule in json.loads(router.run(STATUS))["rules"]}
+def _listed(router: Router) -> dict[tuple[str, int], dict[str, object]]:
+    """Return mappings listed by the page backend, by protocol/port."""
+    rules = page_answer(router, LUCI_UPNP, "get_status")["rules"]
+    return {(rule["proto"], rule["extport"]): rule for rule in rules}
 
 
 @spec(CAPABILITY, "Port mapping in the web interface", "The page and its mappings")
 def test_the_page_s_backend_lists_a_mapping(mapper: Mapper) -> None:
     router = mapper.online.router
-    assert mapper.add(40008)["status"] == 200
+    escaped = escape(XSS_DESCRIPTION)
+    assert mapper.add(40008, description=XSS_DESCRIPTION)["status"] == 200
     assert "admin/services/upnp" in json.loads(router.run(f"cat {MENU}"))
     assert router.returncode(f"[ -s {VIEW} ]") == 0
     assert router.returncode(f"[ -s {CATALOGUE} ]") == 0
+    assert router.ubus(NULL_SESSION, LUCI_UPNP, "get_status")[0] != 0
+    assert (
+        router.ubus(NULL_SESSION, LUCI_UPNP, "delete_rule", {"token": "TCP:40008"})[0]
+        != 0
+    )
     # The backend reads the rule the daemon wrote, its counter with it.
     listed = _listed(router)
-    assert 40008 in listed, listed
-    rule = listed[40008]
+    assert ("TCP", 40008) in listed, listed
+    rule = listed[("TCP", 40008)]
     assert (rule["proto"], rule["intaddr"], rule["intport"]) == (
         "TCP",
         mapper.own,
         PORT,
     )
+    assert rule["token"] == "TCP:40008"
+    assert "num" not in rule
+    assert rule["descr"] == escaped
+    with (
+        longer_server_calls(router, DRAW_TIMEOUT),
+        session(router.address) as browser,
+        browser.window(DESKTOP) as page,
+    ):
+        for path in ("admin/services/upnp", "admin/status/overview"):
+            browser.draw(page, path)
+            row = page.locator("#upnp_status_table .tr").filter(
+                has=page.get_by_text("40008", exact=True)
+            )
+            row.wait_for()
+            assert {
+                "TCP",
+                "40008",
+                mapper.own,
+                str(PORT),
+                escaped,
+            } <= {cell.strip() for cell in row.locator(".td").all_inner_texts()}
+            assert page.locator("img[onerror]").count() == 0
 
 
 @spec(CAPABILITY, "Port mapping in the web interface", "A mapping deleted")
 def test_the_page_s_backend_deletes_the_mapping_named(mapper: Mapper) -> None:
     online, router = mapper.online, mapper.online.router
-    # Renewed, the first keeps its rule's place and its lease goes last.
-    for port in (40009, 40010, 40009):
-        assert mapper.add(port)["status"] == 200
-    named = json.dumps({"token": _listed(router)[40009]["token"]})
-    assert json.loads(router.run(f"{DELETE} '{named}'")) == {"result": "OK"}
+    # Prefix port 4000, TCP and UDP on 40009, 40010, then TCP 40009
+    # renewed so its firewall rule keeps its place while its lease moves
+    # to the end of the lease file.
+    for protocol, port in (
+        ("tcp", 4000),
+        ("tcp", 40009),
+        ("udp", 40009),
+        ("tcp", 40010),
+        ("tcp", 40009),
+    ):
+        assert mapper.add(port, protocol=protocol)["status"] == 200
+    lease_file = router.run(LEASE_FILE).strip()
+    leases_before = router.run(f"cat {lease_file}")
+    for bad in ("1", "TCP:40009;1d", ""):
+        assert page_answer(router, LUCI_UPNP, "delete_rule", {"token": bad}) == {
+            "result": "Bad request"
+        }
+    assert router.run(f"cat {lease_file}") == leases_before
+    token = _listed(router)[("TCP", 40009)]["token"]
+    assert token == "TCP:40009"
+    assert page_answer(router, LUCI_UPNP, "delete_rule", {"token": token}) == {
+        "result": "OK"
+    }
+    until(
+        lambda: mapping.dialed(online, 40009) != "accepted",
+        timeout=mapping.STARTED_TIMEOUT,
+        what="deleted TCP:40009 closed",
+    )
+    mapping.wait_carried(online, 4000)
     mapping.wait_carried(online, 40010)
-    assert mapping.dialed(online, 40009) != "accepted"
+    seen_udp = mapping.reached(online, 40009, protocol="udp")
+    assert ipaddress.ip_address(str(seen_udp["address"])) in INTERNET
+    remaining = _listed(router)
+    assert ("TCP", 40009) not in remaining
+    assert {("TCP", 4000), ("UDP", 40009), ("TCP", 40010)} <= remaining.keys()

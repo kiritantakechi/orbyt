@@ -333,7 +333,7 @@ package = "gpgme"
 option = "-Wmaybe-uninitialized"
 file = "decrypt.c"
 function = "_gpgme_op_decrypt_init_result"
-reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.61 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
+reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.62 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
 reviewed = 2026-12-16
 
 [[warning]]
@@ -341,7 +341,7 @@ package = "gpgme"
 option = "-Wmaybe-uninitialized"
 file = "edit.c"
 function = "command_handler"
-reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.61 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
+reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.62 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
 reviewed = 2026-12-16
 
 [[warning]]
@@ -349,7 +349,7 @@ package = "gpgme"
 option = "-Wmaybe-uninitialized"
 file = "edit.c"
 function = "edit_start"
-reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.61 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
+reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.62 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
 reviewed = 2026-12-16
 
 [[warning]]
@@ -357,7 +357,7 @@ package = "gpgme"
 option = "-Wmaybe-uninitialized"
 file = "edit.c"
 function = "gpgme_op_interact"
-reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.61 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
+reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.62 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
 reviewed = 2026-12-16
 
 [[warning]]
@@ -365,7 +365,7 @@ package = "gpgme"
 option = "-Wmaybe-uninitialized"
 file = "edit.c"
 function = "gpgme_op_interact_start"
-reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.61 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
+reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.62 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
 reviewed = 2026-12-16
 
 [[warning]]
@@ -373,7 +373,7 @@ package = "gpgme"
 option = "-Wmaybe-uninitialized"
 file = "encrypt-sign.c"
 function = "encrypt_sign_start"
-reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.61 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
+reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.62 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
 reviewed = 2026-12-16
 
 [[warning]]
@@ -381,7 +381,7 @@ package = "gpgme"
 option = "-Wmaybe-uninitialized"
 file = "encrypt.c"
 function = "gpgme_op_encrypt_ext"
-reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.61 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
+reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.62 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
 reviewed = 2026-12-16
 
 [[warning]]
@@ -389,7 +389,7 @@ package = "gpgme"
 option = "-Wmaybe-uninitialized"
 file = "encrypt.c"
 function = "gpgme_op_encrypt_ext_start"
-reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.61 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
+reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.62 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
 reviewed = 2026-12-16
 
 [[warning]]
@@ -397,7 +397,7 @@ package = "gpgme"
 option = "-Wmaybe-uninitialized"
 file = "genkey.c"
 function = "addrevuid_start"
-reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.61 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
+reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.62 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
 reviewed = 2026-12-16
 
 [[warning]]
@@ -405,7 +405,7 @@ package = "gpgme"
 option = "-Wmaybe-uninitialized"
 file = "genkey.c"
 function = "createsubkey_start"
-reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.61 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
+reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.62 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
 reviewed = 2026-12-16
 
 [[warning]]
@@ -413,7 +413,7 @@ package = "gpgme"
 option = "-Wmaybe-uninitialized"
 file = "genkey.c"
 function = "genkey_start"
-reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.61 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
+reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.62 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
 reviewed = 2026-12-16
 
 [[warning]]
@@ -421,7 +421,7 @@ package = "gpgme"
 option = "-Wmaybe-uninitialized"
 file = "import.c"
 function = "_gpgme_op_receive_keys_start"
-reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.61 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
+reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.62 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
 reviewed = 2026-12-16
 
 [[warning]]
@@ -429,7 +429,7 @@ package = "gpgme"
 option = "-Wmaybe-uninitialized"
 file = "import.c"
 function = "gpgme_op_import"
-reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.61 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
+reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.62 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
 reviewed = 2026-12-16
 
 [[warning]]
@@ -437,7 +437,7 @@ package = "gpgme"
 option = "-Wmaybe-uninitialized"
 file = "import.c"
 function = "gpgme_op_import_ext"
-reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.61 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
+reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.62 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
 reviewed = 2026-12-16
 
 [[warning]]
@@ -445,7 +445,7 @@ package = "gpgme"
 option = "-Wmaybe-uninitialized"
 file = "import.c"
 function = "gpgme_op_import_keys"
-reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.61 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
+reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.62 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
 reviewed = 2026-12-16
 
 [[warning]]
@@ -453,7 +453,7 @@ package = "gpgme"
 option = "-Wmaybe-uninitialized"
 file = "import.c"
 function = "gpgme_op_import_keys_start"
-reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.61 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
+reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.62 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
 reviewed = 2026-12-16
 
 [[warning]]
@@ -461,7 +461,7 @@ package = "gpgme"
 option = "-Wmaybe-uninitialized"
 file = "import.c"
 function = "gpgme_op_import_start"
-reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.61 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
+reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.62 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
 reviewed = 2026-12-16
 
 [[warning]]
@@ -469,7 +469,7 @@ package = "gpgme"
 option = "-Wmaybe-uninitialized"
 file = "keylist.c"
 function = "gpgme_op_keylist_ext_start"
-reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.61 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
+reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.62 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
 reviewed = 2026-12-16
 
 [[warning]]
@@ -477,7 +477,7 @@ package = "gpgme"
 option = "-Wmaybe-uninitialized"
 file = "keylist.c"
 function = "gpgme_op_keylist_from_data_start"
-reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.61 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
+reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.62 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
 reviewed = 2026-12-16
 
 [[warning]]
@@ -485,7 +485,7 @@ package = "gpgme"
 option = "-Wmaybe-uninitialized"
 file = "keylist.c"
 function = "gpgme_op_keylist_start"
-reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.61 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
+reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.62 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
 reviewed = 2026-12-16
 
 [[warning]]
@@ -493,7 +493,7 @@ package = "gpgme"
 option = "-Wmaybe-uninitialized"
 file = "passphrase.c"
 function = "_gpgme_passphrase_command_handler"
-reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.61 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
+reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.62 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
 reviewed = 2026-12-16
 
 [[warning]]
@@ -501,7 +501,7 @@ package = "gpgme"
 option = "-Wmaybe-uninitialized"
 file = "passphrase.c"
 function = "_gpgme_passphrase_status_handler"
-reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.61 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
+reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.62 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
 reviewed = 2026-12-16
 
 [[warning]]
@@ -509,7 +509,7 @@ package = "gpgme"
 option = "-Wmaybe-uninitialized"
 file = "passwd.c"
 function = "passwd_start"
-reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.61 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
+reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.62 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
 reviewed = 2026-12-16
 
 [[warning]]
@@ -517,7 +517,7 @@ package = "gpgme"
 option = "-Wmaybe-uninitialized"
 file = "queryswdb.c"
 function = "gpgme_op_query_swdb"
-reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.61 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
+reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.62 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
 reviewed = 2026-12-16
 
 [[warning]]
@@ -525,7 +525,7 @@ package = "gpgme"
 option = "-Wmaybe-uninitialized"
 file = "sign.c"
 function = "gpgme_op_sign"
-reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.61 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
+reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.62 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
 reviewed = 2026-12-16
 
 [[warning]]
@@ -533,5 +533,5 @@ package = "gpgme"
 option = "-Wmaybe-uninitialized"
 file = "sign.c"
 function = "gpgme_op_sign_start"
-reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.61 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
+reason = "_gpgme_op_data_lookup (op-support.c) sets *hook on every return of 0; its other returns, gpg_error (GPG_ERR_INV_VALUE) and gpg_error_from_syserror (), are never 0 (libgpg-error 1.62 makes an errno of 0 GPG_ERR_MISSING_ERRNO), and the caller uses opd = hook only once err is 0. hook's address is taken and pointers have no non-value representations, so the copy before that check is unspecified, not undefined."
 reviewed = 2026-12-16

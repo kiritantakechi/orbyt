@@ -101,12 +101,18 @@ compiler_cache_start() (
 # otherwise.
 compiler_cache_report() (
 	require_tree "$1"
-	ccache_run "$1" --show-stats --verbose
-	sccache_run "$1" --show-stats 2>/dev/null || true
+	if [ -x "$1/staging_dir/host/bin/ccache" ]; then
+		ccache_run "$1" --show-stats --verbose
+	fi
+	if [ -x "$1/staging_dir/host/bin/sccache" ]; then
+		sccache_run "$1" --show-stats 2>/dev/null || true
+	fi
 	compiled=$(go_cache_compiled "$1" "$2")
 	entries=$(go_cache_entries "$1")
 	info "Go build cache: ${compiled} packages compiled anew, ${entries} entries"
-	sccache_run "$1" --stop-server >/dev/null 2>&1 || true
+	if [ -x "$1/staging_dir/host/bin/sccache" ]; then
+		sccache_run "$1" --stop-server >/dev/null 2>&1 || true
+	fi
 )
 
 # compiler_cache_trim <tree> <start>: with ORBYT_COMPILER_CACHE_TRIM set, drop from

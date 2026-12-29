@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from orbyt_tests.model import coverage
 from orbyt_tests.model.specs import (
     ScenarioId,
     capability_of_module,
@@ -121,7 +122,10 @@ def test_a_renamed_requirement_keeps_its_scenarios(tmp_path: Path) -> None:
     archived_ids = [
         scenario.id for scenario in load_scenarios(tmp_path) if scenario.change is None
     ]
-    assert archived_ids == [ScenarioId("demo/widget", "New name", "fourth")]
+    assert archived_ids == [
+        ScenarioId("demo/widget", "New name", "fourth"),
+        ScenarioId("demo/widget", "Changed", "kept scenario"),
+    ]
 
 
 def test_a_removed_requirement_needs_no_test(tmp_path: Path) -> None:
@@ -141,7 +145,7 @@ def test_a_modified_requirement_supersedes_archived_scenarios(tmp_path: Path) ->
         if scenario.id.requirement == "Changed"
     ]
     assert changed == [
-        ("kept scenario", "demo-change"),
+        ("kept scenario", None),
         ("added scenario", "demo-change"),
     ]
 
@@ -184,4 +188,57 @@ def test_a_synced_added_requirement_is_not_counted_twice(tmp_path: Path) -> None
         for scenario in load_scenarios(tmp_path)
         if scenario.id.requirement == "Kept"
     ]
-    assert kept == [("first", "demo-change"), ("second", "demo-change")]
+    assert kept == [("first", None), ("second", None)]
+
+
+def test_coverage_enforces_synced_scenarios_with_an_active_delta(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    openspec = tmp_path / "openspec"
+    archived = "# widget Specification\n\n### Requirement: Changed\n"
+    archived += "#### Scenario: kept scenario\n- **WHEN** a\n- **THEN** b\n"
+    delta = "# Spec Delta\n\n## MODIFIED Requirements\n\n### Requirement: Changed\n"
+    delta += "#### Scenario: kept scenario\n- **WHEN** a\n- **THEN** b\n\n"
+    delta += "#### Scenario: added scenario\n- **WHEN** a\n- **THEN** b\n"
+    _write_tree(openspec, archived, delta)
+    tests = tmp_path / "tests"
+    (tests / "demo").mkdir(parents=True)
+    # Without a test for the synced scenario, coverage without --change
+    # fails even while the delta directory remains active.
+    assert (
+        coverage.main(["--summary", "--openspec", str(openspec), "--tests", str(tests)])
+        == 1
+    )
+    assert (
+        "error: no test for demo/widget / Changed / kept scenario"
+        in capsys.readouterr().err
+    )
+    (tests / "demo" / "test_widget.py").write_text(
+        "from orbyt_tests import spec\n\n\n"
+        '@spec("demo/widget", "Changed", "kept scenario")\n'
+        "def test_kept() -> None:\n    pass\n",
+        encoding="utf-8",
+    )
+    assert (
+        coverage.main(["--summary", "--openspec", str(openspec), "--tests", str(tests)])
+        == 0
+    )
+    capsys.readouterr()
+    assert (
+        coverage.main(
+            [
+                "--summary",
+                "--change",
+                "demo-change",
+                "--openspec",
+                str(openspec),
+                "--tests",
+                str(tests),
+            ]
+        )
+        == 1
+    )
+    assert (
+        "error: demo-change: no test for demo/widget / Changed / added scenario"
+        in capsys.readouterr().err
+    )

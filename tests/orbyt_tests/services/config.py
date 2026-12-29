@@ -61,7 +61,11 @@ def batch(template: str, secrets: Mapping[str, str], *more: str) -> str:
         if path not in secrets:
             msg = f"no secret {path}"
             raise LookupError(msg)
-        return secrets[path].replace("'", "'\\''")
+        value = secrets[path]
+        if "\n" in value or "\r" in value:
+            msg = f"secret {path} spans multiple lines"
+            raise ValueError(msg)
+        return value.replace("'", "'\\''")
 
     return "\n".join(
         PLACEHOLDER.sub(secret, line)

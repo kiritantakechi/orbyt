@@ -27,7 +27,7 @@ unsound-yield = "error"
 unsupported-dynamic-base = "error"
 # A cast between types no value can inhabit both of is always a mistake.
 disjoint-cast = "error"
-# PS-TYPE-20's sentinels: the name passed must be the name it is bound to.
+# PEP 661 Sentinel("NAME") must match the variable name it is bound to.
 mismatched-sentinel-name = "error"
 # As with sentinels, for the functional forms of Enum and NamedTuple.
 mismatched-enum-name = "error"

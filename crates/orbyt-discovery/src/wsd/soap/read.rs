@@ -69,28 +69,29 @@ const FIELDS: [(Field, Path<'_>); 5] = [
 
 impl Request {
     /// Parses a WS-Discovery `Probe`, `Resolve`, or WS-Transfer `Get` request
-    /// from `xml`, returning `None` on malformed XML, unrecognized actions, or
-    /// missing/empty required WS-Addressing fields.
+    /// from `xml`, returning `None` on malformed XML, unbound or malformed
+    /// `<wsd:Types>` `QName`s, unrecognized actions, or missing/empty required
+    /// WS-Addressing fields.
     pub(crate) fn read(xml: &str) -> Option<Self> {
         let mut reader = NsReader::from_str(xml);
         let mut envelope = Envelope::default();
         loop {
             let (namespace, event) = reader.read_resolved_event().ok()?;
             match event {
-                Event::Start(start) => envelope.enter(&namespace, start.local_name().as_ref()),
+                Event::Start(start) => envelope.enter(&namespace, start.local_name().as_ref())?,
                 Event::Empty(empty) => {
-                    envelope.enter(&namespace, empty.local_name().as_ref());
-                    envelope.leave();
+                    envelope.enter(&namespace, empty.local_name().as_ref())?;
+                    envelope.leave(reader.resolver())?;
                 }
-                Event::End(_) => envelope.leave(),
-                Event::Text(text) => envelope.add(&text.xml10_content(), reader.resolver()),
-                Event::CData(cdata) => envelope.add(&cdata.xml10_content(), reader.resolver()),
+                Event::End(_) => envelope.leave(reader.resolver())?,
+                Event::Text(text) => envelope.add(&text.xml10_content()),
+                Event::CData(cdata) => envelope.add(&cdata.xml10_content()),
                 Event::GeneralRef(reference) => {
                     let text = match reference.resolve_char_ref().ok()? {
                         Some(character) => character.to_string(),
                         None => resolve_predefined_entity(&reference.xml10_content())?.to_owned(),
                     };
-                    envelope.add(&text, reader.resolver());
+                    envelope.add(&text);
                 }
                 Event::Eof => return envelope.into_request(),
                 Event::Comment(_) | Event::Decl(_) | Event::PI(_) | Event::DocType(_) => {}
@@ -104,36 +105,49 @@ impl Request {
 struct Envelope {
     path: Vec<(String, String)>,
     texts: Vec<(Field, String)>,
-    types: Vec<(String, String)>,
+    types: Option<Vec<(String, String)>>,
     scoped: bool,
 }
 
 impl Envelope {
-    fn enter(&mut self, namespace: &ResolveResult<'_>, name: &str) {
+    fn enter(&mut self, namespace: &ResolveResult<'_>, name: &str) -> Option<()> {
+        if self.field() == Some(Field::Types) {
+            return None;
+        }
         let namespace = bound(namespace).unwrap_or_default();
         self.path.push((namespace, name.to_owned()));
         if let Some(field) = self.field() {
+            if field == Field::Types && self.types.is_some() {
+                return None;
+            }
             self.texts.push((field, String::new()));
         }
+        Some(())
     }
 
-    fn leave(&mut self) {
+    fn leave(&mut self, resolver: &NamespaceResolver) -> Option<()> {
+        if self.field() == Some(Field::Types) {
+            let raw = self
+                .texts
+                .last()
+                .filter(|(field, _)| *field == Field::Types)
+                .map_or("", |(_, value)| value.as_str());
+            let types = raw
+                .split_ascii_whitespace()
+                .map(|token| resolve_qname(token, resolver))
+                .collect::<Option<Vec<_>>>()?;
+            self.types = Some(types);
+        }
         self.path.pop();
+        Some(())
     }
 
-    fn add(&mut self, text: &str, resolver: &NamespaceResolver) {
+    fn add(&mut self, text: &str) {
         match self.field() {
-            Some(Field::Types) => {
-                let types = text.split_ascii_whitespace().map(QName).filter_map(|name| {
-                    let namespace = bound(&resolver.resolve_prefix(name.prefix(), true))?;
-                    Some((namespace, name.local_name().as_ref().to_owned()))
-                });
-                self.types.extend(types);
-            }
             Some(Field::Scopes) => {
                 self.scoped |= text.split_ascii_whitespace().next().is_some();
             }
-            Some(Field::Action | Field::MessageId | Field::Address) => {
+            Some(Field::Action | Field::MessageId | Field::Types | Field::Address) => {
                 if let Some((_, value)) = self.texts.last_mut() {
                     value.push_str(text);
                 }
@@ -152,7 +166,7 @@ impl Envelope {
         let message_id = text(Field::MessageId)?;
         let kind = match text(Field::Action)?.as_str() {
             ACTION_PROBE => Kind::Probe {
-                types: self.types,
+                types: self.types.unwrap_or_default(),
                 scoped: self.scoped,
             },
             ACTION_RESOLVE => Kind::Resolve {
@@ -176,6 +190,20 @@ impl Envelope {
             .map(|(namespace, name)| (namespace.as_str(), name.as_str()))
             .eq(path.iter().copied())
     }
+}
+
+fn resolve_qname(token: &str, resolver: &NamespaceResolver) -> Option<(String, String)> {
+    if let Some((prefix, local)) = token.split_once(':') {
+        if prefix.is_empty() || local.is_empty() || local.contains(':') {
+            return None;
+        }
+    } else if token.is_empty() {
+        return None;
+    }
+    let name = QName(token);
+    let namespace = bound(&resolver.resolve_prefix(name.prefix(), true))
+        .filter(|namespace| !namespace.is_empty())?;
+    Some((namespace, name.local_name().as_ref().to_owned()))
 }
 
 fn bound(namespace: &ResolveResult<'_>) -> Option<String> {
@@ -306,5 +334,72 @@ mod tests {
     fn malformed_xml_reads_as_nothing() {
         assert_eq!(Request::read("<soap:Envelope><unclosed>"), None);
         assert_eq!(Request::read("not xml"), None);
+    }
+
+    #[test]
+    fn unbound_or_malformed_probe_types_are_refused() {
+        for bad_types in [
+            "foo:Printer",
+            "wsdp:Device foo:Printer",
+            "wsdp:",
+            ":Device",
+            "wsdp:Device:Extra",
+            "Device",
+        ] {
+            let xml = PROBE.replace("wsdp:Device", bad_types);
+            assert_eq!(Request::read(&xml), None, "{bad_types}");
+        }
+
+        let duplicate = PROBE.replace(
+            "<wsd:Types>wsdp:Device</wsd:Types>",
+            "<wsd:Types>wsdp:Device</wsd:Types><wsd:Types>wsdp:Device</wsd:Types>",
+        );
+        assert_eq!(Request::read(&duplicate), None);
+
+        let nested = PROBE.replace("wsdp:Device", "wsdp:<wsd:Child/>Device");
+        assert_eq!(Request::read(&nested), None);
+    }
+
+    #[test]
+    fn entity_split_and_element_scoped_probe_types_read_so() {
+        let entity_split = PROBE.replace("wsdp:Device", "wsdp:&#x44;evice");
+        let parsed = Request::read(&entity_split).unwrap();
+        assert_eq!(
+            parsed.kind,
+            Kind::Probe {
+                types: vec![(WSDP.to_owned(), "Device".to_owned())],
+                scoped: false,
+            }
+        );
+        assert!(parsed.matches_the_router());
+
+        let on_types = PROBE
+            .replace(
+                " xmlns:wsdp=\"http://schemas.xmlsoap.org/ws/2006/02/devprof\"",
+                "",
+            )
+            .replace(
+                "<wsd:Types>",
+                "<wsd:Types xmlns:wsdp=\"http://schemas.xmlsoap.org/ws/2006/02/devprof\">",
+            );
+        let parsed = Request::read(&on_types).unwrap();
+        assert_eq!(
+            parsed.kind,
+            Kind::Probe {
+                types: vec![(WSDP.to_owned(), "Device".to_owned())],
+                scoped: false,
+            }
+        );
+        assert!(parsed.matches_the_router());
+
+        let default_on_types = PROBE.replace("wsdp:Device", "Device").replace(
+            "<wsd:Types>",
+            "<wsd:Types xmlns=\"http://schemas.xmlsoap.org/ws/2006/02/devprof\">",
+        );
+        assert!(
+            Request::read(&default_on_types)
+                .unwrap()
+                .matches_the_router()
+        );
     }
 }

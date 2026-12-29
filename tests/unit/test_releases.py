@@ -84,17 +84,46 @@ def test_latest_is_the_newest_stable_release(network: Network, published: Path) 
     assert listed[0]["prerelease"]
 
 
+def test_requests_without_a_user_agent_are_forbidden(
+    network: Network, published: Path
+) -> None:
+    del published
+    for url in (
+        f"{API}/releases/latest",
+        f"https://{RELEASES[0]}/{REPOSITORY}/releases/download/r1/asset.bin",
+        f"https://{RELEASES[0]}/objects/{REPOSITORY}/r1/asset.bin",
+    ):
+        forbidden = _curl(
+            network, url, "-H", "User-Agent:", "-o", "/dev/null", "-w", "%{http_code}"
+        )
+        assert forbidden.stdout == b"403", url
+
+
 def test_assets_download_whole_or_cut(network: Network, published: Path) -> None:
     latest = json.loads(_curl(network, f"{API}/releases/latest").stdout)
     url = latest["assets"][0]["browser_download_url"]
+    object_url = f"https://{RELEASES[0]}/objects/{REPOSITORY}/r1/asset.bin"
     assert url == f"https://{RELEASES[0]}/{REPOSITORY}/releases/download/r1/asset.bin"
+    redirected = _curl(
+        network, url, "-o", "/dev/null", "-w", "%{http_code} %{redirect_url}"
+    )
+    assert redirected.stdout == f"302 {object_url}".encode()
+    plain = f"http://{RELEASES[0]}/plain/asset.bin"
+    releases.redirect(published, REPOSITORY, "r1", plain)
+    try:
+        downgraded = _curl(
+            network, url, "-o", "/dev/null", "-w", "%{http_code} %{redirect_url}"
+        )
+        assert downgraded.stdout == f"302 {plain}".encode()
+    finally:
+        releases.redirect(published, REPOSITORY, "r1", None)
     assert (
-        _curl(network, url).stdout
+        _curl(network, url, "--location").stdout
         == (published / REPOSITORY / "r1" / "asset.bin").read_bytes()
     )
     releases.cut(published, REPOSITORY, "r1", 1000)
     try:
-        cut = _curl(network, url)
+        cut = _curl(network, url, "--location")
         assert cut.returncode != 0
         assert len(cut.stdout) == 1000
     finally:

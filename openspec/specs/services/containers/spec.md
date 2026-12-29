@@ -1,7 +1,7 @@
 # services/containers Specification
 
 ## Purpose
-Define rootless/podman application container hosting on the external data disk: `containers`-subvolume storage isolation, unified `fw4`/`einat` firewall and NAT integration, transparent-proxy routing, declarative boot-time Pod reconciliation, LAN/VPN reachability, and read-only LuCI management.
+Define rootful Podman application container hosting on the external data disk: `containers`-subvolume storage isolation, unified `fw4`/`einat` firewall and NAT integration, transparent-proxy routing, declarative boot-time Pod reconciliation, LAN/VPN reachability, and read-only LuCI management.
 
 ## Requirements
 
@@ -101,10 +101,10 @@ User applications such as qBittorrent SHALL run exclusively as data-disk contain
 - **THEN** `qbittorrent`, Qt libraries, and `libtorrent` are all absent
 
 ### Requirement: The Pods in the web interface
-LuCI's Pods page SHALL list every declared Pod with its running state, bridge IP address, and member containers (images and states), allowing administrators to start, stop, restart, inspect recent container logs, re-run declarative reconciliation, and view each Pod's YAML declaration read-only (mutations occur strictly via `config-push`).
+LuCI's Containers page SHALL list every declared Pod with its running state, bridge IP address, and member containers (images and states), allowing administrators to start, stop, restart, inspect recent container logs, re-run declarative reconciliation, and view each Pod's YAML declaration read-only (mutations occur strictly via `config-push`).
 
 #### Scenario: The containers' page
-- **WHEN** an authenticated administrator opens the LuCI Pods page while a declared Pod is running
+- **WHEN** an authenticated administrator opens the LuCI Containers page while a declared Pod is running
 - **THEN** the page displays the running Pod, its IP address, and each member container's image and status
 
 #### Scenario: A Pod stopped and started from the page

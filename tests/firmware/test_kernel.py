@@ -30,7 +30,7 @@ KERNEL_PATCH_DIR = re.compile(
 # The BBRv3 set, and the fix of conntrack's counts.
 OWN_KERNEL_PATCH = re.compile(
     r"^target/linux/generic/"
-    r"(hack-[0-9.]+/960-bbr3-|pending-[0-9.]+/709-netfilter-ctnetlink-)"
+    r"(hack-[0-9.]+/961-bbr3-|pending-[0-9.]+/709-netfilter-ctnetlink-)"
 )
 # The sources of BBRv1, as mainline has it, and of BBRv3, which the
 # BBRv3 set adds.

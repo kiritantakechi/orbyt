@@ -25,6 +25,9 @@ extra_command "abandon" "End what podman runs, as a power cut does: for a data d
 
 start_service() {
 	orbyt_data_mounted || return 0
+	[ ! -f /etc/orbyt-push/push.uc ] ||
+		flock -n /var/run/orbyt-push.lock \
+			ucode -L '/etc/orbyt-push/*.uc' /etc/orbyt-push/push.uc undo || true
 	procd_open_instance serve
 	procd_set_param command /usr/sbin/orbyt-containers serve
 	procd_set_param term_timeout "${TERM_TIMEOUT}"
@@ -43,13 +46,13 @@ service_stopped() {
 
 # abandon: the unmount's command. procd runs its triggers' commands one at a time,
 # so it may run only once the disk is back: it ends what ran from the disk that
-# went whatever is mounted by then, and the mount's restart, which runs after it,
+# went whatever is mounted by then, and the mount's start, which runs after it,
 # starts the Pods from the new mount.
 abandon() {
 	/usr/sbin/orbyt-containers abandon
 }
 
 service_triggers() {
-	procd_add_restart_mount_trigger "${ORBYT_DATA}/containers"
+	procd_add_action_mount_trigger start "${ORBYT_DATA}/containers"
 	procd_add_action_unmount_trigger abandon "${ORBYT_DATA}/containers"
 }

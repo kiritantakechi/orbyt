@@ -59,7 +59,12 @@ class Dial:
             *("pppd", "pty", "pppoe -I eth0", "user", LOGIN[0], "password", LOGIN[1]),
             *("nodetach", "noauth", "noipdefault", "+ipv6", "noccp", "novj"),
         )
-        self.address = until(self._address, timeout=UP_TIMEOUT, what="IPCP")
+        try:
+            self.address = until(self._address, timeout=UP_TIMEOUT, what="IPCP")
+        except BaseException:
+            self.pppd.kill()
+            self.pppd.wait()
+            raise
 
     def _address(self) -> str | None:
         try:
@@ -97,10 +102,12 @@ def dial(dialer: Netns) -> Iterator[Callable[[], Dial]]:
         dials.append(Dial(dialer))
         return dials[-1]
 
-    yield start
-    for session in dials:
-        session.pppd.terminate()
-        session.pppd.wait()
+    try:
+        yield start
+    finally:
+        for session in dials:
+            session.pppd.terminate()
+            session.pppd.wait()
 
 
 def test_dial_gets_a_pool_address_and_a_prefix(
@@ -122,11 +129,16 @@ def test_redial_gets_a_different_address(dial: Callable[[], Dial], isp: ISP) -> 
 
 
 def test_wrong_password_is_refused(dialer: Netns) -> None:
-    pppd = dialer.spawn(
+    with dialer.spawn(
         *("pppd", "pty", "pppoe -I eth0", "user", LOGIN[0], "password", "wrong"),
         *("nodetach", "noauth", "noipdefault", "maxfail", "1"),
-    )
-    assert pppd.wait(timeout=UP_TIMEOUT) != 0
+    ) as pppd:
+        try:
+            assert pppd.wait(timeout=UP_TIMEOUT) != 0
+        finally:
+            if pppd.poll() is None:
+                pppd.kill()
+                pppd.wait()
 
 
 def test_a_session_that_ends_as_they_are_listed_is_none(tmp_path: Path) -> None:

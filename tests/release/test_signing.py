@@ -131,6 +131,25 @@ def test_a_signed_manifest_names_its_release(
     # wrote.
     assert read_manifest(signed).release == release
     assert read_manifest(build_output).release is None
+    manifest = read_manifest(build_output)
+    for index, malformed in enumerate(
+        (
+            {"commit": "not-a-40-hex-commit"},
+            {"commit_date": "2026-12-999"},
+            {"openwrt_head": "1234"},
+            {"patches_sha256": "0" * 63},
+            {"upstream_lock_sha256": "z" * 64},
+            {"kernel_version": "../bad"},
+        )
+    ):
+        broken = linked_copy(build_output, tmp_path / f"bad-{index}")
+        write_json(broken / MANIFEST_FILE, manifest.model_copy(update=malformed))
+        target = tmp_path / f"bad-signed-{index}"
+        with pytest.raises(
+            subprocess.CalledProcessError, match="lacks valid source provenance"
+        ):
+            sign(broken, target, release_keys, board=manifest.board, release=release)
+        assert not target.exists()
 
 
 @spec(CAPABILITY, "Each build signed as a release", "No release named")

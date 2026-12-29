@@ -12,7 +12,7 @@
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
-use boards github runs
+use boards github manifest runs
 
 [ "$#" -eq 1 ] || usage
 release=$1
@@ -33,16 +33,28 @@ differing=$(LC_ALL=C comm -3 "${scratch}/listed" "${scratch}/assets" | tr -d '\t
 
 repository=$(github_repository)
 tag=$(jq -r .tag "${record}")
+jq -e '.tag | type == "string" and test("\\Ar[0-9]{8}-[0-9a-f]{7}-[0-9]+\\z")' "${record}" >/dev/null ||
+	die "release.json names no valid release tag (${tag})"
 prerelease=$(jq -r .prerelease "${record}")
+jq -e '.prerelease | type == "boolean"' "${record}" >/dev/null ||
+	die "release.json sets no boolean prerelease flag (${prerelease})"
 jq -j .notes "${record}" >"${scratch}/notes.md"
 # Every board's manifest names the same commit and release (release-assemble).
 board=$(jq -r '.boards[0]' "${record}")
 manifest="${release}/$(board_field "${board}" .device)-manifest.json"
 commit=$(jq -r .commit "${manifest}")
-channel=$(jq -r .release.channel "${manifest}")
 case "${commit}" in
 	*-dirty) die "the builds are of a commit with changes (${commit}): publish a clean one" ;;
 	*) ;;
+esac
+jq -e '.commit | type == "string" and test("\\A[0-9a-f]{40}\\z")' "${manifest}" >/dev/null ||
+	die "${manifest} names no clean 40-hex commit (${commit})"
+release_check "${manifest}"
+channel=$(jq -r .release.channel "${manifest}")
+sequence=$(jq -r .release.sequence "${manifest}")
+case "${channel}:${prerelease}" in
+	candidate:true | stable:false) ;;
+	*) die "release.json has prerelease=${prerelease} for a ${channel} release" ;;
 esac
 if [ -n "${GITHUB_REF:-}" ]; then
 	branch=${GITHUB_REF#refs/heads/}
@@ -58,9 +70,12 @@ if [ -n "${GITHUB_REF:-}" ]; then
 fi
 
 # gh makes a draft, uploads the assets to it and publishes it last.
-gh api "repos/${repository}/releases" --paginate \
-	--jq ".[] | select(.tag_name == \"${tag}\") | \"\(.draft) \(.id)\"" >"${scratch}/begun" ||
+gh api "repos/${repository}/releases" --paginate >"${scratch}/pages.json" ||
 	die "cannot list the releases of ${repository}"
+jq -s 'add // []' "${scratch}/pages.json" >"${scratch}/releases.json" ||
+	die "cannot list the releases of ${repository}"
+jq -r --arg tag "${tag}" '.[] | select(.tag_name == $tag) | "\(.draft) \(.id)"' \
+	"${scratch}/releases.json" >"${scratch}/begun"
 while read -r draft id; do
 	if [ "${draft}" = false ]; then
 		info "${tag} is published already"
@@ -70,6 +85,19 @@ while read -r draft id; do
 		die "cannot delete the draft of ${tag}"
 	info "deleted the draft an earlier try left of ${tag}"
 done <"${scratch}/begun"
+newer_tag=$(jq -r --arg channel "${channel}" --argjson sequence "${sequence}" '
+	[
+		.[]
+		| select(.draft == false)
+		| select($channel == "candidate" or (.prerelease // false) == false)
+		| .tag_name
+		| select(type == "string")
+		| capture("\\Ar[0-9]{8}-[0-9a-f]{7}-(?<seq>[0-9]+)\\z") as $m
+		| select(($m.seq | tonumber) > $sequence)
+	] | first // empty
+' "${scratch}/releases.json")
+[ -z "${newer_tag}" ] ||
+	die "cannot publish ${tag} (sequence ${sequence}): ${newer_tag} is published already"
 
 set -- "${tag}" --repo "${repository}" --target "${commit}" --title "${tag}" --notes-file "${scratch}/notes.md"
 if [ "${prerelease}" = true ]; then

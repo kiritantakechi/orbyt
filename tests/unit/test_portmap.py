@@ -6,10 +6,20 @@ IGD); the exchanges themselves run against the router
 (orbyt_tests.sandbox.portmap).
 """
 
+import argparse
 import ipaddress
+import json
+import re
+import shutil
 import socket
 import struct
+from typing import TYPE_CHECKING
 
+import pytest
+
+from orbyt_tests.model import process
+from orbyt_tests.model.repository import REPO_DIR
+from orbyt_tests.sandbox import portmap
 from orbyt_tests.sandbox.portmap import (
     GATEWAY,
     PCP_NONCE,
@@ -25,11 +35,20 @@ from orbyt_tests.sandbox.portmap import (
     ssdp_search,
 )
 
+if TYPE_CHECKING:
+    from pathlib import Path
+
 WAN = "192.0.2.81"
 HOST = "10.0.0.20"
 HOST6 = "2001:db8:100::20"
 NONCE = bytes(range(PCP_NONCE))
 SERVICE = "urn:schemas-upnp-org:service:WANIPConnection:1"
+UPNP_PATCH = (
+    REPO_DIR
+    / "patches"
+    / "luci"
+    / "0011-luci-app-upnp-delete-a-mapping-by-its-protocol-and-p.patch"
+)
 # A gateway's description, as far as a control point reads it: the
 # device's first service maps nothing.
 DESCRIPTION = f"""<?xml version="1.0"?>
@@ -141,12 +160,25 @@ def test_a_description_s_mapping_service_is_found() -> None:
 
 
 def test_soap_calls_and_answers() -> None:
-    call = soap_request(
-        SERVICE, "AddPortMapping", {"NewExternalPort": 4001, "NewRemoteHost": "<&>"}
-    ).decode()
+    payload = "<img src=x onerror=1>"
+    args = portmap._igd_arguments(
+        argparse.Namespace(
+            external=40008,
+            protocol="tcp",
+            internal=8007,
+            client=HOST,
+            description=payload,
+            lifetime=3600,
+        )
+    )
+    assert args["NewPortMappingDescription"] == payload
+    call = soap_request(SERVICE, "AddPortMapping", args).decode()
     assert f'<u:AddPortMapping xmlns:u="{SERVICE}">' in call
-    assert "<NewExternalPort>4001</NewExternalPort>" in call
-    assert "<NewRemoteHost>&lt;&amp;&gt;</NewRemoteHost>" in call
+    assert "<NewExternalPort>40008</NewExternalPort>" in call
+    assert (
+        "<NewPortMappingDescription>&lt;img src=x onerror=1&gt;"
+        "</NewPortMappingDescription>"
+    ) in call
     given = (
         "<s:Body><u:GetExternalIPAddressResponse>"
         f"<NewExternalIPAddress>{WAN}</NewExternalIPAddress>"
@@ -163,3 +195,100 @@ def test_soap_calls_and_answers() -> None:
         "</UPnPError></detail></s:Fault>"
     )
     assert soap_answer(500, refused) == {"answered": True, "status": 500, "error": 718}
+
+
+def test_luci_upnp_patch_parses_nft_lines_and_deletes_by_protocol_and_port(
+    tmp_path: Path,
+) -> None:
+    patch = UPNP_PATCH.read_text(encoding="utf-8")
+    # Every view rendering rule.descr preserves '%h' HTML escaping.
+    assert patch.count("'%h'.format(rule.descr)") == 3
+    if shutil.which("ucode") is None:
+        pytest.skip("host ucode is available on Linux alone")
+    (nft_match,) = re.findall(
+        r"^\s*(let m = match\(line, /.+/\);\s*)$", patch, re.MULTILINE
+    )
+    (token_match,) = re.findall(
+        r"^\+\s*(const mapping = match\(req\.args\?\.token, /.+/\);\s*)$",
+        patch,
+        re.MULTILINE,
+    )
+    (sed_call,) = re.findall(
+        r"^\+\s*(system\(\['sed', '-i', '-e',"
+        r" `/\^\$\{mapping\[0\]\}:/d`, leasefile\]\);\s*)$",
+        patch,
+        re.MULTILINE,
+    )
+    script = tmp_path / "probe.uc"
+    script.write_text(
+        "'use strict';\n"
+        "function parse_line(line) {\n"
+        f"\t{nft_match.strip()}\n"
+        "\tif (!m) return null;\n"
+        "\tlet rule = {\n"
+        "\t\tproto: (m[1] == '0x6') ? 'TCP' : 'UDP',\n"
+        "\t\textport: +m[2],\n"
+        "\t\tintaddr: arrtoip(iptoarr(m[4])),\n"
+        "\t\tintport: +m[5],\n"
+        "\t};\n"
+        "\trule.token = `${rule.proto}:${rule.extport}`;\n"
+        "\treturn rule;\n"
+        "}\n"
+        "function delete_token(leasefile, token) {\n"
+        "\tlet req = { args: { token } };\n"
+        f"\t{token_match.strip()}\n"
+        "\tif (!mapping) return 'Bad request';\n"
+        f"\t{sed_call.strip()}\n"
+        "\treturn 'OK';\n"
+        "}\n"
+        "if (ARGV[0] == 'parse')\n"
+        "\tprintf('%J\\n', map(json(ARGV[1]), parse_line));\n"
+        "else\n"
+        "\tprint(delete_token(ARGV[1], ARGV[2]), '\\n');\n",
+        encoding="utf-8",
+    )
+    lines = [
+        (
+            '\t\tiif "pppoe-wan" @nh,72,8 0x6 th dport 40009'
+            " counter packets 5 bytes 300 dnat ip to 10.0.0.20:8007 # handle 11"
+        ),
+        (
+            '\t\tiif "pppoe-wan" @nh,72,8 0x11 th dport 40009'
+            " dnat ip to 10.0.0.20:8007 # handle 12"
+        ),
+    ]
+    parsed = json.loads(process.run("ucode", script, "parse", json.dumps(lines)))
+    assert parsed == [
+        {
+            "proto": "TCP",
+            "extport": 40009,
+            "intaddr": HOST,
+            "intport": 8007,
+            "token": "TCP:40009",
+        },
+        {
+            "proto": "UDP",
+            "extport": 40009,
+            "intaddr": HOST,
+            "intport": 8007,
+            "token": "UDP:40009",
+        },
+    ]
+    leases = tmp_path / "upnp.leases"
+    initial = (
+        f"TCP:4000:{HOST}:8007:9999999999:prefix port\n"
+        f"TCP:40009:{HOST}:8007:9999999999:target tcp\n"
+        f"UDP:40009:{HOST}:8007:9999999999:same port udp\n"
+        f"TCP:40010:{HOST}:8007:9999999999:other tcp\n"
+    )
+    leases.write_text(initial, encoding="utf-8")
+    for invalid in ("1", "TCP:40009;1d", "", "ICMP:40009", "TCP:40009\n1d"):
+        result = process.run("ucode", script, "delete", leases, invalid).strip()
+        assert result == "Bad request", invalid
+    assert leases.read_text(encoding="utf-8") == initial
+    assert process.run("ucode", script, "delete", leases, "TCP:40009").strip() == "OK"
+    assert leases.read_text(encoding="utf-8") == (
+        f"TCP:4000:{HOST}:8007:9999999999:prefix port\n"
+        f"UDP:40009:{HOST}:8007:9999999999:same port udp\n"
+        f"TCP:40010:{HOST}:8007:9999999999:other tcp\n"
+    )

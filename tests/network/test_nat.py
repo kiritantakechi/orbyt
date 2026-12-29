@@ -10,7 +10,7 @@ import re
 import shlex
 import subprocess
 import sys
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 
 import pytest
 
@@ -62,7 +62,7 @@ class Listener:
         command = ("listen", "--port", str(port), "--timeout", str(timeout))
         self.process = subprocess.Popen(
             client.argv(sys.executable, "-m", "orbyt_tests.sandbox.netprobe", *command),
-            stdout=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
         )
         try:
             until(
@@ -71,9 +71,22 @@ class Listener:
                 what="listener",
             )
         except BaseException:
-            self.process.kill()
-            self.process.wait()
+            self.close()
             raise
+
+    def __enter__(self) -> Self:
+        """Enter context managing the child listener process."""
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        """Terminate and reap the listener process if still running."""
+        self.close()
+
+    def close(self) -> None:
+        """Kill and reap the listener child process if still running."""
+        if self.process.poll() is None:
+            self.process.kill()
+        self.process.wait()
 
     def receives(self, send: Callable[[], object]) -> bool:
         """Return whether ``send``'s datagram arrives before timeout.
@@ -81,9 +94,11 @@ class Listener:
         ``send`` transmits once because the emulated datapath drops no
         datagrams.
         """
-        send()
-        self.process.communicate()
-        return self.process.wait() == 0
+        try:
+            send()
+            return self.process.wait() == 0
+        finally:
+            self.close()
 
 
 def _map(online: Online, port: int, target: str = DIRECT_TARGET[0]) -> int:
@@ -239,8 +254,10 @@ def test_spoofed_inbound_is_dropped(online: Online, board: Board) -> None:
     # address...
     isp.run("ip", "route", "replace", LAN_PREFIX, "dev", online.session.interface)
     try:
-        listener = Listener(online.client(), 41002)
-        with _packets_at(online.router, WAN_DEVICE) as packets:
+        with (
+            Listener(online.client(), 41002) as listener,
+            _packets_at(online.router, WAN_DEVICE) as packets,
+        ):
             assert not listener.receives(
                 lambda: isp.probe("send", ipv4, "--port", "41002")
             )
@@ -249,8 +266,10 @@ def test_spoofed_inbound_is_dropped(online: Online, board: Board) -> None:
         isp.run("ip", "route", "del", LAN_PREFIX)
     # ...and as a bare frame on the Ethernet segment under PPPoE,
     # which the WAN port takes.
-    listener = Listener(online.client(), 41003)
-    with _packets_at(online.router, wan) as frames:
+    with (
+        Listener(online.client(), 41003) as listener,
+        _packets_at(online.router, wan) as frames,
+    ):
         assert not listener.receives(
             lambda: isp.probe(
                 "inject",

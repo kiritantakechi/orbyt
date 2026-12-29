@@ -1,6 +1,6 @@
 mask	owner	purpose	source
-0x00000100	orbyt-daemons	proxy bypass (ORBYT_PROXY_BYPASS_MARK, orbyt-proxy.sh): honk sockets (so_mark_from_dae, whole mark) and sing-box sockets (auto_redirect_output_mark, bit test), routed direct on WAN; carried by wg0 and orbyt-proxy as well	doc/en/design/datapath.md (honk v0.1.0-beta.8); sing-tun redirect_nftables_exprs.go (sing-box 1.14.11)
-0x00002027	sing-box	auto_redirect input (0x2023) and reset (0x2025) marks: whole values set on packets routed into the TUN or refused; combined with the bypass bit (mask 0x2123) in conntrack marks for sing-box flows	sing-tun redirect.go, redirect_linux.go (sing-box 1.14.11)
+0x00000100	orbyt-daemons	proxy bypass (ORBYT_PROXY_BYPASS_MARK, orbyt-proxy.sh): honk sockets (so_mark_from_dae, whole mark) and sing-box sockets (auto_redirect_output_mark, bit test), routed direct on WAN; carried by wg0 and orbyt-proxy as well	doc/en/design/datapath.md (honk v0.1.0-beta.8); sing-tun redirect_nftables_exprs.go (sing-box 1.14.12)
+0x00002027	sing-box	auto_redirect input (0x2023) and reset (0x2025) marks: whole values set on packets routed into the TUN or refused; combined with the bypass bit (mask 0x2123) in conntrack marks for sing-box flows	sing-tun redirect.go, redirect_linux.go (sing-box 1.14.12)
 0x00ff0000	tailscale	0x40000 subnet route (masquerade), 0x80000 bypass; saved whole in conntrack marks on outbound connections for reply matching	tsconst/linuxfw.go:31-42, util/linuxfw/nftables_runner.go (1.106.5)
 0x08000000	honk	tproxy: dae0peer to honk routing in daens	doc/en/design/datapath.md (v0.1.0-beta.8)
 0x20000000	einat	inbound packets reverse-translated to internal hosts	feed/net/einat/patches/100-mark-inbound-packets-translated-back.patch

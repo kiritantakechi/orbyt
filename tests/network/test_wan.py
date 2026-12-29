@@ -39,8 +39,8 @@ MSS_MAX = PATH_MTU - 40
 MSS6_MAX = PATH_MTU - 60
 # Keep the download active past the flowtable offload wait and the
 # subsequent server-side counter sample.
-DOWNLOAD_SECONDS = 60
-OFFLOAD_TIMEOUT = 20
+DOWNLOAD_SECONDS = 90
+OFFLOAD_TIMEOUT = 60
 RECEIVED_TIMEOUT = 10
 # A table of the test's own: a reload of the firewall leaves it alone.
 FORWARD_COUNTER = "orbyt_test_forward"

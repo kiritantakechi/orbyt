@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=orbyt-containers
 PKG_VERSION:=1
-PKG_RELEASE:=10
+PKG_RELEASE:=11
 
 PKG_MAINTAINER:=Takechi Kiritan <kiritantakechi@gmail.com>
 PKG_LICENSE:=GPL-2.0-only
@@ -13,7 +13,7 @@ define Package/orbyt-containers
   SECTION:=utils
   CATEGORY:=Utilities
   TITLE:=Pods declared on the data disk, started once it is mounted
-  DEPENDS:=+flock +orbyt-data +orbyt-run +podman
+  DEPENDS:=+flock +orbyt-data +orbyt-run +podman +ucode +ucode-mod-fs
   PKGARCH:=all
 endef
 

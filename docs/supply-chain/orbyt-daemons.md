@@ -51,7 +51,7 @@ Crate ownership comes from crates.io, and audit status comes from `cargo-vet` 0.
 
 ## Known advisories
 
-- **RustSec:** `cargo-audit` 0.22.2 against `rustsec/advisory-db` (`bc59f0e1`, 2026-12-24) reports zero advisories (including unmaintained, unsound, and yanked entries). `cargo-deny` 0.21.0 passes `advisories`, `licenses`, `bans`, and `sources` under the configuration in [Re-check on upgrade](#re-check-on-upgrade).
+- **RustSec:** `cargo-audit` 0.22.2 against `rustsec/advisory-db` (`48840953`, 2026-12-28) reports zero advisories (including unmaintained, unsound, and yanked entries). `cargo-deny` 0.21.0 passes `advisories`, `licenses`, `bans`, and `sources` under the configuration in [Re-check on upgrade](#re-check-on-upgrade).
 - **Previously disclosed advisories fixed in our pinned versions** along untrusted input paths: `quick-xml` `RUSTSEC-2026-0194` and `RUSTSEC-2026-0195` (quadratic duplicate-attribute scan and unbounded `NsReader` namespace declarations, fixed in 0.41.0; `orbyt-discovery` bounds UDP datagrams to 9,000 bytes and HTTP metadata requests to 64 KiB); `rustls` `RUSTSEC-2026-0285` and `RUSTSEC-2026-0346`..`0349` (fixed in 0.23.46) and `rustls-webpki` `RUSTSEC-2026-0098`, `0099`, and `0382` (fixed in 0.103.16); `serde_json` `RUSTSEC-2026-0650` (deep-nesting stack overflow, fixed in 1.0.157); and `ring` `RUSTSEC-2025-0009` (fixed in 0.17.12).
 - **npm:** the npm advisory database reports zero advisories for `@xterm/xterm` 6.0.0 and `@xterm/addon-fit` 0.11.0.
 - **OSV:** not queried separately (`api.osv.dev` was outside the offline review environment).

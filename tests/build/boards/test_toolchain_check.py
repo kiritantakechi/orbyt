@@ -1,5 +1,6 @@
 """build/boards: the tree's check of its toolchain's inputs."""
 
+import contextlib
 import os
 import re
 import shutil
@@ -245,20 +246,29 @@ def test_parallel_makes_check_the_toolchain(tmp_path: Path) -> None:
     _check_toolchain(tree)
     for _ in range(ROUNDS):
         compiler, record = _recorded_toolchain(tree, INPUTS)
-        makes = []
-        for _ in range(MAKES):
-            makes.append(
-                subprocess.Popen(
-                    _check_make(tree),
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.PIPE,
-                    encoding="utf-8",
-                )
-            )
-            time.sleep(0.001)
-        for make in makes:
-            _, errors = make.communicate()
-            assert make.returncode == 0, errors
+        with contextlib.ExitStack() as stack:
+            makes: list[subprocess.Popen[str]] = []
+            try:
+                for _ in range(MAKES):
+                    makes.append(
+                        stack.enter_context(
+                            subprocess.Popen(
+                                _check_make(tree),
+                                stdout=subprocess.DEVNULL,
+                                stderr=subprocess.PIPE,
+                                encoding="utf-8",
+                            )
+                        )
+                    )
+                    time.sleep(0.001)
+                for make in makes:
+                    _, errors = make.communicate()
+                    assert make.returncode == 0, errors
+            finally:
+                for make in makes:
+                    if make.poll() is None:
+                        make.kill()
+                        make.wait()
         assert compiler.exists()
         assert record.read_text(encoding="utf-8") == INPUTS
     # A toolchain recorded from other inputs is still deleted, and

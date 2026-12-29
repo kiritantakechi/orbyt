@@ -13,7 +13,7 @@ compio.workspace = true
 futures-util.workspace = true
 lexopt.workspace = true
 log.workspace = true
-rustix = { workspace = true, features = ["process", "rand"] }
+rustix = { workspace = true, features = ["fs", "process", "rand"] }
 thiserror.workspace = true
 
 [lints]

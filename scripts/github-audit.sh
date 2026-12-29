@@ -69,7 +69,7 @@ for rule in ${FORBIDDEN}; do
 done
 
 # The release tags: an active tag ruleset that names them, excludes nothing,
-# and forbids both moving (update) and deleting them.
+# allows no bypass, and forbids both moving (update) and deleting them.
 rulesets=$(setting rulesets --jq '.[]? | select(.target == "tag" and .enforcement == "active") | .id')
 protected=
 for id in ${rulesets}; do
@@ -78,6 +78,7 @@ for id in ${rulesets}; do
 	protected=$(printf '%s\n' "${ruleset}" | jq -r --arg tags "${RELEASE_TAGS}" '
 		select((.conditions.ref_name.include // [] | any(. == $tags or . == "~ALL"))
 			and (.conditions.ref_name.exclude // [] | length == 0)
+			and ((.bypass_actors // []) | length == 0)
 			and ([.rules[]?.type] as $types | all("deletion", "update"; IN($types[]))))
 		| .name')
 	[ -z "${protected}" ] || break

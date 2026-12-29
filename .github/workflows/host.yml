@@ -187,8 +187,16 @@ jobs:
       # The compiler cache alone: a board's jobs save the downloads, which here
       # lack the target's sources.
       - name: Save compiler cache
-        if: always() && steps.caches.outcome == 'success'
+        if: always() && steps.caches.outcome == 'success' && inputs.profile == 'ci'
         uses: ./.github/actions/build-caches
         with:
           stage: host
           save: true
+
+      - name: Build logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: host-logs
+          path: ${{ env.ORBYT_WORKDIR }}/openwrt/logs
+          if-no-files-found: ignore

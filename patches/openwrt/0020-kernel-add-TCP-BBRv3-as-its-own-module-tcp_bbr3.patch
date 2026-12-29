@@ -58,19 +58,19 @@ Upstream-Status: Backport [google/bbr bbr-v3-2026-09-16-01 674859761ded, ported 
  ...cp_bbr3-add-BBRv3-congestion-control.patch | 2563 +++++++++++++++++
  16 files changed, 3446 insertions(+)
  create mode 100644 package/kernel/linux/files/sysctl-tcp-bbr3.conf
- create mode 100644 target/linux/generic/hack-6.18/960-bbr3-01-net-tcp_bbr-broaden-app-limited-rate-sample-detectio.patch
- create mode 100644 target/linux/generic/hack-6.18/960-bbr3-02-net-tcp_bbr-v2-shrink-delivered_mstamp-first_tx_msta.patch
- create mode 100644 target/linux/generic/hack-6.18/960-bbr3-03-net-tcp_bbr-v2-snapshot-packets-in-flight-at-transmi.patch
- create mode 100644 target/linux/generic/hack-6.18/960-bbr3-04-net-tcp_bbr-v2-count-packets-lost-over-TCP-rate-samp.patch
- create mode 100644 target/linux/generic/hack-6.18/960-bbr3-05-net-tcp_bbr-v2-export-FLAG_ECE-in-rate_sample.is_ece.patch
- create mode 100644 target/linux/generic/hack-6.18/960-bbr3-06-net-tcp_bbr-v2-introduce-ca_ops-skb_marked_lost-CC-m.patch
- create mode 100644 target/linux/generic/hack-6.18/960-bbr3-07-net-tcp_bbr-v2-adjust-skb-tx.in_flight-upon-merge-in.patch
- create mode 100644 target/linux/generic/hack-6.18/960-bbr3-08-net-tcp_bbr-v2-adjust-skb-tx.in_flight-upon-split-in.patch
- create mode 100644 target/linux/generic/hack-6.18/960-bbr3-09-net-tcp-add-fast_ack_mode-1-skip-rwin-check-in-tcp_f.patch
- create mode 100644 target/linux/generic/hack-6.18/960-bbr3-10-net-tcp_bbr-v2-record-app-limited-status-of-TLP-repa.patch
- create mode 100644 target/linux/generic/hack-6.18/960-bbr3-11-net-tcp_bbr-v2-inform-CC-module-of-losses-repaired-b.patch
- create mode 100644 target/linux/generic/hack-6.18/960-bbr3-12-net-tcp_bbr-v2-introduce-is_acking_tlp_retrans_seq-i.patch
- create mode 100644 target/linux/generic/hack-6.18/960-bbr3-13-tcp_bbr3-add-BBRv3-congestion-control.patch
+ create mode 100644 target/linux/generic/hack-6.18/961-bbr3-01-net-tcp_bbr-broaden-app-limited-rate-sample-detectio.patch
+ create mode 100644 target/linux/generic/hack-6.18/961-bbr3-02-net-tcp_bbr-v2-shrink-delivered_mstamp-first_tx_msta.patch
+ create mode 100644 target/linux/generic/hack-6.18/961-bbr3-03-net-tcp_bbr-v2-snapshot-packets-in-flight-at-transmi.patch
+ create mode 100644 target/linux/generic/hack-6.18/961-bbr3-04-net-tcp_bbr-v2-count-packets-lost-over-TCP-rate-samp.patch
+ create mode 100644 target/linux/generic/hack-6.18/961-bbr3-05-net-tcp_bbr-v2-export-FLAG_ECE-in-rate_sample.is_ece.patch
+ create mode 100644 target/linux/generic/hack-6.18/961-bbr3-06-net-tcp_bbr-v2-introduce-ca_ops-skb_marked_lost-CC-m.patch
+ create mode 100644 target/linux/generic/hack-6.18/961-bbr3-07-net-tcp_bbr-v2-adjust-skb-tx.in_flight-upon-merge-in.patch
+ create mode 100644 target/linux/generic/hack-6.18/961-bbr3-08-net-tcp_bbr-v2-adjust-skb-tx.in_flight-upon-split-in.patch
+ create mode 100644 target/linux/generic/hack-6.18/961-bbr3-09-net-tcp-add-fast_ack_mode-1-skip-rwin-check-in-tcp_f.patch
+ create mode 100644 target/linux/generic/hack-6.18/961-bbr3-10-net-tcp_bbr-v2-record-app-limited-status-of-TLP-repa.patch
+ create mode 100644 target/linux/generic/hack-6.18/961-bbr3-11-net-tcp_bbr-v2-inform-CC-module-of-losses-repaired-b.patch
+ create mode 100644 target/linux/generic/hack-6.18/961-bbr3-12-net-tcp_bbr-v2-introduce-is_acking_tlp_retrans_seq-i.patch
+ create mode 100644 target/linux/generic/hack-6.18/961-bbr3-13-tcp_bbr3-add-BBRv3-congestion-control.patch
 
 diff --git a/package/kernel/linux/files/sysctl-tcp-bbr3.conf b/package/kernel/linux/files/sysctl-tcp-bbr3.conf
 new file mode 100644
@@ -119,7 +119,7 @@ index 77652ef..e4cb81f 100644
    SUBMENU:=$(NETWORK_SUPPORT_MENU)
    TITLE:=In-kernel TLS Support with HW Offload
 diff --git a/target/linux/generic/config-6.18 b/target/linux/generic/config-6.18
-index c9916e5..87a5acf 100644
+index 2293a0e..553b69f 100644
 --- a/target/linux/generic/config-6.18
 +++ b/target/linux/generic/config-6.18
 @@ -7202,6 +7202,7 @@ CONFIG_SYSVIPC_SYSCTL=y
@@ -130,11 +130,11 @@ index c9916e5..87a5acf 100644
  # CONFIG_TCP_CONG_BIC is not set
  # CONFIG_TCP_CONG_CDG is not set
  CONFIG_TCP_CONG_CUBIC=y
-diff --git a/target/linux/generic/hack-6.18/960-bbr3-01-net-tcp_bbr-broaden-app-limited-rate-sample-detectio.patch b/target/linux/generic/hack-6.18/960-bbr3-01-net-tcp_bbr-broaden-app-limited-rate-sample-detectio.patch
+diff --git a/target/linux/generic/hack-6.18/961-bbr3-01-net-tcp_bbr-broaden-app-limited-rate-sample-detectio.patch b/target/linux/generic/hack-6.18/961-bbr3-01-net-tcp_bbr-broaden-app-limited-rate-sample-detectio.patch
 new file mode 100644
 index 0000000..6f8b454
 --- /dev/null
-+++ b/target/linux/generic/hack-6.18/960-bbr3-01-net-tcp_bbr-broaden-app-limited-rate-sample-detectio.patch
++++ b/target/linux/generic/hack-6.18/961-bbr3-01-net-tcp_bbr-broaden-app-limited-rate-sample-detectio.patch
 @@ -0,0 +1,56 @@
 +From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 +From: Neal Cardwell <ncardwell@google.com>
@@ -192,11 +192,11 @@ index 0000000..6f8b454
 + 	tcp_mstamp_refresh(tcp_sk(sk));
 + 	event = icsk->icsk_pending;
 + 
-diff --git a/target/linux/generic/hack-6.18/960-bbr3-02-net-tcp_bbr-v2-shrink-delivered_mstamp-first_tx_msta.patch b/target/linux/generic/hack-6.18/960-bbr3-02-net-tcp_bbr-v2-shrink-delivered_mstamp-first_tx_msta.patch
+diff --git a/target/linux/generic/hack-6.18/961-bbr3-02-net-tcp_bbr-v2-shrink-delivered_mstamp-first_tx_msta.patch b/target/linux/generic/hack-6.18/961-bbr3-02-net-tcp_bbr-v2-shrink-delivered_mstamp-first_tx_msta.patch
 new file mode 100644
 index 0000000..3d30afa
 --- /dev/null
-+++ b/target/linux/generic/hack-6.18/960-bbr3-02-net-tcp_bbr-v2-shrink-delivered_mstamp-first_tx_msta.patch
++++ b/target/linux/generic/hack-6.18/961-bbr3-02-net-tcp_bbr-v2-shrink-delivered_mstamp-first_tx_msta.patch
 @@ -0,0 +1,81 @@
 +From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 +From: Neal Cardwell <ncardwell@google.com>
@@ -279,11 +279,11 @@ index 0000000..3d30afa
 + 				    rs->prior_mstamp); /* ack phase */
 + 	rs->interval_us = max(snd_us, ack_us);
 + 
-diff --git a/target/linux/generic/hack-6.18/960-bbr3-03-net-tcp_bbr-v2-snapshot-packets-in-flight-at-transmi.patch b/target/linux/generic/hack-6.18/960-bbr3-03-net-tcp_bbr-v2-snapshot-packets-in-flight-at-transmi.patch
+diff --git a/target/linux/generic/hack-6.18/961-bbr3-03-net-tcp_bbr-v2-snapshot-packets-in-flight-at-transmi.patch b/target/linux/generic/hack-6.18/961-bbr3-03-net-tcp_bbr-v2-snapshot-packets-in-flight-at-transmi.patch
 new file mode 100644
 index 0000000..0efee4f
 --- /dev/null
-+++ b/target/linux/generic/hack-6.18/960-bbr3-03-net-tcp_bbr-v2-snapshot-packets-in-flight-at-transmi.patch
++++ b/target/linux/generic/hack-6.18/961-bbr3-03-net-tcp_bbr-v2-snapshot-packets-in-flight-at-transmi.patch
 @@ -0,0 +1,118 @@
 +From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 +From: Neal Cardwell <ncardwell@google.com>
@@ -403,11 +403,11 @@ index 0000000..0efee4f
 + 		rs->last_end_seq     = scb->end_seq;
 + 
 + 		/* Record send time of most recently ACKed packet: */
-diff --git a/target/linux/generic/hack-6.18/960-bbr3-04-net-tcp_bbr-v2-count-packets-lost-over-TCP-rate-samp.patch b/target/linux/generic/hack-6.18/960-bbr3-04-net-tcp_bbr-v2-count-packets-lost-over-TCP-rate-samp.patch
+diff --git a/target/linux/generic/hack-6.18/961-bbr3-04-net-tcp_bbr-v2-count-packets-lost-over-TCP-rate-samp.patch b/target/linux/generic/hack-6.18/961-bbr3-04-net-tcp_bbr-v2-count-packets-lost-over-TCP-rate-samp.patch
 new file mode 100644
 index 0000000..84bfcc6
 --- /dev/null
-+++ b/target/linux/generic/hack-6.18/960-bbr3-04-net-tcp_bbr-v2-count-packets-lost-over-TCP-rate-samp.patch
++++ b/target/linux/generic/hack-6.18/961-bbr3-04-net-tcp_bbr-v2-count-packets-lost-over-TCP-rate-samp.patch
 @@ -0,0 +1,76 @@
 +From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 +From: Neal Cardwell <ncardwell@google.com>
@@ -485,11 +485,11 @@ index 0000000..84bfcc6
 + 
 + 	rs->delivered_ce = tp->delivered_ce - rs->prior_delivered_ce;
 + 	/* delivered_ce occupies less than 32 bits in the skb control block */
-diff --git a/target/linux/generic/hack-6.18/960-bbr3-05-net-tcp_bbr-v2-export-FLAG_ECE-in-rate_sample.is_ece.patch b/target/linux/generic/hack-6.18/960-bbr3-05-net-tcp_bbr-v2-export-FLAG_ECE-in-rate_sample.is_ece.patch
+diff --git a/target/linux/generic/hack-6.18/961-bbr3-05-net-tcp_bbr-v2-export-FLAG_ECE-in-rate_sample.is_ece.patch b/target/linux/generic/hack-6.18/961-bbr3-05-net-tcp_bbr-v2-export-FLAG_ECE-in-rate_sample.is_ece.patch
 new file mode 100644
 index 0000000..b076e0a
 --- /dev/null
-+++ b/target/linux/generic/hack-6.18/960-bbr3-05-net-tcp_bbr-v2-export-FLAG_ECE-in-rate_sample.is_ece.patch
++++ b/target/linux/generic/hack-6.18/961-bbr3-05-net-tcp_bbr-v2-export-FLAG_ECE-in-rate_sample.is_ece.patch
 @@ -0,0 +1,41 @@
 +From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 +From: Neal Cardwell <ncardwell@google.com>
@@ -532,11 +532,11 @@ index 0000000..b076e0a
 + 	tcp_rate_gen(sk, delivered, lost, is_sack_reneg, sack_state.rate);
 + 	tcp_cong_control(sk, ack, delivered, flag, sack_state.rate);
 + 	tcp_xmit_recovery(sk, rexmit);
-diff --git a/target/linux/generic/hack-6.18/960-bbr3-06-net-tcp_bbr-v2-introduce-ca_ops-skb_marked_lost-CC-m.patch b/target/linux/generic/hack-6.18/960-bbr3-06-net-tcp_bbr-v2-introduce-ca_ops-skb_marked_lost-CC-m.patch
+diff --git a/target/linux/generic/hack-6.18/961-bbr3-06-net-tcp_bbr-v2-introduce-ca_ops-skb_marked_lost-CC-m.patch b/target/linux/generic/hack-6.18/961-bbr3-06-net-tcp_bbr-v2-introduce-ca_ops-skb_marked_lost-CC-m.patch
 new file mode 100644
 index 0000000..52b3f04
 --- /dev/null
-+++ b/target/linux/generic/hack-6.18/960-bbr3-06-net-tcp_bbr-v2-introduce-ca_ops-skb_marked_lost-CC-m.patch
++++ b/target/linux/generic/hack-6.18/961-bbr3-06-net-tcp_bbr-v2-introduce-ca_ops-skb_marked_lost-CC-m.patch
 @@ -0,0 +1,63 @@
 +From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 +From: Neal Cardwell <ncardwell@google.com>
@@ -601,11 +601,11 @@ index 0000000..52b3f04
 + }
 + 
 + void tcp_mark_skb_lost(struct sock *sk, struct sk_buff *skb)
-diff --git a/target/linux/generic/hack-6.18/960-bbr3-07-net-tcp_bbr-v2-adjust-skb-tx.in_flight-upon-merge-in.patch b/target/linux/generic/hack-6.18/960-bbr3-07-net-tcp_bbr-v2-adjust-skb-tx.in_flight-upon-merge-in.patch
+diff --git a/target/linux/generic/hack-6.18/961-bbr3-07-net-tcp_bbr-v2-adjust-skb-tx.in_flight-upon-merge-in.patch b/target/linux/generic/hack-6.18/961-bbr3-07-net-tcp_bbr-v2-adjust-skb-tx.in_flight-upon-merge-in.patch
 new file mode 100644
 index 0000000..f157915
 --- /dev/null
-+++ b/target/linux/generic/hack-6.18/960-bbr3-07-net-tcp_bbr-v2-adjust-skb-tx.in_flight-upon-merge-in.patch
++++ b/target/linux/generic/hack-6.18/961-bbr3-07-net-tcp_bbr-v2-adjust-skb-tx.in_flight-upon-merge-in.patch
 @@ -0,0 +1,60 @@
 +From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 +From: Neal Cardwell <ncardwell@google.com>
@@ -667,11 +667,11 @@ index 0000000..f157915
 + 	/* When we're adding to gso_segs == 1, gso_size will be zero,
 + 	 * in theory this shouldn't be necessary but as long as DSACK
 + 	 * code can come after this skb later on it's better to keep
-diff --git a/target/linux/generic/hack-6.18/960-bbr3-08-net-tcp_bbr-v2-adjust-skb-tx.in_flight-upon-split-in.patch b/target/linux/generic/hack-6.18/960-bbr3-08-net-tcp_bbr-v2-adjust-skb-tx.in_flight-upon-split-in.patch
+diff --git a/target/linux/generic/hack-6.18/961-bbr3-08-net-tcp_bbr-v2-adjust-skb-tx.in_flight-upon-split-in.patch b/target/linux/generic/hack-6.18/961-bbr3-08-net-tcp_bbr-v2-adjust-skb-tx.in_flight-upon-split-in.patch
 new file mode 100644
 index 0000000..e5f350d
 --- /dev/null
-+++ b/target/linux/generic/hack-6.18/960-bbr3-08-net-tcp_bbr-v2-adjust-skb-tx.in_flight-upon-split-in.patch
++++ b/target/linux/generic/hack-6.18/961-bbr3-08-net-tcp_bbr-v2-adjust-skb-tx.in_flight-upon-split-in.patch
 @@ -0,0 +1,100 @@
 +From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 +From: Neal Cardwell <ncardwell@google.com>
@@ -773,11 +773,11 @@ index 0000000..e5f350d
 + 	}
 + 
 + 	/* Link BUFF into the send queue. */
-diff --git a/target/linux/generic/hack-6.18/960-bbr3-09-net-tcp-add-fast_ack_mode-1-skip-rwin-check-in-tcp_f.patch b/target/linux/generic/hack-6.18/960-bbr3-09-net-tcp-add-fast_ack_mode-1-skip-rwin-check-in-tcp_f.patch
+diff --git a/target/linux/generic/hack-6.18/961-bbr3-09-net-tcp-add-fast_ack_mode-1-skip-rwin-check-in-tcp_f.patch b/target/linux/generic/hack-6.18/961-bbr3-09-net-tcp-add-fast_ack_mode-1-skip-rwin-check-in-tcp_f.patch
 new file mode 100644
 index 0000000..637357d
 --- /dev/null
-+++ b/target/linux/generic/hack-6.18/960-bbr3-09-net-tcp-add-fast_ack_mode-1-skip-rwin-check-in-tcp_f.patch
++++ b/target/linux/generic/hack-6.18/961-bbr3-09-net-tcp-add-fast_ack_mode-1-skip-rwin-check-in-tcp_f.patch
 @@ -0,0 +1,83 @@
 +From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 +From: Neal Cardwell <ncardwell@google.com>
@@ -862,11 +862,11 @@ index 0000000..637357d
 + 	    /* We ACK each frame or... */
 + 	    tcp_in_quickack_mode(sk) ||
 + 	    /* Protocol state mandates a one-time immediate ACK */
-diff --git a/target/linux/generic/hack-6.18/960-bbr3-10-net-tcp_bbr-v2-record-app-limited-status-of-TLP-repa.patch b/target/linux/generic/hack-6.18/960-bbr3-10-net-tcp_bbr-v2-record-app-limited-status-of-TLP-repa.patch
+diff --git a/target/linux/generic/hack-6.18/961-bbr3-10-net-tcp_bbr-v2-record-app-limited-status-of-TLP-repa.patch b/target/linux/generic/hack-6.18/961-bbr3-10-net-tcp_bbr-v2-record-app-limited-status-of-TLP-repa.patch
 new file mode 100644
 index 0000000..9e848f4
 --- /dev/null
-+++ b/target/linux/generic/hack-6.18/960-bbr3-10-net-tcp_bbr-v2-record-app-limited-status-of-TLP-repa.patch
++++ b/target/linux/generic/hack-6.18/961-bbr3-10-net-tcp_bbr-v2-record-app-limited-status-of-TLP-repa.patch
 @@ -0,0 +1,48 @@
 +From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 +From: Jianfeng Wang <jfwang@google.com>
@@ -916,11 +916,11 @@ index 0000000..9e848f4
 + 	if (__tcp_retransmit_skb(sk, skb, 1))
 + 		goto rearm_timer;
 + 
-diff --git a/target/linux/generic/hack-6.18/960-bbr3-11-net-tcp_bbr-v2-inform-CC-module-of-losses-repaired-b.patch b/target/linux/generic/hack-6.18/960-bbr3-11-net-tcp_bbr-v2-inform-CC-module-of-losses-repaired-b.patch
+diff --git a/target/linux/generic/hack-6.18/961-bbr3-11-net-tcp_bbr-v2-inform-CC-module-of-losses-repaired-b.patch b/target/linux/generic/hack-6.18/961-bbr3-11-net-tcp_bbr-v2-inform-CC-module-of-losses-repaired-b.patch
 new file mode 100644
 index 0000000..bb5140c
 --- /dev/null
-+++ b/target/linux/generic/hack-6.18/960-bbr3-11-net-tcp_bbr-v2-inform-CC-module-of-losses-repaired-b.patch
++++ b/target/linux/generic/hack-6.18/961-bbr3-11-net-tcp_bbr-v2-inform-CC-module-of-losses-repaired-b.patch
 @@ -0,0 +1,48 @@
 +From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 +From: Jianfeng Wang <jfwang@google.com>
@@ -970,11 +970,11 @@ index 0000000..bb5140c
 + 		tcp_init_cwnd_reduction(sk);
 + 		tcp_set_ca_state(sk, TCP_CA_CWR);
 + 		tcp_end_cwnd_reduction(sk);
-diff --git a/target/linux/generic/hack-6.18/960-bbr3-12-net-tcp_bbr-v2-introduce-is_acking_tlp_retrans_seq-i.patch b/target/linux/generic/hack-6.18/960-bbr3-12-net-tcp_bbr-v2-introduce-is_acking_tlp_retrans_seq-i.patch
+diff --git a/target/linux/generic/hack-6.18/961-bbr3-12-net-tcp_bbr-v2-introduce-is_acking_tlp_retrans_seq-i.patch b/target/linux/generic/hack-6.18/961-bbr3-12-net-tcp_bbr-v2-introduce-is_acking_tlp_retrans_seq-i.patch
 new file mode 100644
 index 0000000..49f04ba
 --- /dev/null
-+++ b/target/linux/generic/hack-6.18/960-bbr3-12-net-tcp_bbr-v2-introduce-is_acking_tlp_retrans_seq-i.patch
++++ b/target/linux/generic/hack-6.18/961-bbr3-12-net-tcp_bbr-v2-introduce-is_acking_tlp_retrans_seq-i.patch
 @@ -0,0 +1,79 @@
 +From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 +From: Neal Cardwell <ncardwell@google.com>
@@ -1055,11 +1055,11 @@ index 0000000..49f04ba
 + 	return 1;
 + 
 + old_ack:
-diff --git a/target/linux/generic/hack-6.18/960-bbr3-13-tcp_bbr3-add-BBRv3-congestion-control.patch b/target/linux/generic/hack-6.18/960-bbr3-13-tcp_bbr3-add-BBRv3-congestion-control.patch
+diff --git a/target/linux/generic/hack-6.18/961-bbr3-13-tcp_bbr3-add-BBRv3-congestion-control.patch b/target/linux/generic/hack-6.18/961-bbr3-13-tcp_bbr3-add-BBRv3-congestion-control.patch
 new file mode 100644
 index 0000000..cb5cfaf
 --- /dev/null
-+++ b/target/linux/generic/hack-6.18/960-bbr3-13-tcp_bbr3-add-BBRv3-congestion-control.patch
++++ b/target/linux/generic/hack-6.18/961-bbr3-13-tcp_bbr3-add-BBRv3-congestion-control.patch
 @@ -0,0 +1,2563 @@
 +From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 +From: Neal Cardwell <ncardwell@google.com>

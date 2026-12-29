@@ -82,7 +82,7 @@ Following a PPPoE redial, WAN netdev recreation, or public WAN IPv4 address chan
 `einat` SHALL register a component health check that passes immediately whenever `einat` is administratively disabled. When enabled at boot, the check SHALL verify that the `einat` daemon is running and—once the configured WAN interface is up with an address—that `einat` is attached and masquerade bypass is active; an absent or still-connecting WAN interface (such as mid-dial PPPoE) MUST NOT fail the check.
 
 #### Scenario: PPPoE not yet connected
-- **WHEN** `orbyt-health` runs while `einat` is up but `pppoe-wan` has not yet appeared
+- **WHEN** `orbyt-healthcheck` runs while `einat` is up but `pppoe-wan` has not yet appeared
 - **THEN** the `einat` health check passes
 
 #### Scenario: einat turned off

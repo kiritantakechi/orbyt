@@ -43,7 +43,7 @@ const PROCESS = `${PUSH}/process`;
 const LOG = `${PUSH}/log`;
 const STATE = `${PUSH}/state`;
 const SEEN = `${PUSH}/seen`;
-const KEPT = [ 'push.uc', 'push', 'name', 'log', 'state' ];
+const KEPT = [ 'push.uc', 'push', 'name', 'log', 'state', 'seen', 'seen.new' ];
 
 // How a push stands: while it has changed nothing, and while it does. How it ended:
 // with nothing changed, with something put back, or with every service pushed.

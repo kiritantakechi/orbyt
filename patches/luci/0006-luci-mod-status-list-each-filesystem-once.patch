@@ -23,7 +23,7 @@ Upstream-Status: Pending
  3 files changed, 17 insertions(+), 2 deletions(-)
 
 diff --git a/modules/luci-base/root/usr/share/rpcd/ucode/luci b/modules/luci-base/root/usr/share/rpcd/ucode/luci
-index 98457c3..622d1fd 100644
+index 8164de9..5c4676a 100644
 --- a/modules/luci-base/root/usr/share/rpcd/ucode/luci
 +++ b/modules/luci-base/root/usr/share/rpcd/ucode/luci
 @@ -555,6 +555,7 @@ const methods = {

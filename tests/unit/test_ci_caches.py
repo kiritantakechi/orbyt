@@ -52,6 +52,7 @@ def _caches_of_two_runs(repository: Repository, ref: str) -> None:
     for run in ("1", "2"):
         repository.cache(ref, f"toolchain-{run}")
         repository.cache(ref, f"dl-{run}")
+        repository.cache(ref, f"uv-{run}")
         for stage in ("host", "r4s"):
             repository.cache(ref, f"compiler-cache-{stage}-settings-{run}")
 
@@ -70,8 +71,21 @@ def test_a_run_prunes_what_it_superseded(tmp_path: Path) -> None:
         "compiler-cache-r4s-settings-2",
         "dl-2",
         "toolchain-2",
+        "uv-2",
     ]
     assert len([ref for ref, _ in left if ref == MAIN]) == len(repository.caches) // 2
+
+
+def test_superseded_uv_caches_are_pruned(tmp_path: Path) -> None:
+    repository = Repository(branches=["main", "feature"], compare={"feature": "ahead"})
+    for lock in ("old", "mid", "current"):
+        repository.cache("refs/heads/feature", f"uv-Linux-{lock}")
+    repository.cache("refs/heads/feature", "toolchain-1")
+    result, left = run_script(
+        tmp_path, repository, "cache-prune.sh", "toolchain-1", ref="refs/heads/feature"
+    )
+    assert result.returncode == 0, result.stderr
+    assert sorted(key for _, key in left) == ["toolchain-1", "uv-Linux-current"]
 
 
 def test_a_branch_leaves_other_branches_caches(tmp_path: Path) -> None:

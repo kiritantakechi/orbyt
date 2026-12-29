@@ -3,11 +3,12 @@
 # Usage: scripts/cache-prune.sh <toolchain key>   (GH_REPO, GITHUB_REF and GITHUB_SHA set)
 # Only a run current for its branch prunes: if newer commits modified files read
 # by build.yml, pruning is left to the newer run. For the run's own ref, retains
-# the active toolchain key plus the newest download cache, emulator cache, and
-# per-stage compiler cache (derived by stripping the trailing settings hash and
-# run ID so hyphenated board IDs stay intact). On the default branch, also
-# removes caches belonging to deleted branches, closed pull requests, and merged
-# branches (including squash or rebase merges matched via closed PR head SHAs).
+# the active toolchain key plus the newest download cache, emulator cache, uv
+# cache, and per-stage compiler cache (derived by stripping the trailing
+# settings hash and run ID so hyphenated board IDs stay intact). On the default
+# branch, also removes caches belonging to deleted branches, closed pull
+# requests, and merged branches (including squash or rebase merges matched via
+# closed PR head SHAs).
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
@@ -43,6 +44,7 @@ superseded=$(
 			$2 ~ /^toolchain-/ { if ($2 != toolchain) print $1; next }
 			$2 ~ /^dl-/ { if (kept["dl"]++) print $1; next }
 			$2 ~ /^emulator-/ { if (kept["emulator"]++) print $1; next }
+			$2 ~ /^uv-/ { if (kept["uv"]++) print $1; next }
 			$2 ~ /^compiler-cache-/ { stage = $2; sub(/-[^-]*-[^-]*$/, "", stage); if (kept[stage]++) print $1 }
 		'
 )

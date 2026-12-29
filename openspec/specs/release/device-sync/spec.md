@@ -13,11 +13,11 @@ Define how the router synchronizes signed release artifacts over its own (option
 - **THEN** release synchronization completes cleanly through the proxy
 
 ### Requirement: A release current only when complete and verified
-A downloaded release SHALL become the active local release strictly after every file listed in its `usign`-verified build manifest—which MUST include the upgrade image and `apk` package indexes—is fully downloaded, checksum-verified, and flushed (`fsync`) to disk. Incomplete or checksum-mismatched downloads MUST never become visible to `apk` or `orbyt-upgrade`.
+A downloaded release SHALL become the active local release strictly after every file listed in its `usign`-verified build manifest—which MUST include the upgrade image and `apk` package indexes—is fully downloaded, checksum-verified, and flushed (`fsync`) to disk. Incomplete or checksum-mismatched downloads MUST never become visible to `apk` or `orbyt-update`.
 
 #### Scenario: Sync interrupted midway
 - **WHEN** `orbyt-sync` is interrupted mid-download
-- **THEN** `apk` and `orbyt-upgrade` continue pointing at the previous complete verified release
+- **THEN** `apk` and `orbyt-update` continue pointing at the previous complete verified release
 
 #### Scenario: File that does not match the manifest
 - **WHEN** a release's upgrade image fails the SHA-256 checksum recorded in its signed manifest
@@ -46,18 +46,18 @@ A downloaded release SHALL become the active local release strictly after every 
 - **THEN** `apk` verifies and installs the package offline and the kernel module loads cleanly
 
 ### Requirement: Upgrade from local files
-`orbyt-upgrade` SHALL flash the inactive slot strictly from the exact upgrade image path recorded in the active local release's signed manifest—ignoring any extraneous files in that directory—and MUST reject unsigned or invalidly signed images. If the final RPC/reboot trigger drops without a reply while flashing/rebooting proceeds, the staged image MUST remain intact while the client awaits shutdown.
+`orbyt-update` SHALL flash the inactive slot strictly from the exact upgrade image path recorded in the active local release's signed manifest—ignoring any extraneous files in that directory—and MUST reject unsigned or invalidly signed images. If the final RPC/reboot trigger drops without a reply while flashing/rebooting proceeds, the staged image MUST remain intact while the client awaits shutdown.
 
 #### Scenario: Tampered image
-- **WHEN** a single byte of the local upgrade image on the data disk is altered and `orbyt-upgrade` runs
+- **WHEN** a single byte of the local upgrade image on the data disk is altered and `orbyt-update` runs
 - **THEN** signature/checksum verification rejects the image without writing either slot
 
 #### Scenario: Another image beside the release's
-- **WHEN** a validly signed upgrade image from a different release is placed alongside the active release's image under a later lexical filename and `orbyt-upgrade` runs
-- **THEN** `orbyt-upgrade` flashes strictly the upgrade image named in the active release's signed manifest
+- **WHEN** a validly signed upgrade image from a different release is placed alongside the active release's image under a later lexical filename and `orbyt-update` runs
+- **THEN** `orbyt-update` flashes strictly the upgrade image named in the active release's signed manifest
 
 #### Scenario: A request that nobody answers
-- **WHEN** `orbyt-upgrade` dispatches the upgrade request and the RPC connection closes before returning a response
+- **WHEN** `orbyt-update` dispatches the upgrade request and the RPC connection closes before returning a response
 - **THEN** the source upgrade image remains intact until flashing completes and the client waits for the router to reboot
 
 ### Requirement: Candidates require opt-in
@@ -105,11 +105,11 @@ When no data disk is mounted, `orbyt-sync` and offline `apk` installations SHALL
 - **THEN** the command reports the local repository unavailable while routing and core network services remain unaffected
 
 ### Requirement: Sync the device's own board
-`orbyt-sync` SHALL fetch, verify, and activate exclusively the release asset set matching the running board's OpenWrt device ID—requiring both asset filenames and the signed manifest's embedded device field to match—and `apk` plus `orbyt-upgrade` SHALL consume strictly that board's assets.
+`orbyt-sync` SHALL fetch, verify, and activate exclusively the release asset set matching the running board's OpenWrt device ID—requiring both asset filenames and the signed manifest's embedded device field to match—and `apk` plus `orbyt-update` SHALL consume strictly that board's assets.
 
 #### Scenario: Release with several boards
 - **WHEN** a multi-board GitHub Release is synced by a router
-- **THEN** only the running board's asset set is downloaded and verified, and `orbyt-upgrade` flashes that board's upgrade image
+- **THEN** only the running board's asset set is downloaded and verified, and `orbyt-update` flashes that board's upgrade image
 
 #### Scenario: Another board's manifest
 - **WHEN** assets named after the running board carry a validly signed manifest belonging to a different board
@@ -130,20 +130,20 @@ Whenever the transparent proxy is enabled, `orbyt-sync` SHALL wait until the act
 - **THEN** the upgraded slot retains a single daily sync cron entry at the custom time logging to syslog
 
 ### Requirement: The local repository in the web interface
-LuCI's Releases page SHALL display the running firmware version, active and retained local repository releases, in-progress sync/upgrade state, and latest outcome, or clearly state when no data disk is mounted. It SHALL expose manual sync and upgrade actions (mutually locked while either runs) plus release-channel and retention-count settings.
+LuCI's Release updates page SHALL display the running firmware version, active and retained local repository releases, in-progress sync/upgrade state, and latest outcome, or clearly state when no data disk is mounted. It SHALL expose manual sync and upgrade actions (mutually locked while either runs) plus release-channel and retention-count settings.
 
 #### Scenario: The releases' page
-- **WHEN** an authenticated administrator opens the LuCI Releases page after a completed sync
+- **WHEN** an authenticated administrator opens the LuCI Release updates page after a completed sync
 - **THEN** it displays the active local release and retained cached releases matching `/mnt/data/repo`
 
 #### Scenario: Sync from the page
-- **WHEN** an administrator triggers a manual sync from the LuCI Releases page
+- **WHEN** an administrator triggers a manual sync from the LuCI Release updates page
 - **THEN** `orbyt-sync` runs identically to the scheduled daily job and the page displays its completion status
 
 #### Scenario: Upgrade from the page
-- **WHEN** an administrator triggers and confirms an upgrade from the LuCI Releases page
+- **WHEN** an administrator triggers and confirms an upgrade from the LuCI Release updates page
 - **THEN** the active local release's upgrade image flashes to the inactive slot and reboots into trial mode
 
 #### Scenario: An upgrade that runs
 - **WHEN** sync and upgrade actions are requested concurrently while an upgrade is already running
-- **THEN** LuCI shows the active operation and rejects both requests, and CLI `orbyt-upgrade` likewise rejects a concurrent invocation
+- **THEN** LuCI shows the active operation and rejects both requests, and CLI `orbyt-update` likewise rejects a concurrent invocation

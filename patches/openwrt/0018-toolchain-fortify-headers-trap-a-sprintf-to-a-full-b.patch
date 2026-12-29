@@ -20,8 +20,8 @@ Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  toolchain/fortify-headers/Makefile            |   2 +-
- ...tdio-trap-a-sprintf-to-a-full-buffer.patch | 101 ++++++++++++++++++
- 2 files changed, 102 insertions(+), 1 deletion(-)
+ ...tdio-trap-a-sprintf-to-a-full-buffer.patch | 100 ++++++++++++++++++
+ 2 files changed, 101 insertions(+), 1 deletion(-)
  create mode 100644 toolchain/fortify-headers/patches/100-stdio-trap-a-sprintf-to-a-full-buffer.patch
 
 diff --git a/toolchain/fortify-headers/Makefile b/toolchain/fortify-headers/Makefile
@@ -39,10 +39,10 @@ index 3d8110c..069adfe 100644
  PKG_SOURCE_URL:=https://github.com/jvoisin/$(PKG_NAME).git
 diff --git a/toolchain/fortify-headers/patches/100-stdio-trap-a-sprintf-to-a-full-buffer.patch b/toolchain/fortify-headers/patches/100-stdio-trap-a-sprintf-to-a-full-buffer.patch
 new file mode 100644
-index 0000000..eb07209
+index 0000000..8409862
 --- /dev/null
 +++ b/toolchain/fortify-headers/patches/100-stdio-trap-a-sprintf-to-a-full-buffer.patch
-@@ -0,0 +1,101 @@
+@@ -0,0 +1,100 @@
 +From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Mon, 14 Dec 2026 15:20:00 +0800
 +Subject: [PATCH] stdio: trap a sprintf to a full buffer
@@ -66,7 +66,6 @@ index 0000000..eb07209
 +call. Test both functions at the end of a buffer.
 +
 +Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
-+Upstream-Status: Pending
 +---
 +--- a/include/stdio.h
 ++++ b/include/stdio.h

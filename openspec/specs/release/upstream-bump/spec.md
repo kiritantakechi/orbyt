@@ -78,7 +78,7 @@ Whenever an upstream bump causes any patch in `patches/` to conflict, CI SHALL f
 - **THEN** CI fails naming the patch and noting that its change is already present upstream
 
 ### Requirement: A bump merged only after its upgrade drill
-Every bump PR SHALL enforce a required `upgrade-drill` status check across all supported boards in QEMU. The check SHALL pass strictly when every board boots the upgraded slot, passes `orbyt-health` to confirm the slot, retains all pushed runtime settings, and matches the UCI state, enabled/running services, listening sockets, and system accounts of a fresh candidate install given identical configuration (ignoring first-boot-generated secrets/keys).
+Every bump PR SHALL enforce a required `upgrade-drill` status check across all supported boards in QEMU. The check SHALL pass strictly when every board boots the upgraded slot, passes `orbyt-healthcheck` to confirm the slot, retains all pushed runtime settings, and matches the UCI state, enabled/running services, listening sockets, and system accounts of a fresh candidate install given identical configuration (ignoring first-boot-generated secrets/keys).
 
 #### Scenario: Candidate fails the health check
 - **WHEN** a candidate build boots during a board's upgrade drill and fails post-boot health verification
@@ -93,7 +93,7 @@ For each board, the emulator upgrade drill SHALL:
 1. boot the factory image from the latest published stable Release matching that release's signed board manifest (falling back to the candidate's own factory image only when no stable Release carries that board yet);
 2. apply a representative production-like configuration via `config-push`;
 3. synchronize the signed candidate via `orbyt-sync`;
-4. flash the inactive slot via `orbyt-upgrade` and reboot into it.
+4. flash the inactive slot via `orbyt-update` and reboot into it.
 
 #### Scenario: Drill base of each board
 - **WHEN** the latest stable Release includes board A but predates board B, and upgrade drills run for both

@@ -136,7 +136,7 @@ A dedicated weekly workflow SHALL build every board from `main` under the `ubsan
 - **THEN** it emits no `upgrade-drill` check run, leaving that required status check solely to the pull request's standard build workflow
 
 ### Requirement: Image and kmods under one manifest
-Every firmware build SHALL emit a JSON manifest recording the target board and OpenWrt device ID, build run ID, `upstream.lock` SHA-256 digest, source git commit SHA, kernel `vermagic`, and SHA-256 checksum of every output artifact by relative path (firmware images, package indexes, and `.ipk` packages). Downstream signing and release stages MUST consume the image and package repository together as one atomic unit.
+Every firmware build SHALL emit a JSON manifest recording the target board and OpenWrt device ID, build run ID, `upstream.lock` SHA-256 digest, source git commit SHA, kernel `vermagic`, and SHA-256 checksum of every output artifact by relative path (firmware images, package indexes, and `.apk` packages). Downstream signing and release stages MUST consume the image and package repository together as one atomic unit.
 
 #### Scenario: Complete manifest
 - **WHEN** a firmware build succeeds

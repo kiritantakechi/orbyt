@@ -76,13 +76,26 @@ pub(super) fn dialable(link: &str) -> Result<String, Unsupported> {
     let network = Stream::of(&uri).network;
     let settings: Vec<String> = uri
         .settings()
-        .filter_map(|setting| match setting.split_once('=')? {
-            (_, "") => None,
-            (name, _) if INSECURE.contains(&name) => None,
-            // UDP has one form in the other protocols.
-            ("packetEncoding", _) if scheme != "vless" => None,
-            ("type", _) => Some(format!("type={network}")),
-            _ => Some(setting.to_owned()),
+        .filter(|setting| !setting.is_empty())
+        .zip(uri.pairs())
+        .filter_map(|(setting, (name, value))| {
+            let _ = setting.split_once('=')?;
+            match (name, value) {
+                (_, "") => None,
+                (name, _) if INSECURE.contains(&name) => None,
+                // UDP has one form in the other protocols.
+                ("packetEncoding", _) if scheme != "vless" => None,
+                ("type", _) => Some(format!("type={network}")),
+                ("tls", value) if scheme == "vless" => {
+                    let bit = if value == "1" || value.eq_ignore_ascii_case("true") {
+                        "1"
+                    } else {
+                        "0"
+                    };
+                    Some(format!("tls={bit}"))
+                }
+                _ => Some(setting.to_owned()),
+            }
         })
         .chain(uri.is_insecure().then(|| "insecure=1".to_owned()))
         .chain(is_plain.then(|| "security=none".to_owned()))
@@ -174,7 +187,8 @@ fn address(host: &str, port: Option<u16>) -> String {
 /// is in base64 as a whole, as Shadowrocket writes them, is honk's to read.
 fn check(uri: &Uri<'_>) -> Result<(), Unsupported> {
     match uri.scheme() {
-        "vmess" | "vless" if uri.encoded_body().is_some() => Ok(()),
+        "vmess" if uri.encoded_body().is_some() => Ok(()),
+        "vless" if uri.encoded_body().is_some() => vless_tls(uri),
         "vmess" => lacking("VMess links of VLESS's form"),
         "socks5" => server(uri),
         "vless" => vless(uri),
@@ -199,6 +213,7 @@ fn vless(uri: &Uri<'_>) -> Result<(), Unsupported> {
     if uri.query("vless_mode").is_some() {
         return lacking("vless_mode");
     }
+    vless_tls(uri)?;
     let stream = Stream::of(uri);
     transport(&stream)?;
     one_of(
@@ -220,6 +235,39 @@ fn vless(uri: &Uri<'_>) -> Result<(), Unsupported> {
     tls(uri)?;
     server(uri)?;
     identity(uri.user().as_deref())
+}
+
+/// Validates explicit `tls=` flags on a VLESS link and ensures they agree with
+/// `security=` and REALITY parameters.
+fn vless_tls(uri: &Uri<'_>) -> Result<(), Unsupported> {
+    let mut explicit = None;
+    for (name, value) in uri.pairs() {
+        if name != "tls" || value.is_empty() {
+            continue;
+        }
+        let enabled = if value == "1" || value.eq_ignore_ascii_case("true") {
+            true
+        } else if value == "0" || value.eq_ignore_ascii_case("false") {
+            false
+        } else {
+            return Err(Unsupported::Malformed("a TLS setting that cannot be read"));
+        };
+        if explicit.is_some_and(|previous| previous != enabled) {
+            return Err(Unsupported::Malformed("conflicting TLS settings"));
+        }
+        explicit = Some(enabled);
+    }
+    let conflicts = match explicit {
+        Some(true) => uri.query("security") == Some("none"),
+        Some(false) => {
+            uri.query("security").is_some_and(|name| name != "none") || is_over_reality(uri)
+        }
+        None => false,
+    };
+    if conflicts {
+        return Err(Unsupported::Malformed("conflicting TLS settings"));
+    }
+    Ok(())
 }
 
 /// Trojan and AnyTLS, which honk has over TLS alone.
@@ -400,6 +448,38 @@ mod tests {
             ),
         ] {
             assert_eq!(dialable(link), Ok(taken), "{link}");
+        }
+    }
+
+    #[test]
+    fn vless_tls_flags_are_normalized_and_invalid_values_refused() {
+        assert_eq!(
+            dialable(&format!(
+                "vless://{ID}@a.example:443?tls=true&sni=a.example"
+            )),
+            Ok(format!("vless://{ID}@a.example:443?tls=1&sni=a.example"))
+        );
+        assert_eq!(
+            dialable(&format!("vless://{ID}@a.example:443?tls=TRUE")),
+            Ok(format!("vless://{ID}@a.example:443?tls=1"))
+        );
+        assert_eq!(
+            dialable(&format!("vless://{ID}@a.example:80?tls=false")),
+            Ok(format!("vless://{ID}@a.example:80?tls=0&security=none"))
+        );
+        assert_eq!(
+            dialable(&format!("vless://{ID}@a.example:80?tls=0")),
+            Ok(format!("vless://{ID}@a.example:80?tls=0&security=none"))
+        );
+
+        for invalid in [
+            format!("vless://{ID}@a.example:443?tls=yes"),
+            format!("vless://{ID}@a.example:443?tls=2"),
+            format!("vless://{ID}@a.example:443?tls=true&tls=false"),
+            format!("vless://{ID}@a.example:443?security=none&tls=true"),
+            format!("vless://{ID}@a.example:443?security=tls&tls=false"),
+        ] {
+            assert!(dialable(&invalid).is_err(), "{invalid}");
         }
     }
 }

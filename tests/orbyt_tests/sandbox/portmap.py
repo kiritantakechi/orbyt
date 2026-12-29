@@ -318,7 +318,7 @@ def _igd_arguments(args: argparse.Namespace) -> dict[str, object]:
         "NewInternalPort": args.internal,
         "NewInternalClient": args.client,
         "NewEnabled": 1,
-        "NewPortMappingDescription": "orbyt test",
+        "NewPortMappingDescription": args.description,
         "NewLeaseDuration": args.lifetime,
     }
 
@@ -357,6 +357,7 @@ def main() -> None:
     )
     sub = mapped("igd-add", gateway=False)
     sub.add_argument("--client", required=True)
+    sub.add_argument("--description", default="orbyt test")
     sub.set_defaults(run=lambda a: igd("AddPortMapping", _igd_arguments(a)))
     mapped("igd-delete", gateway=False).set_defaults(
         run=lambda a: igd(
