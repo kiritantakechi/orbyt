@@ -77,7 +77,7 @@ A board build MUST reject any toolchain compiled with board-specific CPU flags. 
 Builds MUST retain an existing cross-toolchain across all build profiles and parallel `make` invocations while the tree's toolchain inputs remain unchanged. Each board's build directories SHALL record the toolchain stamp they were compiled with and SHALL be rebuilt when—and only when—that stamp differs from the active toolchain.
 
 #### Scenario: Keep the toolchain in buildbot mode
-- **WHEN** a toolchain built under another profile is reused by a `release` profile build running in OpenWrt buildbot mode
+- **WHEN** a toolchain built under another profile is reused by a `ci` profile build running in OpenWrt buildbot mode
 - **THEN** the toolchain stamp hashes the tree's toolchain inputs consistently across profiles, preserving both the toolchain and matching board build directories
 
 #### Scenario: Check the version from parallel makes

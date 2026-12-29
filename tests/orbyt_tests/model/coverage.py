@@ -309,9 +309,15 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     scenarios = load_scenarios(args.openspec)
-    unknown = sorted(
-        set(args.change) - {s.change for s in scenarios if s.change is not None}
-    )
+    changes_dir = args.openspec / "changes"
+    known_changes = {
+        path.name
+        for path in (changes_dir.iterdir() if changes_dir.is_dir() else ())
+        if path.is_dir()
+        and path.name != "archive"
+        and any((path / "specs").glob("*/*/spec.md"))
+    }
+    unknown = sorted(set(args.change) - known_changes)
     if unknown:
         parser.error(f"no such change with specs: {', '.join(unknown)}")
     tests = collect_tests(args.tests.resolve())

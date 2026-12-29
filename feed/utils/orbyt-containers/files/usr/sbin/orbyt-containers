@@ -9,7 +9,7 @@
 # (podman0, fw4 zone podman). Failures on one Pod never block sibling Pods:
 # `apply` exits nonzero listing failed Pods, while `serve` retries them with
 # exponential backoff.
-set -eu
+set -efu
 # shellcheck source=feed/utils/orbyt-data/files/lib/functions/orbyt-data.sh
 . /lib/functions/orbyt-data.sh
 
@@ -36,7 +36,8 @@ locked() {
 }
 
 # known: list valid Pod names currently declared or previously applied, sorted in C locale.
-known() {
+known() (
+	set +f
 	for path in "${PODS}"/*.yaml "${APPLIED}"/*; do
 		[ -f "${path}" ] || continue
 		name=${path##*/}
@@ -46,35 +47,121 @@ known() {
 			*) printf '%s\n' "${name}" ;;
 		esac
 	done | LC_ALL=C sort -u
-}
+)
 
-# images <name>: extract container image references declared in <name>.yaml.
+# images <name>: extract container image references declared in <name>.yaml's
+# container lists without matching literal block scalars or non-container maps.
 images() {
-	sed -n "s/^[[:space:]-]*image:[[:space:]]*[\"']\{0,1\}\([^\"'[:space:]]*\).*/\1/p" "${PODS}/$1.yaml"
+	awk '
+		BEGIN { block = -1; in_list = 0; dash = -1; key = -1 }
+		/^[[:space:]]*$/ { next }
+		{
+			match($0, /^ */)
+			col = RLENGTH
+			rest = substr($0, col + 1)
+		}
+		block >= 0 {
+			if (col > block) next
+			block = -1
+		}
+		/^[[:space:]]*#/ { next }
+		/^(---|\.\.\.)([[:space:]]|$)/ {
+			in_list = 0
+			next
+		}
+		in_list {
+			if (col < list_col || (dash >= 0 && col < dash)) {
+				in_list = 0
+			} else if ((col == list_col || col == dash) && rest !~ /^-([[:space:]]|$)/) {
+				in_list = 0
+			}
+		}
+		!in_list {
+			if (rest ~ /^(initContainers|ephemeralContainers|containers):[[:space:]]*(#.*)?$/) {
+				in_list = 1
+				list_col = col
+				dash = -1
+				key = -1
+			} else if (rest ~ /(^|:)[[:space:]]*[|>][-0-9+]*[[:space:]]*(#.*)?$/) {
+				block = col
+			}
+			next
+		}
+		{
+			field = ""
+			if ((dash < 0 || col == dash) && rest ~ /^-([[:space:]]|$)/) {
+				dash = col
+				match(rest, /^- */)
+				after = substr(rest, RLENGTH + 1)
+				if (after == "" || after ~ /^#/) {
+					key = -1
+					next
+				}
+				key = col + RLENGTH
+				field = after
+			} else if (dash >= 0 && key < 0 && col > dash) {
+				key = col
+				field = rest
+			} else if (key >= 0 && col == key) {
+				field = rest
+			}
+			if (rest ~ /(^|:)[[:space:]]*[|>][-0-9+]*[[:space:]]*(#.*)?$/) {
+				block = col
+				next
+			}
+			if (field ~ /^image:[[:space:]]*/) {
+				sub(/^image:[[:space:]]*/, "", field)
+				if (field ~ /^"/) {
+					if (field !~ /^"[^"[:space:]]+"([[:space:]]*(#.*)?)?$/) next
+					sub(/^"/, "", field)
+					sub(/".*$/, "", field)
+				} else if (field ~ /^'\''/) {
+					if (field !~ /^'\''[^'\''[:space:]]+'\''([[:space:]]*(#.*)?)?$/) next
+					sub(/^'\''/, "", field)
+					sub(/'\''.*$/, "", field)
+				} else {
+					sub(/[[:space:]#].*$/, "", field)
+				}
+				if (field != "") print field
+			}
+		}
+	' "${PODS}/$1.yaml"
 }
 
 # up <name>: start or replace Pod <name> to match its current declaration.
 up() {
 	options=
 	[ ! -e "${PODS}/$1.options" ] || options=$(cat "${PODS}/$1.options")
+	cat "${PODS}/$1.yaml" >/dev/null
 	hash=$(printf '%s\n' "${options}" | cat - "${PODS}/$1.yaml" | sha256sum)
 	hash=${hash%% *}
 	applied=$(cat "${APPLIED}/$1" 2>/dev/null || true)
+	# shellcheck disable=SC2310 # pod existence predicate controls start vs play
 	if [ "${applied}" = "${hash}" ] && podman pod exists "$1"; then
 		podman pod start "$1" >/dev/null
 		return
 	fi
 	images=$(images "$1")
-	# shellcheck disable=SC2086 # images and options split into word arguments
-	{ [ -z "${images}" ] || podman pull --quiet --policy=missing ${images} >/dev/null; } &&
-		true >"${APPLIED}/$1" &&
-		podman kube play --replace --network=podman ${options} "${PODS}/$1.yaml" >/dev/null &&
-		printf '%s\n' "${hash}" >"${APPLIED}/$1"
+	for image in ${images}; do
+		case "${image}" in
+			-*) return 1 ;;
+			*) ;;
+		esac
+	done
+	# shellcheck disable=SC2086 # noglob is active; images split into arguments
+	if [ -n "${images}" ]; then
+		podman pull --quiet --policy=missing -- ${images} >/dev/null
+	fi
+	true >"${APPLIED}/$1"
+	# shellcheck disable=SC2086 # noglob is active; options split into flag words
+	podman kube play --replace --network=podman ${options} "${PODS}/$1.yaml" >/dev/null
+	printf '%s\n' "${hash}" >"${APPLIED}/$1"
 }
 
 # remove <name>: force-remove an undeclared Pod and clear its applied hash.
 remove() {
-	podman pod rm --force --ignore "$1" >/dev/null && rm -f "${APPLIED}/$1"
+	podman pod rm --force --ignore "$1" >/dev/null
+	rm -f "${APPLIED}/$1"
 }
 
 # bring <name>...: reconcile each named Pod and record any failures in ${left}.
@@ -86,7 +173,14 @@ bring() {
 		else
 			step=remove did="is gone" failed="did not go"
 		fi
-		if "${step}" "${name}"; then
+		set +e
+		(
+			set -e
+			"${step}" "${name}"
+		)
+		status=$?
+		set -e
+		if [ "${status}" -eq 0 ]; then
 			echo "orbyt-containers: ${name} ${did}"
 		else
 			echo "orbyt-containers: ${name} ${failed}" >&2
@@ -118,6 +212,11 @@ serve() {
 	sleep_pid=
 	trap 'kill "${sleep_pid:-}" 2>/dev/null || true; exit 130' INT
 	trap 'kill "${sleep_pid:-}" 2>/dev/null || true; exit 143' TERM
+	# shellcheck disable=SC2310 # predicate status checks data-disk mount
+	if orbyt_data_mounted && [ -f /etc/orbyt-push/push.uc ]; then
+		flock -n /var/run/orbyt-push.lock \
+			ucode -L '/etc/orbyt-push/*.uc' /etc/orbyt-push/push.uc undo || true
+	fi
 	bring_all
 	pause=${FIRST_PAUSE}
 	while [ -n "${left}" ]; do
@@ -143,7 +242,10 @@ abandon() {
 	done
 	killall -q -KILL podman conmon crun netavark aardvark-dns || true
 	[ ! -e "${CGROUP}/cgroup.kill" ] || echo 1 >"${CGROUP}/cgroup.kill" 2>/dev/null || true
-	for netns in /run/netns/netns-*; do
+	set +f
+	set -- /run/netns/netns-*
+	set -f
+	for netns in "$@"; do
 		[ -e "${netns}" ] || continue
 		umount -l "${netns}" || true
 		rm -f "${netns}"

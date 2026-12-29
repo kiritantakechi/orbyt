@@ -17,7 +17,7 @@ Upstream-Status: Pending
  package/network/ipv6/odhcp6c/Makefile         |  2 +-
  ...length-array-of-zero-IA_NA-addresses.patch | 36 +++++++++++++++++++
  2 files changed, 37 insertions(+), 1 deletion(-)
- create mode 100644 package/network/ipv6/odhcp6c/patches/100-dhcpv6-no-variable-length-array-of-zero-IA_NA-addresses.patch
+ create mode 100644 package/network/ipv6/odhcp6c/patches/101-dhcpv6-no-variable-length-array-of-zero-IA_NA-addresses.patch
 
 diff --git a/package/network/ipv6/odhcp6c/Makefile b/package/network/ipv6/odhcp6c/Makefile
 index caa3d65..2f33ec6 100644
@@ -32,11 +32,11 @@ index caa3d65..2f33ec6 100644
  
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/odhcp6c.git
-diff --git a/package/network/ipv6/odhcp6c/patches/100-dhcpv6-no-variable-length-array-of-zero-IA_NA-addresses.patch b/package/network/ipv6/odhcp6c/patches/100-dhcpv6-no-variable-length-array-of-zero-IA_NA-addresses.patch
+diff --git a/package/network/ipv6/odhcp6c/patches/101-dhcpv6-no-variable-length-array-of-zero-IA_NA-addresses.patch b/package/network/ipv6/odhcp6c/patches/101-dhcpv6-no-variable-length-array-of-zero-IA_NA-addresses.patch
 new file mode 100644
 index 0000000..93a12f1
 --- /dev/null
-+++ b/package/network/ipv6/odhcp6c/patches/100-dhcpv6-no-variable-length-array-of-zero-IA_NA-addresses.patch
++++ b/package/network/ipv6/odhcp6c/patches/101-dhcpv6-no-variable-length-array-of-zero-IA_NA-addresses.patch
 @@ -0,0 +1,36 @@
 +From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Fri, 9 Oct 2026 22:17:38 +0800

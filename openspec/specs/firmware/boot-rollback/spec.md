@@ -65,7 +65,7 @@ Once userspace `sysctl` initialization completes during boot, `kernel.panic_on_o
 - **THEN** `kernel.panic_on_oops` is enabled and panic auto-reboot is set to at most 10 seconds
 
 ### Requirement: A deadline for every trial boot
-Every trial boot SHALL enforce a configurable monotonic-clock deadline measured from kernel start (immune to wall-clock adjustments). If `orbyt-health` has not confirmed the slot before that deadline expires—even if an earlier init script hangs indefinitely—the trial watchdog SHALL log a console message and force an immediate reboot counted toward rollback.
+Every trial boot SHALL enforce a configurable monotonic-clock deadline measured from kernel start (immune to wall-clock adjustments). If `orbyt-healthcheck` has not confirmed the slot before that deadline expires—even if an earlier init script hangs indefinitely—the trial watchdog SHALL log a console message and force an immediate reboot counted toward rollback.
 
 #### Scenario: A boot script hangs during a trial boot
 - **WHEN** an init script ordered ahead of the health check blocks forever across consecutive boots of a trial slot

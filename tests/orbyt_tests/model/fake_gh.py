@@ -61,8 +61,8 @@ def _actions(github: JSONObject, args: list[str], path: str) -> None:
         return
     runs = github["runs"]
     if path == "workflows/build.yml/runs":
-        branch = _fields(args)["branch"]
-        found = [run for run in runs if run["head_branch"] == branch]
+        branch = _fields(args).get("branch")
+        found = [run for run in runs if branch is None or run["head_branch"] == branch]
         _answer(args, {"workflow_runs": found})
         return
     _, number, asked = path.split("/")

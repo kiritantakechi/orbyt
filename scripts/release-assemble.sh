@@ -61,6 +61,7 @@ for build in "${signed}"/*/; do
 	[ "${named}" = "${board} ${device}" ] ||
 		die "${build} holds the build of ${named}, not of ${board} ${device}"
 	manifest_files_check "${manifest}"
+	manifest_provenance_check "${manifest}"
 	manifest_verify "${manifest}" "${build}" '^targets/.*\.gz$|/packages\.adb$'
 	boards="${boards:+${boards} }${board}"
 done
@@ -114,7 +115,8 @@ for board in ${boards}; do
 		[ ! -e "${release}/${image##*/}" ] || die "two boards have an image named ${image##*/}"
 		place "${image}" "${release}"
 	done
-	tar -cf "${release}/${device}-repo.tar" -C "${build}" packages targets/packages
+	tar --sort=name --owner=0 --group=0 --numeric-owner \
+		-cf "${release}/${device}-repo.tar" -C "${build}" packages targets/packages
 	cp "${build}/manifest.json" "${release}/${device}-manifest.json"
 	cp "${build}/manifest.json.sig" "${release}/${device}-manifest.json.sig"
 done

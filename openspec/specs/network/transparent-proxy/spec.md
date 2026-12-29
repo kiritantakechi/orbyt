@@ -163,7 +163,7 @@ Whenever the active backend stops or crashes, all kernel datapath state (`tcx` p
 Each proxy backend SHALL register a health check that passes immediately whenever that backend is unselected or disabled at boot. When selected and boot-enabled, the check SHALL pass strictly while the daemon is running with its complete datapath attached (`honk` programs on every existing target interface including WAN; `sing-box` TUN interface up plus its `nftables` table loaded).
 
 #### Scenario: Proxy not running
-- **WHEN** `orbyt-health` runs first while the active backend is missing part of its datapath and again while stopped
+- **WHEN** `orbyt-healthcheck` runs first while the active backend is missing part of its datapath and again while stopped
 - **THEN** the backend health check fails in both cases
 
 #### Scenario: Programs missing from the WAN

@@ -53,7 +53,7 @@ pytestmark = EACH_BACKEND
 CAPABILITY = "network/proxy-engine"
 # The lock a run of the engine that fetches or switches takes, and a
 # fifo whose reader holds it for a test.
-ENGINE_LOCK = "/var/lock/orbyt-proxy"
+ENGINE_LOCK = "/var/run/orbyt-proxy.lock"
 LOCK_HELD = scratch("proxy-lock-held")
 # The page's operations that wait while such a run, or an action of the
 # backend's service, goes on; each with its arguments.
@@ -106,6 +106,8 @@ def test_the_page_shows_the_proxy(subscribed: Online) -> None:
     online = subscribed
     router = online.router
     proxy_start(router, SUBSCRIBED_MODEL + PROXY_API)
+    before = int(router.run("date +%s"))
+    prior = _shown_settled(router)["model"]["subscriptions"][0]["fetched"]
     proxy_update(online.router)
     shown = _shown_settled(router)
     assert shown["engine"] is True, shown
@@ -118,11 +120,19 @@ def test_the_page_shows_the_proxy(subscribed: Online) -> None:
     # leaves out.
     model = shown["model"]
     assert model.get("error") is None, model
-    now = int(router.run("date +%s"))
+    after = int(router.run("date +%s"))
     [subscription] = model["subscriptions"]
     assert subscription["name"] == SUBSCRIPTION
     assert subscription["nodes"] == len(LINKS)
-    assert now - PROXY_TIMEOUT <= subscription["fetched"] <= now, (now, subscription)
+    if prior is None:
+        assert before <= subscription["fetched"] <= after, (
+            before,
+            after,
+            subscription,
+        )
+    else:
+        assert subscription["fetched"] == prior, (prior, subscription)
+        assert 0 < prior <= after, (prior, after, subscription)
     assert subscription["due"] is False
     assert (model["own"], model["nodes"]) == (0, len(LINKS))
     assert {

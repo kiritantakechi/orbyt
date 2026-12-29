@@ -337,15 +337,21 @@ def test_a_slow_validation_keeps_the_system_going(router: Router) -> None:
     # again and again. One that holds it read-write never sees the end
     # of its input, being a writer itself (fwtool), so it fails: its
     # process ends.
-    router.detach(f"while :; do : > {SLOW_IMAGE}; done")
-    router.run(
-        f"until grep -q '^exit=' {VALIDATION}; do for fd in /proc/[0-9]*/fd/*; do"
-        f' [ "$(readlink "$fd")" = {SLOW_IMAGE} ] || continue; pid=${{fd#/proc/}};'
-        " pid=${pid%%/*}; case $(sed -n 's/^flags:[[:space:]]*//p'"
-        " /proc/$pid/fdinfo/${fd##*/})"
-        ' in *2) kill "$pid";; esac; done 2>/dev/null; sleep 1; done',
-        timeout=VALIDATION_LIMIT,
-    )
+    try:
+        router.detach(
+            f"until [ ! -p {SLOW_IMAGE} ] || grep -q '^exit=' {VALIDATION} 2>/dev/null;"
+            f" do : > {SLOW_IMAGE}; ucode -e 'sleep(20)'; done"
+        )
+        router.run(
+            f"until grep -q '^exit=' {VALIDATION}; do for fd in /proc/[0-9]*/fd/*; do"
+            f' [ "$(readlink "$fd")" = {SLOW_IMAGE} ] || continue; pid=${{fd#/proc/}};'
+            " pid=${pid%%/*}; case $(sed -n 's/^flags:[[:space:]]*//p'"
+            " /proc/$pid/fdinfo/${fd##*/})"
+            ' in *2) kill "$pid";; esac; done 2>/dev/null; sleep 1; done',
+            timeout=VALIDATION_LIMIT,
+        )
+    finally:
+        router.run(f"rm -f {SLOW_IMAGE}")
     validation = router.run(f"cat {VALIDATION}")
     assert validation.endswith("exit=0")
     assert '"valid": false' in validation

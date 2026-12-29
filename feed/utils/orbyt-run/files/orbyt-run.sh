@@ -16,6 +16,18 @@ orbyt_run_signal() {
 	[ -n "${orbyt_run_child}" ] && kill "-$1" "${orbyt_run_child}" 2>/dev/null
 }
 
+# orbyt_run_cancel: terminate the timer subshell's sleep child on USR1,
+# resolving $! if the signal lands between background fork and assignment.
+# shellcheck disable=SC2329 # invoked by orbyt_run_stop's USR1 trap
+orbyt_run_cancel() {
+	if [ "${orbyt_run_sleeping}" -ne 0 ] && [ -z "${orbyt_run_sleep}" ] &&
+		[ "${!:-}" != "${orbyt_run_sleep_prev}" ]; then
+		orbyt_run_sleep=${!:-}
+	fi
+	[ -z "${orbyt_run_sleep}" ] || kill -KILL "${orbyt_run_sleep}" 2>/dev/null || true
+	exit 0
+}
+
 # orbyt_run_stop <status>: send SIGTERM to the child and arm a one-shot SIGKILL
 # timer for <orbyt_run_seconds>. If the child has not forked yet, run cleanup
 # immediately and exit with <status>; if the child already exited, let the main
@@ -29,12 +41,21 @@ orbyt_run_stop() {
 		fi
 		return 0
 	fi
+	if [ "${orbyt_run_arming}" -ne 0 ] && [ -z "${orbyt_run_timer}" ] &&
+		[ "${!:-}" != "${orbyt_run_timer_prev}" ]; then
+		orbyt_run_timer=${!:-}
+	fi
 	[ -z "${orbyt_run_timer}" ] || return 0
+	orbyt_run_timer_prev=${!:-}
+	orbyt_run_arming=1
 	# Forked inside an INT/TERM trap handler, the subshell inherits that signal
 	# blocked in its kernel signal mask, so USR1 cancels the timer instead.
 	(
 		orbyt_run_sleep=
-		trap '[ -z "${orbyt_run_sleep}" ] || kill -KILL "${orbyt_run_sleep}" 2>/dev/null || true; exit 0' USR1
+		orbyt_run_sleep_prev=${!:-}
+		orbyt_run_sleeping=0
+		trap 'orbyt_run_cancel' USR1
+		orbyt_run_sleeping=1
 		sleep "${orbyt_run_seconds}" &
 		orbyt_run_sleep=$!
 		wait "${orbyt_run_sleep}" && kill -KILL "${orbyt_run_child}" 2>/dev/null || true
@@ -55,6 +76,8 @@ orbyt_run() {
 	shift 3
 	orbyt_run_child=
 	orbyt_run_timer=
+	orbyt_run_timer_prev=
+	orbyt_run_arming=0
 	orbyt_run_prev=${!:-}
 	orbyt_run_started=0
 	orbyt_run_trapped=0
@@ -83,6 +106,10 @@ orbyt_run() {
 		fi
 	done
 	trap '' HUP INT TERM
+	if [ "${orbyt_run_arming}" -ne 0 ] && [ -z "${orbyt_run_timer}" ] &&
+		[ "${!:-}" != "${orbyt_run_timer_prev}" ]; then
+		orbyt_run_timer=${!:-}
+	fi
 	if [ -n "${orbyt_run_timer}" ]; then
 		kill -USR1 "${orbyt_run_timer}" 2>/dev/null || true
 		wait "${orbyt_run_timer}" 2>/dev/null || true

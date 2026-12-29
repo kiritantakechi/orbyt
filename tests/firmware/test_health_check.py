@@ -442,6 +442,30 @@ def test_a_slot_that_did_not_boot_is_named(router: Router) -> None:
     assert page_answer(router, LUCI_ORBYT, "slots")["state"] == "fallback"
     assert router.has_logged(said, by="orbyt-healthcheck")
     assert getenv(router, "boot_slot") == missing
+    # When U-Boot falls back from an unbootable trial slot
+    # (upgrade_available=1, boot_slot != running), the fallback slot is
+    # not on trial: passing must not confirm or overwrite U-Boot's
+    # environment, and a failing check must not reboot.
+    setenv(router, boot_slot=missing, upgrade_available=1, bootcount=1)
+    healthy = _check(router, SLOW_LIMITS)
+    assert (healthy["result"], healthy["failed"]) == ("pass", [])
+    assert (
+        getenv(router, "boot_slot"),
+        getenv(router, "upgrade_available"),
+        getenv(router, "bootcount"),
+    ) == (missing, "1", "1")
+    assert not router.has_logged("is confirmed", by="orbyt-healthcheck")
+    previous_boot = router.boot_id()
+    _register(router, "demo", "exit 1")
+    unhealthy = _check(router, QUICK_LIMITS)
+    assert (unhealthy["result"], unhealthy["failed"]) == ("fail", ["demo"])
+    assert router.boot_id() == previous_boot
+    assert (
+        getenv(router, "boot_slot"),
+        getenv(router, "upgrade_available"),
+        getenv(router, "bootcount"),
+    ) == (missing, "1", "1")
+    assert router.has_logged("is unhealthy: demo", by="orbyt-healthcheck")
 
 
 @spec(CAPABILITY, "Checks ask for no module", "The WAN not there")

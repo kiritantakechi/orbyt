@@ -7,7 +7,7 @@ that way.
 
 import json
 import os
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -41,6 +41,7 @@ def _tag_ruleset(
     include: tuple[str, ...] = (RELEASE_TAGS,),
     exclude: tuple[str, ...] = (),
     rules: tuple[str, ...] = ("deletion", "update", "non_fast_forward"),
+    bypass_actors: tuple[dict[str, object], ...] = (),
 ) -> JSONObject:
     """Return the API's answers for the repository's one tag ruleset."""
     base = f"repos/{REPOSITORY}/rulesets"
@@ -48,6 +49,7 @@ def _tag_ruleset(
         base: [{"id": TAG_RULESET, "target": "tag", "enforcement": enforcement}],
         f"{base}/{TAG_RULESET}": {
             "name": "release tags",
+            "bypass_actors": list(bypass_actors),
             "conditions": {
                 "ref_name": {"include": list(include), "exclude": list(exclude)}
             },
@@ -63,7 +65,7 @@ def _settings(
     branches: tuple[str, ...] = ("main", "bump/*"),
     has_push: bool = True,
     immutable: bool = True,
-) -> Any:  # noqa: ANN401 # JSON
+) -> JSONObject:
     """Return the API's answers for a repository the pipeline needs.
 
     ``has_push`` says whether the bump's push token is among its
@@ -189,8 +191,17 @@ def test_a_main_that_can_be_deleted_or_rewritten_fails(
         _tag_ruleset(exclude=("refs/tags/r2026*",)),
         _tag_ruleset(rules=("deletion",)),
         _tag_ruleset(rules=("update",)),
+        _tag_ruleset(bypass_actors=({"actor_id": 1, "actor_type": "RepositoryRole"},)),
     ],
-    ids=["none", "evaluated", "other tags", "an exclusion", "movable", "deletable"],
+    ids=[
+        "none",
+        "evaluated",
+        "other tags",
+        "an exclusion",
+        "movable",
+        "deletable",
+        "bypassed",
+    ],
 )
 def test_release_tags_that_can_move_fail(tmp_path: Path, ruleset: JSONObject) -> None:
     answers = {

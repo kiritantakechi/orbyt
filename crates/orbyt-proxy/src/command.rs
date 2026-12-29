@@ -6,6 +6,7 @@ use std::{
     ffi::OsStr,
     fs::File,
     io::{self, Write as _},
+    os::unix::fs::OpenOptionsExt as _,
     path::{Path, PathBuf},
     process::Command as Process,
     time::SystemTime,
@@ -31,7 +32,7 @@ const SELECTION: &str = "orbyt-proxy.proxy.backend";
 /// Exclusive lock serializing `fetch`, `update`, and `use` runs across LuCI,
 /// `cron`, and CLI invocations. Backend init scripts run `render` without this
 /// lock so service reloads can proceed concurrently via [`output::write_checked`].
-const LOCK: &str = "/var/lock/orbyt-proxy";
+const LOCK: &str = "/var/run/orbyt-proxy.lock";
 
 /// Why a command failed.
 #[derive(Debug, thiserror::Error)]
@@ -119,6 +120,8 @@ fn lock(path: &Path) -> Result<File, Failure> {
         .create(true)
         .truncate(false)
         .write(true)
+        .mode(0o600)
+        .custom_flags(orbyt_daemon::O_NOFOLLOW)
         .open(path)
         .map_err(Failure::Lock)?;
     if file.try_lock().is_err() {
@@ -312,6 +315,7 @@ fn fetch_one(client: &Client, cache: &Cache, subscription: &Subscription) -> boo
 mod tests {
     use std::{
         fs,
+        os::unix::fs::{PermissionsExt as _, symlink},
         sync::mpsc::{self, RecvTimeoutError},
         thread,
         time::Duration,
@@ -337,5 +341,23 @@ mod tests {
             drop(held);
             took.recv().unwrap();
         });
+    }
+
+    #[test]
+    fn lock_is_root_only_and_refuses_symlinks() {
+        assert_eq!(LOCK, "/var/run/orbyt-proxy.lock");
+        let directory = Scratch::new("lock-mode");
+        fs::create_dir_all(&*directory).unwrap();
+        let path = directory.join("orbyt-proxy.lock");
+        let held = lock(&path).unwrap();
+        let mode = held.metadata().unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+        drop(held);
+
+        let target = directory.join("target");
+        let linked = directory.join("linked.lock");
+        symlink(&target, &linked).unwrap();
+        assert!(matches!(lock(&linked), Err(Failure::Lock(_))));
+        assert!(!target.exists());
     }
 }

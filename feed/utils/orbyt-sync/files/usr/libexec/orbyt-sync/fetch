@@ -32,6 +32,9 @@ function quoted(word) {
 // request(url, write): perform one HTTPS GET following up to REDIRECTS redirects,
 // streaming chunks to write; returns true only on a complete HTTP 200 EOF.
 function request(url, write) {
+	if (!match(url, /^https:\/\//))
+		return false;
+
 	let complete = false;
 	let redirects = 0;
 	let client;
@@ -41,7 +44,12 @@ function request(url, write) {
 			let status = client.status();
 
 			if (status.redirect && redirects++ < REDIRECTS) {
-				if (!client.redirect())
+				let location = client.get_headers()?.location;
+
+				if (!length(location) ||
+					(match(location, /^[A-Za-z][A-Za-z0-9+.-]*:/i) &&
+						!match(location, /^https:\/\//i)) ||
+					!client.redirect())
 					uloop.end();
 			}
 			else if (status.status != 200)
@@ -68,7 +76,8 @@ function request(url, write) {
 		return false;
 
 	if (client.ssl_init({ ca_files: glob(CERTIFICATES) ?? [] }) &&
-		client.set_timeout(TIMEOUT_MS) && client.connect() && client.request('GET'))
+		client.set_timeout(TIMEOUT_MS) && client.connect() &&
+		client.request('GET', { headers: { 'User-Agent': 'orbyt-sync' } }))
 		uloop.run();
 
 	client.free();

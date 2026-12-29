@@ -231,9 +231,11 @@ def assembled(publisher: Publisher) -> Publisher:
     return publisher
 
 
-def _release(number: int, tag: str, *, draft: bool) -> dict[str, object]:
+def _release(
+    number: int, tag: str, *, draft: bool, prerelease: bool = False
+) -> dict[str, object]:
     """Return a release as GitHub's API lists it."""
-    return {"id": number, "tag_name": tag, "draft": draft}
+    return {"id": number, "tag_name": tag, "draft": draft, "prerelease": prerelease}
 
 
 @spec(CAPABILITY, "One Release of a run", "A publish cut short")
@@ -245,13 +247,24 @@ def test_the_draft_an_earlier_try_left_goes(assembled: Publisher) -> None:
             _release(2, tag, draft=True),
             # Another run's publishing may have only begun.
             _release(3, "r20261213-0000000-2", draft=True),
+            # An existing tag with jq metacharacters is compared as data
+            # via --arg tag rather than interpolated into a jq filter.
+            _release(4, 'r20261206") | error("injected', draft=False),
         ]
     )
     assert result.returncode == 0, result.stderr
-    assert assembled.left == [1, 3]
+    assert assembled.left == [1, 3, 4]
     args = assembled.created
     assert args is not None
     assert args[:3] == ["release", "create", tag]
+    # A malformed tag in release.json is refused before touching gh.
+    write_json(
+        assembled.release / RELEASE_FILE,
+        assembled.info.model_copy(update={"tag": 'r20261213") | .'}),
+    )
+    refused = assembled.publish()
+    assert refused.returncode != 0
+    assert "release.json names no valid release tag" in refused.stderr
 
 
 @spec(CAPABILITY, "One Release of a run", "Published already")
@@ -262,6 +275,22 @@ def test_a_release_published_already_is_left_as_it_is(assembled: Publisher) -> N
     assert f"{tag} is published already" in result.stderr
     assert assembled.left == [1]
     assert assembled.created is None
+    # A lower-sequence release on the same track is refused once a newer
+    # sequence is published, while a higher-sequence candidate does not
+    # block publishing an earlier stable release.
+    newer = "r20261214-1111111-2"
+    out_of_order = assembled.publish(releases=[_release(2, newer, draft=False)])
+    assert out_of_order.returncode != 0
+    assert (
+        f"cannot publish {tag} (sequence 1): {newer} is published already"
+        in out_of_order.stderr
+    )
+    assert assembled.created is None
+    across_tracks = assembled.publish(
+        releases=[_release(3, newer, draft=False, prerelease=True)]
+    )
+    assert across_tracks.returncode == 0, across_tracks.stderr
+    assert assembled.created is not None
 
 
 @spec(CAPABILITY, "Provenance of every Release", "Attested before it is published")

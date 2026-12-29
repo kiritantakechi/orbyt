@@ -103,7 +103,7 @@ Health verification SHALL distinguish an unreadable U-Boot environment from a no
 - **THEN** verification records a confirmation-write failure, `upgrade_available` remains `1`, no confirmation message is logged, and the router does not reboot
 
 ### Requirement: Only the slot the checks began on confirmed
-Immediately before writing slot confirmation, `orbyt-health` SHALL re-read the U-Boot environment and verify that `boot_slot` still names the running slot with `upgrade_available=1`. If `boot_slot` changed concurrently while checks were running (such as via a manual slot switch to the alternate slot), `orbyt-health` MUST leave the updated environment untouched and log that the pending slot switch was preserved.
+Immediately before writing slot confirmation, `orbyt-healthcheck` SHALL re-read the U-Boot environment and verify that `boot_slot` still names the running slot with `upgrade_available=1`. If `boot_slot` changed concurrently while checks were running (such as via a manual slot switch to the alternate slot), `orbyt-healthcheck` MUST leave the updated environment untouched and log that the pending slot switch was preserved.
 
 #### Scenario: A switch written during the checks
 - **WHEN** an administrator queues a manual switch to the alternate slot while trial-boot checks are still polling and those checks subsequently pass
@@ -128,5 +128,5 @@ The trial-boot deadline watchdog SHALL be armed by the earliest enabled `/etc/rc
 - **THEN** the trial-boot deadline watchdog script runs first
 
 #### Scenario: A service that starts after the health check
-- **WHEN** a component with a registered health check starts later in the boot sequence after `orbyt-health` has already begun polling
-- **THEN** `orbyt-health` keeps polling until the service comes up within the check timeout and confirms the trial boot
+- **WHEN** a component with a registered health check starts later in the boot sequence after `orbyt-healthcheck` has already begun polling
+- **THEN** `orbyt-healthcheck` keeps polling until the service comes up within the check timeout and confirms the trial boot

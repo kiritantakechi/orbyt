@@ -19,7 +19,6 @@
 # a push changes the router's address, polling continues against --new-host.
 # SSH authenticates strictly with public keys against the router host key pinned
 # in $ORBYT_CONFIG_DIR/known_hosts (config-trust), ignoring host SSH configs.
-# shellcheck disable=SC2310 # router's status is ssh's alone
 set -eu
 # shellcheck source=scripts/lib/core.sh
 . "$(dirname -- "$0")/lib/core.sh"
@@ -91,9 +90,15 @@ leave_router() {
 	goes_on=0
 	case "${state}" in
 		'') ;;
-		checking) on_router leave || goes_on=1 ;;
+		checking)
+			# shellcheck disable=SC2310 # on_router's status is ssh's alone
+			on_router leave || goes_on=1
+			;;
 		pushing) goes_on=1 ;;
-		*) on_router leave || true ;;
+		*)
+			# shellcheck disable=SC2310 # on_router's status is ssh's alone
+			on_router leave || true
+			;;
 	esac
 	[ "${goes_on}" -eq 0 ] ||
 		info "the push goes on on the router: unless a new connection follows it within a minute, it puts back the service it is at and ends (${ROUTER_PUSH}/log there)"
@@ -105,20 +110,35 @@ secret() {
 	jq -er "$1" "${scratch}/secrets.json"
 }
 
-# check_secrets: validate secrets consumed by shell commands or account databases:
-# Tailscale's auth key and login server URL, and unique single-line SMB accounts.
+# check_secrets: validate secrets consumed by shell commands, UCI batches, or
+# account databases: Tailscale's auth key and login server URL, unique
+# single-line SMB accounts, Cloudflare's API and tunnel tokens, and WireGuard's
+# private key.
 check_secrets() {
+	# shellcheck disable=SC2310 # secret's status is jq's alone
 	secret '(.tailscale // {}) | type == "object" and ((.auth_key // "") | type == "string" and test("\\A[[:graph:]]{0,512}\\z"))' >/dev/null ||
 		die "tailscale.auth_key must be a single token without whitespace"
+	# shellcheck disable=SC2310 # secret's status is jq's alone
 	secret '(.tailscale // {}) | type == "object" and ((.login_server // "") | type == "string" and (. == "" or test("\\Ahttps://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?\\z")))' >/dev/null ||
 		die "tailscale.login_server is no https URL of letters, digits and ./:_~-"
+	# shellcheck disable=SC2310 # secret's status is jq's alone
 	secret '(.smb // {}) | type == "object" and ((.users // []) | type == "array" and all(.[];
 		type == "object"
 		and (.name | type == "string" and test("\\A[a-z_][a-z0-9_-]{0,31}\\z"))
 		and (.password | type == "string" and length > 0 and (test("[[:cntrl:]]") | not))))' >/dev/null ||
 		die "smb.users: a name is lowercase letters, digits, _ and - (at most 32, not starting with a digit or -), and a password is a line of its own"
+	# shellcheck disable=SC2310 # secret's status is jq's alone
 	secret '(.smb // {}) | type == "object" and ((.users // []) | (map(.name) | length) == (map(.name) | unique | length))' >/dev/null ||
 		die "smb.users: duplicate user name"
+	# shellcheck disable=SC2310 # secret's status is jq's alone
+	secret '(if .cloudflare == null then {} else .cloudflare end) | type == "object" and ((if .api_token == null then "" else .api_token end) | type == "string" and test("\\A[A-Za-z0-9._-]{0,512}\\z"))' >/dev/null ||
+		die "cloudflare.api_token must be letters, digits, ., _ or - (at most 512)"
+	# shellcheck disable=SC2310 # secret's status is jq's alone
+	secret '(if .cloudflare == null then {} else .cloudflare end) | type == "object" and ((if .tunnel_token == null then "" else .tunnel_token end) | type == "string" and test("\\A[!-~]{0,512}\\z"))' >/dev/null ||
+		die "cloudflare.tunnel_token must be a single ASCII token without whitespace"
+	# shellcheck disable=SC2310 # secret's status is jq's alone
+	secret '(if .wireguard == null then {} else .wireguard end) | type == "object" and ((if .private_key == null then "" else .private_key end) | type == "string" and test("\\A[A-Za-z0-9+/=]{0,128}\\z"))' >/dev/null ||
+		die "wireguard.private_key must be base64 characters (letters, digits, +, / and =, at most 128)"
 }
 
 # decrypt_files <service> <extension>: the service's files with that extension,
@@ -152,6 +172,15 @@ uci_batches() {
 		[ -e "${template}" ] || continue
 		name=${template##*/}
 		name=${name%.uci.tmpl}
+		case "${name}" in
+			'' | *[!abcdefghijklmnopqrstuvwxyz0123456789_-]*)
+				die "uci/${template##*/}: a template's name is lowercase letters, digits, _ and -"
+				;;
+			pods | proxy | smb | tailscale)
+				die "uci/${template##*/}: ${name} is a non-UCI service of config-push, not a UCI batch template"
+				;;
+			*) ;;
+		esac
 		mkdir -p "${new}/${name}"
 		jq -r -n --rawfile template "${template}" --slurpfile secrets "${scratch}/secrets.json" \
 			--arg quote "'" --arg quoted "'\\''" '
@@ -210,6 +239,7 @@ follow() {
 		sleep 2
 		status=0
 		# Subshell isolates redirections if a signal triggers leave_router mid-call.
+		# shellcheck disable=SC2310 # on_router's status is ssh's alone
 		(on_router follow "${seen}") >"${scratch}/answer" 2>"${scratch}/reason" || status=$?
 		reason=$(cat "${scratch}/reason")
 		case "${status}" in
@@ -252,6 +282,7 @@ tar -C "${scratch}/push" -cf "${scratch}/archive" .
 push=$(sha256 <"${scratch}/archive")
 receive=$(cat "${REPO_DIR}/scripts/config-push.d/receive.sh")
 status=0
+# shellcheck disable=SC2310 # router's status is ssh's alone
 router "set -- ${push}
 ${receive}" <"${scratch}/archive" || status=$?
 case "${status}" in

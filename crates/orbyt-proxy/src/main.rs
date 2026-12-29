@@ -11,7 +11,7 @@
 //! backend's own check; `update` (invoked hourly by `cron`) runs both and
 //! reloads a running backend; `use` switches the active backend between
 //! `sing-box` and `honk`; and `status` emits sanitized JSON for the LuCI status
-//! page. Mutating commands serialize through `/var/lock/orbyt-proxy`.
+//! page. Mutating commands serialize through `/var/run/orbyt-proxy.lock`.
 
 mod args;
 mod backend;

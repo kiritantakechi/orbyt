@@ -133,6 +133,7 @@ def test_mptcp_reports_the_peer_and_its_time(client: Netns, family: int) -> None
     seen = client.probe("mptcp", SERVER[family])
     assert seen["address"] == CLIENT[family]
     assert 0 < cast("float", seen["seconds"]) < TIMEOUT
+    assert seen["tcpi_total_retrans"] == 0
 
 
 @pytest.mark.parametrize("family", [0, 1], ids=["ipv4", "ipv6"])

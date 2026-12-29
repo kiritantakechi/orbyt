@@ -2,17 +2,18 @@
 //! files and `rename(2)`.
 //!
 //! Concurrent writers (`cron` updates and service reloads) allocate distinct
-//! PID-and-counter temporary filenames without holding a file lock across the
+//! PID-and-nonce temporary filenames without holding a file lock across the
 //! backend's configuration check, so neither deadlocks on `procd`'s service lock.
 
 use std::{
-    fs::{self, DirBuilder, OpenOptions},
+    fs::{self, DirBuilder, File, OpenOptions},
     io::{self, Write as _},
     os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _},
     path::{Path, PathBuf},
     process,
-    sync::atomic::{AtomicU32, Ordering},
 };
+
+use orbyt_daemon::Random;
 
 /// Atomically writes `contents` to `path` (`0o600`) if the existing file
 /// differs or is absent, creating parent directories (`0o700`) as needed.
@@ -52,7 +53,7 @@ pub(crate) fn write_checked(
     if fs::read(path).is_ok_and(|current| current == contents) {
         return Ok(false);
     }
-    let temporary = Temporary::new(directory, &prefix);
+    let temporary = Temporary::new(directory, &prefix)?;
     let mut file = OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -63,6 +64,7 @@ pub(crate) fn write_checked(
     drop(file);
     check(&temporary.0)?;
     fs::rename(&temporary.0, path)?;
+    File::open(directory)?.sync_all()?;
     Ok(true)
 }
 
@@ -73,11 +75,13 @@ struct Temporary(PathBuf);
 
 impl Temporary {
     /// A path in `directory` that no other write has: `prefix`, then the
-    /// process's ID and the number of its write.
-    fn new(directory: &Path, prefix: &str) -> Self {
-        static WRITES: AtomicU32 = AtomicU32::new(0);
-        let write = WRITES.fetch_add(1, Ordering::Relaxed);
-        Self(directory.join(format!("{prefix}{}.{write}", process::id())))
+    /// process's ID and a 64-bit random hexadecimal nonce.
+    fn new(directory: &Path, prefix: &str) -> io::Result<Self> {
+        let nonce = u64::from_be_bytes(Random::bytes::<8>()?);
+        Ok(Self(directory.join(format!(
+            "{prefix}{}.{nonce:016x}.tmp",
+            process::id()
+        ))))
     }
 }
 
@@ -173,5 +177,32 @@ mod tests {
             })
             .unwrap()
         );
+    }
+
+    #[test]
+    fn same_pid_leftovers_do_not_collide_with_fresh_writes() {
+        let directory = Scratch::new("same-pid");
+        fs::create_dir_all(&*directory).unwrap();
+        let path = directory.join("config.dae");
+        let pid = process::id();
+        let legacy = directory.join(format!(".config.dae.new.{pid}.0"));
+        let nonced = directory.join(format!(".config.dae.new.{pid}.0000000000000000.tmp"));
+        fs::write(&legacy, b"stale").unwrap();
+        fs::write(&nonced, b"stale").unwrap();
+
+        assert!(
+            write_checked(&path, b"fresh", |staged| {
+                let name = staged.file_name().unwrap().to_str().unwrap();
+                assert!(name.starts_with(&format!(".config.dae.new.{pid}.")));
+                assert!(
+                    Path::new(name)
+                        .extension()
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("tmp"))
+                );
+                Ok(())
+            })
+            .unwrap()
+        );
+        assert_eq!(fs::read(&path).unwrap(), b"fresh");
     }
 }

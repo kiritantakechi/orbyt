@@ -85,13 +85,13 @@ def _resolve(online: Online, name: str, **options: str) -> dict[str, object]:
     )
 
 
-# pytest unpacks multiple module marks from a list alone.
-pytestmark = [EACH_BACKEND, pytest.mark.usefixtures("internet_zone")]
+pytestmark = EACH_BACKEND
 
 
 @pytest.fixture(scope="module", autouse=True)
-def proxy_with_api(proxy: Online) -> None:
+def proxy_with_api(proxy: Online, internet_zone: Online) -> None:
     """Run the backend with its API: honk's tells its DNS cache."""
+    del internet_zone  # let sandbox domains past dnsmasq's rebind protection
     proxy_start(proxy.router, DNS_MODEL)
 
 

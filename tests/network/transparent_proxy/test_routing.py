@@ -234,6 +234,21 @@ def test_the_router_answers_the_lan(
     assert not unanswered, unanswered
 
 
+MAX_IN_FLIGHT_PINGS = 3
+
+
+def _ping_holds(output: str) -> None:
+    """Assert zero interior ICMP gaps and bounded trailing echoes."""
+    transmitted = re.search(r"(\d+) packets transmitted", output)
+    assert transmitted, output
+    replies = re.findall(r"bytes from .* icmp_seq=(\d+) ", output)
+    answered = {int(seq) for seq in replies}
+    assert answered, output
+    last = max(answered)
+    assert answered == set(range(1, last + 1)), output
+    assert int(transmitted[1]) - last <= MAX_IN_FLIGHT_PINGS, output
+
+
 @spec(CAPABILITY, CONFIGURATION, "A changed model")
 def test_a_changed_model_hot_reloads(proxy_restored: Online) -> None:
     online = proxy_restored
@@ -242,44 +257,45 @@ def test_a_changed_model_hot_reloads(proxy_restored: Online) -> None:
     # Stream 0.1 s ICMP probes continuously across the reload with zero
     # packet loss from before writing the model until one second after
     # the new rules take effect. nsenter runs ping directly so SIGINT
-    # prints its summary; only the final in-flight echo at interrupt
-    # time may lack a reply.
-    pings = subprocess.Popen(
+    # prints its summary; only trailing echoes still in flight at
+    # interrupt time may lack a reply.
+    output = ""
+    with subprocess.Popen(
         online.client().argv("ping", "-i", "0.1", "-W", "1", DIRECT_TARGET[0]),
         stdout=subprocess.PIPE,
         encoding="utf-8",
-    )
-    try:
-        # The proxied target now goes direct as well. The engine's
-        # hourly update renders the changed model and reloads the
-        # backend: honk takes it in its datapath, sing-box builds its
-        # own anew, while the direct flow goes on in the kernel.
-        model = proxy_model(
-            [address for address in PROXIED if address not in PROXIED_TARGET]
-        )
-        router.run(
-            f"umask 077 && printf %s {shlex.quote(model)} >{PROXY_MODEL_FILE}"
-            f" && {PROXY_ENGINE} update"
-        )
-        until(
-            lambda: (
-                online.client().probe("tcp", PROXIED_TARGET[0])["address"]
-                == online.wan_address
-            ),
-            timeout=PROXY_TIMEOUT,
-            what="the saved configuration in effect",
-        )
-        # Keep the continuous 0.1 s ping stream active for 1 s after the
-        # reload completes before signalling ping for its summary.
-        time.sleep(1)
-    finally:
-        pings.send_signal(signal.SIGINT)
-        output, _ = pings.communicate(timeout=60)
-    transmitted = re.search(r"(\d+) packets transmitted", output)
-    assert transmitted, output
-    replies = re.findall(r"bytes from .* icmp_seq=(\d+) ", output)
-    answered = {int(seq) for seq in replies}
-    assert set(range(1, int(transmitted[1]))) <= answered, output
+    ) as pings:
+        try:
+            # The proxied target now goes direct as well. The engine's
+            # hourly update renders the changed model and reloads the
+            # backend: honk takes it in its datapath, sing-box builds
+            # its own anew, while the direct flow goes on in the kernel.
+            model = proxy_model(
+                [address for address in PROXIED if address not in PROXIED_TARGET]
+            )
+            router.run(
+                f"umask 077 && printf %s {shlex.quote(model)} >{PROXY_MODEL_FILE}"
+                f" && {PROXY_ENGINE} update"
+            )
+            until(
+                lambda: (
+                    online.client().probe("tcp", PROXIED_TARGET[0])["address"]
+                    == online.wan_address
+                ),
+                timeout=PROXY_TIMEOUT,
+                what="the saved configuration in effect",
+            )
+            # Keep the continuous 0.1 s ping stream active for 1 s after
+            # the reload completes before signalling ping for its
+            # summary.
+            time.sleep(1)
+            pings.send_signal(signal.SIGINT)
+            output, _ = pings.communicate(timeout=60)
+        finally:
+            if pings.poll() is None:
+                pings.kill()
+                pings.wait()
+    _ping_holds(output)
     assert proxy_pid(router) == pid
     assert BACKEND.ready(router, pid)
 

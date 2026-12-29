@@ -98,8 +98,8 @@ async fn run_loop(
     loop {
         let event = select_biased! {
             _ = stop => Event::Stop,
-            datagram = datagrams.next() => Event::Datagram(datagram),
             () = responder.next_due().map(sleep_until).or_pending().fuse() => Event::Timer,
+            datagram = datagrams.next() => Event::Datagram(datagram),
         };
         match event {
             Event::Stop => {
@@ -124,4 +124,42 @@ fn open_links(host: &Host, interface: &Interface) -> io::Result<Vec<Link>> {
         .flatten()
         .map(|group| Link::join(interface, SocketAddr::new(group, PORT), TTL))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::future;
+
+    use compio::runtime::Runtime;
+
+    use super::*;
+    use crate::host::{HostName, Workgroup};
+
+    #[test]
+    fn due_timer_fires_ahead_of_ready_datagram_queue() {
+        let runtime = Runtime::new().unwrap();
+        runtime.block_on(async {
+            let host = Host {
+                interface: "lo".to_owned(),
+                name: HostName::try_from("orbyt".to_owned()).unwrap(),
+                workgroup: Workgroup::try_from("WORKGROUP".to_owned()).unwrap(),
+                addresses: vec![IpAddr::V4(Ipv4Addr::LOCALHOST)],
+            };
+            let mut responder = Responder::new(&host, &[]);
+            let initial_due = responder.next_due().unwrap();
+            sleep_until(initial_due).await;
+
+            let (datagram_sender, mut datagrams) = mpsc::channel(QUEUE_CAPACITY);
+            drop(datagram_sender);
+
+            let outcome = run_loop(
+                &mut responder,
+                &mut datagrams,
+                future::pending::<()>().fuse(),
+            )
+            .await;
+            assert!(outcome.is_err());
+            assert!(responder.next_due().unwrap() > initial_due);
+        });
+    }
 }

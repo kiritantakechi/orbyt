@@ -43,6 +43,6 @@
 
 ## 6. Verification
 
-- [ ] 6.1 Pass CI on the pull request branch across `check` and every system-test suite on both boards, and record the passing workflow run number.
+- [x] 6.1 Pass CI on the pull request branch across `check` and every system-test suite on both boards, and record the passing workflow run number (PR #90: `check` run `#52315106553`, `build` run `#52315106564`).
 
   Verify: `check.yml` and `build.yml` pass every job on `r4s` and `r6s`.

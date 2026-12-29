@@ -46,7 +46,7 @@ When the data disk is absent, data-disk-dependent services SHALL remain inactive
 
 #### Scenario: Boot without the data disk
 - **WHEN** the router boots with no USB data disk attached
-- **THEN** LAN clients have full internet connectivity, container and file-sharing services remain stopped, and `orbyt-health` passes
+- **THEN** LAN clients have full internet connectivity, container and file-sharing services remain stopped, and `orbyt-healthcheck` passes
 
 ### Requirement: Persistent logs on the data disk
 While the data disk is mounted, system logs SHALL stream continuously into the `logs` subvolume with size-capped log rotation, while keeping a fixed `1 MiB` ring buffer in RAM regardless of on-disk rotation limits. Persistent logs MUST NOT be written to the internal boot disk.
@@ -113,14 +113,14 @@ Unmounting or unplugging the data disk at runtime SHALL immediately terminate al
 - **THEN** stale runtime state clears and the Pod starts cleanly serving its files once the disk remounts
 
 ### Requirement: The data disk in the web interface
-LuCI's Data Disk page SHALL display mount state, device identity/UUID, capacity/usage metrics, and per-subvolume snapshots, offering on-demand snapshot creation matching the CLI tool. It SHALL also list attached USB block devices and allow formatting a blank disk (requiring device-name confirmation) or adopting an existing Orbyt `btrfs` data disk, serialized to one disk operation at a time.
+LuCI's Data disk page SHALL display mount state, device identity/UUID, capacity/usage metrics, and per-subvolume snapshots, offering on-demand snapshot creation matching the CLI tool. It SHALL also list attached USB block devices and allow formatting a blank disk (requiring device-name confirmation) or adopting an existing Orbyt `btrfs` data disk, serialized to one disk operation at a time.
 
 #### Scenario: The data disk's page
-- **WHEN** an authenticated administrator opens the LuCI Data Disk page with a mounted data disk
+- **WHEN** an authenticated administrator opens the LuCI Data disk page with a mounted data disk
 - **THEN** it displays the mounted disk's UUID, total/used capacity, and existing subvolume snapshots
 
 #### Scenario: A snapshot from the page
-- **WHEN** an administrator triggers a snapshot from the LuCI Data Disk page
+- **WHEN** an administrator triggers a snapshot from the LuCI Data disk page
 - **THEN** fresh read-only snapshots of `containers` and `shares` appear in the page's snapshot list
 
 #### Scenario: A disk set up from the page

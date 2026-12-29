@@ -7,6 +7,9 @@ START=60
 # shellcheck disable=SC2034
 USE_PROCD=1
 
+# shellcheck source=feed/utils/orbyt-run/files/orbyt-run.sh
+. /lib/functions/orbyt-run.sh
+
 # firewall_rule <mark>: attach a procd-managed fw4 rule accepting inbound WAN->LAN
 # packets carrying einat's reverse-translation mark.
 firewall_rule() {
@@ -59,7 +62,7 @@ start_service() {
 		return 1
 	fi
 
-	procd_open_instance
+	procd_open_instance einat
 	procd_set_param command /usr/libexec/einat-start "${ifname}" --nat44 \
 		--ports "${ports}" --inbound-mark "${inbound_mark}"
 	# Respawn indefinitely: fw4 masquerade covers traffic while einat restarts.
@@ -74,6 +77,12 @@ start_service() {
 		procd_close_data
 	fi
 	procd_close_instance
+}
+
+# service_stopped: block until the retiring einat-start cgroup finishes tearing
+# down table ip einat before a subsequent start installs it anew.
+service_stopped() {
+	orbyt_run_ended einat einat 20
 }
 
 service_triggers() {

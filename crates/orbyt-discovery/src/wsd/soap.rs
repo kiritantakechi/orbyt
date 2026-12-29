@@ -35,7 +35,8 @@ pub(crate) struct Request {
 pub(crate) enum Kind {
     /// WS-Discovery `Probe` querying target services matching `types` and scopes.
     Probe {
-        /// Requested `(namespace_uri, local_name)` type pairs (empty matches all).
+        /// Validated `(namespace_uri, local_name)` type pairs (empty when
+        /// `<wsd:Types>` is omitted or contains no tokens).
         types: Vec<(String, String)>,
         /// `true` when the probe requires one or more non-empty scopes.
         scoped: bool,

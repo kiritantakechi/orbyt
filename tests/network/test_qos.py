@@ -47,10 +47,12 @@ RECOVERY = 60
 SERVICES_LIMIT = 120
 # Ingress shaping: the rate, and how long the download runs.
 DOWN_RATE = 10_000_000
-DOWN_SECONDS = 10
-# The share of the shaped rate a download it limits reaches: below it
-# goes cake's overhead and TCP's back-off, above it iperf's own count.
-DOWN_SHARE = (0.8, 1.2)
+DOWN_SECONDS = 20
+# Acceptable receiver goodput fraction of the shaped ingress rate:
+# cake's 46-byte framing overhead plus TCP congestion backoff and
+# retransmits under TCG scheduling jitter pull goodput below wire rate,
+# while staying well below unshaped link throughput.
+DOWN_SHARE = (0.7, 1.2)
 # A device with a 14-character name, a VLAN of the LAN bridge (busybox's
 # ip makes VLANs, not veth pairs), and the ifb its ingress shaping gets:
 # "ifb-", the name's first two characters and its last nine.

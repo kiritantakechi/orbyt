@@ -95,6 +95,7 @@
 
 	/* The ports share the card's width evenly, whatever size LuCI gives each. */
 	[data-include="ports"] div:has(> .ifacebox) {
+		position: relative;
 		gap: var(--space-3);
 		margin: 0 !important;
 	}
@@ -106,5 +107,19 @@
 
 	[data-include="ports"] .ifacebox-body > .cbi-tooltip-container {
 		text-align: center !important;
+	}
+
+	[data-include="ports"] .cbi-tooltip {
+		max-width: calc(100dvw - 2 * var(--gutter));
+		overflow-x: auto;
+	}
+
+	[data-include="ports"] .ifacebox:not(:first-child, :last-child) .cbi-tooltip-container:is(:hover, :focus-within) .cbi-tooltip:not(:empty) {
+		left: 50%;
+		transform: translateX(-50%);
+	}
+
+	[data-include="ports"] .ifacebox:last-child .cbi-tooltip-container:is(:hover, :focus-within) .cbi-tooltip:not(:empty) {
+		right: 0;
 	}
 }

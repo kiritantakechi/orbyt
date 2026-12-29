@@ -5,6 +5,8 @@
 
 include $(TOPDIR)/rules.mk
 
+PKG_RELEASE:=2
+
 PKG_MAINTAINER:=Takechi Kiritan <kiritantakechi@gmail.com>
 PKG_LICENSE:=Apache-2.0
 

@@ -89,11 +89,15 @@ def _run(
     }
 
 
-def _still_going(tmp_path: Path, *runs: dict[str, object]) -> list[object]:
+def _still_going(
+    tmp_path: Path,
+    *runs: dict[str, object],
+    branches: tuple[str, ...] = ("main",),
+) -> list[object]:
     """Start main's run RUN beside ``runs``; those that go on, by id."""
     result, _ = run_script(
         tmp_path,
-        Repository(runs=list(runs)),
+        Repository(branches=list(branches), runs=list(runs)),
         "runs-cancel.sh",
         ref=MAIN,
         GITHUB_RUN_NUMBER=str(RUN),
@@ -131,21 +135,28 @@ def test_a_run_that_publishes_goes_on(tmp_path: Path) -> None:
     assert supersede.condition == "github.event_name != 'pull_request'"
     assert supersede.needs == []
     assert supersede.commands[-1].endswith(" just runs-cancel")
+    live_bump = "bump/2026-12-15"
+    deleted_bump = "bump/2026-12-14"
     publishes = _run(RUN - 1, "in_progress", publish="in_progress")
     others = [
         _run(RUN - 2, "waiting"),
         _run(RUN - 3, "in_progress"),
         # Every job done but the last, which waits for its runner.
         _run(RUN - 4, "in_progress", publish="queued"),
+        # Waiting for signing approval after its bump/* branch merged
+        # and was deleted.
+        _run(RUN - 7, "waiting", branch=deleted_bump),
     ]
     elsewhere = [
-        _run(RUN - 5, "in_progress", branch="bump/2026-12-14"),
+        _run(RUN - 5, "in_progress", branch=deleted_bump),
+        _run(RUN - 8, "waiting", branch=live_bump),
+        _run(RUN - 9, "waiting", branch=deleted_bump, publish="in_progress"),
         _run(RUN - 6, "in_progress", event="pull_request"),
         _run(RUN, "in_progress"),
     ]
-    assert _still_going(tmp_path, publishes, *others, *elsewhere) == [
-        run["id"] for run in (publishes, *elsewhere)
-    ]
+    assert _still_going(
+        tmp_path, publishes, *others, *elsewhere, branches=("main", live_bump)
+    ) == [run["id"] for run in (publishes, *elsewhere)]
 
 
 @spec(

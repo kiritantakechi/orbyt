@@ -42,13 +42,15 @@ tail -n +3 "${description}" >"${body}"
 # shellcheck disable=SC2310 # its status is git's alone
 if git_with_token ls-remote --exit-code --heads origin "${branch}" >/dev/null; then
 	info "${branch} exists already: it stays as it is"
+	state=all
 else
 	git switch -q -c "${branch}"
 	git -c user.name="${BOT_NAME}" -c user.email="${BOT_EMAIL}" -c commit.gpgsign=false \
 		commit -q -m "${title}" upstream.lock
 	git_with_token push -q origin "${branch}"
+	state=open
 fi
-pulls=$(gh pr list --head "${branch}" --state all --json number --jq '.[].number')
+pulls=$(gh pr list --head "${branch}" --state "${state}" --json number --jq '.[].number')
 if [ -n "${pulls}" ]; then
 	info "${branch} has its pull request"
 else

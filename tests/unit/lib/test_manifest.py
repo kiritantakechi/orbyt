@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from orbyt_tests.model.repository import TESTS_DIR
 from orbyt_tests.model.shell import library
 
 if TYPE_CHECKING:
@@ -156,3 +157,40 @@ def test_a_directory_s_checksums_list_its_other_files(tmp_path: Path) -> None:
             f"{hashlib.sha256(data).hexdigest()}  {name}\n"
             for name, data in contents.items()
         )
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("commit", "not-a-commit"),
+        ("commit_date", "2026/10/09"),
+        ("openwrt_head", "f879fa1"),
+        ("patches_sha256", "0" * 63),
+        ("upstream_lock_sha256", "g" * 64),
+        ("kernel_version", "../bad"),
+    ],
+)
+def test_manifest_provenance_check_rejects_malformed_fields(
+    tmp_path: Path, field: str, value: str
+) -> None:
+    fixture = json.loads(
+        (TESTS_DIR / "fixtures" / "manifest.json").read_text(encoding="utf-8")
+    )
+    valid = tmp_path / "valid.json"
+    valid.write_text(json.dumps(fixture), encoding="utf-8")
+    checked = library("manifest", 'manifest_provenance_check "$1"', str(valid))
+    assert checked.returncode == 0, checked.stderr
+    dirty = tmp_path / "dirty.json"
+    dirty.write_text(
+        json.dumps(fixture | {"commit": f"{fixture['commit']}-dirty"}),
+        encoding="utf-8",
+    )
+    assert (
+        library("manifest", 'manifest_provenance_check "$1"', str(dirty)).returncode
+        == 0
+    )
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps(fixture | {field: value}), encoding="utf-8")
+    refused = library("manifest", 'manifest_provenance_check "$1"', str(bad))
+    assert refused.returncode != 0
+    assert "lacks valid source provenance" in refused.stderr

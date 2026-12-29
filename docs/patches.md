@@ -19,8 +19,8 @@ Each patch fixes one fault in the component whose code is defective—whether a 
 
 Every patch follows the conventions of its target upstream:
 
-- Patches in `patches/openwrt`, `patches/packages` and `patches/luci` are `git format-patch` commits exported with `git -c core.abbrev=7 format-patch -N -1 --zero-commit --no-signature`, matching how `just patch` applies them. Commit subjects stay within 60 characters and body lines within 75 characters (excluding trailers), matching OpenWrt's commit checks; backports preserve upstream's commit message and authorship.
-- Inner package patches added under `package/*/patches` or a feed package's `patches/` directory use the format produced by `make package/<name>/refresh` (`QUILT_DIFF_OPTS=-p`, `quilt refresh -p ab --no-index --no-timestamps` against the pinned package source) beneath a `git am` header (`From`, `Date`, `Subject`, commit message and `---`), so the package's own upstream can apply the inner patch directly with `git am`.
+- Patches in `patches/{openwrt,packages,luci}`, `patches/{qemu,pebble}` and `feed/*/*/patches` carry `git format-patch` headers exported with `git -c core.abbrev=7 format-patch -N -1 --zero-commit --no-signature`. For the OpenWrt series (`patches/{openwrt,packages,luci}`), commit subjects stay within 60 characters and body lines within 75 characters (excluding trailers), matching OpenWrt's commit checks; backports preserve upstream's commit message and authorship.
+- Inner package patches added under `package/**/patches` (as well as `tools/*/patches`, `toolchain/*/patches*` and feed package directories in `patches/packages`) by commits in `patches/{openwrt,packages}` are refreshed with `make package/<name>/refresh` (`QUILT_DIFF_OPTS=-p`, `quilt refresh -p ab --no-index --no-timestamps` against the pinned package source) beneath a `git am` header (`From`, `Date`, `Subject`, commit message and `---`), without an embedded `Upstream-Status` trailer, so the package's own upstream can apply the inner patch directly with `git am`.
 - Patches under `feed/net/honk/patches` use Conventional Commits subjects matching honk's history.
 - Patched code follows the surrounding file's idioms and C/shell/language conventions rather than introducing foreign patterns.
 - Project-authored patches carry `Takechi Kiritan <kiritantakechi@gmail.com>` in `From` and `Signed-off-by`; backports preserve their original authors.
@@ -626,9 +626,21 @@ What the patch does: `uclient-http.c` calls `uh->ssl_ops->set_peer_cn()` prior t
 
 Verification log: HTTPS fetches over `uclient` succeed reliably even when the TLS server's handshake flight arrives before the client's first event-loop poll.
 
+### uclient: ucode: succeed when uclient_http_redirect initiates a redirect
+
+Patch: `patches/openwrt/0052-uclient-ucode-succeed-when-uclient_http_redirect-red.patch` (adds `package/libs/uclient/patches/101-ucode-succeed-when-uclient_http_redirect-redirects.patch`), for git.openwrt.org/project/uclient, carried by openwrt/openwrt until upstreamed.
+
+Problem: `uclient_http_redirect()` returns `true` (`1`) when it initiates a redirect, `false` (`0`) when the response does not redirect, and `-1` on error, whereas `uc_uclient_redirect()` in `ucode.c` returns `NULL` whenever `uclient_http_redirect(cl)` is non-zero—returning `null` to ucode callers even after sending the redirected request and returning `true` only when no redirect took place.
+
+Why it matters here: `orbyt-sync` downloads signed release assets from GitHub Releases over HTTPS (`release/device-sync`), where asset URLs answer with `302 Found` redirects that `fetch` follows via `client.redirect()`.
+
+What the patch does: `uc_uclient_redirect()` in `ucode.c` returns `NULL` when `uclient_http_redirect(cl) <= 0` and `true` when `uclient_http_redirect(cl)` initiates the redirect.
+
+Verification log: `orbyt-sync` follows `HTTP 302` asset redirects over `uclient` cleanly (`tests/release/device_sync`).
+
 ### ustream-ssl: openssl: treat TCP EOF without close_notify as end-of-stream
 
-Patch: `patches/openwrt/0052-ustream-ssl-an-EOF-without-close_notify-ends-the-str.patch` (adds `package/libs/ustream-ssl/patches/100-ustream-openssl-an-EOF-without-close_notify-ends-the-stream.patch`), for git.openwrt.org/project/ustream-ssl, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0053-ustream-ssl-an-EOF-without-close_notify-ends-the-str.patch` (adds `package/libs/ustream-ssl/patches/100-ustream-openssl-an-EOF-without-close_notify-ends-the-stream.patch`), for git.openwrt.org/project/ustream-ssl, carried by openwrt/openwrt until upstreamed.
 
 Problem: OpenSSL 3.0 treats a peer TCP `FIN` without a preceding TLS `close_notify` alert as a fatal protocol error in `SSL_read()`, unlike OpenSSL 1.1 and `ustream-ssl`'s mbedTLS backend. Servers that close the connection immediately after transmitting a complete HTTP response body cause `uclient` to report a connection error instead of completion.
 
@@ -640,7 +652,7 @@ Verification log: `uclient` completes full `Content-Length` and chunked HTTPS tr
 
 ### busybox: printf: guard null pointer before width/precision subtraction
 
-Patch: `patches/openwrt/0053-busybox-printf-do-not-subtract-from-a-null-pointer.patch` (adds `package/utils/busybox/patches/800-printf-do-not-subtract-from-a-null-pointer.patch`), for busybox, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0054-busybox-printf-do-not-subtract-from-a-null-pointer.patch` (adds `package/utils/busybox/patches/800-printf-do-not-subtract-from-a-null-pointer.patch`), for busybox, carried by openwrt/openwrt until upstreamed.
 
 Problem: `print_direc()` in `coreutils/printf.c` distinguishes a `*` width specifier from `.*` precision by evaluating `if (have_width - 1 == have_prec)` when `have_width = strchr(format, '*')` is `NULL`, performing pointer subtraction on `NULL` (undefined behavior).
 
@@ -652,7 +664,7 @@ Verification log: BusyBox `printf` executes with zero UBSan traps across boot an
 
 ### ucode: ubus: read blobmsg scalars via alignment-safe libubox accessors
 
-Patch: `patches/openwrt/0054-ucode-ubus-read-blob-values-without-assuming-alignme.patch` (adds `package/utils/ucode/patches/120-ubus-read-blob-values-without-assuming-their-alignment.patch`), for github.com/ucode-lang/ucode, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0055-ucode-ubus-read-blob-values-without-assuming-alignme.patch` (adds `package/utils/ucode/patches/120-ubus-read-blob-values-without-assuming-their-alignment.patch`), for github.com/ucode-lang/ucode, carried by openwrt/openwrt until upstreamed.
 
 Problem: `blob_to_ucv()` in `ucode`'s `lib/ubus.c` dereferences `*(uint64_t *)data` directly for `BLOBMSG_TYPE_INT64` and `BLOBMSG_TYPE_DOUBLE` attributes, even though blobmsg payloads are only 4-byte aligned—triggering misaligned-access undefined behavior.
 
@@ -664,7 +676,7 @@ Verification log: `uhttpd` ucode endpoints and `orbyt-metrics` decode 64-bit `ub
 
 ### ucode: program: skip fwrite on empty bytecode vectors with null data
 
-Patch: `patches/openwrt/0055-ucode-write-an-empty-vector-without-a-null-pointer.patch` (adds `package/utils/ucode/patches/130-program-write-an-empty-vector-without-a-null-pointer.patch`), for github.com/ucode-lang/ucode, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0056-ucode-write-an-empty-vector-without-a-null-pointer.patch` (adds `package/utils/ucode/patches/130-program-write-an-empty-vector-without-a-null-pointer.patch`), for github.com/ucode-lang/ucode, carried by openwrt/openwrt until upstreamed.
 
 Problem: `_write_vector()` in `program.c` calls `fwrite(data, itemsize, count, file)` unconditionally even when `count == 0` and `data == NULL` (as occurs for empty line-info vectors when `ucode -c` re-emits stripped precompiled templates). Passing `NULL` to `fwrite` violates its `nonnull` C contract and traps under GCC 15 UBSan.
 
@@ -676,7 +688,7 @@ Verification log: `ucode -c` compiles and rewrites stripped bytecode templates w
 
 ### firewall4: delete only table inet fw4 on service stop
 
-Patch: `patches/openwrt/0056-firewall4-a-stop-leaves-other-programs-tables.patch` (adds `package/network/config/firewall4/patches/100-init-stop-with-fw4-s-own-table-alone.patch`), for git.openwrt.org/project/firewall4, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0057-firewall4-a-stop-leaves-other-programs-tables.patch` (adds `package/network/config/firewall4/patches/100-init-stop-with-fw4-s-own-table-alone.patch`), for git.openwrt.org/project/firewall4, carried by openwrt/openwrt until upstreamed.
 
 Problem: `/etc/init.d/firewall`'s `stop_service()` runs `fw4 flush`, which executes `nft flush ruleset` and destroys every nftables table in the kernel, whereas `start_service()` runs `fw4 start` and recreates `table inet fw4` alone—wiping tables owned by `einat`, `sing-box` and `netavark`.
 
@@ -688,7 +700,7 @@ Verification log: Running `/etc/init.d/firewall stop` followed by `start` remove
 
 ### netifd: use container_of_safe on nullable vlist callback pointers
 
-Patch: `patches/openwrt/0057-netifd-take-container_of_safe-of-nodes-that-may-be-n.patch` (adds `package/network/config/netifd/patches/100-netifd-take-container_of_safe-of-nodes-that-may-be-null.patch`), for git.openwrt.org/project/netifd, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0058-netifd-take-container_of_safe-of-nodes-that-may-be-n.patch` (adds `package/network/config/netifd/patches/100-netifd-take-container_of_safe-of-nodes-that-may-be-null.patch`), for git.openwrt.org/project/netifd, carried by openwrt/openwrt until upstreamed.
 
 Problem: In `netifd`, `vlist` update callbacks receive `node_old == NULL` on insertion and `node_new == NULL` on deletion (and `interface_update_prefix` can receive `tree == NULL`), yet four callbacks evaluate `container_of()` before checking for `NULL`—performing null-pointer arithmetic that traps under UBSan.
 
@@ -700,7 +712,7 @@ Verification log: `netifd` brings up WAN, LAN and IPv6 prefix delegation with ze
 
 ### qosify: push configuration via ubus.object.add trigger instead of service_running
 
-Patch: `patches/openwrt/0058-qosify-configure-the-daemon-whenever-it-comes-up.patch`, for openwrt/openwrt.
+Patch: `patches/openwrt/0059-qosify-configure-the-daemon-whenever-it-comes-up.patch`, for openwrt/openwrt.
 
 Problem: `qosify.init` defines `service_running()`, waiting up to 10 seconds for the `qosify` ubus object and running `reload_service`. While `procd` invokes `running` after start and respawn, every status query (`/etc/init.d/qosify running` and `rpcd`'s `rc list` on LuCI's Startup page) also executes `service_running()`, resetting and re-pushing the entire QoS configuration on read-only status checks.
 
@@ -712,7 +724,7 @@ Verification log: `tests/network/test_qos.py` verifies shaping after boot and af
 
 ### qosify: reinitialize shaping when an interface's netdev ifindex changes
 
-Patch: `patches/openwrt/0059-qosify-start-an-interface-anew-on-a-replaced-device.patch` (adds `package/network/config/qosify/patches/100-interface-start-an-interface-anew-on-a-replaced-device.patch`), for git.openwrt.org/project/qosify, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0060-qosify-start-an-interface-anew-on-a-replaced-device.patch` (adds `package/network/config/qosify/patches/100-interface-start-an-interface-anew-on-a-replaced-device.patch`), for git.openwrt.org/project/qosify, carried by openwrt/openwrt until upstreamed.
 
 Problem: When a point-to-point netdev such as `pppoe-wan` tears down and reconnects under the same name before `qosify` processes serialized hotplug notifications, `qosify` sees `iface->active` with matching `ifname` and skips setup, leaving the new kernel netdev without CAKE qdiscs or BPF classifiers.
 
@@ -724,7 +736,7 @@ Verification log: Repeated PPPoE redials under heavy CPU load consistently reatt
 
 ### qosify: dns: align packet receive buffer with NET_IP_ALIGN
 
-Patch: `patches/openwrt/0060-qosify-dns-receive-packets-with-the-IP-header-aligne.patch` (adds `package/network/config/qosify/patches/101-dns-receive-packets-with-the-IP-header-aligned.patch`), for git.openwrt.org/project/qosify, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0061-qosify-dns-receive-packets-with-the-IP-header-aligne.patch` (adds `package/network/config/qosify/patches/101-dns-receive-packets-with-the-IP-header-aligned.patch`), for git.openwrt.org/project/qosify, carried by openwrt/openwrt until upstreamed.
 
 Problem: `qosify_dns_socket_cb()` receives Ethernet frames at offset `0` of `uint8_t buf[8192]`, placing the IPv4/IPv6 header at offset 14 (2 bytes off 4-byte alignment) and casting it to `struct ip *` or `struct ip6_hdr *`—a misaligned access that traps under UBSan.
 
@@ -736,20 +748,22 @@ Verification log: DNS reply inspection in `qosify` executes with zero UBSan trap
 
 ### qosify: attach classifiers via tcx links and learn DNS per device
 
-Patch: `patches/openwrt/0061-qosify-attach-as-tcx-links-learn-DNS-names-on-each-d.patch` (adds `102-dns-learn-from-a-packet-socket-on-each-device.patch` and `103-interface-attach-the-classifiers-as-tcx-links.patch`), for git.openwrt.org/project/qosify, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0062-qosify-attach-as-tcx-links-learn-DNS-names-on-each-d.patch` (adds `102-dns-learn-from-a-packet-socket-on-each-device.patch` and `103-interface-attach-the-classifiers-as-tcx-links.patch`), for git.openwrt.org/project/qosify, carried by openwrt/openwrt until upstreamed.
 
 Problem: `qosify` attaches BPF classifiers as legacy `cls_bpf` filters under `clsact`, mirrors DNS replies through flower filters to `ifb-dns` (parsing all frames as Ethernet, which fails on L3 `pppoe-wan` devices without link headers), and leaves qdiscs/filters behind if killed. Attaching ingress redirection inside `tcx` would also short-circuit subsequent `tcx` links such as `honk`'s WAN ingress program.
 
 Why it matters here: On Orbyt's WAN (`network/tc-hook-order`, `network/qos`), `einat`, `qosify` and `honk` share `tcx` in deterministic order, DNS classification rules must work on L3 `pppoe-wan`, and killing `qosify` must clean up its kernel links automatically.
 
-What the patches do: - `102`: Replaces `ifb-dns` and flower redirect filters with a per-device `AF_PACKET` socket (`SOCK_RAW` on Ethernet to preserve inner VLAN headers, `SOCK_DGRAM` on L3 devices such as `pppoe-wan`) filtered by classic BPF for inbound UDP port 53 replies with `PACKET_IGNORE_OUTGOING` and `ULOOP_ERROR_CB` handling.
+What the patches do:
+
+- `102`: Replaces `ifb-dns` and flower redirect filters with a per-device `AF_PACKET` socket (`SOCK_RAW` on Ethernet to preserve inner VLAN headers, `SOCK_DGRAM` on L3 devices such as `pppoe-wan`) filtered by classic BPF for inbound UDP port 53 replies with `PACKET_IGNORE_OUTGOING` and `ULOOP_ERROR_CB` handling.
 - `103`: Attaches classifiers as `tcx` links (`BPF_F_AFTER`, falling back to `cls_bpf` when `tcx` is disabled or unsupported), while keeping ingress shaping redirection under `clsact` so all `tcx` ingress programs run before packets redirect to the `ifb` (prepending an Ethernet header with `overhead 0` on L3 devices). `qosify.init` passes the boolean `tcx` option through.
 
-Verification log: `tests/network/test_tc_hook_order.py` and `tests/network/test_qos.py` verify `einat` -> `qosify` -> `honk` `tcx` ordering, `dns:` rule matching over `pppoe-wan`, ingress shaping via `ifb`, automatic link cleanup on kill and the `tcx=0` `clsact` fallback on both boards.
+Verification log: `tests/network/test_tc_hook_order.py` and `tests/network/test_qos.py` verify `einat` running first in `tcx` followed by `qosify` and `honk` (with `clsact` ingress redirection running after all `tcx` links), `dns:` rule matching over `pppoe-wan`, ingress shaping via `ifb`, automatic link cleanup on kill and the `tcx=0` `clsact` fallback on both boards.
 
 ### qosify: report each active interface's actual ifb name in status
 
-Patch: `patches/openwrt/0062-qosify-show-each-interface-s-ifb-as-the-daemon-repor.patch` (adds `package/network/config/qosify/patches/104-interface-report-each-interface-s-ifb-in-its-status.patch`), for git.openwrt.org/project/qosify, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0063-qosify-show-each-interface-s-ifb-as-the-daemon-repor.patch` (adds `package/network/config/qosify/patches/104-interface-report-each-interface-s-ifb-in-its-status.patch`), for git.openwrt.org/project/qosify, carried by openwrt/openwrt until upstreamed.
 
 Problem: `qosify-status` guesses an interface's ingress device as `printf %.16s "ifb-$ifname"`, whereas `qosify` constructs `ifb` names from the first two and last nine characters when `ifname` is 12–15 characters long, causing `qosify-status` to query a non-existent device.
 
@@ -761,7 +775,7 @@ Verification log: `qosify-status` displays ingress CAKE statistics accurately fo
 
 ### odhcp6c: avoid zero-length VLA when sending Solicit without IA_NA addresses
 
-Patch: `patches/openwrt/0063-odhcp6c-no-variable-length-array-of-zero-IA_NA-addre.patch` (adds `package/network/ipv6/odhcp6c/patches/100-dhcpv6-no-variable-length-array-of-zero-IA_NA-addresses.patch`), for git.openwrt.org/project/odhcp6c, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0064-odhcp6c-no-variable-length-array-of-zero-IA_NA-addre.patch` (adds `package/network/ipv6/odhcp6c/patches/101-dhcpv6-no-variable-length-array-of-zero-IA_NA-addresses.patch`), for git.openwrt.org/project/odhcp6c, carried by openwrt/openwrt until upstreamed.
 
 Problem: `dhcpv6_send()` declares `struct dhcpv6_ia_addr ia_na_array[ia_na_entry_cnt]` when `ia_na_entry_cnt == 0` (such as on initial `Solicit` or prefix-only requests). Declaring a zero-length VLA in C is undefined behavior that traps under UBSan.
 
@@ -773,7 +787,7 @@ Verification log: `odhcp6c` completes DHCPv6 solicitation and prefix delegation 
 
 ### dnsmasq: fail over immediately on ICMP ECONNREFUSED from dead upstream servers
 
-Patch: `patches/openwrt/0064-dnsmasq-go-on-at-once-when-nothing-listens-at-a-serv.patch` (adds `package/network/services/dnsmasq/patches/250-Go-on-at-once-when-nothing-listens-at-a-server.patch`), for dnsmasq, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0065-dnsmasq-go-on-at-once-when-nothing-listens-at-a-serv.patch` (adds `package/network/services/dnsmasq/patches/250-Go-on-at-once-when-nothing-listens-at-a-server.patch`), for dnsmasq, carried by openwrt/openwrt until upstreamed.
 
 Problem: When an upstream DNS server's port is closed, the kernel delivers `ECONNREFUSED` on `dnsmasq`'s connected UDP socket, which `reply_query()` ignores—stalling the client until its multi-second retry timeout before `--strict-order` advances to the next server. In `--strict-order` mode, `forward_query()` also silently drops `REFUSED`/`SERVFAIL` from the final server instead of returning it to the client.
 
@@ -785,7 +799,7 @@ Verification log: `tests/network/test_dns.py` verifies sub-second fallback to WA
 
 ### dropbear: set keep_descendants so restarts preserve active SSH sessions
 
-Patch: `patches/openwrt/0065-dropbear-keep-the-sessions-when-the-server-restarts.patch`, for openwrt/openwrt.
+Patch: `patches/openwrt/0066-dropbear-keep-the-sessions-when-the-server-restarts.patch`, for openwrt/openwrt.
 
 Problem: Because `dropbear` forks per-session child processes inside its `procd` instance cgroup, `procd`'s cgroup cleanup on instance exit kills every active SSH session whenever `dropbear` restarts on a UCI change.
 
@@ -797,7 +811,7 @@ Verification log: Reloading or restarting `/etc/init.d/dropbear` over an active 
 
 ### ppp: pppoe: validate serviceName length before 16-bit truncation
 
-Patch: `patches/openwrt/0066-ppp-pppoe-check-a-service-name-s-length-before-trunc.patch` (adds `package/network/services/ppp/patches/209-pppoe-check-a-service-name-s-length-before-truncating-it.patch`), for ppp-project/ppp, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0067-ppp-pppoe-check-a-service-name-s-length-before-trunc.patch` (adds `package/network/services/ppp/patches/209-pppoe-check-a-service-name-s-length-before-truncating-it.patch`), for ppp-project/ppp, carried by openwrt/openwrt until upstreamed.
 
 Problem: `sendPADI` and `sendPADR` in `pppd/plugins/pppoe/discovery.c` cast `strlen(conn->serviceName)` to 16-bit `UINT16_t` before invoking `CHECK_ROOM`, and `sendPADI` then calls `memcpy` with the full `strlen()`. A `serviceName` >= 65532 bytes wraps `UINT16_t`, bypasses `CHECK_ROOM` and overflows the 1528-byte stack packet buffer.
 
@@ -809,7 +823,7 @@ Verification log: `pppd` with `pppoe.so` compiles cleanly at `-O3` without `-War
 
 ### ppp: pppd: compute get_host_seed in unsigned arithmetic
 
-Patch: `patches/openwrt/0067-ppp-pppd-hash-the-host-name-without-signed-overflow.patch` (adds `package/network/services/ppp/patches/210-pppd-hash-the-host-name-without-signed-overflow.patch`), for ppp-project/ppp, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0068-ppp-pppd-hash-the-host-name-without-signed-overflow.patch` (adds `package/network/services/ppp/patches/210-pppd-hash-the-host-name-without-signed-overflow.patch`), for ppp-project/ppp, carried by openwrt/openwrt until upstreamed.
 
 Problem: `get_host_seed()` in `pppd/sys-linux.c` hashes `hostname` using signed `int h` (`h = h * 37 + *p` starting from `407`), overflowing signed 32-bit `int` for any hostname of 7 or more characters (such as `OpenWrt`) and trapping in `magic_init()` under UBSan.
 
@@ -821,7 +835,7 @@ Verification log: `pppd` starts and establishes PPPoE WAN sessions with zero UBS
 
 ### uhttpd: reload on acme.issue events as well as acme.renew
 
-Patch: `patches/openwrt/0068-uhttpd-reload-when-a-certificate-is-issued.patch`, for openwrt/openwrt.
+Patch: `patches/openwrt/0069-uhttpd-reload-when-a-certificate-is-issued.patch`, for openwrt/openwrt.
 
 Problem: `uhttpd.init` registers a raw trigger for `acme.renew` but not `acme.issue`. When `uhttpd` is configured to use an ACME certificate path before initial issuance completes, the first `acme.issue` event leaves `uhttpd` serving its old or self-signed certificate until manual reload or renewal months later.
 
@@ -833,7 +847,7 @@ Verification log: `tests/services/test_certificates.py` verifies that `uhttpd` a
 
 ### uhttpd: do not overwrite certificates installed while generating self-signed keys
 
-Patch: `patches/openwrt/0069-uhttpd-keep-a-certificate-that-came-while-it-made-it.patch`, for openwrt/openwrt.
+Patch: `patches/openwrt/0070-uhttpd-keep-a-certificate-that-came-while-it-made-it.patch`, for openwrt/openwrt.
 
 Problem: When `UHTTPD_CERT` or `UHTTPD_KEY` is missing at start, `generate_keys()` generates `${UHTTPD_KEY}.new` and `${UHTTPD_CERT}.new` and unconditionally `mv`s them over `$UHTTPD_KEY` and `$UHTTPD_CERT`—overwriting symlinks that an ACME client placed at those paths while key generation was running.
 
@@ -1207,9 +1221,9 @@ Problem: `libcrun_container_update_from_values()` in `src/libcrun/container.c` i
 
 Why it matters here: `crun` compiles at `-O3` and must not pass uninitialized pointers on allocation failure (`quality/undefined-behavior`).
 
-What the patch does: `container.c` checks `json_gen_get_buf(...) != json_gen_status_ok`, frees `gen` and returns a `crun_make_error` failure, matching `crun`'s other `json_gen_get_buf` callers.
+What the patch does: `src/libcrun/container.c` checks `UNLIKELY (json_gen_get_buf (gen, &buf, &buf_len) != json_gen_status_ok)`, frees `gen` and returns `crun_make_error (err, 0, "json_gen_get_buf failed")`, matching `crun`'s other `json_gen_get_buf` callers.
 
-Verification log: `crun` compiles at `-O3` with zero `-Wmaybe-uninitialized` warnings.
+Verification log: `crun` compiles at `-O3` without any `-Wmaybe-uninitialized` warning in `libcrun_container_update_from_values`.
 
 ### podman: update to 6.2.1
 
@@ -1459,113 +1473,113 @@ What the patch does: `gro.rs` replaces `Once` (`call_once`) with `OnceLock<()>` 
 
 Verification log: `honk-outbound` compiles cleanly on Rust 1.99 and newer.
 
-### honk: feat(cli): add offline `honk check` configuration validation subcommand
+### honk: feat(cli): add offline `honk-core check` configuration admission subcommand
 
 Patch: `feed/net/honk/patches/003-feat-cli-add-check-offline-admission-of-a-configuration.patch`, for daeuniverse/honk.
 
-Problem: `honk` validates configuration only during `run`, which requires root privileges, network namespaces and live interfaces. Tools staging a new configuration before switching or reloading have no offline way to verify syntax, routing rules, outbound definitions and data files.
+Problem: `honk-core` validates configuration only when starting (which binds listeners, attaches BPF programs and contends for the running instance lock) or on `SIGHUP` reload (which retains the previous configuration on error and logs diagnostics without returning an exit status). Staging tools have no offline CLI command to check whether `honk-core` will admit a `.dae` configuration.
 
-Why it matters here: `orbyt-proxy` and `config-push` validate rendered `honk` configurations offline before applying or activating them (`network/proxy-engine`, `ops/config-push`).
+Why it matters here: `orbyt-proxy` and `config-push` validate rendered `.dae` configurations offline before activating or reloading `honk` (`network/proxy-engine`, `ops/config-push`).
 
-What the patch does: Adds `honk check -c <config>` to parse and validate the configuration, outbound nodes, groups and referenced geodata/rule assets without opening sockets, namespaces or BPF programs.
+What the patch does: Adds `honk-core -c <config> check` (`honk-core`'s `src/check.rs` and `offline::validate_for_start` under the `native-api` feature, rejecting `--store db` and non-`.dae` files) to parse the `.dae` entry and its includes, validate outbound/group definitions, and compile routing and DNS rules against geodata from the configured `data_dir` without binding sockets, creating files or attaching programs—printing findings on stderr without secret values and reporting missing `geosite.dat`/`geoip.dat` files as `warning[geo-asset-missing]`.
 
-Verification log: `honk check` accepts valid rendered configurations and rejects malformed configurations with non-zero exit status without privileges (`tests/network/proxy_engine/test_model.py`).
+Verification log: `honk-core -c <config> check` admits valid rendered `.dae` configurations (including before geodata files exist, with `warning[geo-asset-missing]`) and rejects malformed syntax, unknown routing targets or out-of-directory includes with a non-zero exit status (`tests/network/proxy_engine/test_model.py`).
 
-### honk: fix(daens): preserve /var/run/netns mount and sibling namespaces on teardown
+### honk: fix(daens): share `/var/run/netns` without hiding or unmounting sibling namespaces
 
 Patch: `feed/net/honk/patches/004-fix-daens-keep-the-namespace-registry-as-other-tools-share-it.patch`, for daeuniverse/honk.
 
-Problem: When `honk` cleans up its `daens` network namespace, it unmounts `/var/run/netns` itself rather than unmounting and unlinking only `/var/run/netns/daens`, detaching network namespace mounts shared with `ip netns` and `netavark`/`podman`.
+Problem: When `/var/run/netns` is not yet a mountpoint, `create_daens_namespace()` mounts a fresh `tmpfs` over `/var/run/netns` at startup (hiding any network namespaces registered beforehand) and `cleanup_dae0_interface()` detaches that `tmpfs` on teardown—removing every network namespace registered in `/var/run/netns` while `honk` was running, including Podman/netavark container namespaces.
 
 Why it matters here: `honk` and Podman containers run concurrently on the router and share `/var/run/netns` (`network/transparent-proxy`, `services/containers`).
 
-What the patch does: `daens` teardown unmounts and removes its own namespace entry alone, leaving `/var/run/netns` and other tools' network namespaces intact.
+What the patch does: `honk-core`'s `src/daens.rs` replaces the parent `tmpfs` mount and teardown unmount with `share_netns_registry("/var/run/netns")`, applying `MS_SHARED | MS_REC` (after a one-time recursive self-bind `MS_BIND | MS_REC` when `EINVAL` indicates `/var/run/netns` is not yet a mountpoint, matching `iproute2` and `podman`) and removing only `/var/run/netns/daens` on cleanup.
 
-Verification log: Stopping or restarting `honk` while Podman pods are running leaves container network namespaces and `ip netns` functional (`tests/services/containers/test_proxy.py`).
+Verification log: Starting, stopping and restarting `honk` preserves network namespaces registered in `/var/run/netns` both before startup and while `honk` runs (`the_netns_registry_keeps_other_tools_namespaces` and `tests/services/containers/test_proxy.py`).
 
-### honk: fix(nfqueue): tolerate ENOENT verdicts when queued packets expire or flush
+### honk: fix(nfqueue): ignore async `NLMSG_ERROR` `-ENOENT` replies for dropped packets
 
 Patch: `feed/net/honk/patches/005-fix-nfqueue-a-verdict-for-a-packet-no-longer-queued-ends-nothing.patch`, for daeuniverse/honk.
 
-Problem: When the kernel drops an `nfqueue` entry due to queue timeout, conntrack flush or interface teardown before user space sends its verdict, netlink returns `ENOENT`; `honk` treats that verdict error as fatal and terminates its `nfqueue` loop.
+Problem: `honk-nfqueue` sends `NFQNL_MSG_VERDICT` messages without `NLM_F_ACK` on the queue netlink socket, so the kernel emits an asynchronous `NLMSG_ERROR` reply on that socket only when a verdict fails—including `-ENOENT` when the kernel already flushed the queued packet on interface link-down or netfilter hook unregistration during firewall table reloads. Because `dispatch_datagram()` treated every non-`NFQA_MSG_PACKET` netlink message as a fatal protocol error (`unexpected netfilter netlink message type 2`), any raced packet drop terminated the `nfqueue` listener.
 
-Why it matters here: Transient WAN/firewall events or expired packets must never crash the transparent proxy datapath (`network/transparent-proxy`).
+Why it matters here: WAN link transitions and `fw4` reloads flush kernel queues routinely and must never terminate `honk`'s `nfqueue` listener (`network/transparent-proxy`).
 
-What the patch does: `nfqueue` verdict delivery ignores `ENOENT` for packets no longer queued while still propagating genuine socket or netlink errors.
+What the patch does: `dispatch_datagram()` in `honk-nfqueue`'s `src/queue.rs` passes `NLMSG_ERROR` frames to `verdict_answer()`, ignoring `-ENOENT` replies to `NFQNL_MSG_VERDICT` while failing on any other verdict errno with `FatalError::VerdictRefused` and on non-verdict `NLMSG_ERROR` frames with `FatalError::UnexpectedMessage`.
 
-Verification log: `honk` continues proxying across WAN redials, `fw4` reloads and packet bursts without `nfqueue` loop termination (`tests/network/transparent_proxy/test_honk.py`).
+Verification log: Unit and isolated-netns kernel tests in `honk-nfqueue` plus `tests/network/transparent_proxy/test_honk.py` verify the `nfqueue` listener continues serving across interface link-downs and `fw4` reloads.
 
-### honk: fix(nfqueue): defer excess token cleanup to the background janitor
+### honk: fix(nfqueue): leave excess token cleanups to kernel staging expiry instead of aborting
 
 Patch: `feed/net/honk/patches/006-fix-nfqueue-leave-token-cleanups-past-the-bound-to-the-janitor.patch`, for daeuniverse/honk.
 
-Problem: Under high short-lived connection churn, synchronous token-map pruning on the `nfqueue` packet path performs unbounded work per verdict, spiking packet latency and risking netlink receive buffer overruns.
+Problem: `PendingUdpVerdicts::schedule_cleanup()` in `honk-core`'s `src/control/nfqueue/watchdog.rs` caps `scheduled_cleanups` at `MAX_SCHEDULED_CLEANUPS` (`4,096`) and signals a process-fatal error (`scheduled cleanup set reached NFQUEUE maxlen`) when full. Because shed UDP packets release immediately while their `CleanupRequest::Token` retirements drain asynchronously in batches, sustained UDP flow shedding faster than batch retirement fills the set and terminates `honk`.
 
-Why it matters here: High-concurrency traffic bursts must not stall `nfqueue` verdict processing (`network/transparent-proxy`).
+Why it matters here: High-rate bursts of short-lived UDP flows on CPU-constrained routers must degrade gracefully rather than aborting the proxy daemon (`network/transparent-proxy`).
 
-What the patch does: Caps inline per-packet token cleanup work to a fixed bound and leaves remaining expired entries to the periodic janitor task.
+What the patch does: When `scheduled_cleanups.len() >= MAX_SCHEDULED_CLEANUPS`, `schedule_cleanup()` skips inserting additional `CleanupRequest::Token` entries, increments `cleanup_full` (`cleanupFull` in Clash API NFQUEUE metrics), and leaves those fenced kernel staging entries to their 120-second expiry and background janitor, while `CleanupRequest::Flow` (bounded by the 4,096 correlator cells) always inserts.
 
-Verification log: `honk` sustains high concurrent connection rates without `nfqueue` stalls or verdict drops.
+Verification log: `a_full_cleanup_set_leaves_token_cleanups_to_the_janitor` and `tests/network/transparent_proxy/test_honk.py` verify excess token cleanups increment `cleanupFull` without triggering a fatal shutdown while flow cleanups continue scheduling.
 
-### honk: fix(ebpf): return TCX_NEXT instead of TC_ACT_OK on WAN egress pass-through
+### honk: fix(ebpf): return `TC_ACT_UNSPEC` on WAN egress pass-through to continue the `tcx` chain
 
 Patch: `feed/net/honk/patches/007-fix-ebpf-a-WAN-egress-pass-continues-the-tcx-chain.patch`, for daeuniverse/honk.
 
-Problem: `honk`'s WAN egress BPF program returns `TC_ACT_OK` (`0`) when letting a packet pass, which in `tcx` terminates the chain and prevents subsequent `tcx` egress links (such as `qosify`'s DSCP classifier) from running.
+Problem: In `honk-ebpf`'s `src/egress.rs`, `wan_egress` (which runs after route lookup on host-originated WAN packets) returned `TC_ACT_OK` (`0`, `TCX_PASS`) on direct verdicts and on packets matching `dae_socket_mark` or `CLASSIFIED_MARK`. In `tcx`, `TC_ACT_OK` terminates the chain, preventing any subsequent `tcx` egress link or `clsact` filter—such as `qosify`'s egress DSCP classifier whenever `qosify` attached after `honk`—from seeing host direct traffic or `honk`'s own outbound node connections.
 
-Why it matters here: On WAN egress, `einat`, `honk` and `qosify` share `tcx`, and passed packets must reach `qosify` for DSCP classification (`network/tc-hook-order`, `network/qos`).
+Why it matters here: On WAN egress, `einat`, `honk` and `qosify` share `tcx` across independent service restarts and PPPoE redials, and passed packets must always continue through the chain to `qosify` (`network/tc-hook-order`, `network/qos`).
 
-What the patch does: `honk`'s WAN egress eBPF program returns `TCX_NEXT` (`-1`) on pass-through so downstream `tcx` links execute; legacy `cls_bpf` fallback behavior is preserved where needed.
+What the patch does: `do_tproxy_wan_egress`, `do_tproxy_wan_egress_tcp` and `fast_path_decision` in `honk-ebpf`'s `src/egress.rs` return `TC_ACT_UNSPEC` (`-1`, `TCX_NEXT`) after writing the direct mark or matching the `dae_socket_mark` / `CLASSIFIED_MARK` bypass guards on WAN egress, while pre-routing `lan_ingress` mark-bearing passes keep returning `TC_ACT_OK`.
 
-Verification log: `tests/network/test_tc_hook_order.py` verifies `qosify` classifies WAN egress traffic when `honk` is active on both boards.
+Verification log: `honk`'s `tcx` routing tests and `tests/network/test_tc_hook_order.py` verify WAN egress direct and proxy-socket traffic reaches `qosify` for DSCP classification regardless of relative `honk` and `qosify` attachment order on both boards.
 
-### honk: fix(sysctl): do not override interfaces explicitly configured with accept_ra=0
+### honk: fix(sysctl): preserve WAN `accept_ra` when explicitly set to `0`
 
 Patch: `feed/net/honk/patches/008-fix-sysctl-leave-a-WAN-s-accept_ra-of-0-alone.patch`, for daeuniverse/honk.
 
-Problem: When enabling IPv6 forwarding, `honk` bumps `net.ipv6.conf.<if>.accept_ra` from `1` to `2` so router advertisements continue working, but also overwrites interfaces where `netifd` deliberately set `accept_ra=0` (so `odhcp6c` handles RAs in user space without duplicate kernel autoconf routes).
+Problem: Because `honk` pins `net.ipv6.conf.all.forwarding=1`, `enable_wan_accept_ra()` writes `net.ipv6.conf.<wan>.accept_ra=2` unconditionally on every WAN root interface—overwriting `accept_ra=0` where `netifd` deliberately disabled kernel RA processing so `odhcp6c` handles IPv6 addresses and default routes in user space.
 
-Why it matters here: OpenWrt's `netifd` sets `accept_ra=0` on WAN interfaces managed by `odhcp6c`; overriding it to `2` installs conflicting kernel default routes (`network/wan`, `network/transparent-proxy`).
+Why it matters here: OpenWrt sets `accept_ra=0` on WAN interfaces managed by `odhcp6c`; raising it to `2` causes the kernel to install conflicting autoconf addresses and default routes alongside `netifd` (`network/wan`, `network/transparent-proxy`).
 
-What the patch does: `honk` upgrades `accept_ra` to `2` only on interfaces whose current `accept_ra` value is `1`, leaving `0` untouched.
+What the patch does: `raises_accept_ra()` in `honk-core`'s `src/sysctl.rs` evaluates `current.is_none_or(|value| value.trim() != "0")`, so `enable_wan_accept_ra()` leaves `accept_ra` untouched when its current value is `"0"` and writes `"2"` whenever it is any non-`"0"` value or cannot be read.
 
-Verification log: Starting `honk` preserves `accept_ra=0` on `pppoe-wan` / WAN interfaces and keeps `odhcp6c` IPv6 routing clean (`tests/network/transparent_proxy/test_honk.py`).
+Verification log: `accept_ra_of_zero_is_left_alone` and `tests/network/transparent_proxy/test_honk.py` confirm `accept_ra=0` stays intact on `pppoe-wan` / WAN interfaces while non-zero values are raised to `2`.
 
-### honk: fix(pool): evict pooled outbound connections bound to removed local IP addresses
+### honk: fix(pool): drop pooled connections bound to lost local addresses on network changes
 
 Patch: `feed/net/honk/patches/009-fix-pool-drop-connections-from-an-address-the-host-lost.patch`, for daeuniverse/honk.
 
-Problem: After a WAN PPPoE redial assigns a new WAN IP address, `honk`'s outbound connection pool keeps idle sockets bound to the previous session's local IP address, causing reused connections to hang until TCP read/write timeouts.
+Problem: Idle `Bare` and `Ready` streams in `ConnectionPool` stay bound to the local source IP address from which they were dialed. After a WAN PPPoE redial or DHCP renewal assigns a new local IP, those sockets report neither an error nor peer EOF, so pre-reuse liveness probes keep them and reused connections stall retransmitting from an unroutable source address until timeout.
 
-Why it matters here: Outbound proxy traffic must recover immediately after WAN PPPoE redials assign a new address (`network/transparent-proxy`, `network/wan`).
+Why it matters here: Outbound proxy traffic must recover immediately after WAN PPPoE redials assign a new IPv4 or IPv6 address (`network/transparent-proxy`, `network/wan`).
 
-What the patch does: Pooled outbound connections verify that their local socket address is still assigned to the host before reuse, evicting stale sockets immediately when an address disappears.
+What the patch does: On `ControlCommand::NetworkChanged` (`honk-core`'s `src/control/runtime.rs`), `honk` queries active local interface addresses via `pool::host_addresses()` (`getifaddrs`) and invokes `ConnectionPool::drop_unowned(&owned)` (`src/pool.rs`), evicting every `Bare` and `Ready` pooled stream whose `getsockname` IP is no longer assigned to the host (keeping streams when `getifaddrs` or `getsockname` cannot be read).
 
-Verification log: `tests/network/transparent_proxy/test_honk.py` verifies immediate outbound proxy connectivity across WAN PPPoE redials.
+Verification log: `drop_unowned_drops_the_streams_of_a_lost_address` and `tests/network/transparent_proxy/test_honk.py` verify immediate eviction of stale-source pooled connections and seamless outbound proxy connectivity across WAN PPPoE redials.
 
-### honk: fix(deps): update serde_json to 1.0.157
+### honk: fix(deps): update `serde_json` to `1.0.157` for `RUSTSEC-2026-0650`
 
 Patch: `feed/net/honk/patches/010-fix-deps-update-serde_json-to-1.0.157.patch`, for daeuniverse/honk.
 
-Problem: Updates locked `serde_json` in `honk`'s workspace to `1.0.157` for upstream bug fixes and Rust 1.99+ compatibility.
+Problem: In `serde_json` before `1.0.157`, enabling the `raw_value` feature (activated transitively by `axum` in `honk`'s workspace) allows `$serde_json::private::RawValue` payloads nested inside `serde_json::Value` to bypass `serde_json`'s recursion depth limit (`RUSTSEC-2026-0650`). Because `honk` parses `vmess://` share-link JSON fields into `Value`, a single 51 KB crafted `vmess://` link in a subscription or `node` block overflows a worker thread's stack and aborts `honk`.
 
-Why it matters here: `honk` is reviewed and built from locked dependencies (`docs/supply-chain/honk.md`).
+Why it matters here: `honk` parses remote subscription feeds and share links (`network/proxy-engine`, `docs/supply-chain/honk.md`) and must reject adversarial `vmess://` payloads without stack-overflow crashes.
 
-What the patch does: Updates `serde_json` to `1.0.157` in `Cargo.lock`.
+What the patch does: Updates `serde_json` from `1.0.154` to `1.0.157` in `Cargo.lock` (resolving `RUSTSEC-2026-0650`, `RUSTSEC-2026-0649` and `RUSTSEC-2026-0659`) and adds regression test `vmess_link_of_nested_raw_values_costs_only_its_node` in `honk-core`'s `src/subscription/tests.rs`.
 
-Verification log: `honk` builds offline with `--locked` and passes all proxy tests.
+Verification log: `vmess_link_of_nested_raw_values_costs_only_its_node` verifies that a 50-layer nested `RawValue` `vmess://` link is dropped cleanly while valid sibling subscription nodes load without stack overflow.
 
-### honk: fix(config): deduplicate identical dial targets deterministically by keeping the first entry
+### honk: fix(config): drop duplicate-ID `.dae` node entries with a warning instead of rejecting the config
 
 Patch: `feed/net/honk/patches/011-fix-config-keep-the-first-of-node-entries-that-dial-alike.patch`, for daeuniverse/honk.
 
-Problem: When a configuration contains multiple node definitions dialing identical endpoint parameters, `honk` either rejects or overwrites entries non-deterministically, breaking explicit named nodes referenced by chain or group rules when a subscription happens to carry an identical endpoint.
+Problem: `honk` derives each node's identity (`node.id`) from its dial parameters and deterministically rejects the entire configuration with `error[duplicate-node-id]` whenever two entries dial identically—even when a subscription lists the same server twice under different display names or overlaps an explicit operator-defined node.
 
-Why it matters here: `orbyt-proxy` places user-defined nodes ahead of subscription nodes and references them by name in groups and chains (`network/proxy-engine`).
+Why it matters here: `orbyt-proxy` emits explicit operator-defined nodes ahead of subscription nodes in `.dae` `node {}` blocks and references explicit nodes by name in groups and chains (`network/proxy-engine`); duplicate dial targets must neither abort configuration loading nor override earlier explicit nodes.
 
-What the patch does: `honk`'s configuration loader keeps the first node entry among duplicate dial definitions so explicitly declared nodes take deterministic precedence.
+What the patch does: `parse_node_entry()` in `honk-config`'s `src/parser/entries.rs` drops any `.dae` `node {}` entry whose derived `node.id` matches an earlier entry in `nodes`, emitting `warning[duplicate-node-entry]` and keeping the first entry (while still running `on_entry` beforehand for source-span checks and preserving duplicate-ID rejection elsewhere).
 
-Verification log: Configurations combining explicit nodes with overlapping subscription endpoints load and route through the named node deterministically (`tests/network/proxy_engine/test_model.py`).
+Verification log: `startup_load_keeps_the_first_of_entries_that_dial_alike` and `tests/network/proxy_engine/test_model.py` confirm `.dae` configurations with duplicate dial endpoints load cleanly, retain the first entry, and emit `duplicate-node-entry`.
 
 ### sing-box: dns: return SERVFAIL to clients when an upstream DNS exchange fails
 
@@ -1611,7 +1625,7 @@ Patch: `docs/upstream/0002-config-kernel-add-F2FS-compression-options.patch`, pr
 
 Problem: `fstools` supports formatting and mounting an F2FS rootfs overlay with transparent compression (`fstools_overlay_compression_type=`), but `config/Config-kernel.in` exposes neither `KERNEL_F2FS_FS_COMPRESSION` nor its per-algorithm sub-options (`LZO`, `LZORLE`, `LZ4`, `LZ4HC`, `ZSTD`), and `kmod-fs-f2fs` lacks conditional dependencies on the compression library kmods.
 
-Why it matters here: Prepared during overlay filesystem evaluation (`firmware/rootfs`); Orbyt's overlay stores small UCI/state files without F2FS compression, so the patch is kept in `docs/upstream` for upstream submission.
+Why it matters here: Orbyt mounts its `/overlay` on F2FS with Zstandard transparent compression (`fstools_overlay_compression_type=zstd` in `uboot/orbyt-ab.env`) by compiling F2FS and `zstd` support directly into the kernel (`CONFIG_F2FS_FS_COMPRESSION=y` and `CONFIG_F2FS_FS_ZSTD=y` in `config/kernel.config`, `firmware/rootfs`) rather than building `kmod-fs-f2fs` through OpenWrt's `Config-kernel.in`, so this `Config-kernel.in` and `kmod-fs-f2fs` patch is staged in `docs/upstream` for upstream submission.
 
 What the patch does: Adds `KERNEL_F2FS_FS_COMPRESSION` and its algorithm symbols (`LZO`, `LZORLE`, `LZ4`, `LZ4HC`, `ZSTD`) to `config/Config-kernel.in` and adds conditional `+KERNEL_F2FS_FS_*:kmod-lib-*` dependencies to `KernelPackage/fs-f2fs` in `package/kernel/linux/modules/fs.mk`.
 

@@ -5,21 +5,26 @@
 //! connections, timers, and shutdown signals without cancelling an in-flight
 //! socket read when another branch fires first.
 
-use std::{io, net::SocketAddr, rc::Rc};
+use std::{io, net::SocketAddr, rc::Rc, time::Duration};
 
 use compio::{
     BufResult,
     net::{TcpListener, TcpStream, UdpSocket},
     runtime::JoinHandle,
+    time::sleep,
 };
 use futures_channel::mpsc;
 use futures_util::SinkExt;
+use rustix::io::Errno;
 
 use crate::net::{self, Interface};
 
 /// Maximum UDP payload size for mDNS (RFC 6762 §17 allows up to 9000 bytes;
 /// SOAP-over-UDP messages are smaller).
 const MAX_DATAGRAM: usize = 9000;
+
+/// Brief pause when `accept(2)` encounters transient descriptor or buffer exhaustion.
+const ACCEPT_BACKOFF: Duration = Duration::from_millis(50);
 
 /// Multicast UDP socket joined to one address-family group on the target
 /// interface.
@@ -90,15 +95,67 @@ pub(crate) async fn receive_datagrams(
     }
 }
 
-/// Accepts TCP connections from `listener` and forwards them to `streams`
-/// until an accept error occurs (which is forwarded once) or the receiver
-/// closes.
+/// Recovery action for an error returned by `TcpListener::accept`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AcceptAction {
+    /// Per-connection failure already discarded by the kernel; retry immediately.
+    Retry,
+    /// Temporary file-descriptor or kernel-buffer pressure; retry after [`ACCEPT_BACKOFF`].
+    Backoff,
+    /// Listener-level failure; forward once and stop accepting.
+    Fatal,
+}
+
+/// Classifies an `accept(2)` error into per-connection retry, brief resource
+/// backoff, or fatal listener failure.
+fn classify_accept_error(error: &io::Error) -> AcceptAction {
+    if matches!(
+        error.kind(),
+        io::ErrorKind::ConnectionAborted
+            | io::ErrorKind::ConnectionReset
+            | io::ErrorKind::Interrupted
+            | io::ErrorKind::WouldBlock
+    ) {
+        return AcceptAction::Retry;
+    }
+    match Errno::from_io_error(error) {
+        Some(
+            Errno::PROTO
+            | Errno::NOPROTOOPT
+            | Errno::HOSTDOWN
+            | Errno::NONET
+            | Errno::HOSTUNREACH
+            | Errno::OPNOTSUPP
+            | Errno::NETUNREACH,
+        ) => AcceptAction::Retry,
+        Some(Errno::MFILE | Errno::NFILE | Errno::NOMEM | Errno::NOBUFS) => AcceptAction::Backoff,
+        _ => AcceptAction::Fatal,
+    }
+}
+
+/// Accepts TCP connections from `listener` and forwards them to `streams`,
+/// retrying transient per-connection errors until a fatal listener error occurs
+/// (which is forwarded once) or the receiver closes.
 pub(crate) async fn accept_streams(
     listener: TcpListener,
     mut streams: mpsc::Sender<io::Result<TcpStream>>,
 ) {
     loop {
-        let stream = listener.accept().await.map(|(stream, _)| stream);
+        let stream = match listener.accept().await {
+            Ok((stream, _)) => Ok(stream),
+            Err(error) => match classify_accept_error(&error) {
+                AcceptAction::Retry => {
+                    log::debug!("transient accept error: {error}");
+                    continue;
+                }
+                AcceptAction::Backoff => {
+                    log::debug!("transient accept resource error: {error}");
+                    sleep(ACCEPT_BACKOFF).await;
+                    continue;
+                }
+                AcceptAction::Fatal => Err(error),
+            },
+        };
         let failed = stream.is_err();
         if streams.send(stream).await.is_err() || failed {
             return;
@@ -111,5 +168,61 @@ pub(crate) async fn accept_streams(
 pub(crate) async fn stop_tasks(tasks: Vec<JoinHandle<()>>) {
     for task in tasks {
         _ = task.cancel().await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn transient_and_resource_accept_errors_are_retried_while_listener_errors_stop() {
+        for kind in [
+            io::ErrorKind::ConnectionAborted,
+            io::ErrorKind::ConnectionReset,
+            io::ErrorKind::Interrupted,
+            io::ErrorKind::WouldBlock,
+        ] {
+            assert_eq!(
+                classify_accept_error(&io::Error::from(kind)),
+                AcceptAction::Retry,
+                "{kind:?}"
+            );
+        }
+
+        for errno in [
+            Errno::PROTO,
+            Errno::NOPROTOOPT,
+            Errno::HOSTDOWN,
+            Errno::NONET,
+            Errno::HOSTUNREACH,
+            Errno::OPNOTSUPP,
+            Errno::NETUNREACH,
+        ] {
+            let error = io::Error::from_raw_os_error(errno.raw_os_error());
+            assert_eq!(
+                classify_accept_error(&error),
+                AcceptAction::Retry,
+                "{errno:?}"
+            );
+        }
+
+        for errno in [Errno::MFILE, Errno::NFILE, Errno::NOMEM, Errno::NOBUFS] {
+            let error = io::Error::from_raw_os_error(errno.raw_os_error());
+            assert_eq!(
+                classify_accept_error(&error),
+                AcceptAction::Backoff,
+                "{errno:?}"
+            );
+        }
+
+        for errno in [Errno::BADF, Errno::INVAL] {
+            let error = io::Error::from_raw_os_error(errno.raw_os_error());
+            assert_eq!(
+                classify_accept_error(&error),
+                AcceptAction::Fatal,
+                "{errno:?}"
+            );
+        }
     }
 }

@@ -88,7 +88,7 @@ ORBYT_SIGNED=<signed-dir> nix develop -c just suite <board> ci drill
 
 ## Build time
 
-Every host and target build (`scripts/toolchain-build.sh`, `scripts/build.sh`) enables OpenWrt's `BUILD_TIME_LOG` (recording `host-*` stages separately via openwrt patch 0004) into `logs/build-time-<build>.tsv` and prints the top 15 stages via `scripts/build-time-report.pl` using two metrics:
+Every host and target build (`scripts/toolchain-build.sh`, `scripts/build.sh`) enables OpenWrt's `BUILD_TIME_LOG` (recording `host-*` stages separately via openwrt patch 0004) into `logs/build-time-<build>.tsv` and prints the top 15 stages (`scripts/lib/timing.sh`) using two metrics:
 
 - **wall share**: each elapsed second divided equally across concurrently executing stages, summing to total active build wall time;
 - **solo time**: seconds during which a stage ran with zero concurrency, identifying serial critical-path bottlenecks.

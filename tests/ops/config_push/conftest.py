@@ -5,7 +5,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from orbyt_tests.sandbox import cloudflare_edge
+from orbyt_tests.sandbox import cloudflare, cloudflare_edge
+from orbyt_tests.services import ddns
 from orbyt_tests.services.pushed import Pushed
 from orbyt_tests.services.vpn import clear
 
@@ -41,4 +42,5 @@ def pushed(
         yield replace(pushed, first=first.stderr)
     finally:
         clear(network)
+        cloudflare.write(network.layout.cloudflare, ddns.account())
         cloudflare_edge.forget(network.layout.cloudflare_edge)

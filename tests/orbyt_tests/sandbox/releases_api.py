@@ -3,11 +3,13 @@
 It answers what orbyt-sync asks, over HTTPS with the test CA's
 certificate: a repository's newest stable release
 (``/repos/<owner>/<repo>/releases/latest``), its releases newest first
-(``/repos/<owner>/<repo>/releases``), and each asset at its
-``browser_download_url``
-(``/<owner>/<repo>/releases/download/<tag>/<asset>``, as on GitHub),
-from the store of ``orbyt_tests.sandbox.releases``. It stands in for a
-proxy provider too, serving each subscription that
+(``/repos/<owner>/<repo>/releases``), and each asset redirected
+(``302 Found``) from its ``browser_download_url``
+(``/<owner>/<repo>/releases/download/<tag>/<asset>``, as on GitHub) to
+``/objects/<owner>/<repo>/<tag>/<asset>``, from the store of
+``orbyt_tests.sandbox.releases``. Like ``api.github.com``, API and
+download requests without a ``User-Agent`` header answer ``403``. It
+stands in for a proxy provider too, serving each subscription that
 ``orbyt_tests.sandbox.subscriptions`` offers at
 ``/subscriptions/<name>``. It runs as a daemon of the sandbox's inet
 namespace (``python -m``).
@@ -27,7 +29,7 @@ from typing import TYPE_CHECKING, override
 from orbyt_tests.model.data import JSONObject, read_json
 from orbyt_tests.model.outputs import RELEASE_FILE, Release
 from orbyt_tests.sandbox.pki import serve_https
-from orbyt_tests.sandbox.releases import CUT, DOWNLOADS, PUBLISHED
+from orbyt_tests.sandbox.releases import CUT, DOWNLOADS, PUBLISHED, REDIRECT
 from orbyt_tests.sandbox.subscriptions import FETCHED_FROM, SUBSCRIPTIONS
 
 if TYPE_CHECKING:
@@ -103,6 +105,12 @@ class _Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _redirect(self, location: str) -> None:
+        self.send_response(HTTPStatus.FOUND)
+        self.send_header("Location", location)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def _listed(self, owner: str, name: str) -> list[JSONObject]:
         return _releases(
             self.store.root / owner / name,
@@ -113,6 +121,12 @@ class _Handler(BaseHTTPRequestHandler):
         """Handle Releases API queries, downloads, and subscriptions."""
         root = self.store.root
         path = self.path.split("?", 1)[0].strip("/").split("/")
+        if (
+            path[:1] != ["subscriptions"]
+            and not (self.headers.get("User-Agent") or "").strip()
+        ):
+            self.send_error(HTTPStatus.FORBIDDEN)
+            return
         match path:
             case ["repos", owner, name, "releases"]:
                 self._json(self._listed(owner, name))
@@ -123,6 +137,15 @@ class _Handler(BaseHTTPRequestHandler):
                 else:
                     self.send_error(HTTPStatus.NOT_FOUND)
             case [owner, name, "releases", "download", tag, asset] if (
+                root / owner / name / tag / asset
+            ).is_file():
+                release = root / owner / name / tag
+                try:
+                    location = (release / REDIRECT).read_text(encoding="utf-8").strip()
+                except FileNotFoundError:
+                    location = f"{self.store.base}/objects/{owner}/{name}/{tag}/{asset}"
+                self._redirect(location)
+            case ["objects", owner, name, tag, asset] if (
                 root / owner / name / tag / asset
             ).is_file():
                 release = root / owner / name / tag

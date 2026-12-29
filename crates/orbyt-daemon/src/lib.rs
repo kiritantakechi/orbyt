@@ -40,3 +40,6 @@ pub use crate::{
     stop::Stop,
     wait::OptionFutureExt,
 };
+
+/// `open(2)` flag refusing to follow a symbolic link at the target path (`O_NOFOLLOW`).
+pub const O_NOFOLLOW: i32 = rustix::fs::OFlags::NOFOLLOW.bits().cast_signed();

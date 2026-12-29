@@ -8,17 +8,17 @@ Kernel configuration is partitioned across three distinct layers:
 |---|---|---|
 | `CONFIG_KERNEL_*` in `config/kernel.seed` | Symbols exposed by OpenWrt's build Kconfig (`Config-kernel.in`); OpenWrt evaluates these after target overlays, so they must be set in the seed | BTF, `BPF_EVENTS`, cgroup v2, `KERNEL_CC_STACKPROTECTOR_STRONG` |
 | `config/kernel.config` | Raw Linux Kconfig symbols without an OpenWrt `CONFIG_KERNEL_*` wrapper | F2FS compression, QEMU `virt` drivers, `netkit`, KSPP hardening |
-| `patches/openwrt/` | Kernel source patches: Google BBRv3 module and atomic `ctnetlink` packet/byte counter snapshots | `hack-6.18/960-bbr3-*` (openwrt patch 0020), `pending-6.18/709-netfilter-ctnetlink-*` (openwrt patch 0019) |
+| `patches/openwrt/` | Kernel source patches: Google BBRv3 module and atomic `ctnetlink` packet/byte counter snapshots | `hack-6.18/961-bbr3-*` (openwrt patch 0020), `pending-6.18/709-netfilter-ctnetlink-*` (openwrt patch 0019) |
 
 `scripts/config.sh` symlinks `config/kernel.config` to `env/kernel-config` inside the OpenWrt tree, placing it last in `LINUX_KCONFIG_LIST` (`include/target.mk`). After compilation, `scripts/build.sh` verifies line by line that every entry in `config/kernel.config` survived into the built kernel's `.config`.
 
 ## Congestion control
 
-The default TCP congestion control algorithm is BBRv3 (`bbr3`), provided by Google's `tcp_bbr3` module from `google/bbr` branch `bbr-v3-2026-09-16-01` (`674859761ded`, following `draft-ietf-ccwg-bbr`). OpenWrt patch 0020 carries the thirteen upstream BBRv3 commits as `hack-6.18/960-bbr3-01` through `-13` (documenting backport adjustments to Linux 6.18) and packages `kmod-tcp-bbr3`, whose `/etc/sysctl.d/12-tcp-bbr3.conf` sets `net.ipv4.tcp_congestion_control=bbr3`. `files/etc/sysctl.d/13-default-qdisc.conf` configures `fq` as `net.core.default_qdisc` for pacing.
+The default TCP congestion control algorithm is BBRv3 (`bbr3`), provided by Google's `tcp_bbr3` module from `google/bbr` branch `bbr-v3-2026-09-16-01` (`674859761ded`, following `draft-ietf-ccwg-bbr`). OpenWrt patch 0020 carries the thirteen upstream BBRv3 commits as `hack-6.18/961-bbr3-01` through `-13` (documenting backport adjustments to Linux 6.18) and packages `kmod-tcp-bbr3`, whose `/etc/sysctl.d/12-tcp-bbr3.conf` sets `net.ipv4.tcp_congestion_control=bbr3`. `files/etc/sysctl.d/13-default-qdisc.conf` configures `fq` as `net.core.default_qdisc` for pacing.
 
 Mainline BBRv1 remains unmodified under `bbr` (`kmod-tcp-bbr`), whose `12-tcp-bbr.conf` sorts ahead of `12-tcp-bbr3.conf`. Keeping both modules installed allows immediate runtime switching where high random packet loss (>2%) favors BBRv1 over BBRv3's lower queueing delay and fairer CUBIC/Reno coexistence (`sysctl -w net.ipv4.tcp_congestion_control=bbr`, or persistently in `/etc/sysctl.conf`). Consistent with upstream `google/bbr`, BBRv3 reacts to loss and delay signals only and leaves Linux's standard TCP ECN negotiation untouched.
 
-When rebasing across major kernel bumps, verify zero-fuzz application of the BBRv3 series: overlay `generic/files/*` onto a clean kernel tree, apply `generic/backport-*`, `pending-*`, `hack-*`, and `rockchip/patches-*` in filename order with `patch -p1 -F0`, refresh any conflicting commits in a temporary Git kernel tree (`git -c core.abbrev=9 format-patch --zero-commit --no-signature -N` renamed `960-bbr3-NN-...`), and test-compile `net/` for `arm64` with `CONFIG_TCP_CONG_BBR3=m`.
+When rebasing across major kernel bumps, verify zero-fuzz application of the BBRv3 series: overlay `generic/files/*` onto a clean kernel tree, apply `generic/backport-*`, `pending-*`, `hack-*`, and `rockchip/patches-*` in filename order with `patch -p1 -F0`, refresh any conflicting commits in a temporary Git kernel tree (`git -c core.abbrev=9 format-patch --zero-commit --no-signature -N` renamed `961-bbr3-NN-...`), and test-compile `net/` for `arm64` with `CONFIG_TCP_CONG_BBR3=m`.
 
 ## Kernel hardening
 

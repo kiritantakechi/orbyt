@@ -18,8 +18,8 @@ Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/network/services/dnsmasq/Makefile     |   2 +-
- ...nce-when-nothing-listens-at-a-server.patch | 202 ++++++++++++++++++
- 2 files changed, 203 insertions(+), 1 deletion(-)
+ ...nce-when-nothing-listens-at-a-server.patch | 201 ++++++++++++++++++
+ 2 files changed, 202 insertions(+), 1 deletion(-)
  create mode 100644 package/network/services/dnsmasq/patches/250-Go-on-at-once-when-nothing-listens-at-a-server.patch
 
 diff --git a/package/network/services/dnsmasq/Makefile b/package/network/services/dnsmasq/Makefile
@@ -37,10 +37,10 @@ index ced5ba4..5dfda2b 100644
  PKG_SOURCE_URL:=https://thekelleys.org.uk/dnsmasq/
 diff --git a/package/network/services/dnsmasq/patches/250-Go-on-at-once-when-nothing-listens-at-a-server.patch b/package/network/services/dnsmasq/patches/250-Go-on-at-once-when-nothing-listens-at-a-server.patch
 new file mode 100644
-index 0000000..da236e9
+index 0000000..cb30a96
 --- /dev/null
 +++ b/package/network/services/dnsmasq/patches/250-Go-on-at-once-when-nothing-listens-at-a-server.patch
-@@ -0,0 +1,202 @@
+@@ -0,0 +1,201 @@
 +From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Fri, 25 Dec 2026 06:00:00 +0800
 +Subject: [PATCH] Go on at once when nothing listens at a server
@@ -63,7 +63,6 @@ index 0000000..da236e9
 +left behind already doesn't move it on once more.
 +
 +Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
-+Upstream-Status: Pending
 +---
 +--- a/src/forward.c
 ++++ b/src/forward.c

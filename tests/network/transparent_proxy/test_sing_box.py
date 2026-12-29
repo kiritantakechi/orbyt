@@ -7,7 +7,7 @@ leaves of it.
 """
 
 import re
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from orbyt_tests import spec
 from orbyt_tests.device.privileges import daemon, privileges, user_id
@@ -29,10 +29,6 @@ if TYPE_CHECKING:
 pytestmark = SING_BOX.alone
 
 CAPABILITY = "network/transparent-proxy"
-# How long a connection may take that is made with its first packet: a
-# client whose requests for Multipath TCP are dropped tries without it
-# after 3 s, Linux's net.mptcp.syn_retrans_before_tcp_fallback of 2.
-FIRST_PACKET = 2
 SING_BOX_DATAPATH = "sing-box's TUN takes the LAN side and the router's own traffic"
 # Exact capability set retained by sing-box and its wrapper running as
 # the dedicated sing-box user: network configuration (TUN, routes,
@@ -103,7 +99,7 @@ def test_sing_box_dials_out_of_the_new_wan(proxy: Online) -> None:
 def test_a_multipath_tcp_client_is_proxied_at_once(proxy: Online) -> None:
     seen = proxy.client().probe("mptcp", PROXIED_TARGET[0])
     assert seen["address"] == PROXY[0]
-    assert cast("float", seen["seconds"]) < FIRST_PACKET, seen
+    assert seen["tcpi_total_retrans"] == 0, seen
 
 
 @spec(CAPABILITY, "Fall back to direct when stopped", "sing-box killed")
@@ -112,13 +108,14 @@ def test_a_killed_sing_box_leaves_nothing_behind(proxy_restored: Online) -> None
     running = proxy_pid(router)
     # A crash: sing-box ends with its table, which redirects TCP to a
     # port nothing listens on then, and its routing rules in place. Its
-    # wrapper removes them at once, and procd starts it again 5 s later.
-    router.run(f"kill -KILL {running}")
-    until(
-        lambda: router.returncode(SING_BOX_LEFT) != 0,
-        timeout=5,
-        every=0.2,
-        what="the killed sing-box's datapath gone",
+    # wrapper removes them at once, before procd starts it again 5 s
+    # later; verify teardown inside the same SSH shell so another SSH
+    # handshake cannot miss the 5 s window.
+    router.run(
+        f"kill -KILL {running} && tries=0"
+        f" && while {SING_BOX_LEFT}; do"
+        ' [ "$tries" -lt 20 ] || exit 1; tries=$((tries + 1));'
+        " ucode -e 'sleep(200)'; done"
     )
     wait_proxy(router, replacing=running)
     # One sing-box's rules, not two: the dead one's are gone, the one at

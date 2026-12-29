@@ -204,7 +204,7 @@ let interval = time_setting('healthcheck', 'interval', INTERVAL);
 let timeout = time_setting('healthcheck', 'timeout', TIMEOUT);
 let running = slot();
 let environment = variables();
-let trial = running != null && environment?.upgrade_available == '1';
+let trial = condition(environment, running) == 'trial';
 let start = seconds();
 let failed;
 

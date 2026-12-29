@@ -9,6 +9,7 @@
 mod state;
 
 use std::{
+    cell::Cell,
     io,
     os::fd::OwnedFd,
     process::ExitStatus,
@@ -76,6 +77,23 @@ pub(crate) struct Ended {
 pub(crate) struct Handle {
     pub(crate) commands: mpsc::Sender<Command>,
     pub(crate) task: JoinHandle<()>,
+    pub(crate) pid: Option<Pid>,
+    reaped: Rc<Cell<bool>>,
+}
+
+impl Handle {
+    /// Forcefully terminates the session's child process group (or un-reaped
+    /// child process) with `SIGKILL` when graceful shutdown times out.
+    pub(crate) fn kill(&self) {
+        signal(self.pid, Signal::KILL, !self.reaped.get());
+    }
+}
+
+/// Spawned child process paired with its tracked `Pid` and reap flag.
+struct Spawned {
+    child: Child,
+    pid: Option<Pid>,
+    reaped: Rc<Cell<bool>>,
 }
 
 /// Allocates a PTY of `size`, spawns `command`, and launches the session task
@@ -93,10 +111,22 @@ pub(crate) fn start(
     ended: mpsc::Sender<Ended>,
 ) -> io::Result<Handle> {
     let (master, child) = Pty::open(size)?.spawn(command)?;
+    let pid = i32::try_from(child.id()).ok().and_then(Pid::from_raw);
+    let reaped = Rc::new(Cell::new(false));
     let master = Rc::new(AsyncFd::new(master)?);
     let (commands, receiver) = mpsc::channel(COMMAND_CAPACITY);
-    let task = spawn(run(object, master, child, outbox, receiver, ended));
-    Ok(Handle { commands, task })
+    let spawned = Spawned {
+        child,
+        pid,
+        reaped: Rc::clone(&reaped),
+    };
+    let task = spawn(run(object, master, spawned, outbox, receiver, ended));
+    Ok(Handle {
+        commands,
+        task,
+        pid,
+        reaped,
+    })
 }
 
 /// Event waking a running `Session` loop.
@@ -111,13 +141,17 @@ enum Event {
 async fn run(
     object: u32,
     master: Rc<AsyncFd<OwnedFd>>,
-    child: Child,
+    spawned: Spawned,
     outbox: Outbox,
     mut commands: mpsc::Receiver<Command>,
     mut ended: mpsc::Sender<Ended>,
 ) {
-    let pid = i32::try_from(child.id()).ok().and_then(Pid::from_raw);
-    let mut exit = spawn(child.wait());
+    let Spawned { child, pid, reaped } = spawned;
+    let mut exit = spawn(async move {
+        let status = child.wait().await;
+        reaped.set(true);
+        status
+    });
     let (output_sender, mut output) = mpsc::channel(OUTPUT_CAPACITY);
     let (input, inputs) = mpsc::channel(INPUT_CAPACITY);
     let (stop_writer, writer_stop) = oneshot::channel();
@@ -168,32 +202,33 @@ async fn run(
 /// Sends `SIGHUP` to the shell, escalates to `SIGKILL` after [`HANGUP_LIMIT`],
 /// and reaps the child process to obtain its exit code.
 async fn stop(pid: Option<Pid>, exit: &mut JoinHandle<io::Result<ExitStatus>>) -> i32 {
-    signal(pid, Signal::HUP);
+    signal(pid, Signal::HUP, true);
     let status = if let Ok(status) = timeout(HANGUP_LIMIT, &mut *exit).await {
         status
     } else {
-        signal(pid, Signal::KILL);
+        signal(pid, Signal::KILL, true);
         exit.await
     };
     status.ok().and_then(Result::ok).map_or(-1, pty::exit_code)
 }
 
 /// Signals the process group led by `pid`, falling back to signaling the
-/// un-reaped process `pid` directly when `ESRCH` indicates the child has not
-/// created its own process group yet (or runs without `setsid`).
-fn signal(pid: Option<Pid>, signal: Signal) {
+/// un-reaped process `pid` directly when `allow_direct` is `true` and `ESRCH`
+/// indicates the child has not created its own process group yet (or runs
+/// without `setsid`).
+fn signal(pid: Option<Pid>, signal: Signal, allow_direct: bool) {
     let Some(pid) = pid else {
         return;
     };
     match rustix::process::kill_process_group(pid, signal) {
-        Ok(()) => {}
-        Err(rustix::io::Errno::SRCH) => {
+        Err(rustix::io::Errno::SRCH) if allow_direct => {
             if let Err(error) = rustix::process::kill_process(pid, signal)
                 && error != rustix::io::Errno::SRCH
             {
                 log::warn!("cannot signal shell process {pid:?}: {error}");
             }
         }
+        Ok(()) | Err(rustix::io::Errno::SRCH) => {}
         Err(error) => {
             log::warn!("cannot signal shell process group {pid:?}: {error}");
         }
@@ -222,10 +257,10 @@ impl Session {
             let waiting = self.state.is_running();
             let due = self.state.next_due();
             let event = select_biased! {
-                command = commands.next() => Event::Command(command),
-                status = waiting.then_some(&mut *exit).or_pending().fuse() => Event::Exited(status),
-                read = reading.then_some(output.next()).or_pending().fuse() => Event::Output(read),
                 () = due.map(sleep_until).or_pending().fuse() => Event::Timer,
+                status = waiting.then_some(&mut *exit).or_pending().fuse() => Event::Exited(status),
+                command = commands.next() => Event::Command(command),
+                read = reading.then_some(output.next()).or_pending().fuse() => Event::Output(read),
             };
             let outcome = match event {
                 Event::Command(command) => self.command(command).await,
@@ -449,6 +484,43 @@ mod tests {
                 }
             }
             assert!(saw_reply, "queued input call received no ubus STATUS reply");
+        });
+    }
+
+    #[test]
+    fn output_flood_and_continuous_acks_do_not_starve_drain_limit() {
+        let runtime = Runtime::new().unwrap();
+        runtime.block_on(async {
+            let size = Size::new(24, 80).unwrap();
+            let command = [
+                OsString::from("setsid"),
+                OsString::from("-c"),
+                OsString::from("sh"),
+                OsString::from("-c"),
+                OsString::from("trap '' HUP; (yes &); exit 0"),
+            ];
+            let (out_sender, mut out_receiver) = mpsc::channel(64);
+            let outbox = Outbox::for_test(out_sender);
+            let (ended_sender, mut ended_receiver) = mpsc::channel(1);
+            let handle = start(9, size, &command, outbox, ended_sender).unwrap();
+            let mut ack_sender = handle.commands.clone();
+            ack_sender.try_send(Command::Subscribed(true)).unwrap();
+
+            let drainer = spawn(async move {
+                while out_receiver.next().await.is_some() {
+                    let _ = ack_sender.try_send(Command::Ack(u64::MAX));
+                }
+            });
+
+            let ended = timeout(Duration::from_secs(5), ended_receiver.next()).await;
+            handle.kill();
+            assert!(
+                matches!(ended, Ok(Some(Ended { object: 9 }))),
+                "DRAIN_LIMIT was starved by PTY output and Ack flood: {ended:?}"
+            );
+            _ = handle.task.await;
+            drop(handle.commands);
+            _ = drainer.await;
         });
     }
 }

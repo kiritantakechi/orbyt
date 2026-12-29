@@ -199,6 +199,49 @@ def test_an_uncommitted_change_to_another_package_stays(pushed: Pushed) -> None:
         router.run("uci revert system")
 
 
+def _push_updated_secrets(pushed: Pushed, auth_key: str, token: str) -> int:
+    """Push rotated secrets while sampling file modes and commands.
+
+    Commit the repository only once ``config-push`` succeeds; discard
+    repository changes and restore ``ddns.TOKEN`` if the push fails.
+    """
+    router = pushed.router
+    account = pushed.online.network.layout.cloudflare
+    connector = tunnel.connector(router)
+    committed = False
+    pushed.repository.write_secrets(
+        pushed.secrets(
+            auth_key,
+            share_users=(SHARE_USER, ADDED_SHARE_USER),
+            token=token,
+            tunnel_token=tunnel.OTHER_TOKEN,
+        )
+    )
+    cloudflare.set_token(account, token)
+    try:
+        cloudflare.forget(account)
+        router.run(f"rm -rf {certs.STATE}")
+        router.detach(WATCH)
+        try:
+            with (
+                recorded(router, TAILSCALE, TAILSCALE_ARGUMENTS),
+                recorded(router, ADDUSER, ADDUSER_ARGUMENTS),
+            ):
+                result = pushed.push()
+                assert result.returncode == 0, result.stderr
+                pushed.repository.commit("another tailnet key and share user")
+                committed = True
+                # The issuance outlasts the push, sampled to its end.
+                pushed.wait_issued()
+                return tunnel.replaced(router, connector)
+        finally:
+            router.run(f"pkill -f '{MODES}' || true; pkill -f '{COMMANDS}' || true")
+    finally:
+        if not committed:
+            pushed.repository.discard()
+            cloudflare.set_token(account, ddns.TOKEN)
+
+
 @spec(CAPABILITY, "Secrets on the device for root alone", "Secrets on the device")
 def test_secrets_on_the_device_are_root_s(pushed: Pushed) -> None:
     router = pushed.router
@@ -210,32 +253,7 @@ def test_secrets_on_the_device_are_root_s(pushed: Pushed) -> None:
     # issuance from nothing, both with the token. And another tunnel
     # token, which the push replaces the connector for.
     token = ddns.OTHER_TOKEN
-    connector = tunnel.connector(router)
-    pushed.repository.write_secrets(
-        pushed.secrets(
-            auth_key,
-            share_users=(SHARE_USER, ADDED_SHARE_USER),
-            token=token,
-            tunnel_token=tunnel.OTHER_TOKEN,
-        )
-    )
-    cloudflare.set_token(account, token)
-    cloudflare.forget(account)
-    router.run(f"rm -rf {certs.STATE}")
-    router.detach(WATCH)
-    try:
-        with (
-            recorded(router, TAILSCALE, TAILSCALE_ARGUMENTS),
-            recorded(router, ADDUSER, ADDUSER_ARGUMENTS),
-        ):
-            result = pushed.push()
-            # The issuance outlasts the push, sampled to its end.
-            pushed.wait_issued()
-            replaced = tunnel.replaced(router, connector)
-    finally:
-        router.run(f"pkill -f '{MODES}' || true; pkill -f '{COMMANDS}' || true")
-        pushed.repository.commit("another tailnet key and share user")
-    assert result.returncode == 0, result.stderr
+    replaced = _push_updated_secrets(pushed, auth_key, token)
     # The entries of the listings: a file's line starts with "-", a
     # directory's with "d". None is the user's of the workstation, whom
     # the archive names.

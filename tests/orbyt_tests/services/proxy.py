@@ -374,7 +374,7 @@ def proxy_stop_slowly(router: Router) -> None:
 
 def proxy_update(router: Router) -> str:
     """Run the engine's hourly update now; return what it said."""
-    return router.run(f"{PROXY_ENGINE} update 2>&1")
+    return router.run(f"{PROXY_ENGINE} update 2>&1", timeout=PROXY_TIMEOUT)
 
 
 def proxy_use(router: Router, name: str) -> str:

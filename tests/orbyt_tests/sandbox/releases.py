@@ -23,6 +23,7 @@ if TYPE_CHECKING:
 DOWNLOADS = ".downloads"
 PUBLISHED = ".published"
 CUT = ".cut"
+REDIRECT = ".redirect"
 
 
 def publish(
@@ -74,6 +75,17 @@ def cut(root: Path, repository: str, tag: str, size: int | None) -> None:
     else:
         staged = marker.with_name(f".{CUT}.new")
         staged.write_text(str(size), encoding="utf-8")
+        staged.replace(marker)
+
+
+def redirect(root: Path, repository: str, tag: str, location: str | None) -> None:
+    """Send asset downloads of ``tag`` to ``location``, or clear."""
+    marker = root / repository / tag / REDIRECT
+    if location is None:
+        marker.unlink(missing_ok=True)
+    else:
+        staged = marker.with_name(f".{REDIRECT}.new")
+        staged.write_text(location, encoding="utf-8")
         staged.replace(marker)
 
 

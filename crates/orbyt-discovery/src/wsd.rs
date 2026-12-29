@@ -128,22 +128,18 @@ async fn run_loop(
 ) -> io::Result<()> {
     let mut answering = FuturesUnordered::new();
     loop {
+        let accepting = answering.len() < MAX_ANSWERING;
         let event = select_biased! {
             _ = stop => Event::Stop,
-            datagram = datagrams.next() => Event::Datagram(datagram),
-            stream = streams.next() => Event::Stream(stream),
             () = answering.select_next_some() => Event::Answered,
             () = responder.next_due().map(sleep_until).or_pending().fuse() => Event::Timer,
+            datagram = datagrams.next() => Event::Datagram(datagram),
+            stream = accepting.then_some(streams.next()).or_pending().fuse() => Event::Stream(stream),
         };
         match event {
             Event::Stop => return responder.say_goodbye().await,
             Event::Datagram(Some(datagram)) => responder.receive(&datagram?)?,
-            Event::Stream(Some(stream)) => {
-                let stream = stream?;
-                if answering.len() < MAX_ANSWERING {
-                    answering.push(metadata::answer(stream, endpoint));
-                }
-            }
+            Event::Stream(Some(stream)) => answering.push(metadata::answer(stream?, endpoint)),
             Event::Datagram(None) | Event::Stream(None) => {
                 return Err(io::Error::other("a WS-Discovery socket reader stopped"));
             }
@@ -175,4 +171,73 @@ fn open_links(host: &Host, interface: &Interface, uuid: &str) -> io::Result<Vec<
             })
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use compio::{
+        BufResult,
+        io::{AsyncReadExt, AsyncWriteExt},
+        runtime::Runtime,
+    };
+    use futures_channel::oneshot;
+
+    use super::*;
+    use crate::host::{HostName, Workgroup};
+
+    #[test]
+    fn queued_streams_beyond_max_answering_wait_for_free_slots_instead_of_dropping() {
+        let runtime = Runtime::new().unwrap();
+        runtime.block_on(async {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = listener.local_addr().unwrap();
+            let endpoint = Endpoint {
+                uuid: "00000000-0000-8000-8000-000000000001".to_owned(),
+                host: HostName::try_from("orbyt".to_owned()).unwrap(),
+                workgroup: Workgroup::try_from("WORKGROUP".to_owned()).unwrap(),
+            };
+            let (_datagram_sender, mut datagrams) = mpsc::channel(QUEUE_CAPACITY);
+            let (mut stream_sender, mut streams) = mpsc::channel(QUEUE_CAPACITY);
+
+            let total = MAX_ANSWERING + 4;
+            let mut clients = Vec::with_capacity(total);
+            for _ in 0..total {
+                let mut client = TcpStream::connect(addr).await.unwrap();
+                let (accepted, _) = listener.accept().await.unwrap();
+                let BufResult(written, _) = client
+                    .write_all(b"POST /unknown HTTP/1.1\r\nContent-Length: 0\r\n\r\n".as_slice())
+                    .await;
+                written.unwrap();
+                stream_sender.try_send(Ok(accepted)).unwrap();
+                clients.push(client);
+            }
+
+            let (stop_sender, stop_receiver) = oneshot::channel::<()>();
+            let server = spawn(async move {
+                let mut responder = Responder::new(&endpoint, &[]).unwrap();
+                run_loop(
+                    &endpoint,
+                    &mut responder,
+                    &mut datagrams,
+                    &mut streams,
+                    stop_receiver.fuse(),
+                )
+                .await
+            });
+
+            for mut client in clients {
+                let BufResult(read, response) = client.read_to_end(Vec::new()).await;
+                read.unwrap();
+                assert!(
+                    response.starts_with(b"HTTP/1.1 404 Not Found\r\n"),
+                    "unexpected response: {:?}",
+                    String::from_utf8_lossy(&response)
+                );
+            }
+
+            let _ = stop_sender.send(());
+            server.await.unwrap().unwrap();
+            drop(stream_sender);
+        });
+    }
 }
