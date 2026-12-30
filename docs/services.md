@@ -57,7 +57,7 @@ The transparent proxy runs with or without the data disk, placing its mutable ca
 
 ### Snapshots
 
-At 03:17 local router time daily ([ops.md](ops.md)), `cron` captures read-only snapshots of `containers` and `shares` (`orbyt-snap now`) and prunes snapshots beyond the seven most recent active snapshot days (`orbyt-snap prune`), logging outcomes under `orbyt-snap`. Trigger or list snapshots manually at any time:
+At 03:17 local router time daily ([ops.md](ops.md)), `cron` captures read-only snapshots of `containers` and `shares` (`orbyt-snap now`) and prunes its own snapshots beyond the seven most recent active snapshot days (`orbyt-snap prune`), leaving alone any you keep under another name, logging outcomes under `orbyt-snap`. Trigger or list snapshots manually at any time:
 
 ```sh
 orbyt-snap now              # create read-only snapshots of containers and shares

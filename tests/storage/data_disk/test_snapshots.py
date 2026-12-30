@@ -136,6 +136,26 @@ def test_expired_snapshots_are_pruned(mounted: Router) -> None:
     assert _kept(mounted) == dict.fromkeys(SNAPSHOTTED, days[-KEEP_DAYS:])
 
 
+@spec(
+    CAPABILITY,
+    "Pruning leaves other snapshots alone",
+    "A snapshot an administrator took under a name of their own",
+)
+def test_pruning_leaves_an_administrator_s_own_snapshot(mounted: Router) -> None:
+    # Before every day's by its name.
+    own = "0-before-the-move"
+    days = [f"202001{day:02}T031700Z" for day in range(1, KEEP_DAYS + 2)]
+    of_shares = f"{SNAPSHOTS}/shares"
+    mounted.run(
+        f"mkdir -p {of_shares} && for name in {own} {' '.join(days)}; do"
+        f' btrfs -q subvolume snapshot -r {MOUNT}/shares "{of_shares}/$name"'
+        " || exit 1; done && orbyt-snap prune"
+    )
+    assert mounted.run("orbyt-snap list shares").splitlines() == [
+        f"{of_shares}/{name}" for name in (own, *days[-KEEP_DAYS:])
+    ]
+
+
 def _daily_job(router: Router) -> str:
     """Return the daily job's command, as root's crontab runs it."""
     (job,) = [
