@@ -8,13 +8,10 @@ post-boot snapshot on teardown, only external sandbox state
 requires explicit cleanup here.
 """
 
-import sys
 from typing import TYPE_CHECKING
 
 import pytest
 
-from orbyt_tests.model.poll import until
-from orbyt_tests.sandbox.netprobe import PORT
 from orbyt_tests.sandbox.topology import DIRECT_TARGET, LAN_PREFIX, PROXIED_TARGET
 from orbyt_tests.services import app
 from orbyt_tests.services.vpn import Tailnet, WireGuard
@@ -30,17 +27,8 @@ if TYPE_CHECKING:
 def lan_host(network: Network) -> Iterator[Netns]:
     """Run a probe server on ``client-a`` and yield its namespace."""
     client = network["client-a"]
-    server = client.spawn(sys.executable, "-m", "orbyt_tests.sandbox.netprobe", "serve")
-    try:
-        until(
-            lambda: client.run("ss", "-Hltn", f"sport = :{PORT}"),
-            timeout=10,
-            what="the LAN host's server",
-        )
+    with client.serving():
         yield client
-    finally:
-        server.terminate()
-        server.wait()
 
 
 @pytest.fixture(scope="module")

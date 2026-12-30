@@ -13,8 +13,6 @@ login from the page, test_login.py has.
 import json
 import re
 import subprocess
-import sys
-from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
 import pytest
@@ -25,13 +23,10 @@ from orbyt_tests.device.privileges import daemon, privileges
 from orbyt_tests.model.image import DEFAULT_DOMAIN
 from orbyt_tests.model.poll import until
 from orbyt_tests.model.repository import REPO_DIR, SCRIPTS_DIR
-from orbyt_tests.sandbox.netprobe import PORT
 from orbyt_tests.sandbox.topology import LAN_PREFIX, ROUTER_ADDRESS
 from orbyt_tests.services.vpn import WG_ADDRESSES, tailscale_tables
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
-
     from orbyt_tests.device.router import Router
     from orbyt_tests.model.data import JSONObject
     from orbyt_tests.sandbox.net import Netns
@@ -87,27 +82,6 @@ def test_wireguard_resolves_lan_names(remote: Online, wireguard: WireGuard) -> N
     ) == {"rcode": 0, "answers": [ipv4]}
 
 
-@contextmanager
-def _serving(peer: Netns) -> Generator[None]:
-    """Run a probe server on ``peer`` for the context, once it listens.
-
-    The server answers on every address, the peer's in the tunnel or
-    the tailnet among them. It binds its UDP socket after its TCP ones:
-    once that is bound, both answer.
-    """
-    server = peer.spawn(sys.executable, "-m", "orbyt_tests.sandbox.netprobe", "serve")
-    try:
-        until(
-            lambda: peer.run("ss", "-Hlun", f"sport = :{PORT}"),
-            timeout=BIND_TIMEOUT,
-            what=f"netprobe in {peer.name}",
-        )
-        yield
-    finally:
-        server.terminate()
-        server.wait()
-
-
 @spec(
     CAPABILITY,
     "The LAN reaches the VPNs' devices",
@@ -117,7 +91,7 @@ def test_the_lan_reaches_a_wireguard_device(
     remote: Online, wireguard: WireGuard
 ) -> None:
     host, address = remote.client(), WG_ADDRESSES[1]
-    with _serving(wireguard.peer):
+    with wireguard.peer.serving():
         # A connection and a datagram, each answered through the tunnel.
         assert host.probe("tcp", address)["address"]
         assert host.probe("udp", address)["from"] == address
@@ -155,7 +129,7 @@ def test_tailnet_resolves_lan_names(remote: Online, tailnet: Tailnet) -> None:
 def test_the_lan_reaches_a_tailnet_device(remote: Online, tailnet: Tailnet) -> None:
     host = remote.client()
     address = tailnet.peer_tailscale("ip", "-4").strip()
-    with _serving(tailnet.peer):
+    with tailnet.peer.serving():
         # ts-peer answers through the router's subnet route, which it
         # accepts; the first packets may wait for the tunnel's path.
         seen = until(
