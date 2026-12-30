@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Thu, 31 Dec 2026 01:30:00 +0800
+Subject: [PATCH] luci-base: a process's owner is one word
+
+process_list() takes the owner from a line of top with a group that
+matches as much as it can, spaces included. A process whose command line
+ends like the columns of top moves that group's end: the owner is then
+all of the line before, the true columns and most of the command line
+with it, and the state, the sizes and the command are those the process
+made up.
+
+An owner has no space in it. End the group at the first.
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ modules/luci-base/ucode/sys.uc | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/modules/luci-base/ucode/sys.uc b/modules/luci-base/ucode/sys.uc
+index c3fb1a3..ffe7cf0 100644
+--- a/modules/luci-base/ucode/sys.uc
++++ b/modules/luci-base/ucode/sys.uc
+@@ -11,7 +11,7 @@ export function process_list() {
+ 	let memtotal = mt ? +mt[1] : 0;
+ 
+ 	for (let line = top.read('line'); length(line); line = top.read('line')) {
+-		let m = match(trim(line), /^([0-9]+) +([0-9]+) +(.+) +([RSDZTWI][<NW ][<N ]) +([0-9]+m?) +([0-9]+%) +([0-9]+%) +(.+)$/);
++		let m = match(trim(line), /^([0-9]+) +([0-9]+) +([^ ]+) +([RSDZTWI][<NW ][<N ]) +([0-9]+m?) +([0-9]+%) +([0-9]+%) +(.+)$/);
+ 
+ 		if (m && m[8] != '/bin/busybox top -bn1') {
+ 			let vsz = m[5];

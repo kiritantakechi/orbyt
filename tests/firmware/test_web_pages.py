@@ -17,7 +17,7 @@ import re
 from dataclasses import dataclass
 from http import HTTPStatus
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
@@ -107,6 +107,10 @@ SLOT_TOOL = "/usr/sbin/orbyt-slot"
 SLOT_TOOL_ASIDE = scratch("orbyt-slot")
 HANGS = "sleep 3599"
 HANGING = f"pgrep -fx '{HANGS}'"
+# A process whose last argument reads as the end of a line of top's: its
+# state, its memory, its shares and a command line of its own.
+FORGED = "forged"
+FORGER = f"sh -c 'sleep 60;:' 'S   1 0% 0% {FORGED}'"
 # How long a page's calls have to start the tool, and how long another
 # page's has to be answered: far less than the 30 s that rpcd gives one.
 ASKED_TIMEOUT = 30
@@ -136,7 +140,7 @@ HOST_NAMED = frozendict(
                 "result": (
                     {
                         "PID": "1",
-                        "USER": "root",
+                        "USER": MARKUP,
                         "COMMAND": MARKUP,
                         "%CPU": "0%",
                         "%MEM": "0%",
@@ -655,6 +659,30 @@ def test_a_page_loads_again_once_the_router_is_back(browser: Session) -> None:
                 "session access": NO_SESSION,
                 f"{LUCI_ORBYT} slots": NO_SESSION,
             }
+
+
+@spec(
+    CAPABILITY,
+    "Foreign names shown as text",
+    "A command line that reads as another process",
+)
+def test_a_command_line_stays_in_its_column(router: Router) -> None:
+    router.detach(FORGER)
+    shown = until(
+        lambda: [
+            process
+            for process in cast(
+                "list[dict[str, str]]",
+                page_answer(router, "luci", "getProcessList")["result"],
+            )
+            if process["COMMAND"].endswith(FORGED)
+        ],
+        timeout=ASKED_TIMEOUT,
+        what="the process on the page's list",
+    )
+    assert [(process["USER"], process["COMMAND"].split()[0]) for process in shown] == [
+        ("root", "sh")
+    ]
 
 
 @spec(CAPABILITY, "Foreign names shown as text", "A name with markup")

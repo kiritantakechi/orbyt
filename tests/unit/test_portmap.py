@@ -47,7 +47,7 @@ UPNP_PATCH = (
     REPO_DIR
     / "patches"
     / "luci"
-    / "0014-luci-app-upnp-delete-a-mapping-by-its-protocol-and-p.patch"
+    / "0016-luci-app-upnp-delete-a-mapping-by-its-protocol-and-p.patch"
 )
 # A gateway's description, as far as a control point reads it: the
 # device's first service maps nothing.
