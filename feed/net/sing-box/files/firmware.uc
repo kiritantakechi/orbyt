@@ -1,7 +1,9 @@
 #!/usr/bin/ucode
 // sing-box-firmware: write the firmware layer of sing-box's configuration
 // alongside a validated copy of the rendered proxy configuration.
-// Usage: sing-box-firmware <configuration file> <directory> <bypass mark> <LAN device>...
+// Usage: sing-box-firmware <configuration file> <directory> <bypass mark> <private networks>
+//   <LAN device>...
+// The private networks are one argument, separated by spaces.
 // Writes <directory>/00-firmware.json and <directory>/50-config.json. sing-box
 // merges files in lexicographic order, taking scalar settings from the first
 // file that defines them and concatenating arrays so firmware rules run first.
@@ -13,7 +15,7 @@ import { access, readfile, writefile } from 'fs';
 
 const FIRMWARE = '00-firmware.json';
 const CONFIG = '50-config.json';
-// Private IPv4/IPv6 CIDR rule-set matching honk's private address set.
+// Every address that is not the internet's, as honk's own private set has them.
 const PRIVATE = '/usr/share/sing-box/private.json';
 // System accounts whose sockets always bypass sing-box: ntpd, dnsmasq, and cloudflared.
 const LIFELINE_USERS = [ 'ntp', 'dnsmasq', 'cloudflared' ];
@@ -62,9 +64,10 @@ function services(file, list) {
 	});
 }
 
-// firmware(bypass, lan): the firmware's part: the TUN, the DNS listener and
-// the lifelines, before every rule of the model.
-function firmware(bypass, lan) {
+// firmware(bypass, networks, lan): the firmware's part: the TUN, the DNS
+// listener, the lifelines and the private networks, before every rule of the
+// model.
+function firmware(bypass, networks, lan) {
 	return {
 		// logd keeps the time of each line.
 		log: { timestamp: false },
@@ -116,6 +119,9 @@ function firmware(bypass, lan) {
 				{ process_name: [ 'tailscaled' ], action: 'bypass', outbound: 'direct' },
 				// Every other DNS query sing-box's DNS answers, as honk's does.
 				{ port: 53, action: 'hijack-dns' },
+				// The kernel routes the private networks, and fw4 judges who
+				// reaches them.
+				{ ip_cidr: networks, action: 'bypass', outbound: 'direct' },
 			],
 			rule_set: [ { type: 'local', tag: 'orbyt-private', format: 'source', path: PRIVATE } ],
 			auto_detect_interface: true,
@@ -132,10 +138,11 @@ function write(path, value) {
 	writefile(path, sprintf('%.J\n', value)) ?? fail(`cannot write ${path}`);
 }
 
-if (length(ARGV) < 4)
-	fail('usage: sing-box-firmware <configuration file> <directory> <bypass mark> <LAN device>...');
+if (length(ARGV) < 5)
+	fail('usage: sing-box-firmware <configuration file> <directory> <bypass mark> <private networks> <LAN device>...');
 
-let file = ARGV[0], directory = ARGV[1], bypass = ARGV[2], lan = slice(ARGV, 3);
+let file = ARGV[0], directory = ARGV[1], bypass = ARGV[2];
+let networks = split(ARGV[3], ' '), lan = slice(ARGV, 4);
 let config;
 
 try {
@@ -155,5 +162,5 @@ for (let key in LISTENERS)
 if ('services' in config)
 	config.services = services(file, config.services);
 
-write(`${directory}/${FIRMWARE}`, firmware(bypass, lan));
+write(`${directory}/${FIRMWARE}`, firmware(bypass, networks, lan));
 write(`${directory}/${CONFIG}`, config);

@@ -37,14 +37,15 @@ pub(super) fn object(dns: &Dns, general: &General, sets: &mut RuleSets) -> Objec
 
 /// A DNS server of the model as sing-box's typed one. UDP that falls back to
 /// TCP is sing-box's `udp`, which asks again over TCP for an answer too long.
-/// What has no detour goes direct, to a host that sing-box resolves itself: it
+/// It does not for a packet that got lost, so through a node it is `tcp`. What
+/// has no detour goes direct, to a host that sing-box resolves itself: it
 /// refuses `direct` as a detour, and a name that nothing is said to resolve.
 fn server(server: &Server) -> Object {
     let address = &server.address;
-    let kind = if address.scheme == DnsScheme::TcpUdp {
-        DnsScheme::Udp
-    } else {
-        address.scheme
+    let kind = match (address.scheme, server.via.group()) {
+        (DnsScheme::TcpUdp, None) => DnsScheme::Udp,
+        (DnsScheme::TcpUdp, Some(_)) => DnsScheme::Tcp,
+        (scheme, _) => scheme,
     };
     let is_resolved_here = server.via.group().is_none() && address.host.parse::<IpAddr>().is_err();
     let tls = address
@@ -73,10 +74,9 @@ fn query(rule: &DnsRule, sets: &mut RuleSets) -> Object {
         DnsTarget::Server(server) => queries
             .with("action", "route")
             .with("server", server.as_str()),
-        // REFUSED, always: sing-box would drop queries instead once it has
-        // refused 50 in 30 s, and clients ask for HTTPS records with every
-        // name.
-        DnsTarget::Reject => queries.with("action", "reject").with("no_drop", true),
+        // An empty answer, as honk gives. sing-box's `reject` is REFUSED, which
+        // dnsmasq takes for a server's failure: it would ask the WAN's.
+        DnsTarget::Reject => queries.with("action", "predefined"),
     }
 }
 
@@ -122,6 +122,11 @@ mod tests {
             address = "tls://dns.example"
             via = "proxy"
 
+            [[dns.server]]
+            name = "plain"
+            address = "tcp+udp://8.8.8.8"
+            via = "proxy"
+
             [[dns.rule]]
             type = ["https"]
             to = "reject"
@@ -150,10 +155,11 @@ mod tests {
                         "path": "/dns-query", "domain_resolver": "bootstrap",
                     },
                     { "type": "tls", "tag": "far", "server": "dns.example", "detour": "proxy" },
+                    { "type": "tcp", "tag": "plain", "server": "8.8.8.8", "detour": "proxy" },
                     { "type": "udp", "tag": "bootstrap", "server": "223.5.5.5", "server_port": 53 },
                 ],
                 "rules": [
-                    { "query_type": ["HTTPS"], "action": "reject", "no_drop": true },
+                    { "query_type": ["HTTPS"], "action": "predefined" },
                     {
                         "domain_suffix": ["example.cn"], "rule_set": ["geosite-cn"],
                         "query_type": ["A", "AAAA"], "action": "route", "server": "local",

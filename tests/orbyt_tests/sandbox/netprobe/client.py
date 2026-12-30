@@ -5,9 +5,10 @@ how long the connection took too; ``download``
 how many bytes came of those it asked the server for; ``connect``
 whether any TCP server accepted a connection, refused it or never
 answered; ``greeting`` the first line a TCP server that speaks first
-sends (SSH's banner); ``tls`` whether a TLS server's certificate
-verifies against a root for a name, with the certificate's serial and
-the status of a ``GET``; ``listen`` the first datagram it receives;
+sends (SSH's banner); ``http`` what a web server answers a ``GET`` for a
+name; ``tls`` whether a TLS server's certificate verifies against a root
+for a name, with the certificate's serial and the status of a ``GET``;
+``listen`` the first datagram it receives;
 ``send`` the port it sent from; ``flows`` how many new UDP flows it
 started, one datagram each, at a steady rate, from fresh source ports or
 from a pool of them in turn.
@@ -115,6 +116,21 @@ def greeting(host: str, port: int) -> Seen:
     ):
         line = stream.readline()
         return {"greeting": line.rstrip("\r\n")}
+
+
+def http(host: str, port: int, *, name: str) -> Seen:
+    """Ask the web server at ``host`` for ``name``.
+
+    Return its answer's HTTP status and body. The name goes in the
+    request alone, whatever ``host`` is called.
+    """
+    with (
+        socket.create_connection((host, port), timeout=TIMEOUT) as sock,
+        sock.makefile("rb") as stream,
+    ):
+        sock.sendall(f"GET / HTTP/1.0\r\nHost: {name}\r\n\r\n".encode())
+        head, _, body = stream.read().partition(b"\r\n\r\n")
+    return {"status": int(head.split()[1]), "body": body.decode()}
 
 
 def tls(host: str, port: int, *, name: str, root: str, path: str = "/") -> Seen:

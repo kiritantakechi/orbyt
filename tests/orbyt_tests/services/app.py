@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, cast
 
 from orbyt_tests.device.storage import MOUNT
 from orbyt_tests.model.poll import until
-from orbyt_tests.sandbox.netprobe import PORT
+from orbyt_tests.sandbox.netprobe import HTTP_PORT, PORT
 
 if TYPE_CHECKING:
     from orbyt_tests.device.router import Router
@@ -30,6 +30,9 @@ GATEWAY = "10.0.10.1"
 PODS = f"{MOUNT}/containers/pods"
 WWW = f"{MOUNT}/containers/www"
 START_TIMEOUT = 180
+# How long the container keeps its side of a connection open for an
+# answer, in seconds: a web server may drop a client that closes it.
+ANSWER_TIMEOUT = 3
 # The service that starts the Pods, as procd's trigger commands name it.
 SERVICE = "/etc/init.d/orbyt-containers"
 
@@ -80,6 +83,18 @@ def probe(router: Router, host: str, port: int = PORT) -> Seen:
     """
     output = router.run(f"podman exec {CONTAINER} nc {host} {port} </dev/null")
     return cast("Seen", json.loads(output))
+
+
+def asked(router: Router, host: str, name: str) -> str:
+    """Return the status line of ``host``'s web server for ``name``.
+
+    The app container asks; the result is "" without an answer.
+    """
+    return router.run(
+        f"{{ printf 'GET / HTTP/1.0\\r\\nHost: {name}\\r\\n\\r\\n'"
+        f"; sleep {ANSWER_TIMEOUT}; }}"
+        f" | podman exec -i {CONTAINER} nc {host} {HTTP_PORT} | head -n 1"
+    ).rstrip()
 
 
 def running(router: Router) -> str | None:

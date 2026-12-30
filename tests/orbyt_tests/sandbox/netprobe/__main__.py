@@ -13,6 +13,7 @@ from orbyt_tests.sandbox.netprobe.client import (
     esp,
     flows,
     greeting,
+    http,
     listen,
     mptcp,
     send,
@@ -64,6 +65,15 @@ COMMANDS = (
     ),
     Command("connect", lambda a: connect(a.host, a.port), (HOST, ANY_PORT)),
     Command("greeting", lambda a: greeting(a.host, a.port), (HOST, ANY_PORT)),
+    Command(
+        "http",
+        lambda a: http(a.host, a.port, name=a.name),
+        (
+            HOST,
+            ("--port", frozendict({"type": int, "default": HTTP_PORT})),
+            ("--name", frozendict({"required": True})),
+        ),
+    ),
     Command(
         "tls",
         lambda a: tls(a.host, a.port, name=a.name, root=a.root, path=a.path),

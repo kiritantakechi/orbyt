@@ -25,7 +25,8 @@ write_run() (
 	umask 027
 	# shellcheck disable=SC2086 # one argument per LAN interface
 	mkdir -m 0750 "$2" &&
-		/usr/libexec/sing-box-firmware "$1" "$2" "${ORBYT_PROXY_BYPASS_MARK}" ${ORBYT_PROXY_LAN} &&
+		/usr/libexec/sing-box-firmware "$1" "$2" "${ORBYT_PROXY_BYPASS_MARK}" \
+			"${ORBYT_PROXY_PRIVATE}" ${ORBYT_PROXY_LAN} &&
 		chgrp -R sing-box "$2"
 )
 

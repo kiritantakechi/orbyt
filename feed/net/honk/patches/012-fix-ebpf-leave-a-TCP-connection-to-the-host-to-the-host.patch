@@ -1,0 +1,239 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Thu, 31 Dec 2026 02:00:00 +0800
+Subject: [PATCH] fix(ebpf): leave a TCP connection to the host to the host
+
+LAN ingress hands every new TCP connection to the control plane but
+what a rule by address sends direct. One to an address of the host
+itself, its WAN address say, is no exception, and a rule by name can
+only match there: `domain(...) -> direct`, for a name the client
+chose, opens the connection anew from the host. The host's service
+then sees the host's own address, and the firewall's input rules for
+the client's interface are never asked: a container or a VPN peer that
+may not reach the host does reach its SSH and web interface.
+
+The datapath now asks the FIB for a pure SYN to a port other than 53,
+as it does for UDP that matches a wildcard socket, and leaves a
+connection to a host-local route to the host. Port forwards of the
+host's own addresses then apply to it too. The documents say so in
+English and both Chinese versions.
+
+Tested on Linux 7.4 with a container that asks for an allowed name at
+the WAN address: before, the router's web server answers and sees the
+router's address; after, the firewall refuses the connection. A LAN
+client still gets there, now under its own address.
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ crates/honk-ebpf/src/ingress.rs | 23 +++++++++++++++++------
+ doc/en/design/datapath.md       |  2 +-
+ doc/en/design/overview.md       |  2 +-
+ doc/en/reference/routing.md     |  4 ++--
+ doc/zh-TW/design/datapath.md    |  4 ++--
+ doc/zh-TW/design/overview.md    |  2 +-
+ doc/zh-TW/reference/routing.md  |  4 ++--
+ doc/zh/design/datapath.md       |  4 ++--
+ doc/zh/design/overview.md       |  2 +-
+ doc/zh/reference/routing.md     |  4 ++--
+ 10 files changed, 31 insertions(+), 20 deletions(-)
+
+diff --git a/crates/honk-ebpf/src/ingress.rs b/crates/honk-ebpf/src/ingress.rs
+index 5053942..7841ca8 100644
+--- a/crates/honk-ebpf/src/ingress.rs
++++ b/crates/honk-ebpf/src/ingress.rs
+@@ -427,12 +427,12 @@ fn pass_through_classified(ctx: &TcContext) -> Verdict {
+     Err(TC_ACT_OK)
+ }
+ 
+-/// Confirm that a wildcard socket match names a host-local route. Socket
+-/// lookup also matches forwarded destinations; only `NOT_FWDED` is eligible
+-/// after the earlier broadcast/multicast rejection. Every forwarded or
+-/// ambiguous FIB result stays on the transparent routing path.
++/// Confirm that the destination has a host-local route. A wildcard socket also
++/// matches forwarded destinations; only `NOT_FWDED` is eligible after the
++/// earlier broadcast/multicast rejection. Every forwarded or ambiguous FIB
++/// result stays on the transparent routing path.
+ #[inline(always)]
+-fn wildcard_socket_destination_is_local(ctx: &TcContext, pkt: &ParsedPacket) -> bool {
++fn destination_is_local(ctx: &TcContext, pkt: &ParsedPacket) -> bool {
+     let mut fib: BpfFibLookup = unsafe { mem::zeroed() };
+     fib.family = if pkt.ethh.ether_type == ETH_P_IP.to_be() {
+         AF_INET
+@@ -518,6 +518,17 @@ fn do_tproxy_lan_ingress(ctx: &TcContext, link_h_len: u32) -> Verdict {
+             return pass_through_classified(ctx);
+         }
+     }
++    // A connection to the host itself stays with the host, as UDP to a local socket
++    // does below. The control plane would open it anew from the host's own address,
++    // past the firewall's rules for the interface it came in on. No state is kept for
++    // it, so its later packets pass as well.
++    if pkt.l4proto == IPPROTO_TCP
++        && pkt.tuples.five.dst_port != 53
++        && crate::contrack::is_new_tcp_connection(&pkt.tcph)
++        && destination_is_local(ctx, pkt)
++    {
++        return pass_through_classified(ctx);
++    }
+     // Ordinary UDP combines availability with its cached lookup below.
+     if pkt.l4proto != IPPROTO_TCP
+         && (pkt.l4proto != IPPROTO_UDP
+@@ -682,7 +693,7 @@ fn do_tproxy_lan_ingress(ctx: &TcContext, link_h_len: u32) -> Verdict {
+         if let Some(probe) =
+             sk::probe_udp_socket(ctx, &mut tuple, tuple_size, param.dae_netns_id as u64)
+             && !probe.is_dae_socket
+-            && (!probe.is_wildcard || wildcard_socket_destination_is_local(ctx, pkt))
++            && (!probe.is_wildcard || destination_is_local(ctx, pkt))
+         {
+             // No routing witness is consumed after this local-service exit.
+             // Its tuple keeps nested expiry hints off the bounded TC stack.
+diff --git a/doc/en/design/datapath.md b/doc/en/design/datapath.md
+index 5bb7b2d..a9d42f1 100644
+--- a/doc/en/design/datapath.md
++++ b/doc/en/design/datapath.md
+@@ -630,7 +630,7 @@ For non-DNS traffic, local-socket probing distinguishes honk's transparent liste
+ 
+ After existing ingress and control-plane exclusions, LAN/WAN TCP/UDP destination port `53` evaluates the normal ordered policy once, not a separate must-only scan. [Traffic-rule ownership](../reference/routing.md#outbound-targets-and-must) determines native, drop, raw, or controller handling. An exact or wildcard local `:53` listener does not override that policy. Port `53` remains exempt from outbound-health drops on LAN ingress and WAN egress, not from the selected user `must` result.
+ 
+-The local-socket probe remains before traffic routing only for non-DNS traffic. It uses the packet's current network namespace (negative netns ID), not relative namespace ID `0`. A matching non-honk socket may receive locally; wildcard matches additionally require full FIB `NOT_FWDED`. The existing TCP pure-SYN probe skip remains. For parsed destination `53`, an exact nonzero control-plane bypass mark preserves native request delivery; ordinary requests continue to routing instead of probing a local listener. Backend replies remain subject to existing non-53 policy. There is no unconditional gateway-management reachability guarantee; configure [explicit user rules](../reference/routing.md#explicit-local-rules) when needed.
++The local-socket probe remains before traffic routing only for non-DNS traffic. It uses the packet's current network namespace (negative netns ID), not relative namespace ID `0`. A matching non-honk socket may receive locally; wildcard matches additionally require full FIB `NOT_FWDED`. A TCP pure SYN skips the probe: the host-local FIB result alone leaves it, and so its connection, to the host and its firewall, with a listener or without. For parsed destination `53`, an exact nonzero control-plane bypass mark preserves native request delivery; ordinary requests continue to routing instead of probing a local listener. Backend replies remain subject to existing non-53 policy. There is no unconditional gateway-management reachability guarantee; configure [explicit user rules](../reference/routing.md#explicit-local-rules) when needed.
+ 
+ Native direct is subject to external firewall/NAT; see [DNS source boundaries](./dns.md#ingress-paths) for its distinction from `asis` and client-facing anyfrom replies.
+ 
+diff --git a/doc/en/design/overview.md b/doc/en/design/overview.md
+index c8ee0e0..c4fc2d4 100644
+--- a/doc/en/design/overview.md
++++ b/doc/en/design/overview.md
+@@ -157,7 +157,7 @@ flowchart TB
+ - Admitted traffic owns failure and rate samples. Comparable probe waves, fresh TCP dials in dial-only mode, and sustained slow flows can change the winner. TCP recovery does not add a `final` edge or replay payload.
+ - Native Score detail reports actual winner changes, rollback counts and per-leaf measurements, even when no winner is eligible. Clash retains a [compatibility projection](../reference/api.md#score-verification); neither exposes Score target keys.
+ - Internal and special traffic: honk's link-internal ranges `169.254.0.0/16` and `fd00:686f:6e6b::/64` are never proxied. L2 broadcast/multicast, IPv4 broadcast/multicast/unspecified destinations, and IPv6 multicast pass through before routing or conntrack.
+-- Explicit local routing: users [configure gateway management access](../reference/routing.md#explicit-local-rules) explicitly; no generated interface rules provide it. WAN egress still bypasses destinations matching `PARAM.local_ip`. This is not a general management-access guarantee. `PARAM.local_ip` is a startup snapshot. It selects the first resolved, existing LAN entry with a bindable canonical root, skipping refused roots. If there is none, it falls back to WAN. It then takes that root's first IPv4 address. Canonicalization follows the interface planner: bond/bridge members use their canonical master, while `vrf`/`openvswitch` members stay themselves. If no root is selectable, or the selected root has no IPv4 address, the value is 0 and that bypass stays off. Later interface or address changes do not update the snapshot. A WAN address chosen while the LAN is absent also stays for the process lifetime. Interface observation still serves topology/ECS/health, and the existing non-DNS TCP pure-SYN local-probe skip remains.
++- Explicit local routing: users [configure gateway management access](../reference/routing.md#explicit-local-rules) explicitly; no generated interface rules provide it. WAN egress still bypasses destinations matching `PARAM.local_ip`. This is not a general management-access guarantee. `PARAM.local_ip` is a startup snapshot. It selects the first resolved, existing LAN entry with a bindable canonical root, skipping refused roots. If there is none, it falls back to WAN. It then takes that root's first IPv4 address. Canonicalization follows the interface planner: bond/bridge members use their canonical master, while `vrf`/`openvswitch` members stay themselves. If no root is selectable, or the selected root has no IPv4 address, the value is 0 and that bypass stays off. Later interface or address changes do not update the snapshot. A WAN address chosen while the LAN is absent also stays for the process lifetime. Interface observation still serves topology/ECS/health, and a non-DNS TCP connection from the LAN to any address the host has stays with the host.
+ - **TUN ownership:** the daemon exclusively owns its new nonpersistent link, explicit addresses, dedicated capture table, five RPDB rules, blackhole guards and setup receipt. Operators keep main/WAN/LAN/NAT/firewall/forwarding topology stable. Watcher invalidation closes capture but is not an atomic root-route fence. Normal joined stop removes owned containment last; failure retains guards/rules/receipt for exact operator cleanup.
+ 
+ ## Build features and mock mode
+diff --git a/doc/en/reference/routing.md b/doc/en/reference/routing.md
+index 27ffaf1..f42f664 100644
+--- a/doc/en/reference/routing.md
++++ b/doc/en/reference/routing.md
+@@ -168,7 +168,7 @@ A matching `mac(...) -> direct(must)` can exempt a client from transparent DNS;
+ 
+ Malformed non-`must` UDP53 payloads keep the generic UDP fallback instead of entering `DnsController`. The controller row does not claim that every port-53 payload is DNS. Route-metadata admission follows the [TCP/UDP distinction](../design/control-plane.md#transparent-ingress).
+ 
+-LAN local-socket precedence applies only to non-53 destinations, independently per transport. Wildcard ownership also requires a full FIB `NOT_FWDED` result, and the non-DNS TCP pure-SYN probe skip remains. Bound `:53` sockets cannot preempt the policy results above. See [DNS ownership](../design/dns.md#dns-ownership-state-machine) for transparent LAN versus native/loopback delivery.
++LAN local-socket precedence applies only to non-53 destinations, independently per transport. Wildcard ownership also requires a full FIB `NOT_FWDED` result; for a non-DNS TCP connection, that result alone is enough, with a listener or without. Bound `:53` sockets cannot preempt the policy results above. See [DNS ownership](../design/dns.md#dns-ownership-state-machine) for transparent LAN versus native/loopback delivery.
+ 
+ Admission and policy-size limits: [LAN per-source new-flow budget](../design/datapath.md#per-source-new-flow-limit) and [compiled-policy capacity](../design/routing.md#restricted-native-backend).
+ 
+@@ -278,7 +278,7 @@ honk does not inject interface-address `direct(must)` rules at startup, SIGHUP/r
+ dip(192.168.50.1, fd00:50::1) && !dport(53) -> direct(must)
+ ```
+ 
+-This is optional user configuration, not an inserted rule. It leaves port `53` available for transparent DNS unless another terminal `must` result takes ownership. Existing non-53 local-socket ownership remains a pre-routing exclusion, including the non-DNS TCP pure-SYN probe skip; the probe uses the packet's current network namespace. There is no unconditional gateway-management reachability guarantee without explicit routing.
++This is optional user configuration, not an inserted rule. It leaves port `53` available for transparent DNS unless another terminal `must` result takes ownership. From a LAN interface, a non-53 TCP connection to an address of the host, and UDP to one of its sockets, stay with the host before routing; the probe uses the packet's current network namespace. There is no unconditional gateway-management reachability guarantee without explicit routing.
+ 
+ With TC LAN bindings, honk warns when the compiled rule order cannot confirm unconditional `direct(must)` coverage. The check covers TCP and UDP destination ports `1–65535` except `53`, on the observed addresses of configured LAN/WAN interfaces; a `direct(must)` fallback counts as coverage. honk runs the check at startup, after a successful traffic-policy change and on observed network changes. No-op and node-only reloads skip it. honk reconsiders missing interfaces and unavailable addresses once it discovers them.
+ 
+diff --git a/doc/zh-TW/design/datapath.md b/doc/zh-TW/design/datapath.md
+index 5e8b945..c67b16b 100644
+--- a/doc/zh-TW/design/datapath.md
++++ b/doc/zh-TW/design/datapath.md
+@@ -287,9 +287,9 @@ conn-state 可能已經是 Closing：TC 在任何 FIN 或 RST 上標記 Closing
+ 
+ LAN/WAN 的 TCP/UDP 目的埠 `53` 先經過既有入口和控制面排除，然後只執行一次正常有序策略，不另外掃 must 規則。走原生、丟棄、原始轉送還是控制器，由[流量規則所有權](../reference/routing.md#出站目標與-must)決定。具體位址或通配位址上的本機 `:53` listener 都不能覆蓋這個策略。埠 `53` 仍豁免 LAN ingress 和 WAN egress 上的出站健康檢查丟包，但已選的使用者 `must` 結果不豁免。
+ 
+-只有非 DNS 流量會在流量策略之前探測本機 socket。探測用的是封包所在的當前網路名稱空間，即負 netns ID，不是相對名稱空間 ID `0`。匹配到的非 honk socket 可以接收；通配匹配還要求完整 FIB 返回 `NOT_FWDED`。TCP 純 SYN 跳過探測的行為保留。解析出的目的埠 `53` 請求，在標記非零且完全匹配控制面 bypass mark 時保留原生交付；一般請求繼續執行路由，不探測本機 listener。後端回包仍受非 53 策略約束。bind 留空不等於關閉透明 DNS。
++只有非 DNS 流量會在流量策略之前探測本機 socket。探測用的是封包所在的當前網路名稱空間，即負 netns ID，不是相對名稱空間 ID `0`。匹配到的非 honk socket 可以接收；通配匹配還要求完整 FIB 返回 `NOT_FWDED`。TCP 純 SYN 不做探測：只要 FIB 判定目的位址屬於本機，無論有沒有監聽，這個連線都留給本機及其防火牆。解析出的目的埠 `53` 請求，在標記非零且完全匹配控制面 bypass mark 時保留原生交付；一般請求繼續執行路由，不探測本機 listener。後端回包仍受非 53 策略約束。bind 留空不等於關閉透明 DNS。
+ 
+-實際本機 socket 的優先接收不等於所有閘道器位址強制直連。非 DNS TCP 純 SYN 的現有探測策略不變，所以不能承諾不做設定就能一直存取閘道器管理面；需要時使用[明確的使用者規則](../reference/routing.md#顯式本地路由)。
++留給本機不等於一定能存取：是否接受仍由本機的防火牆和服務決定，所以不能承諾不做設定就能一直存取閘道器管理面；需要時使用[明確的使用者規則](../reference/routing.md#顯式本地路由)。
+ 
+ 原生直連仍受外部防火牆/NAT 影響；它與 `asis` 及用戶端側 anyfrom 回覆的區別見[DNS 來源邊界](./dns.md#入口路徑)。
+ UDP53 不建立一般 UDP conn-state 或 decision token。LAN 查詢分片需要控制器或原始群組處理時，使用[核心重組與 NFQUEUE](./nfqueue.md#lan-dns-分片)；未分片查詢仍走 TC redirect。持久化路由 generation 計數器隔離重啟前的排隊後設資料。其他封包遵循[分片處置記錄](#重新導向封包的分片)。
+diff --git a/doc/zh-TW/design/overview.md b/doc/zh-TW/design/overview.md
+index dbfe8a9..2a842c2 100644
+--- a/doc/zh-TW/design/overview.md
++++ b/doc/zh-TW/design/overview.md
+@@ -134,7 +134,7 @@ flowchart TB
+ - Token 驗證終態：暫存 UDP token 必須在 skb mark、核心狀態、handoff、redirect track、使用者態 verdict 狀態、lease/endpoint 和後端轉換之間保持一致。Direct 遵循 Arm → 全部帶標記 verdict → Activate；proxy 在唯一的規範撥號/傳送路徑之前釋出最終狀態。
+ - `must`/`block` 終結性：Clash 模式覆蓋永遠不會替換 `block` 結果或 dae `(must)` 結果。
+ - `lan_ingress` 丟棄路由到失效出站的新流量。只有一個葉節點且未設定 `final` 的 TCP 群組，可在使用者空間對同一代理作最後一次嘗試。LAN 入站和 WAN 出站的 TCP、UDP 目的埠 `53` 豁免健康檢查丟包，仍遵循終局 `must` 規則。
+-- 明確本機路由：閘道器管理存取由使用者[明確設定](../reference/routing.md#顯式本地路由)，不會自動生成介面規則。WAN egress 仍會旁路目的位址匹配 `PARAM.local_ip` 的流量，但這不保證一般管理存取可達。`PARAM.local_ip` 是啟動時的快照。選取過程如下：先選出第一個已解析、存在且能繫結到規範根介面的 LAN 項，沒有則選 WAN；跳過被拒絕的根介面，再取該根介面的第一個 IPv4 位址。正規化遵循介面計畫器：bond/bridge 成員使用其規範 master，`vrf`/`openvswitch` 成員保持自身。沒有可選的根介面，或所選根介面沒有 IPv4 位址時，該值為 0，該旁路保持關閉。之後的介面或位址變化不會更新快照；LAN 缺席時選中的 WAN 位址也會在整個行程生命週期內保持不變。介面觀察仍用於拓撲、ECS 和健康檢查；非 DNS TCP 純 SYN 的既有本機探測跳過策略不變。
++- 明確本機路由：閘道器管理存取由使用者[明確設定](../reference/routing.md#顯式本地路由)，不會自動生成介面規則。WAN egress 仍會旁路目的位址匹配 `PARAM.local_ip` 的流量，但這不保證一般管理存取可達。`PARAM.local_ip` 是啟動時的快照。選取過程如下：先選出第一個已解析、存在且能繫結到規範根介面的 LAN 項，沒有則選 WAN；跳過被拒絕的根介面，再取該根介面的第一個 IPv4 位址。正規化遵循介面計畫器：bond/bridge 成員使用其規範 master，`vrf`/`openvswitch` 成員保持自身。沒有可選的根介面，或所選根介面沒有 IPv4 位址時，該值為 0，該旁路保持關閉。之後的介面或位址變化不會更新快照；LAN 缺席時選中的 WAN 位址也會在整個行程生命週期內保持不變。介面觀察仍用於拓撲、ECS 和健康檢查；從 LAN 發往本機任一位址的非 DNS TCP 連線都留給本機。
+ - 一般群組將符合條件的葉節點狀態取 OR 後發布到 eBPF 槽位。帶有出口路由的群組，以及包含可承載 UDP 的設定鏈的 UDP 群組，依目前策略允許的路徑發布連線狀態。選中 `block` 時槽位保持開放，由使用者空間拒絕流量。詳見[出站存活狀態](datapath.md#出站存活狀態)。
+ - Score 的 TCP 與 UDP 熱池彼此獨立。只選擇通過路徑與健康過濾的葉節點；重複的目標故障影響該目的地，可歸屬到節點的硬故障才會觸發斷路保護。見[群組設計](./groups.md#score-評分與生命週期)。
+ - 已准入流量提供故障與速率證據。同輪探測、僅撥號模式下的實際 TCP 撥號及持續慢流可以切換勝者。TCP 復原不增加 `final` 邊，也不重送酬載。
+diff --git a/doc/zh-TW/reference/routing.md b/doc/zh-TW/reference/routing.md
+index 6a852d0..fc6ca09 100644
+--- a/doc/zh-TW/reference/routing.md
++++ b/doc/zh-TW/reference/routing.md
+@@ -168,7 +168,7 @@ routing {
+ 
+ 畸形的非 `must` UDP53 負載走通用 UDP 回退，不進入 `DnsController`。表中的控制器行只描述合法 DNS，並不表示埠 53 上的所有負載都是 DNS。路由後設資料的 admission 遵循[控制面的 TCP/UDP 區分](../design/control-plane.md#透明代理入口)。
+ 
+-LAN 本地 socket 優先接收封包這條規則，只適用於非 53 目的埠，並按傳輸分別判斷。通配繫結還要求完整 FIB 查詢結果為 `NOT_FWDED`，非 DNS 的 TCP 純 SYN 仍然跳過探測。繫結 `:53` 的 socket 不能先於上述策略結果。透明 LAN 與原生/loopback 交付的區別，見[DNS 所有權狀態機](../design/dns.md#dns-所有權狀態機)。
++LAN 本地 socket 優先接收封包這條規則，只適用於非 53 目的埠，並按傳輸分別判斷。通配繫結還要求完整 FIB 查詢結果為 `NOT_FWDED`，非 DNS 的 TCP 連線只看這一結果，無論有沒有監聽。繫結 `:53` 的 socket 不能先於上述策略結果。透明 LAN 與原生/loopback 交付的區別，見[DNS 所有權狀態機](../design/dns.md#dns-所有權狀態機)。
+ 
+ admission 與策略規模限制見 [LAN 單源新流預算](../design/datapath.md#單源新流限制)和[編譯策略容量](../design/routing.md#受限原生後端)。
+ 
+@@ -258,7 +258,7 @@ honk 不會在啟動、reload 或介面變化時注入介面位址的 `direct(mu
+ dip(192.168.50.1, fd00:50::1) && !dport(53) -> direct(must)
+ ```
+ 
+-這是一條可選的使用者規則，honk 不會自動插入。它把埠 `53` 留給透明 DNS 接管，除非另一條終局 `must` 結果接管了該埠。本地 socket 優先接收非 53 目的埠，這是入口歸屬判斷，閘道器位址不會因此全部強制直連；探測使用封包所在的目前網路命名空間。非 DNS 的 TCP 純 SYN 仍沿用現有探測策略，因此不加設定時，honk 不保證閘道器管理面始終可達。
++這是一條可選的使用者規則，honk 不會自動插入。它把埠 `53` 留給透明 DNS 接管，除非另一條終局 `must` 結果接管了該埠。從 LAN 介面進來時，目的埠不是 53 的封包，發往本機位址的 TCP 連線和發往本機 socket 的 UDP 都在路由之前留給本機；探測使用封包所在的目前網路命名空間。不加設定時，honk 不保證閘道器管理面始終可達。
+ 
+ 使用 TC 的 LAN 繫結時，honk 會按編譯後規則的實際順序檢查覆蓋情況。如果無法確認下列條件成立，它就發出 warning：設定中已觀測到的 LAN/WAN 網路卡位址，在 TCP 和 UDP 的目的埠 `1–65535` 上都有無條件的 `direct(must)` 覆蓋，埠 `53` 除外。`direct(must)` fallback 也算覆蓋。
+ 
+diff --git a/doc/zh/design/datapath.md b/doc/zh/design/datapath.md
+index d89162f..758bee6 100644
+--- a/doc/zh/design/datapath.md
++++ b/doc/zh/design/datapath.md
+@@ -557,9 +557,9 @@ conn-state 可能已经是 Closing：TC 在任何 FIN 或 RST 上标记 Closing
+ 
+ LAN/WAN 的 TCP/UDP 目的端口 `53` 先经过既有入口和控制面排除，然后只执行一次正常有序策略，不另外扫 must 规则。走原生、丢弃、原始转发还是控制器，由[流量规则所有权](../reference/routing.md#出站目标与-must)决定。具体地址或通配地址上的本地 `:53` listener 都不能覆盖这个策略。端口 `53` 仍豁免 LAN ingress 和 WAN egress 上的出站健康检查丢包，但已选的用户 `must` 结果不豁免。
+ 
+-只有非 DNS 流量会在流量策略之前探测本地 socket。探测用的是报文所在的当前网络命名空间，即负 netns ID，不是相对命名空间 ID `0`。匹配到的非 honk socket 可以接收；通配匹配还要求完整 FIB 返回 `NOT_FWDED`。TCP 纯 SYN 跳过探测的行为保留。解析出的目的端口 `53` 请求，在标记非零且完全匹配控制面 bypass mark 时保留原生投递；普通请求继续执行路由，不探测本地 listener。后端回包仍受非 53 策略约束。bind 留空不等于关闭透明 DNS。
++只有非 DNS 流量会在流量策略之前探测本地 socket。探测用的是报文所在的当前网络命名空间，即负 netns ID，不是相对命名空间 ID `0`。匹配到的非 honk socket 可以接收；通配匹配还要求完整 FIB 返回 `NOT_FWDED`。TCP 纯 SYN 不做探测：只要 FIB 判定目的地址属于本机，无论有没有监听，这个连接都留给本机及其防火墙。解析出的目的端口 `53` 请求，在标记非零且完全匹配控制面 bypass mark 时保留原生投递；普通请求继续执行路由，不探测本地 listener。后端回包仍受非 53 策略约束。bind 留空不等于关闭透明 DNS。
+ 
+-实际本地 socket 的优先接收不等于所有网关地址强制直连。非 DNS TCP 纯 SYN 的现有探测策略不变，所以不能承诺不做配置就能一直访问网关管理面；需要时使用[显式用户规则](../reference/routing.md#显式本地路由)。
++留给本机不等于一定能访问：是否接受仍由本机的防火墙和服务决定，所以不能承诺不做配置就能一直访问网关管理面；需要时使用[显式用户规则](../reference/routing.md#显式本地路由)。
+ 
+ 原生直连仍受外部防火墙/NAT 影响；它与 `asis` 及客户端侧 anyfrom 回复的区别见[DNS 来源边界](./dns.md#入口路径)。
+ UDP53 不创建普通 UDP conn-state 或 decision token。LAN 查询分片需要控制器或原始组处理时，使用[内核重组与 NFQUEUE](./nfqueue.md#lan-dns-分片)；未分片查询仍走 TC redirect。持久化路由 generation 计数器隔离重启前的排队元数据。其他数据报遵循[分片处置记录](#重定向数据报的分片)。
+diff --git a/doc/zh/design/overview.md b/doc/zh/design/overview.md
+index b15ceb6..5a30e03 100644
+--- a/doc/zh/design/overview.md
++++ b/doc/zh/design/overview.md
+@@ -136,7 +136,7 @@ flowchart TB
+ - Token 校验终态：暂存 UDP token 必须在 skb mark、内核状态、handoff、redirect track、用户态 verdict 状态、lease/endpoint 和后端转换之间保持一致。Direct 遵循 Arm → 全部带标记 verdict → Activate；proxy 在唯一的规范拨号/发送路径之前发布最终状态。
+ - `must`/`block` 终结性：Clash 模式覆盖永远不会替换 `block` 结果或 dae `(must)` 结果。
+ - `lan_ingress` 丢弃路由到失活出站的新流。只有一个叶节点且未配置 `final` 的 TCP 组可以在用户态对同一代理作最后一次尝试。LAN 入站和 WAN 出站的 TCP、UDP 目的端口 `53` 豁免健康检查丢包，仍遵循终局 `must` 规则。
+-- 显式本地路由：网关管理访问由用户[显式配置](../reference/routing.md#显式本地路由)，不会自动生成接口规则。WAN egress 仍会旁路目的地址匹配 `PARAM.local_ip` 的流量，但这不保证一般管理访问可达。`PARAM.local_ip` 是启动时的快照。选取过程如下：先选出第一个已解析、存在且能绑定到规范根接口的 LAN 项，没有则选 WAN；跳过被拒绝的根接口，再取该根接口的第一个 IPv4 地址。规范化遵循接口计划器：bond/bridge 成员使用其规范 master，`vrf`/`openvswitch` 成员保持自身。没有可选的根接口，或所选根接口没有 IPv4 地址时，该值为 0，该旁路保持关闭。之后的接口或地址变化不会更新快照；LAN 缺席时选中的 WAN 地址也会在整个进程生命周期内保持不变。接口观察仍用于拓扑、ECS 和健康检查；非 DNS TCP 纯 SYN 的现有本地探测跳过策略不变。
++- 显式本地路由：网关管理访问由用户[显式配置](../reference/routing.md#显式本地路由)，不会自动生成接口规则。WAN egress 仍会旁路目的地址匹配 `PARAM.local_ip` 的流量，但这不保证一般管理访问可达。`PARAM.local_ip` 是启动时的快照。选取过程如下：先选出第一个已解析、存在且能绑定到规范根接口的 LAN 项，没有则选 WAN；跳过被拒绝的根接口，再取该根接口的第一个 IPv4 地址。规范化遵循接口计划器：bond/bridge 成员使用其规范 master，`vrf`/`openvswitch` 成员保持自身。没有可选的根接口，或所选根接口没有 IPv4 地址时，该值为 0，该旁路保持关闭。之后的接口或地址变化不会更新快照；LAN 缺席时选中的 WAN 地址也会在整个进程生命周期内保持不变。接口观察仍用于拓扑、ECS 和健康检查；从 LAN 发往本机任一地址的非 DNS TCP 连接都留给本机。
+ - 普通组将符合条件的叶节点状态取 OR 后发布到 eBPF 槽。带出口路由的组，以及包含可承载 UDP 的配置链的 UDP 组，按当前策略允许的路径发布连通性。选中 `block` 时槽保持开放，由用户态拒绝流量。详见[出站存活状态](datapath.md#出站存活状态)。
+ - Score 的 TCP 和 UDP 热池彼此独立。只选路径与健康过滤后的叶节点；重复的目标故障影响该目标，能归属到节点的硬故障可触发熔断。见[组设计](./groups.md#score-评分与生命周期)。
+ - 已准入业务产生故障与速率证据。同轮探测、仅拨号模式下的实际 TCP 拨号以及持续慢流可以切换胜者。TCP 恢复不增加 `final` 边、不重放负载。
+diff --git a/doc/zh/reference/routing.md b/doc/zh/reference/routing.md
+index 44e4038..fda421a 100644
+--- a/doc/zh/reference/routing.md
++++ b/doc/zh/reference/routing.md
+@@ -168,7 +168,7 @@ routing {
+ 
+ 畸形的非 `must` UDP53 负载走通用 UDP 回退，不进入 `DnsController`。表中的控制器行只描述合法 DNS，并不表示端口 53 上的所有负载都是 DNS。路由元数据的 admission 遵循[控制面的 TCP/UDP 区分](../design/control-plane.md#透明代理入口)。
+ 
+-LAN 本地 socket 优先接收报文这条规则，只适用于非 53 目的端口，并按传输分别判断。通配绑定还要求完整 FIB 返回 `NOT_FWDED`，非 DNS 的 TCP 纯 SYN 仍然跳过探测。绑定 `:53` 的 socket 不能先于上述策略结果。透明 LAN 与原生/loopback 交付的区别，见[DNS 所有权状态机](../design/dns.md#dns-所有权状态机)。
++LAN 本地 socket 优先接收报文这条规则，只适用于非 53 目的端口，并按传输分别判断。通配绑定还要求完整 FIB 返回 `NOT_FWDED`，非 DNS 的 TCP 连接只看这一结果，无论有没有监听。绑定 `:53` 的 socket 不能先于上述策略结果。透明 LAN 与原生/loopback 交付的区别，见[DNS 所有权状态机](../design/dns.md#dns-所有权状态机)。
+ 
+ admission 与策略规模限制见 [LAN 单源新流预算](../design/datapath.md#单源新流限制)和[编译策略容量](../design/routing.md#受限原生后端)。
+ 
+@@ -273,7 +273,7 @@ honk 不会在启动、reload 或接口变化时注入接口地址的 `direct(mu
+ dip(192.168.50.1, fd00:50::1) && !dport(53) -> direct(must)
+ ```
+ 
+-这是一条可选的用户规则，honk 不会自动插入。它把端口 `53` 留给透明 DNS 接管，除非另一条终局 `must` 结果接管了该端口。本地 socket 优先接收非 53 目的端口，这是入口归属判断，网关地址并不因此强制直连；探测使用报文所在的当前网络命名空间。非 DNS 的 TCP 纯 SYN 仍沿用现有探测策略，因此不加配置时，honk 不保证网关管理面始终可达。
++这是一条可选的用户规则，honk 不会自动插入。它把端口 `53` 留给透明 DNS 接管，除非另一条终局 `must` 结果接管了该端口。从 LAN 接口进来时，目的端口不是 53 的报文，发往本机地址的 TCP 连接和发往本机 socket 的 UDP 都在路由之前留给本机；探测使用报文所在的当前网络命名空间。不加配置时，honk 不保证网关管理面始终可达。
+ 
+ 使用 TC 的 LAN 绑定时，honk 会按编译后规则的实际顺序检查覆盖情况。如果无法确认下列条件成立，它就发出 warning：配置中已观测到的 LAN/WAN 网卡地址，在 TCP 和 UDP 的目的端口 `1–65535` 上都有无条件的 `direct(must)` 覆盖，端口 `53` 除外。`direct(must)` fallback 也算覆盖。
+ 

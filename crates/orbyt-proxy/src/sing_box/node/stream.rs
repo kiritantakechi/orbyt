@@ -131,11 +131,17 @@ impl Stream {
                 .with("public_key", reality.public_key)
                 .with("short_id", reality.short_id)
         });
+        // An upgrade is HTTP/1.1's. sing-box offers that alone when nothing is
+        // said, and a server offered h2 as well would choose h2.
+        let alpn = self
+            .alpn
+            .as_deref()
+            .filter(|_| !matches!(self.network.as_str(), "ws" | "httpupgrade"));
         Ok(Object::default()
             .with("enabled", true)
             .with("server_name", self.sni.as_deref())
             .with("insecure", self.insecure.then_some(true))
-            .with("alpn", self.alpn.as_deref().map(list))
+            .with("alpn", alpn.map(list))
             .with("utls", fingerprint.map(utls).transpose()?)
             .with("reality", reality))
     }
@@ -170,7 +176,6 @@ mod tests {
                 },
                 "tls": {
                     "enabled": true, "server_name": "cdn.example", "insecure": true,
-                    "alpn": ["h2", "http/1.1"],
                 },
             })
         );

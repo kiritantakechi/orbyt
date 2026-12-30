@@ -6,7 +6,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=sing-box
 PKG_VERSION:=1.14.12
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/SagerNet/sing-box/tar.gz/v$(PKG_VERSION)?
@@ -53,8 +53,10 @@ define Package/sing-box/description
   lifelines.
 endef
 
-# empty.srs is the compiled binary form of {"version": 1, "rules": []}, giving
-# remote rule-sets a valid initial_path before the WAN comes online.
+# unfetched.srs stands for a remote rule-set until it is fetched, as its
+# initial_path. It is the compiled form of {"version": 1, "rules": [{"domain":
+# ["list.invalid"]}]}: a set without a rule would make sing-box skip every rule
+# that names it, with the domains and addresses beside it.
 # Preserve sing-box's rc.d enablement links across upgrades; its runtime
 # configuration is rendered fresh on start from /etc/orbyt-proxy into a 0700
 # root-only directory.
@@ -68,7 +70,8 @@ define Package/sing-box/install
 	$(INSTALL_BIN) ./files/sing-box-start $(1)/usr/libexec/sing-box-start
 	$(INSTALL_BIN) ./files/firmware.uc $(1)/usr/libexec/sing-box-firmware
 	$(INSTALL_DATA) ./files/private.json $(1)/usr/share/sing-box/
-	printf 'SRS\001x\332b\000\014\000\000\001\000\001' >$(1)/usr/share/sing-box/empty.srs
+	printf 'SRS\001x\332bd\140b\140d\140\140\140\140\140\020\140\140d\140\140\140\140\134\265j\025OJfNbY^\246^Iqf\316\177\006\300\000O\367\007\361' \
+		>$(1)/usr/share/sing-box/unfetched.srs
 	$(INSTALL_BIN) ./files/init $(1)/etc/init.d/sing-box
 	$(INSTALL_DATA) ./files/capabilities.json $(1)/etc/capabilities/sing-box.json
 	$(INSTALL_BIN) ./files/healthcheck $(1)/etc/healthcheck.d/50-sing-box

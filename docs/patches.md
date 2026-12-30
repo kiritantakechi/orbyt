@@ -1641,6 +1641,18 @@ What the patch does: `parse_node_entry()` in `honk-config`'s `src/parser/entries
 
 Verification log: `startup_load_keeps_the_first_of_entries_that_dial_alike` and `tests/network/proxy_engine/test_model.py` confirm `.dae` configurations with duplicate dial endpoints load cleanly, retain the first entry, and emit `duplicate-node-entry`.
 
+### honk: fix(ebpf): leave LAN TCP connections to the host's own addresses to the kernel
+
+Patch: `feed/net/honk/patches/012-fix-ebpf-leave-a-TCP-connection-to-the-host-to-the-host.patch`, for daeuniverse/honk.
+
+Problem: LAN ingress redirects a new TCP connection to any address of the host, its WAN address included, to the control plane unless a rule by address sends it `direct(must)`. A rule by name then matches a name the client chose, and `direct` opens the connection anew from the host: the service sees the host's own address, and the firewall's input rules for the client's interface never run.
+
+Why it matters here: Containers and VPN peers must not reach the router's SSH and LuCI (`services/containers`, `services/vpn`), whatever the order of the user's rules; the WAN address changes with every PPPoE dial, so no rule in the configuration can name it.
+
+What the patch does: `do_tproxy_lan_ingress()` in `honk-ebpf`'s `src/ingress.rs` looks up the route of a pure SYN to a port other than 53, and passes it to the kernel when the destination is host-local, as it already does for UDP that matches a wildcard socket. The reference and design documents say so in all three languages.
+
+Verification log: On Linux 7.4 in QEMU, a container that asks the WAN address for a name a `direct` rule allows gets the router's web server before the patch, which sees the router's address, and is refused by the firewall after it; `tests/services/containers/test_proxy.py` repeats it on both boards with both backends.
+
 ### sing-box: dns: return SERVFAIL to clients when an upstream DNS exchange fails
 
 Patch: `feed/net/sing-box/patches/001-dns-Answer-a-failed-exchange-with-SERVFAIL.patch`, for SagerNet/sing-box.
