@@ -25,4 +25,4 @@ OpenWrt's `package/boot/rkbin` fetches `https://github.com/rockchip-linux/rkbin`
 - **Broad upstream repository:** `rockchip-linux/rkbin` contains prebuilt binaries for many Rockchip SoCs, though the R6S U-Boot recipe extracts and embeds only `rk3588_ddr_lp4_2112MHz_lp5_2400MHz_v1.19.bin`.
 - **Updates coupled to `openwrt` bumps:** an upstream `package/boot/rkbin` update changes the R6S factory image's `idbloader` (single-slot `sysupgrade` images never contain U-Boot or `idbloader`, so running boards update their loader only when a factory image is flashed).
 
-USB Maskrom recovery on a bricked R6S ([install.md](../install.md)) also loads a second `rkbin` binary (`rk3588_spl_loader_v<version>.bin`) transiently over USB from the workstation; that loader is never included in firmware images.
+USB Maskrom recovery on a bricked R6S ([install.md](../install.md)) also loads a USB loader (`rk3588_spl_loader_v<version>.bin`) transiently from the workstation. `rkbin` ships its parts, and its prebuilt `tools/boot_merger` puts them together by `RKBOOT/RK3588MINIALL.ini`; neither the tool nor the loader is ever included in firmware images.
