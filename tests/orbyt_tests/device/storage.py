@@ -7,6 +7,7 @@ drives interactive ``orbyt-data init``, while ``announce`` synthesizes
 """
 
 import shlex
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self
 
@@ -14,6 +15,7 @@ from orbyt_tests.device.paths import scratch
 from orbyt_tests.model.poll import until
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
     from pathlib import Path
 
     from orbyt_tests.device.emu import Emulator
@@ -130,6 +132,21 @@ def wait_mounted(router: Router) -> set[str]:
     return until(
         lambda: mount_options(router), timeout=PLUG_TIMEOUT, what=f"{MOUNT} mounted"
     )
+
+
+@contextmanager
+def write_protected(router: Router) -> Generator[None]:
+    """Have the data disk's top-level directory take no writes.
+
+    btrfs refuses them with EROFS, as on a disk mounted read-only; what
+    has files open there and the subvolumes below are not disturbed.
+    """
+    protect = f"btrfs property set -ts {MOUNT} ro"
+    router.run(f"{protect} true")
+    try:
+        yield
+    finally:
+        router.run(f"{protect} false")
 
 
 def initialize_result(

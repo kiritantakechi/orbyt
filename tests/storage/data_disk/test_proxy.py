@@ -16,6 +16,7 @@ from orbyt_tests.device.storage import (
     boot_disk_entries,
     mount_options,
     wait_mounted,
+    write_protected,
 )
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox.topology import PROXIED_TARGET, PROXY
@@ -25,6 +26,7 @@ from orbyt_tests.services.proxy import (
     PROXY_TIMEOUT,
     proxy_on,
     proxy_pid,
+    proxy_restart,
     proxy_start,
     proxy_stop_slowly,
     proxy_triggered,
@@ -100,6 +102,28 @@ def test_a_proxy_stopped_as_the_disk_goes_stays_stopped(
         announce(router, data_disk, "add")
         wait_mounted(router)
         proxy_start(router)
+
+
+@spec(
+    CAPABILITY,
+    "The proxy's state follows the data disk",
+    "Data disk that takes no writes",
+)
+def test_the_proxy_runs_while_the_data_disk_takes_no_writes(
+    pod: Online, data_disk: Disk, proxy: Online
+) -> None:
+    del data_disk, proxy  # the proxy on, its state where the disk is
+    router = pod.router
+    proxy_on(router, "data disk")
+    try:
+        with write_protected(router):
+            proxy_restart(router)
+            proxy_on(router, "RAM")
+            assert pod.client().probe("tcp", PROXIED_TARGET[0])["address"] == PROXY[0]
+    finally:
+        # The next reload, as after a subscription's update, returns.
+        router.run(f"{BACKEND.service} reload", timeout=PROXY_TIMEOUT)
+        proxy_on(router, "data disk")
 
 
 @spec(

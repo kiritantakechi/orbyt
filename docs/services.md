@@ -53,7 +53,7 @@ Both operations are available under **Services → Data disk** and serialize on 
 
 `orbyt-containers`, `ksmbd`, and persistent `logd` file logging start only after `/mnt/data` mounts and stop cleanly on unmount. `/mnt` itself sits on a 1 MiB `tmpfs`, guaranteeing that stray writes while unmounted never touch the boot disk.
 
-The transparent proxy runs with or without the data disk, placing its mutable cache and geodata directory on `/mnt/data/sing-box` or `/mnt/data/honk` when mounted and in RAM (`/tmp`) otherwise; hotplug mount/unmount events automatically transition a running proxy backend onto or off the disk while leaving a stopped backend stopped. Proxy subscription link caches (`/etc/orbyt-proxy-cache`) reside on the boot disk so subscription routing works offline without a USB drive.
+The transparent proxy runs with or without the data disk, placing its mutable cache and geodata directory on `/mnt/data/sing-box` or `/mnt/data/honk` when the disk is mounted and takes writes and in RAM (`/tmp`) otherwise, including on a full or read-only disk until the next start or reload; hotplug mount/unmount events automatically transition a running proxy backend onto or off the disk while leaving a stopped backend stopped. Proxy subscription link caches (`/etc/orbyt-proxy-cache`) reside on the boot disk so subscription routing works offline without a USB drive.
 
 ### Snapshots
 
