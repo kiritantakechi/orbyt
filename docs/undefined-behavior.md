@@ -88,4 +88,4 @@ Every runtime trap uncovered in upstream packages shipped by Orbyt is fixed at t
 | `odhcp6c` | Zero-length VLA instantiation when building initial DHCPv6 Solicit | openwrt 0064 |
 | `pppd` | Signed integer overflow during RNG seeding on startup | openwrt 0070 |
 | LuCI string hash | Left shift of negative signed byte on Simplified Chinese pages | luci 0003 |
-| `luci-bwc` | Unaligned timestamp read in bandwidth/load ring buffer | luci 0004 |
+| `luci-bwc` | Unaligned timestamp read in bandwidth/load ring buffer | luci 0005 |

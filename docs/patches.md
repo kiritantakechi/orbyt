@@ -1337,7 +1337,7 @@ Verification log: Rendering LuCI pages in Simplified Chinese executes with zero 
 
 ### luci-mod-status: luci-bwc: read record timestamps via memcpy without 8-byte alignment assumptions
 
-Patch: `patches/luci/0004-luci-mod-status-read-a-record-s-time-without-alignme.patch`, for openwrt/luci.
+Patch: `patches/luci/0005-luci-mod-status-read-a-record-s-time-without-alignme.patch`, for openwrt/luci.
 
 Problem: `timeof(void *entry)` in `luci-bwc.c` casts every mmap'd record pointer to `struct traffic_entry *` (8-byte aligned due to `uint64_t` fields) to read its leading 32-bit `time` field. Because `struct load_entry` is 12 bytes, odd-indexed load records lie at 4-byte-aligned addresses (`offset % 8 == 4`), causing misaligned pointer dereference traps under UBSan and leaving load graphs empty.
 
@@ -1349,7 +1349,7 @@ Verification log: `luci-bwc` records and serves load, traffic and connection his
 
 ### luci-mod-status: tag overview cards with data-include and derive fallback titles from include names
 
-Patch: `patches/luci/0005-luci-mod-status-name-the-overview-s-sections.patch`, for openwrt/luci.
+Patch: `patches/luci/0006-luci-mod-status-name-the-overview-s-sections.patch`, for openwrt/luci.
 
 Problem: `view/status/index.js` renders every status include inside an unlabelled `<div class="cbi-section">`, giving themes no semantic selector to arrange specific cards, and its fallback title regex expects legacy `[ViewStatusInclude...]` class strings whereas LuCI's class loader now numbers classes as `[Anonymous46Class]`.
 
@@ -1361,7 +1361,7 @@ Verification log: Status overview sections carry `data-include="system"`, `"netw
 
 ### luci-mod-status: omit virtual/stacked mounts and deduplicate block devices in storage overview
 
-Patch: `patches/luci/0006-luci-mod-status-list-each-filesystem-once.patch`, for openwrt/luci.
+Patch: `patches/luci/0007-luci-mod-status-list-each-filesystem-once.patch`, for openwrt/luci.
 
 Problem: The Status -> Overview storage card excludes only five hardcoded mount paths, so running Podman containers floods the overview with per-container `tmpfs`, `ramfs`, `overlay` and bind mounts (listing the same underlying `/mnt/data` block device repeatedly under long container storage paths), plus `/rom/overlay`.
 
@@ -1373,7 +1373,7 @@ Verification log: With active Podman pods, Status -> Overview displays Disk spac
 
 ### luci-mod-status: render firmware and LuCI versions with ui.itemlist
 
-Patch: `patches/luci/0007-luci-mod-status-keep-each-version-whole.patch`, for openwrt/luci.
+Patch: `patches/luci/0008-luci-mod-status-keep-each-version-whole.patch`, for openwrt/luci.
 
 Problem: `10_system.js` concatenates `boardinfo.release.description` and `luciversion` into a single string separated by `' / '`, causing narrow viewports to wrap lines mid-version token instead of breaking cleanly at the separator.
 
@@ -1385,7 +1385,7 @@ Verification log: Narrow viewports keep each version string intact and break at 
 
 ### luci-app-cloudflared: display cloudflared logs from syslog via views.LogreadBox
 
-Patch: `patches/luci/0008-luci-app-cloudflared-show-the-system-log-s-lines.patch`, for openwrt/luci.
+Patch: `patches/luci/0009-luci-app-cloudflared-show-the-system-log-s-lines.patch`, for openwrt/luci.
 
 Problem: `view/cloudflared/log.js` polls `/var/log/cloudflared.log` via `fs.read()` and expects JSON log lines. Without a `logfile` configured it shows an error notification on every poll, and with a `logfile` configured `cloudflared` never rotates the file so it eventually exceeds `rpcd`'s file-read size limit and breaks the page.
 
@@ -1397,7 +1397,7 @@ Verification log: LuCI's Cloudflare Tunnel log view displays `cloudflared` syslo
 
 ### luci-app-qosify: render interface and class attributes with ui.itemlist
 
-Patch: `patches/luci/0009-luci-app-qosify-list-a-device-s-facts-as-pairs.patch`, for openwrt/luci.
+Patch: `patches/luci/0011-luci-app-qosify-list-a-device-s-facts-as-pairs.patch`, for openwrt/luci.
 
 Problem: `luci-app-qosify` formats shaped interface status and class DSCP values as comma-joined prose strings (`"device: %s, ingress: %s, egress: %s"`), which wrap mid-pair (and mid-word in Chinese) in narrow table cells.
 
@@ -1409,7 +1409,7 @@ Verification log: QoS overview and app tables wrap cleanly between `ui.itemlist`
 
 ### luci-app-upnp: delete port-mapping leases by protocol and external port
 
-Patch: `patches/luci/0011-luci-app-upnp-delete-a-mapping-by-its-protocol-and-p.patch`, for openwrt/luci.
+Patch: `patches/luci/0014-luci-app-upnp-delete-a-mapping-by-its-protocol-and-p.patch`, for openwrt/luci.
 
 Problem: `luci-app-upnp` identifies a mapping to delete by its 1-based position in the active firewall rules list, and `delete_rule` in `luci.upnp` deletes that line number from `miniupnpd`'s lease file. Firewall rule order and lease-file line order match only until a mapping is renewed: renewal leaves the firewall rule in place while moving its lease line to the end of `upnp.leases`, so deleting one mapping removes a different mapping instead.
 
