@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, cast
 
 from orbyt_tests import spec
 from orbyt_tests.device.ab import getenv, other, setenv, slot, status
+from orbyt_tests.device.firewall import ruleset_refused
 from orbyt_tests.device.modules import marked, module_requests
 from orbyt_tests.device.pages import LUCI_ORBYT, page_answer
 from orbyt_tests.device.paths import HEALTH_CHECKS, HEALTH_RESULT, health_check, scratch
@@ -190,6 +191,13 @@ def test_dns_server_down_fails(router: Router) -> None:
 def test_a_firewall_not_loaded_fails(router: Router) -> None:
     router.run("nft delete table inet fw4")
     result = _check(router, QUICK_LIMITS)
+    assert (result["result"], result["failed"]) == ("fail", ["firewall"])
+
+
+@spec(CAPABILITY, "Built-in checks", "Firewall on its fallback")
+def test_a_firewall_on_its_fallback_fails(router: Router) -> None:
+    with ruleset_refused(router):
+        result = _check(router, QUICK_LIMITS)
     assert (result["result"], result["failed"]) == ("fail", ["firewall"])
 
 

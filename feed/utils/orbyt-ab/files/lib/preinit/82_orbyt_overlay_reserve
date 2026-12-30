@@ -1,0 +1,11 @@
+# Keep 4 MiB of the overlay from every writer, root included, on every boot:
+# overlayfs needs free blocks to mount, and a full overlay would leave the next
+# boot with the image's own settings, in RAM. A mount forgets the reserve.
+
+orbyt_overlay_reserve() {
+	orbyt_overlay=$(sed -n 's|^/dev/\([^ ]*\) /overlay f2fs .*|\1|p' /proc/mounts)
+	[ -z "${orbyt_overlay}" ] ||
+		echo 1024 >"/sys/fs/f2fs/${orbyt_overlay}/reserved_blocks"
+}
+
+boot_hook_add preinit_main orbyt_overlay_reserve

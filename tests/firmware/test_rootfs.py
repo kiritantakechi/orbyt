@@ -32,6 +32,10 @@ CAPABILITY = "firmware/rootfs"
 # after reboot can exceed the default 60 s command timeout.
 ROM_DIGEST = "find /rom -xdev -type f | sort | xargs sha256sum | sha256sum"
 ROM_DIGEST_TIMEOUT = 180
+# A file that takes all that is left of the overlay, and how long the
+# router may take to write it.
+FILLER = "/root/filler"
+FILL_TIMEOUT = 600
 # The SoC's boot ROM reads the loader (DRAM setup and SPL) from this
 # sector of the boot disk.
 LOADER_SECTOR = 64
@@ -104,10 +108,37 @@ def test_overlay_is_compressed_f2fs(router: Router) -> None:
     assert int(router.run(f"cat /sys/block/{loop}/loop/offset")) > 0
 
 
+def _named(name: str) -> str:
+    """Return the command that names the router ``name`` for good."""
+    return f"uci set system.@system[0].hostname={name} && uci commit system"
+
+
+@spec(
+    CAPABILITY,
+    "A full writable layer keeps its settings",
+    "A change and a reboot on a full disk",
+)
+def test_a_full_overlay_keeps_its_settings(router: Router) -> None:
+    router.run(_named("kept"))
+    settings = router.run("cat /etc/config/system")
+    router.run(
+        "for size in 1M 4k 4k; do dd if=/dev/zero bs=$size 2>/dev/null; sync; done"
+        f" >{FILLER}",
+        timeout=FILL_TIMEOUT,
+    )
+    assert router.run("df -k /overlay | awk 'END { print $4 }'") == "0"
+    assert router.returncode(_named("refused")) != 0
+    assert router.run("cat /etc/config/system") == settings
+    router.reboot()
+    assert _mount(router, "/overlay")[1] == "f2fs"
+    assert router.run("cat /etc/config/system") == settings
+    router.run(f"rm {FILLER} && {_named('changed')}")
+
+
 @spec(CAPABILITY, "Factory reset clears only the writable layer", "Factory reset")
 def test_factory_reset_only_clears_the_overlay(router: Router) -> None:
     rom = router.run(ROM_DIGEST, timeout=ROM_DIGEST_TIMEOUT)
-    router.run("uci set system.@system[0].hostname=changed && uci commit system")
+    router.run(_named("changed"))
     router.run("touch /root/user-file && sync")
     router.reboot("firstboot -y && reboot")
     assert router.run("uci get system.@system[0].hostname") == DEFAULT_HOSTNAME

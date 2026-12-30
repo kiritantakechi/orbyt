@@ -1,0 +1,135 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Thu, 31 Dec 2026 00:30:00 +0800
+Subject: [PATCH] procd: do not use a deleted service after it is freed
+
+A service that is stopped twice while the cgroup of its instance drains
+is freed inside the first loop over its instances, and used after that:
+procd, which is PID 1, dies with SIGSEGV, and the kernel with it. An
+init script whose stop_service() calls procd_kill stops its service
+twice, and shutdown stops every service that is still draining.
+
+Add upstream's two fixes, which free a service only once nothing uses
+it, ahead of the next update of the package.
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Backport [procd 06f6e2c and 0b4ef6c, after e9c33eb]
+---
+ package/system/procd/Makefile                 |  2 +-
+ ...ee-a-deleted-service-after-its-flush.patch | 38 +++++++++++++++
+ ...er-the-delete-of-a-draining-instance.patch | 48 +++++++++++++++++++
+ 3 files changed, 87 insertions(+), 1 deletion(-)
+ create mode 100644 package/system/procd/patches/111-service-free-a-deleted-service-after-its-flush.patch
+ create mode 100644 package/system/procd/patches/112-instance-defer-the-delete-of-a-draining-instance.patch
+
+diff --git a/package/system/procd/Makefile b/package/system/procd/Makefile
+index aacba78..34ba983 100644
+--- a/package/system/procd/Makefile
++++ b/package/system/procd/Makefile
+@@ -8,7 +8,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=procd
+-PKG_RELEASE:=17
++PKG_RELEASE:=18
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/procd.git
+diff --git a/package/system/procd/patches/111-service-free-a-deleted-service-after-its-flush.patch b/package/system/procd/patches/111-service-free-a-deleted-service-after-its-flush.patch
+new file mode 100644
+index 0000000..923c860
+--- /dev/null
++++ b/package/system/procd/patches/111-service-free-a-deleted-service-after-its-flush.patch
+@@ -0,0 +1,38 @@
++From: Koral Ilgun <koral.ilgun@adtran.com>
++Date: Thu, 12 Nov 2026 16:17:11 -0800
++Subject: [PATCH] service: free a deleted service after its flush
++
++service_delete() flushes the instances, then marks the service deleted
++and calls service_stopped(). When the service is already marked
++deleted, the flush can delete its last instance, and service_stopped()
++frees the service inside the flush. The flush and service_delete() then
++use the freed service, and the second service_stopped() removes it from
++the tree of services again. list_del() cleared its list pointers, so
++procd, as PID 1, dies with SIGSEGV.
++
++A second "service delete" reaches this path after the process of the
++instance exited and before its cgroup drained. "/etc/init.d/<name>
++stop" sends two deletes when its stop_service() calls procd_kill.
++
++Clear the mark for the duration of the flush, so that only the
++service_stopped() call at the end can free the service.
++
++Fixes: 2de3d0e2fdcf ("instance: drain the cgroup before deciding what is next")
++Signed-off-by: Koral Ilgun <koral.ilgun@adtran.com>
++---
++--- a/service/service.c
+++++ b/service/service.c
++@@ -258,6 +258,13 @@ service_delete(struct service *s, bool c
++ 	trigger_del(s);
++ 	free(s->trigger);
++ 	s->trigger = NULL;
+++	/*
+++	 * The flush deletes each instance that no longer runs, and
+++	 * service_stopped() then frees a service that is already marked
+++	 * deleted. Keep the mark off until the flush is done, as the code
+++	 * below still uses the service.
+++	 */
+++	s->deleted = false;
++ 	vlist_flush_all(&s->instances);
++ 	s->deleted = true;
++ 	service_stopped(s);
+diff --git a/package/system/procd/patches/112-instance-defer-the-delete-of-a-draining-instance.patch b/package/system/procd/patches/112-instance-defer-the-delete-of-a-draining-instance.patch
+new file mode 100644
+index 0000000..0e9c8ca
+--- /dev/null
++++ b/package/system/procd/patches/112-instance-defer-the-delete-of-a-draining-instance.patch
+@@ -0,0 +1,48 @@
++From: Koral Ilgun <koral.ilgun@adtran.com>
++Date: Thu, 12 Nov 2026 16:17:21 -0800
++Subject: [PATCH] instance: defer the delete of a draining instance
++
++After the process of an instance exits, procd waits up to one second
++for the cgroup of the instance to drain, and instance_exit_done() then
++deletes or restarts the instance. During that wait the instance is not
++running, so instance_stop() deletes it at once, and the delete frees a
++deleted service with its last instance. A caller that still walks the
++services then reads freed memory: service_avl_stop_all() does so at
++shutdown.
++
++During the drain, record the stop in the flags, cancel a pending
++respawn, and leave the delete to instance_exit_done().
++
++Fixes: 2de3d0e2fdcf ("instance: drain the cgroup before deciding what is next")
++Signed-off-by: Koral Ilgun <koral.ilgun@adtran.com>
++---
++--- a/service/instance.c
+++++ b/service/instance.c
++@@ -1553,7 +1553,14 @@ instance_exit(struct uloop_process *p, i
++ void
++ instance_stop(struct service_instance *in, bool halt)
++ {
++-	if (!in->proc.pending) {
+++	/*
+++	 * While the cgroup drains, instance_exit_done() is still due and
+++	 * acts on the flags below. A delete here would leave the caller
+++	 * with an instance, and maybe a service, that is already freed.
+++	 */
+++	bool draining = in->cgroup_timeout.pending;
+++
+++	if (!in->proc.pending && !draining) {
++ 		if (halt)
++ 			instance_delete(in);
++ 		return;
++@@ -1562,6 +1569,11 @@ instance_stop(struct service_instance *i
++ 	in->restart = in->respawn = false;
++ 	in->respawning = false;
++ 	in->respawn_next = 0;
+++	if (!in->proc.pending) {
+++		uloop_timeout_cancel(&in->timeout);
+++		return;
+++	}
+++
++ 	instance_signal(in, SIGTERM);
++ 	uloop_timeout_set(&in->timeout, instance_term_timeout(in) * 1000);
++ }

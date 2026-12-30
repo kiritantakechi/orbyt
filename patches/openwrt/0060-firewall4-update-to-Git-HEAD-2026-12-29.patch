@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Robert Marko <robimarko@gmail.com>
+Date: Tue, 29 Dec 2026 22:10:57 +0100
+Subject: [PATCH] firewall4: update to Git HEAD (2026-12-29)
+
+0aaebe8e42c7 config: drop IPv6 pings above the rate limit
+
+Signed-off-by: Robert Marko <robimarko@gmail.com>
+Upstream-Status: Backport [https://github.com/openwrt/openwrt/commit/985a7bd06c81e5b7a0ca0d25d4108d319a8bf795]
+---
+ package/network/config/firewall4/Makefile | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/package/network/config/firewall4/Makefile b/package/network/config/firewall4/Makefile
+index 00b79a9..4b094be 100644
+--- a/package/network/config/firewall4/Makefile
++++ b/package/network/config/firewall4/Makefile
+@@ -10,8 +10,8 @@ PKG_RELEASE:=1
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/firewall4.git
+ PKG_SOURCE_DATE:=2026-12-29
+-PKG_SOURCE_VERSION:=e39556e20f42ade2c6da7df9d633b8b83e914295
+-PKG_MIRROR_HASH:=4c4be85104ea899f7bc98a77095769b22d3ce5530dd32a0dc026fd69b52561b0
++PKG_SOURCE_VERSION:=0aaebe8e42c73d767b051ae5172fe7e79b679a13
++PKG_MIRROR_HASH:=a3399c8d732cbdab80f1df2c3c1ecdf2b4902fd520af073199dbd1644d84ef68
+ PKG_MAINTAINER:=
+ PKG_LICENSE:=ISC
+ 

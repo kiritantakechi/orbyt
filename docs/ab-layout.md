@@ -17,6 +17,8 @@ Each board's boot disk holds two complete, independent system slots—slot A and
 
 The complete image occupies 2.2 GiB and fits any 4 GB microSD card; remaining space on the R6S's 32 GB eMMC stays unallocated. U-Boot is shared across both slots and modified only when flashing a full factory image.
 
+Every boot withholds 4 MiB of the running slot's overlay from all writers, `root` included (`82_orbyt_overlay_reserve`): `overlayfs` cannot mount a completely full one, and the slot would come up in RAM with factory settings and no password.
+
 ## Environment variables
 
 Persistent U-Boot storage exposes only three mutable runtime variables; slot selection and rollback logic is compiled directly into U-Boot (`uboot/orbyt-ab.env`) and cannot be overridden from stored environment data.
@@ -48,7 +50,7 @@ The post-boot health check (`orbyt-healthcheck`) passes once all built-in criter
 
 - `/overlay` is backed by persistent storage rather than a RAM fallback tmpfs;
 - `br-lan` is up with its configured IPv4 address;
-- `fw4` has loaded the nftables ruleset;
+- `fw4` has loaded its nftables ruleset, not the fallback that blocks forwarding when the ruleset fails to load;
 - `dnsmasq`, `dropbear`, and `uhttpd` are listening on the LAN address across their configured ports (honoring custom HTTP/HTTPS/SSH/DNS ports and skipping services explicitly disabled by the administrator).
 
 Every trial boot is bounded by a monotonic deadline (`orbyt-ab.trial.deadline`, 900 seconds from kernel boot by default). `orbyt-trial`, the earliest boot script, sleeps until that deadline and triggers a reboot if `orbyt-healthcheck` has not recorded a decision while the running slot remains on trial. Consequently, even a hung boot script that blocks `rc.d` before `orbyt-healthcheck` starts consumes one counted trial boot rather than wedging the slot indefinitely; procd terminates any still-running boot scripts when shutdown begins (openwrt patch 0034, [patches.md](patches.md)) and logs the timeout to `/dev/kmsg` for serial visibility.
