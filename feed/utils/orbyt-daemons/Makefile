@@ -88,7 +88,8 @@ define Package/orbyt-proxy/description
   nodes, groups, rules and DNS for every backend, and renders the
   configuration of the backend it selects, sing-box or honk, from it. It
   fetches the subscriptions itself, direct, keeps each one's last good copy,
-  and selects every group's nodes by name. cron runs it every hour.
+  and selects every group's nodes by name. cron runs it every hour,
+  and netifd once the WAN comes up.
 endef
 
 define Package/orbyt-proxy/conffiles
@@ -134,11 +135,12 @@ endef
 # root-only /etc/orbyt-proxy directory for pushed subscriptions and nodes.
 define Package/orbyt-proxy/install
 	$(INSTALL_DIR) $(1)/usr/bin $(1)/etc/config $(1)/etc/orbyt-proxy $(1)/etc/uci-defaults \
-		$(1)/lib/functions $(1)/lib/upgrade/keep.d $(1)/usr/share/orbyt-proxy
+		$(1)/etc/hotplug.d/iface $(1)/lib/functions $(1)/lib/upgrade/keep.d $(1)/usr/share/orbyt-proxy
 	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/bin/orbyt-proxy $(1)/usr/bin/
 	$(INSTALL_CONF) ./files/orbyt-proxy/etc/config/orbyt-proxy $(1)/etc/config/
 	chmod 0700 $(1)/etc/orbyt-proxy
 	$(INSTALL_BIN) ./files/orbyt-proxy/etc/uci-defaults/83-orbyt-proxy $(1)/etc/uci-defaults/
+	$(INSTALL_DATA) ./files/orbyt-proxy/etc/hotplug.d/iface/90-orbyt-proxy $(1)/etc/hotplug.d/iface/
 	$(INSTALL_DATA) ./files/orbyt-proxy/lib/functions/*.sh $(1)/lib/functions/
 	$(INSTALL_DATA) ./files/orbyt-proxy/lib/upgrade/keep.d/orbyt-proxy $(1)/lib/upgrade/keep.d/
 	$(INSTALL_DATA) ./files/orbyt-proxy/usr/share/orbyt-proxy/*.toml $(1)/usr/share/orbyt-proxy/

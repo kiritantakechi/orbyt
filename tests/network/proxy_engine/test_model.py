@@ -177,6 +177,16 @@ def test_a_subscription_is_fetched_once_an_interval(subscribed: Online) -> None:
     assert HOURLY_UPDATE in online.router.run("cat /etc/crontabs/root").splitlines()
 
 
+@spec(CAPABILITY, "Subscriptions fetched when due", "The WAN comes up")
+def test_a_subscription_is_fetched_once_the_wan_is_up(subscribed: Online) -> None:
+    online = subscribed
+    root = online.network.layout.releases
+    assert not subscriptions.fetched_from(root, SUBSCRIPTION)
+    online.redial()
+    wait_proxied(online)
+    assert subscriptions.fetched_from(root, SUBSCRIPTION) == [online.wan_address]
+
+
 @spec(
     CAPABILITY,
     "Subscriptions fetched when due",
