@@ -32,6 +32,8 @@ SNAPSHOTS = f"{MOUNT}/.snapshots"
 SIZE = 8 << 30
 PLUG_TIMEOUT = 60
 INIT_TIMEOUT = 120
+# How long a disk may take to leave its mount point, in seconds.
+UNMOUNT_TIMEOUT = 30
 # Diagnostic stderr message emitted by the failing-btrfs test shim.
 BTRFS_FAILS = "btrfs fails for the test"
 
@@ -112,6 +114,22 @@ def announce(router: Router, disk: Disk, action: str) -> None:
     """
     name = device(router, disk).removeprefix("/dev/")
     router.run(f"sync && echo {shlex.quote(action)} >/sys/class/block/{name}/uevent")
+
+
+def interrupt(router: Router, disk: Disk) -> None:
+    """Take ``disk`` away and have it back at once, as a loose cable.
+
+    It is mounted again before what its removal sets off has run: procd
+    waits a second after the last event for it.
+    """
+    uevent = f"/sys/class/block/{device(router, disk).removeprefix('/dev/')}/uevent"
+    router.run(
+        f"sync && echo remove >{uevent}"
+        f" && end=$(($(date +%s) + {UNMOUNT_TIMEOUT}))"
+        f" && while grep -q ' {MOUNT} ' /proc/mounts; do"
+        ' [ "$(date +%s)" -lt "$end" ] || exit 1; done'
+        f" && echo add >{uevent}"
+    )
 
 
 def boot_disk_entries(router: Router) -> list[str]:

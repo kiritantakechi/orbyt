@@ -61,10 +61,10 @@ index 6bcdbfe..e02eab1 100644
 +	map to guest = never
  	server signing = auto
 diff --git a/net/ksmbd-tools/files/ksmbd.init b/net/ksmbd-tools/files/ksmbd.init
-index fdcf42c..de2fefd 100644
+index d39c521..b46c550 100644
 --- a/net/ksmbd-tools/files/ksmbd.init
 +++ b/net/ksmbd-tools/files/ksmbd.init
-@@ -241,12 +241,20 @@ start_service()
+@@ -243,12 +243,20 @@ start_service()
  	cp /etc/ksmbd/ksmbd.conf "$SERVED_CONF"
  
  	procd_open_instance

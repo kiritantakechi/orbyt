@@ -14,6 +14,7 @@ from orbyt_tests.device.storage import (
     Disk,
     announce,
     boot_disk_entries,
+    interrupt,
     mount_options,
     wait_mounted,
     write_protected,
@@ -102,6 +103,25 @@ def test_a_proxy_stopped_as_the_disk_goes_stays_stopped(
         announce(router, data_disk, "add")
         wait_mounted(router)
         proxy_start(router)
+
+
+@spec(
+    CAPABILITY,
+    "A starting proxy follows the data disk",
+    "Data disk gone for a moment as the proxy starts",
+)
+def test_a_proxy_that_starts_as_the_disk_goes_follows_it(
+    pod: Online, data_disk: Disk, proxy: Online
+) -> None:
+    del proxy  # the proxy on, its state where the disk is
+    router = pod.router
+    proxy_on(router, "data disk")
+    router.run(f"{BACKEND.service} stop", timeout=PROXY_TIMEOUT)
+    router.detach(f"{BACKEND.service} start")
+    interrupt(router, data_disk)
+    wait_mounted(router)
+    proxy_on(router, "data disk")
+    assert pod.client().probe("tcp", PROXIED_TARGET[0])["address"] == PROXY[0]
 
 
 @spec(
