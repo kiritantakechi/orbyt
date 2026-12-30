@@ -154,6 +154,22 @@ LISTED_MODEL = f"""{PROXY_MODEL}
 geosite = ["cn"]
 to = "direct"
 """
+# A domain that a rule sends direct, and two models with that rule: one
+# that proxies the rest and names a list beside the domain, and one that
+# has no rule for the router's own networks. A client may name the
+# domain to any address it connects to.
+DIRECT_DOMAIN = "example.com"
+LISTED_DOMAIN_MODEL = f"""{proxy_model(fallback="proxy")}
+[[route.rule]]
+domain_suffix = ["{DIRECT_DOMAIN}"]
+geosite = ["cn"]
+to = "direct"
+"""
+NAMED_MODEL = f"""{PROXY_MODEL}
+[[route.rule]]
+domain_suffix = ["{DIRECT_DOMAIN}"]
+to = "direct"
+"""
 
 
 def proxy_pid(router: Router) -> str:

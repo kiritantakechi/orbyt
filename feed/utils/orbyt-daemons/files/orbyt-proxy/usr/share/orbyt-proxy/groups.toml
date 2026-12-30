@@ -3,7 +3,7 @@
 
 [general]
 # How often each node's health is checked.
-check_interval = "30s"
+check_interval = "3m"
 
 # Every node, the one of the lowest latency chosen. While no node answers,
 # the new connections it would carry are dropped; fallback = "direct" sends

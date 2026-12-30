@@ -179,10 +179,10 @@ def test_the_firewall_lets_in_what_sing_box_takes_of_the_lan_side() -> None:
     assert re.findall(r'"([^"]+)"', let_in) == bound
 
 
-def test_a_rule_set_starts_from_the_package_s_empty_one() -> None:
+def test_a_rule_set_starts_from_the_package_s_unfetched_one() -> None:
     # sing-box refuses a configuration whose rule-set names a first copy
     # that is not there.
-    named = _only(r'^const EMPTY: &str = "(.+)";$', RULE_SETS)
+    named = _only(r'^const UNFETCHED: &str = "(.+)";$', RULE_SETS)
     assert _only(r">\$\(1\)(/\S+[.]srs)$", SING_BOX / "Makefile") == named
 
 

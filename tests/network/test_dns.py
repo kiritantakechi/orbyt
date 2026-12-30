@@ -56,6 +56,14 @@ DNS_MODEL = PROXY_MODEL + PROXY_API
 REFUSING_MODEL = PROXY_MODEL.replace(
     f"udp://{RESOLVER[0]}:{DNS_PORT}", f"udp://{RESOLVER[0]}:{DNS_PORT + 1}"
 )
+# A domain the model's DNS rules reject, whose names the WAN's resolver
+# knows, and the model with that rule.
+REJECTED_DOMAIN = "rejected.any.example.net"
+REJECTING_MODEL = f"""{DNS_MODEL}
+[[dns.rule]]
+domain_suffix = ["{REJECTED_DOMAIN}"]
+to = "reject"
+"""
 # A bridge that gives the router a route as it comes up, as a container
 # network's does.
 BRIDGE = "dns-route"
@@ -155,6 +163,16 @@ def test_external_names_go_through_the_proxy_over_tcp(proxy: Online) -> None:
     )
     assert seen == {"rcode": 0, "answers": [DIRECT_TARGET[0]]}
     assert _is_resolved(proxy, name)
+
+
+@spec(CAPABILITY, "A rejected name stays rejected", "Query a rejected domain")
+def test_a_rejected_name_gets_an_empty_answer(proxy_restored: Online) -> None:
+    proxy_start(proxy_restored.router, REJECTING_MODEL)
+    # A failure instead would send dnsmasq on to the WAN's resolver,
+    # which knows the name.
+    name = _fresh(REJECTED_DOMAIN)
+    assert _resolve(proxy_restored, name) == {"rcode": 0, "answers": []}
+    assert _resolve(proxy_restored, _fresh())["answers"] == [DIRECT_TARGET[0]]
 
 
 @spec(

@@ -30,7 +30,9 @@ from orbyt_tests.sandbox.topology import DIRECT_TARGET, PROXIED_TARGET, PROXY
 from orbyt_tests.services.honk import HONK
 from orbyt_tests.services.proxy import (
     BACKEND,
+    DIRECT_DOMAIN,
     EACH_BACKEND,
+    LISTED_DOMAIN_MODEL,
     LISTED_MODEL,
     OTHER,
     PROXIED,
@@ -381,6 +383,20 @@ def test_a_list_that_cannot_be_fetched_holds_no_start_up(
     proxy_start(proxy_restored.router, LISTED_MODEL)
     seen = proxy_restored.client().probe("tcp", PROXIED_TARGET[0])
     assert seen["address"] == PROXY[0]
+
+
+@spec(
+    CAPABILITY,
+    "A start that needs nothing from the internet",
+    "A domain beside a list that cannot be fetched",
+)
+def test_a_rule_holds_for_its_domains_without_its_list(proxy_restored: Online) -> None:
+    online = proxy_restored
+    proxy_start(online.router, LISTED_DOMAIN_MODEL)
+    target = DIRECT_TARGET[0]
+    assert online.client().probe("tcp", target)["address"] == PROXY[0]
+    seen = online.client().probe("http", target, "--name", f"app.{DIRECT_DOMAIN}")
+    assert json.loads(cast("str", seen["body"]))["address"] == online.wan_address
 
 
 @spec(CAPABILITY, CONFIGURATION, "Inspect the image")

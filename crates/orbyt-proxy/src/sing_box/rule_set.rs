@@ -12,7 +12,7 @@ const PRIVATE: &str = "/usr/share/sing-box/private.json";
 /// What a list is until it has been fetched, a rule-set of sing-box's package
 /// that nothing matches: sing-box ends at its start when it can neither read
 /// nor fetch one.
-const EMPTY: &str = "/usr/share/sing-box/empty.srs";
+const UNFETCHED: &str = "/usr/share/sing-box/unfetched.srs";
 /// MetaCubeX's meta-rules-dat, whose `sing` branch has every list honk's
 /// geodata has, as sing-box's binary rule-sets.
 const GEODATA: &str = "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo";
@@ -73,7 +73,7 @@ impl RuleSet {
             "format": "binary",
             "url": format!("{GEODATA}/{}/{}.srs", self.list.as_str(), self.code),
             "http_client": GEODATA_CLIENT,
-            "initial_path": EMPTY,
+            "initial_path": UNFETCHED,
         })
     }
 }
@@ -128,7 +128,7 @@ mod tests {
                 {
                     "type": "remote", "tag": "geosite-cn", "format": "binary",
                     "url": format!("{GEODATA}/geosite/cn.srs"), "http_client": "geodata",
-                    "initial_path": EMPTY,
+                    "initial_path": UNFETCHED,
                 },
             ])
         );
