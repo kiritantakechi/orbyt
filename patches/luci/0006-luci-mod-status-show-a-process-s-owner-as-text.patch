@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Thu, 31 Dec 2026 01:30:00 +0800
+Subject: [PATCH] luci-mod-status: show a process's owner as text
+
+The owner of a process is inserted as HTML, as its command line was. The
+owner comes out of the same line of top as the command line, which every
+program can choose. Show it as text too.
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ .../htdocs/luci-static/resources/view/status/processes.js       | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/processes.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/processes.js
+index 43e5b9b..ad6d68b 100644
+--- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/processes.js
++++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/processes.js
+@@ -35,7 +35,7 @@ return view.extend({
+ 
+ 			rows.push([
+ 				proc.PID,
+-				proc.USER,
++				E('span', {}, [ proc.USER ]),
+ 				E('span', {'style': 'word-break: break-word'}, [ proc.COMMAND ]),
+ 				proc['%CPU'],
+ 				proc['%MEM'],

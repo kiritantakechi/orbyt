@@ -1335,9 +1335,33 @@ What the patch does: `lmo.c` casts `(signed char)data[sizeof(uint16_t)]` to `uin
 
 Verification log: Rendering LuCI pages in Simplified Chinese executes with zero UBSan traps and matches all `.lmo` translation hashes on both boards.
 
+### luci-base: end a process's owner at the first space
+
+Patch: `patches/luci/0004-luci-base-a-process-s-owner-is-one-word.patch`, for openwrt/luci.
+
+Problem: `process_list()` in `luci-base`'s `ucode/sys.uc` reads the owner from a line of `top` with a greedy `(.+)`. A command line that ends like the columns of `top` moves the end of that group, so the owner becomes the true columns plus most of the command line, and the PID's state, sizes and command are the ones the process made up.
+
+Why it matters here: Containers choose their own command lines (`firmware/web-pages`), and the Processes page must show the process that runs, not one it claims to be.
+
+What the patch does: Replaces the group with `([^ ]+)`, as an account's name has no space.
+
+Verification log: `tests/firmware/test_web_pages.py` runs a process whose command line forges a second set of columns and reads its true owner, state and command from the page.
+
+### luci-mod-status: insert a process's owner as text
+
+Patch: `patches/luci/0006-luci-mod-status-show-a-process-s-owner-as-text.patch`, for openwrt/luci.
+
+Problem: `view/status/processes.js` hands the owner to `cbi_update_table()` as a string, which inserts it as HTML. Upstream's fix for the command column (backported as 0005) left the owner, which comes out of the same line of `top`.
+
+Why it matters here: A script in the page runs with the administrator's session (`firmware/web-pages`).
+
+What the patch does: Puts the owner in a `span` of its own as a text child, as the command already is.
+
+Verification log: `tests/firmware/test_web_pages.py` opens the page in a browser with a process whose command line holds markup in both columns and finds no element made from it.
+
 ### luci-mod-status: luci-bwc: read record timestamps via memcpy without 8-byte alignment assumptions
 
-Patch: `patches/luci/0005-luci-mod-status-read-a-record-s-time-without-alignme.patch`, for openwrt/luci.
+Patch: `patches/luci/0007-luci-mod-status-read-a-record-s-time-without-alignme.patch`, for openwrt/luci.
 
 Problem: `timeof(void *entry)` in `luci-bwc.c` casts every mmap'd record pointer to `struct traffic_entry *` (8-byte aligned due to `uint64_t` fields) to read its leading 32-bit `time` field. Because `struct load_entry` is 12 bytes, odd-indexed load records lie at 4-byte-aligned addresses (`offset % 8 == 4`), causing misaligned pointer dereference traps under UBSan and leaving load graphs empty.
 
@@ -1349,7 +1373,7 @@ Verification log: `luci-bwc` records and serves load, traffic and connection his
 
 ### luci-mod-status: tag overview cards with data-include and derive fallback titles from include names
 
-Patch: `patches/luci/0006-luci-mod-status-name-the-overview-s-sections.patch`, for openwrt/luci.
+Patch: `patches/luci/0008-luci-mod-status-name-the-overview-s-sections.patch`, for openwrt/luci.
 
 Problem: `view/status/index.js` renders every status include inside an unlabelled `<div class="cbi-section">`, giving themes no semantic selector to arrange specific cards, and its fallback title regex expects legacy `[ViewStatusInclude...]` class strings whereas LuCI's class loader now numbers classes as `[Anonymous46Class]`.
 
@@ -1361,7 +1385,7 @@ Verification log: Status overview sections carry `data-include="system"`, `"netw
 
 ### luci-mod-status: omit virtual/stacked mounts and deduplicate block devices in storage overview
 
-Patch: `patches/luci/0007-luci-mod-status-list-each-filesystem-once.patch`, for openwrt/luci.
+Patch: `patches/luci/0009-luci-mod-status-list-each-filesystem-once.patch`, for openwrt/luci.
 
 Problem: The Status -> Overview storage card excludes only five hardcoded mount paths, so running Podman containers floods the overview with per-container `tmpfs`, `ramfs`, `overlay` and bind mounts (listing the same underlying `/mnt/data` block device repeatedly under long container storage paths), plus `/rom/overlay`.
 
@@ -1373,7 +1397,7 @@ Verification log: With active Podman pods, Status -> Overview displays Disk spac
 
 ### luci-mod-status: render firmware and LuCI versions with ui.itemlist
 
-Patch: `patches/luci/0008-luci-mod-status-keep-each-version-whole.patch`, for openwrt/luci.
+Patch: `patches/luci/0010-luci-mod-status-keep-each-version-whole.patch`, for openwrt/luci.
 
 Problem: `10_system.js` concatenates `boardinfo.release.description` and `luciversion` into a single string separated by `' / '`, causing narrow viewports to wrap lines mid-version token instead of breaking cleanly at the separator.
 
@@ -1385,7 +1409,7 @@ Verification log: Narrow viewports keep each version string intact and break at 
 
 ### luci-app-cloudflared: display cloudflared logs from syslog via views.LogreadBox
 
-Patch: `patches/luci/0009-luci-app-cloudflared-show-the-system-log-s-lines.patch`, for openwrt/luci.
+Patch: `patches/luci/0011-luci-app-cloudflared-show-the-system-log-s-lines.patch`, for openwrt/luci.
 
 Problem: `view/cloudflared/log.js` polls `/var/log/cloudflared.log` via `fs.read()` and expects JSON log lines. Without a `logfile` configured it shows an error notification on every poll, and with a `logfile` configured `cloudflared` never rotates the file so it eventually exceeds `rpcd`'s file-read size limit and breaks the page.
 
@@ -1397,7 +1421,7 @@ Verification log: LuCI's Cloudflare Tunnel log view displays `cloudflared` syslo
 
 ### luci-app-qosify: render interface and class attributes with ui.itemlist
 
-Patch: `patches/luci/0011-luci-app-qosify-list-a-device-s-facts-as-pairs.patch`, for openwrt/luci.
+Patch: `patches/luci/0013-luci-app-qosify-list-a-device-s-facts-as-pairs.patch`, for openwrt/luci.
 
 Problem: `luci-app-qosify` formats shaped interface status and class DSCP values as comma-joined prose strings (`"device: %s, ingress: %s, egress: %s"`), which wrap mid-pair (and mid-word in Chinese) in narrow table cells.
 
@@ -1409,7 +1433,7 @@ Verification log: QoS overview and app tables wrap cleanly between `ui.itemlist`
 
 ### luci-app-upnp: delete port-mapping leases by protocol and external port
 
-Patch: `patches/luci/0014-luci-app-upnp-delete-a-mapping-by-its-protocol-and-p.patch`, for openwrt/luci.
+Patch: `patches/luci/0016-luci-app-upnp-delete-a-mapping-by-its-protocol-and-p.patch`, for openwrt/luci.
 
 Problem: `luci-app-upnp` identifies a mapping to delete by its 1-based position in the active firewall rules list, and `delete_rule` in `luci.upnp` deletes that line number from `miniupnpd`'s lease file. Firewall rule order and lease-file line order match only until a mapping is renewed: renewal leaves the firewall rule in place while moving its lease line to the end of `upnp.leases`, so deleting one mapping removes a different mapping instead.
 
@@ -1604,6 +1628,18 @@ Why it matters here: `orbyt-proxy` emits explicit operator-defined nodes ahead o
 What the patch does: `parse_node_entry()` in `honk-config`'s `src/parser/entries.rs` drops any `.dae` `node {}` entry whose derived `node.id` matches an earlier entry in `nodes`, emitting `warning[duplicate-node-entry]` and keeping the first entry (while still running `on_entry` beforehand for source-span checks and preserving duplicate-ID rejection elsewhere).
 
 Verification log: `startup_load_keeps_the_first_of_entries_that_dial_alike` and `tests/network/proxy_engine/test_model.py` confirm `.dae` configurations with duplicate dial endpoints load cleanly, retain the first entry, and emit `duplicate-node-entry`.
+
+### honk: fix(ebpf): leave LAN TCP connections to the host's own addresses to the kernel
+
+Patch: `feed/net/honk/patches/012-fix-ebpf-leave-a-TCP-connection-to-the-host-to-the-host.patch`, for daeuniverse/honk.
+
+Problem: LAN ingress redirects a new TCP connection to any address of the host, its WAN address included, to the control plane unless a rule by address sends it `direct(must)`. A rule by name then matches a name the client chose, and `direct` opens the connection anew from the host: the service sees the host's own address, and the firewall's input rules for the client's interface never run.
+
+Why it matters here: Containers and VPN peers must not reach the router's SSH and LuCI (`services/containers`, `services/vpn`), whatever the order of the user's rules; the WAN address changes with every PPPoE dial, so no rule in the configuration can name it.
+
+What the patch does: `do_tproxy_lan_ingress()` in `honk-ebpf`'s `src/ingress.rs` looks up the route of a pure SYN to a port other than 53, and passes it to the kernel when the destination is host-local, as it already does for UDP that matches a wildcard socket. The reference and design documents say so in all three languages.
+
+Verification log: On Linux 7.4 in QEMU, a container that asks the WAN address for a name a `direct` rule allows gets the router's web server before the patch, which sees the router's address, and is refused by the firewall after it; `tests/services/containers/test_proxy.py` repeats it on both boards with both backends.
 
 ### sing-box: dns: return SERVFAIL to clients when an upstream DNS exchange fails
 
