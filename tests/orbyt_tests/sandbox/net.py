@@ -15,7 +15,7 @@ import json
 import signal
 import subprocess
 import sys
-from contextlib import AbstractContextManager, ExitStack
+from contextlib import AbstractContextManager, ExitStack, contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, cast, override
 
@@ -26,6 +26,7 @@ from orbyt_tests.sandbox.layout import Layout
 from orbyt_tests.sandbox.topology import Daemon, Namespace, Port, Topology
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
     from types import TracebackType
 
 UDHCPC_SCRIPT = Path(__file__).with_name("udhcpc.sh")
@@ -124,6 +125,27 @@ class Netns(AbstractContextManager["Netns"]):
             return self.probe(*args)
         except subprocess.CalledProcessError:
             return None
+
+    @contextmanager
+    def serving(self) -> Generator[None]:
+        """Run a probe server here for the context, once it listens.
+
+        It answers on every address of the namespace. It binds its UDP
+        socket after its TCP ones: once that is bound, all answer.
+        """
+        server = self.spawn(
+            sys.executable, "-m", "orbyt_tests.sandbox.netprobe", "serve"
+        )
+        try:
+            until(
+                lambda: self.run("ss", "-Hlun", f"sport = :{netprobe.PORT}"),
+                timeout=DAEMON_READY_TIMEOUT,
+                what=f"netprobe in {self.name}",
+            )
+            yield
+        finally:
+            server.terminate()
+            server.wait()
 
     def start(self, daemon: Daemon, layout: Layout) -> subprocess.Popen[bytes]:
         """Start ``daemon`` in this namespace and wait until ready.
