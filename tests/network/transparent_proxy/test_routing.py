@@ -277,10 +277,12 @@ def test_a_changed_model_hot_reloads(proxy_restored: Online) -> None:
                 f"umask 077 && printf %s {shlex.quote(model)} >{PROXY_MODEL_FILE}"
                 f" && {PROXY_ENGINE} update"
             )
+            # sing-box resets a connection that its reload meets as it
+            # opens, which says nothing of the new rules: ask again.
             until(
                 lambda: (
-                    online.client().probe("tcp", PROXIED_TARGET[0])["address"]
-                    == online.wan_address
+                    (seen := online.client().try_probe("tcp", PROXIED_TARGET[0]))
+                    and seen["address"] == online.wan_address
                 ),
                 timeout=PROXY_TIMEOUT,
                 what="the saved configuration in effect",
