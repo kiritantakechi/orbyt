@@ -111,3 +111,10 @@ Every `ubus` operation authorized in any custom LuCI app's `rpcd` ACL grant SHAL
 #### Scenario: An operation no test calls
 - **WHEN** `ubus` methods granted across custom app ACL files are cross-checked against authenticated LuCI RPC calls in the system-test suite
 - **THEN** every granted operation has direct system-test coverage
+
+### Requirement: Foreign names shown as text
+Every LuCI page in the image, upstream's included, SHALL show strings that LAN devices, containers, or remote peers choose—such as host names, process command lines, and port mapping descriptions—as text, and MUST NOT insert them into the document as markup.
+
+#### Scenario: A name with markup
+- **WHEN** a LAN host's name and a process's command line contain an HTML element with a script, and an administrator opens the processes page, the status overview, the port mapping page, and the host's details in the bandwidth monitor
+- **THEN** each page shows the whole string as text and the document contains no such element
