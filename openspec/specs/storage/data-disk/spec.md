@@ -87,7 +87,7 @@ A daily scheduled job SHALL create timestamped read-only `btrfs` snapshots of `c
 - **THEN** the restored file matches its exact pre-deletion contents
 
 ### Requirement: The proxy's state follows the data disk
-The active proxy backend SHALL store its runtime data directory (`honk` state DB and geodata; `sing-box` cache DB) on the data disk whenever mounted and writable, falling back to `tmpfs` RAM otherwise and never touching the boot disk. Mounting or unmounting the data disk SHALL restart a running proxy backend onto the updated storage path, while respecting any explicit `stop` issued before, during, or after hotplug transitions.
+The active proxy backend SHALL store its runtime data directory (`honk` state DB and geodata; `sing-box` cache DB) on the data disk whenever it is mounted and takes writes, falling back to `tmpfs` RAM otherwise and never touching the boot disk. Mounting or unmounting the data disk SHALL restart a running proxy backend onto the updated storage path, while respecting any explicit `stop` issued before, during, or after hotplug transitions.
 
 #### Scenario: Boot without the data disk
 - **WHEN** the router boots without a data disk while the transparent proxy is enabled
@@ -100,6 +100,10 @@ The active proxy backend SHALL store its runtime data directory (`honk` state DB
 #### Scenario: Proxy stopped as the data disk goes
 - **WHEN** the data disk unmounts while the proxy runs and an administrator stops the proxy before hotplug restart completes
 - **THEN** the proxy backend remains stopped rather than being restarted by the hotplug event
+
+#### Scenario: Data disk that takes no writes
+- **WHEN** an enabled proxy backend restarts while the mounted data disk refuses writes, and reloads after the disk accepts them again
+- **THEN** the backend first runs normally with its state in RAM, then with its state on the data disk
 
 ### Requirement: The containers follow the data disk
 Unmounting or unplugging the data disk at runtime SHALL immediately terminate all running containers and purge transient runtime state from RAM. Re-attaching and mounting the disk SHALL start all declared Pods cleanly without requiring a router reboot—even if the prior unplug interrupted Pod startup mid-allocation.
