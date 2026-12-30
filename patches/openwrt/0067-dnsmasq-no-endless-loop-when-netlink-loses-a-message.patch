@@ -1,0 +1,88 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Wed, 30 Dec 2026 12:10:00 +0800
+Subject: [PATCH] dnsmasq: no endless loop when netlink loses a message
+
+When many addresses or routes change at once, the kernel may drop a
+netlink message while dnsmasq lists the router's addresses. dnsmasq
+lists them again, but with a list of spare entries that holds some
+which are in use. That closes the list of addresses to a ring, and
+dnsmasq walks along it for good: a whole CPU busy, no DNS, no DHCP.
+
+Carry a patch that keeps the list of spare entries right. It is meant
+for dnsmasq upstream.
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ package/network/services/dnsmasq/Makefile     |  2 +-
+ ...dresses-when-netlink-loses-a-message.patch | 47 +++++++++++++++++++
+ 2 files changed, 48 insertions(+), 1 deletion(-)
+ create mode 100644 package/network/services/dnsmasq/patches/270-Keep-the-spare-addresses-when-netlink-loses-a-message.patch
+
+diff --git a/package/network/services/dnsmasq/Makefile b/package/network/services/dnsmasq/Makefile
+index 27d3339..f2df8c6 100644
+--- a/package/network/services/dnsmasq/Makefile
++++ b/package/network/services/dnsmasq/Makefile
+@@ -10,7 +10,7 @@ include $(TOPDIR)/rules.mk
+ PKG_NAME:=dnsmasq
+ PKG_UPSTREAM_VERSION:=2.93
+ PKG_VERSION:=$(subst test,~~test,$(subst rc,~rc,$(PKG_UPSTREAM_VERSION)))
+-PKG_RELEASE:=30
++PKG_RELEASE:=31
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_UPSTREAM_VERSION).tar.xz
+ PKG_SOURCE_URL:=https://thekelleys.org.uk/dnsmasq/
+diff --git a/package/network/services/dnsmasq/patches/270-Keep-the-spare-addresses-when-netlink-loses-a-message.patch b/package/network/services/dnsmasq/patches/270-Keep-the-spare-addresses-when-netlink-loses-a-message.patch
+new file mode 100644
+index 0000000..d1f3056
+--- /dev/null
++++ b/package/network/services/dnsmasq/patches/270-Keep-the-spare-addresses-when-netlink-loses-a-message.patch
+@@ -0,0 +1,47 @@
++From: Takechi Kiritan <kiritantakechi@gmail.com>
++Date: Wed, 30 Dec 2026 12:10:00 +0800
++Subject: [PATCH] Keep the spare addresses when netlink loses a message
++
++enumerate_interfaces() moves the addresses it knew to a list of spare
++entries, which the callbacks take entries from. When the kernel drops a
++netlink message meanwhile (ENOBUFS), it starts over, but with the list
++as it was before the callbacks: the entries they took are now in use
++and spare at once. Moved to the list again, they close it to a ring,
++and the next walk along the addresses never ends: dnsmasq uses a whole
++CPU and answers nothing.
++
++Take the list over from the callbacks before starting over.
++
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
++---
++--- a/src/network.c
+++++ b/src/network.c
++@@ -834,14 +834,14 @@ again:
++   param.spare = spare;
++   
++   ret = iface_enumerate(AF_INET6, &param, (callback_t){.af_inet6=iface_allowed_v6});
+++  if (ret > 0)
+++    ret = iface_enumerate(AF_INET, &param, (callback_t){.af_inet=iface_allowed_v4});
+++
+++  /* The callbacks have taken entries from the list. */
+++  spare = param.spare;
+++
++   if (ret < 0)
++     goto again;
++-  else if (ret)
++-    {
++-      ret = iface_enumerate(AF_INET, &param, (callback_t){.af_inet=iface_allowed_v4});
++-      if (ret < 0)
++-	goto again;
++-    }
++  
++   errsave = errno;
++   close(param.fd);
++@@ -875,7 +875,6 @@ again:
++     }
++ 
++   errno = errsave;
++-  spare = param.spare;
++   
++   return ret;
++ }

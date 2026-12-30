@@ -56,6 +56,16 @@ DNS_MODEL = PROXY_MODEL + PROXY_API
 REFUSING_MODEL = PROXY_MODEL.replace(
     f"udp://{RESOLVER[0]}:{DNS_PORT}", f"udp://{RESOLVER[0]}:{DNS_PORT + 1}"
 )
+# A bridge that gives the router a route as it comes up, as a container
+# network's does.
+BRIDGE = "dns-route"
+BRIDGE_ADDRESS = "10.99.0.1/24"
+# Whether a query waits at one of dnsmasq's sockets, and the seconds in
+# which it gets there: a stopped dnsmasq goes on after them in any case.
+QUERY_WAITS = (
+    f"ss -Hlun 'sport = :{DNS_PORT}' | awk '$2 {{ found = 1 }} END {{ exit !found }}'"
+)
+QUERY_TIMEOUT = 10
 # What a DNS server answers for a name that does not exist (RFC 1035).
 NAME_ERROR = 3
 
@@ -186,6 +196,37 @@ def test_resolving_goes_on_without_the_proxy_s_servers(proxy_restored: Online) -
         "rcode": 0,
         "answers": [DIRECT_TARGET[0]],
     }
+
+
+@spec(
+    CAPABILITY,
+    "Fall back to upstream DNS without the proxy",
+    "Resolve as an interface comes up",
+)
+def test_resolving_goes_on_as_an_interface_comes_up(proxy_restored: Online) -> None:
+    router = proxy_restored.router
+    router.run(f"{BACKEND.service} stop")
+    # The oldest: a helper that runs lease scripts has the same name.
+    dnsmasq = router.run("pgrep -o -x dnsmasq")
+    try:
+        router.run(
+            f"ip link add {BRIDGE} type bridge"
+            f" && ip address add {BRIDGE_ADDRESS} dev {BRIDGE}"
+        )
+        # Held still, dnsmasq meets the query and the bridge's route in
+        # one turn, as it may at any boot.
+        router.run(f"kill -STOP {dnsmasq}")
+        router.detach(
+            f"for _ in $(seq {QUERY_TIMEOUT}); do {QUERY_WAITS} && break; sleep 1; done"
+            f"; ip link set {BRIDGE} up; kill -CONT {dnsmasq}"
+        )
+        for name in (_fresh(), _fresh()):
+            assert _resolve(proxy_restored, name) == {
+                "rcode": 0,
+                "answers": [DIRECT_TARGET[0]],
+            }
+    finally:
+        router.run(f"kill -CONT {dnsmasq}; ip link del {BRIDGE} 2>/dev/null || true")
 
 
 @spec(CAPABILITY, "Proxy DNS port not exposed", "Query the proxy's DNS port from LAN")
