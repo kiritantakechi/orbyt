@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Josef Schlehofer <pepe.schlehofer@gmail.com>
+Date: Fri, 25 Dec 2026 16:13:53 +0100
+Subject: [PATCH] luci-app-upnp: escape the names of clients
+
+The list of port maps inserts the name of a client as HTML. Clients
+choose their name themselves, so escape it.
+
+Signed-off-by: Josef Schlehofer <pepe.schlehofer@gmail.com>
+Upstream-Status: Backport [https://github.com/openwrt/luci/commit/8b7adb61db79f6481733ac1da62bc4d4210ce1fc]
+---
+ .../luci-static/resources/view/status/include/80_upnp.js      | 2 +-
+ .../htdocs/luci-static/resources/view/upnp/upnp.js            | 4 ++--
+ 2 files changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/applications/luci-app-upnp/htdocs/luci-static/resources/view/status/include/80_upnp.js b/applications/luci-app-upnp/htdocs/luci-static/resources/view/status/include/80_upnp.js
+index 3d6b88d..5e2619f 100644
+--- a/applications/luci-app-upnp/htdocs/luci-static/resources/view/status/include/80_upnp.js
++++ b/applications/luci-app-upnp/htdocs/luci-static/resources/view/status/include/80_upnp.js
+@@ -63,7 +63,7 @@ return baseclass.extend({
+ 				'';
+ 
+ 			return [
+-				rule.host_hint || _('Unknown'),
++				'%h'.format(rule.host_hint || _('Unknown')),
+ 				rule.intaddr,
+ 				rule.intport,
+ 				rule.extport,
+diff --git a/applications/luci-app-upnp/htdocs/luci-static/resources/view/upnp/upnp.js b/applications/luci-app-upnp/htdocs/luci-static/resources/view/upnp/upnp.js
+index 91aae15..0739f80 100644
+--- a/applications/luci-app-upnp/htdocs/luci-static/resources/view/upnp/upnp.js
++++ b/applications/luci-app-upnp/htdocs/luci-static/resources/view/upnp/upnp.js
+@@ -52,7 +52,7 @@ return view.extend({
+ 				'';
+ 
+ 			return [
+-				rule.host_hint || _('Unknown'),
++				'%h'.format(rule.host_hint || _('Unknown')),
+ 				rule.intaddr,
+ 				rule.intport,
+ 				rule.extport,
+@@ -103,7 +103,7 @@ return view.extend({
+ 
+ 			var rows = rules.map(function(rule) {
+ 				return [
+-					rule.host_hint || _('Unknown'),
++					'%h'.format(rule.host_hint || _('Unknown')),
+ 					rule.intaddr,
+ 					rule.intport,
+ 					rule.extport,

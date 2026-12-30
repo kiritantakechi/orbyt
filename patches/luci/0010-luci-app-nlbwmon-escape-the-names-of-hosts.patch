@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Josef Schlehofer <pepe.schlehofer@gmail.com>
+Date: Fri, 25 Dec 2026 22:47:06 +0100
+Subject: [PATCH] luci-app-nlbwmon: escape the names of hosts
+
+The details of a host show its name and its vendor as HTML. Hosts choose
+their name themselves and the list of vendors comes from a website, so
+escape both.
+
+Signed-off-by: Josef Schlehofer <pepe.schlehofer@gmail.com>
+Upstream-Status: Backport [https://github.com/openwrt/luci/commit/5dd0413e3197236aa7854d36eba706d64d623138]
+---
+ .../htdocs/luci-static/resources/view/nlbw/display.js       | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/applications/luci-app-nlbwmon/htdocs/luci-static/resources/view/nlbw/display.js b/applications/luci-app-nlbwmon/htdocs/luci-static/resources/view/nlbw/display.js
+index d08fa28..f840e33 100644
+--- a/applications/luci-app-nlbwmon/htdocs/luci-static/resources/view/nlbw/display.js
++++ b/applications/luci-app-nlbwmon/htdocs/luci-static/resources/view/nlbw/display.js
+@@ -685,8 +685,10 @@ return view.extend({
+ 					break;
+ 
+ 		if (mac !== '00:00:00:00:00:00') {
+-			this.kpi(tooltip.querySelector('#bubble-hostname'), name);
+-			this.kpi(tooltip.querySelector('#bubble-vendor'), this.oui(mac));
++			const vendor = this.oui(mac);
++
++			this.kpi(tooltip.querySelector('#bubble-hostname'), name ? '%h'.format(name) : null);
++			this.kpi(tooltip.querySelector('#bubble-vendor'), vendor ? '%h'.format(vendor) : null);
+ 		}
+ 		else {
+ 			this.kpi(tooltip.querySelector('#bubble-hostname'));

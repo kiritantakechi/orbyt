@@ -24,6 +24,7 @@ import pytest
 from orbyt_tests import spec
 from orbyt_tests.device.browser import (
     CUT_BUTTONS,
+    DESKTOP,
     LUCI,
     NO_SESSION,
     PHONE,
@@ -118,6 +119,70 @@ RELEASES_PAGE = f"{LUCI}admin/system/orbyt-releases"
 UNREAD = '.page-summary[data-tone="bad"]'
 REBOOTING = ".modal .spinning"
 STAYED = ".alert-message.danger"
+# A name that would run a script if a page took it as markup, the image
+# it would load even if the page soon replaces it, and its element.
+IMAGE = "/name-with-markup"
+MARKUP = f"<img src={IMAGE} onerror=1>"
+ELEMENT = "img[onerror]"
+# A LAN host of that name, in the answers of the router that hold it:
+# the hints of hosts' names, the port mappings and nlbwmon's records,
+# which a page has from a CGI program.
+HOST = "02:00:00:00:00:66"
+HOST_ADDRESS = "10.0.0.66"
+HOST_NAMED = frozendict(
+    {
+        "luci getProcessList": answered(
+            {
+                "result": (
+                    {
+                        "PID": "1",
+                        "USER": "root",
+                        "COMMAND": MARKUP,
+                        "%CPU": "0%",
+                        "%MEM": "0%",
+                    },
+                )
+            }
+        ),
+        "luci-rpc getHostHints": answered(
+            {HOST: {"name": MARKUP, "ipaddrs": (HOST_ADDRESS,), "ip6addrs": ()}}
+        ),
+        "luci.upnp get_status": answered(
+            {
+                "rules": (
+                    {
+                        "host_hint": MARKUP,
+                        "intaddr": HOST_ADDRESS,
+                        "intport": 80,
+                        "extport": 8080,
+                        "proto": "TCP",
+                        "descr": "web",
+                    },
+                )
+            }
+        ),
+    }
+)
+TRAFFIC = re.compile(r"/cgi-exec\b")
+TRAFFIC_RECORDS = frozendict(
+    {
+        "periods": (),
+        "columns": (
+            "family",
+            "mac",
+            "ip",
+            "layer7",
+            "conns",
+            "rx_bytes",
+            "rx_pkts",
+            "tx_bytes",
+            "tx_pkts",
+        ),
+        "data": ((4, HOST, HOST_ADDRESS, "HTTPS", 1, 1, 1, 1, 1),),
+    }
+)
+# The host in the list of nlbwmon's page, which shows its details.
+TRAFFIC_HOST = f'#host-data a[href="#{HOST}"][data-col="ip"]'
 LATE_ANSWERS = 3
 
 
@@ -590,3 +655,23 @@ def test_a_page_loads_again_once_the_router_is_back(browser: Session) -> None:
                 "session access": NO_SESSION,
                 f"{LUCI_ORBYT} slots": NO_SESSION,
             }
+
+
+@spec(CAPABILITY, "Foreign names shown as text", "A name with markup")
+def test_a_name_with_markup_is_shown_as_text(browser: Session) -> None:
+    loaded: list[str] = []
+    with browser.window(DESKTOP) as page, stand_in(page, HOST_NAMED):
+        page.on("request", lambda request: loaded.append(request.url))
+        page.route(TRAFFIC, lambda route: route.fulfill(json=TRAFFIC_RECORDS))
+        for path in (
+            "admin/status/processes",
+            "admin/status/overview",
+            "admin/services/upnp",
+            "admin/services/nlbw/display",
+        ):
+            browser.draw(page, path)
+            if path.startswith("admin/services/nlbw"):
+                page.hover(TRAFFIC_HOST)
+            page.get_by_text(MARKUP).first.wait_for()
+            assert page.locator(ELEMENT).count() == 0, path
+            assert not any(url.endswith(IMAGE) for url in loaded), path

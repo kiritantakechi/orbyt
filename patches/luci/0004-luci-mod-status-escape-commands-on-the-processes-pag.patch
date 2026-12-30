@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Josef Schlehofer <pepe.schlehofer@gmail.com>
+Date: Fri, 25 Dec 2026 16:13:45 +0100
+Subject: [PATCH] luci-mod-status: escape commands on the processes page
+
+The command line of a process is inserted as HTML. Every program can
+choose its own, also one in a container. Show it as text.
+
+Signed-off-by: Josef Schlehofer <pepe.schlehofer@gmail.com>
+Upstream-Status: Backport [https://github.com/openwrt/luci/commit/1b013e9b107d2f2b1e3061581ad063f05f10f8df]
+---
+ .../htdocs/luci-static/resources/view/status/processes.js       | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/processes.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/processes.js
+index 4a23671..43e5b9b 100644
+--- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/processes.js
++++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/processes.js
+@@ -36,7 +36,7 @@ return view.extend({
+ 			rows.push([
+ 				proc.PID,
+ 				proc.USER,
+-				E('span', {'style': 'word-break: break-word'}, proc.COMMAND),
++				E('span', {'style': 'word-break: break-word'}, [ proc.COMMAND ]),
+ 				proc['%CPU'],
+ 				proc['%MEM'],
+ 				E('div', {}, [

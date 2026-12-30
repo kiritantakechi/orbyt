@@ -21,7 +21,7 @@ Upstream-Status: Pending
  3 files changed, 14 insertions(+), 15 deletions(-)
 
 diff --git a/applications/luci-app-upnp/htdocs/luci-static/resources/view/status/include/80_upnp.js b/applications/luci-app-upnp/htdocs/luci-static/resources/view/status/include/80_upnp.js
-index 3d6b88d..eb1d73d 100644
+index 5e2619f..4da7511 100644
 --- a/applications/luci-app-upnp/htdocs/luci-static/resources/view/status/include/80_upnp.js
 +++ b/applications/luci-app-upnp/htdocs/luci-static/resources/view/status/include/80_upnp.js
 @@ -17,12 +17,12 @@ const callUpnpDeleteRule = rpc.declare({
@@ -49,7 +49,7 @@ index 3d6b88d..eb1d73d 100644
  			];
  		});
 diff --git a/applications/luci-app-upnp/htdocs/luci-static/resources/view/upnp/upnp.js b/applications/luci-app-upnp/htdocs/luci-static/resources/view/upnp/upnp.js
-index 91aae15..4fcc18a 100644
+index 0739f80..8634081 100644
 --- a/applications/luci-app-upnp/htdocs/luci-static/resources/view/upnp/upnp.js
 +++ b/applications/luci-app-upnp/htdocs/luci-static/resources/view/upnp/upnp.js
 @@ -19,12 +19,12 @@ const callUpnpDeleteRule = rpc.declare({
