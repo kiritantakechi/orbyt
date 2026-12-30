@@ -18,8 +18,8 @@ Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  package/network/services/dnsmasq/Makefile     |   2 +-
- ...nce-when-nothing-listens-at-a-server.patch | 201 ++++++++++++++++++
- 2 files changed, 202 insertions(+), 1 deletion(-)
+ ...nce-when-nothing-listens-at-a-server.patch | 207 ++++++++++++++++++
+ 2 files changed, 208 insertions(+), 1 deletion(-)
  create mode 100644 package/network/services/dnsmasq/patches/250-Go-on-at-once-when-nothing-listens-at-a-server.patch
 
 diff --git a/package/network/services/dnsmasq/Makefile b/package/network/services/dnsmasq/Makefile
@@ -37,10 +37,10 @@ index ced5ba4..5dfda2b 100644
  PKG_SOURCE_URL:=https://thekelleys.org.uk/dnsmasq/
 diff --git a/package/network/services/dnsmasq/patches/250-Go-on-at-once-when-nothing-listens-at-a-server.patch b/package/network/services/dnsmasq/patches/250-Go-on-at-once-when-nothing-listens-at-a-server.patch
 new file mode 100644
-index 0000000..cb30a96
+index 0000000..8652b3a
 --- /dev/null
 +++ b/package/network/services/dnsmasq/patches/250-Go-on-at-once-when-nothing-listens-at-a-server.patch
-@@ -0,0 +1,201 @@
+@@ -0,0 +1,207 @@
 +From: Takechi Kiritan <kiritantakechi@gmail.com>
 +Date: Fri, 25 Dec 2026 06:00:00 +0800
 +Subject: [PATCH] Go on at once when nothing listens at a server
@@ -144,7 +144,7 @@ index 0000000..cb30a96
 +   /* Determine the address of the server replying  so that we can mark that as good */
 +   if (serveraddr.sa.sa_family == AF_INET6)
 +     serveraddr.in6.sin6_flowinfo = 0;
-+@@ -1202,9 +1194,47 @@ void reply_query(int fd, time_t now)
++@@ -1202,9 +1194,53 @@ void reply_query(int fd, time_t now)
 +   GETSHORT(rrtype, p); 
 +   GETSHORT(class, p);
 + 
@@ -173,7 +173,13 @@ index 0000000..cb30a96
 ++	if (fdl->rfd->fd == fd)
 ++	  break;
 ++
-++      if (fdl && blockdata_retrieve(forward->stash, forward->stash_len, (void *)header))
+++      if (!fdl)
+++	continue;
+++
+++      /* packet buffer overwritten */
+++      daemon->srv_save = NULL;
+++
+++      if (blockdata_retrieve(forward->stash, forward->stash_len, (void *)header))
 ++	{
 ++	  header->hb3 |= HB3_QR;
 ++	  SET_RCODE(header, REFUSED);
@@ -193,7 +199,7 @@ index 0000000..cb30a96
 +   filter_servers(forward->sentto->arrayposn, F_SERVER, &first, &last);
 + 
 +   /* Check that this arrived on the file descriptor we expected. */
-+@@ -1234,7 +1264,7 @@ void reply_query(int fd, time_t now)
++@@ -1234,7 +1270,7 @@ void reply_query(int fd, time_t now)
 +      we may have sent the same query to multiple servers from
 +      the same local socket, and would like to know which one has answered. */
 +   for (c = first; c != last; c++)
@@ -202,7 +208,7 @@ index 0000000..cb30a96
 +       break;
 +   
 +   if (c == last)
-+@@ -1254,7 +1284,7 @@ void reply_query(int fd, time_t now)
++@@ -1254,7 +1290,7 @@ void reply_query(int fd, time_t now)
 +   
 + #ifdef HAVE_DUMPFILE
 +   dump_packet_udp((forward->flags & (FREC_DNSKEY_QUERY | FREC_DS_QUERY)) ? DUMP_SEC_REPLY : DUMP_UP_REPLY,
@@ -211,7 +217,7 @@ index 0000000..cb30a96
 + #endif
 + 
 +   if (daemon->ignore_addr && RCODE(header) == NOERROR &&
-+@@ -1272,13 +1302,24 @@ void reply_query(int fd, time_t now)
++@@ -1272,13 +1308,24 @@ void reply_query(int fd, time_t now)
 + #endif
 +       
 +   if ((RCODE(header) == REFUSED || RCODE(header) == SERVFAIL) && forward->forwardall == 0)

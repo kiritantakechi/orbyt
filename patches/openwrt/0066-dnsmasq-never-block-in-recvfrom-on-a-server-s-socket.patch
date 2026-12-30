@@ -1,0 +1,99 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Wed, 30 Dec 2026 12:00:00 +0800
+Subject: [PATCH] dnsmasq: never block in recvfrom() on a server's socket
+
+dnsmasq reads a server's socket when poll() reports an ICMP error at
+it. A route that comes up in the same moment makes it send the last
+query again first, which takes the error from the socket. The read then
+waits for good, as the socket is a blocking one: no DNS and no DHCP
+until somebody restarts the service, while procd sees a running
+process. It takes a server at a closed port, a query under way and an
+interface that comes up, as at boot with a local filter or proxy that
+isn't up yet.
+
+Carry a patch that makes these sockets non-blocking and has the query
+go on to the next server in this case too. It is meant for dnsmasq
+upstream.
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ package/network/services/dnsmasq/Makefile     |  2 +-
+ ...ock-in-recvfrom-on-a-server-s-socket.patch | 54 +++++++++++++++++++
+ 2 files changed, 55 insertions(+), 1 deletion(-)
+ create mode 100644 package/network/services/dnsmasq/patches/260-Never-block-in-recvfrom-on-a-server-s-socket.patch
+
+diff --git a/package/network/services/dnsmasq/Makefile b/package/network/services/dnsmasq/Makefile
+index 5dfda2b..27d3339 100644
+--- a/package/network/services/dnsmasq/Makefile
++++ b/package/network/services/dnsmasq/Makefile
+@@ -10,7 +10,7 @@ include $(TOPDIR)/rules.mk
+ PKG_NAME:=dnsmasq
+ PKG_UPSTREAM_VERSION:=2.93
+ PKG_VERSION:=$(subst test,~~test,$(subst rc,~rc,$(PKG_UPSTREAM_VERSION)))
+-PKG_RELEASE:=29
++PKG_RELEASE:=30
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_UPSTREAM_VERSION).tar.xz
+ PKG_SOURCE_URL:=https://thekelleys.org.uk/dnsmasq/
+diff --git a/package/network/services/dnsmasq/patches/260-Never-block-in-recvfrom-on-a-server-s-socket.patch b/package/network/services/dnsmasq/patches/260-Never-block-in-recvfrom-on-a-server-s-socket.patch
+new file mode 100644
+index 0000000..775278b
+--- /dev/null
++++ b/package/network/services/dnsmasq/patches/260-Never-block-in-recvfrom-on-a-server-s-socket.patch
+@@ -0,0 +1,54 @@
++From: Takechi Kiritan <kiritantakechi@gmail.com>
++Date: Wed, 30 Dec 2026 12:00:00 +0800
++Subject: [PATCH] Never block in recvfrom() on a server's socket
++
++When an ICMP error waits at a server's socket, poll() reports POLLERR
++and check_dns_listeners() calls reply_query() to read the error. But in
++the same turn of the main loop a new route may come first, which every
++new address brings too: resend_query() sends the last query again, and
++send() takes the error that waits. recvfrom() then has nothing to read.
++The random sockets are blocking ones, so dnsmasq waits there for a
++packet that never comes, and answers neither DNS nor DHCP until it is
++killed.
++
++Make the random sockets non-blocking, as the sockets with a fixed
++source are already. That alone would lose the query, as a send() that
++reports an error sends nothing. So have resend_query() take the error
++for what it is, the server's answer, as reply_query() does: the query
++goes on to the next server at once.
++
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
++---
++--- a/src/forward.c
+++++ b/src/forward.c
++@@ -2887,7 +2887,7 @@ static int random_sock(struct server *s)
++ 	    }
++ 	}
++ 
++-      if (local_bind(fd, &s->source_addr, s->interface, s->ifindex, 0))
+++      if (local_bind(fd, &s->source_addr, s->interface, s->ifindex, 0) && fix_fd(fd))
++ 	{
++ 	  if (connect(fd, &s->addr.sa, sa_len(&s->addr)) == -1)
++ 	    connecterr = 1;
++@@ -3371,12 +3371,18 @@ static struct frec *lookup_frec(time_t n
++   return NULL;
++ }
++ 
++-/* Send query packet again, if we can. */
+++/* Send query packet again, if we can. send() may report the error of the packet
+++   sent before instead: that is the server's answer, as in reply_query(). */
++ void resend_query(void)
++ {
++   if (daemon->srv_save)
++-    while(retry_send(server_send(daemon->srv_save, daemon->fd_save,
++-				 daemon->packet, daemon->packet_len)));
+++    {
+++      while(retry_send(server_send(daemon->srv_save, daemon->fd_save,
+++				   daemon->packet, daemon->packet_len)));
+++
+++      if (errno == ECONNREFUSED)
+++	server_refused(daemon->fd_save, dnsmasq_time());
+++    }
++ }
++ 
++ /* A server record is going away, remove references to it */

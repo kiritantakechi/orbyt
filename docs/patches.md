@@ -793,13 +793,37 @@ Problem: When an upstream DNS server's port is closed, the kernel delivers `ECON
 
 Why it matters here: Orbyt places the local proxy resolver ahead of WAN DNS servers with `strictorder`; when the proxy backend is stopped or restarting, LAN queries must fail over in milliseconds rather than stalling for 5 seconds per lookup (`network/dns`).
 
-What the patch does: `src/forward.c` handles `errno == ECONNREFUSED` in `reply_query()` by synthesizing `REFUSED` for pending queries on that socket via `server_refused()` / `server_replied()`, advancing immediately to the next server (or returning the final server's error to the client under `--strict-order`) while ignoring late refusals from servers already passed.
+What the patch does: `src/forward.c` handles `errno == ECONNREFUSED` in `reply_query()` by synthesizing `REFUSED` for pending queries on that socket via `server_refused()` / `server_replied()`, advancing immediately to the next server (or returning the final server's error to the client under `--strict-order`) while ignoring late refusals from servers already passed, and clears the query saved for `resend_query()` before it overwrites the packet buffer.
 
 Verification log: `tests/network/test_dns.py` verifies sub-second fallback to WAN DNS resolvers when the local proxy resolver port is closed on both boards.
 
+### dnsmasq: never block in recvfrom() on an upstream server's socket
+
+Patch: `patches/openwrt/0066-dnsmasq-never-block-in-recvfrom-on-a-server-s-socket.patch` (adds `package/network/services/dnsmasq/patches/260-Never-block-in-recvfrom-on-a-server-s-socket.patch`), for dnsmasq, carried by openwrt/openwrt until upstreamed.
+
+Problem: `random_sock()` in `src/forward.c` leaves the connected UDP sockets to upstream servers blocking. When `poll()` reports `POLLERR` for a pending `ECONNREFUSED`, a netlink route event handled earlier in the same main-loop turn calls `resend_query()`, whose `send()` consumes that error; `reply_query()` then blocks in `recvfrom()` forever, stopping DNS and DHCP while `procd` still reports the service as running.
+
+Why it matters here: The proxy's DNS port (`127.0.0.1#5353`) is closed whenever the proxy is stopped or still starting, which at boot coincides with container bridges, tunnels and PPPoE links coming up (`network/dns`).
+
+What the patch does: `random_sock()` passes each socket through `fix_fd()` to make it non-blocking, and `resend_query()` hands an `ECONNREFUSED` that its `send()` returns to `server_refused()`, as `reply_query()` does, so the query advances to the next server.
+
+Verification log: With port 5353 closed, stopping `dnsmasq` with `SIGSTOP`, queueing one query and one link's route event, and resuming it blocks the unpatched daemon in `recvfrom()` in 40 of 40 trials; the patched daemon answers all 40 queries through the next server within milliseconds. `tests/network/test_dns.py` repeats the trial on both boards.
+
+### dnsmasq: keep the spare address list intact across ENOBUFS retries
+
+Patch: `patches/openwrt/0067-dnsmasq-no-endless-loop-when-netlink-loses-a-message.patch` (adds `package/network/services/dnsmasq/patches/270-Keep-the-spare-addresses-when-netlink-loses-a-message.patch`), for dnsmasq, carried by openwrt/openwrt until upstreamed.
+
+Problem: `enumerate_interfaces()` in `src/network.c` restarts when `iface_enumerate()` reports a lost netlink message (`ENOBUFS`), but reuses the head of the spare `addrlist` entries from before its callbacks took entries from it. Entries in use are then also spare, `daemon->interface_addrs` becomes circular, and the next walk along it never ends: `dnsmasq` occupies a CPU core and answers neither DNS nor DHCP.
+
+Why it matters here: Proxy restarts, container networks and prefix changes add and remove many routes and addresses at once, and one overflow of `dnsmasq`'s netlink receive buffer during an address listing must not disable the LAN.
+
+What the patch does: `enumerate_interfaces()` takes the list head back from the callbacks (`spare = param.spare`) before it decides whether to start over.
+
+Verification log: In a network namespace where 950 addresses and routes change per round while `SIGSTOP` holds every other round back from `dnsmasq`, the unpatched daemon spins at full CPU within 45 seconds and stops answering; the patched daemon keeps answering through 915 rounds and returns to idle.
+
 ### dropbear: set keep_descendants so restarts preserve active SSH sessions
 
-Patch: `patches/openwrt/0066-dropbear-keep-the-sessions-when-the-server-restarts.patch`, for openwrt/openwrt.
+Patch: `patches/openwrt/0068-dropbear-keep-the-sessions-when-the-server-restarts.patch`, for openwrt/openwrt.
 
 Problem: Because `dropbear` forks per-session child processes inside its `procd` instance cgroup, `procd`'s cgroup cleanup on instance exit kills every active SSH session whenever `dropbear` restarts on a UCI change.
 
@@ -811,7 +835,7 @@ Verification log: Reloading or restarting `/etc/init.d/dropbear` over an active 
 
 ### ppp: pppoe: validate serviceName length before 16-bit truncation
 
-Patch: `patches/openwrt/0067-ppp-pppoe-check-a-service-name-s-length-before-trunc.patch` (adds `package/network/services/ppp/patches/209-pppoe-check-a-service-name-s-length-before-truncating-it.patch`), for ppp-project/ppp, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0069-ppp-pppoe-check-a-service-name-s-length-before-trunc.patch` (adds `package/network/services/ppp/patches/209-pppoe-check-a-service-name-s-length-before-truncating-it.patch`), for ppp-project/ppp, carried by openwrt/openwrt until upstreamed.
 
 Problem: `sendPADI` and `sendPADR` in `pppd/plugins/pppoe/discovery.c` cast `strlen(conn->serviceName)` to 16-bit `UINT16_t` before invoking `CHECK_ROOM`, and `sendPADI` then calls `memcpy` with the full `strlen()`. A `serviceName` >= 65532 bytes wraps `UINT16_t`, bypasses `CHECK_ROOM` and overflows the 1528-byte stack packet buffer.
 
@@ -823,7 +847,7 @@ Verification log: `pppd` with `pppoe.so` compiles cleanly at `-O3` without `-War
 
 ### ppp: pppd: compute get_host_seed in unsigned arithmetic
 
-Patch: `patches/openwrt/0068-ppp-pppd-hash-the-host-name-without-signed-overflow.patch` (adds `package/network/services/ppp/patches/210-pppd-hash-the-host-name-without-signed-overflow.patch`), for ppp-project/ppp, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0070-ppp-pppd-hash-the-host-name-without-signed-overflow.patch` (adds `package/network/services/ppp/patches/210-pppd-hash-the-host-name-without-signed-overflow.patch`), for ppp-project/ppp, carried by openwrt/openwrt until upstreamed.
 
 Problem: `get_host_seed()` in `pppd/sys-linux.c` hashes `hostname` using signed `int h` (`h = h * 37 + *p` starting from `407`), overflowing signed 32-bit `int` for any hostname of 7 or more characters (such as `OpenWrt`) and trapping in `magic_init()` under UBSan.
 
@@ -835,7 +859,7 @@ Verification log: `pppd` starts and establishes PPPoE WAN sessions with zero UBS
 
 ### uhttpd: reload on acme.issue events as well as acme.renew
 
-Patch: `patches/openwrt/0069-uhttpd-reload-when-a-certificate-is-issued.patch`, for openwrt/openwrt.
+Patch: `patches/openwrt/0071-uhttpd-reload-when-a-certificate-is-issued.patch`, for openwrt/openwrt.
 
 Problem: `uhttpd.init` registers a raw trigger for `acme.renew` but not `acme.issue`. When `uhttpd` is configured to use an ACME certificate path before initial issuance completes, the first `acme.issue` event leaves `uhttpd` serving its old or self-signed certificate until manual reload or renewal months later.
 
@@ -847,7 +871,7 @@ Verification log: `tests/services/test_certificates.py` verifies that `uhttpd` a
 
 ### uhttpd: do not overwrite certificates installed while generating self-signed keys
 
-Patch: `patches/openwrt/0070-uhttpd-keep-a-certificate-that-came-while-it-made-it.patch`, for openwrt/openwrt.
+Patch: `patches/openwrt/0072-uhttpd-keep-a-certificate-that-came-while-it-made-it.patch`, for openwrt/openwrt.
 
 Problem: When `UHTTPD_CERT` or `UHTTPD_KEY` is missing at start, `generate_keys()` generates `${UHTTPD_KEY}.new` and `${UHTTPD_CERT}.new` and unconditionally `mv`s them over `$UHTTPD_KEY` and `$UHTTPD_CERT`—overwriting symlinks that an ACME client placed at those paths while key generation was running.
 
