@@ -49,30 +49,35 @@ now() {
 	done
 }
 
+# snapshots <subvolume>: print the names of the snapshots `now` took of it, and of
+# nothing else a user keeps beside them.
+snapshots() {
+	for snapshot in "${SNAPSHOTS}/$1"/*; do
+		[ -d "${snapshot}" ] && [ ! -L "${snapshot}" ] || continue
+		case "${snapshot##*/}" in
+			[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z)
+				printf '%s\n' "${snapshot##*/}"
+				;;
+			*) ;;
+		esac
+	done
+}
+
 # prune: retain snapshots from the KEEP_DAYS most recent distinct UTC days per
-# subvolume and delete older snapshots.
+# subvolume and delete the older ones, going on when one cannot be deleted.
 prune() {
-	for of in "${SNAPSHOTS}"/*; do
-		[ -d "${of}" ] || continue
-		kept=$(
-			for snapshot in "${of}"/*; do
-				[ -d "${snapshot}" ] || continue
-				name=${snapshot##*/}
-				case "${name}" in
-					[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]T*) printf '%s\n' "${name}" ;;
-					*) ;;
-				esac
-			done | cut -c1-8 | LC_ALL=C sort -ru | head -n "${KEEP_DAYS}" | tr '\n' ' '
-		)
-		for snapshot in "${of}"/*; do
-			[ -d "${snapshot}" ] || continue
-			day=${snapshot##*/}
+	status=0
+	for subvolume in ${SNAPSHOTTED}; do
+		taken=$(snapshots "${subvolume}")
+		kept=$(printf '%s\n' "${taken}" | cut -c1-8 | LC_ALL=C sort -ru | head -n "${KEEP_DAYS}" | tr '\n' ' ')
+		for name in ${taken}; do
 			case " ${kept}" in
-				*" ${day%%T*} "*) ;;
-				*) btrfs -q subvolume delete "${snapshot}" ;;
+				*" ${name%%T*} "*) ;;
+				*) btrfs -q subvolume delete "${SNAPSHOTS}/${subvolume}/${name}" || status=1 ;;
 			esac
 		done
 	done
+	return "${status}"
 }
 
 # list [subvolume]: list snapshots (optionally filtered by subvolume), oldest first.
