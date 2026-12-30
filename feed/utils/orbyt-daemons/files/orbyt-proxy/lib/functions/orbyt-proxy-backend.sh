@@ -32,18 +32,19 @@ make_dir() {
 	[ -d "$1" ] || { mkdir -p "${1%/*}" && mkdir -m 0700 "$1"; }
 }
 
-# state_dir [make]: print the active data directory (on the data disk when
-# mounted and writable, otherwise in RAM), creating it first when passed 'make'.
+# state_dir [make]: print the active data directory (on the data disk when it
+# takes writes, otherwise in RAM), creating it first when passed 'make'.
 state_dir() (
-	target=${STATE_RAM}
-	if orbyt_data_mounted; then
-		[ "${1:-}" != make ] || make_dir "${STATE_DISK}" || true
-		if [ -w "${STATE_DISK}" ] || { [ ! -e "${STATE_DISK}" ] && [ -w "${ORBYT_DATA}" ]; }; then
-			target=${STATE_DISK}
-		fi
+	if orbyt_data_writable && { [ "${1:-}" != make ] || make_dir "${STATE_DISK}"; }; then
+		printf '%s\n' "${STATE_DISK}"
+		return
 	fi
-	[ "${1:-}" != make ] || make_dir "${target}" || return 1
-	printf '%s\n' "${target}"
+	if [ "${1:-}" = make ]; then
+		make_dir "${STATE_RAM}" || return 1
+		! orbyt_data_mounted ||
+			logger -t "${BACKEND}" "cannot write to ${STATE_DISK}: the state goes to RAM (is the data disk full or read-only?)"
+	fi
+	printf '%s\n' "${STATE_RAM}"
 )
 
 # prepare: render the proxy model, validate the merged runtime directory under
@@ -101,6 +102,19 @@ prepare_instance() {
 	:
 }
 
+# leave_state <data directory>: end an instance, running or about to respawn,
+# that keeps its state in another directory. procd answers every change of a
+# running instance with reload_signal, and no backend moves its state on a signal.
+leave_state() {
+	if [ "$1" != "$(cat "${RUN}.state" 2>/dev/null || true)" ] && started; then
+		# In a subshell, as procd_kill overwrites the message that start_service
+		# composes.
+		(procd_kill "${BACKEND}" "${BACKEND}")
+		service_stopped
+	fi
+	printf '%s\n' "$1" >"${RUN}.state"
+}
+
 start_service() {
 	selected=$(orbyt_proxy_backend)
 	if [ "${selected}" != "${BACKEND}" ]; then
@@ -111,6 +125,7 @@ start_service() {
 	# running instance instead of registering an empty service and stopping it.
 	prepare || exit 1
 	prepare_instance "${state}" || exit 1
+	leave_state "${state}"
 
 	procd_open_instance "${BACKEND}"
 	set_instance "${state}"
@@ -142,7 +157,8 @@ reloading() {
 }
 
 # reload_service: refresh a running backend's runtime directory (procd sends
-# SIGHUP only when tracked file hashes change); leave a stopped backend stopped.
+# SIGHUP only when tracked file hashes change, and leave_state restarts a backend
+# whose data directory changes); leave a stopped backend stopped.
 reload_service() {
 	started || return 0
 	reloading
