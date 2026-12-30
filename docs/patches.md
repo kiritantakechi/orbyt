@@ -1095,9 +1095,9 @@ Problem: `ksmbd.init` unconditionally stops and unloads the kernel `ksmbd` modul
 
 Why it matters here: Unrelated UCI commits or interface events must not sever active SMB transfers (`services/file-sharing`).
 
-What the patch does: `ksmbd.init` drops the unused `dhcp` reload trigger, resolves configured interface netdevs regardless of link state (refusing to start if the device list is empty so `ksmbd` never binds all interfaces by accident), compares `/etc/ksmbd/ksmbd.conf` against `/var/etc/ksmbd/ksmbd.conf.served`, and invokes `kill_server` only when the rendered configuration actually changed.
+What the patch does: `ksmbd.init` drops the unused `dhcp` reload trigger, resolves configured interface netdevs regardless of link state (refusing to start if the device list is empty so `ksmbd` never binds all interfaces by accident), compares `/etc/ksmbd/ksmbd.conf` against `/var/etc/ksmbd/ksmbd.conf.served`, and invokes `kill_server` only when the rendered configuration actually changed. The unmount trigger becomes `procd_add_restart_unmount_trigger`: a disk that drops out and returns within seconds leaves the configuration as it was, while the kernel still serves the mount that is gone.
 
-Verification log: Unrelated UCI reloads leave `ksmbd` and active SMB transfers untouched, while share or global SMB changes reset the kernel server cleanly (`tests/services/file_sharing/test_shares.py`).
+Verification log: Unrelated UCI reloads leave `ksmbd` and active SMB transfers untouched, while share or global SMB changes, and a data disk that drops out for a moment, reset the kernel server cleanly (`tests/services/file_sharing/test_shares.py`).
 
 ### miniupnpd: enable procd respawn on the daemon instance
 

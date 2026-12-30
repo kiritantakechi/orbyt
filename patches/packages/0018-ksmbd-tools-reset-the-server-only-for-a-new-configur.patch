@@ -15,6 +15,12 @@ and only that does. Keep a copy of the configuration served, and reset
 the server when the new one differs. procd restarts ksmbd.mountd for
 it, as its file changed, and stops it when the service stops.
 
+An unmount restarts the service instead, which always resets the server.
+The disk may be back before the trigger runs, with the same
+configuration as before. The server would then go on with the mount that
+is gone while any client stays connected: every client meets errors, and
+what is copied to the share is lost.
+
 An interface that is down no longer changes the configuration: the
 kernel's server listens on the devices it was given while they are up,
 so name the device of an interface whether it is up or not. With no
@@ -26,8 +32,8 @@ Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
 Upstream-Status: Pending
 ---
  net/ksmbd-tools/Makefile         |  2 +-
- net/ksmbd-tools/files/ksmbd.init | 37 +++++++++++++++++++++-----------
- 2 files changed, 25 insertions(+), 14 deletions(-)
+ net/ksmbd-tools/files/ksmbd.init | 41 +++++++++++++++++++++-----------
+ 2 files changed, 28 insertions(+), 15 deletions(-)
 
 diff --git a/net/ksmbd-tools/Makefile b/net/ksmbd-tools/Makefile
 index c1b26d8..63c4b0f 100644
@@ -43,7 +49,7 @@ index c1b26d8..63c4b0f 100644
  PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
  PKG_SOURCE_URL:=https://github.com/cifsd-team/ksmbd-tools/releases/download/$(PKG_VERSION)
 diff --git a/net/ksmbd-tools/files/ksmbd.init b/net/ksmbd-tools/files/ksmbd.init
-index 4eb44c7..fdcf42c 100644
+index 4eb44c7..d39c521 100644
 --- a/net/ksmbd-tools/files/ksmbd.init
 +++ b/net/ksmbd-tools/files/ksmbd.init
 @@ -5,6 +5,8 @@ STOP=05
@@ -75,7 +81,18 @@ index 4eb44c7..fdcf42c 100644
  		done
  	)
  
-@@ -183,7 +186,7 @@ service_triggers()
+@@ -167,7 +170,9 @@ smb_add_share_trigger()
+ 	config_get path "$1" path
+ 	[ -n "$path" ] || return
+ 	procd_add_reload_mount_trigger "$path"
+-	procd_add_reload_unmount_trigger "$path"
++	# A disk that is back before this runs leaves the configuration as it was,
++	# and the server on the mount that is gone.
++	procd_add_restart_unmount_trigger "$path"
+ }
+ 
+ smb_add_interface_trigger()
+@@ -183,7 +188,7 @@ service_triggers()
  {
  	# PROCD_RELOAD_DELAY=1000
  
@@ -84,7 +101,7 @@ index 4eb44c7..fdcf42c 100644
  
  	config_load ksmbd
  	config_foreach smb_add_share_trigger share
-@@ -210,22 +213,33 @@ start_service()
+@@ -210,22 +215,33 @@ start_service()
  		exit 1
  	fi
  	
@@ -123,7 +140,7 @@ index 4eb44c7..fdcf42c 100644
  	procd_open_instance
  	procd_add_mdns "smb" "tcp" "445" "daemon=ksmbd"
  	procd_set_param command /usr/sbin/ksmbd.mountd --n
-@@ -238,8 +252,6 @@ start_service()
+@@ -238,8 +254,6 @@ start_service()
  stop_service()
  {
  	logger -p daemon.notice -t 'ksmbd' "Stopping Ksmbd userspace service."
@@ -132,7 +149,7 @@ index 4eb44c7..fdcf42c 100644
  	[ -e /sys/module/ksmbd ] && rmmod ksmbd > /dev/null 2>&1
  	# kill server if we cant rmmod
  	[ -e /sys/module/ksmbd ] && kill_server
-@@ -249,7 +261,6 @@ stop_service()
+@@ -249,7 +263,6 @@ stop_service()
  	if [ -e /sys/module/ksmbd ]; then
  		logger -p daemon.error -t 'ksmbd' "module still loaded after kill_server?"
  	fi

@@ -115,16 +115,24 @@ leave_state() {
 	printf '%s\n' "$1" >"${RUN}.state"
 }
 
+# ready: set up everything an instance starts with; fail as well when the data
+# disk took the state directory away meanwhile.
+ready() {
+	prepare && prepare_instance "${state}" && [ -d "${state}" ]
+}
+
 start_service() {
 	selected=$(orbyt_proxy_backend)
 	if [ "${selected}" != "${BACKEND}" ]; then
 		logger -t "${BACKEND}" "the proxy's backend is ${selected}: ${BACKEND} does not start"
 		return 1
 	fi
-	# Exit the subshell rather than returning so procd preserves an already
+	# Set first, so that a mount or an unmount from here on reaches move_state.
+	procd_set_triggers
+	# Start over once when the data disk goes in between: the state is RAM's
+	# then. Exit the subshell rather than returning so procd preserves an already
 	# running instance instead of registering an empty service and stopping it.
-	prepare || exit 1
-	prepare_instance "${state}" || exit 1
+	ready || { [ ! -d "${state}" ] && ready; } || exit 1
 	leave_state "${state}"
 
 	procd_open_instance "${BACKEND}"

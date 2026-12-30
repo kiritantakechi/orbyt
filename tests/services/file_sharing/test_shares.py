@@ -19,6 +19,7 @@ from orbyt_tests.device.privileges import DAEMON_TIMEOUT, jailed, privileges, us
 from orbyt_tests.device.storage import (
     announce,
     boot_disk_entries,
+    interrupt,
     mount_options,
     wait_mounted,
 )
@@ -50,6 +51,8 @@ SLOW_SECONDS = 3
 RELOAD_EVENT = json.dumps(
     frozendict({"type": "config.change", "data": frozendict({"package": "ksmbd"})})
 )
+# A directory a client makes in the share.
+MADE = "made"
 # A file copied into the share, larger than one of SMB's writes, and an
 # option of the router's configuration that changes nothing it does.
 COPIED = "copied"
@@ -255,6 +258,40 @@ def test_shares_go_with_the_data_disk_whatever_runs_on_its_unmount(
         timeout=smb.TIMEOUT,
         what="the shares back",
     )
+
+
+@spec(CAPABILITY, "Shares follow a disk that drops out", "Data disk gone for a moment")
+def test_a_client_writes_to_the_disk_that_was_gone_for_a_moment(
+    sharing: Online, smb_user: tuple[str, str], data_disk: Disk
+) -> None:
+    router = sharing.router
+    share = (f"//{ROUTER_ADDRESS}/{SHARE}", f"--user={smb_user[0]}%{smb_user[1]}")
+    # A client that stays connected holds the server to the mount there
+    # was.
+    connected = sharing.client().spawn(
+        "smbclient", "--configfile=/dev/null", *share, stdin=subprocess.PIPE
+    )
+    try:
+        smb.wait(
+            router,
+            lambda: router.run("ss -Htn state established 'sport = :445'") != "",
+            what="the client connected",
+        )
+        interrupt(router, data_disk)
+        wait_mounted(router)
+        smb.wait_queue_empty(router)
+        smb.wait(
+            router,
+            lambda: (
+                _smbclient(sharing.client(), *share, f"--command=mkdir {MADE}")[0] == 0
+            ),
+            what="a directory made in the share",
+        )
+        assert router.returncode(f"[ -d {smb.DIRECTORY}/{MADE} ]") == 0
+    finally:
+        connected.kill()
+        connected.wait()
+        router.run(f"rm -rf {smb.DIRECTORY}/{MADE}")
 
 
 @spec(
