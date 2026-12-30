@@ -1,0 +1,9 @@
+#!/bin/sh
+# Fetch the proxy's due subscriptions once the WAN comes up: one that could not
+# be fetched without it is due still. In the background, as netifd runs one hook
+# at a time, and a server may take a minute to answer.
+
+# shellcheck disable=SC2154 # ACTION and INTERFACE are set by netifd
+[ "${ACTION}" = ifup ] && [ "${INTERFACE}" = wan ] || exit 0
+
+/usr/bin/orbyt-proxy --syslog update &

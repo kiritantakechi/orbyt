@@ -66,7 +66,8 @@ export default {
 			return failed('proxy: cannot write its model');
 
 		if (!run(`${ENGINE} fetch --all`))
-			failed('proxy: a subscription could not be fetched; its last good copy stays');
+			failed('proxy: a subscription could not be fetched; its last good copy stays, if it has one,' +
+				' and the router tries again once the WAN comes up, and every hour');
 
 		let selected = backend();
 		let others = filter(BACKENDS, (each) => each != selected);
