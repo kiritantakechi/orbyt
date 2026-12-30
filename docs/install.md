@@ -32,7 +32,16 @@ gzip -dc orbyt-rockchip-armv8-friendlyarm_nanopi-r6s-erofs-factory.img.gz | dd o
 
 Power off, remove the microSD card, and power on to boot Orbyt from eMMC.
 
-**Method 2: Over USB in Maskrom mode.** If the eMMC contains no bootable loader, the RK3588S boot ROM enters USB Maskrom mode automatically (or hold the `MASK` button while applying power with the USB-C OTG port connected to your workstation). Decompress the factory image, load Rockchip's RK3588 SPL USB loader (`bin/rk35/rk3588_spl_loader_v<version>.bin`; see [supply-chain/rkbin.md](supply-chain/rkbin.md)), and flash sector `0` with `rkdeveloptool`:
+**Method 2: Over USB in Maskrom mode.** If the eMMC contains no bootable loader, the RK3588S boot ROM enters USB Maskrom mode automatically (or hold the `MASK` button while applying power; it may take a few tries). Connect the board's USB 3.0 port to your workstation with a USB-A to USB-A cable: the USB-C port carries power alone. You need `rkdeveloptool` on the workstation and Rockchip's RK3588 USB loader, which `rkbin` holds in parts and its x86-64 Linux tool `boot_merger` puts together ([supply-chain/rkbin.md](supply-chain/rkbin.md)):
+
+```sh
+git init rkbin && cd rkbin
+git fetch --depth 1 https://github.com/rockchip-linux/rkbin 74213af1e952c4683d2e35952507133b61394862
+git checkout FETCH_HEAD
+./tools/boot_merger RKBOOT/RK3588MINIALL.ini    # writes rk3588_spl_loader_v<version>.bin
+```
+
+Decompress the factory image, load the loader, and flash sector `0`:
 
 ```sh
 gzip -dk orbyt-rockchip-armv8-friendlyarm_nanopi-r6s-erofs-factory.img.gz
