@@ -54,7 +54,7 @@ Warnings are never suppressed with `#pragma GCC diagnostic` or `-Wno-*` flags.
 Static dataflow warnings cannot catch every dynamic path. The `ubsan` build profile instruments every target package with trapping UndefinedBehaviorSanitizer so any undefined operation executed during system tests terminates the offending process immediately.
 
 - **Profile composition (`config/ubsan.seed`)**: appends `-fsanitize=undefined -fsanitize-trap=undefined` to `CONFIG_TARGET_OPTIMIZATION` as a board-stage seed (`config/profiles`). Checks compile directly to `brk #0x3e8` instructions on `arm64` without requiring `libubsan` (absent on `musl`). Because the seed applies only at the board stage, `ubsan` reuses the standard `ci` toolchain (leaving `musl`, `libgcc`, `libstdc++`, and the kernel uninstrumented), builds into isolated `build_dir/target-*_<board>_ubsan` and `out/<board>/ubsan` directories, and retains ELF symbol tables (`strip --strip-debug` instead of `sstrip`) for trap symbolization.
-- **Preserving traps across LTO links**: GCC emits UBSan trap checks during LTO code generation at link time and requires `-fsanitize=undefined -fsanitize-trap=undefined` on the linker command line. OpenWrt's build rules forward sanitizer flags to `LDFLAGS` (openwrt patch 0006), `libtool` preserves `-fsanitize*` flags (openwrt patch 0013), packages shipping stale bundled `libtool` scripts are switched to the host `libtool` or patched directly (`binutils` in openwrt patch 0048, `db` in packages patch 0002, enforced by a build-time check in openwrt patch 0007), and Rust links forward sanitizer flags for C FFI crates (openwrt patch 0010). After building, `scripts/build.sh` verifies that zero ELF binaries in the rootfs reference unresolved `__ubsan_*` runtime symbols.
+- **Preserving traps across LTO links**: GCC emits UBSan trap checks during LTO code generation at link time and requires `-fsanitize=undefined -fsanitize-trap=undefined` on the linker command line. OpenWrt's build rules forward sanitizer flags to `LDFLAGS` (openwrt patch 0006), `libtool` preserves `-fsanitize*` flags (openwrt patch 0013), packages shipping stale bundled `libtool` scripts are switched to the host `libtool` or patched directly (`binutils` in openwrt patch 0050, `db` in packages patch 0002, enforced by a build-time check in openwrt patch 0007), and Rust links forward sanitizer flags for C FFI crates (openwrt patch 0010). After building, `scripts/build.sh` verifies that zero ELF binaries in the rootfs reference unresolved `__ubsan_*` runtime symbols.
 - **Trap capture and symbolization**: `ubsan` images include `orbyt-ubsan-probe`, which enables arm64 `debug.exception-trace` so `SIGTRAP` kills log process name, PID, binary path, and file offset to `dmesg`. After every test (and before VM snapshot rollback or across reboots), `tests/orbyt_tests/device/ubsan.py` scans the kernel log, resolves offsets against the unstripped rootfs binaries, and fails the responsible test with the exact trapping function (`orbyt-ubsan-probe` intentionally triggers a signed overflow in the `"Trap during a system test"` test to prove end-to-end trap detection).
 
 Run a full local UBSan build and test pass with:
@@ -77,15 +77,15 @@ Every runtime trap uncovered in upstream packages shipped by Orbyt is fixed at t
 | Component | Fault caught by UBSan | Patch |
 |---|---|---|
 | `nftables` (`ct_print()`) | Flexible-array object-size check without explicit initializer | openwrt 0016 |
-| `fstools` (`block info`) | Unaligned UUID read while probing Btrfs superblocks | openwrt 0042 |
-| `libubox` (`ubus call`) | Unaligned 64-bit integer read | openwrt 0049 |
-| `ncurses` (`convert_32bits()`) | Left shift into signed `int` sign bit during `zsh` startup in web terminal | openwrt 0050 |
-| `busybox` (`printf`) | Null-pointer subtraction on every `printf` invocation | openwrt 0054 |
-| `ucode` (`ubus` module) | Unaligned 64-bit read during `uhttpd` and metrics `ubus` replies | openwrt 0055 |
-| `ucode` (`ucode -c`) | `fwrite` from null pointer on empty vector while precompiling LuCI templates | openwrt 0056 |
-| `netifd` | Container-of offset calculation from null pointer when adding delegated IPv6 prefixes | openwrt 0058 |
-| `qosify` | Unaligned IP header access (2-byte offset) while parsing DNS replies | openwrt 0061 |
-| `odhcp6c` | Zero-length VLA instantiation when building initial DHCPv6 Solicit | openwrt 0064 |
-| `pppd` | Signed integer overflow during RNG seeding on startup | openwrt 0070 |
+| `fstools` (`block info`) | Unaligned UUID read while probing Btrfs superblocks | openwrt 0043 |
+| `libubox` (`ubus call`) | Unaligned 64-bit integer read | openwrt 0051 |
+| `ncurses` (`convert_32bits()`) | Left shift into signed `int` sign bit during `zsh` startup in web terminal | openwrt 0052 |
+| `busybox` (`printf`) | Null-pointer subtraction on every `printf` invocation | openwrt 0056 |
+| `ucode` (`ubus` module) | Unaligned 64-bit read during `uhttpd` and metrics `ubus` replies | openwrt 0057 |
+| `ucode` (`ucode -c`) | `fwrite` from null pointer on empty vector while precompiling LuCI templates | openwrt 0058 |
+| `netifd` | Container-of offset calculation from null pointer when adding delegated IPv6 prefixes | openwrt 0062 |
+| `qosify` | Unaligned IP header access (2-byte offset) while parsing DNS replies | openwrt 0065 |
+| `odhcp6c` | Zero-length VLA instantiation when building initial DHCPv6 Solicit | openwrt 0068 |
+| `pppd` | Signed integer overflow during RNG seeding on startup | openwrt 0074 |
 | LuCI string hash | Left shift of negative signed byte on Simplified Chinese pages | luci 0003 |
-| `luci-bwc` | Unaligned timestamp read in bandwidth/load ring buffer | luci 0005 |
+| `luci-bwc` | Unaligned timestamp read in bandwidth/load ring buffer | luci 0007 |

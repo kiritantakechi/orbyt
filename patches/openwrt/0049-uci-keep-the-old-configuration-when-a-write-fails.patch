@@ -1,0 +1,77 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Thu, 31 Dec 2026 00:45:00 +0800
+Subject: [PATCH] uci: keep the old configuration when a write fails
+
+"uci commit" writes the configuration to a new file, renames it over the
+old one, and never looks whether the write succeeded. With only a block
+or two left on the overlay, the new file is cut short and replaces a
+good one, and the commit reports success. A cut-off network or firewall
+file no longer parses, so the next boot has no network or no firewall.
+
+Carry the uci patch that renames the file only once it is written
+completely, and otherwise reports an error. It is meant for uci
+upstream.
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ package/system/uci/Makefile                   |  2 +-
+ ...old-configuration-when-a-write-fails.patch | 35 +++++++++++++++++++
+ 2 files changed, 36 insertions(+), 1 deletion(-)
+ create mode 100644 package/system/uci/patches/100-file-keep-the-old-configuration-when-a-write-fails.patch
+
+diff --git a/package/system/uci/Makefile b/package/system/uci/Makefile
+index 784e5af..b843ff3 100644
+--- a/package/system/uci/Makefile
++++ b/package/system/uci/Makefile
+@@ -9,7 +9,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=uci
+-PKG_RELEASE:=1
++PKG_RELEASE:=2
+ 
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/uci.git
+ PKG_SOURCE_PROTO:=git
+diff --git a/package/system/uci/patches/100-file-keep-the-old-configuration-when-a-write-fails.patch b/package/system/uci/patches/100-file-keep-the-old-configuration-when-a-write-fails.patch
+new file mode 100644
+index 0000000..3aceb69
+--- /dev/null
++++ b/package/system/uci/patches/100-file-keep-the-old-configuration-when-a-write-fails.patch
+@@ -0,0 +1,35 @@
++From: Takechi Kiritan <kiritantakechi@gmail.com>
++Date: Thu, 31 Dec 2026 00:40:00 +0800
++Subject: [PATCH] file: keep the old configuration when a write fails
++
++A commit writes the configuration to a new file and renames that over
++the old one, but never looks whether the write succeeded. On a file
++system with only a block or two left, the new file is cut short: the
++rename then replaces a good configuration with one that no longer
++parses, and the commit reports success.
++
++Rename the new file only once it is written and synced completely.
++Otherwise remove it, keep the old one, and report an I/O error.
++
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
++---
++--- a/file.c
+++++ b/file.c
++@@ -805,11 +805,14 @@ static void uci_file_commit(struct uci_c
++ 
++ 	uci_export(ctx, f2, p, false);
++ 
++-	fflush(f2);
++-	fsync(fileno(f2));
+++	/* a file cut short, as by a full disk, does not replace the old one */
+++	do_rename = !fflush(f2) && !ferror(f2) && !fsync(fileno(f2));
++ 	uci_close_stream(f2);
++ 
++-	do_rename = true;
+++	if (!do_rename) {
+++		unlink(filename);
+++		ctx->err = UCI_ERR_IO;
+++	}
++ 
++ 	UCI_TRAP_RESTORE(ctx);
++ 

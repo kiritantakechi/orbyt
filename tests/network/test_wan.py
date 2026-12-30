@@ -9,17 +9,22 @@ rest share one router online behind the emulated ISP.
 import ipaddress
 import re
 import subprocess
-import sys
 from collections import Counter
 from typing import TYPE_CHECKING
 
 import pytest
 
 from orbyt_tests import spec
+from orbyt_tests.device.firewall import ruleset_refused
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox.isp import DELEGATED_PREFIX, POOL_SIZE, POOL_START
-from orbyt_tests.sandbox.netprobe import PORT
-from orbyt_tests.sandbox.topology import DIRECT_TARGET, IPERF_PORTS, WAN_DEVICE
+from orbyt_tests.sandbox.netprobe import HTTP_PORT, PORT
+from orbyt_tests.sandbox.topology import (
+    DIRECT_TARGET,
+    IPERF_PORTS,
+    ROUTER_ADDRESS,
+    WAN_DEVICE,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -167,14 +172,7 @@ def _lan_state(online: Online, address: str) -> str:
 )
 def test_inbound_ipv6_is_rejected(online: Online) -> None:
     _, ipv6 = online.addresses()
-    client = online.client()
-    server = client.spawn(sys.executable, "-m", "orbyt_tests.sandbox.netprobe", "serve")
-    try:
-        until(
-            lambda: client.run("ss", "-Hltn", f"sport = :{PORT}"),
-            timeout=10,
-            what="netprobe",
-        )
+    with online.client().serving():
         # The LAN reaches the server; the internet's connection is
         # refused (a reset, fw4's REJECT), not left unanswered.
         try:
@@ -187,9 +185,22 @@ def test_inbound_ipv6_is_rejected(online: Online) -> None:
             online.network["inet"].probe("connect", ipv6, "--port", str(PORT))
             == refused
         )
-    finally:
-        server.terminate()
-        server.wait()
+
+
+@spec(CAPABILITY, "No ruleset, no way in", "The firewall's rules fail to load")
+def test_a_ruleset_that_fails_to_load_opens_nothing(online: Online) -> None:
+    router, inet = online.router, online.network["inet"]
+    _, ipv6 = online.addresses()
+    accepted = {"connection": "accepted"}
+    with ruleset_refused(router), online.client().serving():
+        # The router's web server listens on every address.
+        web = ("--port", str(HTTP_PORT))
+        assert online.client().probe("connect", ROUTER_ADDRESS, *web) == accepted
+        assert inet.probe("connect", online.wan_address, *web) != accepted
+        assert inet.probe("connect", ipv6, "--port", str(PORT)) != accepted
+        assert online.client().try_probe("tcp", DIRECT_TARGET[0]) is None
+    online.wait_datapath()
+    assert online.client().probe("tcp", DIRECT_TARGET[0])["address"]
 
 
 def _offloaded(router: Router) -> list[str]:

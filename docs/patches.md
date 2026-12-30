@@ -508,7 +508,7 @@ Verification log: `tests/firmware/test_base_system.py` (`A service started again
 
 ### fstools: libblkid-tiny: format UUID bytes without misaligned u16 loads
 
-Patch: `patches/openwrt/0042-fstools-format-a-UUID-without-assuming-its-alignment.patch` (adds `package/system/fstools/patches/100-libblkid-tiny-format-a-UUID-without-assuming-its-alignment.patch`), for git.openwrt.org/project/fstools, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0043-fstools-format-a-UUID-without-assuming-its-alignment.patch` (adds `package/system/fstools/patches/100-libblkid-tiny-format-a-UUID-without-assuming-its-alignment.patch`), for git.openwrt.org/project/fstools, carried by openwrt/openwrt until upstreamed.
 
 Problem: `blkid_probe_set_uuid_as()` casts `unsigned char *uuid` to `unsigned short *` and reads 16-bit words. Filesystem superblocks place UUIDs at arbitrary byte offsets (btrfs's device item UUID sits at odd offset `0x10b`), causing misaligned loads and undefined behavior.
 
@@ -520,7 +520,7 @@ Verification log: `block info` probes btrfs volumes with zero UBSan traps across
 
 ### fstools: blockd: emit mount.remove after unmounting with the device's mount point
 
-Patch: `patches/openwrt/0043-fstools-send-mount.remove-once-the-device-is-unmount.patch` (adds `package/system/fstools/patches/101-blockd-send-mount.remove-once-the-device-is-unmounted.patch`), for git.openwrt.org/project/fstools, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0044-fstools-send-mount.remove-once-the-device-is-unmount.patch` (adds `package/system/fstools/patches/101-blockd-send-mount.remove-once-the-device-is-unmounted.patch`), for git.openwrt.org/project/fstools, carried by openwrt/openwrt until upstreamed.
 
 Problem: On hotplug device removal, `block` notifies `blockd` to drop the device before unmounting it, and `blockd_umount` emits `mount.remove` prior to unmount using a stale static `oldtarget` buffer when the device was already forgotten. Consequently `mount.remove` either carries the wrong mount point (missing `procd` unmount triggers) or fires while the filesystem is still mounted in `/proc/mounts`.
 
@@ -532,7 +532,7 @@ Verification log: Hot-unplugging or unmounting the data disk fires `mount.remove
 
 ### fstools: libfstools: fall back to ramoverlay when mounting rootfs_data fails
 
-Patch: `patches/openwrt/0044-fstools-use-the-RAM-overlay-when-the-mount-fails.patch` (adds `package/system/fstools/patches/102-libfstools-use-the-RAM-overlay-when-the-mount-fails.patch`), for git.openwrt.org/project/fstools, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0045-fstools-use-the-RAM-overlay-when-the-mount-fails.patch` (adds `package/system/fstools/patches/102-libfstools-use-the-RAM-overlay-when-the-mount-fails.patch`), for git.openwrt.org/project/fstools, carried by openwrt/openwrt until upstreamed.
 
 Problem: `mount_overlay()` in `libfstools/overlay.c` falls back to `ramoverlay()` when pivoting into a mounted overlay fails, but returns an error directly when `overlay_mount_fs()` itself fails. A corrupted overlay partition leaves `/` mounted read-only on the base image, causing `uci-defaults` and network initialization to fail and leaving the router unreachable.
 
@@ -544,7 +544,7 @@ Verification log: Booting with an unmountable overlay partition falls back to `r
 
 ### ubox: start and stop file logging strictly with its mount point
 
-Patch: `patches/openwrt/0045-ubox-log-to-a-file-only-while-its-mount-point-is-mou.patch`, for openwrt/openwrt.
+Patch: `patches/openwrt/0046-ubox-log-to-a-file-only-while-its-mount-point-is-mou.patch`, for openwrt/openwrt.
 
 Problem: `log.init` checks whether `log_file`'s mount point is mounted only when `_BOOT=1` (and accepts any outer mounted prefix for nested fstab mounts), so a later start or reload while the disk is absent creates directories on the root filesystem underneath the mount point. Furthermore, unmounting the disk leaves `logread -f -F` holding an open descriptor on the detached filesystem, and remounting sees the stale `logfile` instance still running.
 
@@ -556,7 +556,7 @@ Verification log: `tests/storage/data_disk/test_disk.py` verifies that restartin
 
 ### ubox: enable procd respawn on file and remote logread instances
 
-Patch: `patches/openwrt/0046-ubox-respawn-the-log-s-readers.patch`, for openwrt/openwrt.
+Patch: `patches/openwrt/0047-ubox-respawn-the-log-s-readers.patch`, for openwrt/openwrt.
 
 Problem: `log.init` enables `procd_set_param respawn` on `logd` but omits it on the `logread` instances forwarding logs to a file or remote syslog server. If a `logread` follower exits or crashes, persistent or remote logging stops silently until manual intervention or reboot.
 
@@ -568,7 +568,7 @@ Verification log: Killing the `logfile` `logread` process results in `procd` res
 
 ### ubus: libubus: retry EINTR while reading ubusd's initial hello message
 
-Patch: `patches/openwrt/0047-ubus-read-the-hello-through-a-signal.patch` (adds `package/system/ubus/patches/100-libubus-read-the-hello-through-a-signal.patch`), for git.openwrt.org/project/ubus, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0048-ubus-read-the-hello-through-a-signal.patch` (adds `package/system/ubus/patches/100-libubus-read-the-hello-through-a-signal.patch`), for git.openwrt.org/project/ubus, carried by openwrt/openwrt until upstreamed.
 
 Problem: `ubus_reconnect()` in `libubus-io.c` reads `ubusd`'s greeting header and payload with blocking `read()` calls before switching the socket to non-blocking mode. If a signal (such as `SIGHUP` from a reload) interrupts either `read()`, `ubus_reconnect()` returns `UBUS_STATUS_CONNECTION_FAILED`, causing callers like `ujail` and `dnsmasq` to exit at startup.
 
@@ -578,9 +578,21 @@ What the patch does: `libubus-io.c` introduces `read_hello()`, retrying `read()`
 
 Verification log: `tests/firmware/test_base_system.py` (`A jail signalled while it waits for the bus`) pauses `ubusd` with `SIGSTOP`, sends `SIGHUP` during `ubus` connection setup, resumes `ubusd` and verifies 100% connection survival on both boards.
 
+### uci: keep the old configuration file when a commit cannot be written
+
+Patch: `patches/openwrt/0049-uci-keep-the-old-configuration-when-a-write-fails.patch` (adds `package/system/uci/patches/100-file-keep-the-old-configuration-when-a-write-fails.patch`), for git.openwrt.org/project/uci, carried by openwrt/openwrt until upstreamed.
+
+Problem: `uci_file_commit()` writes the package to a temporary file, never checks `ferror()`, `fflush()` or `fsync()`, and renames the file over the old one. With one or two free blocks left on the overlay, the truncated file replaces a sound one and `uci commit` returns `0`.
+
+Why it matters here: `/etc/config` lives on the F2FS overlay (`firmware/base-system`); a truncated `network` or `firewall` no longer parses, so the next boot comes up without a network or without its rules.
+
+What the patch does: `file.c` renames the temporary file only once `fflush()`, `ferror()` and `fsync()` confirm that all of it was written; otherwise it unlinks the file and returns `UCI_ERR_IO`.
+
+Verification log: On a full `tmpfs`, the unpatched library truncates the file with one free block left and returns `0`; the patched library keeps the old file and returns `1` (`I/O error`) with one or no free block, and commits normally with room. `tests/firmware/test_rootfs.py` repeats it on a full overlay.
+
 ### binutils: forward all -fsanitize* options through bundled ltmain.sh
 
-Patch: `patches/openwrt/0048-binutils-pass-every-sanitizer-option-through-its-lib.patch` (adds `package/devel/binutils/patches/100-ltmain-pass-every-sanitizer-option-through-to-the-link.patch`), for GNU binutils, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0050-binutils-pass-every-sanitizer-option-through-its-lib.patch` (adds `package/devel/binutils/patches/100-ltmain-pass-every-sanitizer-option-through-to-the-link.patch`), for GNU binutils, carried by openwrt/openwrt until upstreamed.
 
 Problem: `binutils` cannot run `autoreconf` (using `PKG_FIXUP:=patch-libtool` instead), and its bundled `ltmain.sh` passes `-fsanitize=*` while stripping `-fsanitize-trap=*`, causing `libsframe` to fail linking in `ubsan` builds for lack of `libubsan`.
 
@@ -592,7 +604,7 @@ Verification log: All six `binutils` libraries compile and link in the `ubsan` p
 
 ### libubox: blobmsg_json: read 64-bit integers via blobmsg_get_u64
 
-Patch: `patches/openwrt/0049-libubox-blobmsg_json-do-not-assume-aligned-64-bit-in.patch` (adds `package/libs/libubox/patches/100-blobmsg_json-read-64-bit-integers-without-assuming-alignment.patch`), for git.openwrt.org/project/libubox, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0051-libubox-blobmsg_json-do-not-assume-aligned-64-bit-in.patch` (adds `package/libs/libubox/patches/100-blobmsg_json-read-64-bit-integers-without-assuming-alignment.patch`), for git.openwrt.org/project/libubox, carried by openwrt/openwrt until upstreamed.
 
 Problem: Blob attributes are 4-byte aligned, so `BLOBMSG_TYPE_INT64` payloads frequently sit on 4-byte rather than 8-byte boundaries, yet `blobmsg_format_element()` dereferences `*(uint64_t *)data` directly—undefined behavior that traps under UBSan.
 
@@ -604,7 +616,7 @@ Verification log: `ubus call` formats 64-bit attributes with zero UBSan alignmen
 
 ### ncurses: tinfo: assemble 32-bit terminfo numbers using unsigned shifts
 
-Patch: `patches/openwrt/0050-ncurses-read-32-bit-numbers-without-a-signed-shift-o.patch` (adds `package/libs/ncurses/patches/100-tinfo-read-32-bit-numbers-without-a-signed-shift-overflow.patch`), for ncurses, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0052-ncurses-read-32-bit-numbers-without-a-signed-shift-o.patch` (adds `package/libs/ncurses/patches/100-tinfo-read-32-bit-numbers-without-a-signed-shift-overflow.patch`), for ncurses, carried by openwrt/openwrt until upstreamed.
 
 Problem: `convert_32bits()` in `ncurses/tinfo/read_entry.c` evaluates `ch << (8 * j)` where `unsigned char ch` promotes to signed `int`. When `j == 3` and `ch >= 0x80` (true for absent `-1` / cancelled `-2` capabilities and extended entries such as `xterm-256color`), shifting into the sign bit causes signed overflow undefined behavior.
 
@@ -616,7 +628,7 @@ Verification log: Interactive shells and curses utilities load `xterm-256color` 
 
 ### uclient: set expected peer CN before starting the TLS handshake
 
-Patch: `patches/openwrt/0051-uclient-name-the-peer-before-the-TLS-handshake.patch` (adds `package/libs/uclient/patches/100-uclient-http-name-the-peer-before-the-handshake.patch`), for git.openwrt.org/project/uclient, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0053-uclient-name-the-peer-before-the-TLS-handshake.patch` (adds `package/libs/uclient/patches/100-uclient-http-name-the-peer-before-the-handshake.patch`), for git.openwrt.org/project/uclient, carried by openwrt/openwrt until upstreamed.
 
 Problem: `uclient_setup_https()` calls `ssl_ops->init_fd()` before `ssl_ops->set_peer_cn()`. Because `init_fd()` immediately drives the first handshake step, a fast local or cached server whose TLS flight is already readable completes certificate verification before `peer_cn` is set, leaving `valid_cn == false` on `libustream-openssl` and failing the HTTPS request (`Failed to send request`).
 
@@ -628,7 +640,7 @@ Verification log: HTTPS fetches over `uclient` succeed reliably even when the TL
 
 ### uclient: ucode: succeed when uclient_http_redirect initiates a redirect
 
-Patch: `patches/openwrt/0052-uclient-ucode-succeed-when-uclient_http_redirect-red.patch` (adds `package/libs/uclient/patches/101-ucode-succeed-when-uclient_http_redirect-redirects.patch`), for git.openwrt.org/project/uclient, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0054-uclient-ucode-succeed-when-uclient_http_redirect-red.patch` (adds `package/libs/uclient/patches/101-ucode-succeed-when-uclient_http_redirect-redirects.patch`), for git.openwrt.org/project/uclient, carried by openwrt/openwrt until upstreamed.
 
 Problem: `uclient_http_redirect()` returns `true` (`1`) when it initiates a redirect, `false` (`0`) when the response does not redirect, and `-1` on error, whereas `uc_uclient_redirect()` in `ucode.c` returns `NULL` whenever `uclient_http_redirect(cl)` is non-zero—returning `null` to ucode callers even after sending the redirected request and returning `true` only when no redirect took place.
 
@@ -640,7 +652,7 @@ Verification log: `orbyt-sync` follows `HTTP 302` asset redirects over `uclient`
 
 ### ustream-ssl: openssl: treat TCP EOF without close_notify as end-of-stream
 
-Patch: `patches/openwrt/0053-ustream-ssl-an-EOF-without-close_notify-ends-the-str.patch` (adds `package/libs/ustream-ssl/patches/100-ustream-openssl-an-EOF-without-close_notify-ends-the-stream.patch`), for git.openwrt.org/project/ustream-ssl, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0055-ustream-ssl-an-EOF-without-close_notify-ends-the-str.patch` (adds `package/libs/ustream-ssl/patches/100-ustream-openssl-an-EOF-without-close_notify-ends-the-stream.patch`), for git.openwrt.org/project/ustream-ssl, carried by openwrt/openwrt until upstreamed.
 
 Problem: OpenSSL 3.0 treats a peer TCP `FIN` without a preceding TLS `close_notify` alert as a fatal protocol error in `SSL_read()`, unlike OpenSSL 1.1 and `ustream-ssl`'s mbedTLS backend. Servers that close the connection immediately after transmitting a complete HTTP response body cause `uclient` to report a connection error instead of completion.
 
@@ -652,7 +664,7 @@ Verification log: `uclient` completes full `Content-Length` and chunked HTTPS tr
 
 ### busybox: printf: guard null pointer before width/precision subtraction
 
-Patch: `patches/openwrt/0054-busybox-printf-do-not-subtract-from-a-null-pointer.patch` (adds `package/utils/busybox/patches/800-printf-do-not-subtract-from-a-null-pointer.patch`), for busybox, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0056-busybox-printf-do-not-subtract-from-a-null-pointer.patch` (adds `package/utils/busybox/patches/800-printf-do-not-subtract-from-a-null-pointer.patch`), for busybox, carried by openwrt/openwrt until upstreamed.
 
 Problem: `print_direc()` in `coreutils/printf.c` distinguishes a `*` width specifier from `.*` precision by evaluating `if (have_width - 1 == have_prec)` when `have_width = strchr(format, '*')` is `NULL`, performing pointer subtraction on `NULL` (undefined behavior).
 
@@ -664,7 +676,7 @@ Verification log: BusyBox `printf` executes with zero UBSan traps across boot an
 
 ### ucode: ubus: read blobmsg scalars via alignment-safe libubox accessors
 
-Patch: `patches/openwrt/0055-ucode-ubus-read-blob-values-without-assuming-alignme.patch` (adds `package/utils/ucode/patches/120-ubus-read-blob-values-without-assuming-their-alignment.patch`), for github.com/ucode-lang/ucode, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0057-ucode-ubus-read-blob-values-without-assuming-alignme.patch` (adds `package/utils/ucode/patches/120-ubus-read-blob-values-without-assuming-their-alignment.patch`), for github.com/ucode-lang/ucode, carried by openwrt/openwrt until upstreamed.
 
 Problem: `blob_to_ucv()` in `ucode`'s `lib/ubus.c` dereferences `*(uint64_t *)data` directly for `BLOBMSG_TYPE_INT64` and `BLOBMSG_TYPE_DOUBLE` attributes, even though blobmsg payloads are only 4-byte aligned—triggering misaligned-access undefined behavior.
 
@@ -676,7 +688,7 @@ Verification log: `uhttpd` ucode endpoints and `orbyt-metrics` decode 64-bit `ub
 
 ### ucode: program: skip fwrite on empty bytecode vectors with null data
 
-Patch: `patches/openwrt/0056-ucode-write-an-empty-vector-without-a-null-pointer.patch` (adds `package/utils/ucode/patches/130-program-write-an-empty-vector-without-a-null-pointer.patch`), for github.com/ucode-lang/ucode, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0058-ucode-write-an-empty-vector-without-a-null-pointer.patch` (adds `package/utils/ucode/patches/130-program-write-an-empty-vector-without-a-null-pointer.patch`), for github.com/ucode-lang/ucode, carried by openwrt/openwrt until upstreamed.
 
 Problem: `_write_vector()` in `program.c` calls `fwrite(data, itemsize, count, file)` unconditionally even when `count == 0` and `data == NULL` (as occurs for empty line-info vectors when `ucode -c` re-emits stripped precompiled templates). Passing `NULL` to `fwrite` violates its `nonnull` C contract and traps under GCC 15 UBSan.
 
@@ -688,7 +700,7 @@ Verification log: `ucode -c` compiles and rewrites stripped bytecode templates w
 
 ### firewall4: delete only table inet fw4 on service stop
 
-Patch: `patches/openwrt/0057-firewall4-a-stop-leaves-other-programs-tables.patch` (adds `package/network/config/firewall4/patches/100-init-stop-with-fw4-s-own-table-alone.patch`), for git.openwrt.org/project/firewall4, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0061-firewall4-a-stop-leaves-other-programs-tables.patch` (adds `package/network/config/firewall4/patches/100-init-stop-with-fw4-s-own-table-alone.patch`), for git.openwrt.org/project/firewall4, carried by openwrt/openwrt until upstreamed.
 
 Problem: `/etc/init.d/firewall`'s `stop_service()` runs `fw4 flush`, which executes `nft flush ruleset` and destroys every nftables table in the kernel, whereas `start_service()` runs `fw4 start` and recreates `table inet fw4` alone—wiping tables owned by `einat`, `sing-box` and `netavark`.
 
@@ -700,7 +712,7 @@ Verification log: Running `/etc/init.d/firewall stop` followed by `start` remove
 
 ### netifd: use container_of_safe on nullable vlist callback pointers
 
-Patch: `patches/openwrt/0058-netifd-take-container_of_safe-of-nodes-that-may-be-n.patch` (adds `package/network/config/netifd/patches/100-netifd-take-container_of_safe-of-nodes-that-may-be-null.patch`), for git.openwrt.org/project/netifd, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0062-netifd-take-container_of_safe-of-nodes-that-may-be-n.patch` (adds `package/network/config/netifd/patches/100-netifd-take-container_of_safe-of-nodes-that-may-be-null.patch`), for git.openwrt.org/project/netifd, carried by openwrt/openwrt until upstreamed.
 
 Problem: In `netifd`, `vlist` update callbacks receive `node_old == NULL` on insertion and `node_new == NULL` on deletion (and `interface_update_prefix` can receive `tree == NULL`), yet four callbacks evaluate `container_of()` before checking for `NULL`—performing null-pointer arithmetic that traps under UBSan.
 
@@ -712,7 +724,7 @@ Verification log: `netifd` brings up WAN, LAN and IPv6 prefix delegation with ze
 
 ### qosify: push configuration via ubus.object.add trigger instead of service_running
 
-Patch: `patches/openwrt/0059-qosify-configure-the-daemon-whenever-it-comes-up.patch`, for openwrt/openwrt.
+Patch: `patches/openwrt/0063-qosify-configure-the-daemon-whenever-it-comes-up.patch`, for openwrt/openwrt.
 
 Problem: `qosify.init` defines `service_running()`, waiting up to 10 seconds for the `qosify` ubus object and running `reload_service`. While `procd` invokes `running` after start and respawn, every status query (`/etc/init.d/qosify running` and `rpcd`'s `rc list` on LuCI's Startup page) also executes `service_running()`, resetting and re-pushing the entire QoS configuration on read-only status checks.
 
@@ -724,7 +736,7 @@ Verification log: `tests/network/test_qos.py` verifies shaping after boot and af
 
 ### qosify: reinitialize shaping when an interface's netdev ifindex changes
 
-Patch: `patches/openwrt/0060-qosify-start-an-interface-anew-on-a-replaced-device.patch` (adds `package/network/config/qosify/patches/100-interface-start-an-interface-anew-on-a-replaced-device.patch`), for git.openwrt.org/project/qosify, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0064-qosify-start-an-interface-anew-on-a-replaced-device.patch` (adds `package/network/config/qosify/patches/100-interface-start-an-interface-anew-on-a-replaced-device.patch`), for git.openwrt.org/project/qosify, carried by openwrt/openwrt until upstreamed.
 
 Problem: When a point-to-point netdev such as `pppoe-wan` tears down and reconnects under the same name before `qosify` processes serialized hotplug notifications, `qosify` sees `iface->active` with matching `ifname` and skips setup, leaving the new kernel netdev without CAKE qdiscs or BPF classifiers.
 
@@ -736,7 +748,7 @@ Verification log: Repeated PPPoE redials under heavy CPU load consistently reatt
 
 ### qosify: dns: align packet receive buffer with NET_IP_ALIGN
 
-Patch: `patches/openwrt/0061-qosify-dns-receive-packets-with-the-IP-header-aligne.patch` (adds `package/network/config/qosify/patches/101-dns-receive-packets-with-the-IP-header-aligned.patch`), for git.openwrt.org/project/qosify, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0065-qosify-dns-receive-packets-with-the-IP-header-aligne.patch` (adds `package/network/config/qosify/patches/101-dns-receive-packets-with-the-IP-header-aligned.patch`), for git.openwrt.org/project/qosify, carried by openwrt/openwrt until upstreamed.
 
 Problem: `qosify_dns_socket_cb()` receives Ethernet frames at offset `0` of `uint8_t buf[8192]`, placing the IPv4/IPv6 header at offset 14 (2 bytes off 4-byte alignment) and casting it to `struct ip *` or `struct ip6_hdr *`—a misaligned access that traps under UBSan.
 
@@ -748,7 +760,7 @@ Verification log: DNS reply inspection in `qosify` executes with zero UBSan trap
 
 ### qosify: attach classifiers via tcx links and learn DNS per device
 
-Patch: `patches/openwrt/0062-qosify-attach-as-tcx-links-learn-DNS-names-on-each-d.patch` (adds `102-dns-learn-from-a-packet-socket-on-each-device.patch` and `103-interface-attach-the-classifiers-as-tcx-links.patch`), for git.openwrt.org/project/qosify, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0066-qosify-attach-as-tcx-links-learn-DNS-names-on-each-d.patch` (adds `102-dns-learn-from-a-packet-socket-on-each-device.patch` and `103-interface-attach-the-classifiers-as-tcx-links.patch`), for git.openwrt.org/project/qosify, carried by openwrt/openwrt until upstreamed.
 
 Problem: `qosify` attaches BPF classifiers as legacy `cls_bpf` filters under `clsact`, mirrors DNS replies through flower filters to `ifb-dns` (parsing all frames as Ethernet, which fails on L3 `pppoe-wan` devices without link headers), and leaves qdiscs/filters behind if killed. Attaching ingress redirection inside `tcx` would also short-circuit subsequent `tcx` links such as `honk`'s WAN ingress program.
 
@@ -763,7 +775,7 @@ Verification log: `tests/network/test_tc_hook_order.py` and `tests/network/test_
 
 ### qosify: report each active interface's actual ifb name in status
 
-Patch: `patches/openwrt/0063-qosify-show-each-interface-s-ifb-as-the-daemon-repor.patch` (adds `package/network/config/qosify/patches/104-interface-report-each-interface-s-ifb-in-its-status.patch`), for git.openwrt.org/project/qosify, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0067-qosify-show-each-interface-s-ifb-as-the-daemon-repor.patch` (adds `package/network/config/qosify/patches/104-interface-report-each-interface-s-ifb-in-its-status.patch`), for git.openwrt.org/project/qosify, carried by openwrt/openwrt until upstreamed.
 
 Problem: `qosify-status` guesses an interface's ingress device as `printf %.16s "ifb-$ifname"`, whereas `qosify` constructs `ifb` names from the first two and last nine characters when `ifname` is 12–15 characters long, causing `qosify-status` to query a non-existent device.
 
@@ -775,7 +787,7 @@ Verification log: `qosify-status` displays ingress CAKE statistics accurately fo
 
 ### odhcp6c: avoid zero-length VLA when sending Solicit without IA_NA addresses
 
-Patch: `patches/openwrt/0064-odhcp6c-no-variable-length-array-of-zero-IA_NA-addre.patch` (adds `package/network/ipv6/odhcp6c/patches/101-dhcpv6-no-variable-length-array-of-zero-IA_NA-addresses.patch`), for git.openwrt.org/project/odhcp6c, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0068-odhcp6c-no-variable-length-array-of-zero-IA_NA-addre.patch` (adds `package/network/ipv6/odhcp6c/patches/101-dhcpv6-no-variable-length-array-of-zero-IA_NA-addresses.patch`), for git.openwrt.org/project/odhcp6c, carried by openwrt/openwrt until upstreamed.
 
 Problem: `dhcpv6_send()` declares `struct dhcpv6_ia_addr ia_na_array[ia_na_entry_cnt]` when `ia_na_entry_cnt == 0` (such as on initial `Solicit` or prefix-only requests). Declaring a zero-length VLA in C is undefined behavior that traps under UBSan.
 
@@ -787,7 +799,7 @@ Verification log: `odhcp6c` completes DHCPv6 solicitation and prefix delegation 
 
 ### dnsmasq: fail over immediately on ICMP ECONNREFUSED from dead upstream servers
 
-Patch: `patches/openwrt/0065-dnsmasq-go-on-at-once-when-nothing-listens-at-a-serv.patch` (adds `package/network/services/dnsmasq/patches/250-Go-on-at-once-when-nothing-listens-at-a-server.patch`), for dnsmasq, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0069-dnsmasq-go-on-at-once-when-nothing-listens-at-a-serv.patch` (adds `package/network/services/dnsmasq/patches/250-Go-on-at-once-when-nothing-listens-at-a-server.patch`), for dnsmasq, carried by openwrt/openwrt until upstreamed.
 
 Problem: When an upstream DNS server's port is closed, the kernel delivers `ECONNREFUSED` on `dnsmasq`'s connected UDP socket, which `reply_query()` ignores—stalling the client until its multi-second retry timeout before `--strict-order` advances to the next server. In `--strict-order` mode, `forward_query()` also silently drops `REFUSED`/`SERVFAIL` from the final server instead of returning it to the client.
 
@@ -799,7 +811,7 @@ Verification log: `tests/network/test_dns.py` verifies sub-second fallback to WA
 
 ### dnsmasq: never block in recvfrom() on an upstream server's socket
 
-Patch: `patches/openwrt/0066-dnsmasq-never-block-in-recvfrom-on-a-server-s-socket.patch` (adds `package/network/services/dnsmasq/patches/260-Never-block-in-recvfrom-on-a-server-s-socket.patch`), for dnsmasq, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0070-dnsmasq-never-block-in-recvfrom-on-a-server-s-socket.patch` (adds `package/network/services/dnsmasq/patches/260-Never-block-in-recvfrom-on-a-server-s-socket.patch`), for dnsmasq, carried by openwrt/openwrt until upstreamed.
 
 Problem: `random_sock()` in `src/forward.c` leaves the connected UDP sockets to upstream servers blocking. When `poll()` reports `POLLERR` for a pending `ECONNREFUSED`, a netlink route event handled earlier in the same main-loop turn calls `resend_query()`, whose `send()` consumes that error; `reply_query()` then blocks in `recvfrom()` forever, stopping DNS and DHCP while `procd` still reports the service as running.
 
@@ -811,7 +823,7 @@ Verification log: With port 5353 closed, stopping `dnsmasq` with `SIGSTOP`, queu
 
 ### dnsmasq: keep the spare address list intact across ENOBUFS retries
 
-Patch: `patches/openwrt/0067-dnsmasq-no-endless-loop-when-netlink-loses-a-message.patch` (adds `package/network/services/dnsmasq/patches/270-Keep-the-spare-addresses-when-netlink-loses-a-message.patch`), for dnsmasq, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0071-dnsmasq-no-endless-loop-when-netlink-loses-a-message.patch` (adds `package/network/services/dnsmasq/patches/270-Keep-the-spare-addresses-when-netlink-loses-a-message.patch`), for dnsmasq, carried by openwrt/openwrt until upstreamed.
 
 Problem: `enumerate_interfaces()` in `src/network.c` restarts when `iface_enumerate()` reports a lost netlink message (`ENOBUFS`), but reuses the head of the spare `addrlist` entries from before its callbacks took entries from it. Entries in use are then also spare, `daemon->interface_addrs` becomes circular, and the next walk along it never ends: `dnsmasq` occupies a CPU core and answers neither DNS nor DHCP.
 
@@ -823,7 +835,7 @@ Verification log: In a network namespace where 950 addresses and routes change p
 
 ### dropbear: set keep_descendants so restarts preserve active SSH sessions
 
-Patch: `patches/openwrt/0068-dropbear-keep-the-sessions-when-the-server-restarts.patch`, for openwrt/openwrt.
+Patch: `patches/openwrt/0072-dropbear-keep-the-sessions-when-the-server-restarts.patch`, for openwrt/openwrt.
 
 Problem: Because `dropbear` forks per-session child processes inside its `procd` instance cgroup, `procd`'s cgroup cleanup on instance exit kills every active SSH session whenever `dropbear` restarts on a UCI change.
 
@@ -835,7 +847,7 @@ Verification log: Reloading or restarting `/etc/init.d/dropbear` over an active 
 
 ### ppp: pppoe: validate serviceName length before 16-bit truncation
 
-Patch: `patches/openwrt/0069-ppp-pppoe-check-a-service-name-s-length-before-trunc.patch` (adds `package/network/services/ppp/patches/209-pppoe-check-a-service-name-s-length-before-truncating-it.patch`), for ppp-project/ppp, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0073-ppp-pppoe-check-a-service-name-s-length-before-trunc.patch` (adds `package/network/services/ppp/patches/209-pppoe-check-a-service-name-s-length-before-truncating-it.patch`), for ppp-project/ppp, carried by openwrt/openwrt until upstreamed.
 
 Problem: `sendPADI` and `sendPADR` in `pppd/plugins/pppoe/discovery.c` cast `strlen(conn->serviceName)` to 16-bit `UINT16_t` before invoking `CHECK_ROOM`, and `sendPADI` then calls `memcpy` with the full `strlen()`. A `serviceName` >= 65532 bytes wraps `UINT16_t`, bypasses `CHECK_ROOM` and overflows the 1528-byte stack packet buffer.
 
@@ -847,7 +859,7 @@ Verification log: `pppd` with `pppoe.so` compiles cleanly at `-O3` without `-War
 
 ### ppp: pppd: compute get_host_seed in unsigned arithmetic
 
-Patch: `patches/openwrt/0070-ppp-pppd-hash-the-host-name-without-signed-overflow.patch` (adds `package/network/services/ppp/patches/210-pppd-hash-the-host-name-without-signed-overflow.patch`), for ppp-project/ppp, carried by openwrt/openwrt until upstreamed.
+Patch: `patches/openwrt/0074-ppp-pppd-hash-the-host-name-without-signed-overflow.patch` (adds `package/network/services/ppp/patches/210-pppd-hash-the-host-name-without-signed-overflow.patch`), for ppp-project/ppp, carried by openwrt/openwrt until upstreamed.
 
 Problem: `get_host_seed()` in `pppd/sys-linux.c` hashes `hostname` using signed `int h` (`h = h * 37 + *p` starting from `407`), overflowing signed 32-bit `int` for any hostname of 7 or more characters (such as `OpenWrt`) and trapping in `magic_init()` under UBSan.
 
@@ -859,7 +871,7 @@ Verification log: `pppd` starts and establishes PPPoE WAN sessions with zero UBS
 
 ### uhttpd: reload on acme.issue events as well as acme.renew
 
-Patch: `patches/openwrt/0071-uhttpd-reload-when-a-certificate-is-issued.patch`, for openwrt/openwrt.
+Patch: `patches/openwrt/0075-uhttpd-reload-when-a-certificate-is-issued.patch`, for openwrt/openwrt.
 
 Problem: `uhttpd.init` registers a raw trigger for `acme.renew` but not `acme.issue`. When `uhttpd` is configured to use an ACME certificate path before initial issuance completes, the first `acme.issue` event leaves `uhttpd` serving its old or self-signed certificate until manual reload or renewal months later.
 
@@ -871,7 +883,7 @@ Verification log: `tests/services/test_certificates.py` verifies that `uhttpd` a
 
 ### uhttpd: do not overwrite certificates installed while generating self-signed keys
 
-Patch: `patches/openwrt/0072-uhttpd-keep-a-certificate-that-came-while-it-made-it.patch`, for openwrt/openwrt.
+Patch: `patches/openwrt/0076-uhttpd-keep-a-certificate-that-came-while-it-made-it.patch`, for openwrt/openwrt.
 
 Problem: When `UHTTPD_CERT` or `UHTTPD_KEY` is missing at start, `generate_keys()` generates `${UHTTPD_KEY}.new` and `${UHTTPD_CERT}.new` and unconditionally `mv`s them over `$UHTTPD_KEY` and `$UHTTPD_CERT`—overwriting symlinks that an ACME client placed at those paths while key generation was running.
 
@@ -1628,18 +1640,6 @@ Why it matters here: `orbyt-proxy` emits explicit operator-defined nodes ahead o
 What the patch does: `parse_node_entry()` in `honk-config`'s `src/parser/entries.rs` drops any `.dae` `node {}` entry whose derived `node.id` matches an earlier entry in `nodes`, emitting `warning[duplicate-node-entry]` and keeping the first entry (while still running `on_entry` beforehand for source-span checks and preserving duplicate-ID rejection elsewhere).
 
 Verification log: `startup_load_keeps_the_first_of_entries_that_dial_alike` and `tests/network/proxy_engine/test_model.py` confirm `.dae` configurations with duplicate dial endpoints load cleanly, retain the first entry, and emit `duplicate-node-entry`.
-
-### honk: fix(ebpf): leave LAN TCP connections to the host's own addresses to the kernel
-
-Patch: `feed/net/honk/patches/012-fix-ebpf-leave-a-TCP-connection-to-the-host-to-the-host.patch`, for daeuniverse/honk.
-
-Problem: LAN ingress redirects a new TCP connection to any address of the host, its WAN address included, to the control plane unless a rule by address sends it `direct(must)`. A rule by name then matches a name the client chose, and `direct` opens the connection anew from the host: the service sees the host's own address, and the firewall's input rules for the client's interface never run.
-
-Why it matters here: Containers and VPN peers must not reach the router's SSH and LuCI (`services/containers`, `services/vpn`), whatever the order of the user's rules; the WAN address changes with every PPPoE dial, so no rule in the configuration can name it.
-
-What the patch does: `do_tproxy_lan_ingress()` in `honk-ebpf`'s `src/ingress.rs` looks up the route of a pure SYN to a port other than 53, and passes it to the kernel when the destination is host-local, as it already does for UDP that matches a wildcard socket. The reference and design documents say so in all three languages.
-
-Verification log: On Linux 7.4 in QEMU, a container that asks the WAN address for a name a `direct` rule allows gets the router's web server before the patch, which sees the router's address, and is refused by the firewall after it; `tests/services/containers/test_proxy.py` repeats it on both boards with both backends.
 
 ### sing-box: dns: return SERVFAIL to clients when an upstream DNS exchange fails
 

@@ -143,8 +143,9 @@ function run_checks(timeout, environment, running) {
 		overlay: kept_on_disk(),
 		ready: connection?.call('system', 'board') != null,
 		lan: lan?.up && address != null,
+		// fw4's fallback for a ruleset that fails to load has no output chain.
 		firewall: !enabled('firewall') ||
-			system('nft list chain inet fw4 input >/dev/null 2>&1') == 0
+			system('nft list chain inet fw4 output >/dev/null 2>&1') == 0
 	};
 
 	connection?.disconnect();
