@@ -10,13 +10,44 @@ from typing import TYPE_CHECKING
 import pytest
 
 from orbyt_tests.model import process
-from orbyt_tests.model.fake_router import BROKEN, PODS, FakeRouter
+from orbyt_tests.model.fake_router import BROKEN, CONTAINERS, PODS, FakeRouter
 from orbyt_tests.model.poll import until
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 PROGRAM = "orbyt-containers"
+IMAGES = CONTAINERS.parents[1] / "share" / PROGRAM / "images.awk"
+# A declaration that says `image:` where it is no container's too: in
+# comments, block scalars, lists in a container and other lists.
+DECLARATION = """\
+# image: no:0
+kind: Pod
+spec:
+  containers: # the app's
+    -
+      # its name first
+      name: a
+      image: one:1   # pinned
+    - command: |
+        image: no:1
+      image: 'two:2'
+      args:
+      - |
+        image: no:2
+      - image: no:3
+    -   image: "three:3"
+        env:
+          - image: no:4
+  volumes:
+  - image: no:5
+---
+spec:
+  initContainers:
+  - image: four:4
+    name: x
+"""
+DECLARED = ["one:1", "two:2", "three:3", "four:4"]
 
 
 @pytest.fixture
@@ -42,6 +73,12 @@ def _calls(router: FakeRouter, command: str) -> list[str]:
     calls = router.read("calls").splitlines()
     router.write("calls", "")
     return [call for call in calls if call.startswith(f"podman {command}")]
+
+
+def test_the_images_pulled_are_the_containers(tmp_path: Path) -> None:
+    declaration = tmp_path / "pod.yaml"
+    declaration.write_text(DECLARATION, encoding="utf-8")
+    assert process.run("awk", "-f", IMAGES, declaration).split() == DECLARED
 
 
 def test_a_changed_declaration_alone_is_played(router: FakeRouter) -> None:
