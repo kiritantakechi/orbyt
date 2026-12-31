@@ -20,7 +20,7 @@ Custom management pages are packaged as isolated LuCI applications sharing `luci
 | Services → Data disk | `luci-app-orbyt` | Mounted Btrfs UUID, capacity usage, subvolume snapshots, manual snapshot trigger, and USB disk initialization or adoption |
 | Services → Containers | `luci-app-orbyt` | Declared Podman Pods, container states and IPs, start/stop/restart, container logs, read-only YAML manifest viewer, and `apply` replay |
 | Network → Full-cone NAT | `luci-app-einat` | `einat` attachment state and WAN public IP, target WAN interface, and public port range |
-| VPN → Tailscale | `luci-app-tailscale` | Node login/connection state, advertised subnet routes, exit-node approval, peer table, interactive URL or auth-key login, logout, connect/disconnect, and node settings |
+| VPN → Tailscale | `luci-app-tailscale` | Node login/connection state, advertised subnet routes, exit-node approval, peer table (direct, peer-relay, or DERP path), interactive URL or auth-key login, logout, connect/disconnect, UDP Peer Relay, and local DERP/STUN server with Dual-Mode TLS and copyable Tailscale JSON / Headscale YAML snippets |
 
 Irreversible or disruptive operations—slot switching, firmware upgrades, disk formatting (requiring full device-path confirmation), backend switching, and logout—always prompt for confirmation first. After triggering a slot switch or firmware upgrade, the page monitors reboot progress and reloads automatically once the new session comes online (or surfaces error output if the reboot aborted). Full Simplified Chinese localization is included across every view and library module.
 
@@ -181,6 +181,12 @@ tailscale up --advertise-routes=10.0.0.0/24,10.0.10.0/24 --advertise-exit-node -
 
 Keep `--accept-dns=false` so `dnsmasq` remains authoritative on the router; configure `10.0.0.1` as a split-DNS nameserver for `internal` in your tailnet admin console so remote peers resolve `<host>.internal`.
 
+- **Tailscale UDP Peer Relay (`--relay-server-port`, `--relay-server-static-endpoints`)**: configured via `tailscale set` under **VPN → Tailscale → Settings → Peer relay** (and preserved automatically across LuCI logins, which reapply `tailscale set` after `tailscale up --reset`). Turns a router with a public IPv4/IPv6 WAN address or full-cone NAT into a direct UDP relay for tailnet peers behind symmetric NATs.
+- **Native DERP and STUN relay (`derper`, `/etc/config/derper`, `uci/derper.uci.tmpl`)**: ships **disabled by default** (`TCP 8443`, `STUN UDP 3478` when enabled under **VPN → Tailscale → DERP server** or `config-push`), bypassing the transparent proxy directly ([ops.md](ops.md)):
+  - **Client verification (`--verify-clients`, on by default):** queries the local `tailscaled` daemon over `/var/run/tailscale/tailscaled.sock` so only authorized peers of the router's tailnet may relay through `derper`; disabling it surfaces an explicit public-relay warning in LuCI.
+  - **Dual-Mode manual TLS (`-certmode=manual`, `-http-port=-1`):** `/usr/libexec/orbyt-derper-prepare` inspects `/etc/ssl/acme/` for an unexpired exact or `*.<parent>` wildcard certificate matching the effective hostname, staging it automatically and reloading `derper` on `acme.issue` and `acme.renew`. When no matching ACME certificate exists, it generates and persists a 397-day ECDSA P-384 self-signed certificate in `/etc/derper/selfsigned/` (defaulting to `<router-hostname>.derp.internal` when `hostname` is blank so `CertName: "sha256-raw:<digest>"` stays constant across dynamic WAN IP changes while live WAN IPv4/IPv6 addresses—with `"none"` for any absent family on single-stack WANs—populate the copyable Tailscale ACL `derpMap` JSON and Headscale `regions` YAML snippets).
+  - **Dynamic WAN firewall sets:** `/usr/libexec/orbyt-tailscale-firewall` atomically reconciles `@tailscale_relay_tcp` and `@tailscale_relay_udp` in `table inet fw4` via `nft -f -` without reloading `fw4` (and repopulates them across `fw4` reloads via `/usr/share/orbyt-derper/firewall.include` registered by `84-orbyt-derper`), opening ports on WAN only while the corresponding DERP, STUN, or Peer Relay service is active and rejecting ports that collide with router services or `einat`'s dynamic NAT range.
+
 ## Dynamic DNS
 
 `ddns-scripts` with the Cloudflare v4 API updates `A` (`wan4`) and `AAAA` (`wan6`) records whenever WAN connects or changes address, plus a 10-minute verification loop (**Services → Dynamic DNS**). Firmware images ship zero DDNS sections; `uci/ddns.uci.tmpl` ([ops.md](ops.md)) provides both templates disabled:
@@ -274,6 +280,7 @@ Network-facing daemons run under `procd` `ujail` capability bounding sets (`/etc
 | `honk` | `root` | `CAP_BPF`, `CAP_PERFMON`, `CAP_NET_ADMIN`, `CAP_NET_RAW`, `CAP_NET_BIND_SERVICE`, `CAP_SYS_ADMIN` |
 | `sing-box` | `sing-box` | `CAP_NET_ADMIN`, `CAP_NET_RAW`, `CAP_NET_BIND_SERVICE`, `CAP_SYS_PTRACE`, `CAP_DAC_READ_SEARCH` (`/proc` process-rule matching) |
 | `tailscaled` | `root` | `CAP_NET_ADMIN`, `CAP_NET_RAW`, `CAP_NET_BIND_SERVICE` |
+| `derper` | `derper` | `CAP_NET_BIND_SERVICE` |
 | `cloudflared` | `cloudflared` | none |
 | `orbyt-discovery` | `orbyt-discovery` | none |
 

@@ -128,6 +128,7 @@ tests = [
   "services/test_monitoring.py",
   "services/test_web_terminal.py",
   "services/traffic_accounting/test_counts.py",
+  "services/vpn/test_derp.py",
   "services/vpn/test_login.py",
   "services/vpn/test_tunnels.py",
 ]
