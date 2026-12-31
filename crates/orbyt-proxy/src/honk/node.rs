@@ -63,17 +63,17 @@ pub(super) fn dialable(link: &str) -> Result<String, Unsupported> {
         let network = vmess(&payload)?;
         return Ok(format!("vmess://{}", payload.nameless(&network)));
     }
+    let stream = Stream::of(&uri);
     let scheme = uri.scheme();
     let body = match scheme {
         "ss" => shadowsocks(&uri)?,
         "tuic" | "juicity" => quic_user(&uri)?,
         _ => {
-            check(&uri)?;
+            check(&uri, &stream)?;
             uri.body().to_owned()
         }
     };
-    let is_plain = scheme == "vless" && !is_over_tls(&uri);
-    let network = Stream::of(&uri).network;
+    let is_silent = scheme == "vless" && !stream.is_over_tls() && uri.query("security").is_none();
     let settings: Vec<String> = uri
         .settings()
         .filter(|setting| !setting.is_empty())
@@ -85,20 +85,16 @@ pub(super) fn dialable(link: &str) -> Result<String, Unsupported> {
                 (name, _) if INSECURE.contains(&name) => None,
                 // UDP has one form in the other protocols.
                 ("packetEncoding", _) if scheme != "vless" => None,
-                ("type", _) => Some(format!("type={network}")),
+                ("type", _) => Some(format!("type={}", stream.network)),
                 ("tls", value) if scheme == "vless" => {
-                    let bit = if value == "1" || value.eq_ignore_ascii_case("true") {
-                        "1"
-                    } else {
-                        "0"
-                    };
-                    Some(format!("tls={bit}"))
+                    let is_on = text::parse_flag(value)?;
+                    Some(format!("tls={}", u8::from(is_on)))
                 }
                 _ => Some(setting.to_owned()),
             }
         })
         .chain(uri.is_insecure().then(|| "insecure=1".to_owned()))
-        .chain(is_plain.then(|| "security=none".to_owned()))
+        .chain(is_silent.then(|| "security=none".to_owned()))
         .collect();
     let link = if settings.is_empty() {
         format!("{scheme}://{body}")
@@ -185,37 +181,39 @@ fn address(host: &str, port: Option<u16>) -> String {
 
 /// Fails when honk does not have what the link asks for. A link whose address
 /// is in base64 as a whole, as Shadowrocket writes them, is honk's to read.
-fn check(uri: &Uri<'_>) -> Result<(), Unsupported> {
+fn check(uri: &Uri<'_>, stream: &Stream) -> Result<(), Unsupported> {
     match uri.scheme() {
         "vmess" if uri.encoded_body().is_some() => Ok(()),
-        "vless" if uri.encoded_body().is_some() => vless_tls(uri),
+        "vless" if uri.encoded_body().is_some() => {
+            stream.check_tls_flags(uri)?;
+            reality(uri, stream)
+        }
         "vmess" => lacking("VMess links of VLESS's form"),
         "socks5" => server(uri),
-        "vless" => vless(uri),
+        "vless" => vless(uri, stream),
         "trojan" => {
-            transport(&Stream::of(uri))?;
-            reality(uri)?;
-            over_tls(uri)
+            transport(stream)?;
+            reality(uri, stream)?;
+            over_tls(uri, stream)
         }
         "anytls" => {
-            if is_over_reality(uri) {
+            if is_over_reality(stream) || Reality::is_in(uri) {
                 return lacking("REALITY for anytls://");
             }
-            over_tls(uri)
+            over_tls(uri, stream)
         }
         "hysteria2" | "hy2" => hysteria2(uri),
         other => lacking(format!("{other}:// links")),
     }
 }
 
-fn vless(uri: &Uri<'_>) -> Result<(), Unsupported> {
+fn vless(uri: &Uri<'_>, stream: &Stream) -> Result<(), Unsupported> {
     // honk refuses the whole configuration for one, whatever its value.
     if uri.query("vless_mode").is_some() {
         return lacking("vless_mode");
     }
-    vless_tls(uri)?;
-    let stream = Stream::of(uri);
-    transport(&stream)?;
+    stream.check_tls_flags(uri)?;
+    transport(stream)?;
     one_of(
         "VLESS packet encoding",
         &PACKET_ENCODINGS,
@@ -227,52 +225,19 @@ fn vless(uri: &Uri<'_>) -> Result<(), Unsupported> {
         return lacking("VLESS encryption but ML-KEM's");
     }
     let flow = one_of("VLESS flow", &FLOWS, uri.query("flow"))?;
-    let is_bare_tls = stream.is_bare() && is_over_tls(uri);
+    let is_bare_tls = stream.is_bare() && stream.is_over_tls();
     if flow.is_some() && encryption.is_none() && !is_bare_tls {
         return lacking("VLESS flow but over TLS alone");
     }
-    reality(uri)?;
+    reality(uri, stream)?;
     tls(uri)?;
     server(uri)?;
     identity(uri.user().as_deref())
 }
 
-/// Validates explicit `tls=` flags on a VLESS link and ensures they agree with
-/// `security=` and REALITY parameters.
-fn vless_tls(uri: &Uri<'_>) -> Result<(), Unsupported> {
-    let mut explicit = None;
-    for (name, value) in uri.pairs() {
-        if name != "tls" || value.is_empty() {
-            continue;
-        }
-        let enabled = if value == "1" || value.eq_ignore_ascii_case("true") {
-            true
-        } else if value == "0" || value.eq_ignore_ascii_case("false") {
-            false
-        } else {
-            return Err(Unsupported::Malformed("a TLS setting that cannot be read"));
-        };
-        if explicit.is_some_and(|previous| previous != enabled) {
-            return Err(Unsupported::Malformed("conflicting TLS settings"));
-        }
-        explicit = Some(enabled);
-    }
-    let conflicts = match explicit {
-        Some(true) => uri.query("security") == Some("none"),
-        Some(false) => {
-            uri.query("security").is_some_and(|name| name != "none") || is_over_reality(uri)
-        }
-        None => false,
-    };
-    if conflicts {
-        return Err(Unsupported::Malformed("conflicting TLS settings"));
-    }
-    Ok(())
-}
-
 /// Trojan and AnyTLS, which honk has over TLS alone.
-fn over_tls(uri: &Uri<'_>) -> Result<(), Unsupported> {
-    if uri.query("security") == Some("none") {
+fn over_tls(uri: &Uri<'_>, stream: &Stream) -> Result<(), Unsupported> {
+    if stream.security.as_deref() == Some("none") {
         return lacking(format!("{}:// without TLS", uri.scheme()));
     }
     tls(uri)?;
@@ -292,34 +257,24 @@ fn hysteria2(uri: &Uri<'_>) -> Result<(), Unsupported> {
     tls(uri)
 }
 
-/// Whether a VLESS link asks for TLS, REALITY's or not.
-fn is_over_tls(uri: &Uri<'_>) -> bool {
-    uri.query("security").map_or_else(
-        || uri.flag("tls") || is_over_reality(uri),
-        |security| security != "none",
-    )
-}
-
-/// Whether a link asks for REALITY.
-fn is_over_reality(uri: &Uri<'_>) -> bool {
-    uri.query("security") == Some("reality")
-        || ["pbk", "sid", "spx"]
-            .iter()
-            .any(|name| uri.query(name).is_some())
+/// Whether a link goes over REALITY.
+fn is_over_reality(stream: &Stream) -> bool {
+    stream.security.as_deref() == Some("reality")
 }
 
 /// Fails when a link asks for REALITY without what it needs: honk checks the
-/// key and the short ID as it first dials.
-fn reality(uri: &Uri<'_>) -> Result<(), Unsupported> {
-    if is_over_reality(uri) {
-        if uri.query("security").is_some_and(|name| name != "reality") {
-            return Err(Unsupported::Malformed(
-                "REALITY's settings and another security",
-            ));
-        }
-        Reality::parse(uri.query("pbk"), uri.query("sid"))?;
+/// key and the short ID as it first dials. REALITY's settings are a claim of
+/// their own to honk, which another security contradicts.
+fn reality(uri: &Uri<'_>, stream: &Stream) -> Result<(), Unsupported> {
+    if is_over_reality(stream) {
+        Reality::parse(stream.public_key.as_deref(), stream.short_id.as_deref()).map(drop)
+    } else if Reality::is_in(uri) {
+        Err(Unsupported::Malformed(
+            "REALITY's settings and another security",
+        ))
+    } else {
+        Ok(())
     }
-    Ok(())
 }
 
 /// Fails when honk cannot read what a link says of TLS: the hash of the
@@ -410,6 +365,10 @@ mod tests {
             ),
             (
                 &format!("vless://{ID}@a.example:80"),
+                format!("vless://{ID}@a.example:80?security=none"),
+            ),
+            (
+                &format!("vless://{ID}@a.example:80?security=none"),
                 format!("vless://{ID}@a.example:80?security=none"),
             ),
             (

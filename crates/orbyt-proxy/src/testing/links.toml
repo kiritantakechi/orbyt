@@ -279,6 +279,30 @@ honk = "no xhttp with ALPN h3"
 sing-box = "no xhttp transport"
 
 [[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?tls=1&flow=xtls-rprx-vision#tls flag"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?tls=0#tls flag off"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?tls=yes#tls flag unknown"
+honk = "the link has a TLS setting that cannot be read"
+sing-box = "the link has a TLS setting that cannot be read"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?security=tls&tls=0#tls flag against security"
+honk = "the link has conflicting TLS settings"
+sing-box = "the link has conflicting TLS settings"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?pbk=jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0&sid=ab&sni=a.example#reality by its settings"
+
+[[link]]
+link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?sid=ab#reality by its short ID alone"
+honk = "the link has REALITY without its public key"
+sing-box = "the link has REALITY without its public key"
+
+[[link]]
 link = "vless://00000000-0000-4000-8000-000000000001@l.example:443?type=tcp&headerType=http#tcp header"
 honk = "no TCP header http"
 sing-box = "no TCP header http"
@@ -303,6 +327,12 @@ link = "trojan://pw@t.example:443?sni=a.example&allowInsecure=1#trojan"
 link = "trojan://pw@t.example:443?type=ws&path=%2Fx&alpn=http/1.1#trojan ws"
 
 [[link]]
+link = "trojan://pw@t.example:443?type=ws&host=cdn.example:8443#trojan ws host"
+
+[[link]]
+link = "trojan://pw@t.example:443?pbk=jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0&sni=a.example#trojan reality by its settings"
+
+[[link]]
 link = "trojan://pw@t.example:443?packetEncoding=xudp#trojan packet encoding"
 
 [[link]]
@@ -318,11 +348,22 @@ honk = "no ECH but with its configurations"
 sing-box = "no ECH from a share link"
 
 [[link]]
+link = "trojan://pw@t.example:443?ech=0#trojan ECH off"
+
+[[link]]
+link = "trojan://pw@t.example:443?pinSHA256=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef#trojan pin"
+sing-box = "no certificate pinning by the certificate's hash"
+
+[[link]]
 link = "trojan://p->w@t.example:443#trojan arrow"
 honk = "the link has a ->, past which honk reads nothing"
 
 [[link]]
 link = "trojan://pw@t.example:80?security=none#trojan without TLS"
+honk = "no trojan:// without TLS"
+
+[[link]]
+link = "trojan://pw@t.example:80?tls=0#trojan with TLS off"
 honk = "no trojan:// without TLS"
 
 [[link]]
@@ -375,6 +416,10 @@ sing-box = "no Hysteria 2 obfs gecko"
 [[link]]
 link = "hy2://pw@h.example:443?pinSHA256=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef#hysteria2 pin"
 sing-box = "no certificate pinning by the certificate's hash"
+
+[[link]]
+link = "hy2://pw@h.example:443?ech=ADz-DQA4AQAgACABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fIAAEAAEAAQAJYS5leGFtcGxlAAA=#hysteria2 ECH"
+sing-box = "no ECH from a share link"
 
 [[link]]
 link = "hy2://pw@h.example:443?pinSHA256=ab%3Acd#hysteria2 pin cut short"

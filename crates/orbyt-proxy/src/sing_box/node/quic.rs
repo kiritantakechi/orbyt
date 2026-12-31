@@ -5,7 +5,7 @@ use serde_json::json;
 use super::{list, server, to};
 use crate::{
     model::Ports,
-    nodes::{Unsupported, lacking, one_of},
+    nodes::{Unsupported, one_of},
     sing_box::object::Object,
     text,
     uri::Uri,
@@ -30,7 +30,7 @@ pub(super) fn hysteria2(uri: &Uri<'_>) -> Result<Object, Unsupported> {
         .with("server_ports", hopping.map(hops).transpose()?)
         .with("password", uri.user())
         .with("obfs", obfs)
-        .with("tls", tls(uri, &["sni", "peer"])?))
+        .with("tls", tls(uri, &["sni", "peer"])))
 }
 
 /// Hysteria, whose link names both bandwidths.
@@ -48,7 +48,7 @@ pub(super) fn hysteria(uri: &Uri<'_>) -> Result<Object, Unsupported> {
         .with("down_mbps", mbps("downmbps")?)
         .with("auth_str", uri.query("auth"))
         .with("obfs", uri.query("obfsParam"))
-        .with("tls", tls(uri, &["peer", "sni"])?))
+        .with("tls", tls(uri, &["peer", "sni"])))
 }
 
 /// TUIC, its user information `uuid:password`.
@@ -72,7 +72,7 @@ pub(super) fn tuic(uri: &Uri<'_>) -> Result<Object, Unsupported> {
         .with("password", password)
         .with("congestion_control", congestion_control)
         .with("udp_relay_mode", udp_relay_mode)
-        .with("tls", tls(uri, &["sni", "peer"])?))
+        .with("tls", tls(uri, &["sni", "peer"])))
 }
 
 /// Hysteria's hopping ports, `443,20000-30000`, as sing-box's ranges.
@@ -87,17 +87,14 @@ fn hops(ports: &str) -> Result<Vec<String>, Unsupported> {
 
 /// TLS as the QUIC protocols' links give it, always on; the server's name is
 /// the first of `sni_names` in the query.
-fn tls(uri: &Uri<'_>, sni_names: &[&str]) -> Result<Object, Unsupported> {
-    if uri.query("pinSHA256").is_some() {
-        return lacking("certificate pinning by the certificate's hash");
-    }
+fn tls(uri: &Uri<'_>, sni_names: &[&str]) -> Object {
     let server_name = sni_names.iter().find_map(|name| uri.query(name));
-    Ok(Object::default()
+    Object::default()
         .with("enabled", true)
         .with("server_name", server_name)
         .with("insecure", uri.is_insecure().then_some(true))
         .with("disable_sni", uri.flag("disable_sni").then_some(true))
-        .with("alpn", uri.query("alpn").map(list)))
+        .with("alpn", uri.query("alpn").map(list))
 }
 
 #[cfg(test)]

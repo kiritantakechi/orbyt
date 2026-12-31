@@ -56,8 +56,8 @@ pub(super) fn vless(uri: &Uri<'_>) -> Result<Object, Unsupported> {
         .map(|flow| flow.strip_suffix("-udp443").unwrap_or(flow));
     let flow = one_of("VLESS flow", &["xtls-rprx-vision"], flow)?;
     let stream = Stream::of(uri);
-    let is_over_tls = matches!(stream.security.as_deref(), Some("tls" | "reality"));
-    if flow.is_some() && !(stream.is_bare() && is_over_tls) {
+    stream.check_tls_flags(uri)?;
+    if flow.is_some() && !(stream.is_bare() && stream.is_over_tls()) {
         return lacking("VLESS flow but over TLS alone");
     }
     let outbound = server("vless", uri)?
@@ -90,11 +90,12 @@ pub(super) fn trojan(uri: &Uri<'_>) -> Result<Object, Unsupported> {
 
 /// AnyTLS, over TLS alone, without a transport.
 pub(super) fn anytls(uri: &Uri<'_>) -> Result<Object, Unsupported> {
-    if uri.query("security") == Some("none") {
+    let stream = Stream::bare_of(uri);
+    if stream.security.as_deref() == Some("none") {
         return lacking("anytls:// without TLS");
     }
     let outbound = server("anytls", uri)?.with("password", credential(uri)?);
-    Stream::bare_of(uri).apply(outbound, "tls")
+    stream.apply(outbound, "tls")
 }
 
 /// The cipher called `name`, `auto` unless the link names one.
@@ -134,6 +135,23 @@ mod tests {
             tls.pointer("/tls/utls/fingerprint").unwrap(),
             "chrome",
             "REALITY needs uTLS"
+        );
+    }
+
+    #[test]
+    fn vless_is_plain_only_when_the_link_says_nothing_of_tls() {
+        let tls = |settings: &str| {
+            rendered(&format!("vless://id@h.example:443?{settings}"))
+                .get("tls")
+                .cloned()
+        };
+        for settings in ["", "security=none", "tls=0"] {
+            assert_eq!(tls(settings), None, "{settings:?}");
+        }
+        assert_eq!(tls("tls=1"), Some(json!({ "enabled": true })));
+        assert_eq!(
+            tls("pbk=jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0"),
+            tls("security=reality&pbk=jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0")
         );
     }
 

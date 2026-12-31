@@ -1,6 +1,10 @@
 //! REALITY's part of a link, the same for both backends.
 
-use crate::{nodes::Unsupported, text};
+use crate::{nodes::Unsupported, text, uri::Uri};
+
+/// The settings that a link has of a REALITY server alone: its public key,
+/// its short ID and where its crawler starts.
+const SETTINGS: [&str; 3] = ["pbk", "sid", "spx"];
 
 /// What a client needs to know of a REALITY server.
 #[derive(Debug, PartialEq, Eq)]
@@ -13,6 +17,11 @@ pub(crate) struct Reality<'a> {
 }
 
 impl<'a> Reality<'a> {
+    /// Whether `uri` has a setting of REALITY's.
+    pub(crate) fn is_in(uri: &Uri<'_>) -> bool {
+        SETTINGS.iter().any(|name| uri.query(name).is_some())
+    }
+
     /// The settings of a link that has `public_key` and `short_id`.
     ///
     /// # Errors

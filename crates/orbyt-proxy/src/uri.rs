@@ -4,7 +4,8 @@ use orbyt_daemon::Base64;
 
 use crate::text;
 
-/// Query parameter aliases disabling TLS server certificate verification.
+/// The names of a link's switch that leaves the server's certificate
+/// unchecked.
 pub(crate) const INSECURE: [&str; 3] = ["allowInsecure", "allow_insecure", "insecure"];
 
 /// Decomposed share-link URI with lowercased scheme, unbracketed IPv6 host, and
@@ -134,11 +135,9 @@ impl<'a> Uri<'a> {
 
     /// Returns the first non-empty percent-decoded query value for `name`.
     pub(crate) fn query(&self, name: &str) -> Option<&str> {
-        self.query
-            .iter()
-            .find(|(key, _)| key == name)
-            .map(|(_, value)| value.as_str())
-            .filter(|value| !value.is_empty())
+        self.pairs()
+            .find(|&(key, value)| key == name && !value.is_empty())
+            .map(|(_, value)| value)
     }
 
     /// Iterates over raw `&`-delimited query segments in wire order.
@@ -158,10 +157,9 @@ impl<'a> Uri<'a> {
         INSECURE.iter().any(|name| self.flag(name))
     }
 
-    /// Returns `true` when query parameter `name` is `"1"` or ASCII `"true"`.
+    /// Returns `true` when query parameter `name` is a switch that is on.
     pub(crate) fn flag(&self, name: &str) -> bool {
-        self.query(name)
-            .is_some_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
+        self.query(name).and_then(text::parse_flag) == Some(true)
     }
 
     /// Returns the percent-decoded `#fragment`, if present.
@@ -234,6 +232,8 @@ mod tests {
         assert_eq!(uri.query("type"), Some("ws"));
         assert_eq!(uri.query("path"), Some("/ws?ed=2048"));
         assert_eq!(uri.query("flag"), None);
+        let twice = Uri::parse("vless://id@hk.example:443?sni=&sni=a.example&sni=b").unwrap();
+        assert_eq!(twice.query("sni"), Some("a.example"));
         assert_eq!(uri.query("fragment"), None);
         assert_eq!(uri.fragment(), Some("HK 01"));
         let slashed = Uri::parse("ss://YWVz/LTEy+OA==@s.example:8388/?plugin=x").unwrap();
@@ -294,12 +294,17 @@ mod tests {
     }
 
     #[test]
-    fn flags_say_yes_two_ways() {
-        let uri = Uri::parse("tuic://u:p@h.example:1?a=1&b=TRUE&c=0").unwrap();
-        assert!(uri.flag("a"));
-        assert!(uri.flag("b"));
-        assert!(!uri.flag("c"));
-        assert!(!uri.flag("d"));
+    fn a_flag_is_on_or_it_is_not_there() {
+        let uri = Uri::parse("tuic://u:p@h.example:1?a=1&b=TRUE&c=0&d=on").unwrap();
+        for (name, is_on) in [
+            ("a", true),
+            ("b", true),
+            ("c", false),
+            ("d", false),
+            ("e", false),
+        ] {
+            assert_eq!(uri.flag(name), is_on, "{name}");
+        }
     }
 
     #[test]

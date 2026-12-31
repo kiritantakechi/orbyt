@@ -3,6 +3,8 @@
 
 use crate::{
     nodes::{Unsupported, one_of},
+    reality::Reality,
+    text,
     uri::Uri,
     vmess::Payload,
 };
@@ -17,6 +19,8 @@ pub(crate) struct Stream {
     pub(crate) path: Option<String>,
     pub(crate) service_name: Option<String>,
     pub(crate) early_data: Option<String>,
+    /// `tls`, `reality` or `none`, by its name or by what else the link says
+    /// (`security`); the protocol's own unless the link says any.
     pub(crate) security: Option<String>,
     pub(crate) sni: Option<String>,
     pub(crate) alpn: Option<String>,
@@ -24,7 +28,6 @@ pub(crate) struct Stream {
     pub(crate) insecure: bool,
     pub(crate) public_key: Option<String>,
     pub(crate) short_id: Option<String>,
-    pub(crate) ech: bool,
 }
 
 impl Stream {
@@ -38,14 +41,13 @@ impl Stream {
             path: owned("path"),
             service_name: owned("serviceName"),
             early_data: owned("ed"),
-            security: owned("security"),
+            security: security(uri).map(str::to_owned),
             sni: owned("sni").or_else(|| owned("peer")),
             alpn: owned("alpn"),
             fingerprint: owned("fp"),
             insecure: uri.is_insecure(),
             public_key: owned("pbk"),
             short_id: owned("sid"),
-            ech: uri.query("ech").is_some(),
         }
     }
 
@@ -63,6 +65,35 @@ impl Stream {
         self.network == "tcp"
     }
 
+    /// Whether the link asks for TLS, REALITY's or not.
+    pub(crate) fn is_over_tls(&self) -> bool {
+        self.security.as_deref().is_some_and(|name| name != "none")
+    }
+
+    /// The name the server's certificate is to have, unless it is the
+    /// server's own: the first `host`, which a CDN tells its sites apart by,
+    /// where the link has no `sni`.
+    pub(crate) fn server_name(&self) -> Option<&str> {
+        self.sni.as_deref().or_else(|| {
+            let host = self.host.as_deref()?.split(',').next()?.trim();
+            Some(text::host_of(host)).filter(|host| !host.is_empty())
+        })
+    }
+
+    /// Fails when one of the link's `tls=` cannot be read, or says otherwise
+    /// than the rest of the link.
+    pub(crate) fn check_tls_flags(&self, uri: &Uri<'_>) -> Result<(), Unsupported> {
+        uri.pairs()
+            .filter(|&(name, value)| name == "tls" && !value.is_empty())
+            .try_for_each(|(_, value)| match text::parse_flag(value) {
+                None => Err(Unsupported::Malformed("a TLS setting that cannot be read")),
+                Some(is_on) if is_on != self.is_over_tls() => {
+                    Err(Unsupported::Malformed("conflicting TLS settings"))
+                }
+                Some(_) => Ok(()),
+            })
+    }
+
     /// Fails when a bare stream is to begin with a header, an HTTP request's,
     /// which no backend sends.
     pub(crate) fn check_header(&self) -> Result<(), Unsupported> {
@@ -75,7 +106,6 @@ impl Stream {
 impl From<&Payload> for Stream {
     fn from(payload: &Payload) -> Self {
         let field = |key: &str| payload.field(key);
-        let is_set = |key: &str| field(key).is_some_and(|flag| flag == "1" || flag == "true");
         Self {
             network: transport(field("net").as_deref()).to_owned(),
             // Where gRPC and XHTTP have their mode.
@@ -88,12 +118,23 @@ impl From<&Payload> for Stream {
             sni: field("sni"),
             alpn: field("alpn"),
             fingerprint: field("fp"),
-            insecure: is_set("allowInsecure") || is_set("insecure"),
+            insecure: payload.is_insecure(),
             public_key: None,
             short_id: None,
-            ech: false,
         }
     }
+}
+
+/// The security a URI's query names: by `security`, or else by REALITY's
+/// settings or by Shadowrocket's switch, `tls=1` or `tls=0`.
+fn security<'a>(uri: &'a Uri<'_>) -> Option<&'a str> {
+    uri.query("security").or_else(|| {
+        if Reality::is_in(uri) {
+            return Some("reality");
+        }
+        let is_on = text::parse_flag(uri.query("tls")?)?;
+        Some(if is_on { "tls" } else { "none" })
+    })
 }
 
 /// The transport a link calls `name`, TCP unless it says otherwise: some have
@@ -132,6 +173,73 @@ mod tests {
     }
 
     #[test]
+    fn security_is_named_or_follows_from_the_link() {
+        for (settings, security) in [
+            ("", None),
+            ("security=tls&pbk=x", Some("tls")),
+            ("security=none", Some("none")),
+            ("pbk=x", Some("reality")),
+            ("sid=ab&tls=1", Some("reality")),
+            ("spx=%2F", Some("reality")),
+            ("tls=1", Some("tls")),
+            ("security=&tls=TRUE", Some("tls")),
+            ("tls=0", Some("none")),
+            ("tls=yes", None),
+        ] {
+            let link = format!("vless://id@l.example:443?{settings}");
+            let stream = Stream::of(&Uri::parse(&link).unwrap());
+            assert_eq!(stream.security.as_deref(), security, "{link}");
+            assert_eq!(
+                stream.is_over_tls(),
+                security.is_some_and(|name| name != "none"),
+                "{link}"
+            );
+        }
+    }
+
+    #[test]
+    fn tls_flags_agree_with_the_rest() {
+        for (settings, said) in [
+            ("security=tls", None),
+            ("security=tls&tls=1&tls=", None),
+            ("security=none&tls=false", None),
+            ("pbk=x&tls=true", None),
+            ("tls=0", None),
+            ("tls=yes", Some("a TLS setting that cannot be read")),
+            ("tls=1&tls=2", Some("a TLS setting that cannot be read")),
+            ("tls=1&tls=0", Some("conflicting TLS settings")),
+            ("security=none&tls=1", Some("conflicting TLS settings")),
+            ("security=tls&tls=0", Some("conflicting TLS settings")),
+            ("pbk=x&tls=0", Some("conflicting TLS settings")),
+        ] {
+            let link = format!("vless://id@l.example:443?{settings}");
+            let uri = Uri::parse(&link).unwrap();
+            assert_eq!(
+                Stream::of(&uri).check_tls_flags(&uri).err(),
+                said.map(Unsupported::Malformed),
+                "{link}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_certificate_s_name_is_the_link_s_sni_or_host() {
+        for (settings, name) in [
+            ("", None),
+            ("sni=s.example&host=cdn.example", Some("s.example")),
+            ("peer=s.example&host=cdn.example", Some("s.example")),
+            ("host=cdn.example:8443", Some("cdn.example")),
+            ("host=a.example,%20b.example", Some("a.example")),
+            ("host=[2001:db8::1]:443", Some("2001:db8::1")),
+            ("host=,", None),
+        ] {
+            let link = format!("trojan://pw@l.example:443?{settings}");
+            let stream = Stream::of(&Uri::parse(&link).unwrap());
+            assert_eq!(stream.server_name(), name, "{link}");
+        }
+    }
+
+    #[test]
     fn a_payload_s_header_and_flags_are_read() {
         let stream = |json: &str| {
             let link = format!("vmess://{}", Base64::encode(json.as_bytes()));
@@ -143,6 +251,7 @@ mod tests {
             raw.check_header(),
             Err(Unsupported::Lacking("TCP header http".to_owned()))
         );
+        assert!(stream(r#"{"allowInsecure":"0","allow_insecure":"True"}"#).insecure);
         let grpc = stream(r#"{"net":"grpc","type":"gun","allowInsecure":"0"}"#);
         assert!(!grpc.insecure);
         assert_eq!(grpc.check_header(), Ok(()));
