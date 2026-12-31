@@ -14,6 +14,9 @@ const FOLDS = 'luci-theme-corona-menu';
 // Reserved first-level menu entry rendered in the sidebar footer rather than mainmenu.
 const LOGOUT = 'logout';
 
+// The widths at which the sidebar is a drawer, as narrow.css has them.
+const NARROW = window.matchMedia('(max-width: 1199px)');
+
 // stored(): read persisted group fold map from localStorage.
 function stored() {
 	try {
@@ -238,7 +241,7 @@ return baseclass.extend({
 	openDrawer(open) {
 		const toggle = document.querySelector('#menu-toggle');
 		const sidebar = document.querySelector('#sidebar');
-		const active = Boolean(open && window.matchMedia('(max-width: 1199px)').matches);
+		const active = Boolean(open && NARROW.matches);
 		const hadFocus = !active && sidebar?.contains(document.activeElement);
 
 		document.body.classList.toggle('drawer-open', active);
@@ -248,8 +251,6 @@ return baseclass.extend({
 	},
 
 	bindDrawer() {
-		const narrow = window.matchMedia('(max-width: 1199px)');
-
 		document.querySelector('#menu-toggle')?.addEventListener('click', () =>
 			this.openDrawer(!document.body.classList.contains('drawer-open')));
 		document.querySelector('#scrim')?.addEventListener('click', () => this.openDrawer(false));
@@ -257,7 +258,7 @@ return baseclass.extend({
 			if (!ev.isComposing && ev.key === 'Escape' && document.body.classList.contains('drawer-open'))
 				this.openDrawer(false);
 		});
-		narrow.addEventListener('change', (ev) => {
+		NARROW.addEventListener('change', (ev) => {
 			if (!ev.matches)
 				this.openDrawer(false);
 		});
