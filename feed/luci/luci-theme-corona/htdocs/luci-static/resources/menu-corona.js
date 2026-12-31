@@ -224,7 +224,7 @@ return baseclass.extend({
 		}));
 
 		container.appendChild(ul);
-		container.style.display = '';
+		container.hidden = false;
 
 		if (activeNode) {
 			trail.push({ node: activeNode, url: `${url}/${activeNode.name}` });
@@ -267,7 +267,7 @@ return baseclass.extend({
 	bindThemeSwitch() {
 		const buttons = document.querySelectorAll('#theme-switch [data-choice]');
 		const show = () => {
-			const choice = document.documentElement.getAttribute('data-theme-choice');
+			const choice = document.documentElement.dataset.themeChoice;
 
 			buttons.forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.choice === choice)));
 		};

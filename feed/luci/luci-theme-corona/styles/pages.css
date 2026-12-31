@@ -100,33 +100,17 @@
 /* Distinct traffic-class palette for luci-app-qosify across light and dark modes,
  * avoiding collision between primary and success tokens while preserving contrast. */
 :root #qos-app {
-	--qos-c-red: #c41247;
+	--qos-c-red: light-dark(#c41247, #c50044);
 	--qos-c-blue: var(--chart-1);
-	--qos-c-yellow: #dfab18;
-	--qos-c-green: #26d164;
-	--qos-c-purple: #5739a8;
+	--qos-c-yellow: light-dark(#dfab18, #b9951c);
+	--qos-c-green: light-dark(#26d164, #41b661);
+	--qos-c-purple: light-dark(#5739a8, #9a53e5);
 	--qos-c-orange: var(--chart-2);
-	--qos-c-cyan: #25c6f3;
-	--qos-c-forest: #227b55;
-	--qos-c-pine: #12acb2;
-	--qos-c-grey: #8d9198;
-	--qos-c-brown: #925b06;
-	--qos-c-pink: #f47dc5;
-	--qos-c-none: rgb(100 116 139 / .4);
-}
-
-:root[data-darkmode="true"] #qos-app {
-	--qos-c-red: #c50044;
-	--qos-c-blue: var(--chart-1);
-	--qos-c-yellow: #b9951c;
-	--qos-c-green: #41b661;
-	--qos-c-purple: #9a53e5;
-	--qos-c-orange: var(--chart-2);
-	--qos-c-cyan: #037196;
-	--qos-c-forest: #03895a;
-	--qos-c-pine: #22acb9;
-	--qos-c-grey: #838e9f;
-	--qos-c-brown: #8e5300;
-	--qos-c-pink: #d27aa0;
-	--qos-c-none: rgb(148 163 184 / .4);
+	--qos-c-cyan: light-dark(#25c6f3, #037196);
+	--qos-c-forest: light-dark(#227b55, #03895a);
+	--qos-c-pine: light-dark(#12acb2, #22acb9);
+	--qos-c-grey: light-dark(#8d9198, #838e9f);
+	--qos-c-brown: light-dark(#925b06, #8e5300);
+	--qos-c-pink: light-dark(#f47dc5, #d27aa0);
+	--qos-c-none: light-dark(rgb(100 116 139 / .4), rgb(148 163 184 / .4));
 }
