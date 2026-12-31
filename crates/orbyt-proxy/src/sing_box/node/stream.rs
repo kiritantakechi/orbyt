@@ -34,11 +34,8 @@ impl Stream {
     /// `outbound` over the stream's transport and TLS; `security` unless
     /// the stream names one.
     pub(super) fn apply(&self, outbound: Object, security: &str) -> Result<Object, Unsupported> {
-        if self.ech {
-            return lacking("ECH from a share link");
-        }
         let tls = match self.security.as_deref().unwrap_or(security) {
-            "" | "none" => None,
+            "none" => None,
             "tls" => Some(self.tls(None)?),
             "reality" => {
                 let reality = Reality::parse(self.public_key.as_deref(), self.short_id.as_deref())?;
@@ -139,7 +136,7 @@ impl Stream {
             .filter(|_| !matches!(self.network.as_str(), "ws" | "httpupgrade"));
         Ok(Object::default()
             .with("enabled", true)
-            .with("server_name", self.sni.as_deref())
+            .with("server_name", self.server_name())
             .with("insecure", self.insecure.then_some(true))
             .with("alpn", alpn.map(list))
             .with("utls", fingerprint.map(utls).transpose()?)
@@ -196,6 +193,13 @@ mod tests {
                 .get("transport")
                 .unwrap(),
             &json!({ "type": "httpupgrade", "host": "a.example", "path": "/u" })
+        );
+        // The certificate is that of the site a CDN is asked for.
+        assert_eq!(
+            rendered("trojan://pw@t.example:443?type=ws&host=cdn.example:8443")
+                .pointer("/tls/server_name")
+                .unwrap(),
+            "cdn.example"
         );
         // Trojan is TLS unless the link says otherwise.
         assert_eq!(

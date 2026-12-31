@@ -12,6 +12,7 @@ mod v2ray;
 use super::object::Object;
 use crate::{
     nodes::{Unsupported, lacking},
+    text,
     uri::Uri,
 };
 
@@ -22,7 +23,7 @@ use crate::{
 /// When sing-box cannot dial the link as it is written.
 pub(super) fn outbound(link: &str) -> Result<Object, Unsupported> {
     let uri = Uri::parse(link).ok_or(Unsupported::Malformed("no scheme"))?;
-    match uri.scheme() {
+    let outbound = match uri.scheme() {
         "ss" => shadowsocks::outbound(&uri),
         "vmess" => v2ray::vmess(&uri),
         "vless" => v2ray::vless(&uri),
@@ -33,7 +34,24 @@ pub(super) fn outbound(link: &str) -> Result<Object, Unsupported> {
         "anytls" => v2ray::anytls(&uri),
         "socks" | "socks5" | "socks4" | "socks4a" => socks(&uri),
         other => lacking(format!("{other}:// links")),
+    }?;
+    check_tls(&uri)?;
+    Ok(outbound)
+}
+
+/// Fails when a link asks of TLS what sing-box does not take from one: to know
+/// the server's certificate by its hash, or ECH.
+fn check_tls(uri: &Uri<'_>) -> Result<(), Unsupported> {
+    if uri.query("pinSHA256").is_some() {
+        return lacking("certificate pinning by the certificate's hash");
     }
+    if uri
+        .query("ech")
+        .is_some_and(|ech| text::parse_flag(ech) != Some(false))
+    {
+        return lacking("ECH from a share link");
+    }
+    Ok(())
 }
 
 /// An outbound of `kind`, to `host`.

@@ -90,14 +90,8 @@ pub(crate) fn is_host_name(text: &str) -> bool {
 /// `allowed_hosts`: a name whose labels have inner hyphens alone, an IPv4
 /// address or an IPv6 address in brackets, and then a port or none.
 pub(crate) fn is_authority(text: &str) -> bool {
-    let (host, port) = match text.rsplit_once(':') {
-        Some((host, port)) if !host.contains(':') || host.ends_with(']') => (host, Some(port)),
-        _ => (text, None),
-    };
-    let bracketed = host
-        .strip_prefix('[')
-        .and_then(|host| host.strip_suffix(']'));
-    let is_host = match bracketed {
+    let (host, port) = split_port(text);
+    let is_host = match unbracketed(host) {
         Some(address) => address.parse::<Ipv6Addr>().is_ok(),
         None => {
             host.parse::<Ipv4Addr>().is_ok()
@@ -108,6 +102,26 @@ pub(crate) fn is_authority(text: &str) -> bool {
         }
     };
     is_host && port.is_none_or(|port| parse_port(port).is_some())
+}
+
+/// The host of a Host as an HTTP request has one: without its port, and an
+/// IPv6 address without its brackets.
+pub(crate) fn host_of(authority: &str) -> &str {
+    let (host, _) = split_port(authority);
+    unbracketed(host).unwrap_or(host)
+}
+
+/// `authority` at the `:` before its port, if it has one: an IPv6 address
+/// without brackets has none.
+fn split_port(authority: &str) -> (&str, Option<&str>) {
+    match authority.rsplit_once(':') {
+        Some((host, port)) if !host.contains(':') || host.ends_with(']') => (host, Some(port)),
+        _ => (authority, None),
+    }
+}
+
+fn unbracketed(host: &str) -> Option<&str> {
+    host.strip_prefix('[')?.strip_suffix(']')
 }
 
 /// Whether every `%` of `text` starts an escape, `%XX`, without which a
@@ -141,6 +155,16 @@ pub(crate) fn parse_key(text: &str, length: usize) -> Option<Vec<u8>> {
 pub(crate) fn url_safe(bytes: &[u8]) -> String {
     let encoded = Base64::encode(bytes).replace('+', "-").replace('/', "_");
     encoded.trim_end_matches('=').to_owned()
+}
+
+/// `text` as a link's switch: `1` or `true` when it is on, `0` or `false`
+/// when it is off.
+pub(crate) fn parse_flag(text: &str) -> Option<bool> {
+    match text {
+        "1" => Some(true),
+        "0" => Some(false),
+        _ => text.to_ascii_lowercase().parse().ok(),
+    }
 }
 
 /// `text` as a port: digits alone, and not 0.
@@ -236,6 +260,34 @@ mod tests {
             "[proxy.example]",
         ] {
             assert!(!is_authority(host), "{host}");
+        }
+    }
+
+    #[test]
+    fn an_authority_s_host_is_bare() {
+        for (authority, host) in [
+            ("cdn.example", "cdn.example"),
+            ("cdn.example:8443", "cdn.example"),
+            ("[2001:db8::1]", "2001:db8::1"),
+            ("[2001:db8::1]:443", "2001:db8::1"),
+            ("2001:db8::1", "2001:db8::1"),
+        ] {
+            assert_eq!(host_of(authority), host, "{authority}");
+        }
+    }
+
+    #[test]
+    fn flags_are_digits_or_words() {
+        for (text, flag) in [
+            ("1", Some(true)),
+            ("TRUE", Some(true)),
+            ("0", Some(false)),
+            ("false", Some(false)),
+            ("", None),
+            ("2", None),
+            ("yes", None),
+        ] {
+            assert_eq!(parse_flag(text), flag, "{text:?}");
         }
     }
 }

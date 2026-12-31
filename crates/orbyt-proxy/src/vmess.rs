@@ -4,7 +4,10 @@
 use orbyt_daemon::Base64;
 use serde_json::{Map, Value};
 
-use crate::{text, uri::Uri};
+use crate::{
+    text,
+    uri::{INSECURE, Uri},
+};
 
 /// The payload of a VMess link.
 #[derive(Debug)]
@@ -34,6 +37,13 @@ impl Payload {
         fields.remove("ps");
         fields.insert("net".to_owned(), network.into());
         Base64::encode(Value::Object(fields).to_string().as_bytes())
+    }
+
+    /// Whether the server's certificate is to be left unchecked.
+    pub(crate) fn is_insecure(&self) -> bool {
+        INSECURE
+            .iter()
+            .any(|key| self.field(key).as_deref().and_then(text::parse_flag) == Some(true))
     }
 
     /// The value of `key`, trimmed: a string, or a number or a boolean as
