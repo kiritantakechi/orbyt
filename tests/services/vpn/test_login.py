@@ -26,20 +26,41 @@ BIND_TIMEOUT = 60
 # The settings Tailscale's page shows of a node that never logged in:
 # Tailscale's defaults.
 DEFAULTS = frozendict(
-    {"hostname": "", "routes": (), "exit_node": False, "accept_routes": False}
+    {
+        "hostname": "",
+        "routes": (),
+        "exit_node": False,
+        "accept_routes": False,
+        "relay_port": "",
+        "relay_endpoints": (),
+    }
 )
+RELAY_PORT = "41642"
+RELAY_ENDPOINTS = ("198.51.100.10:41642",)
 # The settings a login from the page keeps, the name the page's own.
 PAGE_SETTINGS = frozendict(
-    {**DEFAULTS, "hostname": "page-login", "routes": (LAN_PREFIX,)}
+    {
+        **DEFAULTS,
+        "hostname": "page-login",
+        "routes": (LAN_PREFIX,),
+        "relay_port": RELAY_PORT,
+        "relay_endpoints": RELAY_ENDPOINTS,
+    }
 )
 # Where a login from the page writes its auth key while it runs.
 LOGIN_KEYS = "/tmp/luci-tailscale-*.key"  # noqa: S108 # on the router
+RELAY_UDP_SET = "nft -n list set inet fw4 tailscale_relay_udp"
+FIREWALL = "/usr/libexec/orbyt-tailscale-firewall"
 
 
 def _settings(shown: JSONObject) -> JSONObject:
-    """Return ``shown['settings']`` with ``routes`` as a tuple."""
+    """Return ``shown['settings']`` with list fields as tuples."""
     settings = shown["settings"]
-    return {**settings, "routes": tuple(settings["routes"])}
+    return {
+        **settings,
+        "routes": tuple(settings["routes"]),
+        "relay_endpoints": tuple(settings["relay_endpoints"]),
+    }
 
 
 @pytest.fixture(scope="module")
@@ -57,6 +78,12 @@ def test_the_page_says_the_node_is_not_logged_in(preset: JSONObject) -> None:
     )
     assert (preset["self"], preset["peers"], preset["login_url"]) == (None, [], None)
     assert _settings(preset) == DEFAULTS
+    derp = preset["derp"]
+    assert (derp["enabled"], derp["running"], derp["snippets"]) == (
+        False,
+        False,
+        None,
+    )
     # The LAN, which the settings offer to advertise.
     assert preset["lan"] == LAN_PREFIX
 
@@ -102,22 +129,30 @@ def test_a_node_logged_in_and_out_from_the_page(
         )
         assert shown["self"]["name"] == PAGE_SETTINGS["hostname"]
         assert _settings(shown) == PAGE_SETTINGS
+        assert RELAY_PORT in router.run(RELAY_UDP_SET)
         assert page_answer(router, LUCI_TAILSCALE, "login", login) == {
             "error": "logged_in"
         }
         assert page_answer(router, LUCI_TAILSCALE, "logout") == {"ok": True}
         until(lambda: _is_logged_out(router), timeout=BIND_TIMEOUT, what="the logout")
+        assert RELAY_PORT not in router.run(RELAY_UDP_SET)
         # With an auth key, at once; the key in no file afterwards and
         # never in the log.
+        assert page_answer(router, LUCI_TAILSCALE, "set", PAGE_SETTINGS) == {"ok": True}
         key = preauth_key(network)
         login = {"server": HEADSCALE_URL, "key": key}
         assert page_answer(router, LUCI_TAILSCALE, "login", login) == {"ok": True}
-        until(lambda: _logged_in(router), timeout=BIND_TIMEOUT, what="the key's login")
+        shown = until(
+            lambda: _logged_in(router), timeout=BIND_TIMEOUT, what="the key's login"
+        )
+        assert _settings(shown) == PAGE_SETTINGS
+        assert RELAY_PORT in router.run(RELAY_UDP_SET)
         assert router.returncode(f"ls {LOGIN_KEYS}") != 0
         assert key not in router.run("logread")
         # What is not a control server's address is refused.
         assert page_answer(router, LUCI_TAILSCALE, "logout") == {"ok": True}
         until(lambda: _is_logged_out(router), timeout=BIND_TIMEOUT, what="the logout")
+        assert RELAY_PORT not in router.run(RELAY_UDP_SET)
         refused = {"server": "file:///etc/passwd", "key": ""}
         assert page_answer(router, LUCI_TAILSCALE, "login", refused) == {
             "error": "login"
@@ -126,4 +161,5 @@ def test_a_node_logged_in_and_out_from_the_page(
         if not _is_logged_out(router):
             router.run("tailscale logout")
         page_answer(router, LUCI_TAILSCALE, "set", DEFAULTS)
+        router.run(FIREWALL)
         clear(network)

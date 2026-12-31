@@ -30,7 +30,7 @@ Using `$HOME` rather than `~` inside quotes works identically in POSIX shells an
 | `known_hosts` | Pinned Ed25519 SSH host key for the router (`just config-trust`) |
 | `secrets/secrets.enc.yaml` | SOPS-encrypted credentials: `pppoe.username`, `pppoe.password`, `wireguard.private_key`, `tailscale.auth_key`, `tailscale.login_server`, `smb.users` (`name` and `password` entries), `cloudflare.api_token`, and `cloudflare.tunnel_token` |
 | `proxy/*.toml.enc` | SOPS-encrypted TOML proxy model fragments (`nodes.toml.enc`, `groups.toml.enc`, `route.toml.enc`, `dns.toml.enc`, or custom splits). Unrecognized keys or unencrypted `proxy/*.toml` files abort the push |
-| `uci/<config>.uci.tmpl` | UCI batch templates substituting `@path@` placeholders from `secrets.enc.yaml` (for example, `set network.wan.password='@pppoe.password@'`). Includes `network.uci.tmpl` (PPPoE and WireGuard), `ddns.uci.tmpl`, `acme.uci.tmpl`, `cloudflared.uci.tmpl` ([services.md](services.md)), `dropbear.uci.tmpl` (key-only SSH), `qosify.uci.tmpl` (set upload bandwidth to roughly 90% of measured line speed), and `system.uci.tmpl` (timezone, `Asia/Taipei` in the template; UTC if unset) |
+| `uci/<config>.uci.tmpl` | UCI batch templates substituting `@path@` placeholders from `secrets.enc.yaml` (for example, `set network.wan.password='@pppoe.password@'`). Includes `network.uci.tmpl` (PPPoE and WireGuard), `ddns.uci.tmpl`, `acme.uci.tmpl`, `cloudflared.uci.tmpl`, `uci/derper.uci.tmpl` (default-disabled Tailscale DERP/STUN relay; [services.md](services.md)), `dropbear.uci.tmpl` (key-only SSH), `qosify.uci.tmpl` (set upload bandwidth to roughly 90% of measured line speed), and `system.uci.tmpl` (timezone, `Asia/Taipei` in the template; UTC if unset) |
 | `pods/*.yaml.enc` | SOPS-encrypted Kubernetes Pod manifests for Podman, plus optional `<pod>.options` flags alongside them. Unencrypted `pods/*.yaml` files abort the push |
 
 Edit encrypted files in place with `sops`, which decrypts to a temporary file for `$EDITOR` and re-encrypts on save:
@@ -128,7 +128,7 @@ Proxy rules govern router-originated traffic (`orbyt-sync`, `apk`, DDNS, ACME) a
 |---|---|
 | `udhcpc`, `odhcp6c`, `ntpd` | WAN lease acquisition and system clock synchronization required for TLS validation |
 | `dnsmasq` | Fallback queries to WAN DNS servers when the proxy DNS listener is unavailable |
-| `tailscaled`, `cloudflared` | Out-of-band remote management independent of proxy health |
+| `tailscaled`, `derper`, `cloudflared` | Out-of-band remote management and Tailscale DERP/STUN relaying independent of proxy health |
 | WireGuard (`wg0`) | Kernel tunnel packets carry `option fwmark '0x100'` (`ORBYT_PROXY_BYPASS_MARK` in `/lib/functions/orbyt-proxy.sh`), bypassing the proxy while LAN packets using the same port still follow proxy rules |
 
 ### Backend control API and dashboard
@@ -217,7 +217,7 @@ Reset UCI lists cleanly with `del_list` (or section recreation) before `add_list
 
 `config-push` authenticates Tailscale via `tailscale up --force-reauth --auth-key=file:<path>`, deleting the root-only key file immediately afterward; run pushes over the LAN rather than over Tailscale because `--force-reauth` briefly resets tailnet sessions. Tailscale re-authentication runs only when `tailscale.auth_key` or `tailscale.login_server` changes, leaving interim UI adjustments on **VPN → Tailscale** intact (or delegating Tailscale entirely to LuCI when `tailscale.auth_key` is omitted).
 
-Pushed state persists across A/B upgrades: `/etc/config/*`, `/etc/orbyt-proxy`, `/etc/orbyt-proxy-cache`, `/etc/rc.d` enablement links, `/etc/tailscale`, `/etc/orbyt-config` push digests, and SMB user accounts.
+Pushed state persists across A/B upgrades: `/etc/config/*`, `/etc/orbyt-proxy`, `/etc/orbyt-proxy-cache`, `/etc/rc.d` enablement links, `/etc/tailscale`, `/etc/derper`, `/etc/orbyt-config` push digests, and SMB user accounts.
 
 ## Managing the post-quantum `age` key
 

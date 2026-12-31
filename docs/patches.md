@@ -1195,9 +1195,21 @@ What the patch does: `net/tailscale/Makefile` installs `/etc/capabilities/tailsc
 
 Verification log: `tests/services/vpn/test_tunnels.py` verifies `tailscaled` establishes VPN connectivity with bounded capabilities and `NoNewPrivs: 1` on both boards.
 
+### tailscale: package the DERP relay server in tailscale-derper
+
+Patch: `patches/packages/0029-tailscale-package-derper.patch`, for openwrt/packages.
+
+Problem: OpenWrt's `net/tailscale` package compiles only `tailscale.com/cmd/tailscaled` from the Tailscale source archive and provides no binary package for `tailscale.com/cmd/derper`, preventing routers with public or full-cone WAN endpoints from hosting a native custom DERP and STUN relay version-matched to `tailscaled`.
+
+Why it matters here: Orbyt offers optional self-hosted DERP and STUN relaying (`services/vpn`) verified against the local `tailscaled` socket under a dedicated unprivileged account without duplicating the Go module archive or introducing version skew.
+
+What the patch does: `net/tailscale/Makefile` sets `GO_PKG:=tailscale.com` and `GO_PKG_BUILD_PKG:=tailscale.com/cmd/tailscaled tailscale.com/cmd/derper`, defines `Package/tailscale-derper` (`PROVIDES:=derper`, `DEPENDS:=$(GO_ARCH_DEPENDS) +ca-bundle`, `USERID:=derper:derper`) installing `/usr/sbin/derper`, and increments `PKG_RELEASE` to `3`.
+
+Verification log: `tailscale` and `tailscale-derper` compile cleanly as PIE binaries from the shared source archive on both boards, and `derper` serves TLS DERP and UDP STUN relay traffic under the `derper` user (`services/vpn`).
+
 ### bash: fix six undefined-behavior defects in bash 5.3
 
-Patch: `patches/packages/0029-bash-fix-the-undefined-behavior-of-six-places.patch` (adds `100` through `105` under `utils/bash/patches/`), for GNU bash, carried by openwrt/packages until upstreamed.
+Patch: `patches/packages/0030-bash-fix-the-undefined-behavior-of-six-places.patch` (adds `100` through `105` under `utils/bash/patches/`), for GNU bash, carried by openwrt/packages until upstreamed.
 
 Problem: Auditing `bash` 5.3 at `-O3` (`docs/undefined-behavior.md`) uncovered six undefined-behavior bugs:
 - `100`: `make_command` zeroes `temp->value.Simple->flags` through a 24-byte `SIMPLE_COM *` even when `pointer` points to a 16-byte `GROUP_COM` or `SUBSHELL_COM` (`-Warray-bounds`).
@@ -1215,7 +1227,7 @@ Verification log: `bash` 5.3 compiles at `-O3` with zero UB-indicative warnings 
 
 ### catatonit: link as a static PIE when supported by the toolchain
 
-Patch: `patches/packages/0030-catatonit-link-as-a-static-PIE.patch` (adds `utils/catatonit/patches/100-build-link-as-a-static-PIE-where-the-compiler-can.patch`), for openSUSE/catatonit, carried by openwrt/packages until upstreamed.
+Patch: `patches/packages/0031-catatonit-link-as-a-static-PIE.patch` (adds `utils/catatonit/patches/100-build-link-as-a-static-PIE-where-the-compiler-can.patch`), for openSUSE/catatonit, carried by openwrt/packages until upstreamed.
 
 Problem: `catatonit` hardcodes `-all-static` in `Makefile.am`, producing a non-relocatable `ET_EXEC` binary at a fixed load address without ASLR, even on toolchains with `rcrt1.o` that support `-static-pie`.
 
@@ -1227,7 +1239,7 @@ Verification log: `catatonit` links as a static `ET_DYN` PIE with zero dynamic l
 
 ### crun: update to 1.31
 
-Patch: `patches/packages/0031-crun-update-to-1.31.patch`, for openwrt/packages.
+Patch: `patches/packages/0032-crun-update-to-1.31.patch`, for openwrt/packages.
 
 Problem: The feed packages `crun` 1.28, which is vulnerable to `CVE-2026-115520` (CRIU external mount key host-path restore) and `CVE-2026-115521` (rootfs left writable via redirected read-only remount).
 
@@ -1239,7 +1251,7 @@ Verification log: `crun` 1.31 builds cleanly and passes all container and pod li
 
 ### crun: check json_gen_get_buf status in libcrun_container_update_from_values
 
-Patch: `patches/packages/0032-crun-check-the-generated-JSON-before-using-it.patch` (adds `utils/crun/patches/100-update-check-the-generated-JSON-before-using-it.patch`), for containers/crun, carried by openwrt/packages until upstreamed.
+Patch: `patches/packages/0033-crun-check-the-generated-JSON-before-using-it.patch` (adds `utils/crun/patches/100-update-check-the-generated-JSON-before-using-it.patch`), for containers/crun, carried by openwrt/packages until upstreamed.
 
 Problem: `libcrun_container_update_from_values()` in `src/libcrun/container.c` ignores the return code of `json_gen_get_buf(gen, &buf, &buf_len)`. If allocation fails, `buf` and `buf_len` remain uninitialized and are passed directly to `libcrun_container_update()` (`-Wmaybe-uninitialized` at `-O3`).
 
@@ -1251,7 +1263,7 @@ Verification log: `crun` compiles at `-O3` without any `-Wmaybe-uninitialized` w
 
 ### podman: update to 6.2.1
 
-Patch: `patches/packages/0033-podman-update-to-6.2.1.patch`, for openwrt/packages.
+Patch: `patches/packages/0034-podman-update-to-6.2.1.patch`, for openwrt/packages.
 
 Problem: The feed packages `podman` 6.1.2, which is affected by `CVE-2026-121885` (malicious image labels triggering unit restarts in auto-update), `CVE-2026-111361` (digest/signature verification bypass) and `CVE-2026-123876` (default seccomp socket rule bypass).
 
@@ -1263,7 +1275,7 @@ Verification log: `podman` 6.2.1 builds cleanly with Go 1.27 and passes the `ser
 
 ### podman: pass -buildmode=pie through BUILDFLAGS when GO_PKG_ENABLE_PIE is set
 
-Patch: `patches/packages/0034-podman-build-as-a-PIE-where-Go-packages-are.patch`, for openwrt/packages.
+Patch: `patches/packages/0035-podman-build-as-a-PIE-where-Go-packages-are.patch`, for openwrt/packages.
 
 Problem: `podman` invokes `go build` through its own upstream `Makefile` rather than `GoPackage/Build/Compile`, omitting `-buildmode=pie` when `CONFIG_PKG_ASLR_PIE_ALL` is enabled. When `CONFIG_CCACHE` is also active, Go's linker probe runs only the first word of `CC` (`ccache`), fails to detect `-no-pie` support, and lets GCC's hardened PIE specs link non-PIC Go objects with text relocations that crash immediately with `SIGSEGV` under musl's dynamic loader.
 
@@ -1275,7 +1287,7 @@ Verification log: `podman`, `quadlet` and `rootlessport` build as clean relocata
 
 ### podman: libpod: short-circuit ValidateDBConfig when recorded and configured paths are identical
 
-Patch: `patches/packages/0035-podman-match-equal-database-paths-without-resolving-.patch` (adds `utils/podman/patches/020-libpod-match-equal-database-paths-without-resolving-them.patch`), for containers/podman, carried by openwrt/packages until upstreamed.
+Patch: `patches/packages/0036-podman-match-equal-database-paths-without-resolving-.patch` (adds `utils/podman/patches/020-libpod-match-equal-database-paths-without-resolving-them.patch`), for containers/podman, carried by openwrt/packages until upstreamed.
 
 Problem: `ValidateDBConfig` in `libpod/sqlite_state.go` resolves symlinks on `dbVal` and `ourVal` in two separate filesystem calls, even when both strings are identical (`/var/run/containers/storage` where `/var/run` -> `/tmp/run`). Because `EvalSymlinks` resolves a path only once it exists on disk, a concurrent `podman` command creating `/tmp/run/containers/storage` between the two calls makes the same path string resolve differently and fail with `database configuration mismatch`.
 
@@ -1287,7 +1299,7 @@ Verification log: `tests/services/containers/test_pods.py` (`podman-at-once.sh`)
 
 ### podman: storage/overlay: serialize home private-mount setup against lazy feature probes
 
-Patch: `patches/packages/0036-podman-lock-overlay-s-home-mount-for-lazy-feature-pr.patch` (adds `utils/podman/patches/021-overlay-lock-home-s-mount-for-the-lazy-feature-probes.patch`), for containers/storage (`go.podman.io/storage`), carried by openwrt/packages until upstreamed.
+Patch: `patches/packages/0037-podman-lock-overlay-s-home-mount-for-lazy-feature-pr.patch` (adds `utils/podman/patches/021-overlay-lock-home-s-mount-for-the-lazy-feature-probes.patch`), for containers/storage (`go.podman.io/storage`), carried by openwrt/packages until upstreamed.
 
 Problem: The overlay storage driver holds the store's graph lock during `Init` (which bind-mounts `home` onto itself via `mount.MakePrivate`) and `Cleanup`, but does not hold it during lazy kernel feature probes (`getSupportsVolatile`, `getSupportsDataOnly`, `supportsIDmappedMounts`) triggered by `Status` or layer creation. When a concurrent `podman` process runs `Init`'s `mount.MakePrivate(home)` while a lazy probe has a temporary mount under `home`, the bind mount shadows the probe's mount path so its `Unmount` fails with `EINVAL`, leaking busy mounts that block unmounting `/mnt/data`.
 
