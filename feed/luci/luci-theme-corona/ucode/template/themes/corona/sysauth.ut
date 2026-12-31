@@ -77,9 +77,7 @@
 
 <div id="view" hidden>
 	<script>
-		L.require('ui').then(function(ui) {
-			ui.instantiateView('corona.sysauth');
-		});
+		L.require('ui').then((ui) => ui.instantiateView('corona.sysauth'));
 	</script>
 </div>
 

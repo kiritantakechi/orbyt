@@ -1,22 +1,22 @@
 msgid ""
 msgstr "Content-Type: text/plain; charset=UTF-8"
 
-#: themes/luci-theme-corona/ucode/template/themes/corona/header.ut:101
+#: themes/luci-theme-corona/ucode/template/themes/corona/header.ut:97
 msgctxt "corona"
 msgid "Appearance"
 msgstr ""
 
-#: themes/luci-theme-corona/ucode/template/themes/corona/header.ut:91
+#: themes/luci-theme-corona/ucode/template/themes/corona/header.ut:87
 msgctxt "corona"
 msgid "Breadcrumb"
 msgstr ""
 
-#: themes/luci-theme-corona/ucode/template/themes/corona/header.ut:108
+#: themes/luci-theme-corona/ucode/template/themes/corona/header.ut:104
 msgctxt "corona"
 msgid "Dark"
 msgstr ""
 
-#: themes/luci-theme-corona/ucode/template/themes/corona/header.ut:105
+#: themes/luci-theme-corona/ucode/template/themes/corona/header.ut:101
 msgctxt "corona"
 msgid "Light"
 msgstr ""

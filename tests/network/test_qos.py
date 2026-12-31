@@ -69,14 +69,8 @@ PROPERTY = re.compile(r"(--[\w-]+)\s*:\s*([^;]+)")
 CLASS_COLOR = "--qos-c-"
 # How many colors the page names for its classes.
 CLASS_COLORS = 13
-# The theme's selectors for the page's colors, light and dark, and its
-# own tokens for either mode.
-THEME_MODES = frozendict(
-    {
-        "light": (":root #qos-app", ":root"),
-        "dark": (':root[data-darkmode="true"] #qos-app', ':root[data-darkmode="true"]'),
-    }
-)
+# A color of the theme in its shades, the light mode's and the dark's.
+SHADES = re.compile(r"light-dark\((?P<light>.+?), ?(?P<dark>.+)\)")
 LONG_VLAN = 4001
 LONG_IFB = f"ifb-{LONG_DEVICE[:2]}{LONG_DEVICE[-9:]}"
 
@@ -325,10 +319,12 @@ def _rules(css: str) -> dict[str, dict[str, str]]:
     return found
 
 
-def _resolved(value: str, tokens: dict[str, str]) -> str:
-    """Return ``value`` with a var() of the theme's tokens resolved."""
+def _shades(value: str, tokens: dict[str, str]) -> dict[str, str]:
+    """Return a color's shade in each mode, by the theme's tokens."""
     named = re.fullmatch(r"var\((--[\w-]+)\)", value)
-    return tokens[named[1]].lower() if named else value.lower()
+    shades = SHADES.fullmatch(tokens[named[1]] if named else value)
+    assert shades is not None, value
+    return {mode: shade.lower() for mode, shade in shades.groupdict().items()}
 
 
 @spec(CAPABILITY, "QoS in the web interface", "Classes told apart")
@@ -346,16 +342,14 @@ def test_each_qos_class_has_a_color_of_its_own(online: Online) -> None:
     assert setting == {"#qos-app"}
     classes = {name for name in qosify["#qos-app"] if name.startswith(CLASS_COLOR)}
     assert len(classes) == CLASS_COLORS
-    light = theme[":root"]
-    for mode, (selector, root) in THEME_MODES.items():
-        tokens = {**light, **theme[root]}
-        given = {
-            name: _resolved(value, tokens)
-            for name, value in theme[selector].items()
-            if name.startswith(CLASS_COLOR)
-        }
-        assert given.keys() == classes, mode
-        assert len(set(given.values())) == len(given), (mode, given)
+    given = {
+        name: _shades(value, theme[":root"])
+        for name, value in theme[":root #qos-app"].items()
+        if name.startswith(CLASS_COLOR)
+    }
+    assert given.keys() == classes
+    for mode in ("light", "dark"):
+        assert len({shades[mode] for shades in given.values()}) == CLASS_COLORS, given
 
 
 @spec(CAPABILITY, "Recovery after redial", "PPPoE redial")
