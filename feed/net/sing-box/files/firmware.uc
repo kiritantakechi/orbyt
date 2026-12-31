@@ -17,8 +17,8 @@ const FIRMWARE = '00-firmware.json';
 const CONFIG = '50-config.json';
 // Every address that is not the internet's, as honk's own private set has them.
 const PRIVATE = '/usr/share/sing-box/private.json';
-// System accounts whose sockets always bypass sing-box: ntpd, dnsmasq, and cloudflared.
-const LIFELINE_USERS = [ 'ntp', 'dnsmasq', 'cloudflared' ];
+// System accounts whose sockets always bypass sing-box: ntpd, dnsmasq, cloudflared, and derper.
+const LIFELINE_USERS = [ 'ntp', 'dnsmasq', 'cloudflared', 'derper' ];
 const LISTENERS = [ 'inbounds', 'endpoints' ];
 // Prebuilt sing-box-dashboard static directory; without a .etag file, sing-box
 // serves it directly without attempting network downloads or updates.
@@ -114,9 +114,9 @@ function firmware(bypass, networks, lan) {
 				// LAN and the VPNs' devices, and podman's resolver its
 				// containers.
 				{ rule_set: 'orbyt-private', port: 53, action: 'bypass', outbound: 'direct' },
-				// The Tailscale daemon keeps the router reachable while the
-				// proxy is not.
-				{ process_name: [ 'tailscaled' ], action: 'bypass', outbound: 'direct' },
+				// Tailscale and DERP relay daemons keep the router and tailnet
+				// reachable while the proxy is not.
+				{ process_name: [ 'tailscaled', 'derper' ], action: 'bypass', outbound: 'direct' },
 				// Every other DNS query sing-box's DNS answers, as honk's does.
 				{ port: 53, action: 'hijack-dns' },
 				// The kernel routes the private networks, and fw4 judges who

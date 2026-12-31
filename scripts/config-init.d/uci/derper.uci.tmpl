@@ -1,0 +1,15 @@
+# Local Tailscale DERP and STUN relay server, off by default: set enabled to 1
+# to serve TLS DERP on port 8443 and UDP STUN on port 3478. Leave hostname
+# empty to persist a self-signed ECDSA P-384 certificate for
+# <router>.derp.internal pinned by sha256-raw:, or set hostname to a domain
+# covered by /etc/ssl/acme/ to serve its ACME certificate automatically.
+set derper.config=derper
+set derper.config.enabled='0'
+set derper.config.hostname=''
+set derper.config.port='8443'
+set derper.config.stun='1'
+set derper.config.stun_port='3478'
+set derper.config.verify_clients='1'
+set derper.config.region_id='900'
+set derper.config.region_code='orbyt'
+set derper.config.region_name='Orbyt'

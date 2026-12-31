@@ -37,7 +37,7 @@ write_entry() {
 	# The kernel routes the private networks, and fw4 judges who reaches them.
 	printf 'routing {\n\tdip(geoip: private) && dport(53) -> direct(must)\n'
 	printf '\tpname(udhcpc, odhcp6c, ntpd, dnsmasq) -> direct(must)\n'
-	printf '\tpname(tailscaled, cloudflared) -> direct(must)\n'
+	printf '\tpname(tailscaled, derper, cloudflared) -> direct(must)\n'
 	printf '\tdip(%s) -> direct(must)\n' "${private}"
 	printf '}\n'
 	# honk merges included files in order; later scalar settings win.

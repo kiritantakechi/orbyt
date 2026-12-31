@@ -1,0 +1,92 @@
+#!/bin/sh /etc/rc.common
+# derper: Tailscale DERP and STUN relay server.
+
+# shellcheck disable=SC2034 # read by /etc/rc.common
+START=85
+# shellcheck disable=SC2034
+STOP=15
+# shellcheck disable=SC2034
+USE_PROCD=1
+
+start_service() {
+	config_load derper
+	config_get_bool enabled config enabled 0
+	# shellcheck disable=SC2154 # config_get_bool assigns enabled
+	if [ "${enabled}" != 1 ]; then
+		/usr/libexec/orbyt-tailscale-firewall
+		return 0
+	fi
+
+	/usr/libexec/orbyt-derper-prepare || return 1
+	/usr/libexec/orbyt-tailscale-firewall
+
+	state=$(ucode -e '
+		import { readfile } from "fs";
+
+		let found;
+		try {
+			found = json(readfile("/var/run/derper/state.json") ?? "");
+		}
+		catch (e) {
+			exit(1);
+		}
+		if (type(found) != "object" || !length(found.hostname ?? "") || !length(found.keyname ?? ""))
+			exit(1);
+
+		let stun = (found.stun === true || found.stun === 1 || found.stun === "1") ? "true" : "false";
+		let verify = (found.verify_clients === true || found.verify_clients === 1 || found.verify_clients === "1") ? "true" : "false";
+		printf("%s\n%s\n%s\n%s\n%s\n%s\n",
+			found.hostname,
+			found.port,
+			stun,
+			found.stun_port,
+			verify,
+			found.keyname);
+	') || return 1
+
+	{
+		IFS= read -r hostname &&
+			IFS= read -r port &&
+			IFS= read -r stun &&
+			IFS= read -r stun_port &&
+			IFS= read -r verify_clients &&
+			IFS= read -r keyname
+	} <<EOF || return 1
+${state}
+EOF
+
+	procd_open_instance derper
+	procd_set_param command /usr/sbin/derper \
+		-c /etc/derper/derper.key \
+		-certmode=manual \
+		-certdir=/var/run/derper/certs \
+		-hostname="${hostname}" \
+		-a=":${port}" \
+		-http-port=-1 \
+		-stun="${stun}" \
+		-stun-port="${stun_port}" \
+		-verify-clients="${verify_clients}" \
+		-home=blank
+	procd_set_param file \
+		"/var/run/derper/certs/${keyname}.crt" \
+		"/var/run/derper/certs/${keyname}.key"
+	procd_set_param respawn 3600 5 0
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_set_param user derper
+	procd_set_param group derper
+	procd_set_param capabilities /etc/capabilities/derper.json
+	procd_set_param no_new_privs 1
+	procd_add_jail derper
+	procd_close_instance
+}
+
+stop_service() {
+	/usr/libexec/orbyt-tailscale-firewall --stopping-derper
+}
+
+service_triggers() {
+	procd_add_reload_trigger "derper"
+	procd_add_raw_trigger acme.issue 5000 /etc/init.d/derper reload
+	procd_add_raw_trigger acme.renew 5000 /etc/init.d/derper reload
+}

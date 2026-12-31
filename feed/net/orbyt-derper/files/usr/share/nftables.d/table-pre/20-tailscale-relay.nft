@@ -1,0 +1,9 @@
+# Dynamic WAN port sets populated atomically by /usr/libexec/orbyt-tailscale-firewall
+# for Tailscale Peer Relay (UDP) and the local DERP/STUN server (TCP and UDP).
+set tailscale_relay_tcp {
+	type inet_service;
+}
+
+set tailscale_relay_udp {
+	type inet_service;
+}
