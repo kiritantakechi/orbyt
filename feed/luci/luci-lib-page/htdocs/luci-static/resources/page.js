@@ -31,11 +31,24 @@ const TONES = {
 // Default disclosure heading for recent tool syslog lines.
 const RECENT = _('Recent messages');
 
+// Duration in milliseconds before transient copy feedback resets.
+const COPY_FEEDBACK_MS = 2000;
+
 // Titles of log disclosures currently expanded by the user, preserved across redraws.
 const opened = new Set();
 
-// Monotonic counter for associating dialog field labels and descriptions with inputs.
+// Active snippet tab id per group key, preserved across redraws.
+const selectedTab = new Map();
+
+// Pending feedback reset timer per copy button.
+const copyTimers = new WeakMap();
+
+// Monotonic counters for associating dialog fields and snippet tabs with targets.
 let nextFieldId = 0;
+let nextTabId = 0;
+
+// Previous copy status text so consecutive identical outcomes still trigger announcements.
+let lastCopyMessage = '';
 
 // within(seconds): return a predicate that holds until seconds have elapsed.
 function within(seconds) {
@@ -154,6 +167,201 @@ function failure(answer, failures) {
 	return Object.assign(new Error(answer.output ?? ''), { said: failures?.[answer.error] });
 }
 
+// legacyCopy(text): copy text via an offscreen read-only textarea when the
+// Async Clipboard API is unavailable over plain HTTP or rejected.
+function legacyCopy(text) {
+	const previousFocus = document.activeElement;
+	const scratch = E('textarea', {
+		'class': 'page-copy-scratch',
+		'readonly': ''
+	});
+
+	scratch.value = text;
+	document.body.append(scratch);
+	scratch.select();
+	try {
+		return Boolean(document.execCommand('copy'));
+	}
+	catch {
+		return false;
+	}
+	finally {
+		scratch.remove();
+		previousFocus?.focus?.({ preventScroll: true });
+	}
+}
+
+// writeClipboard(text): write text to the clipboard, falling back to legacyCopy.
+function writeClipboard(text) {
+	if (!window.navigator.clipboard?.writeText)
+		return Promise.resolve(legacyCopy(text));
+
+	return window.navigator.clipboard.writeText(text).then(
+		() => true,
+		() => legacyCopy(text));
+}
+
+// reportCopy(button, tip, ok): display and announce transient copy feedback on
+// button and its sibling status region without disabling the control.
+function reportCopy(button, tip, ok) {
+	window.clearTimeout(copyTimers.get(button));
+	button.removeAttribute('data-copied');
+	button.removeAttribute('data-failed');
+	void button.offsetWidth;
+
+	let message = ok ? _('Copied') : _('Copy failed');
+
+	if (message === lastCopyMessage)
+		message += '\u00A0';
+
+	lastCopyMessage = message;
+	button.setAttribute(ok ? 'data-copied' : 'data-failed', '');
+	tip.textContent = message;
+
+	copyTimers.set(button, window.setTimeout(() => {
+		button.removeAttribute('data-copied');
+		button.removeAttribute('data-failed');
+		tip.textContent = '';
+		copyTimers.delete(button);
+	}, COPY_FEEDBACK_MS));
+}
+
+// copy(getText, label): render a copy action button paired with an external
+// polite live-region tip.
+function copy(getText, label) {
+	const tip = E('span', { 'class': 'page-copy-tip', 'role': 'status' });
+	const button = E('button', {
+		'type': 'button',
+		'class': 'cbi-button cbi-button-action page-copy-button',
+		'click': () => {
+			const raw = getText?.();
+			const text = raw == null ? '' : String(raw);
+
+			if (!text)
+				return;
+
+			return writeClipboard(text).then((ok) => reportCopy(button, tip, ok));
+		}
+	}, [ label ?? _('Copy') ]);
+
+	return E('span', { 'class': 'page-copy' }, [ button, tip ]);
+}
+
+// snippets(key, items): render a tabbed code-snippet switcher with roving
+// focus, find-in-page panel reveal, and a trailing copy button, preserving the
+// active item id per key across status redraws.
+function snippets(key, items) {
+	if (!items?.length)
+		return '';
+
+	const saved = key != null ? selectedTab.get(key) : undefined;
+	let active = items.findIndex((item) => item.id === saved);
+
+	if (active < 0) {
+		active = 0;
+		if (key != null)
+			selectedTab.set(key, items[0].id);
+	}
+
+	const tabs = [];
+	const panels = [];
+
+	const select = (nextIndex, moveFocus) => {
+		active = nextIndex;
+		if (key != null)
+			selectedTab.set(key, items[active].id);
+
+		tabs.forEach((tab, i) => {
+			const isSelected = i === active;
+
+			tab.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+			tab.setAttribute('tabindex', isSelected ? '0' : '-1');
+		});
+		panels.forEach((panel, i) => {
+			if (i === active) {
+				panel.removeAttribute('hidden');
+				panel.setAttribute('tabindex', '0');
+			}
+			else {
+				panel.setAttribute('hidden', 'until-found');
+				panel.removeAttribute('tabindex');
+			}
+		});
+
+		if (moveFocus)
+			tabs[active].focus();
+
+		tabs[active].scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+	};
+
+	const onKeyDown = (ev) => {
+		if (ev.altKey || ev.ctrlKey || ev.metaKey)
+			return;
+
+		const current = tabs.indexOf(ev.target);
+		const from = current >= 0 ? current : active;
+		let next = -1;
+
+		if (ev.key === 'ArrowRight')
+			next = (from + 1) % items.length;
+		else if (ev.key === 'ArrowLeft')
+			next = (from - 1 + items.length) % items.length;
+		else if (ev.key === 'Home')
+			next = 0;
+		else if (ev.key === 'End')
+			next = items.length - 1;
+
+		if (next < 0)
+			return;
+
+		ev.preventDefault();
+		select(next, true);
+	};
+
+	items.forEach((item, i) => {
+		const isSelected = i === active;
+		const tabId = `page-tab-${++nextTabId}`;
+
+		tabs.push(E('button', {
+			'type': 'button',
+			'id': tabId,
+			'class': 'page-tab',
+			'role': 'tab',
+			'aria-selected': isSelected ? 'true' : 'false',
+			'tabindex': isSelected ? '0' : '-1',
+			'click': () => select(i, false),
+			'focus': () => {
+				if (active !== i)
+					select(i, false);
+			}
+		}, [ item.title ?? item.id ]));
+
+		panels.push(E('div', {
+			'role': 'tabpanel',
+			'aria-labelledby': tabId,
+			'tabindex': isSelected ? '0' : null,
+			'hidden': isSelected ? null : 'until-found',
+			'beforematch': () => select(i, false)
+		}, [
+			E('pre', { 'class': 'command-output page-code' }, [
+				E('code', {}, [ item.code ?? '' ])
+			])
+		]));
+	});
+
+	return E('div', { 'class': 'page-snippets' }, [
+		E('div', { 'class': 'page-snippets-head' }, [
+			E('div', {
+				'class': 'page-tablist',
+				'role': 'tablist',
+				'keydown': onKeyDown
+			}, tabs),
+			copy(() => items[active]?.code ?? '')
+		]),
+		...panels
+	]);
+}
+
 return baseclass.extend({
 	Panel,
 
@@ -247,6 +455,10 @@ return baseclass.extend({
 	link(url, text) {
 		return E('a', { 'href': url, 'target': '_blank', 'rel': 'noreferrer' }, [ text ?? url ]);
 	},
+
+	copy,
+
+	snippets,
 
 	// log(lines, title): render a collapsible syslog disclosure preserving open state.
 	log(lines, title = RECENT) {
