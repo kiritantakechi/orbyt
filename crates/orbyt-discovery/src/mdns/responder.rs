@@ -239,7 +239,7 @@ impl<'a> Responder<'a> {
         let multicast = self
             .records
             .answers(query, |question| !is_legacy && !question.unicast);
-        let multicast = self.records.repeatable(multicast, now);
+        let multicast = self.records.repeatable(multicast, query, now);
         if multicast.is_empty() {
             return;
         }
