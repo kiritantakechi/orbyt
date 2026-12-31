@@ -8,8 +8,6 @@
 set -eu
 # shellcheck source=feed/utils/orbyt-data/files/lib/functions/orbyt-data.sh
 . /lib/functions/orbyt-data.sh
-# shellcheck source=feed/utils/orbyt-sync/files/lib/functions/orbyt-sync.sh
-. /lib/functions/orbyt-sync.sh
 
 LOCK=/var/lock/orbyt-update.lock
 COPY=/tmp/sysupgrade.img
@@ -29,11 +27,9 @@ esac
 
 exec 9>"${LOCK}"
 timeout 5 flock 9 || die "another upgrade runs"
-# shellcheck disable=SC2310 # failure triggers die with a clear message
-device=$(orbyt_sync_device) || die "cannot determine board device name"
-image=$(/usr/libexec/orbyt-sync/manifest image "${current}/manifest.json" "${device}" 2>/dev/null) ||
+image=$(/usr/libexec/orbyt-sync/release image "${current}/manifest.json" 2>/dev/null) ||
 	die "no local release; run orbyt-sync"
-image="${current}/targets/${image}"
+image="${current}/${image}"
 echo "orbyt-update: ${image}"
 
 if [ "$*" = -T ]; then

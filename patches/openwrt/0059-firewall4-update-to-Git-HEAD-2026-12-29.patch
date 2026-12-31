@@ -1,65 +1,28 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Robert Marko <robimarko@gmail.com>
-Date: Tue, 29 Dec 2026 17:48:26 +0100
+Date: Tue, 29 Dec 2026 22:10:57 +0100
 Subject: [PATCH] firewall4: update to Git HEAD (2026-12-29)
 
-5558162b451b fw4: skip sections with an invalid value instead of aborting
-422ec082ea36 fw4: fail and log when the ruleset does not load
-2a3a757d8c6f fw4: keep the state when the configuration cannot be read
-e578edacef57 fw4: block forwarding when no ruleset loads
-6a5aedcb7bb0 fw4: delete the flowtables of removed include files on a reload
-711773543c71 fw4: load the rules without offloading if its devices are refused
-3a9861a44b23 fw4: match no device for an invalid device pattern
-4dc6c6bc717c fw4: match the protocol of a redirect that only rewrites the port
-be06aa0d72b1 fw4: do not ignore the ports of a rule with the protocol "all"
-55a1900febc4 fw4: refuse a negated protocol in redirect and nat sections
-db5212fd1e92 fw4: match sets of MAC addresses for both families by default
-d262de35167b fw4: limit the rate of SYN packets per interface
-7506100c4200 config: do not limit the rate of IPv6 neighbour discovery
-7784b5687ef2 config: accept only multicast IGMP from the WAN
-2d2db342b303 config: forward IPsec from the WAN only for IPv6
-a50c94932f2f fw4: prevent NAT leakage only for the masqueraded family
-a2ce6a30bc34 fw4: rewrite the source of reflected traffic in the server's zone
-3734a86a47eb fw4: refuse address ranges that end before they start
-689456b40716 fw4: rewrite to all addresses of a prefix
-306078e8bb28 fw4: replace loaded sets whose definition changed
-cd92d6b4f489 fw4: leave out set entries that others cover
-4e919800d393 fw4: take prefixes and ranges in sets of addresses
-583dc8ad83cf fw4: match the zones of mark, dscp and logged rules completely
-8aef4965f4e7 fw4: match the destination zone of notrack and helper rules
-1f83fa7c20f9 fw4: accept zone names that start with a digit
-b6c7eab04019 fw4: honour includes for every chain
-5b3af94ddfca fw4: match the right hours if only a start or stop time is set
-c17431715498 fw4: honour the option utc_time
-a6ab1771837f fw4: skip sections that match too much without an unsupported option
-e6329650cfee fw4: let a rule turn off the log of its zone
-379321dfda5e fw4: skip sections with a start date after the stop date
-851e87e98111 fw4: skip sections that refer to a network without an address
-b24a3dc12203 fw4: match all devices if a zone lists "*" next to other devices
-e39556e20f42 config: do not forward unsolicited ICMPv6 errors and echo replies
+0aaebe8e42c7 config: drop IPv6 pings above the rate limit
 
-Fixes: https://github.com/openwrt/firewall4/issues/136
-Fixes: https://github.com/openwrt/firewall4/issues/138
 Signed-off-by: Robert Marko <robimarko@gmail.com>
-Upstream-Status: Backport [https://github.com/openwrt/openwrt/commit/365a1c4be6f703bce68741b7ad0b590f98764a9f]
+Upstream-Status: Backport [https://github.com/openwrt/openwrt/commit/985a7bd06c81e5b7a0ca0d25d4108d319a8bf795]
 ---
- package/network/config/firewall4/Makefile | 6 +++---
- 1 file changed, 3 insertions(+), 3 deletions(-)
+ package/network/config/firewall4/Makefile | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
 
 diff --git a/package/network/config/firewall4/Makefile b/package/network/config/firewall4/Makefile
-index 21b5ce1..00b79a9 100644
+index 00b79a9..4b094be 100644
 --- a/package/network/config/firewall4/Makefile
 +++ b/package/network/config/firewall4/Makefile
-@@ -9,9 +9,9 @@ PKG_RELEASE:=1
- 
+@@ -10,8 +10,8 @@ PKG_RELEASE:=1
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/firewall4.git
--PKG_SOURCE_DATE:=2026-12-23
--PKG_SOURCE_VERSION:=59a9db83258a532563e12eb61baac54f839d6634
--PKG_MIRROR_HASH:=c5936688be5d203ec96037c0b0eb35389835b9b5e6decf2ccd7c9fc69d8f282d
-+PKG_SOURCE_DATE:=2026-12-29
-+PKG_SOURCE_VERSION:=e39556e20f42ade2c6da7df9d633b8b83e914295
-+PKG_MIRROR_HASH:=4c4be85104ea899f7bc98a77095769b22d3ce5530dd32a0dc026fd69b52561b0
+ PKG_SOURCE_DATE:=2026-12-29
+-PKG_SOURCE_VERSION:=e39556e20f42ade2c6da7df9d633b8b83e914295
+-PKG_MIRROR_HASH:=4c4be85104ea899f7bc98a77095769b22d3ce5530dd32a0dc026fd69b52561b0
++PKG_SOURCE_VERSION:=0aaebe8e42c73d767b051ae5172fe7e79b679a13
++PKG_MIRROR_HASH:=a3399c8d732cbdab80f1df2c3c1ecdf2b4902fd520af073199dbd1644d84ef68
  PKG_MAINTAINER:=
  PKG_LICENSE:=ISC
  

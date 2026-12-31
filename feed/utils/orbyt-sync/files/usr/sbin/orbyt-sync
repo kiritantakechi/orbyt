@@ -1,24 +1,22 @@
 #!/bin/sh
 # orbyt-sync: synchronize and verify the local release repository on the data disk.
 # Usage: orbyt-sync [--candidate]
-# Downloads the newest release for the router's board on the configured channel
+# Takes the newest release for the router's board on the configured channel
 # (`orbyt-sync.main.channel`, or `candidate` when `--candidate` is passed) into
-# /mnt/data/repo/.incoming/<tag>. Every downloaded artifact is treated as
-# untrusted until its manifest signature verifies against /etc/usign/keys, its
-# channel and monotonic sequence pass admission, the archive structure and
-# SHA-256 checksums match the signed manifest, and every `packages.adb` index
-# verifies against /etc/apk/keys. Verified releases are fsynced before atomic
-# symlink activation at /mnt/data/repo/current, retaining `orbyt-sync.main.keep`
-# releases on disk.
+# /mnt/data/repo/.incoming. Nothing but the manifest is downloaded until its
+# signature verifies against /etc/usign/keys and its channel and sequence pass
+# admission, and nothing but what it lists is unpacked, each file by its SHA-256.
+# A release is flushed to disk before /mnt/data/repo/current moves to it, and
+# `orbyt-sync.main.keep` releases stay.
 set -eu
 # shellcheck source=feed/utils/orbyt-data/files/lib/functions/orbyt-data.sh
 . /lib/functions/orbyt-data.sh
-# shellcheck source=feed/utils/orbyt-sync/files/lib/functions/orbyt-sync.sh
-. /lib/functions/orbyt-sync.sh
 
 REPO="${ORBYT_DATA}/repo"
-FETCH=/usr/libexec/orbyt-sync/fetch
-MANIFEST=/usr/libexec/orbyt-sync/manifest
+INCOMING="${REPO}/.incoming"
+ANSWER="${REPO}/.answer"
+PACKAGES="${REPO}/.packages"
+RELEASE=/usr/libexec/orbyt-sync/release
 LOCK=/var/lock/orbyt-sync.lock
 DATAPATH_SECONDS=120
 
@@ -33,24 +31,88 @@ setting() {
 	uci -q get "orbyt-sync.main.$1" || die "orbyt-sync.main.$1 is not set"
 }
 
-# verify_manifest <directory>: verify manifest.json signature against /etc/usign/keys.
-verify_manifest() {
-	usign -V -q -m "$1/manifest.json" -x "$1/manifest.json.sig" \
-		-P /etc/usign/keys || die "${tag}: manifest.json is not signed by a trusted key"
+# clean: remove what a sync works with, or left when it was cut off.
+clean() {
+	rm -rf "${INCOMING}" "${ANSWER}" "${PACKAGES}"
 }
 
-# admit <manifest.json>: enforce channel compatibility and monotonic release sequence.
+# wait_datapath: wait for an enabled proxy backend's datapath, so that release
+# traffic follows the proxy's rules from the first request.
+wait_datapath() {
+	[ -e /lib/functions/orbyt-proxy.sh ] || return 0
+	# shellcheck source=feed/utils/orbyt-daemons/files/orbyt-proxy/lib/functions/orbyt-proxy.sh
+	. /lib/functions/orbyt-proxy.sh
+	# shellcheck disable=SC2310 # predicate status checks proxy enablement
+	orbyt_proxy_enabled || return 0
+	backend=$(orbyt_proxy_backend)
+	waited=0
+	# shellcheck disable=SC2310 # predicate status polls datapath readiness
+	until orbyt_proxy_holds; do
+		[ "${waited}" -gt 0 ] || echo "orbyt-sync: waiting for ${backend} to hold the router's traffic" >&2
+		[ "${waited}" -lt "${DATAPATH_SECONDS}" ] ||
+			die "${backend} holds no traffic: no release is fetched, the current one stays"
+		sleep 1
+		waited=$((waited + 1))
+	done
+}
+
+# download <url> <file>: fetch <url> over HTTPS alone, redirects included, and
+# try again when the connection fails or stalls.
+download() {
+	curl --fail --silent --show-error --location --proto '=https' \
+		--connect-timeout 30 --speed-limit 1 --speed-time 30 \
+		--retry 4 --retry-delay 3 --retry-all-errors --output "$2" "$1" ||
+		die "downloading $1 failed; the current release stays"
+}
+
+# asset <name> <file>: download the release's asset <name>.
+asset() {
+	url=$("${RELEASE}" asset "${ANSWER}" "$1") ||
+		die "${tag} is incomplete; the current release stays"
+	download "${url}" "$2"
+}
+
+# admit <directory>: fail unless a trusted key signed the release's manifest and
+# the channel takes the release, which is no older than the current one.
 admit() {
+	usign -V -q -m "$1/manifest.json" -P /etc/usign/keys ||
+		die "${tag}: manifest.json is not signed by a trusted key"
 	current="${REPO}/current/manifest.json"
 	[ -f "${current}" ] || current=
-	"${MANIFEST}" admit "$1" "${device}" "${channel}" ${current:+"${current}"} ||
+	"${RELEASE}" admit "$1/manifest.json" "${channel}" ${current:+"${current}"} ||
 		die "${tag} is not taken on the ${channel} channel; the current release stays"
+}
+
+# take <directory>: download the release into <directory>, its manifest first and
+# then the files that it lists.
+take() {
+	mkdir -p "$1/targets"
+	asset manifest.json "$1/manifest.json"
+	asset manifest.json.sig "$1/manifest.json.sig"
+	admit "$1"
+	image=$("${RELEASE}" image "$1/manifest.json") || die "${tag} has no upgrade image"
+	sums=$("${RELEASE}" checksums "$1/manifest.json") || die "${tag} has no package repository"
+	asset "${image##*/}" "$1/${image}"
+	asset repo.tar "${PACKAGES}"
+	printf '%s\n' "${sums}" | cut -d ' ' -f 3 | grep -vFx "${image}" |
+		tar -xof "${PACKAGES}" -C "$1" -T - || die "${tag}: the package repository is incomplete"
+	checked=$(printf '%s\n' "${sums}" | (cd "$1" && sha256sum -c) 2>/dev/null) || {
+		changed=$(printf '%s\n' "${checked}" | sed -n 's/: FAILED$//p')
+		die "${tag}: ${changed} does not match the manifest"
+	}
+	apk verify "$1"/packages/*/*/packages.adb "$1/targets/packages/packages.adb" >/dev/null ||
+		die "${tag}: a package index is not signed by a trusted key"
 }
 
 case "$#:$*" in
 	0:) channel=$(setting channel) ;;
 	1:--candidate) channel=candidate ;;
 	*) die "usage: orbyt-sync [--candidate]" ;;
+esac
+case "${channel}" in
+	stable) newest=releases/latest ;;
+	candidate) newest='releases?per_page=1' ;;
+	*) die "orbyt-sync.main.channel is '${channel}': stable or candidate" ;;
 esac
 # shellcheck disable=SC2310 # predicate status checks data-disk mount
 orbyt_data_mounted ||
@@ -62,98 +124,26 @@ case "${keep}" in
 	'' | 0* | *[!0-9]*) die "orbyt-sync.main.keep is '${keep}': a number of releases from 1 up" ;;
 	*) ;;
 esac
-# shellcheck disable=SC2310 # failure triggers die with a clear message
-device=$(orbyt_sync_device) || die "cannot determine board device name"
 
 exec 9>"${LOCK}"
 flock 9
-trap 'rm -rf "${REPO:?}/.incoming"/* "${REPO:?}/.verified"' EXIT
+trap clean EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
+clean
+mkdir -p "${REPO}/releases"
 
-mkdir -p "${REPO}/.incoming" "${REPO}/releases"
-# Wait for the active proxy backend's datapath when enabled so release traffic
-# follows configured proxy routing rules from the first request.
-if [ -e /lib/functions/orbyt-proxy.sh ]; then
-	# shellcheck source=feed/utils/orbyt-daemons/files/orbyt-proxy/lib/functions/orbyt-proxy.sh
-	. /lib/functions/orbyt-proxy.sh
-	# shellcheck disable=SC2310 # predicate status checks proxy enablement
-	if orbyt_proxy_enabled; then
-		backend=$(orbyt_proxy_backend)
-		waited=0
-		# shellcheck disable=SC2310 # predicate status polls datapath readiness
-		until orbyt_proxy_holds; do
-			[ "${waited}" -gt 0 ] || echo "orbyt-sync: waiting for ${backend} to hold the router's traffic" >&2
-			[ "${waited}" -lt "${DATAPATH_SECONDS}" ] ||
-				die "${backend} holds no traffic: no release is fetched, the current one stays"
-			sleep 1
-			waited=$((waited + 1))
-		done
-	fi
-fi
-tag=$("${FETCH}" "${api}" "${repository}" "${channel}" "${device}" "${REPO}/releases" \
-	"${REPO}/.incoming") ||
-	die "fetching the ${channel} release failed; the current release stays"
-case "${tag}" in
-	'' | [!A-Za-z0-9]* | *[!A-Za-z0-9._-]*) die "the release name '${tag}' is no plain file name" ;;
-	*) ;;
-esac
+wait_datapath
+download "${api}/repos/${repository}/${newest}" "${ANSWER}"
+tag=$("${RELEASE}" tag "${ANSWER}") || die "there is no ${channel} release to take; the current release stays"
 release="${REPO}/releases/${tag}"
-
-if [ ! -d "${release}" ]; then
-	incoming="${REPO}/.incoming/${tag}"
-	verified="${REPO}/.verified"
-	rm -rf "${verified}"
-	mkdir -p "${verified}/targets"
-	mv "${incoming}/manifest.json" "${incoming}/manifest.json.sig" "${verified}/" ||
-		die "${tag}: the manifest is incomplete"
-	verify_manifest "${verified}"
-	admit "${verified}/manifest.json"
-	image=$("${MANIFEST}" image "${verified}/manifest.json" "${device}") ||
-		die "${tag}: manifest.json does not describe a release for ${device}"
-	if [ ! -f "${incoming}/${image}" ] || [ -L "${incoming}/${image}" ]; then
-		die "${tag}: there is no upgrade image ${image}"
-	fi
-	mv "${incoming}/${image}" "${verified}/targets/"
-	# Allow only regular files and directories beneath packages/ and
-	# targets/packages/, rejecting symlinks, hard links, device nodes, and .. segments.
-	tar -tf "${incoming}/repo.tar" >"${incoming}/repo.names" ||
-		die "${tag}: the package repository is incomplete"
-	tar -tvf "${incoming}/repo.tar" >"${incoming}/repo.list" ||
-		die "${tag}: the package repository is incomplete"
-	stray=$(awk 'FILENAME == ARGV[1] { names[FNR] = $0; next }
-		{ type = substr($0, 1, 1); name = names[FNR] }
-		type != "-" && type != "d" || index($0, " -> ") ||
-		name !~ /^(targets\/)?packages(\/|$)/ || name ~ /(^|\/)\.\.(\/|$)/ { print name; exit }' \
-		"${incoming}/repo.names" "${incoming}/repo.list")
-	[ -z "${stray}" ] || die "${tag}: the package repository holds ${stray}, which is no package"
-	(
-		umask 022
-		tar -xof "${incoming}/repo.tar" -C "${verified}"
-	) || die "${tag}: the package repository is incomplete"
-	sums=$("${MANIFEST}" checksums "${verified}/manifest.json" "${device}") ||
-		die "${tag}: manifest.json does not describe a release for ${device}"
-	[ -n "${sums}" ] || die "${tag}: manifest.json lists no files to verify"
-	while read -r sum file; do
-		[ -n "${sum}" ] && [ -n "${file}" ] || die "${tag}: malformed checksum entry in manifest"
-		actual=$(sha256sum "${verified}/${file}" 2>/dev/null) || actual=
-		[ "${actual%% *}" = "${sum}" ] || die "${tag}: ${file} does not match the manifest"
-		case "${file}" in
-			*/packages.adb)
-				apk verify "${verified}/${file}" >/dev/null ||
-					die "${tag}: ${file} is not signed by a trusted key"
-				;;
-			*) ;;
-		esac
-	done <<-EOF
-		${sums}
-	EOF
-	sync
-	mv "${verified}" "${release}"
+if [ -d "${release}" ]; then
+	admit "${release}"
 else
-	verify_manifest "${release}"
-	admit "${release}/manifest.json"
+	take "${INCOMING}"
+	sync
+	mv "${INCOMING}" "${release}"
 fi
 
 sync

@@ -29,6 +29,7 @@ from orbyt_tests.services.proxy import BACKEND, as_lifeline, wait_proxy
 from orbyt_tests.services.sync import LOCAL, REPOSITORY, UPGRADE
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
     from pathlib import Path
 
     from orbyt_tests.model.boards import Board
@@ -59,8 +60,8 @@ START_TIMEOUT = 120
 # Release names that are no plain file name, as a misbehaving service
 # could give.
 NOT_FILE_NAMES = ("..", "r1/../..", "it's")
-# What a package archive must not carry beside the packages: a manifest,
-# an upgrade image, a link out of the repository, of either kind.
+# What a package archive may carry beside the packages: a manifest, an
+# upgrade image, a link out of the repository, of either kind.
 NOT_PACKAGES = (
     ("manifest.json", tarfile.REGTYPE),
     ("targets/r1-sysupgrade.tar.gz", tarfile.REGTYPE),
@@ -69,6 +70,10 @@ NOT_PACKAGES = (
 )
 # Where the links point.
 OUTSIDE = "/etc/shadow"
+# A release's own files, beside those its manifest lists.
+MANIFEST = ("manifest.json", "manifest.json.sig")
+# The program that reads a release's manifest for orbyt-sync.
+READER = "/usr/libexec/orbyt-sync/release"
 
 
 @spec(CAPABILITY, "Sync through the proxy", "Router cannot reach GitHub directly")
@@ -219,14 +224,9 @@ def test_a_file_that_does_not_match_is_refused(
     assert f"{tag}: targets/{image.name} does not match the manifest" in said, said
 
 
-def _with_member(archive: Path, name: str, kind: bytes) -> None:
-    """Add a member ``name`` of tar type ``kind`` to ``archive``."""
-    added = tarfile.TarInfo(name)
-    added.type = kind
-    content = b"not a package\n" if kind == tarfile.REGTYPE else b""
-    added.size = len(content)
-    if kind in {tarfile.SYMTYPE, tarfile.LNKTYPE}:
-        added.linkname = OUTSIDE
+def _with_members(archive: Path, members: Iterable[tuple[str, bytes]]) -> None:
+    """Add ``members``, each a name and its tar type, to ``archive``."""
+    content = b"not a package\n"
     whole = io.BytesIO()
     with (
         tarfile.open(archive) as source,
@@ -236,7 +236,14 @@ def _with_member(archive: Path, name: str, kind: bytes) -> None:
             target.addfile(
                 member, source.extractfile(member) if member.isfile() else None
             )
-        target.addfile(added, io.BytesIO(content))
+        for name, kind in members:
+            added = tarfile.TarInfo(name)
+            added.type = kind
+            if kind == tarfile.REGTYPE:
+                added.size = len(content)
+            else:
+                added.linkname = OUTSIDE
+            target.addfile(added, io.BytesIO(content))
     replace(archive, whole.getvalue())
 
 
@@ -245,19 +252,21 @@ def _with_member(archive: Path, name: str, kind: bytes) -> None:
     "Nothing downloaded beside the manifest's files",
     "Package archive that carries more than packages",
 )
-@pytest.mark.parametrize(
-    ("name", "kind"), NOT_PACKAGES, ids=("manifest", "image", "symlink", "hard-link")
-)
-def test_a_package_archive_with_more_is_refused(
-    repository: Releases, tmp_path: Path, name: str, kind: bytes
+def test_a_package_archive_brings_the_listed_files_alone(
+    repository: Releases, tmp_path: Path
 ) -> None:
+    router = repository.router
     release = linked_copy(repository.assembled, tmp_path / "release")
     (archive,) = release.glob("*-repo.tar")
-    _with_member(archive, name, kind)
-    tag, said = repository.refuse(release)
-    assert f"{tag}: the package repository holds {name}, which is no package" in said, (
-        said
-    )
+    _with_members(archive, NOT_PACKAGES)
+    repository.take(release)
+    # What is no directory in the release: what its signed manifest
+    # lists, and the manifest.
+    held = router.run(f"cd {LOCAL}/current/ && find . ! -type d | sed 's|^./||'")
+    listed = router.run(f"{READER} checksums {LOCAL}/current/manifest.json")
+    names = {line.split(maxsplit=1)[1] for line in listed.splitlines()}
+    assert set(held.splitlines()) == names.union(MANIFEST)
+    router.run(f"usign -V -q -m {LOCAL}/current/manifest.json -P /etc/usign/keys")
 
 
 @spec(
@@ -282,7 +291,7 @@ def test_a_release_name_that_is_no_file_name_is_refused(
     assert "is no plain file name" in said, said
     assert repository.current() == previous
     assert repository.kept() == kept
-    assert router.run(f"ls -A {LOCAL}/.incoming") == ""
+    assert router.run(f"ls -A {LOCAL}").split() == ["current", "releases"]
     assert repository.downloads(tag) == []
 
 
@@ -341,7 +350,7 @@ def test_another_board_s_build_is_refused(
     "A release current only when complete and verified",
     "Power cut right after a sync",
 )
-def test_a_release_survives_a_power_cut(repository: Releases, board: Board) -> None:
+def test_a_release_survives_a_power_cut(repository: Releases) -> None:
     router = repository.router
     # What the module set up reaches the flash here; the release is
     # orbyt-sync's to write out.
@@ -358,8 +367,7 @@ def test_a_release_survives_a_power_cut(repository: Releases, board: Board) -> N
     # The sums in a file first: a helper that failed must not leave
     # sha256sum nothing to check, and so nothing to fail.
     checked = router.run(
-        "/usr/libexec/orbyt-sync/manifest checksums"
-        f" {LOCAL}/current/manifest.json {board.device}"
+        f"{READER} checksums {LOCAL}/current/manifest.json"
         f" >{SUMS} && cd {LOCAL}/current"
         f" && sha256sum -c {SUMS} 2>&1; echo exit=$?",
         timeout=120,
