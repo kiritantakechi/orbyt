@@ -23,6 +23,13 @@ Each slot's writable `/overlay` SHALL occupy the tail of that slot's root partit
 - **WHEN** a freshly flashed slot boots for the first time
 - **THEN** `/overlay` is formatted as `f2fs` and mounted with `zstd` compression active
 
+### Requirement: A full writable layer keeps its settings
+The firmware SHALL withhold 4 MiB of the writable layer from every writer, `root` included, from each boot on, so that the next boot can always mount it. A UCI commit that finds no room SHALL fail and leave the previous configuration file whole.
+
+#### Scenario: A change and a reboot on a full disk
+- **WHEN** a file fills the writable layer, an administrator commits a changed setting, and the router reboots
+- **THEN** the commit fails with the configuration file unchanged, and the router boots with its own settings from the persistent `/overlay`
+
 ### Requirement: Factory reset clears only the writable layer
 Performing a factory reset SHALL wipe and reinitialize solely the active slot's writable F2FS overlay while leaving the underlying read-only EROFS image bit-for-bit intact.
 
