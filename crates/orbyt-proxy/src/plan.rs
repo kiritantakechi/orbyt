@@ -212,11 +212,11 @@ impl<'a, T: Clone + Eq + Hash> Dialed<'a, T> {
         let mut ways = HashSet::new();
         let mut admitted: HashSet<(usize, &'a str)> = HashSet::new();
         let mut relays = Vec::new();
-        for group in topological_groups(model) {
+        for group in in_order(model) {
             let Some(via) = group.via.group() else {
                 continue;
             };
-            let fronts = self.fronts(via, model, &admitted, &mut HashSet::new());
+            let fronts = self.fronts(via, model, &admitted);
             for (_, place) in self.of(group) {
                 let Some((node, link)) = self.nodes.get(place) else {
                     continue;
@@ -248,108 +248,50 @@ impl<'a, T: Clone + Eq + Hash> Dialed<'a, T> {
 
     /// The admitted nodes that the group called `name` may choose, those of the
     /// groups in it and of its fallback among them.
-    fn fronts<'m>(
+    fn fronts(
         &self,
-        name: &'m str,
-        model: &'m Model,
+        name: &str,
+        model: &Model,
         admitted: &HashSet<(usize, &'a str)>,
-        visited: &mut HashSet<&'m str>,
     ) -> Vec<Front<'_, T>> {
-        if !visited.insert(name) {
-            return Vec::new();
-        }
-        let Some(group) = model.groups.iter().find(|group| group.name == name) else {
-            visited.remove(name);
+        let Some(group) = Group::find(&model.groups, name) else {
             return Vec::new();
         };
-        let group_via = group.via.group();
-        let is_first = group_via.is_none();
+        let via = group.via.group();
+        let is_first = via.is_none();
         let own = self
             .of(group)
-            .filter(|&(_, place)| group_via.is_none_or(|via| admitted.contains(&(place, via))))
+            .filter(|&(_, place)| via.is_none_or(|via| admitted.contains(&(place, via))))
             .filter_map(|(_, place)| self.nodes.get(place))
             .map(|(_, dialed)| Front { dialed, is_first });
-        let inside = group.members.iter().chain(&group.fallback);
-        let result = own
-            .chain(
-                inside
-                    .filter_map(Target::group)
-                    .flat_map(|member| self.fronts(member, model, admitted, visited)),
-            )
-            .collect();
-        visited.remove(name);
-        result
+        let inside = group
+            .inside()
+            .flat_map(|member| self.fronts(member, model, admitted));
+        own.chain(inside).collect()
     }
 }
 
-/// Depth-first traversal state while ordering groups topologically.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Visit {
-    Visiting,
-    Valid,
-    Invalid,
-}
-
-/// Orders `model.groups` so every upstream `via`, `members`, and `fallback`
-/// dependency precedes the group referencing it, omitting groups with cyclic or
-/// unresolved references.
-fn topological_groups(model: &Model) -> Vec<&Group> {
-    let by_name: HashMap<&str, usize> = model
-        .groups
-        .iter()
-        .enumerate()
-        .map(|(index, group)| (group.name.as_str(), index))
-        .collect();
-    let mut states = HashMap::with_capacity(model.groups.len());
+/// The groups of `model`, each after those it names: the model has no cycle
+/// of them (`model::check`).
+fn in_order(model: &Model) -> Vec<&Group> {
     let mut order = Vec::with_capacity(model.groups.len());
-    for index in 0..model.groups.len() {
-        visit_group(index, &model.groups, &by_name, &mut states, &mut order);
+    for group in &model.groups {
+        place(group, &model.groups, &mut order);
     }
     order
 }
 
-fn visit_group<'a>(
-    index: usize,
-    groups: &'a [Group],
-    by_name: &HashMap<&'a str, usize>,
-    states: &mut HashMap<usize, Visit>,
-    order: &mut Vec<&'a Group>,
-) -> bool {
-    match states.get(&index).copied() {
-        Some(Visit::Valid) => return true,
-        Some(Visit::Visiting | Visit::Invalid) => return false,
-        None => {}
+/// Puts `group` at the end of `order`, after those of `groups` it names,
+/// unless it has its place.
+fn place<'a>(group: &'a Group, groups: &'a [Group], order: &mut Vec<&'a Group>) {
+    if order.iter().any(|placed| placed.name == group.name) {
+        return;
     }
-    let Some(group) = groups.get(index) else {
-        return false;
-    };
-    states.insert(index, Visit::Visiting);
-    if let Some(via) = group.via.group() {
-        let valid_via = by_name
-            .get(via)
-            .is_some_and(|&via_index| visit_group(via_index, groups, by_name, states, order));
-        if !valid_via {
-            states.insert(index, Visit::Invalid);
-            return false;
-        }
+    let named = group.inside().chain(group.via.group());
+    for before in named.filter_map(|name| Group::find(groups, name)) {
+        place(before, groups, order);
     }
-    for member in group
-        .members
-        .iter()
-        .chain(&group.fallback)
-        .filter_map(Target::group)
-    {
-        let valid_member = by_name
-            .get(member)
-            .is_some_and(|&member_index| visit_group(member_index, groups, by_name, states, order));
-        if !valid_member {
-            states.insert(index, Visit::Invalid);
-            return false;
-        }
-    }
-    states.insert(index, Visit::Valid);
     order.push(group);
-    true
 }
 
 impl<'a> Choosing<'a> {
@@ -760,63 +702,6 @@ mod tests {
         assert_eq!(
             reasons(&plan),
             ["Mid EntryOnly via entry (no entry-only node behind another)"]
-        );
-    }
-
-    #[test]
-    fn cyclic_or_unresolved_via_is_skipped_without_admitting_relays() {
-        let mut model = model(
-            r#"
-            [[group]]
-            name = "good-front"
-            nodes = [{ name = "^HK" }]
-
-            [[group]]
-            name = "good-relay"
-            nodes = [{ name = "^US" }]
-            via = "good-front"
-
-            [[group]]
-            name = "cycle-a"
-            nodes = [{ name = "^US" }]
-
-            [[group]]
-            name = "cycle-b"
-            nodes = [{ name = "^US" }]
-
-            [[group]]
-            name = "orphan"
-            nodes = [{ name = "^US" }]
-            "#,
-        );
-        for group in &mut model.groups {
-            match group.name.as_str() {
-                "cycle-a" => group.via = Target::Group("cycle-b".to_owned()),
-                "cycle-b" => group.via = Target::Group("cycle-a".to_owned()),
-                "orphan" => group.via = Target::Group("missing".to_owned()),
-                _ => {}
-            }
-        }
-        let links = listed(&[("1", "HK 01"), ("2", "US 01")]);
-        let nodes = nodes::assemble(&model, &[("a", links)]);
-        let plan = Plan::new::<Strict>(&model, &nodes);
-        assert_eq!(
-            ways(&plan),
-            [
-                ("HK 01", None),
-                ("US 01", None),
-                ("US 01 via good-front", Some("good-front")),
-            ]
-        );
-        assert_eq!(
-            choices(&plan),
-            [
-                choosing(&["HK 01"], Some("HK 01")),
-                choosing(&["US 01 via good-front"], Some("US 01 via good-front")),
-                choosing(&[], None),
-                choosing(&[], None),
-                choosing(&[], None),
-            ]
         );
     }
 }
