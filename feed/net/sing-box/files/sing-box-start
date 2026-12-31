@@ -4,12 +4,11 @@
 # Usage: sing-box-start [sing-box-arg...]
 set -eu
 
-# shellcheck source=feed/utils/orbyt-run/files/orbyt-run.sh
+# shellcheck source=feed/utils/orbyt-run/files/lib/functions/orbyt-run.sh
 . /lib/functions/orbyt-run.sh
 # shellcheck source=feed/net/sing-box/files/sing-box.sh
 . /lib/functions/sing-box.sh
 
 # Omit /sbin from PATH so sing-box does not detect fw4 and write duplicate
 # rules into /etc/nftables.d or trigger fw4 reloads on start/stop.
-orbyt_run sing_box_setup sing_box_clean 25 \
-	env PATH=/usr/bin:/bin /usr/bin/sing-box "$@"
+orbyt_run sing_box_setup sing_box_clean env PATH=/usr/bin:/bin /usr/bin/sing-box "$@"

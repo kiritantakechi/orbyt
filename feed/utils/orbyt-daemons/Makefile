@@ -10,7 +10,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=orbyt-daemons
 PKG_VERSION:=0.1.0
-PKG_RELEASE:=22
+PKG_RELEASE:=23
 
 PKG_MAINTAINER:=Takechi Kiritan <kiritantakechi@gmail.com>
 PKG_LICENSE:=GPL-3.0-only GPL-2.0-only MIT
@@ -131,19 +131,12 @@ define Package/orbyt-discovery/install
 	$(CP) ./files/orbyt-discovery/* $(1)/
 endef
 
-# Ship default model templates in /usr/share/orbyt-proxy and create a 0700
-# root-only /etc/orbyt-proxy directory for pushed subscriptions and nodes.
+# /etc/orbyt-proxy holds the pushed subscriptions and nodes, for root alone.
 define Package/orbyt-proxy/install
-	$(INSTALL_DIR) $(1)/usr/bin $(1)/etc/config $(1)/etc/orbyt-proxy $(1)/etc/uci-defaults \
-		$(1)/etc/hotplug.d/iface $(1)/lib/functions $(1)/lib/upgrade/keep.d $(1)/usr/share/orbyt-proxy
+	$(INSTALL_DIR) $(1)/usr/bin
 	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/bin/orbyt-proxy $(1)/usr/bin/
-	$(INSTALL_CONF) ./files/orbyt-proxy/etc/config/orbyt-proxy $(1)/etc/config/
-	chmod 0700 $(1)/etc/orbyt-proxy
-	$(INSTALL_BIN) ./files/orbyt-proxy/etc/uci-defaults/83-orbyt-proxy $(1)/etc/uci-defaults/
-	$(INSTALL_DATA) ./files/orbyt-proxy/etc/hotplug.d/iface/90-orbyt-proxy $(1)/etc/hotplug.d/iface/
-	$(INSTALL_DATA) ./files/orbyt-proxy/lib/functions/*.sh $(1)/lib/functions/
-	$(INSTALL_DATA) ./files/orbyt-proxy/lib/upgrade/keep.d/orbyt-proxy $(1)/lib/upgrade/keep.d/
-	$(INSTALL_DATA) ./files/orbyt-proxy/usr/share/orbyt-proxy/*.toml $(1)/usr/share/orbyt-proxy/
+	$(CP) ./files/orbyt-proxy/* $(1)/
+	$(INSTALL_DIR) -m0700 $(1)/etc/orbyt-proxy
 endef
 
 $(eval $(call BuildPackage,orbyt-terminal))

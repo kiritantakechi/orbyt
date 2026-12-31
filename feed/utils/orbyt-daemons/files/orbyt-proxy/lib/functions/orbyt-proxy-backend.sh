@@ -9,14 +9,16 @@
 #   check_run <directory>
 #   set_instance <data directory>
 #   holds
+#   prepare_instance <data directory> (optional)
 #   reloading (optional)
+#   clean (optional)
 # shellcheck shell=sh disable=SC2154 # BACKEND and CONFIG are set by the caller
 
 # shellcheck source=feed/utils/orbyt-data/files/lib/functions/orbyt-data.sh
 . /lib/functions/orbyt-data.sh
 # shellcheck source=feed/utils/orbyt-daemons/files/orbyt-proxy/lib/functions/orbyt-proxy.sh
 . /lib/functions/orbyt-proxy.sh
-# shellcheck source=feed/utils/orbyt-run/files/orbyt-run.sh
+# shellcheck source=feed/utils/orbyt-run/files/lib/functions/orbyt-run.sh
 . /lib/functions/orbyt-run.sh
 
 RUN="/var/run/${BACKEND}"
@@ -98,7 +100,15 @@ check() (
 	write_run "${file}" "${scratch}/run" "${current_state}" && check_run "${scratch}/run"
 )
 
+# prepare_instance, reloading, clean: what a backend does before an instance
+# starts, before a reload, and once its instance has ended; nothing by default.
 prepare_instance() {
+	:
+}
+reloading() {
+	:
+}
+clean() {
 	:
 }
 
@@ -160,10 +170,6 @@ started() {
 	[ "$?" -eq 5 ]
 }
 
-reloading() {
-	:
-}
-
 # reload_service: refresh a running backend's runtime directory (procd sends
 # SIGHUP only when tracked file hashes change, and leave_state restarts a backend
 # whose data directory changes); leave a stopped backend stopped.
@@ -173,10 +179,12 @@ reload_service() {
 	start
 }
 
-# service_stopped: block until the backend and its wrapper cgroup have exited so
-# subsequent starts or backend switches find ports, tables, and state free.
+# service_stopped: block until the backend and its wrapper have exited, and remove
+# what a killed one leaves, so subsequent starts or backend switches find ports,
+# tables, and state free.
 service_stopped() {
 	orbyt_run_ended "${BACKEND}" "${BACKEND}" "$((TERM_TIMEOUT * 2))"
+	clean
 }
 
 # move_state: migrate an active backend onto or off the data disk following a

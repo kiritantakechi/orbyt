@@ -5,7 +5,7 @@
 # Usage: einat-start <device> [einat-arg...]
 set -eu
 
-# shellcheck source=feed/utils/orbyt-run/files/orbyt-run.sh
+# shellcheck source=feed/utils/orbyt-run/files/lib/functions/orbyt-run.sh
 . /lib/functions/orbyt-run.sh
 
 if [ "$#" -lt 1 ]; then
@@ -42,4 +42,4 @@ clean() {
 	nft delete table ip einat 2>/dev/null || true
 }
 
-orbyt_run setup clean 5 /usr/bin/einat --ifname "${ifname}" "$@"
+orbyt_run setup clean /usr/bin/einat --ifname "${ifname}" "$@"

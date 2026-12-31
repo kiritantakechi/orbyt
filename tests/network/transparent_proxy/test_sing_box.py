@@ -14,7 +14,13 @@ from orbyt_tests.device.privileges import daemon, privileges, user_id
 from orbyt_tests.model.poll import until
 from orbyt_tests.sandbox.topology import PROXIED_TARGET, PROXY
 from orbyt_tests.services.honk import HONK_PROGRAMS_LEFT
-from orbyt_tests.services.proxy import BIND_TIMEOUT, LAN_SIDE, proxy_pid, wait_proxy
+from orbyt_tests.services.proxy import (
+    BIND_TIMEOUT,
+    LAN_SIDE,
+    proxy_pid,
+    proxy_stop,
+    wait_proxy,
+)
 from orbyt_tests.services.sing_box import (
     SING_BOX,
     SING_BOX_LEFT,
@@ -126,6 +132,19 @@ def test_a_killed_sing_box_leaves_nothing_behind(proxy_restored: Online) -> None
         assert [rule for rule in priorities if rule in SING_BOX_RULES] == list(
             SING_BOX_RULES
         ), shown
+
+
+@spec(CAPABILITY, "Fall back to direct when stopped", "sing-box that does not end")
+def test_a_sing_box_that_hangs_is_stopped_whole(proxy_restored: Online) -> None:
+    online = proxy_restored
+    router = online.router
+    # Held still, it takes no signal but SIGKILL, and its wrapper waits
+    # for it: procd kills both, and the stop removes what they leave.
+    router.run(f"kill -STOP {proxy_pid(router)}")
+    proxy_stop(router)
+    assert not proxy_pid(router)
+    assert router.returncode(SING_BOX_LEFT) != 0, router.run(SING_BOX.shown)
+    assert fetched(router, PROXIED_TARGET[0])["address"] == online.wan_address
 
 
 @spec(CAPABILITY, "sing-box leaves the firewall alone", "Restart sing-box")
