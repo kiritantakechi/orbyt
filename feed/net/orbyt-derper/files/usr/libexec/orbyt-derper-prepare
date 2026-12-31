@@ -1,0 +1,435 @@
+#!/usr/bin/ucode
+// orbyt-derper-prepare: validate /etc/config/derper, initialize persistent
+// key/certificate storage, stage Dual-Mode TLS certificates (preferring valid
+// exact or wildcard /etc/ssl/acme certificates and falling back to a 397-day
+// ECDSA P-384 self-signed certificate), and write /var/run/derper/state.json.
+'use strict';
+
+import {
+	basename, chmod, chown, dirname, glob, mkdir, open, popen,
+	readfile, rename, stat, unlink
+} from 'fs';
+import { cursor } from 'uci';
+import {
+	ACME_CERT_DIR, DEFAULTS, DERPER_KEY, DERPER_SELFSIGNED_DIR, DERPER_STATE,
+	effective_hostname, keyname, reserved_ports, validate_derp
+} from 'tailscale.relay';
+
+// Renew persisted self-signed certificates when within 30 days of expiry.
+const SELFSIGNED_RENEW_SECONDS = 2592000;
+const SELFSIGNED_DAYS = 397;
+
+let config_dir = getenv('ORBYT_DERPER_CONFIG_DIR') ?? null;
+let acme_dir = getenv('ORBYT_DERPER_ACME_DIR') ?? ACME_CERT_DIR;
+let selfsigned_dir = getenv('ORBYT_DERPER_SELFSIGNED_DIR') ?? DERPER_SELFSIGNED_DIR;
+let derper_dir = dirname(selfsigned_dir);
+let key_path = selfsigned_dir == DERPER_SELFSIGNED_DIR ? DERPER_KEY : `${derper_dir}/derper.key`;
+let run_dir = getenv('ORBYT_DERPER_RUN_DIR') ?? dirname(DERPER_STATE);
+let cert_dir = `${run_dir}/certs`;
+let state_path = `${run_dir}/state.json`;
+let no_chown = length(getenv('ORBYT_DERPER_NO_CHOWN') ?? '') > 0 && getenv('ORBYT_DERPER_NO_CHOWN') != '0';
+let nonce = 0;
+
+// fail(message): write an error diagnostic to stderr and exit 1.
+function fail(message) {
+	warn(`orbyt-derper-prepare: ${message}\n`);
+	exit(1);
+}
+
+// quoted(word): single-quote word for safe shell interpolation.
+function quoted(word) {
+	return `'${replace(`${word ?? ''}`, "'", "'\\''")}'`;
+}
+
+// exec_out(command): execute command and return { ok, stdout }.
+function exec_out(command) {
+	let pipe = popen(command);
+	let text = pipe?.read('all') ?? '';
+	let code = pipe?.close() ?? -1;
+
+	return { ok: code == 0, stdout: trim(text) };
+}
+
+// set_owner(path, user, group): apply ownership unless ORBYT_DERPER_NO_CHOWN is set.
+function set_owner(path, user, group) {
+	if (no_chown)
+		return true;
+
+	return chown(path, user, group) == true;
+}
+
+// ensure_tree(path): recursively create missing parent directories with default permissions.
+function ensure_tree(path) {
+	if (!length(path) || path == '/' || path == '.' || stat(path)?.type == 'directory')
+		return true;
+
+	let parent = dirname(path);
+
+	if (parent != path && !ensure_tree(parent))
+		return false;
+
+	return mkdir(path, 0o755) == true || stat(path)?.type == 'directory';
+}
+
+// ensure_dir(path, mode, user, group): create directory and enforce mode and ownership.
+function ensure_dir(path, mode, user, group) {
+	if (!ensure_tree(dirname(path)))
+		fail(`cannot create parent directory for ${path}`);
+
+	if (stat(path)?.type != 'directory' && !mkdir(path, mode))
+		fail(`cannot create directory ${path}`);
+
+	if (!chmod(path, mode))
+		fail(`cannot chmod ${path}`);
+
+	if (!set_owner(path, user, group))
+		fail(`cannot chown ${path} to ${user}:${group}`);
+}
+
+// write_atomic(target, content, mode, user, group): write content atomically to
+// target with exact permissions and ownership set before rename.
+function write_atomic(target, content, mode, user, group) {
+	nonce++;
+
+	let temp = `${target}.tmp.${join('', clock())}.${nonce}`;
+	let handle = open(temp, 'wx', mode);
+
+	if (!handle)
+		fail(`cannot create temporary file for ${target}`);
+
+	let written = handle.write(content);
+
+	handle.close();
+
+	if (written != length(content)) {
+		unlink(temp);
+		fail(`cannot write ${target}`);
+	}
+
+	if (!chmod(temp, mode)) {
+		unlink(temp);
+		fail(`cannot chmod ${target}`);
+	}
+
+	if (user != null && !set_owner(temp, user, group)) {
+		unlink(temp);
+		fail(`cannot chown ${target} to ${user}:${group}`);
+	}
+
+	if (!rename(temp, target)) {
+		unlink(temp);
+		fail(`cannot replace ${target}`);
+	}
+}
+
+// ensure_derper_key(path): preserve an existing derper node private key or
+// generate a clamped Curve25519 private key in derper's JSON config format
+// readable by unprivileged derper without making /etc/derper writable by derper.
+function ensure_derper_key(path) {
+	if (stat(path)?.type == 'file') {
+		if (!chmod(path, 0o600))
+			fail(`cannot chmod ${path}`);
+
+		if (!set_owner(path, 'derper', 'derper'))
+			fail(`cannot chown ${path}`);
+
+		return;
+	}
+
+	let rnd = exec_out('openssl rand -hex 32 2>/dev/null');
+
+	if (!rnd.ok || !match(rnd.stdout, /^[0-9A-Fa-f]{64}$/))
+		fail('cannot generate random bytes for derper private key');
+
+	let raw_hex = lc(rnd.stdout);
+	let b0 = int(substr(raw_hex, 0, 2), 16) & 248;
+	let b31 = (int(substr(raw_hex, 62, 2), 16) & 127) | 64;
+	let clamped = sprintf('%02x%s%02x', b0, substr(raw_hex, 2, 60), b31);
+	let payload = `{\n\t"PrivateKey": "privkey:${clamped}"\n}\n`;
+
+	write_atomic(path, payload, 0o600, 'derper', 'derper');
+}
+
+// wildcard_matches(pattern, host): check single-label RFC 6125 / Go x509 wildcard match.
+function wildcard_matches(pattern, host) {
+	let pat = lc(pattern);
+	let target = lc(host);
+
+	if (pat == target)
+		return true;
+
+	if (substr(pat, 0, 2) != '*.')
+		return false;
+
+	let parent = substr(pat, 2);
+
+	if (!length(parent) || index(parent, '.') < 0)
+		return false;
+
+	let dot = index(target, '.');
+
+	if (dot <= 0)
+		return false;
+
+	return substr(target, dot + 1) == parent;
+}
+
+// cert_covers_host(crt_path, host): verify that crt_path's SubjectAltName covers host.
+function cert_covers_host(crt_path, host) {
+	let ext = exec_out(`openssl x509 -in ${quoted(crt_path)} -noout -ext subjectAltName 2>/dev/null`);
+
+	if (!ext.ok || !length(ext.stdout))
+		return false;
+
+	let is_ip = iptoarr(host) != null;
+
+	for (let line in split(ext.stdout, '\n')) {
+		for (let entry in split(line, ',')) {
+			let trimmed = trim(entry);
+
+			if (is_ip && substr(trimmed, 0, 11) == 'IP Address:') {
+				let addr = trim(substr(trimmed, 11));
+
+				if (iptoarr(addr) != null && sprintf('%J', iptoarr(addr)) == sprintf('%J', iptoarr(host)))
+					return true;
+			}
+			else if (!is_ip && substr(trimmed, 0, 4) == 'DNS:') {
+				let dns = trim(substr(trimmed, 4));
+
+				if (wildcard_matches(dns, host))
+					return true;
+			}
+		}
+	}
+
+	return false;
+}
+
+// cert_matches_key(crt_path, key_file): verify that crt_path and key_file share the same public key.
+function cert_matches_key(crt_path, key_file) {
+	let cert_pub = exec_out(`openssl x509 -in ${quoted(crt_path)} -noout -pubkey 2>/dev/null`);
+	let key_pub = exec_out(`openssl pkey -in ${quoted(key_file)} -pubout 2>/dev/null`);
+
+	return cert_pub.ok && key_pub.ok && length(cert_pub.stdout) > 0 && cert_pub.stdout == key_pub.stdout;
+}
+
+// cert_valid_for(crt_path, seconds): check that crt_path remains valid for at least seconds.
+function cert_valid_for(crt_path, seconds) {
+	return exec_out(`openssl x509 -in ${quoted(crt_path)} -noout -checkend ${seconds} >/dev/null 2>&1`).ok;
+}
+
+// find_acme_cert(dir, host): find an unexpired, key-matched exact or wildcard ACME certificate.
+function find_acme_cert(dir, host) {
+	if (stat(dir)?.type != 'directory')
+		return null;
+
+	let candidates = [];
+	let seen = {};
+	let exact_full = `${dir}/${host}.fullchain.crt`;
+	let exact_key = `${dir}/${host}.key`;
+
+	if (stat(exact_full)?.type == 'file' && stat(exact_key)?.type == 'file') {
+		push(candidates, { crt: exact_full, key: exact_key });
+		seen[exact_full] = true;
+	}
+
+	for (let crt in sort(glob(`${dir}/*.fullchain.crt`) ?? [])) {
+		if (seen[crt])
+			continue;
+
+		let stem = substr(crt, 0, length(crt) - length('.fullchain.crt'));
+		let key = `${stem}.key`;
+
+		if (stat(crt)?.type == 'file' && stat(key)?.type == 'file') {
+			push(candidates, { crt, key });
+			seen[crt] = true;
+		}
+	}
+
+	for (let crt in sort(glob(`${dir}/*.crt`) ?? [])) {
+		if (seen[crt] || substr(crt, -length('.fullchain.crt')) == '.fullchain.crt')
+			continue;
+
+		let stem = substr(crt, 0, length(crt) - 4);
+		let key = `${stem}.key`;
+
+		if (stat(crt)?.type == 'file' && stat(key)?.type == 'file')
+			push(candidates, { crt, key });
+	}
+
+	for (let candidate in candidates) {
+		if (cert_covers_host(candidate.crt, host) &&
+			cert_valid_for(candidate.crt, 0) &&
+			cert_matches_key(candidate.crt, candidate.key))
+			return candidate;
+	}
+
+	return null;
+}
+
+// ensure_selfsigned_cert(dir, kname, host): reuse or generate a 397-day ECDSA P-384 self-signed cert.
+function ensure_selfsigned_cert(dir, kname, host) {
+	let crt = `${dir}/${kname}.crt`;
+	let key = `${dir}/${kname}.key`;
+
+	if (stat(crt)?.type == 'file' &&
+		stat(key)?.type == 'file' &&
+		cert_covers_host(crt, host) &&
+		cert_valid_for(crt, SELFSIGNED_RENEW_SECONDS) &&
+		cert_matches_key(crt, key)) {
+		chmod(crt, 0o644);
+		chmod(key, 0o640);
+		set_owner(crt, 'root', 'derper');
+		set_owner(key, 'root', 'derper');
+
+		return { crt, key };
+	}
+
+	let tmp_crt = `${crt}.gen`;
+	let tmp_key = `${key}.gen`;
+
+	unlink(tmp_crt);
+	unlink(tmp_key);
+
+	let san = iptoarr(host) != null ? `IP:${host}` : `DNS:${host}`;
+	let gen = exec_out(
+		`umask 077 && openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-384 -nodes ` +
+		`-days ${SELFSIGNED_DAYS} -subj ${quoted(`/CN=${host}`)} ` +
+		`-addext extendedKeyUsage=serverAuth ` +
+		`-addext ${quoted(`subjectAltName=${san}`)} ` +
+		`-keyout ${quoted(tmp_key)} -out ${quoted(tmp_crt)} 2>&1`
+	);
+
+	if (!gen.ok) {
+		unlink(tmp_crt);
+		unlink(tmp_key);
+		fail(`openssl self-signed generation failed: ${gen.stdout}`);
+	}
+
+	let crt_data = readfile(tmp_crt);
+	let key_data = readfile(tmp_key);
+
+	unlink(tmp_crt);
+	unlink(tmp_key);
+
+	if (!length(crt_data ?? '') || !length(key_data ?? ''))
+		fail('generated self-signed certificate or key is empty');
+
+	write_atomic(crt, crt_data, 0o644, 'root', 'derper');
+	write_atomic(key, key_data, 0o640, 'root', 'derper');
+
+	return { crt, key };
+}
+
+// cert_metadata(crt_path): extract lowercase SHA-256 raw DER digest and ISO-8601 expiry.
+function cert_metadata(crt_path) {
+	let fp = exec_out(`openssl x509 -in ${quoted(crt_path)} -noout -fingerprint -sha256 2>/dev/null`);
+
+	if (!fp.ok)
+		fail(`cannot read SHA-256 fingerprint of ${crt_path}`);
+
+	let eq = index(fp.stdout, '=');
+	let sha256 = lc(replace(eq >= 0 ? substr(fp.stdout, eq + 1) : fp.stdout, /[^0-9A-Fa-f]/g, ''));
+
+	if (length(sha256) != 64)
+		fail(`unexpected SHA-256 fingerprint for ${crt_path}`);
+
+	let end = exec_out(`openssl x509 -in ${quoted(crt_path)} -noout -enddate -dateopt iso_8601 2>/dev/null`);
+
+	if (!end.ok)
+		end = exec_out(`openssl x509 -in ${quoted(crt_path)} -noout -enddate 2>/dev/null`);
+
+	if (!end.ok)
+		fail(`cannot read expiry date of ${crt_path}`);
+
+	let raw_date = trim(replace(end.stdout, /^notAfter=/, ''));
+	let iso = match(raw_date, /^([0-9]{4}-[0-9]{2}-[0-9]{2}) ([0-9]{2}:[0-9]{2}:[0-9]{2}Z)$/);
+	let not_after = iso ? `${iso[1]}T${iso[2]}` : raw_date;
+
+	return { sha256, not_after };
+}
+
+// stage_file(source, target, mode, user, group): stage source into target atomically.
+function stage_file(source, target, mode, user, group) {
+	let content = readfile(source);
+
+	if (!length(content ?? ''))
+		fail(`cannot read certificate file ${source}`);
+
+	if (stat(target)?.type == 'file' && readfile(target) === content) {
+		chmod(target, mode);
+		set_owner(target, user, group);
+
+		return;
+	}
+
+	write_atomic(target, content, mode, user, group);
+}
+
+let uci = config_dir ? cursor(config_dir) : cursor();
+let raw_cfg = uci.get_all('derper', 'config');
+
+if (!raw_cfg)
+	fail('missing derper.config UCI section');
+
+let validated = validate_derp(raw_cfg, reserved_ports({ uci_dir: config_dir, exclude_derper: true }));
+
+if (!validated.ok)
+	fail(validated.error);
+
+let cfg = validated.config;
+let sys_host = null;
+
+uci.foreach('system', 'system', (section) => {
+	if (sys_host == null && length(trim(section.hostname ?? '')))
+		sys_host = trim(section.hostname);
+});
+
+if (sys_host == null)
+	sys_host = trim(readfile('/proc/sys/kernel/hostname') ?? '') || 'orbyt';
+
+let host = effective_hostname(cfg.hostname, sys_host);
+let kname = keyname(host);
+
+if (!length(kname))
+	fail(`empty certificate keyname for hostname '${host}'`);
+
+ensure_dir(derper_dir, 0o750, 'root', 'derper');
+ensure_dir(selfsigned_dir, 0o750, 'root', 'derper');
+ensure_dir(run_dir, 0o755, 'root', 'derper');
+ensure_dir(cert_dir, 0o755, 'root', 'derper');
+ensure_derper_key(key_path);
+
+let acme = find_acme_cert(acme_dir, host);
+let mode = acme ? 'acme' : 'self_signed';
+let chosen = acme ?? ensure_selfsigned_cert(selfsigned_dir, kname, host);
+
+let staged_crt = `${cert_dir}/${kname}.crt`;
+let staged_key = `${cert_dir}/${kname}.key`;
+
+stage_file(chosen.crt, staged_crt, 0o644, 'root', 'derper');
+stage_file(chosen.key, staged_key, 0o640, 'root', 'derper');
+
+for (let existing in glob(`${cert_dir}/*`) ?? []) {
+	let name = basename(existing);
+
+	if (name != `${kname}.crt` && name != `${kname}.key`)
+		unlink(existing);
+}
+
+let meta = cert_metadata(staged_crt);
+let state = {
+	mode,
+	hostname: host,
+	configured_hostname: cfg.hostname,
+	keyname: kname,
+	cert_name: mode == 'self_signed' ? `sha256-raw:${meta.sha256}` : null,
+	sha256: meta.sha256,
+	not_after: meta.not_after,
+	port: cfg.port,
+	stun: cfg.stun,
+	stun_port: cfg.stun_port,
+	verify_clients: cfg.verify_clients,
+};
+
+write_atomic(state_path, `${sprintf('%.2J', state)}\n`, 0o644, null, null);

@@ -1,0 +1,145 @@
+#!/usr/bin/ucode
+// orbyt-tailscale-firewall: atomically reconcile fw4's @tailscale_relay_tcp and
+// @tailscale_relay_udp WAN port sets from /etc/config/derper and Tailscale's
+// live UDP Peer Relay state without reloading fw4.
+'use strict';
+
+import { popen } from 'fs';
+import { cursor } from 'uci';
+import { check_port_conflict, reserved_ports, valid_port, validate_derp } from 'tailscale.relay';
+
+const INACTIVE_STATES = [ 'NoState', 'NeedsLogin', 'Stopped' ];
+
+let stopping_derper = ('--stopping-derper' in ARGV);
+let config_dir = getenv('ORBYT_DERPER_CONFIG_DIR') ?? null;
+let ts_bin = getenv('ORBYT_TAILSCALE_BIN') ?? 'tailscale';
+let nft_bin = getenv('ORBYT_NFT_BIN') ?? 'nft';
+
+// quoted(word): single-quote word for safe shell execution.
+function quoted(word) {
+	return `'${replace(`${word ?? ''}`, "'", "'\\''")}'`;
+}
+
+// command_json(command): execute command and parse stdout JSON object, or null.
+function command_json(command) {
+	let pipe = popen(`${command} 2>/dev/null`);
+	let text = pipe?.read('all') ?? '';
+
+	if ((pipe?.close() ?? -1) != 0 || !length(trim(text)))
+		return null;
+
+	try {
+		let parsed = json(text);
+
+		return type(parsed) == 'object' ? parsed : null;
+	}
+	catch (e) {
+		return null;
+	}
+}
+
+// unique_sorted(ports): return sorted unique numeric ports.
+function unique_sorted(ports) {
+	let seen = {};
+	let list = [];
+
+	for (let port in ports) {
+		if (!seen[`${port}`]) {
+			seen[`${port}`] = true;
+			push(list, port);
+		}
+	}
+
+	return sort(list, (a, b) => a - b);
+}
+
+// set_exists(name): check whether table inet fw4 currently holds set name.
+function set_exists(name) {
+	let pipe = popen(`${quoted(nft_bin)} list set inet fw4 ${quoted(name)} >/dev/null 2>&1`);
+
+	return (pipe?.close() ?? -1) == 0;
+}
+
+if (!set_exists('tailscale_relay_tcp') || !set_exists('tailscale_relay_udp'))
+	exit(0);
+
+let base_reserved = reserved_ports({
+	uci_dir: config_dir,
+	exclude_derper: true,
+	exclude_relay: true,
+});
+
+let tcp_ports = [];
+let udp_ports = [];
+let active_stun_port = null;
+
+if (!stopping_derper) {
+	let uci = config_dir ? cursor(config_dir) : cursor();
+	let raw_derp = uci.get_all('derper', 'config');
+
+	if (raw_derp?.enabled == '1') {
+		let checked = validate_derp(raw_derp, base_reserved);
+
+		if (checked.ok) {
+			push(tcp_ports, checked.config.port);
+
+			if (checked.config.stun) {
+				push(udp_ports, checked.config.stun_port);
+				active_stun_port = checked.config.stun_port;
+			}
+		}
+	}
+}
+
+let status = command_json(`${quoted(ts_bin)} status --json`);
+
+if (status != null &&
+	type(status.BackendState) == 'string' &&
+	!(status.BackendState in INACTIVE_STATES)) {
+	let got = command_json(`${quoted(ts_bin)} get --json`);
+	let relay_raw = got?.['relay-server-port'];
+
+	if (valid_port(relay_raw)) {
+		let relay_port = int(relay_raw, 10);
+
+		if (relay_port != active_stun_port && !check_port_conflict('udp', relay_port, base_reserved))
+			push(udp_ports, relay_port);
+	}
+}
+
+tcp_ports = unique_sorted(tcp_ports);
+udp_ports = unique_sorted(udp_ports);
+
+let batch = [
+	'flush set inet fw4 tailscale_relay_tcp',
+	'flush set inet fw4 tailscale_relay_udp',
+];
+
+if (length(tcp_ports) > 0)
+	push(batch, `add element inet fw4 tailscale_relay_tcp { ${join(', ', tcp_ports)} }`);
+
+if (length(udp_ports) > 0)
+	push(batch, `add element inet fw4 tailscale_relay_udp { ${join(', ', udp_ports)} }`);
+
+let payload = `${join('\n', batch)}\n`;
+let previous = signal('SIGPIPE');
+
+signal('SIGPIPE', 'ignore');
+
+let nft = popen(`${quoted(nft_bin)} -f -`, 'w');
+
+if (!nft) {
+	signal('SIGPIPE', previous);
+	warn('orbyt-tailscale-firewall: cannot execute nft\n');
+	exit(1);
+}
+
+let written = nft.write(payload);
+let ok = nft.close() == 0 && written == length(payload);
+
+signal('SIGPIPE', previous);
+
+if (!ok) {
+	warn('orbyt-tailscale-firewall: failed to update tailscale_relay nftables sets\n');
+	exit(1);
+}

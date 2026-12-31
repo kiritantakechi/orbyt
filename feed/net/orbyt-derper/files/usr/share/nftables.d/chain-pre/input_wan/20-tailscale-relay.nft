@@ -1,0 +1,3 @@
+# Accept inbound WAN traffic to active Tailscale DERP, STUN, and Peer Relay ports.
+tcp dport @tailscale_relay_tcp accept
+udp dport @tailscale_relay_udp accept
