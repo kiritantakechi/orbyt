@@ -2,7 +2,6 @@
 
 import re
 import shutil
-import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -62,7 +61,7 @@ def test_stale_lock_is_rejected(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     uv = ("uv", "--offline", "--directory", str(project))
-    subprocess.run([*uv, "lock"], check=True, capture_output=True)
+    process.run(*uv, "lock")
     wheel = _wheel(tmp_path, "probe")
     pyproject.write_text(
         pyproject.read_text(encoding="utf-8").replace(

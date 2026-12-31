@@ -3,7 +3,6 @@
 They cover release keys made for the test, and their keyring.
 """
 
-import subprocess
 from typing import TYPE_CHECKING
 
 import pytest
@@ -41,7 +40,7 @@ def test_keys_sign_and_their_keyring_verifies(tmp_path: Path, index: Path) -> No
 
     message = tmp_path / "message"
     message.write_text("signed", encoding="utf-8")
-    subprocess.run(["usign", "-S", "-m", message, "-s", keys.firmware], check=True)
+    process.run("usign", "-S", "-m", message, "-s", keys.firmware)
     assert (
         _returncode(
             "usign", "-V", "-q", "-m", message, "-P", keys.keyring / FIRMWARE_KEYS

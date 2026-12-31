@@ -6,7 +6,6 @@ report goes below the bump's pull request text.
 
 import json
 import os
-import subprocess
 from typing import TYPE_CHECKING
 
 import pytest
@@ -340,9 +339,8 @@ def test_the_report_goes_below_the_pull_request_s_text(
     runner = tmp_path / "runner"
     runner.mkdir()
     summary = runner / "summary.md"
-    subprocess.run(
-        ["bash", "-e", "-c", job.step("Audit the other pins")["run"]],
-        check=True,
+    process.run(
+        *("bash", "-e", "-c", job.step("Audit the other pins")["run"]),
         env={
             **os.environ,
             "PATH": f"{directory}{os.pathsep}{os.environ['PATH']}",

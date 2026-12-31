@@ -7,7 +7,6 @@ orbyt/sync, where the router's orbyt-sync is pointed.
 
 import itertools
 import shutil
-import subprocess
 import threading
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -16,6 +15,7 @@ from typing import TYPE_CHECKING, Self
 import pytest
 
 from orbyt_tests.device.storage import MOUNT
+from orbyt_tests.model import process
 from orbyt_tests.model.data import read_json, write_json
 from orbyt_tests.model.outputs import RELEASE_FILE, Manifest, Release, Stamp
 from orbyt_tests.model.poll import until
@@ -61,11 +61,7 @@ class Releases:
     ) -> Generator[Self]:
         """Assemble ``signed_boards`` and point ``orbyt-sync`` at it."""
         assembled = directory / "release"
-        subprocess.run(
-            [ASSEMBLE, signed_boards, assembled, "--boards", board.id],
-            check=True,
-            capture_output=True,
-        )
+        process.run(ASSEMBLE, signed_boards, assembled, "--boards", board.id)
         online.router.uci(
             f"set orbyt-sync.main.api=https://{RELEASES[0]}\n"
             f"set orbyt-sync.main.repository={REPOSITORY}",

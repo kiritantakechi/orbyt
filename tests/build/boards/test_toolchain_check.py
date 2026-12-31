@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from orbyt_tests import spec
+from orbyt_tests.model import process
 from orbyt_tests.model.boards import load_all
 from orbyt_tests.model.repository import REPO_DIR
 
@@ -130,7 +131,7 @@ def _check_toolchain(
         os.utime(record, (0, 0))
     (tree / "tmp").mkdir(exist_ok=True)
     (tree / "tmp" / ".build").touch()
-    subprocess.run(_check_make(tree, board, toolchain, **variables), check=True)
+    process.run(*_check_make(tree, board, toolchain, **variables))
     return record
 
 
@@ -274,6 +275,6 @@ def test_parallel_makes_check_the_toolchain(tmp_path: Path) -> None:
     # A toolchain recorded from other inputs is still deleted, and
     # recorded anew.
     compiler, record = _recorded_toolchain(tree, "0000000\n")
-    subprocess.run(_check_make(tree), check=True)
+    process.run(*_check_make(tree))
     assert not compiler.exists()
     assert record.read_text(encoding="utf-8") == INPUTS

@@ -8,7 +8,6 @@ previous one back.
 
 import json
 import shlex
-import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from typing import TYPE_CHECKING
@@ -16,6 +15,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from orbyt_tests import spec
+from orbyt_tests.model import process
 from orbyt_tests.model.poll import until
 from orbyt_tests.services.config import PROXY_FILE
 from orbyt_tests.services.proxy import (
@@ -31,6 +31,7 @@ from orbyt_tests.services.pushed import UPLOAD, Pushed
 from orbyt_tests.services.vpn import HEADSCALE_URL, wait_running
 
 if TYPE_CHECKING:
+    import subprocess
     from collections.abc import Generator
     from pathlib import Path
 
@@ -375,9 +376,7 @@ def test_no_password_login(pushed: Pushed, tmp_path: Path) -> None:
     # A key the router does not know; root has a password it could log
     # in with.
     unknown = tmp_path / "unknown"
-    subprocess.run(
-        ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", unknown], check=True
-    )
+    process.run("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", unknown)
     router.run(
         f"printf '%s\\n%s\\n' {ROOT_PASSWORD} {ROOT_PASSWORD} | passwd root >/dev/null"
     )
@@ -428,9 +427,7 @@ def test_a_router_of_another_host_key_is_refused(
     pushed: Pushed, tmp_path: Path
 ) -> None:
     other = tmp_path / "other"
-    subprocess.run(
-        ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", other], check=True
-    )
+    process.run("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", other)
     result = _refused_with_pin(pushed, other)
     assert "Host key verification failed" in result.stderr, result.stderr
     assert f"cannot log in to {pushed.router.address}" in result.stderr

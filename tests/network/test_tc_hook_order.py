@@ -9,13 +9,13 @@ programs on both, sing-box on neither.
 
 import json
 import re
-import subprocess
 import time
 from typing import TYPE_CHECKING
 
 import pytest
 
 from orbyt_tests import spec
+from orbyt_tests.model import process
 from orbyt_tests.model.poll import until
 from orbyt_tests.model.repository import SCRIPTS_DIR
 from orbyt_tests.sandbox.netprobe import HTTP_PORT
@@ -74,9 +74,9 @@ def _filters(router: Router) -> str:
     return router.run(shown).strip()
 
 
-def _is_running_anew(router: Router, process: str, old: str) -> bool:
-    """Return whether one ``process`` runs, and not ``old``."""
-    pid = router.run(f"pidof {process} || true")
+def _is_running_anew(router: Router, program: str, old: str) -> bool:
+    """Return whether one ``program`` runs, and not as ``old``."""
+    pid = router.run(f"pidof {program} || true")
     return pid not in {"", old} and " " not in pid
 
 
@@ -260,24 +260,14 @@ def test_overlapping_mark_is_reported(tmp_path: Path) -> None:
     template.write_text(
         f"config demo 'config'\n\toption mark '{PROXY_BIT}'\n", encoding="utf-8"
     )
-    result = subprocess.run(
-        [SCRIPTS_DIR / "marks.sh", tmp_path / "feed"],
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
-    )
+    result = process.result(SCRIPTS_DIR / "marks.sh", tmp_path / "feed")
     assert result.returncode != 0
     assert (
         f"mark {PROXY_BIT} (demo) overlaps {PROXY_BIT} (orbyt-daemons)" in result.stderr
     )
 
     template.write_text("config demo 'config'\n", encoding="utf-8")
-    result = subprocess.run(
-        [SCRIPTS_DIR / "marks.sh", tmp_path / "feed"],
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
-    )
+    result = process.result(SCRIPTS_DIR / "marks.sh", tmp_path / "feed")
     assert result.returncode == 0, result.stderr
 
 
