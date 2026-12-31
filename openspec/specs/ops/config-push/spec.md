@@ -127,11 +127,15 @@ Each applied service step SHALL be committed permanently only after the workstat
 - **THEN** `config-push` confirms reachability at the new LAN address and continues applying all remaining services
 
 ### Requirement: A push cut short undone
-An interrupted apply—such as an unexpected power loss mid-service—MUST NOT leave a partially applied service configuration. On next boot, before starting services, the router SHALL roll back the interrupted service from its journal (deferring rollback of files residing on unmounted external storage until the next push).
+An interrupted apply—such as an unexpected power loss mid-service—MUST NOT leave a partially applied service configuration. On next boot, before starting services, the router SHALL roll back the interrupted service from its journal and SHALL roll back files on the data disk once it is mounted, before any Pod starts, or else at the next push.
 
 #### Scenario: The power cut while a service changes
 - **WHEN** power is cut after a push writes a lockout service configuration but before workstation confirmation completes
 - **THEN** the router restores the service's pre-push configuration during early boot and comes up reachable over SSH
+
+#### Scenario: The data disk back after the boot
+- **WHEN** power is cut while a push changes the Pods, the router boots without its data disk, and the disk is mounted later
+- **THEN** the Pods' previous declarations are back before any Pod starts
 
 ### Requirement: Configuration persists across A/B upgrades
 All runtime configurations and secrets deployed via `config-push` SHALL be included in sysupgrade configuration archives and preserved intact across A/B slot upgrades.
@@ -150,6 +154,13 @@ All runtime configurations and secrets deployed via `config-push` SHALL be inclu
 #### Scenario: User config sets data_dir
 - **WHEN** a pushed proxy model specifies `data_dir`
 - **THEN** validation aborts before modifying the device and reports `data_dir` as an unknown key alongside its source file
+
+### Requirement: The proxy's backend switched on the router alone
+`config-push` SHALL refuse a UCI template of the proxy's backend selection and name `orbyt-proxy use`, which stops one backend and starts the other. A pushed selection would do neither and leave no backend running after the next boot.
+
+#### Scenario: A template of the proxy's selection
+- **WHEN** the private repository holds `uci/orbyt-proxy.uci.tmpl` and a push runs
+- **THEN** the push aborts before connecting and names the command that switches the backend
 
 ### Requirement: SSH key authentication only
 `config-push` SHALL authenticate to the router strictly via SSH public-key authentication and MUST NOT fall back to interactive or password authentication.
