@@ -453,12 +453,12 @@ def test_a_push_without_a_pinned_host_key_is_refused(pushed: Pushed) -> None:
     [
         pytest.param(
             {"tailscale": {"login_server": f"{HEADSCALE_URL} --exit-node=100.64.0.9"}},
-            "tailscale.login_server is no https URL",
+            "tailscale.login_server must be an https URL",
             id="login server with an option",
         ),
         pytest.param(
             {"tailscale": {"login_server": "http://headscale.test"}},
-            "tailscale.login_server is no https URL",
+            "tailscale.login_server must be an https URL",
             id="login server over http",
         ),
         pytest.param(

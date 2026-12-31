@@ -290,7 +290,7 @@ def test_what_leaves_the_repository_leaves_the_router(
     [
         pytest.param(
             {"tailscale": {"auth_key": "two words"}},
-            "tailscale.auth_key must be a single token without whitespace",
+            "tailscale.auth_key must be a single ASCII token without whitespace",
             id="auth key with whitespace",
         ),
         pytest.param(
@@ -299,17 +299,17 @@ def test_what_leaves_the_repository_leaves_the_router(
                     "login_server": "https://headscale.test --exit-node=1.2.3.4"
                 }
             },
-            "tailscale.login_server is no https URL",
+            "tailscale.login_server must be an https URL",
             id="login server with an option",
         ),
         pytest.param(
             {"tailscale": {"login_server": "http://headscale.test"}},
-            "tailscale.login_server is no https URL",
+            "tailscale.login_server must be an https URL",
             id="login server over http",
         ),
         pytest.param(
             {"tailscale": ["not-an-object"]},
-            "tailscale.auth_key must be a single token without whitespace",
+            "tailscale.auth_key must be a single ASCII token without whitespace",
             id="non-object tailscale",
         ),
         pytest.param(
@@ -395,6 +395,13 @@ def test_a_value_for_a_shell_or_an_account_is_refused(
                 ),
             )
             for reserved in ("pods", "proxy", "smb", "tailscale")
+        ),
+        (
+            "orbyt-proxy",
+            (
+                "uci/orbyt-proxy.uci.tmpl: a push does not switch the proxy's"
+                " backend: orbyt-proxy use does, on the router"
+            ),
         ),
         (
             "Bad.Name",
@@ -534,6 +541,21 @@ def test_the_next_push_undoes_what_the_boot_could_not(
     assert status == 0, said
     assert "pods is back with its previous configuration" in said
     assert router.names(PODS) == []
+    assert _is_over(router)
+
+
+def test_the_data_disk_s_mount_undoes_what_the_boot_could_not(
+    workstation: Workstation,
+) -> None:
+    router = workstation.router
+    data, unplugged = router.root / "mnt/data", router.root / "unplugged"
+    workstation.repository.write_pod("web", POD)
+    with _power_cut(workstation):
+        data.rename(unplugged)
+    assert not _is_over(router)
+    unplugged.rename(data)
+    router.run("orbyt-containers serve")
+    assert router.names(PODS) == router.names("pods") == []
     assert _is_over(router)
 
 
