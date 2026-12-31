@@ -31,7 +31,7 @@ endef
 define Package/orbyt-keyring/install
 	$(INSTALL_DIR) $(1)/etc/apk/keys $(1)/etc/usign/keys
 	ls ./files/etc/apk/keys/*.pem ./files/etc/usign/keys/* >/dev/null
-	$(CP) ./files/. $(1)/
+	$(CP) ./files/* $(1)/
 endef
 
 $(eval $(call BuildPackage,orbyt-keyring))

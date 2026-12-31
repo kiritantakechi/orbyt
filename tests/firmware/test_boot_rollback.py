@@ -328,7 +328,7 @@ def test_a_hung_trial_boot_rolls_back(router: Router, upgrade_image: Path) -> No
     # goes, as uci-defaults do.
     hang = "\n".join(
         (
-            ". /lib/functions/orbyt-ab.sh",
+            ". /lib/upgrade/orbyt-ab.sh",
             f'[ "$(orbyt_ab_slot)" = {inactive} ] || exit 0',
             "while :; do sleep 3600; done",
         )

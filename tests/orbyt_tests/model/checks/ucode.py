@@ -23,10 +23,11 @@ INTERPRETERS = frozenset({"#!/usr/bin/ucode", "#!/usr/bin/env ucode"})
 # usr/share/ucode/orbyt/ab.uc. The feed's packages keep their modules
 # and rpcd plugins at the paths they install them to, but a LuCI package
 # its modules in ucode/, which luci.mk installs below luci/. A push
-# brings its own, push.*.
+# brings its own, push.*. The metrics' collectors are no modules but
+# programs, which the exporter loads from there.
 MODULES = (
     (re.compile(r"^scripts/config-push\.d/(push/.+\.uc)$"), r"\1"),
-    (re.compile(r"/files/usr/share/ucode/(.+\.uc)$"), r"\1"),
+    (re.compile(r"/files/usr/share/ucode/(?!node-exporter/)(.+\.uc)$"), r"\1"),
     (re.compile(r"^feed/luci/[^/]+/ucode/(.+\.uc)$"), r"luci/\1"),
 )
 RPCD_PLUGINS = "usr/share/rpcd/ucode/"

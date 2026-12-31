@@ -83,7 +83,7 @@ def setenv(router: Router, **variables: str | int) -> None:
     pairs = " ".join(
         f"{name} {shlex.quote(str(value))}" for name, value in variables.items()
     )
-    router.run(f". /lib/functions/orbyt-ab.sh && orbyt_ab_setenv {pairs}")
+    router.run(f". /lib/upgrade/orbyt-ab.sh && orbyt_ab_setenv {pairs}")
 
 
 def newest_env_copy(router: Router) -> int:
