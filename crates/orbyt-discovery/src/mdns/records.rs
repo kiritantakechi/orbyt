@@ -20,6 +20,9 @@ const LEGACY_TTL: u32 = 10;
 /// Minimum interval between consecutive multicast transmissions of the same
 /// record (RFC 6762 §6).
 const REPEAT_LIMIT: Duration = Duration::from_secs(1);
+/// The same in answer to a probe, whose sender takes the name after three of
+/// them, 250 ms apart, if nobody defends it (RFC 6762 §6).
+const PROBE_REPEAT_LIMIT: Duration = Duration::from_millis(250);
 
 /// Count of conflict-driven renames applied independently to the host label
 /// and DNS-SD service instance label.
@@ -126,15 +129,21 @@ impl Records {
         })
     }
 
-    /// Filters `chosen` down to records not multicast within [`REPEAT_LIMIT`] of `now`.
-    pub(super) fn repeatable(&self, chosen: Chosen, now: Instant) -> Chosen {
+    /// Filters `chosen` down to records last multicast long enough before `now`
+    /// to answer `query` with.
+    pub(super) fn repeatable(&self, chosen: Chosen, query: &Message, now: Instant) -> Chosen {
+        let limit = if query.is_probe() {
+            PROBE_REPEAT_LIMIT
+        } else {
+            REPEAT_LIMIT
+        };
         chosen
             .into_iter()
             .filter(|&index| {
                 self.owned
                     .get(index)
                     .and_then(|owned| owned.multicast)
-                    .is_none_or(|last| now.saturating_duration_since(last) >= REPEAT_LIMIT)
+                    .is_none_or(|last| now.saturating_duration_since(last) >= limit)
             })
             .collect()
     }
@@ -414,16 +423,20 @@ mod tests {
         let mut records = records();
         let now = Instant::now();
         let all = records.all();
-        assert_eq!(records.repeatable(all.clone(), now), all);
+        let query = query(&records.host_name, kind::ANY);
+        let probe = Message::read(&records.probe()).unwrap();
+        assert_eq!(records.repeatable(all.clone(), &query, now), all);
         // If `note_multicast` recorded a future jittered timestamp `now + 50ms`,
         // `saturating_duration_since` avoids panicking when another query arrives at `now`.
         records.note_multicast(&[0], now + Duration::from_millis(50));
         let rest = all.get(1..).unwrap();
-        assert_eq!(records.repeatable(all.clone(), now), rest);
-        assert_eq!(
-            records.repeatable(all.clone(), now + Duration::from_millis(50) + REPEAT_LIMIT),
-            all
-        );
+        let last = now + Duration::from_millis(50);
+        for (query, limit) in [(&query, REPEAT_LIMIT), (&probe, PROBE_REPEAT_LIMIT)] {
+            let repeatable = |at| records.repeatable(all.clone(), query, at);
+            assert_eq!(repeatable(now), rest, "{limit:?}");
+            assert_eq!(repeatable(last + limit / 2), rest, "{limit:?}");
+            assert_eq!(repeatable(last + limit), all, "{limit:?}");
+        }
     }
 
     #[test]

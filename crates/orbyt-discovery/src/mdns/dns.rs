@@ -163,6 +163,12 @@ impl Message {
         self.flags & QR != 0
     }
 
+    /// Returns `true` for a query that proposes records of its own, as only a
+    /// probe does (RFC 6762 §8.1).
+    pub(crate) fn is_probe(&self) -> bool {
+        !self.is_response() && !self.authorities.is_empty()
+    }
+
     /// Returns `true` when `OPCODE` and `RCODE` are both zero as required by
     /// RFC 6762 §18.3 and §18.11.
     pub(crate) fn is_standard(&self) -> bool {
