@@ -184,6 +184,14 @@ requirement = "Reproducible build timestamp"
 scenario = "Same lock built at different times"
 by = "scripts/patch.sh writes version.date from upstream.lock; get_source_date_epoch.sh reads it first"
 
+# firmware/boot-rollback: the preinit hook run whole against a stand-in of the disk.
+
+[[scenario]]
+capability = "firmware/boot-rollback"
+requirement = "The system writes the environment where the bootloader reads it"
+scenario = "Coordinates that cannot be recorded"
+by = "tests/unit/test_ab_environment.py test_places_that_cannot_be_written_leave_none: the hook runs over an earlier boot's /etc/fw_env.config, and leaves none and a line for the kernel log"
+
 # firmware/toolchain: properties of the build, visible in its logs and outputs.
 
 [[scenario]]
@@ -329,6 +337,12 @@ scenario = "Every name taken"
 by = "crates/orbyt-discovery/src/mdns/responder.rs the_first_name_is_tried_again_once_every_name_is_taken"
 
 [[scenario]]
+capability = "services/file-sharing"
+requirement = "The router's name in mDNS"
+scenario = "Another host probes for the name"
+by = "crates/orbyt-discovery/src/mdns/records.rs a_record_is_not_repeated_within_a_second: a record just multicast answers a probe again after 250 ms, and any other query after a second"
+
+[[scenario]]
 capability = "services/web-terminal"
 requirement = "Output paced by the page"
 scenario = "Followed again while output flows"
@@ -390,6 +404,18 @@ capability = "network/proxy-engine"
 requirement = "Nodes the backend cannot dial left out, named"
 scenario = "A server under two names"
 by = "crates/orbyt-proxy/src: plan.rs nodes_that_are_one_to_the_backend_are_one, a note on the traffic left and the node after it are the node, in the group of all and behind it; honk/entry.rs a_node_is_known_by_its_server_and_its_connection, which links are one node to honk"
+
+[[scenario]]
+capability = "network/proxy-engine"
+requirement = "Nodes keep the protection their links ask for"
+scenario = "TLS asked for in another way"
+by = "crates/orbyt-proxy/src: stream.rs security_is_named_or_follows_from_the_link and the_certificate_s_name_is_the_link_s_sni_or_host, what a link asks for; sing_box/node/v2ray.rs vless_is_plain_only_when_the_link_says_nothing_of_tls, and backend.rs a_node_is_dialed_or_left_out_with_the_reason, both backends"
+
+[[scenario]]
+capability = "network/proxy-engine"
+requirement = "Nodes keep the protection their links ask for"
+scenario = "A protection that cannot be applied"
+by = "crates/orbyt-proxy/src/backend.rs a_node_is_dialed_or_left_out_with_the_reason: the links of testing/links.toml with a pin, ECH or TLS settings that disagree, for both backends"
 
 [[scenario]]
 capability = "network/proxy-engine"
@@ -463,6 +489,12 @@ by = "tests/unit/test_config_push.py test_pods_need_the_data_disk: the push name
 
 [[scenario]]
 capability = "ops/config-push"
+requirement = "The proxy's backend switched on the router alone"
+scenario = "A template of the proxy's selection"
+by = "tests/unit/test_config_push.py test_a_reserved_or_invalid_uci_template_name_is_refused: orbyt-proxy among the names a UCI template cannot have, with the command that switches the backend"
+
+[[scenario]]
+capability = "ops/config-push"
 requirement = "Share users are accounts of their own"
 scenario = "A password that ends in a blank"
 by = "tests/unit/test_config_push.py test_every_service_is_pushed_once: ksmbd.adduser is given the password with its blanks, the last one too"
@@ -496,6 +528,12 @@ capability = "ops/config-push"
 requirement = "One push at a time"
 scenario = "An upload cut off"
 by = "tests/unit/test_config_push.py test_an_upload_cut_off_is_refused_whole: an archive that is not the one named is refused, and the Pod it lacks stays"
+
+[[scenario]]
+capability = "ops/config-push"
+requirement = "A push cut short undone"
+scenario = "The data disk back after the boot"
+by = "tests/unit/test_config_push.py test_the_data_disk_s_mount_undoes_what_the_boot_could_not: the boot finds no disk, and the Pods' program puts the declarations back before it plays any"
 
 [[scenario]]
 capability = "ops/config-push"
