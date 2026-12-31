@@ -123,8 +123,7 @@ class FakeRouter:
         script = self.scripts / "config-push.sh"
         shutil.copy(source / script.name, script)
         program = self.root / CONTAINERS_PROGRAM
-        program.parent.mkdir(parents=True)
-        shutil.copy(CONTAINERS, program)
+        shutil.copytree(CONTAINERS.parents[1], program.parents[1], dirs_exist_ok=True)
         left = set(REPLACED)
         for path in (script, program, *(self.scripts / "config-push.d").rglob("*.*")):
             text = ROUTER_PATH.sub(f"{self.root}/", path.read_text(encoding="utf-8"))

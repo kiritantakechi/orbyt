@@ -19,6 +19,7 @@ LOCK=/var/lock/orbyt-containers.lock
 FIRST_PAUSE=60
 LAST_PAUSE=3600
 CGROUP=/sys/fs/cgroup/libpod_parent
+IMAGES=/usr/share/orbyt-containers/images.awk
 
 # die <message...>: print an error message to stderr and exit with status 1.
 die() {
@@ -49,85 +50,6 @@ known() (
 	done | LC_ALL=C sort -u
 )
 
-# images <name>: extract container image references declared in <name>.yaml's
-# container lists without matching literal block scalars or non-container maps.
-images() {
-	awk '
-		BEGIN { block = -1; in_list = 0; dash = -1; key = -1 }
-		/^[[:space:]]*$/ { next }
-		{
-			match($0, /^ */)
-			col = RLENGTH
-			rest = substr($0, col + 1)
-		}
-		block >= 0 {
-			if (col > block) next
-			block = -1
-		}
-		/^[[:space:]]*#/ { next }
-		/^(---|\.\.\.)([[:space:]]|$)/ {
-			in_list = 0
-			next
-		}
-		in_list {
-			if (col < list_col || (dash >= 0 && col < dash)) {
-				in_list = 0
-			} else if ((col == list_col || col == dash) && rest !~ /^-([[:space:]]|$)/) {
-				in_list = 0
-			}
-		}
-		!in_list {
-			if (rest ~ /^(initContainers|ephemeralContainers|containers):[[:space:]]*(#.*)?$/) {
-				in_list = 1
-				list_col = col
-				dash = -1
-				key = -1
-			} else if (rest ~ /(^|:)[[:space:]]*[|>][-0-9+]*[[:space:]]*(#.*)?$/) {
-				block = col
-			}
-			next
-		}
-		{
-			field = ""
-			if ((dash < 0 || col == dash) && rest ~ /^-([[:space:]]|$)/) {
-				dash = col
-				match(rest, /^- */)
-				after = substr(rest, RLENGTH + 1)
-				if (after == "" || after ~ /^#/) {
-					key = -1
-					next
-				}
-				key = col + RLENGTH
-				field = after
-			} else if (dash >= 0 && key < 0 && col > dash) {
-				key = col
-				field = rest
-			} else if (key >= 0 && col == key) {
-				field = rest
-			}
-			if (rest ~ /(^|:)[[:space:]]*[|>][-0-9+]*[[:space:]]*(#.*)?$/) {
-				block = col
-				next
-			}
-			if (field ~ /^image:[[:space:]]*/) {
-				sub(/^image:[[:space:]]*/, "", field)
-				if (field ~ /^"/) {
-					if (field !~ /^"[^"[:space:]]+"([[:space:]]*(#.*)?)?$/) next
-					sub(/^"/, "", field)
-					sub(/".*$/, "", field)
-				} else if (field ~ /^'\''/) {
-					if (field !~ /^'\''[^'\''[:space:]]+'\''([[:space:]]*(#.*)?)?$/) next
-					sub(/^'\''/, "", field)
-					sub(/'\''.*$/, "", field)
-				} else {
-					sub(/[[:space:]#].*$/, "", field)
-				}
-				if (field != "") print field
-			}
-		}
-	' "${PODS}/$1.yaml"
-}
-
 # up <name>: start or replace Pod <name> to match its current declaration.
 up() {
 	options=
@@ -141,13 +63,7 @@ up() {
 		podman pod start "$1" >/dev/null
 		return
 	fi
-	images=$(images "$1")
-	for image in ${images}; do
-		case "${image}" in
-			-*) return 1 ;;
-			*) ;;
-		esac
-	done
+	images=$(awk -f "${IMAGES}" "${PODS}/$1.yaml")
 	# shellcheck disable=SC2086 # noglob is active; images split into arguments
 	if [ -n "${images}" ]; then
 		podman pull --quiet --policy=missing -- ${images} >/dev/null
