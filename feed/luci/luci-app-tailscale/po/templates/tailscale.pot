@@ -1,333 +1,599 @@
 msgid ""
 msgstr "Content-Type: text/plain; charset=UTF-8"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:202
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:278
+msgid "A name of at most 64 characters"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:174
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:218
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:242
+msgid "A port from 1 to 65535"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:208
+msgid "A valid DNS hostname"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:47
+msgid "ACME"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:160
 msgid "Accept routes"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:142
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:154
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:133
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:146
 msgid "Addresses"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:144
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:193
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:260
+msgid "Admits only peers known to the local tailscaled node. Turning this off exposes the relay to anyone who learns its address and certificate."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:135
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:150
 msgid "Advertised routes"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:120
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:191
+msgid "An IP:port or [IPv6]:port address"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:114
 msgid "An administrator of the tailnet opens this page:"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:43
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:230
+msgid "Answers UDP STUN probes so peers can discover their public NAT mapping."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:15
 msgid "Approved"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:80
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:72
 msgid "Auth key"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:126
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:120
+msgid "Certificate"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:118
+msgid "Client verification"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:87
+msgid "Client verification is off: anyone who learns this server's address and certificate can relay traffic through it."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:120
 msgid "Connect"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:113
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:107
 msgid "Connected to %s"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:117
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:111
 msgid "Connecting"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:79
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:71
 msgid "Control server"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:68
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:263
+msgid "Custom DERP region number (900–65535, reserved for private relays)."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:137
+msgid "DERP server"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:57
 msgid "Directly, at %s"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:114
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:80
+msgid "Disable"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:108
 msgid "Disconnect"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:125
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:119
 msgid "Disconnected"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:143
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:134
 msgid "Does not expire"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:79
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:71
 msgid "Empty for Tailscale's; another, such as Headscale, by its address."
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:145
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:156
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:200
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:78
+msgid "Enable"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:201
+msgid "Enable DERP server"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:229
+msgid "Enable STUN"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:69
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:71
+msgid "Enabled"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:116
+msgid "Endpoint"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:136
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:148
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:157
 msgid "Exit node"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:50
+msgid "Expires %s"
 msgstr ""
 
 #: applications/luci-app-tailscale/root/usr/share/rpcd/acl.d/luci-app-tailscale.json:3
 msgid "Grant access to Tailscale"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:143
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:210
+msgid "HTTPS port"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:97
+msgid "Headscale (YAML)"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:204
+msgid "Hostname"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:275
+msgid "Human-readable region label in the tailnet's DERP map."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:134
 msgid "Key expiry"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:197
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:154
 msgid "LAN (%s)"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:191
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:148
 msgid "Letters, digits and hyphens, at most 63"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:81
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:272
+msgid "Letters, digits, hyphens and underscores, at most 32"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:73
 msgid "Log in"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:77
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:69
 msgid "Log in to a tailnet"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:105
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:99
 msgid "Log in…"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:91
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:86
 msgid "Log out of the tailnet"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:89
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:84
 msgid "Log out of the tailnet?"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:106
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:100
 msgid "Log out…"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:189
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:146
 msgid "Name"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:163
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:155
 msgid "No peer."
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:141
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:77
+msgid "No port is open on the WAN for DERP or STUN."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:132
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:194
 msgid "Node"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:49
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:135
+msgid "Node & routes"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:23
 msgid "None"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:121
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:115
 msgid "Not logged in"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:57
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:30
 msgid "Not offered"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:57
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:66
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:117
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:39
+msgid "Off"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:30
 msgid "Offered"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:200
-msgid ""
-"Offers the router to the tailnet as an exit node, for its peers' internet "
-"traffic. The tailnet's administrator approves it."
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:158
+msgid "Offers the router to the tailnet as an exit node, for its peers' internet traffic. The tailnet's administrator approves it."
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:62
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:51
 msgid "Offline"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:62
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:51
 msgid "Online"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:80
-msgid ""
-"Optional. Written to a file only root reads while the login runs, then "
-"removed."
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:86
+msgid "Only peers known to the local tailscaled node are admitted."
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:154
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:164
+msgid "Opens a UDP peer-relay port on the WAN while the node is connected; leave empty to turn peer relay off."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:189
+msgid "Optional public IP:port or [IPv6]:port addresses advertised for this peer relay, for example behind port forwarding."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:72
+msgid "Optional. Written to a file only root reads while the login runs, then removed."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:146
 msgid "Peer"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:153
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:137
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:136
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:197
+msgid "Peer relay"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:145
 msgid "Peers"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:154
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:180
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:226
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:251
+msgid "Port %d is already used by %s"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:183
+msgid "Port %d is already used by DERP STUN"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:254
+msgid "Port %d is already used by Peer relay"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:44
+msgid "Prepared when enabled"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:205
+msgid "Public DNS name for TLS; leave empty to use a persistent self-signed certificate pinned by SHA-256 fingerprint."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:146
 msgid "Reached"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:154
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:123
+msgid "Recent messages of derper"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:119
+msgid "Region"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:262
+msgid "Region ID"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:268
+msgid "Region code"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:274
+msgid "Region name"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:106
+msgid "Relay server (DERP)"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:89
+msgid "Relaying on TCP port %d"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:90
+msgid "Restart"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:202
+msgid "Runs derper on the router and opens the configured relay ports on the WAN."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:117
+msgid "STUN"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:232
+msgid "STUN UDP port"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:146
 msgid "Seen"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:186
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:48
+msgid "Self-signed"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:132
 msgid "Settings"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:154
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:269
+msgid "Short region tag shown in netcheck and peer status."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:188
+msgid "Static endpoints"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:146
 msgid "System"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:134
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:211
+msgid "TCP port on which derper serves TLS relay traffic."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:42
 #: applications/luci-app-tailscale/root/usr/share/luci/menu.d/luci-app-tailscale.json:3
 msgid "Tailscale"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:135
-msgid ""
-"Tailscale connects the router to a tailnet, a private network of your "
-"devices; the router can be their way into the LAN and out to the internet."
-msgstr ""
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:27
-msgid "Tailscale refused the settings."
-msgstr ""
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:25
-msgid "The control server or the auth key is not valid."
-msgstr ""
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:198
-msgid "The exit node's setting advertises the default routes"
-msgstr ""
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:82
-msgid "The login link appears on this page in a moment."
-msgstr ""
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:194
-msgid ""
-"The networks the tailnet reaches through the router, such as the LAN. The "
-"tailnet's administrator approves each."
-msgstr ""
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:28
-msgid "The node did not connect."
-msgstr ""
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:29
-msgid "The node did not disconnect."
-msgstr ""
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:95
-msgid "The node is connecting."
-msgstr ""
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:99
-msgid "The node is disconnected."
-msgstr ""
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:22
-msgid "The node is logged in already."
-msgstr ""
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:82
-msgid "The node is logging in."
-msgstr ""
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:24
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:91
-msgid "The node is logging out."
-msgstr ""
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:163
-msgid "The node is not in a tailnet."
-msgstr ""
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:23
-msgid "The node is not logged in."
-msgstr ""
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:90
-msgid ""
-"The node leaves the tailnet: its peers no longer reach the router or the "
-"routes it advertises, and its settings go back to Tailscale's defaults. "
-"Logging in again takes a link or an auth key."
-msgstr ""
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:125
-msgid ""
-"The node stays logged in, and out of the tailnet until it connects again, "
-"after a reboot too."
-msgstr ""
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:187
-msgid ""
-"The node's settings in Tailscale, applied at once. A login keeps them; the "
-"configuration push's login sets them anew."
-msgstr ""
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:113
-msgid "The peers reach the router, and through it the routes it advertises."
-msgstr ""
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:202
-msgid ""
-"The router takes the routes other nodes advertise, and reaches their "
-"networks through the tailnet."
-msgstr ""
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:189
-msgid "The router's name in the tailnet; empty for its hostname."
-msgstr ""
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:206
-msgid "The settings are applied."
-msgstr ""
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:26
-msgid "The settings are not valid."
-msgstr ""
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:123
-msgid "The tailnet's administrator approves the node."
-msgstr ""
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:70
-msgid "Through the relay %s"
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:96
+msgid "Tailscale (JSON)"
 msgstr ""
 
 #: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:43
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:123
+msgid "Tailscale connects the router to a tailnet, a private network of your devices; the router can be their way into the LAN and out to the internet."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:31
+msgid "Tailscale refused the settings."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:34
+msgid "The DERP or STUN port is not available."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:37
+msgid "The DERP server did not restart."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:21
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:36
+msgid "The DERP server is disabled."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:83
+msgid "The DERP server is enabled, but derper is stopped."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:21
+msgid "The DERP server is enabled."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:77
+msgid "The DERP server is off"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:25
+msgid "The DERP server is restarting."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:35
+msgid "The DERP server settings could not be applied."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:28
+msgid "The control server or the auth key is not valid."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:155
+msgid "The exit node's setting advertises the default routes"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:78
+msgid "The login link appears on this page in a moment."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:151
+msgid "The networks the tailnet reaches through the router, such as the LAN. The tailnet's administrator approves each."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:32
+msgid "The node did not connect."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:33
+msgid "The node did not disconnect."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:90
+msgid "The node is connecting."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:94
+msgid "The node is disconnected."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:25
+msgid "The node is logged in already."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:78
+msgid "The node is logging in."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:86
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:27
+msgid "The node is logging out."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:155
+msgid "The node is not in a tailnet."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:26
+msgid "The node is not logged in."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:85
+msgid "The node leaves the tailnet: its peers no longer reach the router or the routes it advertises, and its settings go back to Tailscale's defaults. Logging in again takes a link or an auth key."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:119
+msgid "The node stays logged in, and out of the tailnet until it connects again, after a reboot too."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:133
+msgid "The node's settings in Tailscale, applied at once. A login keeps them; the configuration push's login sets them anew."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:30
+msgid "The peer-relay UDP port is not available."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:107
+msgid "The peers reach the router, and through it the routes it advertises."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:161
+msgid "The router takes the routes other nodes advertise, and reaches their networks through the tailnet."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:146
+msgid "The router's name in the tailnet; empty for its hostname."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:338
+msgid "The settings are applied."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:29
+msgid "The settings are not valid."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:117
+msgid "The tailnet's administrator approves the node."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:60
+msgid "Through peer relay %s"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:62
+msgid "Through the relay %s"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:163
+msgid "UDP port"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:117
+msgid "UDP port %d"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:41
+msgid "UDP port %s"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:233
+msgid "UDP port on which derper answers STUN binding requests."
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:259
+msgid "Verify clients"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:15
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:117
 msgid "Waiting for approval"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:120
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:114
 msgid "Waiting for the login"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:146
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:138
 msgid "Warnings"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:121
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:115
 msgid "Without a tailnet, the peers do not reach the router."
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:78
-msgid ""
-"Without an auth key, this page shows a link to log in through, for an "
-"administrator of the tailnet to open. With a key, the node logs in at once. "
-"The node keeps its settings below."
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:70
+msgid "Without an auth key, this page shows a link to log in through, for an administrator of the tailnet to open. With a key, the node logs in at once. The node keeps its settings below."
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:109
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:83
+msgid "derper is not running"
+msgstr ""
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:69
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:103
 msgid "tailscaled is not running"
 msgstr ""
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:21
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:195
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:198
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:24
 msgid "tailscaled is not running."
 msgstr ""

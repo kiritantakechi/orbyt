@@ -1,46 +1,58 @@
 msgid ""
 msgstr "Content-Type: text/plain; charset=UTF-8"
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:214
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:427
 msgid "%s of %s used (%d%%)"
 msgstr ""
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:347
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:578
 msgid "Cancel"
 msgstr ""
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:367
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:598
 msgid "Close"
 msgstr ""
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:82
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:212
+msgid "Copied"
+msgstr ""
+
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:245
+msgid "Copy"
+msgstr ""
+
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:212
+msgid "Copy failed"
+msgstr ""
+
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:101
 msgid "Reading the state…"
 msgstr ""
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:435
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:669
 msgid "Rebooting…"
 msgstr ""
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:34
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:32
 msgid "Recent messages"
 msgstr ""
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:398
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:636
 msgid "Save & Apply"
 msgstr ""
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:288
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:519
 msgid "The operation failed."
 msgstr ""
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:426
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:660
 msgid "The router did not reboot. Its recent messages say why."
 msgstr ""
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:128
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:151
 msgid "The state cannot be read"
 msgstr ""
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:128
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:151
 msgid "This page keeps trying."
 msgstr ""
