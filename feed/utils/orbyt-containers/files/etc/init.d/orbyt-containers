@@ -25,9 +25,6 @@ extra_command "abandon" "End what podman runs, as a power cut does: for a data d
 
 start_service() {
 	orbyt_data_mounted || return 0
-	[ ! -f /etc/orbyt-push/push.uc ] ||
-		flock -n /var/run/orbyt-push.lock \
-			ucode -L '/etc/orbyt-push/*.uc' /etc/orbyt-push/push.uc undo || true
 	procd_open_instance serve
 	procd_set_param command /usr/sbin/orbyt-containers serve
 	procd_set_param term_timeout "${TERM_TIMEOUT}"
