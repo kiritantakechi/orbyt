@@ -7,7 +7,7 @@ START=60
 # shellcheck disable=SC2034
 USE_PROCD=1
 
-# shellcheck source=feed/utils/orbyt-run/files/orbyt-run.sh
+# shellcheck source=feed/utils/orbyt-run/files/lib/functions/orbyt-run.sh
 . /lib/functions/orbyt-run.sh
 
 # firewall_rule <mark>: attach a procd-managed fw4 rule accepting inbound WAN->LAN
@@ -79,10 +79,11 @@ start_service() {
 	procd_close_instance
 }
 
-# service_stopped: block until the retiring einat-start cgroup finishes tearing
-# down table ip einat before a subsequent start installs it anew.
+# service_stopped: block until einat and its wrapper have ended, and remove the
+# table a killed wrapper leaves, before a subsequent start installs it anew.
 service_stopped() {
 	orbyt_run_ended einat einat 20
+	nft delete table ip einat 2>/dev/null || true
 }
 
 service_triggers() {

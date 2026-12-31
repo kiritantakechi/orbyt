@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=orbyt-run
 PKG_VERSION:=1
-PKG_RELEASE:=3
+PKG_RELEASE:=4
 
 PKG_MAINTAINER:=Takechi Kiritan <kiritantakechi@gmail.com>
 PKG_LICENSE:=GPL-2.0-only
@@ -26,8 +26,7 @@ define Build/Compile
 endef
 
 define Package/orbyt-run/install
-	$(INSTALL_DIR) $(1)/lib/functions
-	$(INSTALL_DATA) ./files/orbyt-run.sh $(1)/lib/functions/orbyt-run.sh
+	$(CP) ./files/* $(1)/
 endef
 
 $(eval $(call BuildPackage,orbyt-run))

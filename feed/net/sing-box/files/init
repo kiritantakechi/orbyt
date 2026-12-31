@@ -53,3 +53,8 @@ set_instance() {
 	procd_set_param user sing-box
 	procd_set_param group sing-box
 }
+
+# clean: remove the datapath that a killed wrapper leaves.
+clean() {
+	sing_box_clean
+}
