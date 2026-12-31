@@ -2,8 +2,9 @@
 # offsets passed by U-Boot on /proc/cmdline and the active boot disk holding /.
 # Runs in preinit after mount_root restores any upgrade configuration archive
 # (which may originate from a different disk type) and before init scripts start.
-# When no environment ranges are advertised or the boot disk cannot be resolved,
-# /etc/fw_env.config is removed so upgrades and slot switches fail safely.
+# When no environment ranges are advertised, the boot disk cannot be resolved, or
+# the file cannot be written, /etc/fw_env.config is removed so upgrades and slot
+# switches fail safely.
 
 orbyt_ab_environment() (
 	# shellcheck source=/dev/null # base-files on the router
@@ -21,12 +22,12 @@ for (let copy in environment() ?? []) print(copy.offset, ' ', copy.size, '\n');"
 		# shellcheck disable=SC2154 # export_partdevice sets orbyt_disk
 		orbyt_places=$(printf '%s\n' "${orbyt_copies}" | sed "s|^|/dev/${orbyt_disk} |")
 		orbyt_kept=$(cat /etc/fw_env.config 2>/dev/null || true)
-		if [ "${orbyt_kept}" != "${orbyt_places}" ]; then
-			printf '%s\n' "${orbyt_places}" >/etc/fw_env.config.new &&
-				sync &&
-				mv /etc/fw_env.config.new /etc/fw_env.config
-		fi
-		exit 0
+		[ "${orbyt_kept}" != "${orbyt_places}" ] || exit 0
+		printf '%s\n' "${orbyt_places}" >/etc/fw_env.config.new &&
+			sync &&
+			mv /etc/fw_env.config.new /etc/fw_env.config &&
+			exit 0
+		echo "<3>orbyt-ab: /etc/fw_env.config, which names the U-Boot environment, cannot be written" >/dev/kmsg
 	fi
 	rm -f /etc/fw_env.config /etc/fw_env.config.new
 )
