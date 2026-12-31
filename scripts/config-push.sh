@@ -104,41 +104,45 @@ leave_router() {
 		info "the push goes on on the router: unless a new connection follows it within a minute, it puts back the service it is at and ends (${ROUTER_PUSH}/log there)"
 }
 
-# secret <jq filter>: what the filter finds in the decrypted secrets; its status
-# is jq's.
+# secret <jq filter> [jq options]: what the filter finds in the decrypted secrets;
+# its status is jq's.
 secret() {
-	jq -er "$1" "${scratch}/secrets.json"
+	filter=$1
+	shift
+	jq -er "$@" "${filter}" "${scratch}/secrets.json"
 }
 
-# check_secrets: validate secrets consumed by shell commands, UCI batches, or
-# account databases: Tailscale's auth key and login server URL, unique
-# single-line SMB accounts, Cloudflare's API and tunnel tokens, and WireGuard's
-# private key.
+# check_secret <name> <pattern> <form>: fail unless the secret is text the whole of
+# which matches the pattern, as <form> says in words. One that is not set is empty.
+check_secret() {
+	# shellcheck disable=SC2016,SC2310 # the variables and the status are jq's
+	secret 'try getpath($name / ".") catch false | if . == null then "" else . end
+		| type == "string" and test("\\A(?:\($pattern))\\z")' \
+		--arg name "$1" --arg pattern "$2" >/dev/null ||
+		die "$1 must be $3"
+}
+
+# check_secrets: validate the secrets that shell commands, UCI batches or account
+# databases on the router read.
 check_secrets() {
+	token='[!-~]{0,512}'
+	check_secret tailscale.auth_key "${token}" "a single ASCII token without whitespace"
+	check_secret tailscale.login_server '|https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?' \
+		"an https URL of letters, digits and ./:_~-"
+	check_secret cloudflare.api_token '[A-Za-z0-9._-]{0,512}' \
+		"letters, digits, ., _ or - (at most 512)"
+	check_secret cloudflare.tunnel_token "${token}" "a single ASCII token without whitespace"
+	check_secret wireguard.private_key '[A-Za-z0-9+/=]{0,128}' \
+		"base64 characters (letters, digits, +, / and =, at most 128)"
 	# shellcheck disable=SC2310 # secret's status is jq's alone
-	secret '(.tailscale // {}) | type == "object" and ((.auth_key // "") | type == "string" and test("\\A[[:graph:]]{0,512}\\z"))' >/dev/null ||
-		die "tailscale.auth_key must be a single token without whitespace"
-	# shellcheck disable=SC2310 # secret's status is jq's alone
-	secret '(.tailscale // {}) | type == "object" and ((.login_server // "") | type == "string" and (. == "" or test("\\Ahttps://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?\\z")))' >/dev/null ||
-		die "tailscale.login_server is no https URL of letters, digits and ./:_~-"
-	# shellcheck disable=SC2310 # secret's status is jq's alone
-	secret '(.smb // {}) | type == "object" and ((.users // []) | type == "array" and all(.[];
+	secret 'try (.smb.users // []) catch false | type == "array" and all(.[];
 		type == "object"
 		and (.name | type == "string" and test("\\A[a-z_][a-z0-9_-]{0,31}\\z"))
-		and (.password | type == "string" and length > 0 and (test("[[:cntrl:]]") | not))))' >/dev/null ||
+		and (.password | type == "string" and length > 0 and (test("[[:cntrl:]]") | not)))' >/dev/null ||
 		die "smb.users: a name is lowercase letters, digits, _ and - (at most 32, not starting with a digit or -), and a password is a line of its own"
 	# shellcheck disable=SC2310 # secret's status is jq's alone
-	secret '(.smb // {}) | type == "object" and ((.users // []) | (map(.name) | length) == (map(.name) | unique | length))' >/dev/null ||
+	secret '.smb.users // [] | map(.name) | length == (unique | length)' >/dev/null ||
 		die "smb.users: duplicate user name"
-	# shellcheck disable=SC2310 # secret's status is jq's alone
-	secret '(if .cloudflare == null then {} else .cloudflare end) | type == "object" and ((if .api_token == null then "" else .api_token end) | type == "string" and test("\\A[A-Za-z0-9._-]{0,512}\\z"))' >/dev/null ||
-		die "cloudflare.api_token must be letters, digits, ., _ or - (at most 512)"
-	# shellcheck disable=SC2310 # secret's status is jq's alone
-	secret '(if .cloudflare == null then {} else .cloudflare end) | type == "object" and ((if .tunnel_token == null then "" else .tunnel_token end) | type == "string" and test("\\A[!-~]{0,512}\\z"))' >/dev/null ||
-		die "cloudflare.tunnel_token must be a single ASCII token without whitespace"
-	# shellcheck disable=SC2310 # secret's status is jq's alone
-	secret '(if .wireguard == null then {} else .wireguard end) | type == "object" and ((if .private_key == null then "" else .private_key end) | type == "string" and test("\\A[A-Za-z0-9+/=]{0,128}\\z"))' >/dev/null ||
-		die "wireguard.private_key must be base64 characters (letters, digits, +, / and =, at most 128)"
 }
 
 # decrypt_files <service> <extension>: the service's files with that extension,
@@ -178,6 +182,9 @@ uci_batches() {
 				;;
 			pods | proxy | smb | tailscale)
 				die "uci/${template##*/}: ${name} is a non-UCI service of config-push, not a UCI batch template"
+				;;
+			orbyt-proxy)
+				die "uci/${template##*/}: a push does not switch the proxy's backend: orbyt-proxy use does, on the router"
 				;;
 			*) ;;
 		esac
