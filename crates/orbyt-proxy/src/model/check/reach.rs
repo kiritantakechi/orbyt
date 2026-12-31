@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use super::read::invalid;
-use crate::model::{Group, ModelError, Target};
+use crate::model::{Group, ModelError};
 
 /// The most nodes one after the other that every backend dials: honk's four.
 const LONGEST_CHAIN: usize = 4;
@@ -53,13 +53,13 @@ fn walk<'a>(
         nodes: 1,
         groups: 1,
     };
-    let inside = group.members.iter().chain(&group.fallback);
-    for (target, behind) in inside
-        .map(|target| (target, 0))
-        .chain([(&group.via, 1)])
-        .filter_map(|(target, behind)| Some((named(target, groups)?, behind)))
+    let inside = group.inside().map(|name| (name, 0));
+    let before = group.via.group().map(|name| (name, 1));
+    for (next, behind) in inside
+        .chain(before)
+        .filter_map(|(name, behind)| Some((Group::find(groups, name)?, behind)))
     {
-        let further = walk(target, groups, path, known)?;
+        let further = walk(next, groups, path, known)?;
         reach = Reach {
             nodes: reach.nodes.max(further.nodes + behind),
             groups: reach.groups.max(further.groups + behind + 1),
@@ -79,12 +79,6 @@ fn walk<'a>(
     }
     known.insert(name, reach);
     Ok(reach)
-}
-
-/// The group `target` names, if it names one.
-fn named<'a>(target: &Target, groups: &'a [Group]) -> Option<&'a Group> {
-    let name = target.group()?;
-    groups.iter().find(|group| group.name == name)
 }
 
 #[cfg(test)]

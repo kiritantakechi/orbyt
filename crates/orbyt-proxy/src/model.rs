@@ -143,7 +143,8 @@ pub(crate) struct Route {
     pub(crate) last: Target,
 }
 
-/// A rule: traffic it matches, unless it matches `unless` too, goes `to`.
+/// A rule: traffic that `when` matches goes `to`, unless a category of
+/// `unless` matches it, any one of them.
 #[derive(Debug)]
 pub(crate) struct Rule {
     pub(crate) when: Matcher,
@@ -151,10 +152,10 @@ pub(crate) struct Rule {
     pub(crate) to: Target,
 }
 
-/// Traffic by its destination, source, protocol and process. A matcher
-/// matches when every category it sets does, and a category when any of its
-/// values does; the destination's name is one category (`domain` …
-/// `geosite`), its address another (`ip`, `geoip`).
+/// Traffic by its destination, source, protocol and process, each of them a
+/// category, which matches when any of its values does: the destination's
+/// name is one (`domain` … `geosite`), its address another (`ip`, `geoip`).
+/// A rule's `when` matches when every category it sets does.
 #[derive(Debug, Default)]
 pub(crate) struct Matcher {
     pub(crate) name: Names,
@@ -346,6 +347,18 @@ impl Group {
     /// Whether the group takes a node of `source` called `name`.
     pub(crate) fn takes(&self, source: &Source, name: &str) -> bool {
         self.filters.iter().any(|filter| filter.takes(source, name))
+    }
+
+    /// The names of the groups that may be chosen in it: those of its members
+    /// and its fallback.
+    pub(crate) fn inside(&self) -> impl Iterator<Item = &str> {
+        let targets = self.members.iter().chain(&self.fallback);
+        targets.filter_map(Target::group)
+    }
+
+    /// The one of `groups` called `name`.
+    pub(crate) fn find<'a>(groups: &'a [Self], name: &str) -> Option<&'a Self> {
+        groups.iter().find(|group| group.name == name)
     }
 }
 

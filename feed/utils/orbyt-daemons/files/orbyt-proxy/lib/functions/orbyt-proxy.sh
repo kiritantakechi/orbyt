@@ -18,24 +18,22 @@ orbyt_proxy_backend() {
 	uci -q get orbyt-proxy.proxy.backend || echo sing-box
 }
 
-# orbyt_proxy_enabled: check whether the configured backend's init script is enabled.
-orbyt_proxy_enabled() {
-	orbyt_proxy_name=$(orbyt_proxy_backend)
-	case "${orbyt_proxy_name}" in
-		sing-box | honk) ;;
+# orbyt_proxy_init <command>: run the configured backend's init script; fails
+# when no such backend is installed.
+orbyt_proxy_init() {
+	orbyt_proxy_script=/etc/init.d/$(orbyt_proxy_backend)
+	case "${orbyt_proxy_script##*/}" in
+		sing-box | honk) [ -x "${orbyt_proxy_script}" ] && "${orbyt_proxy_script}" "$1" ;;
 		*) return 1 ;;
 	esac
-	orbyt_proxy_init="/etc/init.d/${orbyt_proxy_name}"
-	[ -x "${orbyt_proxy_init}" ] && "${orbyt_proxy_init}" enabled
+}
+
+# orbyt_proxy_enabled: check whether the configured backend starts at boot.
+orbyt_proxy_enabled() {
+	orbyt_proxy_init enabled
 }
 
 # orbyt_proxy_holds: check whether the configured backend's kernel datapath is active.
 orbyt_proxy_holds() {
-	orbyt_proxy_name=$(orbyt_proxy_backend)
-	case "${orbyt_proxy_name}" in
-		sing-box | honk) ;;
-		*) return 1 ;;
-	esac
-	orbyt_proxy_init="/etc/init.d/${orbyt_proxy_name}"
-	[ -x "${orbyt_proxy_init}" ] && "${orbyt_proxy_init}" holds
+	orbyt_proxy_init holds
 }
