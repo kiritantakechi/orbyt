@@ -6,7 +6,6 @@ file's post-quantum key, or makes one.
 
 import os
 import stat
-import subprocess
 from typing import TYPE_CHECKING
 
 import pytest
@@ -124,12 +123,8 @@ def test_a_key_file_without_a_post_quantum_key_is_refused(tmp_path: Path) -> Non
     process.run("age-keygen", "-pq=false", "-o", key)
     environment = {**_workstation(tmp_path, "Linux"), "SOPS_AGE_KEY_FILE": str(key)}
     repository = tmp_path / "config"
-    result = subprocess.run(
-        [REPO_DIR / "scripts" / "config-init.sh", repository],
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
-        env=environment,
+    result = process.result(
+        REPO_DIR / "scripts" / "config-init.sh", repository, env=environment
     )
     assert result.returncode != 0
     assert f"{key} holds no post-quantum key" in result.stderr

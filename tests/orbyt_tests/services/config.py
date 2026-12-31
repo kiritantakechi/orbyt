@@ -10,7 +10,6 @@ single-service tests.
 import json
 import os
 import re
-import subprocess
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, cast
 
@@ -18,6 +17,7 @@ from orbyt_tests.model import git, process
 from orbyt_tests.model.repository import SCRIPTS_DIR
 
 if TYPE_CHECKING:
+    import subprocess
     from collections.abc import Mapping
     from pathlib import Path
 
@@ -100,27 +100,25 @@ class ConfigRepository:
             "ORBYT_CONFIG_DIR": str(self.directory),
         }
 
-    def _encrypt(self, name: str, plain: bytes) -> None:
+    def _encrypt(self, name: str, plain: str) -> None:
         """Write the file ``name`` encrypted, as sops does.
 
         ``name`` is relative to the repository.
         """
-        encrypted = subprocess.run(
-            ["sops", "encrypt", "--filename-override", name, "/dev/stdin"],
-            input=plain,
-            check=True,
-            capture_output=True,
-            cwd=self.directory,
+        encrypted = process.run(
+            *("sops", "encrypt", "--filename-override", name, "/dev/stdin"),
+            stdin=plain,
             env=self.environment(),
-        ).stdout
-        (self.directory / name).write_bytes(encrypted)
+            cwd=self.directory,
+        )
+        (self.directory / name).write_text(encrypted, encoding="utf-8")
 
     def write_secrets(self, secrets: JSONObject) -> None:
         """Replace the secrets.
 
         YAML is JSON's superset: JSON goes in as it is.
         """
-        self._encrypt("secrets/secrets.enc.yaml", json.dumps(secrets).encode())
+        self._encrypt("secrets/secrets.enc.yaml", json.dumps(secrets))
 
     def clear(self) -> None:
         """Take out what the skeleton has the router do.
@@ -149,11 +147,11 @@ class ConfigRepository:
         """Replace the proxy's model, all its files, with one."""
         for path in (self.directory / "proxy").iterdir():
             path.unlink()
-        self._encrypt(f"proxy/{PROXY_FILE}.enc", model.encode())
+        self._encrypt(f"proxy/{PROXY_FILE}.enc", model)
 
     def write_pod(self, name: str, declaration: str) -> None:
         """Replace the Pod ``name``'s declaration."""
-        self._encrypt(f"pods/{name}.yaml.enc", declaration.encode())
+        self._encrypt(f"pods/{name}.yaml.enc", declaration)
 
     def template(self, config: str) -> Path:
         """Return the uci template of ``config``, a plain file."""
@@ -189,20 +187,9 @@ class ConfigRepository:
         """
         if trust:
             self.trust(host)
-        try:
-            return subprocess.run(
-                [SCRIPTS_DIR / "config-push.sh", host, "--identity", identity],
-                capture_output=True,
-                encoding="utf-8",
-                check=False,
-                env=self.environment(),
-                timeout=PUSH_TIMEOUT,
-            )
-        except subprocess.TimeoutExpired as expired:
-            # What the push said before it was stopped, all of it: the
-            # report shows only the start of the exception's own.
-            said = expired.stderr or ""
-            if isinstance(said, bytes):
-                said = said.decode(errors="replace")
-            expired.add_note(said)
-            raise
+        return process.result(
+            SCRIPTS_DIR / "config-push.sh",
+            *(host, "--identity", identity),
+            timeout=PUSH_TIMEOUT,
+            env=self.environment(),
+        )

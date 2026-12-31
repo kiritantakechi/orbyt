@@ -12,8 +12,12 @@ upstreams'.
 import re
 from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
+from typing import TYPE_CHECKING
 
 from orbyt_tests.model.repository import REPO_DIR, repository_files
+
+if TYPE_CHECKING:
+    from collections.abc import Collection
 
 DOCUMENTS = (
     "README.md",
@@ -43,58 +47,48 @@ ELSEWHERE = frozenset(
 SELF = "tests/orbyt_tests/model/checks/paths.py"
 
 
-def _pattern(mention: str, tops: set[str]) -> str | None:
-    """Return the path that ``mention`` names, if one of ours.
+def _is_named(pattern: str, paths: Collection[str]) -> bool:
+    """Return whether ``pattern`` stands for one of ``paths``."""
+    return pattern in paths or any(fnmatchcase(path, pattern) for path in paths)
+
+
+def _pattern(mention: str, tops: Collection[str]) -> str | None:
+    """Return the path that ``mention`` stands for, if one of ours.
 
     ``tops`` are the directories at the repository's root.
     """
-    path = ANY.sub("*", mention.rstrip("/"))
-    top, separator, _ = path.partition("/")
+    top, separator, _ = mention.partition("/")
     if not separator:
-        return f".github/*{path}"
+        return f".github/*{mention}"
     if top in tops:
-        return path
-    return f"tests/*{path}" if path.endswith(".py") else None
+        return mention
+    return f"tests/*{mention}" if mention.endswith(".py") else None
 
 
 def problems() -> list[str]:
     """Return missing document paths and stale ``ELSEWHERE`` entries."""
     files = set(repository_files())
-    in_repo = files | {
+    held = files | {
         str(above) for name in files for above in PurePosixPath(name).parents
     }
     tops = {name.partition("/")[0] for name in files if "/" in name}
     missing: list[str] = []
-    used: set[str] = set()
+    unused = set(ELSEWHERE)
     for document in repository_files(*DOCUMENTS):
         lines = (REPO_DIR / document).read_text(encoding="utf-8").splitlines()
         for number, line in enumerate(lines, start=1):
             for mention in MENTION.findall(line):
-                raw = ANY.sub("*", mention.rstrip("/"))
-                pattern = _pattern(mention, tops)
-                for candidate in (raw, pattern):
-                    if (
-                        candidate is not None
-                        and candidate not in in_repo
-                        and not any(fnmatchcase(path, candidate) for path in in_repo)
-                    ):
-                        used |= {
-                            entry
-                            for entry in ELSEWHERE
-                            if entry == candidate or fnmatchcase(entry, candidate)
-                        }
-                if (
-                    pattern is not None
-                    and pattern not in in_repo
-                    and not any(fnmatchcase(path, pattern) for path in in_repo)
-                    and pattern not in ELSEWHERE
-                    and not any(fnmatchcase(path, pattern) for path in ELSEWHERE)
-                ):
+                named = ANY.sub("*", mention.rstrip("/"))
+                pattern = _pattern(named, tops)
+                path = pattern or named
+                if _is_named(path, held):
+                    continue
+                unused -= {entry for entry in unused if _is_named(path, {entry})}
+                if pattern is not None and not _is_named(pattern, ELSEWHERE):
                     missing.append(
                         f"{document}:{number}: {mention} is not in the repository"
                     )
-    missing.extend(
+    return missing + [
         f"{SELF}: {entry} in ELSEWHERE is not named in any document"
-        for entry in sorted(ELSEWHERE - used)
-    )
-    return missing
+        for entry in sorted(unused)
+    ]

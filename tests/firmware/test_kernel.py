@@ -5,12 +5,12 @@ BBRv1, vermagic, hardening, KASLR, Landlock and Yama.
 """
 
 import re
-import subprocess
 from typing import TYPE_CHECKING
 
 from orbyt_tests import spec
 from orbyt_tests.device.ab import BOOT_DEVICE
 from orbyt_tests.device.paths import scratch
+from orbyt_tests.model import process
 from orbyt_tests.model.outputs import KMODS_INDEX
 from orbyt_tests.model.poll import until
 from orbyt_tests.model.repository import REPO_DIR
@@ -99,22 +99,10 @@ def test_only_cgroup_v2_is_mounted(router: Router) -> None:
 @spec(CAPABILITY, "BPF and cgroup v2", "Load a tcx program")
 def test_tcx_program_attaches(router: Router, tmp_path: Path) -> None:
     program = tmp_path / "orbyt_pass.o"
-    subprocess.run(
-        [
-            "clang",
-            "--target=bpf",
-            "-O2",
-            "-g",
-            "-c",
-            "-x",
-            "c",
-            "-",
-            "-o",
-            str(program),
-        ],
-        input=TCX_SOURCE,
-        encoding="utf-8",
-        check=True,
+    process.run(
+        *("clang", "--target=bpf", "-O2", "-g", "-c"),
+        *("-x", "c", "-", "-o", program),
+        stdin=TCX_SOURCE,
     )
     router.put(program, BPF_OBJECT)
     router.run("mountpoint -q /sys/fs/bpf || mount -t bpf bpf /sys/fs/bpf")
