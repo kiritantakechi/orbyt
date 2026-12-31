@@ -93,7 +93,7 @@ UCODE_KINDS = frozenset(
         "/usr/share/firewall4/templates/ruleset.uc",
         "/usr/share/ucode/node-exporter/metrics.uc",
         "/usr/share/ucode/orbyt/ab.uc",
-        "/usr/libexec/orbyt-sync/fetch",
+        "/usr/libexec/orbyt-sync/release",
     }
 )
 

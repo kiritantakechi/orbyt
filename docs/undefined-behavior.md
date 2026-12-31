@@ -80,12 +80,12 @@ Every runtime trap uncovered in upstream packages shipped by Orbyt is fixed at t
 | `fstools` (`block info`) | Unaligned UUID read while probing Btrfs superblocks | openwrt 0043 |
 | `libubox` (`ubus call`) | Unaligned 64-bit integer read | openwrt 0051 |
 | `ncurses` (`convert_32bits()`) | Left shift into signed `int` sign bit during `zsh` startup in web terminal | openwrt 0052 |
-| `busybox` (`printf`) | Null-pointer subtraction on every `printf` invocation | openwrt 0056 |
-| `ucode` (`ubus` module) | Unaligned 64-bit read during `uhttpd` and metrics `ubus` replies | openwrt 0057 |
-| `ucode` (`ucode -c`) | `fwrite` from null pointer on empty vector while precompiling LuCI templates | openwrt 0058 |
-| `netifd` | Container-of offset calculation from null pointer when adding delegated IPv6 prefixes | openwrt 0062 |
-| `qosify` | Unaligned IP header access (2-byte offset) while parsing DNS replies | openwrt 0065 |
-| `odhcp6c` | Zero-length VLA instantiation when building initial DHCPv6 Solicit | openwrt 0068 |
-| `pppd` | Signed integer overflow during RNG seeding on startup | openwrt 0074 |
+| `busybox` (`printf`) | Null-pointer subtraction on every `printf` invocation | openwrt 0055 |
+| `ucode` (`ubus` module) | Unaligned 64-bit read during `uhttpd` and metrics `ubus` replies | openwrt 0056 |
+| `ucode` (`ucode -c`) | `fwrite` from null pointer on empty vector while precompiling LuCI templates | openwrt 0057 |
+| `netifd` | Container-of offset calculation from null pointer when adding delegated IPv6 prefixes | openwrt 0061 |
+| `qosify` | Unaligned IP header access (2-byte offset) while parsing DNS replies | openwrt 0064 |
+| `odhcp6c` | Zero-length VLA instantiation when building initial DHCPv6 Solicit | openwrt 0067 |
+| `pppd` | Signed integer overflow during RNG seeding on startup | openwrt 0073 |
 | LuCI string hash | Left shift of negative signed byte on Simplified Chinese pages | luci 0003 |
 | `luci-bwc` | Unaligned timestamp read in bandwidth/load ring buffer | luci 0007 |

@@ -68,13 +68,15 @@ def test_an_older_release_is_refused(
     # The current release is the build's own, or a candidate of its
     # sequence.
     older = Stamp(channel="stable", sequence=RELEASE.sequence - 1)
-    _, said = repository.refuse(
+    tag, said = repository.refuse(
         repository.signed_as(older, signer, tmp_path / "release")
     )
     assert (
         f"of release {older.sequence}, older than the current release"
         f" {RELEASE.sequence}" in said
     ), said
+    # Its manifest says so, before anything else is downloaded.
+    assert all("-manifest.json" in name for name in repository.downloads(tag))
 
 
 @spec(

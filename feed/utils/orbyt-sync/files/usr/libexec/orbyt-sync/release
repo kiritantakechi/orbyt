@@ -1,0 +1,125 @@
+#!/usr/bin/ucode
+// release: read a release for the router's board: the Releases API's answer and
+// the signed build manifest.
+// Usage: release tag <answer>
+//        release asset <answer> <name>
+//        release admit <manifest> <channel> [<current manifest>]
+//        release image|checksums <manifest>
+// `tag` prints the tag of the release that the API answered with, or listed
+// first. `asset` prints the URL of its asset <name>, or of the board's own when
+// <name> is manifest.json, manifest.json.sig, or repo.tar. `admit` enforces the
+// channel (`stable` takes stable releases alone, `candidate` both) and a sequence
+// no lower than the current release's. `image` prints the upgrade image's path in
+// the release, and `checksums` the lines sha256sum checks it and the package
+// repository by.
+'use strict';
+
+import { readfile } from 'fs';
+
+const BOARD_NAME = '/tmp/sysinfo/board_name';
+const TAG = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const BOARD_ASSETS = [ 'manifest.json', 'manifest.json.sig', 'repo.tar' ];
+const IMAGE = /^targets\/[^\/]+-sysupgrade\.tar\.gz$/;
+const PACKAGES = /^(targets\/)?packages\//;
+const INDEX = /\/packages\.adb$/;
+const CHANNELS = { stable: [ 'stable' ], candidate: [ 'stable', 'candidate' ] };
+
+// fail(message): print an error message to stderr and exit with status 1.
+function fail(message) {
+	warn(`release: ${message}\n`);
+	exit(1);
+}
+
+// load(path): read and parse the JSON document at path.
+function load(path) {
+	try {
+		return json(readfile(path) ?? fail(`cannot read ${path}`));
+	}
+	catch (error) {
+		fail(`${path} holds no JSON`);
+	}
+}
+
+// board(): the device name that the board's assets and manifest carry.
+function board() {
+	let name = trim(readfile(BOARD_NAME) ?? '');
+
+	return length(name) ? replace(name, ',', '_') : fail('cannot determine board device name');
+}
+
+// answered(path): the release of the API's answer, a release or a list of them.
+function answered(path) {
+	let answer = load(path);
+	let found = type(answer) == 'array' ? answer[0] : answer;
+
+	if (!length(found?.tag_name))
+		fail('the API names no release');
+
+	return match(found.tag_name, TAG) ? found : fail(`the release name ${found.tag_name} is no plain file name`);
+}
+
+// built(path): the manifest at path, of a build for this board.
+function built(path) {
+	let manifest = load(path);
+	let device = board();
+
+	return manifest?.device == device ? manifest
+		: fail(`${path} is of a build for ${manifest?.device ?? 'no device'}, not for ${device}`);
+}
+
+// stamp(path, manifest): the channel and sequence the manifest was signed with.
+function stamp(path, manifest) {
+	let signed = manifest?.release;
+	let valid = signed?.channel in CHANNELS && type(signed.sequence) == 'int' && signed.sequence >= 1;
+
+	return valid ? signed : fail(`${path} names no release: a channel and a sequence`);
+}
+
+const COMMANDS = {
+	tag: (answer) => print(answered(answer).tag_name, '\n'),
+
+	asset: (answer, name) => {
+		let found = answered(answer);
+		let file = name in BOARD_ASSETS ? `${board()}-${name}` : name;
+		let asset = filter(found.assets ?? [], (item) => item.name == file)[0];
+
+		print(asset?.browser_download_url ?? fail(`${found.tag_name} has no ${file}`), '\n');
+	},
+
+	admit: (path, channel, current) => {
+		let offered = stamp(path, built(path));
+		let least = current ? stamp(current, load(current)).sequence : 0;
+
+		if (!(offered.channel in (CHANNELS[channel] ?? [])))
+			fail(`${path} is of a ${offered.channel} release, which the ${channel} channel does not take`);
+
+		if (offered.sequence < least)
+			fail(`${path} is of release ${offered.sequence}, older than the current release ${least}`);
+	},
+
+	image: (path) => {
+		let images = filter(keys(built(path).files), (file) => match(file, IMAGE));
+
+		print(length(images) == 1 ? images[0] : fail(`${path} does not list one upgrade image`), '\n');
+	},
+
+	checksums: (path) => {
+		let files = built(path).files;
+		let listed = filter(keys(files), (file) => match(file, IMAGE) || match(file, PACKAGES));
+
+		if (!length(filter(listed, (file) => match(file, INDEX))))
+			fail(`${path} lists no package index`);
+
+		for (let file in listed)
+			print(`${files[file]}  ${file}\n`);
+	}
+};
+const ARITY = { tag: [ 1 ], asset: [ 2 ], admit: [ 2, 3 ], image: [ 1 ], checksums: [ 1 ] };
+
+let command = shift(ARGV);
+
+if (!(length(ARGV) in (ARITY[command] ?? [])))
+	fail('usage: release tag <answer> | asset <answer> <name> |' +
+		' admit <manifest> <channel> [<current manifest>] | image|checksums <manifest>');
+
+COMMANDS[command](...ARGV);
