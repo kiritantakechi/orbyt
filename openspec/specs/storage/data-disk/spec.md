@@ -86,6 +86,13 @@ A daily scheduled job SHALL create timestamped read-only `btrfs` snapshots of `c
 - **WHEN** a file inside `shares` is deleted after a snapshot and copied back from the read-only `.snapshots` tree
 - **THEN** the restored file matches its exact pre-deletion contents
 
+### Requirement: Pruning leaves other snapshots alone
+Pruning SHALL count and delete only snapshots of `containers` and `shares` named by the UTC time the snapshot command gives them, and SHALL leave everything else under `.snapshots` in place.
+
+#### Scenario: A snapshot an administrator took under a name of their own
+- **WHEN** an administrator keeps a snapshot under a name of their own beside more than 7 days of daily snapshots, and pruning runs
+- **THEN** their snapshot stays, and the 7 most recent days of daily snapshots stay beside it
+
 ### Requirement: The proxy's state follows the data disk
 The active proxy backend SHALL store its runtime data directory (`honk` state DB and geodata; `sing-box` cache DB) on the data disk whenever it is mounted and takes writes, falling back to `tmpfs` RAM otherwise and never touching the boot disk. Mounting or unmounting the data disk SHALL restart a running proxy backend onto the updated storage path, while respecting any explicit `stop` issued before, during, or after hotplug transitions.
 
@@ -104,6 +111,13 @@ The active proxy backend SHALL store its runtime data directory (`honk` state DB
 #### Scenario: Data disk that takes no writes
 - **WHEN** an enabled proxy backend restarts while the mounted data disk refuses writes, and reloads after the disk accepts them again
 - **THEN** the backend first runs normally with its state in RAM, then with its state on the data disk
+
+### Requirement: A starting proxy follows the data disk
+A proxy backend that is still starting SHALL react to a mount or an unmount of the data disk as a running one does, and SHALL choose its state directory anew when the disk takes it away meanwhile.
+
+#### Scenario: Data disk gone for a moment as the proxy starts
+- **WHEN** the data disk drops out and remounts at once while the proxy backend starts
+- **THEN** the backend ends up running with its state on the mounted data disk
 
 ### Requirement: The containers follow the data disk
 Unmounting or unplugging the data disk at runtime SHALL immediately terminate all running containers and purge transient runtime state from RAM. Re-attaching and mounting the disk SHALL start all declared Pods cleanly without requiring a router reboot—even if the prior unplug interrupted Pod startup mid-allocation.

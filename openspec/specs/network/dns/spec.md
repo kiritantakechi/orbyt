@@ -45,6 +45,13 @@ Whenever the proxy's loopback DNS listener is unreachable or returns a resolutio
 - **WHEN** the proxy backend is stopped and a network interface comes up in the same moment as a LAN client's single query for an external domain arrives
 - **THEN** `dnsmasq` answers that query via WAN upstream DNS and keeps answering later ones
 
+### Requirement: A rejected name stays rejected
+A DNS rule of the model that rejects a query SHALL give the client an empty successful answer under either proxy backend. `dnsmasq` MUST NOT ask the WAN's resolvers for a name the proxy rejected.
+
+#### Scenario: Query a rejected domain
+- **WHEN** the model rejects a domain that the WAN's resolver knows, and a LAN client queries a name in it
+- **THEN** the client gets an answer with status `NOERROR` and no records
+
 ### Requirement: Proxy DNS port not exposed
 The proxy backend's DNS listener MUST bind strictly to the loopback interface and MUST NOT accept queries arriving on LAN or WAN addresses.
 

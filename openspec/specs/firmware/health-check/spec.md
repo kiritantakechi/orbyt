@@ -9,7 +9,7 @@ Define post-boot health verification criteria and trial-slot confirmation: confi
 Post-boot health checks SHALL pass only while:
 - userspace is running with settings on a persistent disk overlay rather than `tmpfs`;
 - the LAN interface is up with an IP address;
-- the `fw4` ruleset is loaded;
+- the `fw4` ruleset, not its fallback, is loaded;
 - enabled DNS, SSH, and web services listen on the LAN address at their configured ports;
 - every registered component check passes.
 
@@ -46,6 +46,10 @@ Administrator-disabled services MUST NOT fail the check, and WAN state MUST NOT 
 #### Scenario: Services turned off
 - **WHEN** an administrator disables both `dnsmasq` boot startup and the web server in UCI configuration so neither listens
 - **THEN** the health check skips those disabled services and reports success
+
+#### Scenario: Firewall on its fallback
+- **WHEN** nftables refuses the configured ruleset at the firewall's start and `fw4` loads its fallback
+- **THEN** the health check fails and names the firewall in the failed-checks list
 
 ### Requirement: Components can register checks
 Packages SHALL be able to register custom health checks by installing executable check scripts into a designated drop-in directory. Each script reports pass or fail; if any registered script fails or exceeds the per-check timeout, overall health verification MUST fail.
