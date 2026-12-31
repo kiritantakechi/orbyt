@@ -115,7 +115,6 @@ skip() {
 	check eslint eslint --max-warnings 0 feed/luci
 	# Rust daemons checked against the quality shell's minimum supported Rust;
 	# invoke cargo-clippy directly so rustup shims in CARGO_HOME/bin do not shadow PATH.
-	# shellcheck disable=SC2086 # rust_files is a newline-separated list of plain paths
 	check rustfmt rustfmt --check --edition "${edition}" ${rust_files}
 	if [ "${system}" = Linux ]; then
 		check clippy quiet cargo-clippy clippy --manifest-path crates/Cargo.toml --locked --all-targets -- -D warnings

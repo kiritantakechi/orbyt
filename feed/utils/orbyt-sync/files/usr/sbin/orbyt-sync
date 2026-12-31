@@ -47,12 +47,16 @@ admit() {
 		die "${tag} is not taken on the ${channel} channel; the current release stays"
 }
 
+case "$#:$*" in
+	0:) channel=$(setting channel) ;;
+	1:--candidate) channel=candidate ;;
+	*) die "usage: orbyt-sync [--candidate]" ;;
+esac
 # shellcheck disable=SC2310 # predicate status checks data-disk mount
 orbyt_data_mounted ||
 	die "the data disk is not mounted: there is no local repository"
 api=$(setting api)
 repository=$(setting repository)
-channel=$(setting channel)
 keep=$(setting keep)
 case "${keep}" in
 	'' | 0* | *[!0-9]*) die "orbyt-sync.main.keep is '${keep}': a number of releases from 1 up" ;;
@@ -60,11 +64,6 @@ case "${keep}" in
 esac
 # shellcheck disable=SC2310 # failure triggers die with a clear message
 device=$(orbyt_sync_device) || die "cannot determine board device name"
-case "$#:${1:-}" in
-	0: | 1:--candidate) ;;
-	*) die "usage: orbyt-sync [--candidate]" ;;
-esac
-[ "${1:-}" != --candidate ] || channel=candidate
 
 exec 9>"${LOCK}"
 flock 9
