@@ -74,7 +74,7 @@ The model under `/etc/orbyt-proxy/*.toml` may be split across any number of file
 
 Each filter in `nodes` selects nodes from `from` (subscription names and/or `"own"`, defaulting to all sources) whose names match regex `name` and do not match `exclude`. Nodes appear `"own"` first, followed by subscriptions in declaration order. Exact duplicate links collapse; colliding display names receive ` 2`, ` 3` suffixes; and nodes that are indistinguishable to the target backend deduplicate under the last matching name across all referencing groups.
 
-Route rules match on `domain`, `domain_suffix`, `domain_keyword`, `domain_regex`, `geosite`, `ip`, `geoip`, `port` (integers or `"8000-8999"` ranges), `source_ip`, `source_port`, `network` (`tcp` or `udp`), `process`, and `unless` (negated sub-table of the same keys), routing matching flows to `to` (a group, `direct`, or `block`). Rules decided purely by IP, port, and process that route to `direct`—with no preceding domain-based rule—keep traffic entirely in the kernel without user-space sniffing. Private networks (RFC 1918, `100.64.0.0/10`, link-local, and unique local addresses) never reach these rules: the firmware leaves them to kernel routing and `fw4` ahead of the model, so no rule can open the LAN or the router to a container or a VPN peer.
+Route rules match on `domain`, `domain_suffix`, `domain_keyword`, `domain_regex`, `geosite`, `ip`, `geoip`, `port` (integers or `"8000-8999"` ranges), `source_ip`, `source_port`, `network` (`tcp` or `udp`), `process`, and `unless` (a sub-table of the same keys), routing matching flows to `to` (a group, `direct`, or `block`). A rule applies when every category it sets matches—the destination's name (`domain` to `geosite`), its address (`ip`, `geoip`), and each other key are one category each, and any value of a category will do—unless any one category of `unless` matches. Rules decided purely by IP, port, and process that route to `direct`—with no preceding domain-based rule—keep traffic entirely in the kernel without user-space sniffing. Private networks (RFC 1918, `100.64.0.0/10`, link-local, and unique local addresses) never reach these rules: the firmware leaves them to kernel routing and `fw4` ahead of the model, so no rule can open the LAN or the router to a container or a VPN peer.
 
 When `/etc/orbyt-proxy` contains no `.toml` files, `orbyt-proxy` falls back to the built-in template at `/usr/share/orbyt-proxy` (`feed/utils/orbyt-daemons/files/orbyt-proxy/usr/share/orbyt-proxy`), which seeds `config-init` and routes all traffic direct in the kernel. Firmware images never place files in `/etc/orbyt-proxy`, so A/B upgrades preserve pushed proxy models regardless of how files are named. `geoip` and `geosite` rules consume MetaCubeX `meta-rules-dat` datasets fetched at runtime rather than bundled in the image: backends start immediately even offline, and an unfetched list matches nothing while the domains and addresses beside it in its rule still apply, until background downloads succeed (`honk` updates geodata when `[api]` is enabled; `sing-box` fetches `.srs` rule-sets through `[geodata] via` on startup and retries failed downloads every minute).
 
@@ -147,7 +147,7 @@ allowed_hosts = ["proxy.example.com"]
 
 ### Selecting and switching backends
 
-One backend runs at a time: `sing-box` (the default) or `honk`. The active selection lives on the router in `/etc/config/orbyt-proxy` (`option backend`), untouched by `config-push`. Non-selected backend init scripts refuse to start. Switch backends from **Services → Proxy** or via CLI:
+One backend runs at a time: `sing-box` (the default) or `honk`. The active selection lives on the router in `/etc/config/orbyt-proxy` (`option backend`), which `config-push` never changes: it refuses a `uci/orbyt-proxy.uci.tmpl`. Non-selected backend init scripts refuse to start. Switch backends from **Services → Proxy** or via CLI:
 
 ```sh
 orbyt-proxy use honk   # or: orbyt-proxy use sing-box
@@ -190,7 +190,7 @@ just config-push 10.0.0.1 --identity ~/.ssh/orbyt
 
 Once uploaded, the push executes autonomously on the router independent of the initial SSH session, while the workstation polls progress (reconnecting for up to 20 minutes across network restarts). Interrupting `config-push` with `Ctrl-C` during validation aborts cleanly with zero changes; interrupting during service application causes the router to roll back the in-progress service after the 60-second reachability timeout. Push logs and status remain in `/var/run/orbyt-push` (`log`, `state`) until the next push, while all uploaded secrets are deleted immediately.
 
-If power loss interrupts an active service transition, pre-push backups stored in `/etc/orbyt-push` (`0700`) are restored automatically on the next boot before services start (and on the next push for data-disk Pod manifests). Concurrent pushes are rejected with the active push's client address and start timestamp.
+If power loss interrupts an active service transition, pre-push backups stored in `/etc/orbyt-push` (`0700`) are restored automatically on the next boot before services start; Pod manifests, which are on the data disk, follow once it is mounted, before any Pod starts. Concurrent pushes are rejected with the active push's client address and start timestamp.
 
 When changing the router's LAN subnet, pass `--new-host` after assigning a temporary alias in the new subnet on your workstation interface:
 
@@ -221,7 +221,7 @@ Pushed state persists across A/B upgrades: `/etc/config/*`, `/etc/orbyt-proxy`, 
 
 ## Managing the post-quantum `age` key
 
-All repository secrets encrypt to a hybrid post-quantum `age` recipient (`ML-KEM-768` + `X25519`, `age1pq1...`) so captured ciphertexts remain resistant to quantum decryption. `config-init` locates or generates the key at `$SOPS_AGE_KEY_FILE`, `$XDG_CONFIG_HOME/sops/age/keys.txt`, `~/Library/Application Support/sops/age/keys.txt` (macOS), or `~/.config/sops/age/keys.txt` (Linux), selecting the first post-quantum identity and rejecting legacy-only `X25519` key files (always pass `-pq` to `age-keygen` 1.4+).
+All repository secrets encrypt to a hybrid post-quantum `age` recipient (`ML-KEM-768` + `X25519`, `age1pq1...`) so captured ciphertexts remain resistant to quantum decryption. `config-init` locates or generates the key at `$SOPS_AGE_KEY_FILE`, `$XDG_CONFIG_HOME/sops/age/keys.txt`, `~/Library/Application Support/sops/age/keys.txt` (macOS), or `~/.config/sops/age/keys.txt` (Linux), selecting the first post-quantum identity and rejecting legacy-only `X25519` key files (always pass `-pq` to `age-keygen`, 1.3 or later, which makes an `X25519` key without it).
 
 - **Offline backup:** store a copy of `AGE-SECRET-KEY-PQ-1...` on offline media or in a secure password manager immediately; losing it locks the repository permanently.
 - **Restore:** write the secret key line to the SOPS key file with mode `0600` and verify `age-keygen -y <key-file>` matches `.sops.yaml`.
