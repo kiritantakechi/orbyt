@@ -6,6 +6,7 @@
 import { access, lsdir, readfile, readlink, stat } from 'fs';
 import { DATA, NAME, held, mounted, on_disk } from 'luci.orbyt.data';
 import { LOG_LINES, detached, guarded, logged, parsed } from 'luci.page';
+import { connect } from 'ubus';
 import { cursor } from 'uci';
 
 const REPO = `${DATA}/repo`;
@@ -14,23 +15,18 @@ const REPO = `${DATA}/repo`;
 const SYNC_LOCK = '/var/lock/orbyt-sync.lock';
 const UPGRADE_LOCK = '/var/lock/orbyt-update.lock';
 
-// device(): normalized OpenWrt board identifier used to select release assets.
-function device() {
-	return replace(trim(readfile('/tmp/sysinfo/board_name') ?? ''), ',', '_');
-}
+// running(): the running system's name and build, and the board as the
+// releases name their devices.
+function running() {
+	let connection = connect();
+	let board = connection.call('system', 'board');
 
-// os_release(): parse key-value pairs from /etc/os-release.
-function os_release() {
-	let fields = {};
+	connection.disconnect();
 
-	for (let line in split(readfile('/etc/os-release') ?? '', '\n')) {
-		let field = match(line, /^([A-Z_]+)="?([^"]*)"?$/);
-
-		if (field)
-			fields[field[1]] = field[2];
-	}
-
-	return fields;
+	return {
+		system: { name: `${board.release.distribution} ${board.release.version}`, build: board.release.revision },
+		device: replace(board.board_name, ',', '_')
+	};
 }
 
 // release(tag): return metadata for a locally stored release directory.
@@ -76,10 +72,8 @@ function on_repository(operation) {
 export const methods = {
 	releases: {
 		call: function() {
-			let system = os_release();
 			let found = {
-				system: { name: system.PRETTY_NAME, build: system.BUILD_ID },
-				device: device(),
+				...running(),
 				channel: cursor().get('orbyt-sync', 'main', 'channel'),
 				mounted: mounted() != null,
 				syncing: syncing(),

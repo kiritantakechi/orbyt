@@ -74,28 +74,19 @@ function listening(ports, address) {
 		return false;
 
 	let wanted = sprintf('%02X%02X%02X%02X', octets[3], octets[2], octets[1], octets[0]);
-	let mapped = `0000000000000000FFFF0000${wanted}`;
-	let local_ports = map(ports, (port) => sprintf('%04X', port));
+	let bound = [ wanted, '00000000', `0000000000000000FFFF0000${wanted}` ];
 
-	for (let line in split(readfile('/proc/net/tcp') ?? '', '\n')) {
-		let fields = split(trim(line), /\s+/);
-		let local = split(fields[1] ?? '', ':');
+	if (trim(readfile('/proc/sys/net/ipv6/bindv6only') ?? '0') != '1')
+		push(bound, '00000000000000000000000000000000');
 
-		if (fields[3] == '0A' && length(local) == 2 && local[1] in local_ports &&
-			(local[0] == wanted || local[0] == '00000000'))
-			return true;
-	}
+	for (let table in [ '/proc/net/tcp', '/proc/net/tcp6' ])
+		for (let line in split(readfile(table) ?? '', '\n')) {
+			let fields = split(trim(line), /\s+/);
+			let local = split(fields[1] ?? '', ':');
 
-	let v6only = trim(readfile('/proc/sys/net/ipv6/bindv6only') ?? '0') == '1';
-
-	for (let line in split(readfile('/proc/net/tcp6') ?? '', '\n')) {
-		let fields = split(trim(line), /\s+/);
-		let local = split(fields[1] ?? '', ':');
-
-		if (fields[3] == '0A' && length(local) == 2 && local[1] in local_ports &&
-			(local[0] == mapped || (!v6only && local[0] == '00000000000000000000000000000000')))
-			return true;
-	}
+			if (fields[3] == '0A' && local[0] in bound && hex(local[1]) in ports)
+				return true;
+		}
 
 	return false;
 }

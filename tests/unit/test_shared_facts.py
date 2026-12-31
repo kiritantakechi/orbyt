@@ -121,7 +121,7 @@ def test_the_slots_partitions_agree() -> None:
     b_boot, b_root, a_boot, a_root = map(int, u_boot.groups())
     assert {"a": (a_boot, a_root), "b": (b_boot, b_root)} == SLOT_PARTITIONS
     # The upgrade's shell: the same, slot by slot.
-    shell = (AB / "lib" / "functions" / "orbyt-ab.sh").read_text(encoding="utf-8")
+    shell = (AB / "lib" / "upgrade" / "orbyt-ab.sh").read_text(encoding="utf-8")
     cases = {
         which: (int(boot), int(root))
         for which, boot, root in re.findall(

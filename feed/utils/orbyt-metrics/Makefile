@@ -28,9 +28,7 @@ define Build/Compile
 endef
 
 define Package/orbyt-metrics/install
-	$(INSTALL_DIR) $(1)/usr/share/ucode/node-exporter/lib $(1)/usr/share/rpcd/ucode
-	$(INSTALL_DATA) ./files/*.uc $(1)/usr/share/ucode/node-exporter/lib/
-	$(INSTALL_DATA) ./files/usr/share/rpcd/ucode/orbyt-metrics $(1)/usr/share/rpcd/ucode/
+	$(CP) ./files/* $(1)/
 endef
 
 define Package/orbyt-metrics/postinst

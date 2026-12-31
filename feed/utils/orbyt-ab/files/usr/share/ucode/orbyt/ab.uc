@@ -1,6 +1,6 @@
 // orbyt.ab: A/B boot-slot state, U-Boot environment access, and monotonic
 // health-check/trial-boot timers. Stage-2 sysupgrade runs from a RAM root
-// without ucode and uses /lib/functions/orbyt-ab.sh instead.
+// without ucode and has its own in /lib/upgrade/orbyt-ab.sh.
 'use strict';
 
 import { popen, readfile } from 'fs';
