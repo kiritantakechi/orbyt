@@ -1,72 +1,15 @@
 // luci.tailscale: rpcd backend for VPN → Tailscale, composed from
-// luci.tailscale.node and luci.tailscale.derp. Reports local node state,
-// tailnet peers, node and peer-relay preferences, native DERP relay state and
-// snippets, and reserved router ports, and exposes fixed operations with strict
-// argument validation; no method accepts arbitrary commands, paths, or file
-// contents.
+// luci.tailscale.node and luci.tailscale.derp. Reports the node, its tailnet and
+// the router's relays, and exposes fixed operations with strict argument
+// validation; no method accepts arbitrary commands, paths, or file contents.
 'use strict';
 
-import { derp_restart, derp_set, derp_status } from 'luci.tailscale.derp';
-import { node_down, node_login, node_logout, node_set, node_status, node_up } from 'luci.tailscale.node';
 import { served } from 'luci.page';
-import { reserved_ports } from 'tailscale.relay';
+import { derp_status, methods as derp } from 'luci.tailscale.derp';
+import { node_status, methods as node } from 'luci.tailscale.node';
 
-const methods = {
-	status: {
-		call: () => ({
-			...node_status(),
-			derp: derp_status(),
-			conflicts: reserved_ports({ exclude_derper: true, exclude_relay: true })
-		})
-	},
-
-	login: {
-		args: { server: '', key: '' },
-		call: node_login
-	},
-
-	logout: {
-		call: node_logout
-	},
-
-	up: {
-		call: node_up
-	},
-
-	down: {
-		call: node_down
-	},
-
-	set: {
-		args: {
-			hostname: '',
-			routes: [],
-			exit_node: false,
-			accept_routes: false,
-			relay_port: '',
-			relay_endpoints: []
-		},
-		call: node_set
-	},
-
-	derp_set: {
-		args: {
-			enabled: false,
-			hostname: '',
-			port: 0,
-			stun: false,
-			stun_port: 0,
-			verify_clients: false,
-			region_id: 0,
-			region_code: '',
-			region_name: ''
-		},
-		call: derp_set
-	},
-
-	derp_restart: {
-		call: derp_restart
-	}
+const status = {
+	call: () => ({ node: node_status(), derp: derp_status() })
 };
 
-return { 'luci.tailscale': served(methods) };
+return { 'luci.tailscale': served({ status, ...node, ...derp }) };

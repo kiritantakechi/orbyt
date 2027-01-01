@@ -2,340 +2,140 @@
 'require baseclass';
 'require form';
 'require page';
-'require validation';
+'require tailscale.backend as backend';
 
-// tailscale.settings: unified three-tab settings card (Node & routes, Peer
-// relay, DERP server) driven by polled status. Remains usable for DERP server
-// configuration even when tailscaled is stopped, and saves only modified
-// sections while ordering mutual UDP port handoffs safely.
+// tailscale.settings: one form in tabs over the node, its Peer Relay and the
+// DERP server. The node's and Peer Relay's settings are tailscaled's, so they are
+// there while it runs; the DERP server's are the router's own.
 
 // Valid node hostname label in the tailnet, or empty for the system hostname.
 const HOSTNAME = /^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)?$/;
 // Default routes advertised via the exit node flag rather than subnet routes.
 const EXIT_ROUTES = [ '0.0.0.0/0', '::/0' ];
 const REGION_CODE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/;
+const PORT = 'and(port,min(1))';
+// Prefix of the DERP server's options in the form.
+const DERP = 'derp_';
 
-// validPort(value): check that value is a decimal TCP/UDP port in 1..65535.
-function validPort(value) {
-	if (!/^[1-9]\d{0,4}$/.test(value ?? ''))
-		return false;
-
-	const port = +value;
-
-	return port >= 1 && port <= 65535;
+// entered(settings, prefix): spell settings as the form's options.
+function entered(settings, prefix = '') {
+	return Object.fromEntries(Object.entries(settings).map(([ name, value ]) =>
+		[ prefix + name, typeof value == 'boolean' ? (value ? '1' : '0') : value ]));
 }
 
-// validHostname(value): check that value is a valid RFC 1123 DNS hostname.
-function validHostname(value) {
-	if (typeof value != 'string' || !value.length || value.length > 253)
-		return false;
+// changed(get, settings, prefix): return those of settings that the form's
+// options differ from, as the form has them.
+function changed(get, settings, prefix = '') {
+	return Object.fromEntries(Object.entries(settings).map(([ name, value ]) => {
+		const option = get(prefix + name);
 
-	const labels = value.split('.');
-
-	return !/^\d+$/.test(labels[labels.length - 1]) &&
-		labels.every((label) => /^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(label));
+		return [ name, typeof value == 'boolean' ? option == '1' : Array.isArray(value) ? L.toArray(option) : option ?? '' ];
+	}).filter(([ name, value ]) => JSON.stringify(value) != JSON.stringify(settings[name])));
 }
 
-// validEndpoint(value): check that value is an IPv4:port or [IPv6]:port literal.
-function validEndpoint(value) {
-	const v6 = /^\[([^\]]+)\]:([1-9]\d{0,4})$/.exec(value ?? '');
-
-	if (v6)
-		return validation.parseIPv6(v6[1]) != null && validPort(v6[2]);
-
-	const v4 = /^([^:]+):([1-9]\d{0,4})$/.exec(value ?? '');
-
-	return v4 != null && validation.parseIPv4(v4[1]) != null && validPort(v4[2]);
+// apply(operation, settings, changes): have the backend take changes, if any,
+// and keep them as settings.
+function apply(operation, settings, changes) {
+	return Object.keys(changes).length ? operation(changes).then(() => Object.assign(settings, changes)) : Promise.resolve();
 }
 
-// validRegionName(value): check that value is a non-empty single-line region title.
-function validRegionName(value) {
-	return typeof value == 'string' && value.trim().length > 0 && value.length <= 64 && !/[\r\n\0]/.test(value);
+// addNode(s, node): add the options of the node and of its Peer Relay.
+function addNode(s, node) {
+	s.tab('node', _('Node & routes'));
+	s.tab('peer_relay', _('Peer Relay'));
+
+	let o = s.taboption('node', form.Value, 'hostname', _('Name'), _('The router\'s name in the tailnet; empty for its hostname.'));
+	o.placeholder = node.self?.name ?? '';
+	o.validate = (section_id, value) => HOSTNAME.test(value) || _('Letters, digits and hyphens, at most 63');
+
+	o = s.taboption('node', form.DynamicList, 'routes', _('Advertised routes'),
+		_('The networks the tailnet reaches through the router, such as the LAN. The tailnet\'s administrator approves each.'));
+	o.datatype = 'cidr';
+	if (node.lan)
+		o.value(node.lan, _('LAN (%s)').format(node.lan));
+	o.validate = (section_id, value) => !EXIT_ROUTES.includes(value) || _('The exit node\'s setting advertises the default routes');
+
+	s.taboption('node', form.Flag, 'exit_node', _('Exit node'),
+		_('Offers the router to the tailnet as an exit node, for its peers\' internet traffic. The tailnet\'s administrator approves it.'));
+
+	s.taboption('node', form.Flag, 'accept_routes', _('Accept routes'),
+		_('The router takes the routes other nodes advertise, and reaches their networks through the tailnet.'));
+
+	o = s.taboption('peer_relay', form.Value, 'relay_port', _('UDP port'),
+		_('Peers that cannot connect directly relay through this port, which the WAN then accepts. Empty turns Peer Relay off; with 0 tailscaled picks a random port, which the WAN keeps closed.'));
+	o.datatype = 'port';
+	o.placeholder = _('Off');
+	o.validate = (section_id, value) => s.formvalue(section_id, 'derp_stun') != '1' || value != s.formvalue(section_id, 'derp_stun_port') ||
+		_('The DERP server\'s STUN has this port');
+
+	o = s.taboption('peer_relay', form.DynamicList, 'relay_endpoints', _('Static endpoints'),
+		_('More addresses that lead to the port, such as those of a router in front that forwards it: 198.51.100.1:41642 or [2001:db8::1]:41642.'));
+	o.datatype = 'ipaddrport(1)';
 }
 
-// portConflict(conflicts, proto, port): return the owner holding proto/port, or null.
-function portConflict(conflicts, proto, port) {
-	const direct = conflicts?.[proto]?.[String(port)];
+// addDerp(s): add the options of the DERP server.
+function addDerp(s) {
+	s.tab('derp', _('DERP server'));
 
-	if (direct)
-		return direct;
+	let o = s.taboption('derp', form.Value, 'derp_hostname', _('Hostname'),
+		_('A DNS name that leads to the router. The server takes the certificate that the router has from ACME for it. Without a hostname or such a certificate it signs its own, which peers check by its fingerprint.'));
+	o.datatype = 'hostname(1)';
+	o.placeholder = 'derp.example.com';
 
-	const ranged = (conflicts?.ranges ?? []).find((range) => port >= range.low && port <= range.high);
+	o = s.taboption('derp', form.Value, 'derp_port', _('TCP port'), _('The port of the relay\'s TLS connections.'));
+	o.datatype = PORT;
+	o.rmempty = false;
 
-	return ranged?.owner ?? null;
-}
+	s.taboption('derp', form.Flag, 'derp_stun', _('STUN'), _('Tells peers their public address and port, which they need to connect directly.'));
 
-// liveFlag(option, sectionId): read the current checked state of a form.Flag option.
-function liveFlag(option, sectionId) {
-	return option ? (option.formvalue(sectionId) ?? option.cfgvalue(sectionId)) == '1' : false;
-}
+	o = s.taboption('derp', form.Value, 'derp_stun_port', _('STUN UDP port'));
+	o.datatype = PORT;
+	o.depends('derp_stun', '1');
+	o.retain = true;
+	o.rmempty = false;
 
-// liveValue(option, sectionId): read the current text value of a form.Value option.
-function liveValue(option, sectionId) {
-	return option ? String(option.formvalue(sectionId) ?? option.cfgvalue(sectionId) ?? '').trim() : '';
+	s.taboption('derp', form.Flag, 'derp_verify_clients', _('Verify clients'),
+		_('Admits only the peers that the router\'s own node knows, so the node must be connected. Without it, anyone who learns the server\'s address can relay through it.'));
+
+	o = s.taboption('derp', form.Value, 'derp_region_id', _('Region ID'), _('The server\'s number in the DERP map, from 900 on: the lower ones are Tailscale\'s.'));
+	o.datatype = 'and(uinteger,range(900,65535))';
+	o.rmempty = false;
+
+	o = s.taboption('derp', form.Value, 'derp_region_code', _('Region code'), _('Short name of the server in the peers\' status.'));
+	o.rmempty = false;
+	o.validate = (section_id, value) => REGION_CODE.test(value) || _('Letters, digits, hyphens and underscores, at most 32');
+
+	o = s.taboption('derp', form.Value, 'derp_region_name', _('Region name'));
+	o.datatype = 'maxlength(64)';
+	o.rmempty = false;
 }
 
 return baseclass.extend({
-	build(call) {
-		let savedNode = null;
-		let savedDerp = null;
+	form() {
+		// The settings as the router has them.
+		let node = null;
+		let derp = null;
 
 		return page.settings((state) => {
-			const derp = state.derp ?? {};
-			const nodeSettings = state.running && state.settings ? state.settings : null;
+			node = state.node.settings ?? {};
+			// Its own button enables the server.
+			derp = { ...state.derp.settings };
+			delete derp.enabled;
 
-			savedNode = nodeSettings ? {
-				hostname: nodeSettings.hostname ?? '',
-				routes: [ ...(nodeSettings.routes ?? []) ],
-				exit_node: Boolean(nodeSettings.exit_node),
-				accept_routes: Boolean(nodeSettings.accept_routes),
-				relay_port: nodeSettings.relay_port ?? '',
-				relay_endpoints: [ ...(nodeSettings.relay_endpoints ?? []) ]
-			} : null;
-
-			savedDerp = {
-				enabled: Boolean(derp.enabled),
-				hostname: (derp.configured_hostname ?? '').trim().toLowerCase(),
-				port: derp.port ?? 8443,
-				stun: derp.stun !== false,
-				stun_port: derp.stun_port ?? 3478,
-				verify_clients: derp.verify_clients !== false,
-				region_id: derp.region_id ?? 900,
-				region_code: derp.region_code ?? 'orbyt',
-				region_name: derp.region_name ?? 'Orbyt'
-			};
-
-			const data = {
-				derp_enabled: savedDerp.enabled ? '1' : '0',
-				derp_hostname: savedDerp.hostname,
-				derp_port: String(savedDerp.port),
-				derp_stun: savedDerp.stun ? '1' : '0',
-				derp_stun_port: String(savedDerp.stun_port),
-				derp_verify_clients: savedDerp.verify_clients ? '1' : '0',
-				derp_region_id: String(savedDerp.region_id),
-				derp_region_code: savedDerp.region_code,
-				derp_region_name: savedDerp.region_name
-			};
-
-			if (savedNode) {
-				Object.assign(data, {
-					hostname: savedNode.hostname,
-					routes: savedNode.routes,
-					exit_node: savedNode.exit_node ? '1' : '0',
-					accept_routes: savedNode.accept_routes ? '1' : '0',
-					relay_port: savedNode.relay_port,
-					relay_endpoints: savedNode.relay_endpoints
-				});
-			}
-
-			const m = new form.JSONMap({ settings: data });
+			const m = new form.JSONMap({ settings: { ...entered(node), ...entered(derp, DERP) } });
 			const s = m.section(form.NamedSection, 'settings', 'settings', _('Settings'),
-				_('The node\'s settings in Tailscale, applied at once. A login keeps them; the configuration push\'s login sets them anew.'));
+				_('Applied at once. A login on this page keeps them; a configuration push that logs the node in replaces the node\'s with its own.'));
 
-			s.tab('node', _('Node & routes'));
-			s.tab('peer_relay', _('Peer relay'));
-			s.tab('derp', _('DERP server'));
+			if (state.node.settings)
+				addNode(s, state.node);
 
-			let optRelayPort = null;
-			let optDerpEnabled = null;
-			let optDerpStun = null;
-			let optDerpStunPort = null;
-			let o;
-
-			if (savedNode) {
-				o = s.taboption('node', form.Value, 'hostname', _('Name'), _('The router\'s name in the tailnet; empty for its hostname.'));
-				o.placeholder = state.self?.name ?? '';
-				o.validate = (sectionId, value) => HOSTNAME.test(value) || _('Letters, digits and hyphens, at most 63');
-
-				o = s.taboption('node', form.DynamicList, 'routes', _('Advertised routes'),
-					_('The networks the tailnet reaches through the router, such as the LAN. The tailnet\'s administrator approves each.'));
-				o.datatype = 'cidr';
-				if (state.lan)
-					o.value(state.lan, _('LAN (%s)').format(state.lan));
-				o.validate = (sectionId, value) => !EXIT_ROUTES.includes(value) || _('The exit node\'s setting advertises the default routes');
-
-				s.taboption('node', form.Flag, 'exit_node', _('Exit node'),
-					_('Offers the router to the tailnet as an exit node, for its peers\' internet traffic. The tailnet\'s administrator approves it.'));
-
-				s.taboption('node', form.Flag, 'accept_routes', _('Accept routes'),
-					_('The router takes the routes other nodes advertise, and reaches their networks through the tailnet.'));
-
-				optRelayPort = s.taboption('peer_relay', form.Value, 'relay_port', _('UDP port'),
-					_('Opens a UDP peer-relay port on the WAN while the node is connected; leave empty to turn peer relay off.'));
-				optRelayPort.placeholder = '40000';
-				optRelayPort.optional = true;
-				optRelayPort.validate = (sectionId, value) => {
-					const trimmed = (value ?? '').trim();
-
-					if (!trimmed.length)
-						return true;
-
-					if (!validPort(trimmed))
-						return _('A port from 1 to 65535');
-
-					const port = +trimmed;
-					const owner = portConflict(state.conflicts, 'udp', port);
-
-					if (owner)
-						return _('Port %d is already used by %s').format(port, owner);
-
-					if (liveFlag(optDerpEnabled, sectionId) && liveFlag(optDerpStun, sectionId) && +liveValue(optDerpStunPort, sectionId) === port)
-						return _('Port %d is already used by DERP STUN').format(port);
-
-					return true;
-				};
-
-				o = s.taboption('peer_relay', form.DynamicList, 'relay_endpoints', _('Static endpoints'),
-					_('Optional public IP:port or [IPv6]:port addresses advertised for this peer relay, for example behind port forwarding.'));
-				o.placeholder = '203.0.113.1:40000';
-				o.validate = (sectionId, value) => !value || validEndpoint(value.trim()) || _('An IP:port or [IPv6]:port address');
-			}
-			else {
-				o = s.taboption('node', form.DummyValue, '_node_stopped', _('Node'));
-				o.cfgvalue = () => _('tailscaled is not running.');
-
-				o = s.taboption('peer_relay', form.DummyValue, '_relay_stopped', _('Peer relay'));
-				o.cfgvalue = () => _('tailscaled is not running.');
-			}
-
-			optDerpEnabled = s.taboption('derp', form.Flag, 'derp_enabled', _('Enable DERP server'),
-				_('Runs derper on the router and opens the configured relay ports on the WAN.'));
-
-			o = s.taboption('derp', form.Value, 'derp_hostname', _('Hostname'),
-				_('Public DNS name for TLS; leave empty to use a persistent self-signed certificate pinned by SHA-256 fingerprint.'));
-			o.placeholder = (!derp.configured_hostname && derp.hostname) ? derp.hostname : 'orbyt.derp.internal';
-			o.optional = true;
-			o.validate = (sectionId, value) => !value || validHostname(value.trim().toLowerCase()) || _('A valid DNS hostname');
-
-			o = s.taboption('derp', form.Value, 'derp_port', _('HTTPS port'),
-				_('TCP port on which derper serves TLS relay traffic.'));
-			o.placeholder = '8443';
-			o.rmempty = false;
-			o.validate = (sectionId, value) => {
-				const trimmed = (value ?? '').trim();
-
-				if (!validPort(trimmed))
-					return _('A port from 1 to 65535');
-
-				if (!liveFlag(optDerpEnabled, sectionId))
-					return true;
-
-				const port = +trimmed;
-				const owner = portConflict(state.conflicts, 'tcp', port);
-
-				return owner ? _('Port %d is already used by %s').format(port, owner) : true;
-			};
-
-			optDerpStun = s.taboption('derp', form.Flag, 'derp_stun', _('Enable STUN'),
-				_('Answers UDP STUN probes so peers can discover their public NAT mapping.'));
-
-			optDerpStunPort = s.taboption('derp', form.Value, 'derp_stun_port', _('STUN UDP port'),
-				_('UDP port on which derper answers STUN binding requests.'));
-			optDerpStunPort.depends('derp_stun', '1');
-			optDerpStunPort.retain = true;
-			optDerpStunPort.placeholder = '3478';
-			optDerpStunPort.rmempty = false;
-			optDerpStunPort.validate = (sectionId, value) => {
-				const trimmed = (value ?? '').trim();
-
-				if (!validPort(trimmed))
-					return _('A port from 1 to 65535');
-
-				if (!liveFlag(optDerpEnabled, sectionId) || !liveFlag(optDerpStun, sectionId))
-					return true;
-
-				const port = +trimmed;
-				const owner = portConflict(state.conflicts, 'udp', port);
-
-				if (owner)
-					return _('Port %d is already used by %s').format(port, owner);
-
-				if (optRelayPort && +liveValue(optRelayPort, sectionId) === port)
-					return _('Port %d is already used by Peer relay').format(port);
-
-				return true;
-			};
-
-			s.taboption('derp', form.Flag, 'derp_verify_clients', _('Verify clients'),
-				_('Admits only peers known to the local tailscaled node. Turning this off exposes the relay to anyone who learns its address and certificate.'));
-
-			o = s.taboption('derp', form.Value, 'derp_region_id', _('Region ID'),
-				_('Custom DERP region number (900–65535, reserved for private relays).'));
-			o.datatype = 'range(900,65535)';
-			o.placeholder = '900';
-			o.rmempty = false;
-
-			o = s.taboption('derp', form.Value, 'derp_region_code', _('Region code'),
-				_('Short region tag shown in netcheck and peer status.'));
-			o.placeholder = 'orbyt';
-			o.rmempty = false;
-			o.validate = (sectionId, value) => REGION_CODE.test((value ?? '').trim()) || _('Letters, digits, hyphens and underscores, at most 32');
-
-			o = s.taboption('derp', form.Value, 'derp_region_name', _('Region name'),
-				_('Human-readable region label in the tailnet\'s DERP map.'));
-			o.placeholder = 'Orbyt';
-			o.rmempty = false;
-			o.validate = (sectionId, value) => validRegionName(value ?? '') || _('A name of at most 64 characters');
+			addDerp(s);
 
 			return m;
-		}, (get) => {
-			const nextNode = savedNode ? {
-				hostname: (get('hostname') ?? '').trim(),
-				routes: L.toArray(get('routes')).map((route) => String(route).trim()).filter(Boolean),
-				exit_node: get('exit_node') == '1',
-				accept_routes: get('accept_routes') == '1',
-				relay_port: (get('relay_port') ?? '').trim(),
-				relay_endpoints: L.toArray(get('relay_endpoints')).map((endpoint) => String(endpoint).trim()).filter(Boolean)
-			} : null;
-
-			const nextDerp = {
-				enabled: get('derp_enabled') == '1',
-				hostname: (get('derp_hostname') ?? '').trim().toLowerCase(),
-				port: +(get('derp_port') || savedDerp.port),
-				stun: get('derp_stun') == '1',
-				stun_port: +(get('derp_stun_port') || savedDerp.stun_port),
-				verify_clients: get('derp_verify_clients') == '1',
-				region_id: +(get('derp_region_id') || savedDerp.region_id),
-				region_code: (get('derp_region_code') ?? '').trim(),
-				region_name: (get('derp_region_name') ?? '').trim()
-			};
-
-			const nodeChanged = nextNode != null && JSON.stringify(nextNode) !== JSON.stringify(savedNode);
-			const derpChanged = JSON.stringify(nextDerp) !== JSON.stringify(savedDerp);
-
-			const applyNode = () => call.set(
-				nextNode.hostname,
-				nextNode.routes,
-				nextNode.exit_node,
-				nextNode.accept_routes,
-				nextNode.relay_port,
-				nextNode.relay_endpoints
-			).then(() => { savedNode = nextNode; });
-
-			const applyDerp = () => call.derp_set(
-				nextDerp.enabled,
-				nextDerp.hostname,
-				nextDerp.port,
-				nextDerp.stun,
-				nextDerp.stun_port,
-				nextDerp.verify_clients,
-				nextDerp.region_id,
-				nextDerp.region_code,
-				nextDerp.region_name
-			).then(() => { savedDerp = nextDerp; });
-
-			let steps = Promise.resolve();
-
-			if (nodeChanged && derpChanged && savedDerp.enabled && savedDerp.stun && +nextNode.relay_port === savedDerp.stun_port)
-				steps = steps.then(applyDerp).then(applyNode);
-			else {
-				if (nodeChanged)
-					steps = steps.then(applyNode);
-				if (derpChanged)
-					steps = steps.then(applyDerp);
-			}
-
-			return steps.then(() => page.done(_('The settings are applied.')));
-		}, (state) => `${state.running}:${state.logged_in}:${state.derp?.enabled}`);
+		},
+		(get) => apply(backend.set, node, changed(get, node))
+			.then(() => apply(backend.derp_set, derp, changed(get, derp, DERP)))
+			.then(() => page.done(_('The settings are applied.'))),
+		({ node: { running, logged_in } }) => String([ running, logged_in ]));
 	}
 });

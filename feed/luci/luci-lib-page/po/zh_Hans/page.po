@@ -6,35 +6,31 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:427
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:237
 msgid "%s of %s used (%d%%)"
 msgstr "已用 %s，共 %s（%d%%）"
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:578
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:388
 msgid "Cancel"
 msgstr "取消"
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:598
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:408
 msgid "Close"
 msgstr "关闭"
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:212
-msgid "Copied"
-msgstr "已复制"
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:284
+msgid "Copied."
+msgstr "已复制。"
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:245
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:284
 msgid "Copy"
 msgstr "复制"
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:212
-msgid "Copy failed"
-msgstr "复制失败"
-
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:101
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:88
 msgid "Reading the state…"
 msgstr "正在读取状态…"
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:669
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:479
 msgid "Rebooting…"
 msgstr "正在重启…"
 
@@ -42,22 +38,26 @@ msgstr "正在重启…"
 msgid "Recent messages"
 msgstr "最近消息"
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:636
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:446
 msgid "Save & Apply"
 msgstr "保存并应用"
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:519
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:329
 msgid "The operation failed."
 msgstr "操作失败。"
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:660
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:470
 msgid "The router did not reboot. Its recent messages say why."
 msgstr "路由器未能重启，原因见最近消息。"
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:151
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:138
 msgid "The state cannot be read"
 msgstr "无法读取状态"
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:151
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:284
+msgid "The text is selected: copy it with the keyboard."
+msgstr "文本已选中，请用键盘复制。"
+
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:138
 msgid "This page keeps trying."
 msgstr "本页面将持续重试。"
