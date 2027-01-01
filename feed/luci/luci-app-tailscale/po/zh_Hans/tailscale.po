@@ -6,599 +6,581 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:278
-msgid "A name of at most 64 characters"
-msgstr "名称最多 64 个字符"
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:81
+msgid "A DNS name that leads to the router. The server takes the certificate that the router has from ACME for it. Without a hostname or such a certificate it signs its own, which peers check by its fingerprint."
+msgstr "指向路由器的域名。路由器有该域名的 ACME 证书时，服务器就使用它；没有填写主机名或没有这样的证书时，服务器自己签发一张，由对端按指纹核对。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:174
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:218
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:242
-msgid "A port from 1 to 65535"
-msgstr "1 到 65535 之间的端口"
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:68
+msgid "ACME, until %s"
+msgstr "ACME，有效期至 %s"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:208
-msgid "A valid DNS hostname"
-msgstr "有效的主机名（DNS 域名）"
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:47
-msgid "ACME"
-msgstr "ACME"
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:160
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:120
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:61
 msgid "Accept routes"
 msgstr "接受路由"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:133
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:146
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:116
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:130
 msgid "Addresses"
 msgstr "地址"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:260
-msgid "Admits only peers known to the local tailscaled node. Turning this off exposes the relay to anyone who learns its address and certificate."
-msgstr "仅允许本机 tailscaled 节点已知的对端接入。关闭后，任何得知该中继地址与证书的人都可以使用它转发流量。"
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:98
+msgid "Admits only the peers that the router's own node knows, so the node must be connected. Without it, anyone who learns the server's address can relay through it."
+msgstr "只接受路由器自身节点认识的对端，因此该节点必须已连接。关闭后，任何得知服务器地址的人都可以经由它中继。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:135
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:150
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:118
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:51
 msgid "Advertised routes"
 msgstr "通告的路由"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:191
-msgid "An IP:port or [IPv6]:port address"
-msgstr "IP:端口 或 [IPv6]:端口 格式的地址"
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:114
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:97
 msgid "An administrator of the tailnet opens this page:"
 msgstr "请 tailnet 的管理员打开这个页面："
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:230
-msgid "Answers UDP STUN probes so peers can discover their public NAT mapping."
-msgstr "响应 UDP STUN 探测，帮助对端发现其公网 NAT 映射。"
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:16
+msgid "Another program holds the port, or the tailnet's administrator has turned relays off."
+msgstr "端口被其他程序占用，或者 tailnet 的管理员关闭了中继。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:58
+msgid "Anyone who learns its address can relay through it."
+msgstr "任何得知其地址的人都可以经由它中继。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:127
+msgid "Applied at once. A login on this page keeps them; a configuration push that logs the node in replaces the node's with its own."
+msgstr "立即生效。在本页登录会保留这些设置；配置推送让节点登录时，会用自己的设置替换节点的设置。"
 
 #: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:15
 msgid "Approved"
 msgstr "已批准"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:72
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:56
 msgid "Auth key"
 msgstr "认证密钥"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:120
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:68
 msgid "Certificate"
 msgstr "证书"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:118
-msgid "Client verification"
-msgstr "客户端验证"
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:87
-msgid "Client verification is off: anyone who learns this server's address and certificate can relay traffic through it."
-msgstr "客户端验证已关闭：任何得知本服务器地址与证书的人都可以经由它中继流量。"
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:120
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:103
 msgid "Connect"
 msgstr "连接"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:107
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:90
 msgid "Connected to %s"
 msgstr "已连接到 %s"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:111
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:94
 msgid "Connecting"
 msgstr "正在连接"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:71
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:55
 msgid "Control server"
 msgstr "控制服务器"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:263
-msgid "Custom DERP region number (900–65535, reserved for private relays)."
-msgstr "自定义 DERP 区域编号（900–65535，保留给私有中继）。"
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:90
+msgid "DERP map entry for Headscale"
+msgstr "用于 Headscale 的 DERP map 条目"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:137
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:89
+msgid "DERP map entry for Tailscale's policy file"
+msgstr "用于 Tailscale 策略文件的 DERP map 条目"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:61
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:78
 msgid "DERP server"
 msgstr "DERP 服务器"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:57
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:41
 msgid "Directly, at %s"
 msgstr "直连，地址 %s"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:80
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:72
 msgid "Disable"
-msgstr "停用"
+msgstr "禁用"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:108
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:91
 msgid "Disconnect"
 msgstr "断开连接"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:119
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:102
 msgid "Disconnected"
 msgstr "已断开"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:134
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:117
 msgid "Does not expire"
 msgstr "不过期"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:71
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:55
 msgid "Empty for Tailscale's; another, such as Headscale, by its address."
 msgstr "留空则使用 Tailscale 官方的；其他控制服务器（如 Headscale）请填写其地址。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:78
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:73
 msgid "Enable"
 msgstr "启用"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:201
-msgid "Enable DERP server"
-msgstr "启用 DERP 服务器"
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:229
-msgid "Enable STUN"
-msgstr "启用 STUN"
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:69
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:71
-msgid "Enabled"
-msgstr "已启用"
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:116
-msgid "Endpoint"
-msgstr "接入端点"
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:136
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:148
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:157
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:119
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:132
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:58
 msgid "Exit node"
 msgstr "出口节点"
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:50
-msgid "Expires %s"
-msgstr "%s 到期"
 
 #: applications/luci-app-tailscale/root/usr/share/rpcd/acl.d/luci-app-tailscale.json:3
 msgid "Grant access to Tailscale"
 msgstr "授予访问 Tailscale 的权限"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:210
-msgid "HTTPS port"
-msgstr "HTTPS 端口"
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:87
+msgid "Grant for Peer Relay in the tailnet's policy file"
+msgstr "tailnet 策略文件中给 Peer Relay 的授权"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:97
-msgid "Headscale (YAML)"
-msgstr "Headscale（YAML）"
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:204
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:80
 msgid "Hostname"
 msgstr "主机名"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:275
-msgid "Human-readable region label in the tailnet's DERP map."
-msgstr "tailnet 的 DERP 列表中显示的区域名称。"
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:86
+msgid "Its recent messages below may say why."
+msgstr "下方的最近消息可能会说明原因。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:134
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:117
 msgid "Key expiry"
 msgstr "密钥到期"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:154
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:55
 msgid "LAN (%s)"
-msgstr "LAN（%s）"
+msgstr "局域网（%s）"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:148
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:49
 msgid "Letters, digits and hyphens, at most 63"
 msgstr "字母、数字和连字符，最多 63 个"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:272
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:106
 msgid "Letters, digits, hyphens and underscores, at most 32"
 msgstr "字母、数字、连字符和下划线，最多 32 个"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:73
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:57
 msgid "Log in"
 msgstr "登录"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:69
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:53
 msgid "Log in to a tailnet"
 msgstr "登录到 tailnet"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:99
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:82
 msgid "Log in…"
 msgstr "登录…"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:86
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:69
 msgid "Log out of the tailnet"
 msgstr "登出 tailnet"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:84
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:67
 msgid "Log out of the tailnet?"
 msgstr "要登出 tailnet 吗？"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:100
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:83
 msgid "Log out…"
 msgstr "登出…"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:146
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:72
+msgid "More addresses that lead to the port, such as those of a router in front that forwards it: 198.51.100.1:41642 or [2001:db8::1]:41642."
+msgstr "通向该端口的其他地址，例如转发此端口的上级路由器的地址：198.51.100.1:41642 或 [2001:db8::1]:41642。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:47
 msgid "Name"
 msgstr "名称"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:155
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:128
 msgid "No peer."
 msgstr "没有对端。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:77
-msgid "No port is open on the WAN for DERP or STUN."
-msgstr "WAN 上未开放 DERP 或 STUN 端口。"
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:57
+msgid "No public address"
+msgstr "没有公网地址"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:132
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:194
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:115
 msgid "Node"
 msgstr "节点"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:135
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:44
 msgid "Node & routes"
 msgstr "节点与路由"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:23
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:22
 msgid "None"
 msgstr "无"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:115
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:98
 msgid "Not logged in"
 msgstr "未登录"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:30
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:27
 msgid "Not offered"
 msgstr "未提供"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:66
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:117
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:39
-msgid "Off"
-msgstr "关闭"
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:14
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:16
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:55
+msgid "Not running"
+msgstr "未运行"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:30
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:120
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:15
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:54
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:67
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:67
+msgid "Off"
+msgstr "已关闭"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:27
 msgid "Offered"
 msgstr "已提供"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:158
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:59
 msgid "Offers the router to the tailnet as an exit node, for its peers' internet traffic. The tailnet's administrator approves it."
 msgstr "把路由器作为出口节点提供给 tailnet，承载对端的互联网流量。需由 tailnet 管理员批准。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:51
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:32
 msgid "Offline"
 msgstr "离线"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:51
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:120
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:18
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:58
+msgid "On"
+msgstr "已开启"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:32
 msgid "Online"
 msgstr "在线"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:86
-msgid "Only peers known to the local tailscaled node are admitted."
-msgstr "仅允许本机 tailscaled 节点已知的对端接入。"
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:56
+msgid "Only the node's peers are admitted, and the node is not connected to a tailnet."
+msgstr "只接受节点的对端，而节点没有连接到 tailnet。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:164
-msgid "Opens a UDP peer-relay port on the WAN while the node is connected; leave empty to turn peer relay off."
-msgstr "节点连接期间在 WAN 上开放 UDP 对端中继端口；留空则关闭对端中继。"
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:58
+msgid "Only the node's peers are admitted."
+msgstr "只接受节点的对端。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:189
-msgid "Optional public IP:port or [IPv6]:port addresses advertised for this peer relay, for example behind port forwarding."
-msgstr "可选。为该对端中继通告的公网 IP:端口 或 [IPv6]:端口 地址（例如位于端口转发之后时）。"
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:56
+msgid "Optional. It goes to tailscaled alone and is not kept."
+msgstr "可选。只交给 tailscaled，不会保存。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:72
-msgid "Optional. Written to a file only root reads while the login runs, then removed."
-msgstr "可选。登录期间写入仅 root 可读的文件，登录结束后删除。"
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:146
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:130
 msgid "Peer"
 msgstr "对端"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:137
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:136
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:197
-msgid "Peer relay"
-msgstr "对端中继"
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:21
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:45
+msgid "Peer Relay"
+msgstr "Peer Relay"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:145
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:14
+msgid "Peer Relay is part of tailscaled, which is not running."
+msgstr "Peer Relay 是 tailscaled 的一部分，而 tailscaled 未运行。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:146
 msgid "Peers"
 msgstr "对端"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:180
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:226
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:251
-msgid "Port %d is already used by %s"
-msgstr "端口 %d 已被 %s 占用"
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:65
+msgid "Peers that cannot connect directly relay through this port, which the WAN then accepts. Empty turns Peer Relay off; with 0 tailscaled picks a random port, which the WAN keeps closed."
+msgstr "无法直接相连的对端经由此端口中继，WAN 会随之开放它。留空则关闭 Peer Relay；填 0 时由 tailscaled 随机选择端口，WAN 不会开放它。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:183
-msgid "Port %d is already used by DERP STUN"
-msgstr "端口 %d 已被 DERP STUN 占用"
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:18
+msgid "Peers use it once the tailnet's policy has the grant below."
+msgstr "在 tailnet 的策略中加入下方的授权后，对端就会使用它。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:254
-msgid "Port %d is already used by Peer relay"
-msgstr "端口 %d 已被对端中继占用"
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:26
+msgid "Random, closed on the WAN"
+msgstr "随机，WAN 不开放"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:44
-msgid "Prepared when enabled"
-msgstr "启用时自动准备"
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:205
-msgid "Public DNS name for TLS; leave empty to use a persistent self-signed certificate pinned by SHA-256 fingerprint."
-msgstr "用于 TLS 的公网域名；留空则使用通过 SHA-256 指纹固定的持久化自签名证书。"
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:146
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:130
 msgid "Reached"
 msgstr "连接方式"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:123
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:92
 msgid "Recent messages of derper"
 msgstr "derper 的最近消息"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:119
-msgid "Region"
-msgstr "区域"
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:262
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:100
 msgid "Region ID"
 msgstr "区域 ID"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:268
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:104
 msgid "Region code"
 msgstr "区域代码"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:274
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:108
 msgid "Region name"
 msgstr "区域名称"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:106
-msgid "Relay server (DERP)"
-msgstr "中继服务器（DERP）"
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:80
+msgid "Relays"
+msgstr "中继"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:89
-msgid "Relaying on TCP port %d"
-msgstr "正在 TCP 端口 %d 上中继"
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:90
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:72
 msgid "Restart"
 msgstr "重启"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:202
-msgid "Runs derper on the router and opens the configured relay ports on the WAN."
-msgstr "在路由器上运行 derper，并在 WAN 上开放所配置的中继端口。"
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:117
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:67
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:89
 msgid "STUN"
 msgstr "STUN"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:232
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:91
 msgid "STUN UDP port"
 msgstr "STUN UDP 端口"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:146
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:130
 msgid "Seen"
 msgstr "最后在线"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:48
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:68
 msgid "Self-signed"
 msgstr "自签名"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:132
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:126
 msgid "Settings"
 msgstr "设置"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:269
-msgid "Short region tag shown in netcheck and peer status."
-msgstr "在 netcheck 和对端状态中显示的简短区域标识。"
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:104
+msgid "Short name of the server in the peers' status."
+msgstr "服务器在对端状态中显示的简称。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:188
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:27
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:71
 msgid "Static endpoints"
-msgstr "静态端点"
+msgstr "静态接入地址"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:146
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:130
 msgid "System"
 msgstr "系统"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:211
-msgid "TCP port on which derper serves TLS relay traffic."
-msgstr "derper 提供 TLS 中继流量的 TCP 端口。"
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:66
+msgid "TCP endpoint"
+msgstr "TCP 接入地址"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:42
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:85
+msgid "TCP port"
+msgstr "TCP 端口"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:15
 #: applications/luci-app-tailscale/root/usr/share/luci/menu.d/luci-app-tailscale.json:3
 msgid "Tailscale"
 msgstr "Tailscale"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:96
-msgid "Tailscale (JSON)"
-msgstr "Tailscale（JSON）"
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:43
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:16
 msgid "Tailscale connects the router to a tailnet, a private network of your devices; the router can be their way into the LAN and out to the internet."
 msgstr "Tailscale 把路由器接入 tailnet，也就是由你的设备组成的私有网络；这些设备可以经由路由器进入局域网，也可以由此访问互联网。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:31
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/backend.js:26
 msgid "Tailscale refused the settings."
 msgstr "Tailscale 拒绝了这些设置。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:34
-msgid "The DERP or STUN port is not available."
-msgstr "DERP 或 STUN 端口不可用。"
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:89
+msgid "Tells peers their public address and port, which they need to connect directly."
+msgstr "告诉对端它们的公网地址和端口，它们需要这些信息才能直接相连。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:37
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/backend.js:29
+msgid "The DERP server cannot use these settings."
+msgstr "DERP 服务器无法使用这些设置。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/backend.js:31
 msgid "The DERP server did not restart."
 msgstr "DERP 服务器未能重启。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:21
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:36
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:47
 msgid "The DERP server is disabled."
-msgstr "DERP 服务器已停用。"
+msgstr "DERP 服务器已禁用。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:83
-msgid "The DERP server is enabled, but derper is stopped."
-msgstr "DERP 服务器已启用，但 derper 未运行。"
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:21
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:47
 msgid "The DERP server is enabled."
 msgstr "DERP 服务器已启用。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:77
-msgid "The DERP server is off"
-msgstr "DERP 服务器已关闭"
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:25
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:42
 msgid "The DERP server is restarting."
 msgstr "DERP 服务器正在重启。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:35
-msgid "The DERP server settings could not be applied."
-msgstr "无法应用 DERP 服务器设置。"
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:69
+msgid "The DERP server's STUN has this port"
+msgstr "DERP 服务器的 STUN 占用了这个端口"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:28
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:57
+msgid "The WAN has no address that peers could dial. Set a hostname that leads to the router, or wait for the WAN."
+msgstr "WAN 没有对端可以访问的地址。请设置一个指向路由器的主机名，或等待 WAN 连接。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/backend.js:23
 msgid "The control server or the auth key is not valid."
 msgstr "控制服务器或认证密钥无效。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:155
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:56
 msgid "The exit node's setting advertises the default routes"
 msgstr "默认路由由出口节点设置通告"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:78
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:61
 msgid "The login link appears on this page in a moment."
 msgstr "登录链接稍后会显示在本页面上。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:151
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:52
 msgid "The networks the tailnet reaches through the router, such as the LAN. The tailnet's administrator approves each."
-msgstr "tailnet 经由路由器访问的网络，例如 LAN。每条路由需由 tailnet 管理员批准。"
+msgstr "tailnet 经由路由器访问的网络，例如局域网。每条路由需由 tailnet 管理员批准。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:32
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/backend.js:27
 msgid "The node did not connect."
 msgstr "节点未能连接。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:33
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/backend.js:28
 msgid "The node did not disconnect."
 msgstr "节点未能断开。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:90
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:73
 msgid "The node is connecting."
 msgstr "节点正在连接。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:94
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:77
 msgid "The node is disconnected."
 msgstr "节点已断开。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:25
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/backend.js:20
 msgid "The node is logged in already."
 msgstr "节点已登录。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:78
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:61
 msgid "The node is logging in."
 msgstr "节点正在登录。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:86
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:27
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/backend.js:22
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:69
 msgid "The node is logging out."
 msgstr "节点正在登出。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:155
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:17
+msgid "The node is not connected to a tailnet, so no peer can use the relay."
+msgstr "节点没有连接到 tailnet，因此没有对端能使用这个中继。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:128
 msgid "The node is not in a tailnet."
 msgstr "节点不在任何 tailnet 中。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:26
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/backend.js:21
 msgid "The node is not logged in."
 msgstr "节点未登录。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:85
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:68
 msgid "The node leaves the tailnet: its peers no longer reach the router or the routes it advertises, and its settings go back to Tailscale's defaults. Logging in again takes a link or an auth key."
 msgstr "节点将离开 tailnet：对端无法再访问路由器及其通告的路由，节点设置恢复为 Tailscale 的默认值。再次登录需要登录链接或认证密钥。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:119
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:102
 msgid "The node stays logged in, and out of the tailnet until it connects again, after a reboot too."
 msgstr "节点保持登录，但不在 tailnet 中，直到重新连接为止，重启后也一样。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:133
-msgid "The node's settings in Tailscale, applied at once. A login keeps them; the configuration push's login sets them anew."
-msgstr "节点在 Tailscale 中的设置，保存后立即生效。从本页登录会保留这些设置；配置推送的登录会重新设置它们。"
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:30
-msgid "The peer-relay UDP port is not available."
-msgstr "对端中继 UDP 端口不可用。"
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:107
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:90
 msgid "The peers reach the router, and through it the routes it advertises."
 msgstr "对端可以访问路由器，并经由它访问通告的路由。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:161
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/backend.js:25
+msgid "The port of Peer Relay is not available."
+msgstr "Peer Relay 的端口不可用。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:85
+msgid "The port of the relay's TLS connections."
+msgstr "中继的 TLS 连接使用的端口。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:55
+msgid "The recent messages of derper below may say why."
+msgstr "下方 derper 的最近消息可能会说明原因。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:62
 msgid "The router takes the routes other nodes advertise, and reaches their networks through the tailnet."
 msgstr "路由器接受其他节点通告的路由，经由 tailnet 访问它们的网络。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:146
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:47
 msgid "The router's name in the tailnet; empty for its hostname."
 msgstr "路由器在 tailnet 中的名称；留空则使用主机名。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:338
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:100
+msgid "The server's number in the DERP map, from 900 on: the lower ones are Tailscale's."
+msgstr "服务器在 DERP map 中的编号，从 900 开始；更小的编号属于 Tailscale。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:138
 msgid "The settings are applied."
 msgstr "设置已生效。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:29
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/backend.js:24
 msgid "The settings are not valid."
 msgstr "设置无效。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:117
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/backend.js:30
+msgid "The settings are saved, but the DERP server does not run with them."
+msgstr "设置已保存，但 DERP 服务器无法以这些设置运行。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:100
 msgid "The tailnet's administrator approves the node."
 msgstr "需要 tailnet 的管理员批准这个节点。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:60
-msgid "Through peer relay %s"
-msgstr "经对端中继 %s"
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:44
+msgid "Through Peer Relay at %s"
+msgstr "经由 Peer Relay，地址 %s"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:62
-msgid "Through the relay %s"
-msgstr "经中继 %s"
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:46
+msgid "Through the DERP server %s"
+msgstr "经由 DERP 服务器 %s"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:163
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:26
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:64
 msgid "UDP port"
 msgstr "UDP 端口"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:117
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:67
 msgid "UDP port %d"
 msgstr "UDP 端口 %d"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:41
-msgid "UDP port %s"
-msgstr "UDP 端口 %s"
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:233
-msgid "UDP port on which derper answers STUN binding requests."
-msgstr "derper 响应 STUN 绑定请求的 UDP 端口。"
-
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:259
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:97
 msgid "Verify clients"
 msgstr "验证客户端"
 
 #: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:15
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:117
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:100
 msgid "Waiting for approval"
 msgstr "等待批准"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:114
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:97
 msgid "Waiting for the login"
 msgstr "等待登录"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:138
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:17
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:56
+msgid "Waiting for the node"
+msgstr "等待节点连接"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:122
 msgid "Warnings"
 msgstr "警告"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:115
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:81
+msgid "Ways through the router for peers that cannot connect to each other directly."
+msgstr "为无法直接相连的对端提供经由路由器的通路。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:98
 msgid "Without a tailnet, the peers do not reach the router."
 msgstr "不在 tailnet 中时，对端无法访问路由器。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:70
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:54
 msgid "Without an auth key, this page shows a link to log in through, for an administrator of the tailnet to open. With a key, the node logs in at once. The node keeps its settings below."
 msgstr "不填认证密钥时，本页面会显示一个登录链接，由 tailnet 的管理员打开完成登录；填写密钥则立即登录。节点会保留下方的设置。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:83
-msgid "derper is not running"
-msgstr "derper 未运行"
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:54
+msgid "derper relays over TLS for the peers that no other way connects."
+msgstr "derper 通过 TLS 为其他方式都无法相连的对端中继。"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/derp.js:69
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:103
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:86
 msgid "tailscaled is not running"
 msgstr "tailscaled 未运行"
 
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:195
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/settings.js:198
-#: applications/luci-app-tailscale/htdocs/luci-static/resources/view/tailscale/tailscale.js:24
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/backend.js:19
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/node.js:128
 msgid "tailscaled is not running."
 msgstr "tailscaled 未运行。"
+
+#: applications/luci-app-tailscale/htdocs/luci-static/resources/tailscale/relays.js:15
+msgid "tailscaled relays over UDP for the peers that the tailnet's policy allows. A port in the settings below turns it on."
+msgstr "tailscaled 通过 UDP 为 tailnet 策略允许的对端中继。在下方设置中填写端口即可开启。"

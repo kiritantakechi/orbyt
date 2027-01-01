@@ -201,12 +201,20 @@ export function processes(program, ...words) {
 	return found;
 }
 
-// running(service): return whether procd reports at least one running instance of service.
-export function running(service) {
+// called(object, method, args): make one ubus call and return its reply, or null
+// when it fails.
+export function called(object, method, args) {
 	let connection = connect();
-	let found = connection?.call('service', 'list', { name: service })?.[service];
+	let reply = connection?.call(object, method, args);
 
 	connection?.disconnect();
+
+	return reply;
+}
+
+// running(service): return whether procd reports at least one running instance of service.
+export function running(service) {
+	let found = called('service', 'list', { name: service })?.[service];
 
 	return length(filter(values(found?.instances ?? {}), (instance) => instance.running)) > 0;
 }

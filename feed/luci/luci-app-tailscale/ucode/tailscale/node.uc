@@ -1,32 +1,20 @@
-// luci.tailscale.node: local Tailscale node status, tailnet peer projection,
-// editable node and UDP peer-relay preferences, and fixed CLI lifecycle
-// operations (login, logout, up, down, set) with dynamic firewall set
-// reconciliation.
+// luci.tailscale.node: the router's own Tailscale node, its tailnet's peers, the
+// settings of the node and its Peer Relay, and fixed operations on them (login,
+// logout, up, down, set), all through tailscaled's LocalAPI.
 'use strict';
 
-import { glob, open, unlink } from 'fs';
-import { LOG_LINES, answered, detached, logged, output, parsed, processes, quoted, run } from 'luci.page';
-import { reserved_ports, validate_relay } from 'tailscale.relay';
-import { connect } from 'ubus';
+import { LOG_LINES, called, detached, guarded, logged, processes } from 'luci.page';
+import { relay_grant } from 'luci.tailscale.snippets';
+import { request as localapi } from 'tailscale.localapi';
+import { port_conflict } from 'tailscale.ports';
 
-// Syslog tag for Tailscale operations.
+// Syslog tags of the tailscale command's operations and of the daemon.
 const TAG = 'tailscale';
-// Firewall helper reconciling dynamic WAN relay port sets.
-const FIREWALL = '/usr/libexec/orbyt-tailscale-firewall';
-// Diagnostic substring printed when tailscaled is not reachable.
-const TAILSCALE_DOWN = /failed to connect to local tailscaled/;
+const DAEMON = 'tailscaled';
 // BackendState values representing an unauthenticated node.
 const LOGGED_OUT = [ 'NoState', 'NeedsLogin' ];
-// Prefix for root-only temporary auth-key files used during detached login.
-const TAILSCALE_KEY = '/tmp/luci-tailscale';
-// Prefix for in-flight detached login marker files held until post-login hooks finish.
-const LOGIN_PENDING = '/var/run/luci-tailscale-login';
-// Maximum wait for interactive link authentication before timing out.
-const LOGIN_TIMEOUT = '10m';
-// Synchronous wait bound in seconds for tailscale up when already logged in.
-const UP_TIMEOUT = 5;
 const HOSTNAME = /^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)?$/;
-// Default routes managed exclusively through advertise-exit-node.
+// Default routes, which a node advertises to offer itself as an exit node.
 const EXIT_ROUTES = [ '0.0.0.0/0', '::/0' ];
 const SERVER = /^(https?:\/\/([A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\])(:[0-9]+)?(\/[A-Za-z0-9._~\/-]*)?)?$/;
 // Allowed scheme pattern for interactive login URLs surfaced to the browser.
@@ -35,50 +23,46 @@ const LOGIN_URL = /^https?:\/\//;
 // because POSIX BRE/ERE repetition bounds top out at 255 in musl.
 const AUTH_KEY = /^[[:graph:]]*$/;
 const AUTH_KEY_LENGTH = 512;
+// Peer Relay's port: empty for none, 0 for a random one.
+const RELAY_PORT = /^(0|[1-9][0-9]{0,4})?$/;
+// Upper bound on the routes and on the static endpoints.
+const MAX_ENTRIES = 32;
 
-// tailscale_status(): return parsed tailscale status JSON, or null when tailscaled is down.
-export function tailscale_status() {
-	let found = parsed(output('tailscale status --json'));
+// replied(answer, failure): convert tailscaled's answer into an operation reply.
+function replied(answer, failure) {
+	return answer.ok ? { ok: true } : { error: failure, output: answer.output };
+}
 
-	return type(found) == 'object' ? found : null;
+// tailscale_status(): return tailscaled's status, or null when it is down.
+function tailscale_status() {
+	let answer = localapi('GET', 'status');
+
+	return answer.ok ? answer.body : null;
 }
 
 // logged_in(status): return whether status represents an authenticated node.
-export function logged_in(status) {
-	return status != null && !(status.BackendState in LOGGED_OUT);
+function logged_in(status) {
+	return !(status.BackendState in LOGGED_OUT);
 }
 
-// tailscale_settings(): read editable node and peer-relay preferences via tailscale get.
-export function tailscale_settings() {
-	let got = parsed(output('tailscale get --json')) ?? {};
-	let port = got['relay-server-port'];
+// tailscale_settings(): read the settings of the node and its Peer Relay, whose
+// port is empty while it is off, or null when tailscaled is down.
+function tailscale_settings() {
+	let answer = localapi('GET', 'prefs');
+
+	if (!answer.ok)
+		return null;
+
+	let routes = answer.body.AdvertiseRoutes ?? [];
 
 	return {
-		hostname: got.hostname ?? '',
-		routes: filter(split(got['advertise-routes'] ?? '', ','), length),
-		exit_node: got['advertise-exit-node'] === true,
-		accept_routes: got['accept-routes'] === true,
-		relay_port: port != null && `${port}` != '0' ? `${port}` : '',
-		relay_endpoints: filter(split(got['relay-server-static-endpoints'] ?? '', ','), length)
+		hostname: answer.body.Hostname ?? '',
+		routes: filter(routes, (route) => !(route in EXIT_ROUTES)),
+		exit_node: length(filter(routes, (route) => route in EXIT_ROUTES)) == length(EXIT_ROUTES),
+		accept_routes: answer.body.RouteAll === true,
+		relay_port: `${answer.body.RelayServerPort ?? ''}`,
+		relay_endpoints: answer.body.RelayServerStaticEndpoints ?? []
 	};
-}
-
-// up_flags(settings): format node flags accepted by both tailscale up and tailscale set.
-function up_flags(settings) {
-	return join(' ', [
-		`--hostname=${quoted(settings.hostname)}`,
-		`--advertise-routes=${quoted(join(',', settings.routes))}`,
-		`--advertise-exit-node=${settings.exit_node}`,
-		`--accept-routes=${settings.accept_routes}`
-	]);
-}
-
-// relay_flags(settings): format peer-relay flags accepted by tailscale set.
-function relay_flags(settings) {
-	return join(' ', [
-		`--relay-server-port=${quoted(settings.relay_port ?? '')}`,
-		`--relay-server-static-endpoints=${quoted(join(',', settings.relay_endpoints ?? []))}`
-	]);
 }
 
 // route_valid(route): verify that route is a valid non-default IPv4 or IPv6 CIDR prefix.
@@ -97,44 +81,35 @@ function route_valid(route) {
 	return bytes != null && prefix > 0 && prefix <= 8 * length(bytes);
 }
 
-// settings_valid(settings): validate node preferences received from the web UI.
-function settings_valid(settings) {
-	return type(settings) == 'object' &&
-		type(settings.hostname) == 'string' && match(settings.hostname, HOSTNAME) &&
-		type(settings.routes) == 'array' && length(settings.routes) <= 32 &&
-		length(filter(settings.routes, (route) => !route_valid(route))) == 0 &&
-		type(settings.exit_node) == 'bool' && type(settings.accept_routes) == 'bool';
+// endpoint_valid(endpoint): verify that endpoint is an address and port, as
+// 198.51.100.1:41642 or [2001:db8::1]:41642.
+function endpoint_valid(endpoint) {
+	let parts = type(endpoint) == 'string'
+		? match(endpoint, /^([0-9.]+|\[([0-9A-Fa-f:.]+)\]):([1-9][0-9]{0,4})$/)
+		: null;
+
+	return parts != null && +parts[3] <= 65535 && length(iptoarr(parts[2] ?? parts[1])) == (parts[2] ? 16 : 4);
 }
 
-// secret(path, text): write text to a newly created 0600 file owned by root,
-// unlinking path on partial write so truncated files never linger.
-function secret(path, text) {
-	let file = open(path, 'wx', 0o600);
+// entries_valid(entries, valid): verify that entries is a list of valid ones.
+function entries_valid(entries, valid) {
+	return type(entries) == 'array' && length(entries) <= MAX_ENTRIES &&
+		length(filter(entries, (entry) => !valid(entry))) == 0;
+}
 
-	if (!file)
-		return false;
-
-	let content = `${text}\n`;
-	let written = file.write(content);
-
-	file.close();
-
-	if (written != length(content)) {
-		unlink(path);
-
-		return false;
-	}
-
-	return true;
+// settings_valid(settings): validate the settings of the node and its Peer Relay.
+function settings_valid(settings) {
+	return type(settings.hostname) == 'string' && match(settings.hostname, HOSTNAME) &&
+		entries_valid(settings.routes, route_valid) &&
+		type(settings.exit_node) == 'bool' && type(settings.accept_routes) == 'bool' &&
+		type(settings.relay_port) == 'string' && match(settings.relay_port, RELAY_PORT) &&
+		+settings.relay_port <= 65535 &&
+		entries_valid(settings.relay_endpoints, endpoint_valid);
 }
 
 // lan_prefix(): compute the primary LAN IPv4 subnet in CIDR notation, or null when unaddressed.
 function lan_prefix() {
-	let connection = connect();
-	let address = connection?.call('network.interface.lan', 'status')?.['ipv4-address']?.[0];
-
-	connection?.disconnect();
-
+	let address = called('network.interface.lan', 'status')?.['ipv4-address']?.[0];
 	let bytes = address ? iptoarr(address.address) : null;
 
 	if (!bytes)
@@ -156,7 +131,8 @@ function node(found) {
 		online: found.Online,
 		seen: found.LastSeen,
 		address: found.CurAddr,
-		peer_relay: found.PeerRelay ?? '',
+		// tailscaled adds the relayed connection's number, as in :vni:1.
+		peer_relay: replace(found.PeerRelay ?? '', /:vni:[0-9]+$/, ''),
 		relay: found.Relay,
 		routes: filter(found.PrimaryRoutes ?? [], (route) => !(route in EXIT_ROUTES)),
 		exit_node: found.ExitNodeOption,
@@ -164,176 +140,126 @@ function node(found) {
 	};
 }
 
-// node_guard(joined): verify that tailscaled is running with logged_in == joined
-// and no logout is currently in flight.
-function node_guard(joined) {
-	let status = tailscale_status();
+// node_is(joined, operation): guard an operation requiring logged_in == joined
+// while tailscaled is running and no logout is in progress.
+function node_is(joined, operation) {
+	return guarded(() => {
+		let status = tailscale_status();
 
-	if (!status)
-		return { error: 'stopped' };
+		if (!status)
+			return { error: 'stopped' };
 
-	if (logged_in(status) != joined)
-		return { error: joined ? 'logged_out' : 'logged_in' };
+		if (logged_in(status) != joined)
+			return { error: joined ? 'logged_out' : 'logged_in' };
 
-	return length(processes('tailscale', 'logout')) ? { error: 'running' } : null;
+		return length(processes('tailscale', 'logout')) ? { error: 'running' } : null;
+	}, operation);
 }
 
-// node_status(): read local node status, peers, preferences, and primary LAN CIDR.
+// node_status(): report the node, its peers, its settings and its Peer Relay, or
+// what the daemon last logged when it is down.
 export function node_status() {
 	let status = tailscale_status();
 
-	if (!status) {
-		let said = run('tailscale status').output;
+	if (!status)
+		return { running: false, log: logged(LOG_LINES, DAEMON) };
 
-		return { running: false, unreachable: match(said, TAILSCALE_DOWN) ? null : said };
-	}
-
-	let settling = status.BackendState == 'Running' && length(glob(`${LOGIN_PENDING}-*`) ?? []) > 0;
-	let authenticated = logged_in(status);
+	let self = logged_in(status) && status.Self ? node(status.Self) : null;
 
 	return {
 		running: true,
-		state: settling ? 'Starting' : status.BackendState,
-		logged_in: authenticated,
+		state: status.BackendState,
+		logged_in: logged_in(status),
 		login_url: match(status.AuthURL ?? '', LOGIN_URL) ? status.AuthURL : null,
 		log: logged(LOG_LINES, TAG),
 		tailnet: status.CurrentTailnet?.Name,
-		self: authenticated && status.Self ? node(status.Self) : null,
+		self,
 		health: status.Health ?? [],
 		peers: map(values(status.Peer ?? {}), node),
 		settings: tailscale_settings(),
-		lan: lan_prefix()
+		lan: lan_prefix(),
+		// Whether Peer Relay listens, and what lets the peers use it.
+		relaying: localapi('GET', 'debug-peer-relay-sessions').body?.UDPPort != null,
+		grant: relay_grant(self)
 	};
 }
 
-// node_login(request): authenticate via interactive link or root-only auth-key
-// file, reapplying peer-relay settings cleared by tailscale up --reset and
-// reconciling dynamic WAN firewall sets before reporting Running.
-export function node_login(request) {
-	let refused = node_guard(false);
+export const methods = {
+	// Log in with an auth key, or have tailscaled ask the control server for a
+	// login link. The node keeps its settings; DNS stays with dnsmasq.
+	login: node_is(false, {
+		args: { server: '', key: '' },
+		call: function(request) {
+			let server = request.args?.server ?? '', key = request.args?.key ?? '';
 
-	if (refused)
-		return refused;
+			if (type(server) != 'string' || !match(server, SERVER))
+				return { error: 'login' };
 
-	let server = request?.args?.server ?? '', key = request?.args?.key ?? '';
+			if (type(key) != 'string' || !match(key, AUTH_KEY) || length(key) > AUTH_KEY_LENGTH)
+				return { error: 'login' };
 
-	if (type(server) != 'string' || !match(server, SERVER))
-		return { error: 'login' };
+			let answer = localapi('GET', 'prefs');
 
-	if (type(key) != 'string' || !match(key, AUTH_KEY) || length(key) > AUTH_KEY_LENGTH)
-		return { error: 'login' };
+			if (answer.ok)
+				answer = localapi('POST', 'start', {
+					AuthKey: key,
+					UpdatePrefs: { ...answer.body, ControlURL: server, WantRunning: true, LoggedOut: false, CorpDNS: false }
+				});
 
-	let current = tailscale_settings();
-	let flags = [ '--reset', '--force-reauth', up_flags(current), '--accept-dns=false', `--timeout=${LOGIN_TIMEOUT}` ];
+			if (answer.ok)
+				answer = localapi('POST', 'login-interactive');
 
-	if (length(server))
-		push(flags, `--login-server=${quoted(server)}`);
-
-	let waiting = processes('tailscale', 'up');
-
-	if (length(waiting))
-		run(`kill ${join(' ', waiting)}`);
-
-	let stamp = join('', clock());
-	let pending = `${LOGIN_PENDING}-${stamp}`;
-	let marker = open(pending, 'wx', 0o600);
-
-	if (!marker)
-		return { error: 'login' };
-
-	marker.close();
-
-	let safePending = quoted(pending);
-	let cleanup = [ safePending ];
-	let up = `tailscale up ${join(' ', flags)}`;
-	let post = '';
-
-	if (length(key)) {
-		let file = `${TAILSCALE_KEY}-${stamp}.key`;
-
-		if (!secret(file, key)) {
-			unlink(pending);
-
-			return { error: 'login' };
+			return replied(answer, 'login');
 		}
+	}),
 
-		let safeFile = quoted(file);
+	// The control server may take longer to answer than rpcd waits.
+	logout: node_is(true, {
+		call: () => detached('tailscale logout', TAG)
+	}),
 
-		push(cleanup, safeFile);
-		up = `${up} --auth-key=${quoted(`file:${file}`)}`;
-		post = `rm -f ${safeFile}; `;
+	up: node_is(true, {
+		call: () => replied(localapi('PATCH', 'prefs', { WantRunning: true, WantRunningSet: true }), 'up')
+	}),
+
+	down: node_is(true, {
+		call: () => replied(localapi('PATCH', 'prefs', { WantRunning: false, WantRunningSet: true }), 'down')
+	}),
+
+	// Apply the given settings, the others staying as they are.
+	set: {
+		args: { settings: {} },
+		call: function(request) {
+			let current = tailscale_settings();
+
+			if (!current)
+				return { error: 'stopped' };
+
+			let settings = { ...current, ...(request.args?.settings ?? {}) };
+
+			if (!settings_valid(settings))
+				return { error: 'settings' };
+
+			// tailscaled itself holds the port that the relay has now.
+			let conflict = settings.relay_port != current.relay_port && +settings.relay_port
+				? port_conflict('udp', +settings.relay_port)
+				: null;
+
+			if (conflict)
+				return { error: 'relay_port', output: conflict };
+
+			return replied(localapi('PATCH', 'prefs', {
+				Hostname: settings.hostname,
+				HostnameSet: true,
+				AdvertiseRoutes: uniq([ ...settings.routes, ...(settings.exit_node ? EXIT_ROUTES : []) ]),
+				AdvertiseRoutesSet: true,
+				RouteAll: settings.accept_routes,
+				RouteAllSet: true,
+				RelayServerPort: length(settings.relay_port) ? +settings.relay_port : null,
+				RelayServerPortSet: true,
+				RelayServerStaticEndpoints: uniq(settings.relay_endpoints),
+				RelayServerStaticEndpointsSet: true
+			}), 'set');
+		}
 	}
-
-	let restore = (length(current.relay_port) || length(current.relay_endpoints))
-		? `[ "$rc" -eq 0 ] && tailscale set ${relay_flags(current)}; `
-		: '';
-	let trap = quoted(`rm -f ${join(' ', cleanup)}`);
-	let command = `trap ${trap} EXIT INT TERM HUP; ${up}; rc=$?; ${post}${restore}${FIREWALL}`;
-
-	return detached(command, TAG);
-}
-
-// node_logout(): leave the tailnet and reconcile dynamic WAN relay sets.
-export function node_logout() {
-	let refused = node_guard(true);
-
-	return refused ?? detached(`tailscale logout; ${FIREWALL}`, TAG);
-}
-
-// node_up(): reconnect an authenticated node and reconcile dynamic WAN relay sets.
-export function node_up() {
-	let refused = node_guard(true);
-
-	if (refused)
-		return refused;
-
-	let found = run(`timeout ${UP_TIMEOUT} tailscale up`);
-	let state = tailscale_status()?.BackendState;
-
-	run(FIREWALL);
-
-	return state != null && state != 'Stopped' ? { ok: true } : { error: 'up', output: found.output };
-}
-
-// node_down(): disconnect an authenticated node and remove its peer-relay port from WAN.
-export function node_down() {
-	let refused = node_guard(true);
-
-	if (refused)
-		return refused;
-
-	let found = run('tailscale down');
-
-	run(FIREWALL);
-
-	return answered(found, 'down');
-}
-
-// node_set(request): validate and apply node and peer-relay preferences, then
-// reconcile dynamic WAN relay sets.
-export function node_set(request) {
-	let settings = request?.args ?? {};
-
-	if (!tailscale_status())
-		return { error: 'stopped' };
-
-	if (!settings_valid(settings))
-		return { error: 'settings' };
-
-	let relay_port = settings.relay_port ?? '';
-	let relay_endpoints = settings.relay_endpoints ?? [];
-
-	if (type(relay_port) != 'string' || type(relay_endpoints) != 'array')
-		return { error: 'settings' };
-
-	let checked = validate_relay(relay_port, relay_endpoints, reserved_ports({ exclude_relay: true }));
-
-	if (!checked?.ok)
-		return { error: checked?.field == 'relay_port' ? 'relay_port' : 'settings', output: checked?.error ?? '' };
-
-	let found = run(`tailscale set ${up_flags(settings)} ${relay_flags(checked)}`);
-
-	run(FIREWALL);
-
-	return answered(found, 'set');
-}
+};

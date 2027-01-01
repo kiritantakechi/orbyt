@@ -44,6 +44,7 @@
 
 .page-head :is(h3, p) {
 	margin: 0;
+	overflow-wrap: anywhere;
 	padding: 0;
 	border: 0;
 }
@@ -202,8 +203,8 @@
 	}
 }
 
-/* Collapsible syslog output block. */
-.page-log > summary {
+/* Collapsible blocks: syslog output, and text to paste elsewhere. */
+:is(.page-log, .page-snippet) > summary {
 	width: fit-content;
 	color: var(--text-color-medium);
 	font-size: 13px;
@@ -216,200 +217,19 @@
 	overflow: auto;
 }
 
-/* Copy button with an external live-region confirmation bubble kept in the
- * accessibility tree via opacity rather than display or visibility hiding. */
-.page-copy {
+/* Copy button in the corner of text shown whole. */
+.page-snippet > div {
 	position: relative;
-	display: inline-flex;
-	align-items: center;
+	margin-top: 8px;
 }
 
-.page-copy-button {
-	min-inline-size: 24px;
-	min-block-size: 24px;
-}
-
-.page-copy-button[data-copied] {
-	border-color: var(--success-color-high);
-	color: var(--success-color-high);
-}
-
-.page-copy-button[data-failed] {
-	border-color: var(--error-color-high);
-	color: var(--error-color-high);
-}
-
-.page-copy-tip {
-	position: absolute;
-	inset-inline-end: 0;
-	bottom: calc(100% + 6px);
-	z-index: 10;
-	padding: 3px 8px;
-	border: 1px solid var(--border-color-high);
-	border-radius: 6px;
-	background: var(--background-color-high);
-	color: var(--text-color-high);
-	font-size: 12px;
-	font-weight: 500;
-	line-height: 1.35;
-	white-space: nowrap;
-	opacity: 0;
-	pointer-events: none;
-}
-
-.page-copy-button:is([data-copied], [data-failed]) + .page-copy-tip {
-	opacity: 1;
-}
-
-.page-copy-button[data-copied] + .page-copy-tip {
-	border-color: var(--success-color-high);
-}
-
-.page-copy-button[data-failed] + .page-copy-tip {
-	border-color: var(--error-color-high);
-}
-
-.page-copy-scratch {
-	position: fixed;
-	top: 0;
-	left: 0;
-	width: 1px;
-	height: 1px;
-	min-height: 0;
-	padding: 0;
-	border: 0;
-	opacity: 0;
-	pointer-events: none;
-}
-
-/* Tabbed configuration snippets with a single-row scrollable tab strip,
- * trailing copy control, and until-found searchable panels. */
-.page-snippets-head {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 12px;
-	border-bottom: 1px solid var(--border-color-medium);
-}
-
-.page-snippets-head > .page-copy {
-	flex: none;
-	padding-block: 4px;
-}
-
-.page-tablist {
-	display: flex;
-	flex: 1 1 auto;
-	align-self: stretch;
-	gap: 4px;
-	min-width: 0;
-	overflow-x: auto;
-	scrollbar-width: none;
-	scroll-snap-type: inline proximity;
-}
-
-.page-tablist::-webkit-scrollbar {
-	display: none;
-}
-
-.page-tab {
-	position: relative;
-	display: inline-flex;
-	flex: none;
-	align-items: center;
-	justify-content: center;
-	min-inline-size: 24px;
-	min-block-size: 36px;
+.page-snippet pre {
 	margin: 0;
-	padding: 8px 12px;
-	border: 0;
-	border-radius: 6px 6px 0 0;
-	background: transparent;
-	box-shadow: none;
-	color: var(--text-color-medium);
-	font: inherit;
-	font-weight: 500;
-	white-space: nowrap;
-	cursor: pointer;
-	appearance: none;
-	scroll-snap-align: start;
-}
-
-.page-tab:hover {
-	background: var(--background-color-low);
-	color: var(--text-color-high);
-}
-
-.page-tab:focus-visible {
-	outline: 2px solid var(--primary-color-high);
-	outline-offset: -2px;
-	box-shadow: none;
-}
-
-[role="tab"][aria-selected="true"] {
-	color: var(--text-color-high);
-}
-
-[role="tab"][aria-selected="true"]::after {
-	content: "";
-	position: absolute;
-	right: 0;
-	bottom: 0;
-	left: 0;
-	border-bottom: 2px solid var(--primary-color-high);
-}
-
-/* Keep [role="tabpanel"] free of box chrome so hidden="until-found" leaves no
- * empty strip; visual framing lives on the inner .page-code element. */
-.page-snippets > [role="tabpanel"] {
-	margin: 0;
-	padding: 0;
-	border: 0;
-	background: none;
-}
-
-.page-snippets > [role="tabpanel"]:focus-visible {
-	outline: none;
-	box-shadow: none;
-}
-
-.page-snippets > [role="tabpanel"]:focus-visible > .page-code {
-	outline: 2px solid var(--primary-color-high);
-	outline-offset: 2px;
-}
-
-.page-code {
-	max-height: 360px;
-	margin: 12px 0 0;
-	padding: 14px 16px;
-	border: 1px solid var(--border-color-medium);
-	border-radius: 8px;
-	background: var(--background-color-medium);
-	color: var(--text-color-high);
 	white-space: pre;
-	word-wrap: normal;
-	overflow: auto;
+	overflow-x: auto;
 }
 
-.page-code > code {
-	padding: 0;
-	border: 0;
-	background: transparent;
-	color: inherit;
-	font: inherit;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-	.page-copy-tip {
-		transform: translateY(2px);
-		transition: opacity .15s ease, transform .15s ease;
-	}
-
-	.page-copy-button:is([data-copied], [data-failed]) + .page-copy-tip {
-		transform: none;
-	}
-
-	.page-tab {
-		transition: color .14s ease, background-color .14s ease;
-	}
+.page-snippet .cbi-button {
+	position: absolute;
+	inset: 12px 12px auto auto;
 }

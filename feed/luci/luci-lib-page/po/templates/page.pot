@@ -1,35 +1,31 @@
 msgid ""
 msgstr "Content-Type: text/plain; charset=UTF-8"
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:427
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:237
 msgid "%s of %s used (%d%%)"
 msgstr ""
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:578
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:388
 msgid "Cancel"
 msgstr ""
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:598
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:408
 msgid "Close"
 msgstr ""
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:212
-msgid "Copied"
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:284
+msgid "Copied."
 msgstr ""
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:245
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:284
 msgid "Copy"
 msgstr ""
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:212
-msgid "Copy failed"
-msgstr ""
-
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:101
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:88
 msgid "Reading the state…"
 msgstr ""
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:669
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:479
 msgid "Rebooting…"
 msgstr ""
 
@@ -37,22 +33,26 @@ msgstr ""
 msgid "Recent messages"
 msgstr ""
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:636
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:446
 msgid "Save & Apply"
 msgstr ""
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:519
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:329
 msgid "The operation failed."
 msgstr ""
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:660
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:470
 msgid "The router did not reboot. Its recent messages say why."
 msgstr ""
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:151
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:138
 msgid "The state cannot be read"
 msgstr ""
 
-#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:151
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:284
+msgid "The text is selected: copy it with the keyboard."
+msgstr ""
+
+#: libs/luci-lib-page/htdocs/luci-static/resources/page.js:138
 msgid "This page keeps trying."
 msgstr ""
