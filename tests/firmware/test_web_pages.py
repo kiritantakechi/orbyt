@@ -123,6 +123,48 @@ RELEASES_PAGE = f"{LUCI}admin/system/orbyt-releases"
 UNREAD = '.page-summary[data-tone="bad"]'
 REBOOTING = ".modal .spinning"
 STAYED = ".alert-message.danger"
+# What a page says of a state that calls for attention, and the bar of
+# what is used.
+ATTENTION = '.page-summary[data-tone="warn"]'
+USED = ".cbi-progressbar"
+# A data disk with one byte in fifty left, and a Pod with one of its two
+# containers up, as their backend tells of them.
+FULL_DISK = frozendict(
+    {
+        "mounted": True,
+        "busy": False,
+        "device": "/dev/sda1",
+        "uuid": "5f0c7f9e-6f0e-4c62-9c0b-0d9f2f0c7a11",
+        "size": 50 << 30,
+        "free": 2 << 30,
+        "available": 1 << 30,
+        "subvolumes": ("containers",),
+        "snapshots": frozendict({}),
+        "disks": (),
+        "log": (),
+    }
+)
+DEGRADED_POD = frozendict(
+    {
+        "mounted": True,
+        "applying": False,
+        "log": (),
+        "pods": (
+            frozendict(
+                {
+                    "name": "app",
+                    "declared": True,
+                    "state": "Degraded",
+                    "addresses": ("10.0.10.10",),
+                    "containers": (
+                        frozendict({"name": "app-web", "state": "running"}),
+                        frozendict({"name": "app-db", "state": "exited"}),
+                    ),
+                }
+            ),
+        ),
+    }
+)
 # A name that would run a script if a page took it as markup, the image
 # it would load even if the page soon replaces it, and its element.
 IMAGE = "/name-with-markup"
@@ -607,6 +649,25 @@ def test_a_page_says_that_its_state_cannot_be_read(browser: Session) -> None:
         answers.clear()
         page.wait_for_selector(UNREAD, state="detached")
         page.wait_for_selector(".page-card")
+
+
+@spec(CAPABILITY, "A state that calls for attention", "A data disk almost full")
+def test_a_data_disk_almost_full_is_not_shown_as_well(browser: Session) -> None:
+    answers = {f"{LUCI_ORBYT} disk": answered(FULL_DISK)}
+    with browser.window(PHONE) as page, stand_in(page, answers):
+        browser.draw(page, "admin/services/orbyt-disk")
+        assert "almost full" in page.inner_text(ATTENTION)
+        assert page.get_attribute(USED, "data-tone") == "warn"
+
+
+@spec(CAPABILITY, "A state that calls for attention", "A Pod that is partly up")
+def test_a_pod_partly_up_is_started_or_stopped(browser: Session) -> None:
+    answers = {f"{LUCI_ORBYT} pods": answered(DEGRADED_POD)}
+    with browser.window(PHONE) as page, stand_in(page, answers):
+        browser.draw(page, "admin/services/orbyt-pods")
+        page.wait_for_selector(ATTENTION)
+        for action in ("Start", "Stop", "Restart"):
+            assert page.get_by_role("button", name=action, exact=True).is_visible()
 
 
 @spec(CAPABILITY, "A reboot followed", "A reboot that does not come")

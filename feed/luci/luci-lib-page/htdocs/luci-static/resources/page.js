@@ -154,7 +154,7 @@ function failure(answer, failures) {
 	return Object.assign(new Error(answer.output ?? ''), { said: failures?.[answer.error] });
 }
 
-// disclosure(kind, title, contents): fold contents of a kind (log, snippet)
+// disclosure(kind, title, contents): fold contents of a kind (fold, log, snippet)
 // behind title, staying as the user left it across redraws.
 function disclosure(kind, title, contents) {
 	return E('details', {
@@ -225,15 +225,16 @@ return baseclass.extend({
 			]))) : none(empty);
 	},
 
-	// meter(used, total): render a clamped usage progress bar, guarding against
-	// zero, negative, or non-finite capacities.
-	meter(used, total) {
+	// meter(used, total, tone): render a clamped usage progress bar, in tone if
+	// given, guarding against zero, negative, or non-finite capacities.
+	meter(used, total, tone) {
 		const safeUsed = Number.isFinite(used) && used > 0 ? used : 0;
 		const safeTotal = Number.isFinite(total) && total > 0 ? total : 0;
 		const percent = safeTotal > 0 ? Math.min(100, Math.max(0, Math.round(100 * safeUsed / safeTotal))) : 0;
 
 		return E('div', {
 			'class': 'cbi-progressbar',
+			'data-tone': tone,
 			'title': _('%s of %s used (%d%%)').format(this.bytes(safeUsed), this.bytes(safeTotal), percent)
 		}, [ E('div', { 'style': `width:${percent}%` }) ]);
 	},
@@ -264,6 +265,11 @@ return baseclass.extend({
 	// link(url, text): render an external link opening in a separate tab.
 	link(url, text) {
 		return E('a', { 'href': url, 'target': '_blank', 'rel': 'noreferrer' }, [ text ?? url ]);
+	},
+
+	// fold(title, contents): render contents that may be long, collapsed behind title.
+	fold(title, contents) {
+		return disclosure('fold', title, contents);
 	},
 
 	// log(lines, title): render a collapsible syslog disclosure preserving open state.
@@ -414,7 +420,7 @@ return baseclass.extend({
 	// state, rebuilding only on initial load or when key(state) changes so unsaved
 	// edits in the form are not overwritten across routine poll ticks.
 	settings(build, set, key = () => '') {
-		const node = E('div');
+		const node = E('div', { 'class': 'page-settings' });
 		let map = null;
 		let drawnKey = null;
 

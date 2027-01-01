@@ -26,6 +26,12 @@ function running(state) {
 	return (state ?? '').toLowerCase() == 'running';
 }
 
+// degraded(state): return whether a Podman status string denotes a Pod some of
+// whose containers run while others do not.
+function degraded(state) {
+	return (state ?? '').toLowerCase() == 'degraded';
+}
+
 // stateLabel(state): render a localized status badge for a Pod or container state.
 function stateLabel(state) {
 	switch ((state ?? '').toLowerCase()) {
@@ -96,12 +102,15 @@ function pod(found, applying) {
 	const { name, state } = found;
 	const buttons = [];
 
+	if (state && !running(state))
+		buttons.push(page.button('positive', _('Start'), () => handlePod(call.pod_start, name, _('%s is starting.').format(name)), applying));
+
+	if (running(state) || degraded(state))
+		buttons.push(page.button('negative', _('Stop'), () => handlePod(call.pod_stop, name, _('%s is stopping.').format(name)), applying));
+
 	if (state)
-		buttons.push(running(state)
-			? page.button('negative', _('Stop'), () => handlePod(call.pod_stop, name, _('%s is stopping.').format(name)), applying)
-			: page.button('positive', _('Start'), () => handlePod(call.pod_start, name, _('%s is starting.').format(name)), applying),
-		page.button('action', _('Restart'), () => handlePod(call.pod_restart, name, _('%s is restarting.').format(name)), applying),
-		page.button('neutral', _('Logs'), () => handleLogs(name)));
+		buttons.push(page.button('action', _('Restart'), () => handlePod(call.pod_restart, name, _('%s is restarting.').format(name)), applying),
+			page.button('neutral', _('Logs'), () => handleLogs(name)));
 
 	if (found.declared)
 		buttons.push(page.button('neutral', _('Declaration'), () => handleDeclaration(name)));

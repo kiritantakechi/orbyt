@@ -133,7 +133,7 @@ function peers(node) {
 			peer.dns ? E('small', {}, [ peer.dns ]) : ''
 		],
 		page.list(peer.addresses),
-		peer.os ?? '-',
+		peer.os || '-',
 		seen(peer),
 		reached(peer)
 	]), none);
