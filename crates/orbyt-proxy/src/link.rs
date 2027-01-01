@@ -2,7 +2,7 @@
 //! whether a backend dials the node, and the name the link gives itself.
 //! The rest of a link is the backend's to read.
 
-use crate::{uri::Uri, vmess::Payload};
+use crate::{text, uri::Uri, vmess::Payload};
 
 /// The schemes of share links: the ones a backend dials, and others that
 /// clients share, whose nodes are named among those left out. Any other
@@ -47,9 +47,7 @@ impl<'a> Link<'a> {
         let is_link = SCHEMES
             .iter()
             .any(|known| known.eq_ignore_ascii_case(scheme))
-            && !text.contains(|character: char| {
-                character.is_control() || character == '\'' || character == '\\'
-            });
+            && !text.contains(text::breaks_links);
         is_link.then_some(Self { text, scheme })
     }
 

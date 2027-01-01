@@ -85,7 +85,7 @@ pub(super) fn dialable(link: &str) -> Result<String, Unsupported> {
                 (name, _) if INSECURE.contains(&name) => None,
                 // UDP has one form in the other protocols.
                 ("packetEncoding", _) if scheme != "vless" => None,
-                ("type", _) => Some(format!("type={}", stream.network)),
+                ("type", _) => Some(format!("type={}", percent_encode(&stream.network))),
                 ("tls", value) if scheme == "vless" => {
                     let is_on = text::parse_flag(value)?;
                     Some(format!("tls={}", u8::from(is_on)))
@@ -104,6 +104,12 @@ pub(super) fn dialable(link: &str) -> Result<String, Unsupported> {
     if link.contains("->") {
         return Err(Unsupported::Malformed(
             "a ->, past which honk reads nothing",
+        ));
+    }
+    // A server that came in base64 was not there for `Link` to look at.
+    if link.contains(text::breaks_links) {
+        return Err(Unsupported::Malformed(
+            "a server that cannot be written in quotes",
         ));
     }
     Ok(link)
@@ -401,12 +407,29 @@ mod tests {
                 ),
                 format!("juicity://{ID}:p%20w@a.example"),
             ),
+            // A transport AnyTLS has no use for.
+            (
+                "anytls://pw@a.example:443?type=%27%0A",
+                "anytls://pw@a.example:443?type=%27%0A".to_owned(),
+            ),
             (
                 "trojan://pw@a.example:443?allowInsecure=true&insecure=0&sni=b.example",
                 "trojan://pw@a.example:443?sni=b.example&insecure=1".to_owned(),
             ),
         ] {
             assert_eq!(dialable(link), Ok(taken), "{link}");
+        }
+    }
+
+    #[test]
+    fn server_in_base64_breaks_no_quotes() {
+        for host in ["a'.example", "a\n.example", "a\\.example"] {
+            let body = text::url_safe(format!("aes-256-gcm:pw@{host}:1").as_bytes());
+            let result = dialable(&format!("ss://{body}"));
+            assert!(
+                matches!(result, Err(Unsupported::Malformed(_))),
+                "{host:?}: {result:?}"
+            );
         }
     }
 

@@ -50,7 +50,13 @@ pub(crate) fn is_made_of(text: &str, others: &str) -> bool {
 /// Whether `character` ends or escapes a quoted string of a backend's, or
 /// breaks its line.
 pub(crate) fn breaks_quotes(character: char) -> bool {
-    character.is_control() || "'\"\\".contains(character)
+    breaks_links(character) || character == '"'
+}
+
+/// Whether `character` does so to a link, which honk alone has, in single
+/// quotes.
+pub(crate) fn breaks_links(character: char) -> bool {
+    character.is_control() || "'\\".contains(character)
 }
 
 /// Whether `character` ends a group's name in honk's configuration, which has
