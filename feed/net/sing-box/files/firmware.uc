@@ -114,9 +114,9 @@ function firmware(bypass, networks, lan) {
 				// LAN and the VPNs' devices, and podman's resolver its
 				// containers.
 				{ rule_set: 'orbyt-private', port: 53, action: 'bypass', outbound: 'direct' },
-				// Tailscale and DERP relay daemons keep the router and tailnet
-				// reachable while the proxy is not.
-				{ process_name: [ 'tailscaled', 'derper' ], action: 'bypass', outbound: 'direct' },
+				// The Tailscale daemon keeps the router reachable while the
+				// proxy is not.
+				{ process_name: [ 'tailscaled' ], action: 'bypass', outbound: 'direct' },
 				// Every other DNS query sing-box's DNS answers, as honk's does.
 				{ port: 53, action: 'hijack-dns' },
 				// The kernel routes the private networks, and fw4 judges who

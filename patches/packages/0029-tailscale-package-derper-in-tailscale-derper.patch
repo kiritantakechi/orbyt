@@ -16,7 +16,7 @@ Upstream-Status: Pending
  1 file changed, 24 insertions(+), 2 deletions(-)
 
 diff --git a/net/tailscale/Makefile b/net/tailscale/Makefile
-index 8ab136f..129a559 100644
+index 8ab136f..36521a7 100644
 --- a/net/tailscale/Makefile
 +++ b/net/tailscale/Makefile
 @@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
@@ -34,7 +34,7 @@ index 8ab136f..129a559 100644
  
 -GO_PKG:=tailscale.com/cmd/tailscaled
 +GO_PKG:=tailscale.com
-+GO_PKG_BUILD_PKG:=tailscale.com/cmd/tailscaled tailscale.com/cmd/derper
++GO_PKG_BUILD_PKG:=$(GO_PKG)/cmd/tailscaled $(GO_PKG)/cmd/derper
  GO_PKG_LDFLAGS:=-X 'tailscale.com/version.longStamp=$(PKG_VERSION)-$(PKG_RELEASE) (OpenWrt)'
  GO_PKG_LDFLAGS_X:=tailscale.com/version.shortStamp=$(PKG_VERSION)
  GO_PKG_TAGS:=ts_include_cli,ts_omit_aws,ts_omit_bird,ts_omit_clientupdate,ts_omit_completion,ts_omit_flashappliance,ts_omit_kube,ts_omit_systray,ts_omit_taildrop,ts_omit_tap,ts_omit_tpm

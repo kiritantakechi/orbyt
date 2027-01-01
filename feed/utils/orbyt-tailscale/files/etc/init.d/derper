@@ -1,0 +1,69 @@
+#!/bin/sh /etc/rc.common
+# derper: Tailscale's DERP and STUN server for the router's tailnet.
+
+# shellcheck disable=SC2034 # read by /etc/rc.common
+START=85
+# shellcheck disable=SC2034
+USE_PROCD=1
+
+STATE=/var/run/derper/state.json
+
+# wan_rule <proto> <port>: attach a procd-managed fw4 rule accepting <port> on WAN.
+wan_rule() {
+	json_add_object ''
+	json_add_string type rule
+	json_add_string src wan
+	json_add_string proto "$1"
+	json_add_string dest_port "$2"
+	json_add_string target ACCEPT
+	json_close_object
+}
+
+start_service() {
+	# Nothing to serve while derper is disabled or its configuration is refused.
+	served=$(/usr/libexec/orbyt-derper-prepare)
+	[ -n "${served}" ] || return 0
+	read -r hostname port stun stun_port verify_clients <<-END
+		${served}
+	END
+
+	procd_open_instance derper
+	procd_set_param command /usr/sbin/derper \
+		-c=/etc/derper/derper.key \
+		-hostname="${hostname}" \
+		-certmode=manual \
+		-certdir=/var/run/derper/certs \
+		-a=":${port}" \
+		-http-port=-1 \
+		-home=blank \
+		-stun="${stun}" \
+		-stun-port="${stun_port}" \
+		-verify-clients="${verify_clients}"
+	# The state names the certificate's fingerprint: a renewed one restarts derper.
+	procd_set_param file "${STATE}"
+	procd_set_param respawn 3600 5 0
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_set_param user derper
+	procd_set_param group derper
+	procd_set_param capabilities /etc/capabilities/derper.json
+	procd_set_param no_new_privs 1
+	procd_add_jail derper
+	procd_open_data
+	json_add_array firewall
+	wan_rule tcp "${port}"
+	[ "${stun}" = false ] || wan_rule udp "${stun_port}"
+	json_close_array
+	procd_close_data
+	procd_close_instance
+}
+
+stop_service() {
+	rm -f "${STATE}"
+}
+
+service_triggers() {
+	procd_add_reload_trigger derper
+	procd_add_raw_trigger acme.issue 5000 /etc/init.d/derper reload
+	procd_add_raw_trigger acme.renew 5000 /etc/init.d/derper reload
+}

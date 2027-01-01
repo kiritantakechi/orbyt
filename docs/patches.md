@@ -1197,15 +1197,15 @@ Verification log: `tests/services/vpn/test_tunnels.py` verifies `tailscaled` est
 
 ### tailscale: package the DERP relay server in tailscale-derper
 
-Patch: `patches/packages/0029-tailscale-package-derper.patch`, for openwrt/packages.
+Patch: `patches/packages/0029-tailscale-package-derper-in-tailscale-derper.patch`, for openwrt/packages.
 
-Problem: OpenWrt's `net/tailscale` package compiles only `tailscale.com/cmd/tailscaled` from the Tailscale source archive and provides no binary package for `tailscale.com/cmd/derper`, preventing routers with public or full-cone WAN endpoints from hosting a native custom DERP and STUN relay version-matched to `tailscaled`.
+Problem: OpenWrt's `net/tailscale` package compiles only `tailscale.com/cmd/tailscaled` from the Tailscale source archive and provides no binary package for `tailscale.com/cmd/derper`, so a router cannot host a DERP and STUN server of the same version as its `tailscaled`.
 
-Why it matters here: Orbyt offers optional self-hosted DERP and STUN relaying (`services/vpn`) verified against the local `tailscaled` socket under a dedicated unprivileged account without duplicating the Go module archive or introducing version skew.
+Why it matters here: Orbyt offers its tailnet a DERP and STUN server ([services.md](services.md)). `derper` verifies clients through `tailscaled`'s local API, which one source package keeps at one version on both sides, and runs under an account of its own.
 
-What the patch does: `net/tailscale/Makefile` sets `GO_PKG:=tailscale.com` and `GO_PKG_BUILD_PKG:=tailscale.com/cmd/tailscaled tailscale.com/cmd/derper`, defines `Package/tailscale-derper` (`PROVIDES:=derper`, `DEPENDS:=$(GO_ARCH_DEPENDS) +ca-bundle`, `USERID:=derper:derper`) installing `/usr/sbin/derper`, and increments `PKG_RELEASE` to `3`.
+What the patch does: `net/tailscale/Makefile` sets `GO_PKG:=tailscale.com` and `GO_PKG_BUILD_PKG:=$(GO_PKG)/cmd/tailscaled $(GO_PKG)/cmd/derper`, defines `Package/tailscale-derper` (`PROVIDES:=derper`, `DEPENDS:=$(GO_ARCH_DEPENDS) +ca-bundle`, `USERID:=derper:derper`) installing `/usr/sbin/derper`, and increments `PKG_RELEASE` to `3`.
 
-Verification log: `tailscale` and `tailscale-derper` compile cleanly as PIE binaries from the shared source archive on both boards, and `derper` serves TLS DERP and UDP STUN relay traffic under the `derper` user (`services/vpn`).
+Verification log: `tailscale` and `tailscale-derper` compile as PIE binaries from the one source archive on both boards, and `tests/services/vpn/test_relays.py` reaches `derper` over TLS and STUN from the internet while it runs as `derper`.
 
 ### bash: fix six undefined-behavior defects in bash 5.3
 

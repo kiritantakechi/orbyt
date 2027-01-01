@@ -1,0 +1,36 @@
+#!/usr/bin/ucode
+// orbyt-peer-relay: have the WAN accept the port that tailscaled's Peer Relay
+// listens on, however it was set up. tailscaled does not tell when that changes,
+// so ask it every few seconds and leave the rule with procd, the way init scripts
+// attach theirs: fw4 reads it there, and reloads only when it differs.
+'use strict';
+
+import { request } from 'tailscale.localapi';
+import { connect } from 'ubus';
+
+const SERVICE = 'orbyt-peer-relay';
+// Milliseconds between two questions to tailscaled.
+const INTERVAL = 5000;
+
+// service_data(port): return procd's data for a Peer Relay that listens on port,
+// null when it is off or has not got its port, 0 when that is a random one.
+function service_data(port) {
+	return port
+		? { firewall: [ { type: 'rule', src: 'wan', proto: 'udp', dest_port: `${port}`, target: 'ACCEPT' } ] }
+		: {};
+}
+
+let bus = connect();
+
+while (true) {
+	let relay = request('GET', 'debug-peer-relay-sessions').body;
+
+	bus.call('service', 'set_data', { name: SERVICE, data: service_data(relay?.UDPPort) });
+
+	let failed = bus.error();
+
+	if (failed)
+		die(`procd did not take the port: ${failed}`);
+
+	sleep(INTERVAL);
+}

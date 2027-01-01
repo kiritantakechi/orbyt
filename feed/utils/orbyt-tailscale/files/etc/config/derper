@@ -1,0 +1,15 @@
+# derper, Tailscale's DERP and STUN server for the router's tailnet.
+config derper 'config'
+	option enabled '0'
+	# A DNS name that leads to the router. Without one, clients dial the WAN's
+	# addresses.
+	option hostname ''
+	option port '8443'
+	option stun '1'
+	option stun_port '3478'
+	# Admit only the peers of the router's own node.
+	option verify_clients '1'
+	# The server's region in the tailnet's DERP map.
+	option region_id '900'
+	option region_code 'orbyt'
+	option region_name 'Orbyt'
