@@ -64,6 +64,8 @@ OUTER = scratch("outer")
 INNER = f"{OUTER}/inner"
 NESTED_SHARE = "nested"
 KSMBD_CONF = "/var/etc/ksmbd/ksmbd.conf"
+# Where ksmbd.mountd keeps its PID.
+LOCK = "/var/run/ksmbd.lock"
 # Discovery announcer instance run by the SMB service on the LAN under
 # its dedicated unprivileged user.
 ANNOUNCER = "orbyt-discovery"
@@ -330,6 +332,31 @@ def test_a_copy_goes_on_through_a_change_of_the_configuration(
         router.run(
             f"rm -f {copied}; uci -q delete {NOTES}; uci commit system && reload_config"
         )
+
+
+@spec(CAPABILITY, "No other process taken for the server", "Its PID another process's")
+def test_another_process_with_the_server_s_old_pid_is_left_alone(
+    sharing: Online, smb_user: tuple[str, str]
+) -> None:
+    router = sharing.router
+    router.run("/etc/init.d/ksmbd stop")
+    _wait_stopped(router)
+    # The server left its PID behind, and the kernel gave it out again.
+    bystander = router.run("sleep 600 </dev/null >/dev/null 2>&1 & echo $!")
+    try:
+        router.run(f"echo {bystander} >{LOCK}")
+        router.run(f"ksmbd.adduser -u -p {smb_user[1]} {smb_user[0]}")
+        assert router.returncode(f"kill -0 {bystander}") == 0
+        router.run("/etc/init.d/ksmbd start")
+        smb.wait(
+            router,
+            lambda: _list(sharing.client(), ROUTER_ADDRESS, smb_user)[0] == 0,
+            what="the shares back",
+        )
+        assert router.returncode(f"kill -0 {bystander}") == 0
+        assert router.run(f"cat {LOCK}") in router.run("pidof ksmbd.mountd").split()
+    finally:
+        router.run(f"kill {bystander} || true; /etc/init.d/ksmbd start")
 
 
 def _is_offered(router: Router, share: str) -> bool:
