@@ -46,14 +46,16 @@ function make_dir(path) {
 		fail(`cannot set up ${path}`);
 }
 
-// put(path, content): replace file path by content in one step.
+// put(path, content): replace file path by content in one step, the content being
+// on the disk by then.
 function put(path, content) {
 	let next = `${path}.new`;
 	let file = open(next, 'w', 0o640);
 	let written = file?.write(content);
 
 	if (!file?.close() || written != length(content) ||
-		!chown(next, null, GROUP) || !chmod(next, 0o640) || !rename(next, path))
+		!chown(next, null, GROUP) || !chmod(next, 0o640) ||
+		system('sync') != 0 || !rename(next, path))
 		fail(`cannot write ${path}`);
 }
 

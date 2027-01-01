@@ -471,6 +471,22 @@ requirement = "Interim responses passed over"
 scenario = "Early hints ahead of the list"
 by = "crates/orbyt-proxy/src/http/response.rs interim_responses_are_passed_over and failures_are_errors: a 103 and a 100 before a 200, a 103 with nothing after it, and a 101"
 
+# storage/data-disk and services/vpn: the programs that list the USB disks and
+# keep the DERP server's keys, run on a router of files, in `just unit-test` and
+# CI's check job.
+
+[[scenario]]
+capability = "storage/data-disk"
+requirement = "Disks with a medium on offer"
+scenario = "A card reader without a card"
+by = "tests/unit/test_data_disk.py test_the_disks_offered_are_usb_disks_with_a_medium: of a USB SSD, a slot without sectors and a SATA disk, the first alone is listed"
+
+[[scenario]]
+capability = "services/vpn"
+requirement = "The DERP server's keys through a power cut"
+scenario = "A power cut as the keys are made"
+by = "tests/unit/tailscale/test_derper.py test_a_power_cut_leaves_what_is_kept_whole_or_absent: each file is synced under another name before it takes its own"
+
 # ops/config-push and services/containers: the push's two halves and the Pods'
 # program run whole against a stand-in of the router
 # (tests/orbyt_tests/model/fake_router.py), in `just unit-test` and CI's check job.

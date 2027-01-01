@@ -61,7 +61,7 @@ DIRECTORIES = (
     *("ubus", "var/lock", "var/run"),
 )
 # A path of the router's in a script: below a directory of its root.
-ROUTER_PATH = re.compile(r"(?<![\w.})])/(?=(?:etc|lib|mnt|proc|tmp|usr|var)/)")
+ROUTER_PATH = re.compile(r"(?<![\w.})])/(?=(?:etc|lib|mnt|proc|sys|tmp|usr|var)/)")
 # The containers' program, in the repository and on the router.
 CONTAINERS = REPO_DIR / "feed/utils/orbyt-containers/files/usr/sbin/orbyt-containers"
 CONTAINERS_PROGRAM = "usr/sbin/orbyt-containers"

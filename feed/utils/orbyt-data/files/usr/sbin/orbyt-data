@@ -6,9 +6,10 @@
 # `init` formats <device> as btrfs (labelled orbytdata) after interactive
 # confirmation, creates the top-level subvolumes (containers, downloads, shares,
 # logs, .snapshots), and binds its UUID to /mnt/data in fstab. `adopt` registers
-# an existing btrfs data disk without erasing it. Concurrent operations and
-# changes while /mnt/data is already mounted are refused. `disks` prints
-# tab-separated "device<TAB>size<TAB>model<TAB>data" lines consumed by LuCI.
+# an existing btrfs data disk without erasing it, and completes the subvolumes of
+# one whose `init` was cut short. Concurrent operations and changes while
+# /mnt/data is already mounted are refused. `disks` prints tab-separated
+# "device<TAB>size<TAB>model<TAB>data" lines consumed by LuCI.
 set -eu
 # shellcheck source=feed/utils/orbyt-data/files/lib/functions/orbyt-data.sh
 . /lib/functions/orbyt-data.sh
@@ -37,7 +38,8 @@ holds_data() {
 	esac
 }
 
-# candidates: list attached USB block devices as "device<TAB>size<TAB>model<TAB>data".
+# candidates: list attached USB block devices as "device<TAB>size<TAB>model<TAB>data",
+# but for the empty slots of a card reader, which have no sectors.
 candidates() {
 	for disk in /sys/block/sd*; do
 		[ -e "${disk}/device" ] || continue
@@ -46,7 +48,7 @@ candidates() {
 			*/usb*) ;;
 			*) continue ;;
 		esac
-		sectors=$(cat "${disk}/size")
+		sectors=$(cat "${disk}/size") && [ "${sectors}" -gt 0 ] || continue
 		model=$(tr -s ' ' <"${disk}/device/model" 2>/dev/null || true)
 		data=-
 		# shellcheck disable=SC2310 # predicate status sets the data column
@@ -103,8 +105,8 @@ name() {
 	echo "orbyt-data: ${device} (UUID ${uuid}) is the data disk, at ${ORBYT_DATA}"
 }
 
-# lay_out <device>: mount <device> on a temporary directory and create all
-# required btrfs subvolumes, guaranteeing unmount and directory cleanup on exit.
+# lay_out <device>: mount <device> on a temporary directory and create the required
+# btrfs subvolumes it lacks, guaranteeing unmount and directory cleanup on exit.
 lay_out() (
 	top=$(mktemp -d)
 	trap 'umount "${top}" 2>/dev/null || true; rmdir "${top}" 2>/dev/null || true' EXIT
@@ -113,7 +115,8 @@ lay_out() (
 	trap 'exit 143' TERM
 	mount -t btrfs "$1" "${top}"
 	for subvolume in ${ORBYT_DATA_SUBVOLUMES} .snapshots; do
-		btrfs -q subvolume create "${top}/${subvolume}"
+		btrfs subvolume show "${top}/${subvolume}" >/dev/null 2>&1 ||
+			btrfs -q subvolume create "${top}/${subvolume}"
 	done
 )
 
@@ -149,6 +152,7 @@ adopt() {
 	! orbyt_data_mounted || die "a data disk is mounted at ${ORBYT_DATA} already"
 	# shellcheck disable=SC2310 # predicate status validates filesystem label/type
 	holds_data "${device}" || die "${device} holds no data disk's filesystem (btrfs, labelled ${ORBYT_DATA_LABEL})"
+	lay_out "${device}"
 	name "${device}"
 }
 
