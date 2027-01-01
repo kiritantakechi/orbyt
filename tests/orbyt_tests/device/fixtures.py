@@ -25,7 +25,9 @@ import pytest
 from labgrid import Environment
 from labgrid.util.ssh import sshmanager
 
+from orbyt_tests.device.browser import DRAW_TIMEOUT, session
 from orbyt_tests.device.emu import Emulator
+from orbyt_tests.device.pages import longer_server_calls
 from orbyt_tests.device.paths import HEALTH_RESULT
 from orbyt_tests.device.prepare import DISK_FILE, TARGET_FILE
 from orbyt_tests.device.router import Router
@@ -42,6 +44,7 @@ if TYPE_CHECKING:
 
     from labgrid import Target
 
+    from orbyt_tests.device.browser import Session
     from orbyt_tests.model.keys import Keys
     from orbyt_tests.sandbox.net import Network
 
@@ -213,6 +216,16 @@ def router(booted_router: Router, ubsan_traps: Traps | None) -> Iterator[Router]
             _fail_on(ubsan_traps, "during the test")
     finally:
         booted_router.reset()
+
+
+@pytest.fixture
+def browser(router: Router) -> Iterator[Session]:
+    """Yield a browser logged in to the router's web interface.
+
+    A session of its own, which keeps nothing of the one before.
+    """
+    with longer_server_calls(router, DRAW_TIMEOUT), session(router.address) as opened:
+        yield opened
 
 
 @pytest.fixture(scope="module")

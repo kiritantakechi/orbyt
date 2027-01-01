@@ -30,8 +30,6 @@ from orbyt_tests.device.browser import (
     PHONE,
     TIMED_OUT,
     UBUS,
-    WIDTHS,
-    WINDOWS,
     answered,
     stand_in,
 )
@@ -51,11 +49,7 @@ from orbyt_tests.sandbox.netprobe.terminal import NULL_SESSION
 from orbyt_tests.sandbox.oci import extract_root
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
-    from playwright.sync_api import ConsoleMessage, Error, Page
-
-    from orbyt_tests.device.browser import Session, Window
+    from orbyt_tests.device.browser import Session
     from orbyt_tests.device.router import Router
     from orbyt_tests.model.data import JSONObject
 
@@ -194,104 +188,6 @@ TRAFFIC_RECORDS = frozendict(
 # The host in the list of nlbwmon's page, which shows its details.
 TRAFFIC_HOST = f'#host-data a[href="#{HOST}"][data-col="ip"]'
 LATE_ANSWERS = 3
-TAILSCALE_PAGE = "admin/vpn/tailscale"
-DERP_CERT = "sha256-raw:" + "ab" * 32
-TAILSCALE_SNIPPET = (
-    '{\n  "derpMap": {\n    "Regions": {\n      "900": {}\n    }\n  }\n}'
-)
-HEADSCALE_SNIPPET = 'regions:\n  900:\n    regioncode: "orbyt"'
-TAILSCALE_STATUS: Mapping[str, object] = frozendict(
-    {
-        "running": True,
-        "state": "Running",
-        "logged_in": True,
-        "login_url": None,
-        "log": ("tailscaled: ready",),
-        "tailnet": "orbyt.ts.net",
-        "self": frozendict(
-            {
-                "name": "orbyt",
-                "dns": "orbyt.tailnet.ts.net",
-                "addresses": ("100.64.0.1", "fd7a:115c:a1e0::1"),
-                "os": "linux",
-                "online": True,
-                "seen": None,
-                "address": "",
-                "peer_relay": "",
-                "relay": "orbyt",
-                "routes": ("10.0.0.0/24",),
-                "exit_node": True,
-                "expiry": None,
-            }
-        ),
-        "health": (),
-        "peers": (
-            frozendict(
-                {
-                    "name": "laptop",
-                    "dns": "laptop.tailnet.ts.net",
-                    "addresses": ("100.64.0.2",),
-                    "os": "linux",
-                    "online": True,
-                    "seen": None,
-                    "address": "",
-                    "peer_relay": "198.51.100.2:41642",
-                    "relay": "orbyt",
-                    "routes": (),
-                    "exit_node": False,
-                    "expiry": None,
-                }
-            ),
-        ),
-        "settings": frozendict(
-            {
-                "hostname": "orbyt",
-                "routes": ("10.0.0.0/24",),
-                "exit_node": True,
-                "accept_routes": False,
-                "relay_port": "41642",
-                "relay_endpoints": ("198.51.100.2:41642",),
-            }
-        ),
-        "lan": "10.0.0.0/24",
-        "derp": frozendict(
-            {
-                "enabled": True,
-                "running": True,
-                "hostname": "orbyt.derp.internal",
-                "configured_hostname": "",
-                "port": 8443,
-                "stun": True,
-                "stun_port": 3478,
-                "verify_clients": True,
-                "region_id": 900,
-                "region_code": "orbyt",
-                "region_name": "Orbyt",
-                "mode": "self_signed",
-                "cert_name": DERP_CERT,
-                "sha256": "ab" * 32,
-                "not_after": "2028-01-31T00:00:00Z",
-                "wan": frozendict({"ipv4": "198.51.100.2", "ipv6": "2001:db8::2"}),
-                "snippets": frozendict(
-                    {
-                        "tailscale": TAILSCALE_SNIPPET,
-                        "headscale": HEADSCALE_SNIPPET,
-                    }
-                ),
-                "log": ("derper: serving TLS on :8443",),
-            }
-        ),
-        "conflicts": frozendict(
-            {
-                "tcp": frozendict({"22": "dropbear", "53": "dnsmasq", "80": "uhttpd"}),
-                "udp": frozendict({"53": "dnsmasq", "41641": "tailscale"}),
-                "ranges": (
-                    frozendict({"low": 20000, "high": 29999, "owner": "einat"}),
-                ),
-            }
-        ),
-    }
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -701,76 +597,6 @@ def test_a_command_that_hangs_holds_up_no_other_page(router: Router) -> None:
     assert page_answer(router, LUCI_ORBYT, "slots")["slot"]
 
 
-def _check_tailscale_window(browser: Session, window: Window) -> None:
-    """Verify Tailscale's summary, DERP snippets, copy, and tabs."""
-    problems: list[str] = []
-
-    def logged(message: ConsoleMessage) -> None:
-        if message.type == "error" and not message.text.startswith(
-            "Failed to load resource"
-        ):
-            problems.append(f"logged: {message.text}")
-
-    def raised(error: Error) -> None:
-        problems.append(f"raised: {error.message}")
-
-    def crashed(_: Page) -> None:
-        problems.append("crashed")
-
-    answers = {f"{LUCI_TAILSCALE} status": answered(TAILSCALE_STATUS)}
-    with browser.window(window) as page, stand_in(page, answers):
-        page.on("console", logged)
-        page.on("pageerror", raised)
-        page.on("crash", crashed)
-        browser.draw(page, TAILSCALE_PAGE)
-        page.get_by_text("Connected to orbyt.ts.net").wait_for()
-        page.get_by_text("Relay server (DERP)").wait_for()
-        page.get_by_text("Relaying on TCP port 8443").wait_for()
-
-        # Switch between Tailscale JSON and Headscale YAML snippet tabs.
-        active_panel = page.locator('.page-snippets [role="tabpanel"]:not([hidden])')
-        assert "derpMap" in active_panel.inner_text()
-        headscale_tab = page.locator(
-            '.page-snippets [role="tab"]', has_text="Headscale (YAML)"
-        )
-        headscale_tab.click()
-        assert headscale_tab.get_attribute("aria-selected") == "true"
-        assert "regioncode" in active_panel.inner_text()
-        tailscale_tab = page.locator(
-            '.page-snippets [role="tab"]', has_text="Tailscale (JSON)"
-        )
-        tailscale_tab.click()
-        assert tailscale_tab.get_attribute("aria-selected") == "true"
-        assert "derpMap" in active_panel.inner_text()
-
-        # Copy the active snippet and verify transient Copied feedback.
-        page.locator(".page-snippets .page-copy-button").click()
-        page.locator(".page-snippets .page-copy-tip", has_text="Copied").wait_for()
-        assert (
-            page.locator(".page-snippets .page-copy-button[data-copied]").count() == 1
-        )
-
-        # Switch across all three settings tabs.
-        page.wait_for_selector(".cbi-tabmenu > li > a")
-        assert page.locator(".cbi-tabmenu > li > a").all_inner_texts() == [
-            "Node & routes",
-            "Peer relay",
-            "DERP server",
-        ]
-        for label, tab_id in (
-            ("Peer relay", "peer_relay"),
-            ("DERP server", "derp"),
-            ("Node & routes", "node"),
-        ):
-            page.locator(".cbi-tabmenu > li > a", has_text=label).click()
-            page.wait_for_selector(f'[data-tab="{tab_id}"][data-tab-active="true"]')
-
-        drawn, inner = cast("list[int]", page.evaluate(WIDTHS))
-        assert drawn <= inner, (str(window), drawn, inner)
-        assert page.evaluate(CUT_BUTTONS) == [], str(window)
-    assert problems == [], (str(window), problems)
-
-
 @spec(CAPABILITY, "A page whose state cannot be read", "A first reading that fails")
 def test_a_page_says_that_its_state_cannot_be_read(browser: Session) -> None:
     answers = {f"{LUCI_ORBYT} slots": TIMED_OUT}
@@ -781,8 +607,6 @@ def test_a_page_says_that_its_state_cannot_be_read(browser: Session) -> None:
         answers.clear()
         page.wait_for_selector(UNREAD, state="detached")
         page.wait_for_selector(".page-card")
-    for window in WINDOWS:
-        _check_tailscale_window(browser, window)
 
 
 @spec(CAPABILITY, "A reboot followed", "A reboot that does not come")

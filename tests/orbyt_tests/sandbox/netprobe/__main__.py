@@ -17,6 +17,7 @@ from orbyt_tests.sandbox.netprobe.client import (
     listen,
     mptcp,
     send,
+    stun,
     tcp,
     tls,
     udp,
@@ -85,6 +86,7 @@ COMMANDS = (
             ("--path", frozendict({"default": "/"})),
         ),
     ),
+    Command("stun", lambda a: stun(a.host, a.port), (HOST, ANY_PORT)),
     Command(
         "udp",
         lambda a: udp(a.host, a.port, source_port=a.source_port, big=a.big),

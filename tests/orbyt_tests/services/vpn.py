@@ -38,6 +38,18 @@ HANDSHAKE_TIMEOUT = 60
 # fw4 forward-chain jump installed once wg0's ifup firewall reload runs.
 WG_FORWARDED = "nft list chain inet fw4 forward | grep -qF 'jump forward_wg '"
 
+# The port the tests give tailscaled's Peer Relay, and an address that
+# leads to it.
+RELAY_PORT = 41642
+RELAY_ENDPOINT = f"198.51.100.10:{RELAY_PORT}"
+RELAY_TIMEOUT = 60
+# Regex matching the rules that fw4 takes from the relays' services in
+# procd: derper's instance, and the service that follows tailscaled,
+# whose data is no instance's.
+RELAY_RULE = re.compile(
+    r"(tcp|udp) dport (\d+) .*"
+    r'"!fw4: ubus:(?:derper\[derper\]|orbyt-peer-relay\[\*\]) rule'
+)
 # Regex matching top-level nftables table blocks.
 TABLE = re.compile(r"^(table \S+ \S+) \{(.*?)^\}", re.MULTILINE | re.DOTALL)
 # Mangle tables created by tailscaled's AddConnmarkSaveRule.
@@ -233,6 +245,26 @@ def tailscale_tables(ruleset: str) -> dict[str, str]:
         if name in CONNMARK_TABLES
         or re.search(r"^\tchain ts-", rules, flags=re.MULTILINE)
     }
+
+
+def relay_ports(router: Router) -> set[tuple[str, int]]:
+    """Return the protocols and ports open on the WAN for the relays."""
+    rules = router.run("nft list chain inet fw4 input_wan")
+    return {(protocol, int(port)) for protocol, port in RELAY_RULE.findall(rules)}
+
+
+def wait_relay_ports(router: Router, *ports: tuple[str, int]) -> None:
+    """Wait until the WAN opens ``ports`` alone for the relays."""
+    until(
+        lambda: relay_ports(router) == set(ports),
+        timeout=RELAY_TIMEOUT,
+        what=f"open ports {ports} on the WAN",
+        notes=lambda: [
+            router.run("nft list chain inet fw4 input_wan"),
+            router.log("derper"),
+            router.log("orbyt-peer-relay"),
+        ],
+    )
 
 
 def wait_running(router: Router) -> None:

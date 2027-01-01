@@ -58,7 +58,7 @@ SING_BOX = Backend(
     lan_tunnel=frozendict(),
     wan=frozendict(),
     tables=(SING_BOX_TABLE, SING_BOX_TCP_TABLE),
-    lifelines=("ntpd", "dnsmasq", "tailscaled", "cloudflared"),
+    lifelines=("ntpd", "dnsmasq", "tailscaled", "derper", "cloudflared"),
     ready=_sing_box_ready,
     web_ui="/dashboard/",
 )

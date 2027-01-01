@@ -8,17 +8,21 @@ answered; ``greeting`` the first line a TCP server that speaks first
 sends (SSH's banner); ``http`` what a web server answers a ``GET`` for a
 name; ``tls`` whether a TLS server's certificate verifies against a root
 for a name, with the certificate's serial and the status of a ``GET``;
+``stun`` the address and port a DERP server's STUN saw a request from;
 ``listen`` the first datagram it receives;
 ``send`` the port it sent from; ``flows`` how many new UDP flows it
 started, one datagram each, at a steady rate, from fresh source ports or
 from a pool of them in turn.
 """
 
+import ipaddress
 import json
+import secrets
 import socket
 import ssl
 import struct
 import time
+import zlib
 from typing import cast
 
 from orbyt_tests.sandbox.netprobe import BULK_PORT, TIMEOUT, Seen
@@ -39,6 +43,15 @@ IPPROTO_MPTCP = 262
 # Byte size and offset of tcpi_total_retrans in Linux struct tcp_info.
 TCP_INFO_SIZE = 104
 TCP_TOTAL_RETRANS_OFFSET = 100
+# STUN (RFC 5389): the magic cookie, a request's header, the attribute
+# that names its software and the fingerprint that ends it, and an
+# answer with one attribute, an IPv4 XOR-MAPPED-ADDRESS.
+STUN_COOKIE = 0x2112A442
+STUN_HEADER = struct.Struct("!HHI12s")
+STUN_SOFTWARE = struct.pack("!HH8s", 0x8022, 8, b"tailnode")
+STUN_FINGERPRINT = struct.Struct("!HHI")
+STUN_FINGERPRINT_XOR = 0x5354554E
+STUN_ANSWER = struct.Struct("!8x12s4xxxHI")
 
 
 def _decode(data: bytes | str) -> Seen:
@@ -167,6 +180,34 @@ def tls(host: str, port: int, *, name: str, root: str, path: str = "/") -> Seen:
         "serial": certificate.get("serialNumber"),
         "names": names,
         "status": int(answer.split()[1]),
+    }
+
+
+def stun(host: str, port: int) -> Seen:
+    """Return the address and port a DERP server's STUN sees.
+
+    The request is a Tailscale client's, the only ones derper answers:
+    it names their software and ends in a fingerprint.
+    """
+    transaction = secrets.token_bytes(12)
+    request = (
+        STUN_HEADER.pack(
+            1, len(STUN_SOFTWARE) + STUN_FINGERPRINT.size, STUN_COOKIE, transaction
+        )
+        + STUN_SOFTWARE
+    )
+    fingerprint = zlib.crc32(request) ^ STUN_FINGERPRINT_XOR
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.settimeout(TIMEOUT)
+        sock.connect((host, port))
+        sock.send(request + STUN_FINGERPRINT.pack(0x8028, 4, fingerprint))
+        echoed, seen_port, address = STUN_ANSWER.unpack(sock.recv(65535))
+    if echoed != transaction:
+        msg = "the answer is to another request"
+        raise ValueError(msg)
+    return {
+        "address": str(ipaddress.IPv4Address(address ^ STUN_COOKIE)),
+        "port": seen_port ^ STUN_COOKIE >> 16,
     }
 
 

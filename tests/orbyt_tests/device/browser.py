@@ -10,7 +10,7 @@ and clipped action buttons.
 import os
 import re
 import shutil
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, cast, override
 
@@ -201,14 +201,20 @@ class Session:
         page.goto(f"{self.base}{LUCI}{path}", wait_until="load")
         page.wait_for_function(DRAWN)
 
-    def visit(self, path: str, window: Window) -> list[str]:
+    def visit(
+        self,
+        path: str,
+        window: Window,
+        answers: Mapping[str, Mapping[str, object]] | None = None,
+    ) -> list[str]:
         """Open the page at ``path`` in ``window``; say what went wrong.
 
         That is an uncaught error, an error logged, a page that crashed
         or was not drawn in time, a page drawn wider than the window, or
         a button drawn outside its card or without its whole label.
         A failed request is no error of the page's own: the status pages
-        probe for tools that may be missing.
+        probe for tools that may be missing. ``answers`` stand in for
+        the router's own, as in ``stand_in``.
         """
         problems: list[str] = []
 
@@ -224,7 +230,10 @@ class Session:
         def crashed(_: Page) -> None:
             problems.append("crashed")
 
-        with self.window(window) as page:
+        with (
+            self.window(window) as page,
+            nullcontext() if answers is None else stand_in(page, answers),
+        ):
             page.on("console", logged)
             page.on("pageerror", raised)
             page.on("crash", crashed)

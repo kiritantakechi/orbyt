@@ -18,7 +18,15 @@ if TYPE_CHECKING:
 
 # Control-plane lifeline processes that always bypass the proxy and
 # egress directly regardless of proxy routing rules.
-LIFELINES = ("udhcpc", "odhcp6c", "ntpd", "dnsmasq", "tailscaled", "cloudflared")
+LIFELINES = (
+    "udhcpc",
+    "odhcp6c",
+    "ntpd",
+    "dnsmasq",
+    "tailscaled",
+    "derper",
+    "cloudflared",
+)
 # Shell predicate verifying that NFQUEUE $queue is bound to a netfilter
 # netlink socket (protocol 12) owned by process $pid.
 QUEUE_OWNED = (
