@@ -135,8 +135,8 @@ def test_a_set_up_while_another_runs_is_refused(
 
 
 @spec(CAPABILITY, "The data disk in the web interface", "A disk set up from the page")
-def test_a_disk_set_up_from_the_page(without_disk: Online, spare: Disk) -> None:
-    router = without_disk.router
+def test_a_disk_set_up_from_the_page(for_spare: Online, spare: Disk) -> None:
+    router = for_spare.router
     named = router.run("uci get fstab.orbytdata.uuid")
     spare.plug(3)
     path = device(router, spare)
@@ -151,21 +151,15 @@ def test_a_disk_set_up_from_the_page(without_disk: Online, spare: Disk) -> None:
         router, LUCI_ORBYT, "disk_init", {"device": path, "confirm": path}
     )
     assert answer == {"ok": True}
-    try:
-        until(
-            lambda: mount_options(router),
-            timeout=INIT_TIMEOUT,
-            what=f"{path} set up and mounted",
-        )
-        shown = page_answer(router, LUCI_ORBYT, "disk")
-        assert shown["device"] == path
-        assert shown["uuid"] not in {None, named}
-        assert {*SUBVOLUMES, ".snapshots"} <= subvolumes(router)
-    finally:
-        # The module's data disk named again, and the router booted
-        # without either disk, as the tests without the disk share it.
-        router.uci(f"set fstab.orbytdata.uuid={named}", "fstab")
-        without_disk.reboot(while_off=spare.unplug)
+    until(
+        lambda: mount_options(router),
+        timeout=INIT_TIMEOUT,
+        what=f"{path} set up and mounted",
+    )
+    shown = page_answer(router, LUCI_ORBYT, "disk")
+    assert shown["device"] == path
+    assert shown["uuid"] not in {None, named}
+    assert {*SUBVOLUMES, ".snapshots"} <= subvolumes(router)
 
 
 @spec(

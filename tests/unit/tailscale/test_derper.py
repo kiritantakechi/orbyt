@@ -230,6 +230,25 @@ def test_an_upgrade_keeps_what_clients_know_the_server_by(router: Router) -> Non
     assert [name.strip("/") for name in kept] == [KEPT]
 
 
+def test_a_power_cut_leaves_what_is_kept_whole_or_absent(router: Router) -> None:
+    # Each sync notes what is to take a name that is still free.
+    router.command(
+        "bin/sync",
+        "#!/bin/sh\n"
+        'mkdir -p "${ROUTER}/synced"\n'
+        f'for new in "${{ROUTER}}/{KEPT}"/*.new; do\n'
+        '    [ -e "${new%.new}" ] || cp "${new}" "${ROUTER}/synced/" 2>/dev/null\n'
+        "done\n"
+        "true\n",
+    )
+    router.configure(enabled="1")
+    _prepared(router)
+    kept = router.names(KEPT)
+    assert router.names("synced") == [f"{name}.new" for name in kept]
+    for name in kept:
+        assert router.read(f"synced/{name}.new") == router.read(f"{KEPT}/{name}"), name
+
+
 def test_an_acme_certificate_that_covers_the_hostname_is_preferred(
     router: Router,
 ) -> None:

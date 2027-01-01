@@ -23,6 +23,7 @@ from orbyt_tests.device.storage import (
     PLUG_TIMEOUT,
     SUBVOLUMES,
     Disk,
+    adopt,
     announce,
     boot_disk_entries,
     device,
@@ -348,6 +349,31 @@ def test_a_set_up_that_fails_leaves_nothing(without_disk: Online, spare: Disk) -
     assert said.endswith("status=1"), said
     assert router.returncode(f"grep -q '^{path} ' /proc/mounts") != 0
     assert (router.run(TEMPORARY), router.run("uci export fstab")) == before
+
+
+@spec(
+    CAPABILITY,
+    "An interrupted set-up is completed by adoption",
+    "Set-up cut short by a power cut",
+)
+def test_a_set_up_cut_short_is_completed(for_spare: Online, spare: Disk) -> None:
+    router = for_spare.router
+    spare.plug(3)
+    path = device(router, spare)
+    # What a power cut amid the subvolumes leaves.
+    top = scratch("cut-short")
+    router.run(
+        f"mkfs.btrfs -q -f -L orbytdata {path}"
+        f" && mkdir {top} && mount -t btrfs {path} {top}"
+        f" && btrfs -q subvolume create {top}/containers"
+        f" && echo kept >{top}/containers/file"
+        f" && umount {top} && rmdir {top}",
+        timeout=INIT_TIMEOUT,
+    )
+    assert adopt(router, spare) == 0
+    assert {*SUBVOLUMES, ".snapshots"} <= subvolumes(router)
+    assert router.run(f"cat {MOUNT}/containers/file") == "kept"
+    router.run("orbyt-snap now")
 
 
 @spec(CAPABILITY, "Dependent services wait for the mount", "Data disk mounts late")

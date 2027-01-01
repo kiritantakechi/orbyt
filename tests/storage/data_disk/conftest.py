@@ -60,3 +60,18 @@ def spare(emulator: Emulator, module_router: Router, tmp_path: Path) -> Iterator
     if disk.port is not None:
         disk.unplug()
         removed(module_router, disk)
+
+
+@pytest.fixture
+def for_spare(without_disk: Online, spare: Disk) -> Iterator[Online]:
+    """Return the router without its disk, to take ``spare`` as one.
+
+    After the test the module's data disk is named again, and the
+    router booted without either, as the tests without the disk share
+    it.
+    """
+    router = without_disk.router
+    named = router.run("uci get fstab.orbytdata.uuid")
+    yield without_disk
+    router.uci(f"set fstab.orbytdata.uuid={named}", "fstab")
+    without_disk.reboot(while_off=spare.unplug)

@@ -38,7 +38,7 @@ One external USB SSD formatted with Btrfs and mounted by filesystem UUID at `/mn
 
 ### Initializing or adopting a disk
 
-`orbyt-data init` formats a blank USB drive as the data disk (prompting for the exact device path before erasing), whereas `orbyt-data adopt` mounts an existing `orbytdata` Btrfs volume without reformatting (for example, after a factory reset):
+`orbyt-data init` formats a blank USB drive as the data disk (prompting for the exact device path before erasing), whereas `orbyt-data adopt` mounts an existing `orbytdata` Btrfs volume without reformatting (for example, after a factory reset) and creates the subvolumes it lacks, which also completes an initialization that a power cut interrupted:
 
 ```sh
 orbyt-data init             # list attached USB disks (device, size, model, adoptable flag)
