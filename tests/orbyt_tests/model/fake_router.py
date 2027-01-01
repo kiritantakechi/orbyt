@@ -61,7 +61,7 @@ DIRECTORIES = (
     *("ubus", "var/lock", "var/run"),
 )
 # A path of the router's in a script: below a directory of its root.
-ROUTER_PATH = re.compile(r"(?<![\w.})])/(?=(?:etc|lib|mnt|tmp|usr|var)/)")
+ROUTER_PATH = re.compile(r"(?<![\w.})])/(?=(?:etc|lib|mnt|proc|tmp|usr|var)/)")
 # The containers' program, in the repository and on the router.
 CONTAINERS = REPO_DIR / "feed/utils/orbyt-containers/files/usr/sbin/orbyt-containers"
 CONTAINERS_PROGRAM = "usr/sbin/orbyt-containers"
@@ -82,7 +82,7 @@ REPLACED = frozendict(
 )
 
 
-def _program(name: str) -> Path:
+def program(name: str) -> Path:
     """Return the host's program ``name``, its links followed."""
     found = shutil.which(name)
     if found is None:
@@ -92,10 +92,31 @@ def _program(name: str) -> Path:
 
 
 @dataclass(frozen=True, slots=True)
-class FakeRouter:
-    """A router, in ``root``, and in ``scripts`` what pushes to it."""
+class RouterFiles:
+    """The files of a router, below ``root``."""
 
     root: Path
+
+    def write(self, name: str, text: str) -> None:
+        """Write the router's file ``name``, relative to its root."""
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def read(self, name: str) -> str:
+        """Return what the router's file ``name`` holds."""
+        return (self.root / name).read_text(encoding="utf-8")
+
+    def names(self, directory: str) -> list[str]:
+        """Return the names in ``directory``, none if it is missing."""
+        path = self.root / directory
+        return sorted(entry.name for entry in path.iterdir()) if path.is_dir() else []
+
+
+@dataclass(frozen=True, slots=True)
+class FakeRouter(RouterFiles):
+    """A router, and in ``scripts`` what pushes to it."""
+
     scripts: Path
 
     @classmethod
@@ -142,8 +163,8 @@ class FakeRouter:
             **base,
             "PATH": os.pathsep.join(map(str, path)),
             "ROUTER": str(self.root),
-            "HOST_UCI": str(_program("uci")),
-            "HOST_UCODE": str(_program("ucode")),
+            "HOST_UCI": str(program("uci")),
+            "HOST_UCODE": str(program("ucode")),
         }
 
     def run(self, command: str) -> str:
@@ -151,21 +172,6 @@ class FakeRouter:
         return process.run(
             "sh", "-c", command, env=self.environment(), cwd=self.root
         ).strip()
-
-    def write(self, name: str, text: str) -> None:
-        """Write the router's file ``name``, relative to its root."""
-        path = self.root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
-
-    def read(self, name: str) -> str:
-        """Return what the router's file ``name`` holds."""
-        return (self.root / name).read_text(encoding="utf-8")
-
-    def names(self, directory: str) -> list[str]:
-        """Return the names in ``directory``, none if it is missing."""
-        path = self.root / directory
-        return sorted(entry.name for entry in path.iterdir()) if path.is_dir() else []
 
     def hold(self) -> None:
         """Have the next check of a model, reload or Pod wait."""

@@ -2,8 +2,9 @@
 
 They run every mode between two plain network namespaces.
 
-``solicit-prefix`` needs a DHCPv6 server on a PPP link, and
-``solicit-router`` a router; test_isp and the network tests cover them.
+``solicit-prefix`` needs a DHCPv6 server on a PPP link,
+``solicit-router`` a router and ``stun`` a DERP server; test_isp and the
+system tests cover them.
 """
 
 import json

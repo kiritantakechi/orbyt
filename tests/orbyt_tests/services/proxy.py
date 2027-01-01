@@ -51,7 +51,12 @@ SLOW_STOP = 5
 LAN_SIDE = ("br-lan", "podman0", "tailscale0", "wg0")
 # The users of their own that lifelines (backend.LIFELINES) run as.
 LIFELINE_USERS = frozendict(
-    {"ntpd": "ntp", "dnsmasq": "dnsmasq", "cloudflared": "cloudflared"}
+    {
+        "ntpd": "ntp",
+        "dnsmasq": "dnsmasq",
+        "derper": "derper",
+        "cloudflared": "cloudflared",
+    }
 )
 # Test proxy routing policy: route PROXIED_TARGET and the Releases
 # stand-in through the SOCKS5 exit node and send all other destinations
