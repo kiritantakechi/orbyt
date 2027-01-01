@@ -20,15 +20,15 @@ Upstream-Status: Inappropriate [Orbyt's SMB policy and share announcer]
  3 files changed, 12 insertions(+), 7 deletions(-)
 
 diff --git a/net/ksmbd-tools/Makefile b/net/ksmbd-tools/Makefile
-index 63c4b0f..432d297 100644
+index 4adae00..3b56a95 100644
 --- a/net/ksmbd-tools/Makefile
 +++ b/net/ksmbd-tools/Makefile
 @@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
  
  PKG_NAME:=ksmbd-tools
  PKG_VERSION:=3.5.7
--PKG_RELEASE:=5
-+PKG_RELEASE:=6
+-PKG_RELEASE:=6
++PKG_RELEASE:=7
  
  PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
  PKG_SOURCE_URL:=https://github.com/cifsd-team/ksmbd-tools/releases/download/$(PKG_VERSION)

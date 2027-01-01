@@ -1,0 +1,220 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Takechi Kiritan <kiritantakechi@gmail.com>
+Date: Fri, 1 Jan 2027 15:30:00 +0800
+Subject: [PATCH] ksmbd-tools: let the kernel say who holds the lock
+
+ksmbd.mountd writes its PID into /run/ksmbd.lock and never removes the
+file. Once another process has that PID, ksmbd.mountd takes it for a
+running manager and refuses to start, which procd gives up on after a
+few tries, and the file shares stay away. ksmbd.adduser sends that
+process SIGHUP, which ends most programs, and says that it has notified
+ksmbd.mountd.
+
+Have the manager hold a lock on the file, which the kernel releases
+when the process ends, and the tools ask the kernel who holds it.
+
+Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
+Upstream-Status: Pending
+---
+ net/ksmbd-tools/Makefile                      |   2 +-
+ ...et-the-kernel-say-who-holds-the-lock.patch | 178 ++++++++++++++++++
+ 2 files changed, 179 insertions(+), 1 deletion(-)
+ create mode 100644 net/ksmbd-tools/patches/050-tools-let-the-kernel-say-who-holds-the-lock.patch
+
+diff --git a/net/ksmbd-tools/Makefile b/net/ksmbd-tools/Makefile
+index 63c4b0f..4adae00 100644
+--- a/net/ksmbd-tools/Makefile
++++ b/net/ksmbd-tools/Makefile
+@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=ksmbd-tools
+ PKG_VERSION:=3.5.7
+-PKG_RELEASE:=5
++PKG_RELEASE:=6
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+ PKG_SOURCE_URL:=https://github.com/cifsd-team/ksmbd-tools/releases/download/$(PKG_VERSION)
+diff --git a/net/ksmbd-tools/patches/050-tools-let-the-kernel-say-who-holds-the-lock.patch b/net/ksmbd-tools/patches/050-tools-let-the-kernel-say-who-holds-the-lock.patch
+new file mode 100644
+index 0000000..ba8f05b
+--- /dev/null
++++ b/net/ksmbd-tools/patches/050-tools-let-the-kernel-say-who-holds-the-lock.patch
+@@ -0,0 +1,178 @@
++From: Takechi Kiritan <kiritantakechi@gmail.com>
++Date: Fri, 1 Jan 2027 15:30:00 +0800
++Subject: [PATCH] tools: let the kernel say who holds the lock
++
++ksmbd.mountd writes its PID into the lock file and never removes the
++file. Once ksmbd.mountd has ended, the PID in it can become another
++process's. ksmbd.mountd then takes that process for a manager and
++refuses to start for as long as it lives:
++
++  ERROR: Reserved lock entry `1234'
++
++ksmbd.adduser, ksmbd.addshare and ksmbd.control send it SIGHUP,
++SIGUSR1 or SIGTERM instead, which ends most programs, and report that
++they have notified or terminated mountd.
++
++Have the manager hold a write lock on the file instead, which the
++kernel releases when the process ends, however it ends. The tools ask
++the kernel who holds it. The file still has the manager's PID, for
++systemd's PIDFile= and for people.
++
++Signed-off-by: Takechi Kiritan <kiritantakechi@gmail.com>
++---
++--- a/tools/config_parser.c
+++++ b/tools/config_parser.c
++@@ -25,8 +25,7 @@
++ typedef int process_entry_fn(char *entry);
++ static process_entry_fn process_smbconf_entry,
++ 			process_pwddb_entry,
++-			process_subauth_entry,
++-			process_lock_entry;
+++			process_subauth_entry;
++ 
++ unsigned long long cp_memparse(char *v)
++ {
++@@ -246,9 +245,7 @@
++ 		delim = memchr(contents, '\n', len) ?: contents + len;
++ 		entry = g_strndup(contents, delim - contents);
++ 		ret = process_entry(entry);
++-		if (ret ||
++-		    process_entry == process_subauth_entry ||
++-		    process_entry == process_lock_entry)
+++		if (ret || process_entry == process_subauth_entry)
++ 			goto out_unref;
++ 	}
++ 
++@@ -900,86 +897,68 @@
++ 	return ret;
++ }
++ 
++-static int is_a_lock(char *entry)
+++/* Takes the lock as the manager, which holds it until it ends. */
+++static int take_lock(void)
++ {
++-	char *delim = strchr(entry, 0x00);
++-	int is_lock;
++-	pid_t pid;
++-
++-	is_lock = delim > entry;
++-	if (!is_lock) {
++-		pr_debug("Lock is missing\n");
++-		goto out;
++-	}
++-	pid = 0;
++-	for (; entry < delim; entry++) {
++-		is_lock = *entry >= '0' && *entry <= '9';
++-		if (!is_lock) {
++-			pr_debug("Lock contains `%c' [0x%.2X]\n",
++-				 *entry,
++-				 (unsigned char)*entry);
++-			goto out;
++-		}
++-		pid *= 10;
++-		pid += *entry - '0';
++-	}
++-	is_lock = pid > 1;
++-	if (!is_lock) {
++-		pr_debug("Lock has invalid PID\n");
++-		goto out;
++-	}
++-	is_lock = !kill(pid, 0);
++-	if (!is_lock)
++-		pr_debug("Lock has orphaned PID\n");
++-out:
++-	return is_lock;
++-}
+++	struct flock lock = {
+++		.l_type = F_WRLCK,
+++		.l_whence = SEEK_SET,
+++	};
+++	int fd, ret;
++ 
++-static void add_lock(const char *entry)
++-{
++-	global_conf.pid = 0;
++-	for (; *entry; entry++) {
++-		global_conf.pid *= 10;
++-		global_conf.pid += *entry - '0';
+++	fd = open(PATH_LOCK, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+++	if (fd < 0) {
+++		ret = -errno;
+++		pr_err("Can't open `%s': %m\n", PATH_LOCK);
+++		return ret;
++ 	}
++-}
++-
++-static int process_lock_entry(char *entry)
++-{
++-	if (is_a_lock(entry)) {
++-		if (!TOOL_IS_MOUNTD) {
++-			add_lock(entry);
++-			return 0;
++-		}
++ 
++-		pr_err("Reserved lock entry `%s'\n", entry);
++-		return -EAGAIN;
+++	if (fcntl(fd, F_SETLK, &lock) < 0 ||
+++	    ftruncate(fd, 0) < 0 ||
+++	    dprintf(fd, "%d\n", getpid()) < 0) {
+++		ret = -errno;
+++		pr_err("Can't take lock `%s': %m\n", PATH_LOCK);
+++		close(fd);
+++		return ret;
++ 	}
++ 
++-	pr_err("Invalid lock entry `%s'\n", entry);
++-	return -EINVAL;
+++	global_conf.pid = getpid();
+++	return 0;
++ }
++ 
++-int cp_parse_lock(void)
+++/* Finds the manager by the lock it holds. */
+++static int find_lock(void)
++ {
++-	int ret = __mmap_parse_file(PATH_LOCK, process_lock_entry);
+++	struct flock lock = {
+++		.l_type = F_WRLCK,
+++		.l_whence = SEEK_SET,
+++	};
+++	int fd, ret = 0;
++ 
++-	if (!TOOL_IS_MOUNTD)
+++	fd = open(PATH_LOCK, O_RDONLY | O_CLOEXEC);
+++	if (fd < 0) {
+++		ret = -errno;
+++		pr_debug("Can't open `%s': %m\n", PATH_LOCK);
++ 		return ret;
+++	}
++ 
++-	if (ret) {
++-		g_autofree char *contents =
++-			g_strdup_printf("%d\n", getpid());
++-
++-		if (ret == -ENOENT || ret == -EINVAL)
++-			ret = set_conf_contents(PATH_LOCK, contents);
+++	/* The PID stays 0 when no process holds the lock. */
+++	if (fcntl(fd, F_GETLK, &lock) < 0)
+++		ret = -errno;
+++	else if (!lock.l_pid)
+++		ret = -ESRCH;
+++	else
+++		global_conf.pid = lock.l_pid;
++ 
++-		*strchr(contents, '\n') = 0x00;
++-		add_lock(contents);
++-	}
+++	close(fd);
++ 	return ret;
++ }
++ 
+++int cp_parse_lock(void)
+++{
+++	return TOOL_IS_MOUNTD ? take_lock() : find_lock();
+++}
+++
++ void cp_parse_external_smbconf_group(char *name, char **options)
++ {
++ 	g_autofree char *group_name = g_strdup_printf("[%s]", name);

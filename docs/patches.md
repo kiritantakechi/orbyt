@@ -1087,9 +1087,21 @@ What the patch does: `ksmbd.init` drops the unused `dhcp` reload trigger, resolv
 
 Verification log: Unrelated UCI reloads leave `ksmbd` and active SMB transfers untouched, while share or global SMB changes, and a data disk that drops out for a moment, reset the kernel server cleanly (`tests/services/file_sharing/test_shares.py`).
 
+### ksmbd-tools: find the running manager by a lock the kernel holds
+
+Patch: `patches/packages/0019-ksmbd-tools-let-the-kernel-say-who-holds-the-lock.patch` (adds `net/ksmbd-tools/patches/050-tools-let-the-kernel-say-who-holds-the-lock.patch`), for ksmbd-tools, carried by openwrt/packages until upstreamed.
+
+Problem: `ksmbd.mountd` writes its PID into `/run/ksmbd.lock`, never removes the file, and both it and the tools take any live process of that PID for the running manager. Once the PID belongs to another process, `ksmbd.mountd` refuses to start (`Reserved lock entry`) until `procd` gives up on it, and `ksmbd.adduser` sends that process `SIGHUP`, which ends most programs, while reporting that it has notified `ksmbd.mountd`.
+
+Why it matters here: Every unmount of the data disk and every change of the shares ends `ksmbd.mountd` (`services/file-sharing`), and `config-push` runs `ksmbd.adduser` for each share user, whether file sharing runs or not.
+
+What the patch does: The manager holds a write lock on the file for as long as it runs, which the kernel releases however the process ends; the tools ask the kernel for the lock's holder (`F_GETLK`) and signal nobody when there is none. The file still contains the manager's PID.
+
+Verification log: `tests/services/file_sharing/test_shares.py` gives the lock file the PID of another process: `ksmbd.adduser` leaves that process alone, and the service starts beside it.
+
 ### miniupnpd: enable procd respawn on the daemon instance
 
-Patch: `patches/packages/0020-miniupnpd-respawn-the-daemon.patch`, for openwrt/packages.
+Patch: `patches/packages/0021-miniupnpd-respawn-the-daemon.patch`, for openwrt/packages.
 
 Problem: `miniupnpd.init` starts `miniupnpd` without `procd_set_param respawn`. If the daemon exits unexpectedly, its nftables rules remain active in `fw4` with no process expiring leases or answering UPnP/PCP/NAT-PMP clients.
 
@@ -1101,7 +1113,7 @@ Verification log: `tests/network/test_port_mapping.py` (`The daemon killed`) kil
 
 ### miniupnpd: restore nftables port mappings after firewall4 reloads
 
-Patch: `patches/packages/0021-miniupnpd-restore-the-mappings-after-an-fw4-reload.patch`, for openwrt/packages.
+Patch: `patches/packages/0022-miniupnpd-restore-the-mappings-after-an-fw4-reload.patch`, for openwrt/packages.
 
 Problem: In `fw4` builds, `miniupnpd` populates chains inside `table inet fw4`, which `fw4` recreates empty on every firewall reload (including every WAN PPPoE dial and service firewall update). `miniupnpd` receives no notification and continues reporting leases whose nftables rules no longer exist.
 
@@ -1113,7 +1125,7 @@ Verification log: `tests/network/test_port_mapping.py` (`After a firewall reload
 
 ### miniupnpd: reject IPv6 PCP MAP pinholes to internal ports below 1024
 
-Patch: `patches/packages/0022-miniupnpd-no-PCP-pinhole-to-a-port-below-1024.patch` (adds `net/miniupnpd/patches/100-pcpserver-no-pinhole-below-1024.patch`), for miniupnp/miniupnp, carried by openwrt/packages until upstreamed.
+Patch: `patches/packages/0023-miniupnpd-no-PCP-pinhole-to-a-port-below-1024.patch` (adds `net/miniupnpd/patches/100-pcpserver-no-pinhole-below-1024.patch`), for miniupnp/miniupnp, carried by openwrt/packages until upstreamed.
 
 Problem: `CreatePCPMap_FW()` in `pcpserver.c` opens IPv6 firewall pinholes without checking `int_port` (because `upnppermissions` rules apply only to IPv4), allowing unauthenticated LAN hosts to expose privileged ports `< 1024` (SSH, SMB, DNS) to the internet, even though `miniupnpd`'s own IGD2 `AddPinhole` rejects `< 1024` in `PinholeVerification()`.
 
@@ -1125,7 +1137,7 @@ Verification log: `tests/network/test_port_mapping.py` (`A low port by PCP`) ver
 
 ### miniupnpd: anchor port delimiter when removing leases from lease files
 
-Patch: `patches/packages/0023-miniupnpd-remove-only-the-lease-of-the-port-itself.patch` (adds `net/miniupnpd/patches/101-remove-only-the-lease-of-the-port-itself.patch`), for miniupnp/miniupnp, carried by openwrt/packages until upstreamed.
+Patch: `patches/packages/0024-miniupnpd-remove-only-the-lease-of-the-port-itself.patch` (adds `net/miniupnpd/patches/101-remove-only-the-lease-of-the-port-itself.patch`), for miniupnp/miniupnp, carried by openwrt/packages until upstreamed.
 
 Problem: `lease_file_remove()` matches lines starting with `"%s:%u"` without a trailing `:` delimiter, so deleting or renewing port `4000` also strips leases for ports `40000`..`40009`. `lease_file6_remove()` has the same unanchored `"%s;%s;%u"` prefix bug and additionally truncates its match buffer at 32 bytes—inside most IPv6 addresses—wiping unrelated pinholes across the subnet.
 
@@ -1137,7 +1149,7 @@ Verification log: Deleting or renewing port `4000` leaves leases on `40000`..`40
 
 ### netavark: place aardvark-dns in its own cgroup v2 directory on non-systemd hosts
 
-Patch: `patches/packages/0024-netavark-give-aardvark-dns-its-own-cgroup-without-sy.patch` (adds `net/netavark/patches/010-aardvark-run-aardvark-dns-in-a-cgroup-of-its-own-without-systemd.patch`), for containers/netavark, carried by openwrt/packages until upstreamed.
+Patch: `patches/packages/0025-netavark-give-aardvark-dns-its-own-cgroup-without-sy.patch` (adds `net/netavark/patches/010-aardvark-run-aardvark-dns-in-a-cgroup-of-its-own-without-systemd.patch`), for containers/netavark, carried by openwrt/packages until upstreamed.
 
 Problem: `netavark` spawns `aardvark-dns` to outlive the `netavark` invocation and serve container DNS across all active pods. On systemd hosts it isolates `aardvark-dns` via `systemd-run --scope`, but without systemd it leaves `aardvark-dns` inside the calling service's cgroup. When a one-shot `procd` service starting pods finishes, `procd` kills remaining processes in that service cgroup, terminating `aardvark-dns` while leaving its stale PID file behind and breaking subsequent pod teardowns.
 
@@ -1149,7 +1161,7 @@ Verification log: `tests/services/containers/test_pods.py` (`The Pods' service e
 
 ### nlbwmon: enable procd respawn on the accounting daemon
 
-Patch: `patches/packages/0025-nlbwmon-respawn-the-daemon.patch`, for openwrt/packages.
+Patch: `patches/packages/0026-nlbwmon-respawn-the-daemon.patch`, for openwrt/packages.
 
 Problem: `nlbwmon.init` omits `procd_set_param respawn`, leaving traffic accounting permanently inactive after an unexpected daemon exit until manual restart or reboot.
 
@@ -1161,7 +1173,7 @@ Verification log: `tests/services/traffic_accounting/test_counts.py` (`The daemo
 
 ### nlbwmon: define STOP=40 so shutdown flushes the database before read-only remount
 
-Patch: `patches/packages/0026-nlbwmon-stop-the-daemon-while-its-database-can-be-wr.patch`, for openwrt/packages.
+Patch: `patches/packages/0027-nlbwmon-stop-the-daemon-while-its-database-can-be-wr.patch`, for openwrt/packages.
 
 Problem: `nlbwmon` commits its in-memory counters to disk every `commit_interval` (24 h by default) and on clean shutdown. Because `nlbwmon.init` defines `START=60` with no `STOP`, `rcS` never stops `nlbwmon` before `K90 umount` remounts filesystems read-only; when PID 1 later sends `SIGTERM`, `nlbwmon`'s final database write fails on the read-only filesystem.
 
@@ -1173,7 +1185,7 @@ Verification log: `tests/services/traffic_accounting/test_counts.py` (`After a r
 
 ### socat: initialize TUN ifreq address strictly as struct sockaddr_in
 
-Patch: `patches/packages/0027-socat-keep-the-TUN-address-within-the-interface-requ.patch` (adds `net/socat/patches/100-tun-initialize-the-interface-address-as-an-IPv4-address.patch`), for socat, carried by openwrt/packages until upstreamed.
+Patch: `patches/packages/0028-socat-keep-the-TUN-address-within-the-interface-requ.patch` (adds `net/socat/patches/100-tun-initialize-the-interface-address-as-an-IPv4-address.patch`), for socat, carried by openwrt/packages until upstreamed.
 
 Problem: `xioopen_tun()` in `xio-tun.c` casts `&ifr.ifr_addr` (16 bytes, with only 24 bytes remaining in `struct ifreq` on 64-bit systems) to `union sockaddr_union *` and calls `socket_init(pf, ...)`. With `pf=ip6` (28 bytes), `pf=unix` or an unknown family, `socket_init` writes past the end of `ifr` on the stack (`-Warray-bounds`), even though the immediately following `SIOCSIFADDR` / `SIOCSIFNETMASK` ioctls always populate an IPv4 `struct sockaddr_in`.
 
@@ -1185,7 +1197,7 @@ Verification log: `socat` compiles at `-O3` with zero `-Warray-bounds` diagnosti
 
 ### tailscale: bound tailscaled to CAP_NET_ADMIN, CAP_NET_BIND_SERVICE and CAP_NET_RAW
 
-Patch: `patches/packages/0028-tailscale-run-tailscaled-with-a-VPN-s-capabilities-a.patch`, for openwrt/packages.
+Patch: `patches/packages/0029-tailscale-run-tailscaled-with-a-VPN-s-capabilities-a.patch`, for openwrt/packages.
 
 Problem: `tailscaled` runs as `root` with the full Linux capability bounding set, even though VPN operation requires only network administration (TUN/routes/rules/nftables), raw sockets and low-port binding (`kmod-tun` is already loaded as a package dependency).
 
@@ -1197,7 +1209,7 @@ Verification log: `tests/services/vpn/test_tunnels.py` verifies `tailscaled` est
 
 ### tailscale: package the DERP relay server in tailscale-derper
 
-Patch: `patches/packages/0029-tailscale-package-derper-in-tailscale-derper.patch`, for openwrt/packages.
+Patch: `patches/packages/0030-tailscale-package-derper-in-tailscale-derper.patch`, for openwrt/packages.
 
 Problem: OpenWrt's `net/tailscale` package compiles only `tailscale.com/cmd/tailscaled` from the Tailscale source archive and provides no binary package for `tailscale.com/cmd/derper`, so a router cannot host a DERP and STUN server of the same version as its `tailscaled`.
 
@@ -1209,7 +1221,7 @@ Verification log: `tailscale` and `tailscale-derper` compile as PIE binaries fro
 
 ### bash: fix six undefined-behavior defects in bash 5.3
 
-Patch: `patches/packages/0030-bash-fix-the-undefined-behavior-of-six-places.patch` (adds `100` through `105` under `utils/bash/patches/`), for GNU bash, carried by openwrt/packages until upstreamed.
+Patch: `patches/packages/0031-bash-fix-the-undefined-behavior-of-six-places.patch` (adds `100` through `105` under `utils/bash/patches/`), for GNU bash, carried by openwrt/packages until upstreamed.
 
 Problem: Auditing `bash` 5.3 at `-O3` (`docs/undefined-behavior.md`) uncovered six undefined-behavior bugs:
 - `100`: `make_command` zeroes `temp->value.Simple->flags` through a 24-byte `SIMPLE_COM *` even when `pointer` points to a 16-byte `GROUP_COM` or `SUBSHELL_COM` (`-Warray-bounds`).
@@ -1227,7 +1239,7 @@ Verification log: `bash` 5.3 compiles at `-O3` with zero UB-indicative warnings 
 
 ### catatonit: link as a static PIE when supported by the toolchain
 
-Patch: `patches/packages/0031-catatonit-link-as-a-static-PIE.patch` (adds `utils/catatonit/patches/100-build-link-as-a-static-PIE-where-the-compiler-can.patch`), for openSUSE/catatonit, carried by openwrt/packages until upstreamed.
+Patch: `patches/packages/0032-catatonit-link-as-a-static-PIE.patch` (adds `utils/catatonit/patches/100-build-link-as-a-static-PIE-where-the-compiler-can.patch`), for openSUSE/catatonit, carried by openwrt/packages until upstreamed.
 
 Problem: `catatonit` hardcodes `-all-static` in `Makefile.am`, producing a non-relocatable `ET_EXEC` binary at a fixed load address without ASLR, even on toolchains with `rcrt1.o` that support `-static-pie`.
 
@@ -1239,7 +1251,7 @@ Verification log: `catatonit` links as a static `ET_DYN` PIE with zero dynamic l
 
 ### crun: update to 1.31
 
-Patch: `patches/packages/0032-crun-update-to-1.31.patch`, for openwrt/packages.
+Patch: `patches/packages/0033-crun-update-to-1.31.patch`, for openwrt/packages.
 
 Problem: The feed packages `crun` 1.28, which is vulnerable to `CVE-2026-115520` (CRIU external mount key host-path restore) and `CVE-2026-115521` (rootfs left writable via redirected read-only remount).
 
@@ -1251,7 +1263,7 @@ Verification log: `crun` 1.31 builds cleanly and passes all container and pod li
 
 ### crun: check json_gen_get_buf status in libcrun_container_update_from_values
 
-Patch: `patches/packages/0033-crun-check-the-generated-JSON-before-using-it.patch` (adds `utils/crun/patches/100-update-check-the-generated-JSON-before-using-it.patch`), for containers/crun, carried by openwrt/packages until upstreamed.
+Patch: `patches/packages/0034-crun-check-the-generated-JSON-before-using-it.patch` (adds `utils/crun/patches/100-update-check-the-generated-JSON-before-using-it.patch`), for containers/crun, carried by openwrt/packages until upstreamed.
 
 Problem: `libcrun_container_update_from_values()` in `src/libcrun/container.c` ignores the return code of `json_gen_get_buf(gen, &buf, &buf_len)`. If allocation fails, `buf` and `buf_len` remain uninitialized and are passed directly to `libcrun_container_update()` (`-Wmaybe-uninitialized` at `-O3`).
 
@@ -1263,7 +1275,7 @@ Verification log: `crun` compiles at `-O3` without any `-Wmaybe-uninitialized` w
 
 ### podman: update to 6.2.1
 
-Patch: `patches/packages/0034-podman-update-to-6.2.1.patch`, for openwrt/packages.
+Patch: `patches/packages/0035-podman-update-to-6.2.1.patch`, for openwrt/packages.
 
 Problem: The feed packages `podman` 6.1.2, which is affected by `CVE-2026-121885` (malicious image labels triggering unit restarts in auto-update), `CVE-2026-111361` (digest/signature verification bypass) and `CVE-2026-123876` (default seccomp socket rule bypass).
 
@@ -1275,7 +1287,7 @@ Verification log: `podman` 6.2.1 builds cleanly with Go 1.27 and passes the `ser
 
 ### podman: pass -buildmode=pie through BUILDFLAGS when GO_PKG_ENABLE_PIE is set
 
-Patch: `patches/packages/0035-podman-build-as-a-PIE-where-Go-packages-are.patch`, for openwrt/packages.
+Patch: `patches/packages/0036-podman-build-as-a-PIE-where-Go-packages-are.patch`, for openwrt/packages.
 
 Problem: `podman` invokes `go build` through its own upstream `Makefile` rather than `GoPackage/Build/Compile`, omitting `-buildmode=pie` when `CONFIG_PKG_ASLR_PIE_ALL` is enabled. When `CONFIG_CCACHE` is also active, Go's linker probe runs only the first word of `CC` (`ccache`), fails to detect `-no-pie` support, and lets GCC's hardened PIE specs link non-PIC Go objects with text relocations that crash immediately with `SIGSEGV` under musl's dynamic loader.
 
@@ -1287,7 +1299,7 @@ Verification log: `podman`, `quadlet` and `rootlessport` build as clean relocata
 
 ### podman: libpod: short-circuit ValidateDBConfig when recorded and configured paths are identical
 
-Patch: `patches/packages/0036-podman-match-equal-database-paths-without-resolving-.patch` (adds `utils/podman/patches/020-libpod-match-equal-database-paths-without-resolving-them.patch`), for containers/podman, carried by openwrt/packages until upstreamed.
+Patch: `patches/packages/0037-podman-match-equal-database-paths-without-resolving-.patch` (adds `utils/podman/patches/020-libpod-match-equal-database-paths-without-resolving-them.patch`), for containers/podman, carried by openwrt/packages until upstreamed.
 
 Problem: `ValidateDBConfig` in `libpod/sqlite_state.go` resolves symlinks on `dbVal` and `ourVal` in two separate filesystem calls, even when both strings are identical (`/var/run/containers/storage` where `/var/run` -> `/tmp/run`). Because `EvalSymlinks` resolves a path only once it exists on disk, a concurrent `podman` command creating `/tmp/run/containers/storage` between the two calls makes the same path string resolve differently and fail with `database configuration mismatch`.
 
@@ -1299,7 +1311,7 @@ Verification log: `tests/services/containers/test_pods.py` (`podman-at-once.sh`)
 
 ### podman: storage/overlay: serialize home private-mount setup against lazy feature probes
 
-Patch: `patches/packages/0037-podman-lock-overlay-s-home-mount-for-lazy-feature-pr.patch` (adds `utils/podman/patches/021-overlay-lock-home-s-mount-for-the-lazy-feature-probes.patch`), for containers/storage (`go.podman.io/storage`), carried by openwrt/packages until upstreamed.
+Patch: `patches/packages/0038-podman-lock-overlay-s-home-mount-for-lazy-feature-pr.patch` (adds `utils/podman/patches/021-overlay-lock-home-s-mount-for-the-lazy-feature-probes.patch`), for containers/storage (`go.podman.io/storage`), carried by openwrt/packages until upstreamed.
 
 Problem: The overlay storage driver holds the store's graph lock during `Init` (which bind-mounts `home` onto itself via `mount.MakePrivate`) and `Cleanup`, but does not hold it during lazy kernel feature probes (`getSupportsVolatile`, `getSupportsDataOnly`, `supportsIDmappedMounts`) triggered by `Status` or layer creation. When a concurrent `podman` process runs `Init`'s `mount.MakePrivate(home)` while a lazy probe has a temporary mount under `home`, the bind mount shadows the probe's mount path so its `Unmount` fails with `EINVAL`, leaking busy mounts that block unmounting `/mnt/data`.
 
