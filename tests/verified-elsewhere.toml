@@ -459,6 +459,18 @@ requirement = "A fetch ends within a minute"
 scenario = "A redirect that names a page of its own"
 by = "crates/orbyt-proxy/src/http/url.rs redirects_join: a path with an address in its query, and a query alone"
 
+[[scenario]]
+capability = "network/proxy-engine"
+requirement = "Links that add nothing to the configuration"
+scenario = "A quote within a link"
+by = "crates/orbyt-proxy/src: honk/node.rs links_are_taken_as_honk_reads_them and server_in_base64_breaks_no_quotes, a transport with a quote and a line break in it, and a server in base64 with a quote, a line break or a backslash; link.rs addresses_and_links_a_backend_cannot_quote_are_refused, a link that holds one in the clear"
+
+[[scenario]]
+capability = "network/proxy-engine"
+requirement = "Interim responses passed over"
+scenario = "Early hints ahead of the list"
+by = "crates/orbyt-proxy/src/http/response.rs interim_responses_are_passed_over and failures_are_errors: a 103 and a 100 before a 200, a 103 with nothing after it, and a 101"
+
 # ops/config-push and services/containers: the push's two halves and the Pods'
 # program run whole against a stand-in of the router
 # (tests/orbyt_tests/model/fake_router.py), in `just unit-test` and CI's check job.

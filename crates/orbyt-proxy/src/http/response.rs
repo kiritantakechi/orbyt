@@ -48,6 +48,14 @@ enum Framing {
     Close,
 }
 
+impl Head {
+    /// Whether another response follows this one. None follows a 101, which
+    /// hands the connection to a protocol that the request never asked for.
+    const fn is_interim(&self) -> bool {
+        matches!(self.status, 100 | 102..200)
+    }
+}
+
 /// Sends `request` over `stream` and reads the full HTTP/1.1 response.
 pub(super) fn exchange<S: Read + Write>(
     stream: &mut S,
@@ -71,16 +79,17 @@ pub(super) fn exchange<S: Read + Write>(
     }
 }
 
-/// Reads from `stream` into `buffer` until a complete HTTP header block arrives.
+/// Reads from `stream` into `buffer` until it begins with the header block of
+/// the final response, dropping the interim responses a server may send before
+/// it (RFC 9110 §15.2).
 fn read_head<S: Read>(stream: &mut S, buffer: &mut Vec<u8>) -> Result<Head, AnswerError> {
     loop {
-        if let Some(head) = parse_head(buffer)? {
-            return Ok(head);
+        match parse_head(buffer)? {
+            Some(head) if head.is_interim() => drop(buffer.drain(..head.length)),
+            Some(head) => return Ok(head),
+            None if buffer.len() >= HEADER => return Err(AnswerError::Malformed),
+            None => read_on(stream, buffer)?,
         }
-        if buffer.len() >= HEADER {
-            return Err(AnswerError::Malformed);
-        }
-        read_on(stream, buffer)?;
     }
 }
 
@@ -327,7 +336,25 @@ mod tests {
     }
 
     #[test]
+    fn interim_responses_are_passed_over() {
+        assert_eq!(
+            body(
+                "HTTP/1.1 103 Early Hints\r\nLink: </a>\r\n\r\nHTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi"
+            ),
+            b"hi"
+        );
+        assert!(matches!(
+            answer("HTTP/1.1 103 Early Hints\r\n\r\n"),
+            Err(AnswerError::Malformed)
+        ));
+    }
+
+    #[test]
     fn failures_are_errors() {
+        assert!(matches!(
+            answer("HTTP/1.1 101 Switching Protocols\r\n\r\n"),
+            Err(AnswerError::Status(101))
+        ));
         assert!(matches!(
             answer("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n"),
             Err(AnswerError::Status(403))
