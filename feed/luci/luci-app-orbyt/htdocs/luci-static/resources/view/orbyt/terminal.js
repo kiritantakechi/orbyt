@@ -99,10 +99,7 @@ return view.extend({
 		this.terminal.loadAddon(this.fitter);
 		this.terminal.onData((text) => this.type(utf8(text)));
 		this.terminal.onBinary((data) => this.type(data));
-		this.terminal.onResize(({ rows, cols }) => {
-			if (this.id)
-				callResize(this.id, rows, cols).catch(() => {});
-		});
+		this.terminal.onResize(() => this.resize());
 
 		window.requestAnimationFrame(() => {
 			this.terminal.open(this.screen);
@@ -166,6 +163,9 @@ return view.extend({
 		const id = this.id;
 		let exited = false;
 
+		// The grid may have changed while no session could be told.
+		this.resize();
+
 		try {
 			const response = await window.fetch(`${L.env.ubuspath}subscribe/${OBJECT}.${id}`, {
 				headers: { 'Authorization': `Bearer ${rpc.getSessionID()}` },
@@ -206,6 +206,12 @@ return view.extend({
 		this.say('');
 		this.terminal.focus();
 		this.follow();
+	},
+
+	// resize(): tell the session the terminal grid's size.
+	resize() {
+		if (this.id)
+			callResize(this.id, this.terminal.rows, this.terminal.cols).catch(() => {});
 	},
 
 	// draw(output, end): write PTY bytes into xterm.js and advance the flow-control window.

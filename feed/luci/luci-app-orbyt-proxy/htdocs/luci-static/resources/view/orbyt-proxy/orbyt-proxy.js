@@ -175,7 +175,7 @@ function backend({ name, installed }, state) {
 		label: used ? page.label('good', _('In use')) : page.label('', installed ? _('Standby') : _('Not installed')),
 		tone: used ? 'good' : null,
 		contents: page.facts([
-			[ _('Nodes left out'), left ? (left.length ? leftOut(left) : _('None')) : null, true ],
+			[ _('Nodes left out'), left ? (left.length ? page.fold(_('%s cannot dial %d nodes').format(name, left.length), leftOut(left)) : _('None')) : null, true ],
 			[ _('Web UI'), used ? webUi(state) : null, true ]
 		]),
 		buttons: used ? [] : [ page.button('action', _('Switch to %s…').format(name), () => handleSwitch(state, name), state.busy || !installed) ]

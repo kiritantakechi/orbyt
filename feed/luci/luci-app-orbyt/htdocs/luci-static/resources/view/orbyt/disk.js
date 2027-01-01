@@ -20,6 +20,9 @@ const call = page.operations('luci.orbyt', {
 	snapshot: _('The snapshots could not be taken.')
 });
 
+// Share of the data disk that should stay available.
+const SPARE = 0.05;
+
 // snapshotTime(name): format a UTC snapshot directory name (YYYYMMDDTHHMMSSZ)
 // in the local locale, returning '-' when absent.
 function snapshotTime(name) {
@@ -50,8 +53,16 @@ function handleAdopt(target) {
 	return call.disk_adopt(target.device).then(() => page.done(_('The disk is being taken in.')));
 }
 
-// summary(state): render top-level mount or initialization status.
+// almostFull(state): return whether less than SPARE of the data disk is available.
+function almostFull(state) {
+	return state.available < state.size * SPARE;
+}
+
+// summary(state): render top-level mount, capacity or initialization status.
 function summary(state) {
+	if (state.mounted && almostFull(state))
+		return page.summary('warn', _('The data disk is almost full'), _('What the containers, the file shares and the persistent log write next may fail. What is deleted makes room once no snapshot holds it.'));
+
 	if (state.mounted)
 		return page.summary('good', _('The data disk is mounted'), _('%s, at /mnt/data').format(state.device));
 
@@ -88,7 +99,7 @@ return view.extend({
 		const shown = m.section(page.Panel, {
 			draw: (state) => [
 				summary(state),
-				state.mounted && state.size != null ? page.meter(state.size - state.free, state.size) : '',
+				state.mounted && state.size != null ? page.meter(state.size - state.free, state.size, almostFull(state) ? 'warn' : null) : '',
 				page.facts([
 					[ _('Available'), page.bytes(state.available) ],
 					[ _('Subvolumes'), state.mounted ? (state.subvolumes ?? []).join(', ') : null ],

@@ -28,6 +28,13 @@
 	margin: 0;
 }
 
+/* A settings form above its own actions. */
+.page-settings {
+	display: flex;
+	flex-direction: column;
+	gap: 20px;
+}
+
 /* Header row with title/description on the start edge and action buttons at the end. */
 .page-head {
 	display: flex;
@@ -121,6 +128,10 @@
 	border-top: 1px solid var(--border-color-low);
 }
 
+.cbi-progressbar[data-tone] > div {
+	background: var(--page-tone);
+}
+
 /* Resource cards with actions pinned to the bottom edge. */
 .page-cards {
 	--page-fact: 120px;
@@ -203,12 +214,16 @@
 	}
 }
 
-/* Collapsible blocks: syslog output, and text to paste elsewhere. */
-:is(.page-log, .page-snippet) > summary {
+/* Collapsible blocks: long contents, syslog output, and text to paste elsewhere. */
+:is(.page-fold, .page-log, .page-snippet) > summary {
 	width: fit-content;
 	color: var(--text-color-medium);
 	font-size: 13px;
 	cursor: pointer;
+}
+
+.page-fold > :not(summary) {
+	margin-top: 8px;
 }
 
 .page-log > pre {

@@ -24,7 +24,7 @@ function peerRelay({ running, state, settings, relaying }) {
 			E('p', {}, [ text ]),
 			port ? page.facts([
 				[ _('UDP port'), port == '0' ? _('Random, closed on the WAN') : port ],
-				[ _('Static endpoints'), settings.relay_endpoints.length ? page.list(settings.relay_endpoints) : null ]
+				[ _('Static endpoints'), settings.relay_endpoints.length ? page.list(settings.relay_endpoints) : null, true ]
 			]) : ''
 		]
 	};
