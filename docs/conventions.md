@@ -171,7 +171,7 @@ Each file covers one cohesive subject identified by its filename and opening com
 | `nix/` | One toolset or package derivation per file, composed into devShells and packages by `flake.nix` |
 | `scripts/` | Sequential step functions per script; shared logic in `scripts/lib/`; companion on-device payloads in `scripts/<script>.d/` (`config-push.d/`) |
 | `tests/<domain>` | Either `test_<capability>.py` or `<capability>/test_<topic>.py` with shared capability fixtures in `<capability>/conftest.py`; assigned to CI suites in `tests/suites.toml` |
-| `feed/luci` | One view per page, one `ucode` backend module per page in multi-page apps, and modular widget stylesheets under `styles/` |
+| `feed/luci` | One view per page, one `ucode` backend module per page in multi-page apps, one per subject on both sides of a page with several (`node` and the relays in `luci-app-tailscale`), and modular widget stylesheets under `styles/` |
 
 ## Order and naming in a module
 
@@ -201,7 +201,7 @@ Orbyt's custom web pages follow upstream LuCI package conventions (`firmware/web
 - **One package per driven subsystem (`feed/luci/luci-app-<software>`)**: `luci-app-orbyt` groups Orbyt's native management utilities (boot slots, release updates, data disk, containers, web terminal); `luci-app-orbyt-proxy` drives the unified proxy engine across both backends; `luci-app-einat` and `luci-app-tailscale` drive their respective services.
 - **Consistent internal naming**: `menu.d/luci-app-<software>.json`, `acl.d/luci-app-<software>.json`, `rpcd` plugin `luci.<software>`, views under `view/<software>/`, translations in `po/templates/<software>.pot` and `po/zh_Hans/<software>.po`. Single-page apps register at `admin/<section>/<software>` with view `<software>/<software>`.
 - **Title-cased menu labels**: menu titles begin with a capital letter across both Orbyt and upstream feed apps (such as `Tailscale`, `QoS`, `Proxy`).
-- **Strict app isolation via `luci-lib-page`**: LuCI apps never import another app's JS module, `rpcd` object, or ACL grant. Shared UI primitives (`page.js`), layout rules (`page.css`), and `rpcd` process helpers (`luci.page` in `page.uc`) live in `luci-lib-page`.
+- **Strict app isolation via `luci-lib-page`**: LuCI apps never import another app's JS module, `rpcd` object, or ACL grant. Shared UI primitives (`page.js`), layout rules (`page.css`), and `rpcd` process helpers (`luci.page` in `page.uc`) live in `luci-lib-page`. What a page's backend shares with the service it drives lives in that service's package, under `ucode/<software>/` (`tailscale.derp` in `orbyt-tailscale`).
 - **Uniform page hierarchy**: each view renders a top-level status `summary` sentence with global actions, followed by managed entities (`cards` or `table`) with per-entity actions, followed by configuration `settings`, with tool output folded inside a collapsible `log`.
 - **Theme-agnostic layout**: views declare `"css": "page.css"` in their menu entry (except `terminal`, which loads `xterm.js`'s cell stylesheet) and emit zero inline styles aside from progress-bar widths. `page.css` specifies layout only and consumes color custom properties defined by both stock Bootstrap and Corona.
 - **Structured inline items**: paired status tokens use `page.line()` and key-value lists use `ui.itemlist()`, preventing awkward mid-pair line wraps.
