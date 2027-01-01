@@ -44,7 +44,7 @@ Build profiles are defined in `config/profiles`: `dev` for local iteration, `ci`
 | `boards/` | Per-board JSON hardware and emulator descriptions validated against a strict schema |
 | `config/` | Profile seed compositions, kernel config overlay, `ccache` config, and packet-mark registry (`marks.tsv`) |
 | `crates/` | Rust workspace for Orbyt's device daemons (`orbyt-daemon`, `orbyt-discovery`, `orbyt-proxy`, `orbyt-terminal`) |
-| `feed/` | Orbyt OpenWrt package feed: A/B slot tools, data disk, release sync, metrics, proxy engine/backends, `einat`, and LuCI apps/theme |
+| `feed/` | Orbyt OpenWrt package feed: A/B slot tools, data disk, release sync, metrics, proxy engine/backends, `einat`, Tailscale relays, and LuCI apps/theme |
 | `files/` | Base filesystem overlays for upstream packages: first-boot `uci-defaults`, sysupgrade hooks, `qosify`, and `sysctl.d` |
 | `patches/` | Contiguous subsystem-ordered patch series for `openwrt`, `packages`, `luci`, `qemu`, and `pebble` ([docs/patches.md](docs/patches.md)) |
 | `upstream.lock` | Pinned upstream repository URLs, commit SHAs, and commit timestamps ([docs/upstream-lock.md](docs/upstream-lock.md)) |

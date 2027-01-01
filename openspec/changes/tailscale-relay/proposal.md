@@ -2,15 +2,15 @@
 
 ## Why
 
-Tailnet peers behind symmetric NATs, CGNATs, or UDP-filtering networks fall back to shared public DERP servers with higher latency and throughput caps whenever direct WireGuard hole-punching fails, even when the Orbyt router itself holds a public IPv4/IPv6 WAN endpoint or full-cone NAT. Hosting Tailscale's native UDP Peer Relay and a dedicated `derper` DERP/STUN relay directly on the router gives tailnet and Headscale peers low-latency, end-to-end encrypted relay paths without external VPS infrastructure, while preserving Orbyt's least-privilege daemon isolation, zero-touch Dual-Mode TLS, lock-free firewall updates, and unified LuCI management.
+Tailnet peers behind symmetric NAT, carrier-grade NAT, or UDP-filtering networks fall back to Tailscale's shared DERP servers whenever hole punching fails, with their latency and throughput caps, even when the router itself has a public address. A tailnet run by Headscale has no relay of its own at all unless its administrator hosts one. The router can be that relay: `tailscaled` already contains a UDP Peer Relay, and `derper` is Tailscale's DERP and STUN server.
 
 ## What Changes
 
-- **Package `tailscale-derper` and `orbyt-derper`**: build `derper` alongside `tailscaled` from OpenWrt's single `tailscale` source package (`Package/tailscale-derper`, unprivileged `derper:derper` account), paired with `orbyt-derper` for Dual-Mode certificate staging, least-privilege `ujail` sandboxing (`CAP_NET_BIND_SERVICE` alone, `no_new_privs`, `--verify-clients` enabled by default), and transparent-proxy lifeline bypass in `sing-box` and `honk`.
-- **Dual-Mode manual TLS (`-certmode=manual`)**: automatically stage matching `/etc/ssl/acme/` exact or `*.<parent>` wildcard certificates and reload `derper` on `acme.issue` and `acme.renew`; otherwise generate and persist a 397-day ECDSA P-384 self-signed certificate (defaulting to `<system-hostname>.derp.internal` when no hostname is configured so `sha256-raw:` fingerprint pinning stays constant across dynamic WAN IP changes).
-- **Tailscale UDP Peer Relay**: manage `--relay-server-port` and `--relay-server-static-endpoints` via `tailscale set`, preserve them across LuCI web logins (`tailscale up --reset` drops `RelayServerPort`), and display active peer-relay paths in LuCI's peer table.
-- **Lock-free dynamic WAN firewall sets and port-collision checks**: declare `@tailscale_relay_tcp` and `@tailscale_relay_udp` in `table inet fw4` and reconcile active DERP TCP, STUN UDP, and Peer Relay UDP ports atomically via `/usr/libexec/orbyt-tailscale-firewall` without reloading `fw4`, validating configured ports against router listeners and `einat.config.ports`.
-- **Modular LuCI Tailscale application and snippet primitives**: split `luci-app-tailscale` into modular node, DERP, and tabbed settings ucode/JS components, and extend `luci-lib-page` with accessible `page.copy` and `page.snippets` primitives rendering copyable Tailscale ACL `derpMap` JSON and Headscale `regions` YAML snippets populated with live WAN IPv4/IPv6 addresses and `CertName`.
+- **`tailscale-derper` and `orbyt-tailscale`**: `derper` is built with `tailscaled` from OpenWrt's `tailscale` source package. `orbyt-tailscale` holds the router's part in both relays: configuration, services, certificates, and WAN ports.
+- **DERP and STUN server, disabled by default**: it runs as its own unprivileged user, admits only the peers of the router's node, and bypasses the transparent proxy. It serves an ACME certificate for its hostname when the router has one, and otherwise a self-signed one that never expires, which clients pin by its fingerprint.
+- **Peer Relay, disabled by default**: its port and static endpoints are settings of the node, on the page and through `tailscale set` alike, and survive a login from the page.
+- **WAN ports that follow the services**: `fw4` admits what `derper` serves and the port on which `tailscaled` relays, as rules that both services attach in `procd`. A port that something else holds is refused with the holder's name.
+- **Tailscale's page**: the two relays side by side below the node, with the DERP map entry (Tailscale JSON, Headscale YAML) and the policy grant for Peer Relay to copy, and one form for all settings. Its backend talks to `tailscaled` through the local API alone. `luci-lib-page` gains the text to copy, and the theme keeps the answer to an operation in sight on a long page.
 
 ## Capabilities
 
@@ -20,13 +20,15 @@ None.
 
 ### Modified Capabilities
 
-- `services/vpn`: add Tailscale UDP Peer Relay, native DERP/STUN relay with Dual-Mode TLS and dynamic `fw4` WAN set reconciliation, `derper` least-privilege sandboxing, and LuCI controls with copyable Tailscale and Headscale relay snippets.
+- `services/vpn`: Peer Relay, the DERP server and its privileges, the relays' ports, and both on Tailscale's page; logins and settings from the page keep what they do not name.
+- `network/transparent-proxy`: `derper` is one of the lifelines that go direct.
 
 ## Impact
 
-- Patches: `patches/packages/0029-tailscale-package-derper.patch` (renumbering existing `patches/packages/0029..0036` to `0030..0037`).
-- Firmware and packages: `feed/net/orbyt-derper/` (including `/etc/uci-defaults/84-orbyt-derper` and `/usr/share/orbyt-derper/firewall.include`), `feed/net/sing-box/` (`Makefile`, `files/firmware.uc`), `feed/net/honk/` (`Makefile`, `files/init`), `config/services.seed`, `scripts/image-audit.sh`, `scripts/config-init.d/uci/derper.uci.tmpl`.
-- Web interface: `feed/luci/luci-lib-page/`, `feed/luci/luci-app-tailscale/`.
-- Documentation: `docs/patches.md`, `docs/optimization.md`, `docs/services.md`, `docs/ops.md`.
-- Tests: `tests/unit/test_tailscale_relay.py`, `tests/services/vpn/`, `tests/suites.toml`, `tests/firmware/test_web_pages.py`.
-- CI: changes outside documentation and specs trigger both `check.yml` and the full `build.yml` pipeline across `r4s` and `r6s`.
+- Patches: `patches/packages/0029-tailscale-package-derper-in-tailscale-derper.patch`; the series after it moves up by one, to `0030` through `0037`.
+- Packages: `feed/utils/orbyt-tailscale/` is new; `feed/net/sing-box/` and `feed/net/honk/` send `derper` direct; `config/services.seed` and `scripts/image-audit.sh` list both packages.
+- Web interface: `feed/luci/luci-app-tailscale/`, `feed/luci/luci-lib-page/`, `feed/luci/luci-theme-corona/`.
+- Operator configuration: `scripts/config-init.d/uci/derper.uci.tmpl`.
+- Documentation: `README.md`, `docs/services.md`, `docs/ops.md`, `docs/conventions.md`, `docs/patches.md`, `docs/optimization.md`.
+- Tests: `tests/services/vpn/`, `tests/unit/tailscale/`, and in the harness a stand-in for the router's Tailscale, a STUN probe, and a browser for every suite.
+- CI: `check.yml` and the full `build.yml` on both boards, as for any change outside documentation and specs.

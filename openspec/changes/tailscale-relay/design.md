@@ -2,65 +2,96 @@
 
 ## Context
 
-See `proposal.md` for motivation and scope. OpenWrt's `net/tailscale` package compiles only `cmd/tailscaled` (with embedded `tailscale` CLI) from the `tailscale.com` Go module, omitting `cmd/derper`. Meanwhile, Tailscale 1.106.5 supports native high-throughput UDP Peer Relay (`--relay-server-port`, `--relay-server-static-endpoints`) via `tailscale set`, and supports self-hosted DERP relays pinned by raw SHA-256 certificate digest (`CertName: "sha256-raw:<hex>"`) in both Tailscale ACL `derpMap` JSON and Headscale `regions` YAML without requiring a public domain name or inbound port 80.
+See `proposal.md` for motivation and scope. OpenWrt's `net/tailscale` package builds `cmd/tailscaled` with the `tailscale` command in it, and no `cmd/derper`. Tailscale 1.106.5 brings the rest: `tailscaled` serves a UDP Peer Relay once `RelayServerPort` is set among its preferences, and clients accept a DERP server whose certificate they pin by its SHA-256 digest (`CertName: "sha256-raw:<hex>"`), from Tailscale's policy file and from Headscale's DERP map alike. Such a server needs neither a public name nor TCP port 80.
+
+Four properties of these programs shape the decisions:
+
+- `tailscale up` has no flags for Peer Relay, and `tailscale up --reset` clears it at once, before the login that follows is finished.
+- `tailscaled` neither writes a file nor runs a hook when its Peer Relay starts or stops to listen, and its notifications do not say so either.
+- A pinned certificate is still refused after its end, and a renewed one has another fingerprint, so every tailnet that pins it would have to be told again.
+- Peers use a Peer Relay only when the tailnet's policy grants them `tailscale.com/cap/relay` on it. Without the grant, a relay that is set up and reachable stays unused, and nothing says so.
 
 ## Goals / Non-Goals
 
 **Goals:**
-- Ship both Tailscale UDP Peer Relay and native `derper` DERP/STUN relaying disabled by default, with zero open WAN ports until explicitly enabled.
-- Reuse existing `/etc/ssl/acme/` exact or wildcard certificates automatically when present, and fall back seamlessly to a persisted ECDSA P-384 self-signed certificate whose `sha256-raw:` fingerprint survives WAN IP changes and firmware upgrades.
-- Isolate `derper` as an unprivileged user holding `CAP_NET_BIND_SERVICE` alone, authenticating relay clients against local `tailscaled` by default, and bypassing the transparent proxy directly.
-- Open and close WAN relay ports atomically via named `fw4` `nftables` sets without reloading `fw4`, rejecting collisions with router services and `einat`.
-- Manage node, Peer Relay, and DERP settings from a unified **VPN → Tailscale** LuCI page with ready-to-copy Tailscale JSON and Headscale YAML snippets.
+- Both relays ship disabled, with no port open on WAN until one is enabled, and exactly the serving ones open afterwards, across reboots, logins, and changes by any tool.
+- A DERP server that works without a domain, and with the certificate that the router already has when there is one.
+- `derper` with no more rights than binding its ports takes.
+- Everything that the tailnet's control server needs to know, ready to copy.
 
 **Non-Goals:**
-- Running `derper`'s built-in Let's Encrypt HTTP-01/TLS-ALPN-01 ACME client or opening TCP port `80` on WAN (`acme.sh` DNS-01 already manages public certificates on Orbyt).
-- Meshing multiple DERP nodes (`--mesh-psk-file`) on a single home router.
+- `derper`'s own ACME client, which needs port 80 or 443 on WAN: `acme.sh` already obtains the router's certificates over DNS-01.
+- Meshing several DERP servers in one region, which a home router has no second server for.
+- Editing the tailnet's policy or DERP map: both are the control server's, where the router's node has no rights.
 
 ## Decisions
 
-### D1. Package `derper` alongside `tailscaled` and house Orbyt lifecycle in `orbyt-derper`
+### D1. `derper` from the `tailscale` source package, the router's part in `orbyt-tailscale`
 
-`patches/packages/0029-tailscale-package-derper.patch` (`Upstream-Status: Pending`, renumbering `0029..0036` to `0030..0037`) extends `net/tailscale/Makefile` to set `GO_PKG:=tailscale.com` and `GO_PKG_BUILD_PKG:=tailscale.com/cmd/tailscaled tailscale.com/cmd/derper`, defining binary package `Package/tailscale-derper` (`DEPENDS:=$(GO_ARCH_DEPENDS) +ca-bundle`, `PROVIDES:=derper`, `USERID:=derper:derper`) installing `/usr/sbin/derper`. Building both binaries from the single `tailscale` source package eliminates duplicate source downloads and keeps `derper`'s local-API client verifier lockstep with `tailscaled`.
+`patches/packages/0029-tailscale-package-derper-in-tailscale-derper.patch` has `net/tailscale` build `tailscale.com/cmd/derper` next to `tailscaled` and package it as `tailscale-derper`, with the `derper` user and group. One source package means one download and one version for both, which matters because `derper` verifies clients through `tailscaled`'s local API. The patch stays fit for upstream: what is Orbyt's own lies in `feed/utils/orbyt-tailscale`, among Orbyt's other packages of scripts:
 
-All Orbyt-specific policy—`/etc/config/derper`, `/etc/init.d/derper`, `/etc/capabilities/derper.json`, Dual-Mode TLS preparation, `fw4` `nftables` set fragments, dynamic firewall reconciliation, sysupgrade retention, and shared ucode module `tailscale.relay`—lives cleanly in `feed/net/orbyt-derper` without `Inappropriate` patches on `openwrt/packages`.
+- `/etc/config/derper`, the service `derper`, and `orbyt-derper-prepare`, which checks the one and readies the other;
+- the service `orbyt-peer-relay` (D5);
+- the ucode modules `tailscale.derp`, `tailscale.localapi`, `tailscale.ports`, and `tailscale.flag`, which the page's backend shares, so that the page and the service cannot disagree on a setting.
 
-### D2. Dual-Mode manual TLS certificates with stable self-signed fingerprints
+### D2. An ACME certificate when there is one, a pinned one for good when there is not
 
-`derper` always runs with `-certmode=manual -certdir=/var/run/derper/certs -http-port=-1`. Before `derper` starts or reloads, `/usr/libexec/orbyt-derper-prepare` resolves the effective TLS hostname (`derper.config.hostname` if set, otherwise `<system-hostname>.derp.internal`), stages matching `<keyname>.crt` and `<keyname>.key` into `/var/run/derper/certs/`, and atomically writes `/var/run/derper/state.json`:
+`derper` runs with `-certmode=manual`. Before it starts, `orbyt-derper-prepare` puts in place the certificate and key that it serves, and records what it serves in `/var/run/derper/state.json`:
 
-1. **ACME mode:** inspects `/etc/ssl/acme/` for an unexpired certificate with a matching private key covering `<hostname>` either directly (`<hostname>.fullchain.crt`) or via a single-label `*.<parent>` wildcard SAN. `/etc/init.d/derper` subscribes via `procd_add_raw_trigger` to `acme.issue` and `acme.renew` so freshly issued or renewed certificates replace staged certs and reload `derper` automatically.
-2. **Self-signed fallback:** when no matching ACME certificate is available, reuses or generates (when missing, mismatched, or expiring within 30 days) a 397-day ECDSA P-384 self-signed certificate persisted under `/etc/derper/selfsigned/` (preserved across A/B sysupgrades alongside `derper`'s node key).
+1. A certificate in `/etc/ssl/acme/` that covers the hostname (its own, or a wildcard's), has not ended, and matches its key. The `acme.issue` and `acme.renew` events reload the service, so that a new certificate is served as soon as it exists.
+2. Otherwise a self-signed ECDSA P-384 one, made when there is none yet, kept in `/etc/derper/`, and carried through firmware upgrades. Its end is 9999-12-31, X.509's value for "no well-defined expiration date" (RFC 5280, 4.1.2.5). Its trust comes from the fingerprint, which an end date would only turn into an outage. Certificate and key are one file, renamed into place, so that a power cut leaves both or neither; one that is there is never replaced, not even when it cannot be read, because every client would have to be told of the new one.
 
-Using lowercase-normalized `<system-hostname>.derp.internal` when `hostname` is blank ensures the self-signed certificate and its `CertName: "sha256-raw:<sha256>"` digest never change when PPPoE or DHCP rotates the router's WAN IP. Generated Tailscale and Headscale snippets combine that stable `CertName` and `HostName` with live WAN IPv4 (`network.interface.wan`) and global WAN IPv6 (`network.interface.wan6`) addresses when `hostname` is unconfigured—emitting `"none"` for an absent IP family on single-stack WANs so clients never fall back to `.derp.internal` DNS queries or Happy Eyeballs dial delays—and omit raw-IP fields when an explicit DNS hostname is configured.
+Without a hostname the server is called `orbyt.derp.internal`, which no DNS server knows. The name is a constant, so that renaming the router changes neither certificate nor fingerprint. The DERP map entry then carries WAN's public addresses, with `none` for a family that WAN lacks, which keeps clients from looking the name up. With a hostname the entry carries the name alone.
 
-### D3. Least-privilege `derper` execution, client verification, and proxy lifeline
+`state.json` is a watched file of the service: a new certificate has a new digest in it and restarts `derper`, and an unchanged one does not.
 
-`/etc/init.d/derper` runs `/usr/sbin/derper` inside `procd` `ujail` as unprivileged `derper:derper` with `no_new_privs=1` and `/etc/capabilities/derper.json` granting strictly `CAP_NET_BIND_SERVICE` across effective, permitted, bounding, and ambient sets (preserving `CAP_NET_BIND_SERVICE` across `ujail` `execve()` for low ports such as `443` while dropping all root and network-administration capabilities).
+### D3. `derper` with one capability, asking the router's node whom to admit
 
-`derper.config.verify_clients` defaults to `1` (`-verify-clients=true`), querying local `tailscaled` over `/var/run/tailscale/tailscaled.sock` so unauthorized third parties cannot use the router as an open relay; disabling `verify_clients` surfaces an explicit warning in LuCI. Both `sing-box` (`LIFELINE_USERS` and `process_name` bypass in `feed/net/sing-box/files/firmware.uc`) and `honk` (`pname(tailscaled, derper, cloudflared) -> direct(must)` in `feed/net/honk/files/init`) route `derper` traffic direct as a built-in lifeline independent of proxy health.
+`derper` runs in `ujail` as `derper:derper` with `CAP_NET_BIND_SERVICE` alone, for ports such as 443, and `no_new_privs`. Its node key and TLS key are `root`'s, readable for its group, so that it cannot replace them.
 
-### D4. Lock-free dynamic WAN firewall sets and port-collision validation
+`verify_clients` is on by default: `derper` asks `tailscaled` over its socket whether a client is a peer. An open relay would serve anyone who scans for it, and turning the check off is said on the page. It also means that a router outside the tailnet admits nobody, which the page says as well, because `derper` runs and answers TLS all the same.
 
-`orbyt-derper` installs two `fw4` fragments: `/usr/share/nftables.d/table-pre/20-tailscale-relay.nft` declaring `set tailscale_relay_tcp` and `set tailscale_relay_udp` (`type inet_service`), and `/usr/share/nftables.d/chain-pre/input_wan/20-tailscale-relay.nft` accepting `tcp dport @tailscale_relay_tcp` and `udp dport @tailscale_relay_udp` on WAN input.
+Both backends of the proxy send `derper` direct by its user or process, like `tailscaled`: its answers have to leave by the WAN that the clients reached, and a relay is worth most while a proxy node is broken.
 
-`/usr/libexec/orbyt-tailscale-firewall` computes the exact active relay ports—DERP TCP `port` when `derper` is enabled, STUN UDP `stun_port` when both `derper` and `stun` are enabled, and Tailscale Peer Relay UDP `relay-server-port` when `tailscaled` is authenticated and not `Stopped`—and updates both sets in a single atomic `nft -f -` transaction (`flush set` followed by `add element`) whenever `table inet fw4` is loaded. It never calls `/etc/init.d/firewall`, avoiding `fw4` lock contention and ruleset rebuilds, while idempotent `/etc/uci-defaults/84-orbyt-derper` registers POSIX shell wrapper `/usr/share/orbyt-derper/firewall.include` (invoking `/usr/libexec/orbyt-tailscale-firewall`) as an `fw4_compatible='1'` script include so full `fw4` reloads repopulate both sets automatically across both fresh boots and A/B sysupgrades.
+### D4. WAN rules as `procd`'s data, as `einat` has them
 
-Shared ucode module `/usr/share/ucode/tailscale/relay.uc` (`tailscale.relay`) validates enabled DERP TCP, STUN UDP, and Peer Relay UDP ports against fixed router ports (`53`, `67`, `68`, `546`, `547`), live UCI listeners (`dropbear`, `uhttpd`, `ksmbd`, `network.wg0`, `tailscale.settings.port`), mutual STUN/Peer Relay UDP overlap, and `einat.config.ports` whenever full-cone NAT is enabled, while allowing DERP to be disabled cleanly even if an external port overlap arose later.
+`fw4` renders the firewall rules that services attach in `procd`, and `procd` tells the firewall to reload when such data changes. `derper`'s init script attaches a rule for each port that it serves to its instance, as `einat`'s does for its range. The rules come and go with the service, survive every reload, and say in the ruleset whose they are.
 
-### D5. Peer Relay via `tailscale set` with login preservation
+Two alternatives were weighed. Rules in `/etc/config/firewall` would leave ports open for services that do not run. Named sets, filled by a program of our own, would spare a reload of the firewall on a change that happens once in months, at the price of a second mechanism that has to run after every reload.
 
-Tailscale Peer Relay (`--relay-server-port` and `--relay-server-static-endpoints`) is read via `tailscale get --json` and updated via `tailscale set`. Because Tailscale 1.106.5 freezes `tailscale up` flags and `tailscale up --reset` clears `RelayServerPort` and static endpoints, LuCI's detached `login` flow snapshots current Peer Relay settings beforehand, reapplies `tailscale set` immediately after `tailscale up` completes, and runs `/usr/libexec/orbyt-tailscale-firewall`. `logout`, `up`, `down`, and `set` likewise invoke `/usr/libexec/orbyt-tailscale-firewall` so `@tailscale_relay_udp` closes immediately when the node disconnects or logs out.
+### D5. Peer Relay's port by asking `tailscaled`
 
-### D6. Modular `luci-app-tailscale` and accessible snippet primitives in `luci-lib-page`
+Peer Relay has no service of its own to attach a rule to. `orbyt-peer-relay` asks `tailscaled` every five seconds on which port the relay listens (`debug-peer-relay-sessions` in the local API) and sets the rule as the data of its own service; `procd` compares it with what it has, so that an unchanged answer costs nothing more. The page, the `tailscale` command, the operator's push, a login, a logout, and a reboot all end in that answer, so none of them has to touch the firewall. `tailscaled`'s notifications would not spare the question, because they tell of settings and not of a relay whose port was taken at first and is free later.
 
-`luci-lib-page` gains two theme-token-compliant, inline-style-free UI primitives:
-- `page.copy(getText, label)`: copies dynamic text via `window.navigator.clipboard.writeText` with an offscreen `<textarea>` `execCommand('copy')` fallback for HTTP LAN sessions, restoring prior focus and announcing `_('Copied')` or `_('Copy failed')` via an `opacity`-styled `role="status"` sibling without disabling the button.
-- `page.snippets(key, items)`: renders an accessible ARIA `tablist`/`tab`/`tabpanel` bar with roving `ArrowLeft`/`ArrowRight`/`Home`/`End` keyboard navigation, `hidden="until-found"` `beforematch` tab sync, a trailing `page.copy` action, and persistent active-tab memory across `page.follow` polling redraws.
+`tailscaled` relays also while its node is disconnected, though no peer can then ask it to, and WAN follows what listens. A random port (`0`) stays closed on WAN: `tailscaled` does not report which one it took.
 
-`luci-app-tailscale` splits cleanly into `ucode/tailscale/{node,derp}.uc` (behind thin RPCD entry point `luci.tailscale`, keeping ACLs strictly on `ubus` with zero `"uci"` grants) and `resources/tailscale/{node,derp,settings}.js` orchestrated by `view/tailscale/tailscale.js`. The DERP status card surfaces endpoint/STUN state, certificate mode and `CertName`, client-verification warnings, copyable `Tailscale (JSON)` and `Headscale (YAML)` snippets, and `derper` syslog output; the unified `Settings` card organizes controls into `Node & routes`, `Peer relay`, and `DERP server` tabs and remains usable for DERP configuration even when `tailscaled` is stopped.
+It is a ucode program beside the modules that it shares with the page, rather than another daemon in `crates/`: it listens on nothing, parses only what `tailscaled` says over a socket that is `root`'s, and has no work of its own. Stopping the service has the firewall reload once more, because `procd` drops a service's data without a word.
+
+### D6. One way to `tailscaled`: its local API
+
+The page's backend reads the status, the preferences, and the relay's port, and changes preferences, through the local API that the `tailscale` command itself speaks. Each answer says what is wrong in a field, not in the output of a command, and `PATCH` changes only the preferences that it names.
+
+A login needs it most. `tailscale up` refuses to run without a flag for each setting that differs from its default, and `--reset` drops what it has no flag for. The backend does what `tailscale up` does underneath: it reads the preferences, changes the control server and the wish to run, and hands them back together with the key (`start`, then `login-interactive`). Settings are never away, whether the login succeeds, fails, or is left unfinished, and the key goes into one request on a local socket, not into a file or a command line.
+
+Only the logout runs the command, because it can take longer than `rpcd` waits. The operator's push keeps `tailscale up --reset --force-reauth`: its settings are the ones that it states.
+
+### D7. Ports checked against what the router really listens on
+
+`tailscale.ports` looks a port up in `/proc/net` and names the program that holds it, and compares it with `einat`'s range, whose inbound packets never reach the router's own sockets. A list of the router's services would miss containers, whatever an operator adds, and the other relay.
+
+`orbyt-derper-prepare` and the page's backend ask the same function, so that settings which the page takes do not fail at the next boot. Settings that it refuses are not saved. Moving a port from one relay to the other takes two steps, first the relay that gives it up: the page says which one has it.
+
+### D8. The page: two relays side by side, and what to copy
+
+The relays are two resources of one kind, so the page shows them as two cards of one shape: what it is, whether peers can use it, its ports and endpoints, and the DERP server's buttons. "On" means that peers can really relay. Otherwise the card says what is missing: the node's connection, a port of its own, or an address to dial. Below the cards, what the control server needs folds open like the log does, each text with a button that copies it.
+
+One form in three tabs holds the settings of the node, Peer Relay, and the DERP server, and sends only those that changed, each to its owner. The code is split along the same subjects, in the backend (`node`, `derp`, `snippets`) and in the browser (`node`, `relays`, `settings`).
+
+`luci-lib-page` gains `page.snippet`, which copies without HTTPS too, where browsers offer no clipboard, and otherwise leaves the text selected. The page is longer than a window, so the theme keeps the latest notification in sight below the top bar.
 
 ## Risks / Trade-offs
 
-- [Dynamic WAN IP changes with blank DERP hostname] → The self-signed certificate's `sha256-raw:` digest stays constant because its subject/SAN uses `<system-hostname>.derp.internal`, while administrators using raw WAN IPs rather than DDNS in their tailnet `derpMap` must update the `IPv4`/`IPv6` fields in their control plane when their ISP rotates the WAN IP (configuring DDNS + `derper.config.hostname` avoids manual IP updates).
-- [Disabling `verify_clients` when `tailscaled` is unauthenticated] → Leaving `verify_clients` enabled requires local `tailscaled` to be logged into the tailnet; administrators running a standalone Headscale DERP relay without logging the router itself into that tailnet can disable `verify_clients` explicitly, with a prominent warning on both the DERP card and settings tab.
+- [WAN's address changes while the DERP server has no hostname] → The certificate and its fingerprint stay, but the DERP map entry names the old address until it is copied again. A dynamic DNS name as the hostname avoids it, which `docs/services.md` recommends.
+- [A leaked self-signed key has no end date to retire it] → Deleting its file in `/etc/derper/` and restarting the service makes a new one, and the DERP map entry has to be copied again. DERP carries WireGuard packets that stay encrypted end to end, so the key exposes no traffic.
+- [Peer Relay's port opens up to five seconds after the relay listens] → Peers retry for longer than that, and nothing else waits for it.
+- [`tailscaled`'s local API is not a stable interface] → `tailscale` and `tailscaled` are one version in the image, unit tests hold the requests, and the system tests log in, relay, and restart against the real program at each upgrade.

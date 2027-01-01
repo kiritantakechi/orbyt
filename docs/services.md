@@ -20,7 +20,7 @@ Custom management pages are packaged as isolated LuCI applications sharing `luci
 | Services → Data disk | `luci-app-orbyt` | Mounted Btrfs UUID, capacity usage, subvolume snapshots, manual snapshot trigger, and USB disk initialization or adoption |
 | Services → Containers | `luci-app-orbyt` | Declared Podman Pods, container states and IPs, start/stop/restart, container logs, read-only YAML manifest viewer, and `apply` replay |
 | Network → Full-cone NAT | `luci-app-einat` | `einat` attachment state and WAN public IP, target WAN interface, and public port range |
-| VPN → Tailscale | `luci-app-tailscale` | Node login/connection state, advertised subnet routes, exit-node approval, peer table (direct, peer-relay, or DERP path), interactive URL or auth-key login, logout, connect/disconnect, UDP Peer Relay, and local DERP/STUN server with Dual-Mode TLS and copyable Tailscale JSON / Headscale YAML snippets |
+| VPN → Tailscale | `luci-app-tailscale` | Node login/connection state, advertised subnet routes, exit-node approval, peer table with the path to each peer, interactive URL or auth-key login, logout, connect/disconnect, node settings, and the router's two relays, Peer Relay and the DERP server, with what the control server needs to know of them ready to copy |
 
 Irreversible or disruptive operations—slot switching, firmware upgrades, disk formatting (requiring full device-path confirmation), backend switching, and logout—always prompt for confirmation first. After triggering a slot switch or firmware upgrade, the page monitors reboot progress and reloads automatically once the new session comes online (or surfaces error output if the reboot aborted). Full Simplified Chinese localization is included across every view and library module.
 
@@ -181,11 +181,37 @@ tailscale up --advertise-routes=10.0.0.0/24,10.0.10.0/24 --advertise-exit-node -
 
 Keep `--accept-dns=false` so `dnsmasq` remains authoritative on the router; configure `10.0.0.1` as a split-DNS nameserver for `internal` in your tailnet admin console so remote peers resolve `<host>.internal`.
 
-- **Tailscale UDP Peer Relay (`--relay-server-port`, `--relay-server-static-endpoints`)**: configured via `tailscale set` under **VPN → Tailscale → Settings → Peer relay** (and preserved automatically across LuCI logins, which reapply `tailscale set` after `tailscale up --reset`). Turns a router with a public IPv4/IPv6 WAN address or full-cone NAT into a direct UDP relay for tailnet peers behind symmetric NATs.
-- **Native DERP and STUN relay (`derper`, `/etc/config/derper`, `uci/derper.uci.tmpl`)**: ships **disabled by default** (`TCP 8443`, `STUN UDP 3478` when enabled under **VPN → Tailscale → DERP server** or `config-push`), bypassing the transparent proxy directly ([ops.md](ops.md)):
-  - **Client verification (`--verify-clients`, on by default):** queries the local `tailscaled` daemon over `/var/run/tailscale/tailscaled.sock` so only authorized peers of the router's tailnet may relay through `derper`; disabling it surfaces an explicit public-relay warning in LuCI.
-  - **Dual-Mode manual TLS (`-certmode=manual`, `-http-port=-1`):** `/usr/libexec/orbyt-derper-prepare` inspects `/etc/ssl/acme/` for an unexpired exact or `*.<parent>` wildcard certificate matching the effective hostname, staging it automatically and reloading `derper` on `acme.issue` and `acme.renew`. When no matching ACME certificate exists, it generates and persists a 397-day ECDSA P-384 self-signed certificate in `/etc/derper/selfsigned/` (defaulting to `<router-hostname>.derp.internal` when `hostname` is blank so `CertName: "sha256-raw:<digest>"` stays constant across dynamic WAN IP changes while live WAN IPv4/IPv6 addresses—with `"none"` for any absent family on single-stack WANs—populate the copyable Tailscale ACL `derpMap` JSON and Headscale `regions` YAML snippets).
-  - **Dynamic WAN firewall sets:** `/usr/libexec/orbyt-tailscale-firewall` atomically reconciles `@tailscale_relay_tcp` and `@tailscale_relay_udp` in `table inet fw4` via `nft -f -` without reloading `fw4` (and repopulates them across `fw4` reloads via `/usr/share/orbyt-derper/firewall.include` registered by `84-orbyt-derper`), opening ports on WAN only while the corresponding DERP, STUN, or Peer Relay service is active and rejecting ports that collide with router services or `einat`'s dynamic NAT range.
+### Relays for the tailnet
+
+Tailnet peers that cannot reach each other directly fall back to a DERP server, by default one of Tailscale's. A router with a public WAN address can relay for them instead, in two ways that ship **disabled** and work side by side. Both are set up on **VPN → Tailscale**, which also shows what the tailnet's control server has to be told:
+
+| | Peer Relay (`tailscaled`) | DERP server (`derper`) |
+|---|---|---|
+| Carries | WireGuard packets over UDP | WireGuard packets over TLS, through networks that block UDP |
+| WAN ports | One UDP port, such as `41642` | TCP `8443`; UDP `3478` for STUN |
+| Control server needs | A policy grant: without it peers never use the relay | The server's entry in the DERP map |
+| Configuration | The node's preferences: the page or `tailscale set --relay-server-port` | `/etc/config/derper`: the page or `uci/derper.uci.tmpl` ([ops.md](ops.md)) |
+
+**Peer Relay** needs a grant of `tailscale.com/cap/relay` on the router in the tailnet's policy file. The page fills in the router's address; `src` may name fewer peers:
+
+```json
+{
+  "grants": [
+    { "src": ["*"], "dst": ["100.64.0.1"], "app": { "tailscale.com/cap/relay": [] } }
+  ]
+}
+```
+
+Behind another router that forwards the port, list the outer address among the static endpoints (`--relay-server-static-endpoints`).
+
+**The DERP server** admits only the peers of the router's own node (`verify_clients`), so the node has to be logged in and connected. With the check off, anyone who learns the address can relay through the router. How peers find and trust the server depends on `hostname`:
+
+- **With a hostname** that leads to the router, such as a name that dynamic DNS keeps up to date, the server takes the certificate in `/etc/ssl/acme/` that covers it, a wildcard included, and changes to each newly issued or renewed one by itself. The DERP map entry names the hostname alone and stays valid when WAN's address changes.
+- **Without a hostname** the server signs its own certificate, once: it is kept in `/etc/derper/` and never expires, and peers pin its fingerprint (`CertName` in the DERP map). The entry holds WAN's current addresses, so copy it again after they change.
+
+Tailscale takes the DERP map entry in the policy file. Headscale reads it from a file listed under `derp.paths` when it starts, or periodically with `derp.auto_update_enabled`.
+
+WAN admits exactly the ports that the relays serve at the moment: the DERP server's while it is enabled, Peer Relay's while `tailscaled` listens on it. `fw4` takes both from `procd`, as it takes `einat`'s, and names them `ubus:derper` and `ubus:orbyt-peer-relay` in `nft list chain inet fw4 input_wan`. A port that another program holds, or that lies in `einat`'s range, is refused with the holder's name. `logread -e derper` shows why the server does not start.
 
 ## Dynamic DNS
 
@@ -224,7 +250,7 @@ All base-image TLS consumers—`uhttpd` and `uclient-fetch` via `ustream-ssl`, `
 
    All three templates can deploy in a single `config-push`: `uhttpd` picks up the issued certificate automatically once DNS-01 validation finishes (~1 minute), and `set uhttpd.main.redirect_https='1'` optionally redirects HTTP to HTTPS.
 
-Nightly cron checks renew certificates according to ACME ARI/expiry windows (~60 days into a 90-day lifetime) and reload `uhttpd` automatically. Cloudflare tokens stay root-only (`0600`) and never appear in process arguments or verbose logs ([patches.md](patches.md)).
+Nightly cron checks renew certificates according to ACME ARI/expiry windows (~60 days into a 90-day lifetime) and reload `uhttpd` and `derper` automatically. Cloudflare tokens stay root-only (`0600`) and never appear in process arguments or verbose logs ([patches.md](patches.md)).
 
 ## Cloudflare Tunnel
 
