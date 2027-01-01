@@ -1,5 +1,0 @@
-#!/bin/sh
-# Repopulate @tailscale_relay_tcp and @tailscale_relay_udp after fw4 reloads
-# table inet fw4. fw4 sources type='script' includes in /bin/sh.
-
-/usr/libexec/orbyt-tailscale-firewall

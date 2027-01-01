@@ -1,0 +1,22 @@
+#!/bin/sh /etc/rc.common
+# orbyt-peer-relay: opens the port of tailscaled's Peer Relay on the WAN.
+
+# shellcheck disable=SC2034 # read by /etc/rc.common
+START=85
+# shellcheck disable=SC2034
+USE_PROCD=1
+
+start_service() {
+	procd_open_instance orbyt-peer-relay
+	procd_set_param command /usr/libexec/orbyt-peer-relay
+	procd_set_param respawn 3600 5 0
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_close_instance
+}
+
+# service_stopped: have fw4 drop the rule, which procd forgets with the service
+# without telling anybody.
+service_stopped() {
+	procd_set_config_changed firewall
+}

@@ -1,0 +1,161 @@
+#!/usr/bin/ucode
+// orbyt-derper-prepare: check /etc/config/derper, put derper's node key and TLS
+// certificate in place, record what it is about to serve in
+// /var/run/derper/state.json, and print hostname, port, stun, stun_port and
+// verify_clients for its init script. The certificate is an ACME one that covers
+// the hostname, otherwise one that the router signs itself, once, as clients pin
+// its fingerprint. Print nothing and leave no state while derper is disabled.
+'use strict';
+
+import { chmod, chown, glob, mkdir, open, popen, readfile, rename, stat, unlink } from 'fs';
+import { cursor } from 'uci';
+import { DERPER_STATE, UNNAMED_HOSTNAME, derp_config, derp_refused } from 'tailscale.derp';
+
+const ACME_CERTS = '/etc/ssl/acme';
+const KEPT = '/etc/derper';
+const NODE_KEY = `${KEPT}/derper.key`;
+const RUN = '/var/run/derper';
+const CERTS = `${RUN}/certs`;
+// Every directory and file made here is root's, for this group alone to read.
+const GROUP = 'derper';
+// The end of a certificate without a well-defined one (RFC 5280, 4.1.2.5).
+const NEVER = '99991231235959Z';
+
+// fail(message): report message on stderr and in derper's log, withdraw the
+// state and exit 1.
+function fail(message) {
+	system([ 'logger', '-s', '-t', 'derper', message ]);
+	unlink(DERPER_STATE);
+	exit(1);
+}
+
+// openssl(words): run openssl with words and return its trimmed output, or null
+// when it fails.
+function openssl(words) {
+	let pipe = popen(`openssl ${words} 2>/dev/null`);
+	let output = trim(pipe.read('all'));
+
+	return pipe.close() == 0 ? output : null;
+}
+
+// make_dir(path): make sure that directory path is there for derper to enter.
+function make_dir(path) {
+	mkdir(path);
+
+	if (!chown(path, null, GROUP) || !chmod(path, 0o750))
+		fail(`cannot set up ${path}`);
+}
+
+// put(path, content): replace file path by content in one step.
+function put(path, content) {
+	let next = `${path}.new`;
+	let file = open(next, 'w', 0o640);
+	let written = file?.write(content);
+
+	if (!file?.close() || written != length(content) ||
+		!chown(next, null, GROUP) || !chmod(next, 0o640) || !rename(next, path))
+		fail(`cannot write ${path}`);
+}
+
+// node_key(): return a new node key as derper keeps it, a Curve25519 private key
+// clamped the way Tailscale does.
+function node_key() {
+	let bytes = map(split(open('/dev/urandom').read(32), ''), (byte) => ord(byte));
+
+	bytes[0] &= 0xf8;
+	bytes[31] = bytes[31] & 0x7f | 0x40;
+
+	return sprintf('%J\n', { PrivateKey: `privkey:${join('', map(bytes, (byte) => sprintf('%02x', byte)))}` });
+}
+
+// acme_pair(host): return the ACME certificate, its chain included, and key to
+// serve host with, its own before a wildcard's, or null when none covers host, is
+// in force and belongs to its key.
+function acme_pair(host) {
+	for (let crt in [ `${ACME_CERTS}/${host}.fullchain.crt`, ...(glob(`${ACME_CERTS}/*.fullchain.crt`) ?? []) ]) {
+		let key = replace(crt, /\.fullchain\.crt$/, '.key');
+		let public_key = openssl(`x509 -in '${crt}' -noout -pubkey`);
+
+		if (public_key != null && public_key == openssl(`pkey -in '${key}' -pubout`) &&
+			openssl(`x509 -in '${crt}' -noout -checkhost ${host}`) != null &&
+			openssl(`x509 -in '${crt}' -noout -checkend 0`) != null)
+			return { crt: readfile(crt), key: readfile(key) };
+	}
+
+	return null;
+}
+
+// self_signed_pair(host): return host's self-signed certificate and key, made on
+// the first call. One file holds both, so that a power cut leaves the two or
+// neither.
+function self_signed_pair(host) {
+	let path = `${KEPT}/${host}.pem`;
+
+	if (!stat(path)) {
+		let made = openssl('req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-384 -nodes' +
+			` -not_after ${NEVER} -subj /CN=derper -addext subjectAltName=DNS:${host}` +
+			' -addext extendedKeyUsage=serverAuth -keyout - -out -');
+
+		if (made == null)
+			fail(`cannot make a certificate for ${host}`);
+
+		put(path, `${made}\n`);
+	}
+
+	let crt = openssl(`x509 -in ${path}`), key = openssl(`pkey -in ${path}`);
+
+	if (crt == null || key == null)
+		fail(`cannot read ${path}`);
+
+	return { crt: `${crt}\n`, key: `${key}\n` };
+}
+
+let config = derp_config(cursor());
+
+if (config.enabled === false) {
+	unlink(DERPER_STATE);
+	exit(0);
+}
+
+let refused = derp_refused(config);
+
+if (refused)
+	fail(refused);
+
+for (let path in [ KEPT, RUN, CERTS ])
+	make_dir(path);
+
+if (!stat(NODE_KEY))
+	put(NODE_KEY, node_key());
+
+let host = length(config.hostname) ? config.hostname : UNNAMED_HOSTNAME;
+let acme = acme_pair(host);
+let pair = acme ?? self_signed_pair(host);
+let served = { crt: `${CERTS}/${host}.crt`, key: `${CERTS}/${host}.key` };
+
+for (let path in glob(`${CERTS}/*`) ?? [])
+	if (!(path in values(served)))
+		unlink(path);
+
+for (let part, path in served)
+	put(path, pair[part]);
+
+let certificate = match(
+	openssl(`x509 -in ${served.crt} -noout -fingerprint -sha256 -enddate -dateopt iso_8601`),
+	/=([0-9A-F:]+)\nnotAfter=(.+)$/
+);
+
+if (!certificate)
+	fail(`cannot read the certificate of ${host}`);
+
+put(DERPER_STATE, sprintf('%J\n', {
+	hostname: host,
+	port: config.port,
+	stun_port: config.stun ? config.stun_port : null,
+	// Whether clients trust the certificate by its fingerprint alone.
+	pinned: !acme,
+	sha256: lc(replace(certificate[1], ':', '')),
+	not_after: replace(certificate[2], ' ', 'T')
+}));
+
+print(join(' ', [ host, config.port, config.stun, config.stun_port, config.verify_clients ]), '\n');
